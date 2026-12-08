@@ -5,3365 +5,577 @@
     "Run node scripts/check-convex-scope.mjs --write after removing Convex code, or after a sign-in addition."
   ],
   "auth": {
-    "tables": [
-      "emailHandOffs",
-      "emailProofCodes",
-      "emailProofs",
-      "emailRecoveries",
-      "emailRecoveryCodes",
-      "issuedSignInCodes",
-      "oauthAuthorizations",
-      "oauthClients",
-      "oauthGrants",
-      "phoneCodes",
-      "phoneSignInPauses",
-      "reviewerPasswords",
-      "signInAlerts",
-      "signInEmailCodes",
-      "signInEmails",
-      "staffSecondFactors",
-      "staffStepUps",
-      "textSignInLinks",
-      "textsEarlierTokens"
-    ],
-    "functionFiles": [
-      "auth.ts",
-      "functions/authorizations.ts",
-      "functions/emailProof.ts",
-      "functions/emailRecovery.ts",
-      "functions/phoneCodes.ts",
-      "functions/phoneSignIn.ts",
-      "functions/reviewerPasswords.ts",
-      "functions/signInAlerts.ts",
-      "functions/signInCodes.ts",
-      "functions/signInEmails.ts",
-      "functions/staffSecondFactor.ts",
-      "functions/textSignIn.ts"
-    ],
-    "routes": [
-      "/gateway/session",
-      "/gateway/sessions/by-grant",
-      "/gateway/clients/register",
-      "/gateway/clients/get",
-      "/gateway/authorize/start",
-      "/gateway/codes/consume",
-      "/gateway/grants/create",
-      "/gateway/grants/rotate",
-      "/gateway/grants/revoke",
-      "/agent-texts/session",
-      "/agent-texts/app-session",
-      "DEV_SIGN_IN_PATH"
-    ]
+    "tables": ["emailHandOffs","emailProofCodes","emailProofs","emailRecoveries","emailRecoveryCodes","issuedSignInCodes","oauthAuthorizations","oauthClients","oauthGrants","phoneCodes","phoneSignInPauses","reviewerPasswords","signInAlerts","signInEmailCodes","signInEmails","staffSecondFactors","staffStepUps","textSignInLinks","textsEarlierTokens"],
+    "functionFiles": ["auth.ts","functions/authorizations.ts","functions/emailProof.ts","functions/emailRecovery.ts","functions/phoneCodes.ts","functions/phoneSignIn.ts","functions/reviewerPasswords.ts","functions/signInAlerts.ts","functions/signInCodes.ts","functions/signInEmails.ts","functions/staffSecondFactor.ts","functions/textSignIn.ts"],
+    "routes": ["/gateway/session","/gateway/sessions/by-grant","/gateway/clients/register","/gateway/clients/get","/gateway/authorize/start","/gateway/codes/consume","/gateway/grants/create","/gateway/grants/rotate","/gateway/grants/revoke","/agent-texts/session","/agent-texts/app-session","DEV_SIGN_IN_PATH"]
   },
   "tables": {
-    "accessObjectOutbox": [
-      "by_workspace_at"
-    ],
-    "accessObjectPushLeases": [
-      "by_workspace"
-    ],
-    "accessTakeAways": [
-      "by_into",
-      "by_user",
-      "by_workspace"
-    ],
-    "accountPhotos": [
-      "by_user"
-    ],
-    "accountTimeZones": [
-      "by_user"
-    ],
-    "adminAuditEvents": [
-      "by_actor_at",
-      "by_at"
-    ],
-    "agentTurnMarks": [
-      "by_at",
-      "by_turn",
-      "by_workspace_at"
-    ],
-    "agentTurns": [
-      "by_at",
-      "by_grant_at",
-      "by_workspace_at"
-    ],
-    "agentUse": [
-      "by_user"
-    ],
-    "aiModelUsage": [
-      "by_day",
-      "by_day_feature_model_workspace",
-      "by_workspace_day"
-    ],
-    "appSecrets": [
-      "by_name"
-    ],
-    "appVitals": [
-      "by_at",
-      "by_session_kind"
-    ],
-    "appearancePreferences": [
-      "by_user"
-    ],
-    "archivedAccounts": [
-      "by_user"
-    ],
-    "auditEvents": [
-      "by_workspace",
-      "by_workspace_at"
-    ],
-    "betaNoticeReads": [
-      "by_user"
-    ],
-    "billingSessions": [
-      "by_expiresAt",
-      "by_workspace"
-    ],
-    "botHealth": [
-      "by_workspace_bot"
-    ],
-    "botHelpers": [
-      "by_access_token",
-      "by_expires",
-      "by_helper",
-      "by_parent",
-      "by_ticket"
-    ],
-    "botHookTickets": [
-      "by_hashed_ticket",
-      "by_workspace_expires"
-    ],
-    "botHooks": [
-      "by_workspace_bot"
-    ],
-    "botLogins": [
-      "by_grant_workspace"
-    ],
-    "browserHandbacks": [
-      "by_browser"
-    ],
-    "browserProfiles": [
-      "by_owner",
-      "by_workspace",
-      "by_workspace_chat"
-    ],
-    "builtinCountedRuns": [
-      "by_access_token",
-      "by_expiresAt"
-    ],
-    "chatCalendarShares": [
-      "by_group",
-      "by_user"
-    ],
-    "chatGuestPhones": [
-      "by_chat",
-      "by_phone_hash"
-    ],
-    "chatMailShares": [
-      "by_group",
-      "by_user"
-    ],
-    "cloudflareProvisioning": [
-      "by_expiresAt",
-      "by_workspace"
-    ],
-    "collaborationFiling": [
-      "by_workspace"
-    ],
-    "communityLinks": [
-      "by_position"
-    ],
-    "contentReports": [
-      "by_event",
-      "by_handled",
-      "by_reporter"
-    ],
-    "contextMoves": [
-      "by_actor_updatedAt",
-      "by_chat_home",
-      "by_destination_updatedAt",
-      "by_source_updatedAt"
-    ],
-    "customDomains": [
-      "by_hostname",
-      "by_status",
-      "by_workspace"
-    ],
-    "customEmoji": [
-      "by_workspace_name"
-    ],
-    "devlogReads": [
-      "by_user"
-    ],
-    "emailHandOffs": [
-      "by_token",
-      "by_user"
-    ],
-    "emailProofCodes": [
-      "by_session",
-      "by_user"
-    ],
-    "emailProofs": [
-      "by_session",
-      "by_user"
-    ],
-    "emailRecoveries": [
-      "by_cancel_token",
-      "by_status_finishesAt",
-      "by_user"
-    ],
-    "emailRecoveryCodes": [
-      "by_user"
-    ],
-    "emojiMeaningSets": [
-      "by_set"
-    ],
-    "emojiMeanings": [
-      "by_set_char",
-      "by_vector"
-    ],
+    "accessObjectOutbox": ["by_workspace_at"],
+    "accessObjectPushLeases": ["by_workspace"],
+    "accessTakeAways": ["by_into","by_user","by_workspace"],
+    "accountPhotos": ["by_user"],
+    "accountTimeZones": ["by_user"],
+    "adminAuditEvents": ["by_actor_at","by_at"],
+    "agentTurnMarks": ["by_at","by_turn","by_workspace_at"],
+    "agentTurns": ["by_at","by_grant_at","by_workspace_at"],
+    "agentUse": ["by_user"],
+    "aiModelUsage": ["by_day","by_day_feature_model_workspace","by_workspace_day"],
+    "appSecrets": ["by_name"],
+    "appVitals": ["by_at","by_session_kind"],
+    "appearancePreferences": ["by_user"],
+    "archivedAccounts": ["by_user"],
+    "auditEvents": ["by_workspace","by_workspace_at"],
+    "betaNoticeReads": ["by_user"],
+    "billingSessions": ["by_expiresAt","by_workspace"],
+    "botHealth": ["by_workspace_bot"],
+    "botHelpers": ["by_access_token","by_expires","by_helper","by_parent","by_ticket"],
+    "botHookTickets": ["by_hashed_ticket","by_workspace_expires"],
+    "botHooks": ["by_workspace_bot"],
+    "botLogins": ["by_grant_workspace"],
+    "browserHandbacks": ["by_browser"],
+    "browserProfiles": ["by_owner","by_workspace","by_workspace_chat"],
+    "builtinCountedRuns": ["by_access_token","by_expiresAt"],
+    "chatCalendarShares": ["by_group","by_user"],
+    "chatGuestPhones": ["by_chat","by_phone_hash"],
+    "chatMailShares": ["by_group","by_user"],
+    "cloudflareProvisioning": ["by_expiresAt","by_workspace"],
+    "collaborationFiling": ["by_workspace"],
+    "communityLinks": ["by_position"],
+    "contentReports": ["by_event","by_handled","by_reporter"],
+    "contextMoves": ["by_actor_updatedAt","by_chat_home","by_destination_updatedAt","by_source_updatedAt"],
+    "customDomains": ["by_hostname","by_status","by_workspace"],
+    "customEmoji": ["by_workspace_name"],
+    "devlogReads": ["by_user"],
+    "emailHandOffs": ["by_token","by_user"],
+    "emailProofCodes": ["by_session","by_user"],
+    "emailProofs": ["by_session","by_user"],
+    "emailRecoveries": ["by_cancel_token","by_status_finishesAt","by_user"],
+    "emailRecoveryCodes": ["by_user"],
+    "emojiMeaningSets": ["by_set"],
+    "emojiMeanings": ["by_set_char","by_vector"],
     "fastSearchRollout": [],
-    "featureFlagGroups": [
-      "by_flag",
-      "by_flag_group",
-      "by_group"
-    ],
-    "featureFlagPeople": [
-      "by_flag",
-      "by_flag_user",
-      "by_user"
-    ],
-    "featureFlags": [
-      "by_flag"
-    ],
-    "feedbackReceipts": [
-      "by_answeredAt",
-      "by_createdAt",
-      "by_eventId",
-      "by_user_client",
-      "by_user_created"
-    ],
-    "folderIcons": [
-      "by_workspace_path"
-    ],
-    "formNotifyDigests": [
-      "by_recipient_form"
-    ],
-    "forwardingEntries": [
-      "by_workspace_seq"
-    ],
-    "foundingPremium": [
-      "by_seq",
-      "by_user"
-    ],
-    "gatewayJobs": [
-      "by_expiresAt",
-      "by_hashed_ticket",
-      "by_workspace_status",
-      "by_workspace_updatedAt"
-    ],
-    "googleAgentAttempts": [
-      "by_hashed_state"
-    ],
-    "googleConnectAttempts": [
-      "by_expiresAt",
-      "by_hashed_state"
-    ],
-    "googleConnections": [
-      "by_push_calendar_channel",
-      "by_push_chat_subscription",
-      "by_push_gmail_address",
-      "by_sync_due",
-      "by_workspace",
-      "by_workspace_address",
-      "by_workspace_sync_started"
-    ],
-    "googleSyncRuns": [
-      "by_connection_created",
-      "by_connection_status",
-      "by_workspace"
-    ],
-    "grantResolveCache": [
-      "by_expires",
-      "by_grant",
-      "by_token",
-      "by_user"
-    ],
+    "featureFlagGroups": ["by_flag","by_flag_group","by_group"],
+    "featureFlagPeople": ["by_flag","by_flag_user","by_user"],
+    "featureFlags": ["by_flag"],
+    "feedbackReceipts": ["by_answeredAt","by_createdAt","by_eventId","by_user_client","by_user_created"],
+    "folderIcons": ["by_workspace_path"],
+    "formNotifyDigests": ["by_recipient_form"],
+    "forwardingEntries": ["by_workspace_seq"],
+    "foundingPremium": ["by_seq","by_user"],
+    "gatewayJobs": ["by_expiresAt","by_hashed_ticket","by_workspace_status","by_workspace_updatedAt"],
+    "googleAgentAttempts": ["by_hashed_state"],
+    "googleConnectAttempts": ["by_expiresAt","by_hashed_state"],
+    "googleConnections": ["by_push_calendar_channel","by_push_chat_subscription","by_push_gmail_address","by_sync_due","by_workspace","by_workspace_address","by_workspace_sync_started"],
+    "googleSyncRuns": ["by_connection_created","by_connection_status","by_workspace"],
+    "grantResolveCache": ["by_expires","by_grant","by_token","by_user"],
     "grantResolveCacheDrain": [],
-    "grantResolveCacheWorkspaces": [
-      "by_token",
-      "by_workspace"
-    ],
-    "guestPasses": [
-      "by_expiresAt",
-      "by_phone_hash",
-      "by_token"
-    ],
-    "ingestionSettings": [
-      "by_workspace"
-    ],
-    "ingestionTickets": [
-      "by_expiresAt",
-      "by_hashed_ticket"
-    ],
-    "issuedSignInCodes": [
-      "by_email",
-      "by_expiresAt"
-    ],
-    "jevSwitches": [
-      "by_feature"
-    ],
-    "jevUsage": [
-      "by_day_feature_workspace",
-      "by_feature_day",
-      "by_workspace_day"
-    ],
-    "linkRepairs": [
-      "by_workspace"
-    ],
+    "grantResolveCacheWorkspaces": ["by_token","by_workspace"],
+    "guestPasses": ["by_expiresAt","by_phone_hash","by_token"],
+    "ingestionSettings": ["by_workspace"],
+    "ingestionTickets": ["by_expiresAt","by_hashed_ticket"],
+    "issuedSignInCodes": ["by_email","by_expiresAt"],
+    "jevSwitches": ["by_feature"],
+    "jevUsage": ["by_day_feature_workspace","by_feature_day","by_workspace_day"],
+    "linkRepairs": ["by_workspace"],
     "managedEncryptionRollout": [],
-    "managedEncryptionWorkspaces": [
-      "by_state",
-      "by_workspace"
-    ],
-    "managedErasures": [
-      "by_bucket",
-      "by_status_next"
-    ],
-    "managedStorageMigrations": [
-      "by_workspace"
-    ],
-    "mapLookPreferences": [
-      "by_user"
-    ],
-    "mcpToolFailures": [
-      "by_at",
-      "by_tool_at"
-    ],
-    "meaningIndexes": [
-      "by_status",
-      "by_status_updated",
-      "by_workspace"
-    ],
+    "managedEncryptionWorkspaces": ["by_state","by_workspace"],
+    "managedErasures": ["by_bucket","by_status_next"],
+    "managedStorageMigrations": ["by_workspace"],
+    "mapLookPreferences": ["by_user"],
+    "mcpToolFailures": ["by_at","by_tool_at"],
+    "meaningIndexes": ["by_status","by_status_updated","by_workspace"],
     "meaningRollout": [],
-    "meetingJoinPreferences": [
-      "by_user"
-    ],
-    "messageReads": [
-      "by_user",
-      "by_workspace"
-    ],
-    "moveQueue": [
-      "by_next",
-      "by_workspace"
-    ],
-    "moverTickets": [
-      "by_hashed_ticket",
-      "by_workspace"
-    ],
-    "names": [
-      "by_name",
-      "by_user",
-      "by_workspace"
-    ],
-    "nodeAccess": [
-      "by_grantee_email",
-      "by_grantee_user",
-      "by_node",
-      "by_workspace",
-      "by_workspace_email",
-      "by_workspace_group",
-      "by_workspace_user"
-    ],
-    "nodeAccessState": [
-      "by_workspace"
-    ],
-    "nodeAccessVersions": [
-      "by_workspace"
-    ],
-    "nodeChaosDays": [
-      "by_workspace_day"
-    ],
-    "nodeFactState": [
-      "by_workspace"
-    ],
-    "nodeLinks": [
-      "by_workspace_source",
-      "by_workspace_target"
-    ],
-    "nodeLog": [
-      "by_workspace_seq"
-    ],
+    "meetingJoinPreferences": ["by_user"],
+    "messageReads": ["by_user","by_workspace"],
+    "moveQueue": ["by_next","by_workspace"],
+    "moverTickets": ["by_hashed_ticket","by_workspace"],
+    "names": ["by_name","by_user","by_workspace"],
+    "nodeAccess": ["by_grantee_email","by_grantee_user","by_node","by_workspace","by_workspace_email","by_workspace_group","by_workspace_user"],
+    "nodeAccessState": ["by_workspace"],
+    "nodeAccessVersions": ["by_workspace"],
+    "nodeChaosDays": ["by_workspace_day"],
+    "nodeFactState": ["by_workspace"],
+    "nodeLinks": ["by_workspace_source","by_workspace_target"],
+    "nodeLog": ["by_workspace_seq"],
     "nodeMigration": [],
-    "nodePrivacy": [
-      "by_workspace"
-    ],
-    "nodeTreeEdits": [
-      "by_workspace"
-    ],
-    "nodeTrees": [
-      "by_workspace"
-    ],
-    "nodes": [
-      "by_parent_name",
-      "by_workspace_access",
-      "by_workspace_chaos",
-      "by_workspace_noteId",
-      "by_workspace_objectId",
-      "by_workspace_observed",
-      "by_workspace_path",
-      "by_workspace_role",
-      "by_workspace_sort",
-      "by_workspace_storageKey"
-    ],
-    "noteIdCopies": [
-      "by_workspace"
-    ],
+    "nodePrivacy": ["by_workspace"],
+    "nodeTreeEdits": ["by_workspace"],
+    "nodeTrees": ["by_workspace"],
+    "nodes": ["by_parent_name","by_workspace_access","by_workspace_chaos","by_workspace_noteId","by_workspace_objectId","by_workspace_observed","by_workspace_path","by_workspace_role","by_workspace_sort","by_workspace_storageKey"],
+    "noteIdCopies": ["by_workspace"],
     "noteIdLayout": [],
-    "noteMailboxes": [
-      "by_job",
-      "by_machine",
-      "by_mailboxId",
-      "by_workspace_name",
-      "by_workspace_path_name"
-    ],
-    "noteShares": [
-      "by_entryNoteId",
-      "by_recipient",
-      "by_token",
-      "by_workspace_entry_recipient",
-      "by_workspace_slug",
-      "by_workspace_status"
-    ],
-    "oauthAuthorizations": [
-      "by_expiresAt",
-      "by_hashedCode",
-      "by_requestId"
-    ],
-    "oauthClients": [
-      "by_clientId"
-    ],
-    "oauthGrants": [
-      "by_access_token",
-      "by_path_token_seen",
-      "by_previous_refresh_token",
-      "by_refresh_token",
-      "by_user",
-      "by_workspace",
-      "by_workspace_status",
-      "by_workspace_user",
-      "by_workspace_user_client_status",
-      "by_workspace_user_status"
-    ],
-    "obsidianPluginGrants": [
-      "by_workspace",
-      "by_workspace_plugin"
-    ],
-    "obsidianPluginLifecycles": [
-      "by_workspace_plugin"
-    ],
-    "obsidianPluginRuntimeRequests": [
-      "by_session_request"
-    ],
-    "obsidianPluginRuntimeSessions": [
-      "by_token_hash",
-      "by_workspace_plugin"
-    ],
-    "obsidianPluginRuntimeStates": [
-      "by_workspace",
-      "by_workspace_plugin"
-    ],
-    "oldCopyHides": [
-      "by_workspace"
-    ],
-    "phoneCheckSkips": [
-      "by_user"
-    ],
-    "phoneCodes": [
-      "by_expiresAt",
-      "by_phone"
-    ],
-    "phoneLinkCodes": [
-      "by_phone",
-      "by_user"
-    ],
-    "phoneLinkInvites": [
-      "by_expires",
-      "by_hashed_token",
-      "by_phone"
-    ],
-    "phoneLinks": [
-      "by_phone",
-      "by_user"
-    ],
-    "phoneSignInPauses": [
-      "by_user"
-    ],
-    "placeOpens": [
-      "by_user",
-      "by_user_workspace",
-      "by_user_workspace_path",
-      "by_workspace_path"
-    ],
-    "placePins": [
-      "by_user",
-      "by_user_workspace",
-      "by_workspace_path"
-    ],
-    "placeRecents": [
-      "by_user",
-      "by_user_workspace",
-      "by_user_workspace_path",
-      "by_workspace_path"
-    ],
-    "privacyRowChecks": [
-      "by_workspace"
-    ],
-    "providerConnectAttempts": [
-      "by_expiresAt",
-      "by_hashed_state",
-      "by_workspace"
-    ],
-    "providerConnectLinks": [
-      "by_expires",
-      "by_hashed_token",
-      "by_workspace"
-    ],
-    "providerConnections": [
-      "by_workspace",
-      "by_workspace_provider_team"
-    ],
-    "providerCredentials": [
-      "by_workspace",
-      "by_workspace_provider"
-    ],
-    "providerOAuthClients": [
-      "by_provider_redirect"
-    ],
-    "rateLimits": [
-      "by_key",
-      "by_windowStartedAt"
-    ],
-    "referralAllowances": [
-      "by_user"
-    ],
-    "referralInvites": [
-      "by_createdAt",
-      "by_email",
-      "by_inviter",
-      "by_token"
-    ],
+    "noteMailboxes": ["by_job","by_machine","by_mailboxId","by_workspace_name","by_workspace_path_name"],
+    "noteShares": ["by_entryNoteId","by_recipient","by_token","by_workspace_entry_recipient","by_workspace_slug","by_workspace_status"],
+    "oauthAuthorizations": ["by_expiresAt","by_hashedCode","by_requestId"],
+    "oauthClients": ["by_clientId"],
+    "oauthGrants": ["by_access_token","by_path_token_seen","by_previous_refresh_token","by_refresh_token","by_user","by_workspace","by_workspace_status","by_workspace_user","by_workspace_user_client_status","by_workspace_user_status"],
+    "obsidianPluginGrants": ["by_workspace","by_workspace_plugin"],
+    "obsidianPluginLifecycles": ["by_workspace_plugin"],
+    "obsidianPluginRuntimeRequests": ["by_session_request"],
+    "obsidianPluginRuntimeSessions": ["by_token_hash","by_workspace_plugin"],
+    "obsidianPluginRuntimeStates": ["by_workspace","by_workspace_plugin"],
+    "oldCopyHides": ["by_workspace"],
+    "phoneCheckSkips": ["by_user"],
+    "phoneCodes": ["by_expiresAt","by_phone"],
+    "phoneLinkCodes": ["by_phone","by_user"],
+    "phoneLinkInvites": ["by_expires","by_hashed_token","by_phone"],
+    "phoneLinks": ["by_phone","by_user"],
+    "phoneSignInPauses": ["by_user"],
+    "placeOpens": ["by_user","by_user_workspace","by_user_workspace_path","by_workspace_path"],
+    "placePins": ["by_user","by_user_workspace","by_workspace_path"],
+    "placeRecents": ["by_user","by_user_workspace","by_user_workspace_path","by_workspace_path"],
+    "privacyRowChecks": ["by_workspace"],
+    "providerConnectAttempts": ["by_expiresAt","by_hashed_state","by_workspace"],
+    "providerConnectLinks": ["by_expires","by_hashed_token","by_workspace"],
+    "providerConnections": ["by_workspace","by_workspace_provider_team"],
+    "providerCredentials": ["by_workspace","by_workspace_provider"],
+    "providerOAuthClients": ["by_provider_redirect"],
+    "rateLimits": ["by_key","by_windowStartedAt"],
+    "referralAllowances": ["by_user"],
+    "referralInvites": ["by_createdAt","by_email","by_inviter","by_token"],
     "referralSettings": [],
     "renderAssetChunks": [],
     "renderAssets": [],
-    "renderPasses": [
-      "by_expiresAt",
-      "by_pass"
-    ],
-    "reviewerPasswords": [
-      "by_email",
-      "by_expiresAt"
-    ],
-    "routineReconciles": [
-      "by_workspace"
-    ],
-    "routines": [
-      "by_chat",
-      "by_nextRunAt",
-      "by_run_id",
-      "by_workspace_path"
-    ],
-    "rowMoves": [
-      "by_workspace"
-    ],
-    "scanTickets": [
-      "by_hashed_ticket",
-      "by_workspace"
-    ],
-    "searchIndexes": [
-      "by_status",
-      "by_status_pruned",
-      "by_workspace"
-    ],
-    "searchTimings": [
-      "by_actor_at",
-      "by_at",
-      "by_pairUntil",
-      "by_surface_at",
-      "by_workspace_at",
-      "by_workspace_surface_at"
-    ],
-    "sharedInboxReads": [
-      "by_user"
-    ],
-    "sheetSources": [
-      "by_key_hash",
-      "by_workspace_path"
-    ],
-    "signInAlerts": [
-      "by_expiresAt",
-      "by_token",
-      "by_user"
-    ],
-    "signInEmailCodes": [
-      "by_user"
-    ],
-    "signInEmails": [
-      "by_email",
-      "by_user"
-    ],
-    "signupAlertSubscribers": [
-      "by_user"
-    ],
-    "signupChannels": [
-      "by_at",
-      "by_user"
-    ],
-    "smallDataState": [
-      "by_workspace"
-    ],
+    "renderPasses": ["by_expiresAt","by_pass"],
+    "reviewerPasswords": ["by_email","by_expiresAt"],
+    "routineReconciles": ["by_workspace"],
+    "routines": ["by_chat","by_nextRunAt","by_run_id","by_workspace_path"],
+    "rowMoves": ["by_workspace"],
+    "scanTickets": ["by_hashed_ticket","by_workspace"],
+    "searchIndexes": ["by_status","by_status_pruned","by_workspace"],
+    "searchTimings": ["by_actor_at","by_at","by_pairUntil","by_surface_at","by_workspace_at","by_workspace_surface_at"],
+    "sharedInboxReads": ["by_user"],
+    "sheetSources": ["by_key_hash","by_workspace_path"],
+    "signInAlerts": ["by_expiresAt","by_token","by_user"],
+    "signInEmailCodes": ["by_user"],
+    "signInEmails": ["by_email","by_user"],
+    "signupAlertSubscribers": ["by_user"],
+    "signupChannels": ["by_at","by_user"],
+    "smallDataState": ["by_workspace"],
     "smsSettings": [],
-    "spellingPreferences": [
-      "by_user"
-    ],
-    "splicedScanRuns": [
-      "by_status"
-    ],
-    "staffSecondFactors": [
-      "by_user"
-    ],
-    "staffStepUps": [
-      "by_session"
-    ],
-    "storageBindings": [
-      "by_workspace"
-    ],
-    "storageLagSubscribers": [
-      "by_user"
-    ],
-    "storageMoves": [
-      "by_workspace"
-    ],
-    "telemetryPreferences": [
-      "by_user"
-    ],
-    "testAccounts": [
-      "by_user"
-    ],
-    "testerGroupPeople": [
-      "by_group",
-      "by_group_user",
-      "by_user"
-    ],
-    "testerGroups": [
-      "by_name"
-    ],
-    "texChatMoves": [
-      "by_chat",
-      "by_status"
-    ],
-    "texCheckInState": [
-      "by_user"
-    ],
-    "texMachineChats": [
-      "by_group",
-      "by_machine"
-    ],
-    "texMachinePairings": [
-      "by_code",
-      "by_expires"
-    ],
-    "texMachineRunGrants": [
-      "by_access_token",
-      "by_expires",
-      "by_machine",
-      "by_run"
-    ],
-    "texMachines": [
-      "by_expires",
-      "by_grant",
-      "by_owner",
-      "by_workspace"
-    ],
-    "texMailRuns": [
-      "by_mailbox",
-      "by_owner_status",
-      "by_user"
-    ],
+    "spellingPreferences": ["by_user"],
+    "splicedScanRuns": ["by_status"],
+    "staffSecondFactors": ["by_user"],
+    "staffStepUps": ["by_session"],
+    "storageBindings": ["by_workspace"],
+    "storageLagSubscribers": ["by_user"],
+    "storageMoves": ["by_workspace"],
+    "telemetryPreferences": ["by_user"],
+    "testAccounts": ["by_user"],
+    "testerGroupPeople": ["by_group","by_group_user","by_user"],
+    "testerGroups": ["by_name"],
+    "texChatMoves": ["by_chat","by_status"],
+    "texCheckInState": ["by_user"],
+    "texMachineChats": ["by_group","by_machine"],
+    "texMachinePairings": ["by_code","by_expires"],
+    "texMachineRunGrants": ["by_access_token","by_expires","by_machine","by_run"],
+    "texMachines": ["by_expires","by_grant","by_owner","by_workspace"],
+    "texMailRuns": ["by_mailbox","by_owner_status","by_user"],
     "texOldLine": [],
-    "texOnboardingEvents": [
-      "by_at",
-      "by_user_kind_name"
-    ],
-    "texStoreTickets": [
-      "by_hashed_ticket",
-      "by_workspace"
-    ],
-    "texStylePreferences": [
-      "by_user"
-    ],
-    "textGroupUsage": [
-      "by_group_day_who"
-    ],
-    "textGroups": [
-      "by_home_words",
-      "by_key",
-      "by_look_run",
-      "by_nextLookAt",
-      "by_staging",
-      "by_workspace"
-    ],
-    "textSetups": [
-      "by_at",
-      "by_phone",
-      "by_user",
-      "by_workspace"
-    ],
-    "textSignInLinks": [
-      "by_expiresAt",
-      "by_phone",
-      "by_token"
-    ],
-    "textingStops": [
-      "by_user"
-    ],
-    "textsEarlierTokens": [
-      "by_access_token",
-      "by_grant"
-    ],
-    "transcriptionConsents": [
-      "by_user"
-    ],
-    "trashErasures": [
-      "by_workspace"
-    ],
-    "treeFlips": [
-      "by_workspace"
-    ],
-    "treeParents": [
-      "by_workspace"
-    ],
-    "treeSignals": [
-      "by_workspace_audience"
-    ],
-    "usageActiveDaily": [
-      "by_day",
-      "by_day_surface",
-      "by_day_surface_workspace"
-    ],
-    "usageDaily": [
-      "by_day_metric",
-      "by_day_metric_workspace",
-      "by_day_metric_workspace_shard",
-      "by_metric_day",
-      "by_shard_day"
-    ],
-    "usageHourly": [
-      "by_day",
-      "by_key",
-      "by_user_day",
-      "by_workspace_day",
-      "by_workspace_day_model"
-    ],
-    "usagePeopleDaily": [
-      "by_day",
-      "by_day_person"
-    ],
-    "userBlocks": [
-      "by_blocked",
-      "by_blocker",
-      "by_blocker_blocked"
-    ],
-    "vaultImportJobs": [
-      "by_actor_updatedAt",
-      "by_workspace_createdAt"
-    ],
-    "vaultRequests": [
-      "by_expires",
-      "by_hashed_token",
-      "by_user_kind"
-    ],
-    "waitlist": [
-      "by_email",
-      "by_phone",
-      "by_receiptHash",
-      "by_status_joinedAt"
-    ],
-    "websiteReleaseHistory": [
-      "by_workspace"
-    ],
-    "websiteRouteIndex": [
-      "by_workspace",
-      "by_workspace_lookup",
-      "by_workspace_object"
-    ],
-    "websiteStates": [
-      "by_state_attempted",
-      "by_workspace"
-    ],
-    "workspaceActivity": [
-      "by_workspace"
-    ],
-    "workspaceDataKeys": [
-      "by_workspace"
-    ],
-    "workspaceDomains": [
-      "by_domain",
-      "by_workspace"
-    ],
-    "workspaceGroupMembers": [
-      "by_group",
-      "by_group_user",
-      "by_user",
-      "by_workspace"
-    ],
-    "workspaceGroups": [
-      "by_name",
-      "by_workspace"
-    ],
-    "workspaceInvitations": [
-      "by_expiresAt",
-      "by_invitee",
-      "by_token",
-      "by_workspace_status"
-    ],
-    "workspaceKeyRotations": [
-      "by_workspace"
-    ],
-    "workspaceMembers": [
-      "by_user",
-      "by_workspace",
-      "by_workspace_role",
-      "by_workspace_user"
-    ],
-    "workspaceObjectHomes": [
-      "by_access",
-      "by_home",
-      "by_person_access",
-      "by_workspace"
-    ],
-    "workspaceObjectMarks": [
-      "by_token",
-      "by_workspace"
-    ],
-    "workspaceObjectOutbox": [
-      "by_workspace_at"
-    ],
-    "workspaceObjectPushFailures": [
-      "by_workspace"
-    ],
-    "workspaceObjectPushLeases": [
-      "by_workspace"
-    ],
-    "workspaceObjectUnmarked": [
-      "by_at"
-    ],
-    "workspacePlans": [
-      "by_managed_provisioning",
-      "by_managed_provisioning_error",
-      "by_subscription",
-      "by_workspace"
-    ],
-    "workspaces": [
-      "by_created_by",
-      "by_slug"
-    ]
+    "texOnboardingEvents": ["by_at","by_user_kind_name"],
+    "texStoreTickets": ["by_hashed_ticket","by_workspace"],
+    "texStylePreferences": ["by_user"],
+    "textGroupUsage": ["by_group_day_who"],
+    "textGroups": ["by_home_words","by_key","by_look_run","by_nextLookAt","by_staging","by_workspace"],
+    "textSetups": ["by_at","by_phone","by_user","by_workspace"],
+    "textSignInLinks": ["by_expiresAt","by_phone","by_token"],
+    "textingStops": ["by_user"],
+    "textsEarlierTokens": ["by_access_token","by_grant"],
+    "transcriptionConsents": ["by_user"],
+    "trashErasures": ["by_workspace"],
+    "treeFlips": ["by_workspace"],
+    "treeParents": ["by_workspace"],
+    "treeSignals": ["by_workspace_audience"],
+    "usageActiveDaily": ["by_day","by_day_surface","by_day_surface_workspace"],
+    "usageDaily": ["by_day_metric","by_day_metric_workspace","by_day_metric_workspace_shard","by_metric_day","by_shard_day"],
+    "usageHourly": ["by_day","by_key","by_user_day","by_workspace_day","by_workspace_day_model"],
+    "usagePeopleDaily": ["by_day","by_day_person"],
+    "userBlocks": ["by_blocked","by_blocker","by_blocker_blocked"],
+    "vaultImportJobs": ["by_actor_updatedAt","by_workspace_createdAt"],
+    "vaultRequests": ["by_expires","by_hashed_token","by_user_kind"],
+    "waitlist": ["by_email","by_phone","by_receiptHash","by_status_joinedAt"],
+    "websiteReleaseHistory": ["by_workspace"],
+    "websiteRouteIndex": ["by_workspace","by_workspace_lookup","by_workspace_object"],
+    "websiteStates": ["by_state_attempted","by_workspace"],
+    "workspaceActivity": ["by_workspace"],
+    "workspaceDataKeys": ["by_workspace"],
+    "workspaceDomains": ["by_domain","by_workspace"],
+    "workspaceGroupMembers": ["by_group","by_group_user","by_user","by_workspace"],
+    "workspaceGroups": ["by_name","by_workspace"],
+    "workspaceInvitations": ["by_expiresAt","by_invitee","by_token","by_workspace_status"],
+    "workspaceKeyRotations": ["by_workspace"],
+    "workspaceMembers": ["by_user","by_workspace","by_workspace_role","by_workspace_user"],
+    "workspaceObjectHomes": ["by_access","by_home","by_person_access","by_workspace"],
+    "workspaceObjectMarks": ["by_token","by_workspace"],
+    "workspaceObjectOutbox": ["by_workspace_at"],
+    "workspaceObjectPushFailures": ["by_workspace"],
+    "workspaceObjectPushLeases": ["by_workspace"],
+    "workspaceObjectUnmarked": ["by_at"],
+    "workspacePlans": ["by_managed_provisioning","by_managed_provisioning_error","by_subscription","by_workspace"],
+    "workspaces": ["by_created_by","by_slug"]
   },
   "functions": {
-    "functions/accessConnections.ts": [
-      "connectionOf",
-      "createHeld",
-      "personOf"
-    ],
-    "functions/accessMirror.ts": [
-      "apply"
-    ],
-    "functions/accessMirrorGrants.ts": [
-      "drop",
-      "fallback"
-    ],
-    "functions/accessObjectPush.ts": [
-      "ack",
-      "addRows",
-      "claim",
-      "drain",
-      "pending",
-      "release",
-      "stale",
-      "sweep"
-    ],
-    "functions/accessObjects.ts": [
-      "backfill",
-      "parity",
-      "setAccess",
-      "setAccessBySlug",
-      "setAccessEvery"
-    ],
-    "functions/accessObjectsExpected.ts": [
-      "invites",
-      "membersPageOf",
-      "person"
-    ],
-    "functions/accessObjectsRows.ts": [
-      "accessOf",
-      "accessRecordFor",
-      "recordAccess",
-      "recordAccessCopy",
-      "recordAccessParity",
-      "workspaceFacts",
-      "workspacesPage"
-    ],
-    "functions/accessProfiles.ts": [
-      "profilesFor"
-    ],
-    "functions/accessReachResend.ts": [
-      "resend"
-    ],
-    "functions/accessTakeAway.ts": [
-      "finish",
-      "planOf",
-      "retried",
-      "run"
-    ],
-    "functions/account.ts": [
-      "deleteAccount",
-      "deleteTestWorkspace",
-      "deleteWorkspace"
-    ],
-    "functions/accountDeletion.ts": [
-      "deletionPreview"
-    ],
-    "functions/accountName.ts": [
-      "myName",
-      "setMyName",
-      "textedOwner",
-      "writeName"
-    ],
-    "functions/accountSetup.ts": [
-      "finishSetup",
-      "mySetup"
-    ],
-    "functions/admin.ts": [
-      "addToWaitlist",
-      "admitWaitlist",
-      "agentReport",
-      "aiCostsAccount",
-      "aiCostsCloudflare",
-      "aiCostsReport",
-      "amIAdmin",
-      "applySecret",
-      "censusReport",
-      "changeTexAllowlist",
-      "deleteCommunityLink",
-      "deleteSecret",
-      "getSignupAlerts",
-      "grantInvites",
-      "jevUsageReport",
-      "listCommunityLinks",
-      "listPeople",
-      "listReferrals",
-      "listSecrets",
-      "listWaitlist",
-      "personCodeLimit",
-      "readIntegrationSecret",
-      "readIntegrationSecrets",
-      "recordTexAllowlist",
-      "removeFromWaitlist",
-      "requireAdminActor",
-      "resetPersonCodeLimit",
-      "revokeReferral",
-      "saveCommunityLink",
-      "searchReport",
-      "secretEnvelope",
-      "secretEnvelopes",
-      "setInvitesOff",
-      "setJevSwitch",
-      "setPersonArchived",
-      "setPersonPhone",
-      "setSecret",
-      "setSignInTextsSender",
-      "setSignupAlerts",
-      "signInTexts",
-      "texAllowlist",
-      "texPeople",
-      "texReport",
-      "textUntoldPhoneWaitlist",
-      "traceReferral",
-      "untoldPhoneWaitlist",
-      "usageReport",
-      "waitlistLandingCounts"
-    ],
-    "functions/adminStorage.ts": [
-      "moveWorkspaceHome",
-      "recordMoveOutcome",
-      "recordMoveProgress",
-      "runMove",
-      "storageReport"
-    ],
-    "functions/agentGrant.ts": [
-      "applyConsoleGrant",
-      "applyConsoleGrantBehind",
-      "mintConsoleGrant"
-    ],
-    "functions/agentTurnMarks.ts": [
-      "backfill"
-    ],
-    "functions/agentTurns.ts": [
-      "purgeOldAgentTurns",
-      "recordAgentTurn"
-    ],
-    "functions/appVitals.ts": [
-      "exportRows",
-      "prune",
-      "report"
-    ],
-    "functions/appearance.ts": [
-      "myAppearance",
-      "setMyAppearance"
-    ],
-    "functions/archiveTidy.ts": [
-      "catchUp",
-      "tidyWorkspace"
-    ],
-    "functions/audit.ts": [
-      "listEvents",
-      "recordEvent"
-    ],
-    "functions/authorizations.ts": [
-      "applyApproval",
-      "applyDenial",
-      "applyOwnMachineApproval",
-      "approveAuthorization",
-      "approveOwnMachineGrant",
-      "denyAuthorization",
-      "getAuthorizationRequest",
-      "listMyMachines",
-      "purgeExpiredAuthorizations"
-    ],
-    "functions/backupPending.ts": [
-      "pendingBackups",
-      "retryPendingBackups"
-    ],
-    "functions/billing.ts": [
-      "activateTestPremium",
-      "applyStripeEvent",
-      "billingSession",
-      "noteCap",
-      "recordSessionResult",
-      "refreshNoteCount",
-      "sessionForAction",
-      "setEntitlements",
-      "startCheckout",
-      "startFreeManaged",
-      "startPortal",
-      "status"
-    ],
-    "functions/billingStripe.ts": [
-      "cancelEveryChargeableSubscription",
-      "cancelSubscription",
-      "countChargeableSubscriptions",
-      "createCheckoutSession",
-      "createPortalSession"
-    ],
-    "functions/billingWindDown.ts": [
-      "liveSubscriptionIds"
-    ],
-    "functions/bindingSiblings.ts": [
-      "forWorkspace"
-    ],
-    "functions/blocks.ts": [
-      "blockPerson",
-      "listBlockedPeople",
-      "unblockPerson"
-    ],
-    "functions/botHelpers.ts": [
-      "claimBotHelper",
-      "endBotHelper",
-      "purgeExpiredBotHelpers",
-      "startBotHelper"
-    ],
-    "functions/botHookTickets.ts": [
-      "mintBotHookTicket",
-      "spendBotHookTicket"
-    ],
-    "functions/botHooks.ts": [
-      "authorizeBotCall",
-      "authorizeObjectMail",
-      "botHookList",
-      "botHookListFor",
-      "callBotHook",
-      "carryBotHook",
-      "hookForCall",
-      "noteBotCall",
-      "removeBotHook",
-      "removeBotHookFor",
-      "setBotHook",
-      "setBotHookFor",
-      "storeBotHook",
-      "testBotHook"
-    ],
-    "functions/botLoginsCarry.ts": [
-      "carriedBotFor"
-    ],
-    "functions/browserHandbacks.ts": [
-      "handedBackSince",
-      "markHandedBack"
-    ],
-    "functions/browserProfiles.ts": [
-      "forgetProfile",
-      "keepProfile",
-      "liveProfile",
-      "releaseOutcome",
-      "releaseProfile",
-      "releaseRow"
-    ],
-    "functions/bugNotes.ts": [
-      "destination",
-      "shareWithTeam"
-    ],
-    "functions/builtInFolders.ts": [
-      "add",
-      "jobs",
-      "setJob",
-      "survey",
-      "writeJob"
-    ],
-    "functions/builtinModel.ts": [
-      "recordBuiltinUsage",
-      "spendShare",
-      "startBuiltinTurn"
-    ],
-    "functions/calendarConnect.ts": [
-      "applyCalendarConnectionBinding",
-      "completeCalendarConnect",
-      "consumeCalendarAttemptAndExchange",
-      "exchangeAndBindCalendar",
-      "findSingleConnectionForWorkspace",
-      "parkCalendarAttempt",
-      "recordCalendarConnectFailure",
-      "startCalendarConnect"
-    ],
-    "functions/calendarWrite.ts": [
-      "claimCalendarWrite"
-    ],
-    "functions/cardAssets.ts": [
-      "appendChunk",
-      "recordWasm",
-      "wasmAsset"
-    ],
-    "functions/cardRender.ts": [
-      "installWasm",
-      "renderCard",
-      "renderNoteCard",
-      "renderSiteCard"
-    ],
-    "functions/cardsKey.ts": [
-      "applyCardsKey",
-      "applyCardsKeyBehind",
-      "mintCardsKey"
-    ],
-    "functions/chaosScore.ts": [
-      "chaosScore"
-    ],
-    "functions/chatHomesPush.ts": [
-      "push"
-    ],
-    "functions/chatNotesCensus.ts": [
-      "run"
-    ],
-    "functions/chatNotesMove.ts": [
-      "one",
-      "page",
-      "run"
-    ],
-    "functions/chatProduct.ts": [
-      "applyChatConnectionBinding",
-      "completeChatConnect",
-      "consumeChatAttemptAndExchange",
-      "exchangeAndBindChat",
-      "parkChatAttempt",
-      "productsForConnection",
-      "recordChatCursors",
-      "setChatSpaceState",
-      "startChatConnect"
-    ],
-    "functions/cloudflare.ts": [
-      "beginProvisioning",
-      "completeProvisioning",
-      "dismissProvisioning",
-      "failProvisioning",
-      "getCloudflareProvisioning",
-      "getCloudflareSetupLink",
-      "getProvisioningJob",
-      "provisionCloudflareR2",
-      "provisionCloudflareStorage",
-      "purgeExpiredProvisioning"
-    ],
-    "functions/collaborationFiling.ts": [
-      "claim",
-      "fileDue",
-      "fileWorkspace",
-      "recordFailure",
-      "recordNoStore",
-      "recordPage",
-      "report"
-    ],
-    "functions/collect.ts": [
-      "collectContextWritable",
-      "collectTarget",
-      "spendCollectSlot",
-      "submitThroughLink"
-    ],
-    "functions/collectCapAlert.ts": [
-      "deliver",
-      "recipientFor"
-    ],
-    "functions/commentEmail.ts": [
-      "claim",
-      "recipient"
-    ],
-    "functions/connectionApps.ts": [
-      "appConnectionForCall",
-      "appsForPerson",
-      "callApp",
-      "noteTools",
-      "saveRefreshedTokens"
-    ],
-    "functions/connectionClients.ts": [
-      "registeredClient",
-      "saveRegisteredClient"
-    ],
-    "functions/connectionConsent.ts": [
-      "finishStandardConsent",
-      "standardConsentUrl"
-    ],
-    "functions/connectionSettings.ts": [
-      "issueSettingsLink",
-      "myApps",
-      "startAppConnect"
-    ],
-    "functions/connections.ts": [
-      "callProvider",
-      "completeProviderConnect",
-      "connectLinkInfo",
-      "connectionState",
-      "connectionsForCall",
-      "consumeConnectAttempt",
-      "disconnectConnection",
-      "issueConnectLink",
-      "listConnections",
-      "noteCall",
-      "noteConnectFailed",
-      "parkConnectAttempt",
-      "revokeToken",
-      "sealAttemptVerifier",
-      "startProviderConnect",
-      "storeConnection"
-    ],
-    "functions/consoleAi.ts": [
-      "costs",
-      "meter",
-      "turns"
-    ],
-    "functions/consoleHome.ts": [
-      "needs"
-    ],
-    "functions/consolePeople.ts": [
-      "accountsPage",
-      "closeInbox",
-      "invitesPage",
-      "openInboxes",
-      "peopleUsage",
-      "restoreWaitlist",
-      "tellLetIn",
-      "waitlistPage"
-    ],
-    "functions/consolePeopleActivity.ts": [
-      "activityRows",
-      "peopleActivity"
-    ],
-    "functions/contentReports.ts": [
-      "listReports",
-      "recordContentReport",
-      "reportFacts",
-      "sendReportMail",
-      "setReportHandled"
-    ],
-    "functions/contextMoves.ts": [
-      "advanceContextMove",
-      "dismissContextMove",
-      "listContextMoves",
-      "openMove",
-      "readMove",
-      "recordMoveProgress",
-      "reopenMove",
-      "resumeContextMove",
-      "startContextMove"
-    ],
-    "functions/contextPlugins.ts": [
-      "listPlugins",
-      "membershipFor",
-      "recordSwitch",
-      "setPluginEnabled"
-    ],
-    "functions/controlPlane.ts": [
-      "claimGatewayJob",
-      "consumeAuthorizationCode",
-      "createGatewayJob",
-      "editorClearanceForGateway",
-      "openGatewayJob",
-      "openStorageBinding",
-      "ownerClearanceForGateway",
-      "pruneGrantResolveCache",
-      "rememberGrantResolve",
-      "reportGatewayJob",
-      "resolveGatewaySession",
-      "resolveGrantByAccessToken",
-      "resolveLivePresenceGrants",
-      "revokeGrantByToken",
-      "rotateGrant",
-      "startAuthorization",
-      "sweepImageUploads"
-    ],
-    "functions/credentialKeyCensus.ts": [
-      "run"
-    ],
-    "functions/customDomains.ts": [
-      "admitLookup",
-      "checkNow",
-      "connect",
-      "emailSteps",
-      "finishRemoval",
-      "forAgent",
-      "liveMailFacts",
-      "recordCheck",
-      "recordOneClick",
-      "recordRegistration",
-      "recordSurvey",
-      "remove",
-      "resolveHost",
-      "rowForProvider",
-      "setHomepage",
-      "settings",
-      "stepsMailFacts",
-      "sweep"
-    ],
-    "functions/customDomainsLookup.ts": [
-      "lookup"
-    ],
-    "functions/customDomainsMail.ts": [
-      "sendLive",
-      "sendSteps"
-    ],
-    "functions/customDomainsProvision.ts": [
-      "check",
-      "deprovision",
-      "detectProvider",
-      "provision"
-    ],
-    "functions/devlog.ts": [
-      "devlogSeenWeek",
-      "markDevlogSeen"
-    ],
-    "functions/dreams.ts": [
-      "recordDreamAsked",
-      "requestDreamNow"
-    ],
-    "functions/emailProof.ts": [
-      "confirmEmailProof",
-      "consumeCode",
-      "mailCode",
-      "myEmailProof",
-      "mySessions",
-      "prepareCode",
-      "previewReissue",
-      "requireConnectorProof",
-      "requireProof",
-      "requireProofToRebind",
-      "sessionFor",
-      "signOutEverywhere",
-      "signOutOthers",
-      "startEmailProof"
-    ],
-    "functions/emailRecovery.ts": [
-      "cancelByHash",
-      "cancelByLink",
-      "cancelMine",
-      "confirmEmailRecovery",
-      "consumeCode",
-      "finishDue",
-      "mail",
-      "myEmailRecovery",
-      "notifyCurrentEmails",
-      "prepareCode",
-      "remind",
-      "reminderTargets",
-      "startEmailRecovery"
-    ],
-    "functions/emoji.ts": [
-      "add",
-      "importSlackmoji",
-      "list",
-      "read",
-      "remove",
-      "rename",
-      "searchSlackmojis",
-      "slackmojiPreview"
-    ],
-    "functions/emojiMeaning.ts": [
-      "charOf",
-      "claimFill",
-      "dropOld",
-      "fill",
-      "insertBatch",
-      "markReady",
-      "prepareSuggest",
-      "setState"
-    ],
-    "functions/encryptionKeys.ts": [
-      "applyStartWorkspaceKeyRotation",
-      "authorizeEncryptionExport",
-      "completeWorkspaceKeyRotation",
-      "exportEncryptionKeys",
-      "exportWorkspaceDataKeys",
-      "getActiveWorkspaceKeyRotation",
-      "insertDataKeyIfAbsent",
-      "listDataKeyRows",
-      "openWorkspaceDataKey",
-      "startWorkspaceKeyRotation"
-    ],
-    "functions/exportAccess.ts": [
-      "exportAccess"
-    ],
-    "functions/faces.ts": [
-      "clearMyPhoto",
-      "myPeople",
-      "recordMyPhoto",
-      "setMyPhoto",
-      "workspacePhoto",
-      "workspacePhotoSource"
-    ],
-    "functions/fastSearch.ts": [
-      "autoEnable",
-      "bindingForWorkspace",
-      "claimProjection",
-      "disable",
-      "enable",
-      "forgetIndex",
-      "projectionTargetForWorkspace",
-      "recordProjectionProgress",
-      "recordProvisionResult",
-      "releaseForStorage",
-      "releaseProjection",
-      "searchableContexts",
-      "searchableContextsFor",
-      "status",
-      "sweepStalledBackfills"
-    ],
-    "functions/fastSearchProvision.ts": [
-      "provisionIndex",
-      "releaseIndex"
-    ],
-    "functions/featureFlags.ts": [
-      "addFlagGroup",
-      "addFlagPerson",
-      "addGroupPerson",
-      "clearRetiredFlag",
-      "createTesterGroup",
-      "deleteTesterGroup",
-      "listFlags",
-      "myFlags",
-      "removeFlagGroup",
-      "removeFlagPerson",
-      "removeGroupPerson",
-      "setFlagMode"
-    ],
-    "functions/feedback.ts": [
-      "ackReportAnswers",
-      "closeReport",
-      "feedbackAvailable",
-      "markFeedbackAnswered",
-      "markFeedbackSent",
-      "pendingReportAnswers",
-      "purgeExpiredFeedbackReceipts",
-      "queueReportAnswer",
-      "releaseFeedback",
-      "reserveFeedback",
-      "submitFeedback"
-    ],
-    "functions/files.ts": [
-      "activityLastSeen",
-      "archiveEntry",
-      "authorizeFileAccess",
-      "authorizeFileRole",
-      "clearVaultImportBatch",
-      "copyEntry",
-      "createDirectory",
-      "deleteEntry",
-      "duplicateEntry",
-      "folderPaths",
-      "importVaultBatch",
-      "importVaultJobBatch",
-      "latestVaultImportJob",
-      "listActivity",
-      "listFiles",
-      "listManagedPlugins",
-      "listObsidianPlugins",
-      "markActivitySeen",
-      "markWorkspaceActivity",
-      "moveEntry",
-      "namedAudience",
-      "notePaths",
-      "pauseVaultImport",
-      "readNote",
-      "readNoteImage",
-      "readNotes",
-      "readRemoteImage",
-      "recordVaultClearBatch",
-      "recordVaultImportBatch",
-      "removeNoteEncryption",
-      "restoreTrashEntry",
-      "runFileOperation",
-      "runStorageLayoutMigration",
-      "searchContext",
-      "searchContexts",
-      "setDirectoryVisibility",
-      "setFolderGroup",
-      "setNoteGroup",
-      "setNoteVisibility",
-      "setWorkspaceIconPhoto",
-      "startVaultImport",
-      "storeNoteImage",
-      "syncManifest",
-      "trashEntry",
-      "updateStorageLayout",
-      "vaultImportJobForBatch",
-      "workspaceGraph",
-      "workspaceIconPhoto",
-      "writeNote"
-    ],
-    "functions/flagObjects.ts": [
-      "flagSetFor",
-      "markFlagsPushed",
-      "pushPeople",
-      "reconcile",
-      "switchedPeople"
-    ],
-    "functions/folderIcons.ts": [
-      "list",
-      "set",
-      "suggest"
-    ],
-    "functions/folderNotes.ts": [
-      "folderNotes"
-    ],
-    "functions/folderNumbers.ts": [
-      "pinPage",
-      "plan",
-      "run",
-      "unpinRows",
-      "workspacePage"
-    ],
-    "functions/folderNumbersDiagnose.ts": [
-      "page"
-    ],
-    "functions/folderNumbersNudge.ts": [
-      "nudge",
-      "stopped"
-    ],
-    "functions/folderOrder.ts": [
-      "set",
-      "write"
-    ],
-    "functions/folderSort.ts": [
-      "heldInside",
-      "set",
-      "workspaceSort",
-      "write"
-    ],
-    "functions/folders.ts": [
-      "undoNewFolder"
-    ],
-    "functions/formNotify.ts": [
-      "claimSlot",
-      "deliver",
-      "recordSent",
-      "resolveRecipient",
-      "resolveRecipientById",
-      "sendDigest",
-      "takeDigest"
-    ],
-    "functions/forms.ts": [
-      "formActor",
-      "retractSubmission",
-      "submitForm",
-      "updateSubmission",
-      "voteForm"
-    ],
-    "functions/foundingPremium.ts": [
-      "catchUp"
-    ],
-    "functions/gatewayHandles.ts": [
-      "resolve"
-    ],
-    "functions/gatewayMembers.ts": [
-      "change",
-      "list"
-    ],
-    "functions/gatewayWorkspaces.ts": [
-      "answerInvitation",
-      "applyLayout",
-      "checkName",
-      "createShared",
-      "invite",
-      "myInvitations"
-    ],
-    "functions/gmailAllMail.ts": [
-      "setGmailAllMail"
-    ],
-    "functions/gmailDayRepair.ts": [
-      "queueDayRepair",
-      "rearmRecentImports"
-    ],
-    "functions/gmailPush.ts": [
-      "eligible",
-      "landed",
-      "mailboxes",
-      "markFlaggedDueNow",
-      "renew",
-      "stalled"
-    ],
-    "functions/gmailSendAs.ts": [
-      "addressOf",
-      "dueRows",
-      "record",
-      "refreshDue",
-      "refreshOne",
-      "rowsForToken"
-    ],
-    "functions/googleChatSend.ts": [
-      "claimChatRead",
-      "claimChatSend",
-      "claimChatSpaceRead"
-    ],
-    "functions/googleClients.ts": [
-      "adoptOneConsent",
-      "applyAgentGrant",
-      "cacheAgentAccessToken",
-      "consumeAgentAttempt",
-      "dropAgentGrant",
-      "exchangeAndBindAgent",
-      "forgetAgentAttempt",
-      "parkAgentAttempt",
-      "revokeAgentGrant",
-      "startGoogleAgentConnect"
-    ],
-    "functions/googleClientsAccess.ts": [
-      "agentConnectTarget",
-      "aiAccessCensus",
-      "aiAccessCensusPage",
-      "myGoogleAiAccess"
-    ],
-    "functions/googleConnect.ts": [
-      "applyGmailConnectionBinding",
-      "cacheAccessToken",
-      "completeGmailConnect",
-      "completeGoogleConnect",
-      "consumeAttemptAndExchange",
-      "consumeGoogleAttemptAndExchange",
-      "disconnectGoogleConnection",
-      "dropCachedAccessToken",
-      "exchangeAndBind",
-      "exchangeAndBindGoogle",
-      "failGoogleGmailBackfillRun",
-      "getConnectionForSync",
-      "googleGmailBackfillForRun",
-      "listGoogleConnections",
-      "listMailboxSlugs",
-      "markReconnectRequired",
-      "mintGoogleAccessToken",
-      "mintGoogleAccessTokenOutcome",
-      "parkAttempt",
-      "recordConnectFailure",
-      "recordGoogleGmailBackfillPass",
-      "requirePersonalOwner",
-      "revokeGoogleGrant",
-      "startGmailConnect",
-      "startGoogleConnect",
-      "startGoogleSyncRun",
-      "stopGoogleGmailBackfillRun",
-      "updateGoogleSyncDestination"
-    ],
-    "functions/googleMailProbe.ts": [
-      "probeRows",
-      "report"
-    ],
-    "functions/googleNarrowing.ts": [
-      "keepRowIfNarrower"
-    ],
-    "functions/googlePush.ts": [
-      "acceptCalendarNotification",
-      "pokeFromPubsub",
-      "pushState",
-      "recordPushWatch"
-    ],
-    "functions/googleReconnect.ts": [
-      "recheckRevokedGrants",
-      "revokedGrantCandidates"
-    ],
-    "functions/googleScopeCheck.ts": [
-      "calendarReaders",
-      "recheckCalendarWrite",
-      "recordGrantedScopes"
-    ],
-    "functions/googleSync.ts": [
-      "googleForwardSyncJob",
-      "recordGoogleForwardSyncPass",
-      "sweepDueGoogleSyncs",
-      "updateGoogleSyncInterval"
-    ],
-    "functions/googleSyncHealth.ts": [
-      "report"
-    ],
-    "functions/grantReader.ts": [
-      "readerOf"
-    ],
-    "functions/grants.ts": [
-      "createGrant",
-      "getClient",
-      "listGrants",
-      "noteToolsListed",
-      "purgeExpiredRateLimits",
-      "registerClient",
-      "resolveGrantByRefreshToken",
-      "revokeGrant",
-      "touchGrant"
-    ],
-    "functions/groupHolds.ts": [
-      "recordHold",
-      "shareHold"
-    ],
-    "functions/groups.ts": [
-      "addGroupMember",
-      "createGroup",
-      "deleteGroup",
-      "groupByName",
-      "listGroups",
-      "removeGroupMember"
-    ],
-    "functions/guestPass.ts": [
-      "authorizeRead",
-      "dropPass",
-      "enrol",
-      "readNote",
-      "reserveSend",
-      "signOut",
-      "spendCheck",
-      "start",
-      "usePass",
-      "verify"
-    ],
-    "functions/handoffEmail.ts": [
-      "claimHandoffEmail",
-      "sendHandoffEmail"
-    ],
-    "functions/heartbeats.ts": [
-      "armChatLooks",
-      "requestAttention"
-    ],
-    "functions/ingestion.ts": [
-      "getIngestionSettings",
-      "updateIngestionSettings"
-    ],
-    "functions/ingestionGateway.ts": [
-      "openIngestionBinding",
-      "purgeExpiredIngestionTickets",
-      "recordIngestion",
-      "resolveForIngestion",
-      "spendIngestionTicket",
-      "ticketInbox"
-    ],
-    "functions/invitationEmail.ts": [
-      "claimInvitationEmail",
-      "sendInvitationEmail"
-    ],
-    "functions/invitations.ts": [
-      "acceptInvitation",
-      "declineInvitation",
-      "inviteMember",
-      "listInvitations",
-      "listMyInvitations",
-      "purgeExpiredInvitations",
-      "revokeInvitation"
-    ],
-    "functions/jev.ts": [
-      "gate",
-      "recordUsage"
-    ],
-    "functions/jobPaths.ts": [
-      "carry"
-    ],
-    "functions/labGroupSession.ts": [
-      "open"
-    ],
-    "functions/labWho.ts": [
-      "allChats",
-      "chats",
-      "isDeveloper",
-      "mine",
-      "ownChat",
-      "ownLine",
-      "page",
-      "reaches",
-      "shared",
-      "toolStats",
-      "who"
-    ],
-    "functions/layoutHeal.ts": [
-      "explainMissing",
-      "gmailConnectTimings",
-      "recordWitness",
-      "relayMissingLayouts",
-      "setupTimings"
-    ],
-    "functions/linkRepairs.ts": [
-      "claim",
-      "enqueue",
-      "fail",
-      "finish",
-      "repairDue",
-      "repairWorkspace",
-      "report"
-    ],
-    "functions/liveSession.ts": [
-      "isLive"
-    ],
-    "functions/mailCanary.ts": [
-      "delivery",
-      "send"
-    ],
-    "functions/mailCopy.ts": [
-      "startFlagged"
-    ],
-    "functions/mailHealth.ts": [
-      "mailHealth",
-      "raiseMailNotices"
-    ],
-    "functions/managedEncryption.ts": [
-      "afterPlainWrites",
-      "beginWalk",
-      "decryptWorkspace",
-      "failWalk",
-      "forgetKeptBucket",
-      "gatewayMode",
-      "keptBucketMode",
-      "pauseRollout",
-      "recordPage",
-      "resealWorkspace",
-      "restartStalledWalks",
-      "resumeRollout",
-      "retryWorkspace",
-      "rolloutCandidates",
-      "rolloutStatus",
-      "runWalk",
-      "startRollout",
-      "stopStartingNew",
-      "tick",
-      "walkPlan"
-    ],
-    "functions/managedErasure.ts": [
-      "claimManagedErasure",
-      "recordManagedErasureRun",
-      "runManagedErasure",
-      "sweepManagedErasures"
-    ],
-    "functions/managedHandoff.ts": [
-      "beginOwnStorageMove",
-      "cancelManagedStorageHandoff",
-      "chooseExistingFilesForHandoff",
-      "dismissLeftBehind"
-    ],
-    "functions/managedProvisioning.ts": [
-      "awaitManagedTargetReady",
-      "beginManagedStorageHandoff",
-      "beginManagedStorageMigration",
-      "claimManagedStorageTarget",
-      "clearManagedRetention",
-      "clearTemporaryKey",
-      "completeManagedProvisioning",
-      "deleteManagedStorageAfterHandoff",
-      "failManagedStorageMigration",
-      "finishManagedStorageMigration",
-      "managedBucketInUse",
-      "migrationForCopy",
-      "openMoverPage",
-      "promoteManagedKey",
-      "provisionManagedStorage",
-      "provisioningStanding",
-      "recordManagedProvisioning",
-      "recordMigrationPage",
-      "resumeManagedStorageMigration",
-      "retryManagedProvisioning",
-      "runManagedStorageMigration",
-      "temporaryKeyStanding"
-    ],
-    "functions/mapLook.ts": [
-      "lookOfUsername",
-      "myMapLook",
-      "setMyMapLook"
-    ],
-    "functions/mcpToolFailures.ts": [
-      "purgeOldToolFailures",
-      "recordToolFailures"
-    ],
-    "functions/meaningAdmin.ts": [
-      "meaningIndexReport",
-      "restartFastSearch",
-      "restartMeaningIndexing"
-    ],
-    "functions/meaningCensus.ts": [
-      "run"
-    ],
-    "functions/meaningProvision.ts": [
-      "provisionMeaningIndex",
-      "releaseMeaningIndex"
-    ],
-    "functions/meaningSearch.ts": [
-      "disable",
-      "enable",
-      "forgetIndex",
-      "indexForWorkspace",
-      "meaningOnForWorkspace",
-      "recordProgress",
-      "recordProvisionResult",
-      "set",
-      "status",
-      "sweep",
-      "writeTargetForWorkspace"
-    ],
-    "functions/meetingCalendar.ts": [
-      "claimMeetingCalendars",
-      "readMeetingCalendars",
-      "upcomingMeetings"
-    ],
-    "functions/meetingPreferences.ts": [
-      "myMeetingPreferences",
-      "setMyMeetingPreferences"
-    ],
-    "functions/meetingSummary.ts": [
-      "recordMeetingSummaryUsage",
-      "startMeetingSummary"
-    ],
-    "functions/meetings/demoTranscribe.ts": [
-      "consumeDemoBudget",
-      "transcribeDemoChunk"
-    ],
-    "functions/meetings/transcribe.ts": [
-      "consumeTranscribeBudget",
-      "transcribeChunk"
-    ],
-    "functions/messages.ts": [
-      "markMessageSeen",
-      "myMessageReads"
-    ],
-    "functions/messagesExport.ts": [
-      "deleteBackup",
-      "eraseBackupPage",
-      "readLogForExport",
-      "recentReads",
-      "recordDeleteAsked"
-    ],
-    "functions/metaConversions.ts": [
-      "emailFor",
-      "send"
-    ],
-    "functions/moveCatchUp.ts": [
-      "currentBindingId",
-      "runMoveCatchUp"
-    ],
-    "functions/moveCatchUpRows.ts": [
-      "adoptLateCopy",
-      "besideOf"
-    ],
-    "functions/names.ts": [
-      "changeMyUsername",
-      "checkNameAvailable",
-      "myUsername",
-      "personByName",
-      "resolveMyName",
-      "validateNameShape"
-    ],
-    "functions/nodeChaos.ts": [
-      "extras",
-      "history",
-      "recordDay"
-    ],
-    "functions/nodeFacts.ts": [
-      "behind",
-      "candidates",
-      "claim",
-      "due",
-      "finish",
-      "neighbors",
-      "page",
-      "propsAt",
-      "propsNow",
-      "publishedRows",
-      "readiness",
-      "ready",
-      "record",
-      "visibleNotes"
-    ],
-    "functions/nodeFactsDrop.ts": [
-      "drop"
-    ],
-    "functions/nodeLinkSources.ts": [
-      "linking"
-    ],
-    "functions/nodeRowMoves.ts": [
-      "archivePlan",
-      "childNames",
-      "continueRowMove",
-      "drawn",
-      "kindAt",
-      "liveAmong",
-      "markTwins",
-      "moveWorkspace",
-      "plan",
-      "planPage",
-      "rowMove",
-      "rowMoveBatch",
-      "rowMoveFor",
-      "rowMoveOverlaps",
-      "rowMovePage",
-      "rowMoveRules",
-      "rowMoveSettled"
-    ],
-    "functions/nodeRowMovesMarked.ts": [
-      "watchdogPage"
-    ],
-    "functions/nodes.ts": [
-      "bound",
-      "listChangedSince",
-      "listLive",
-      "paused",
-      "privacy",
-      "served",
-      "teamShareable"
-    ],
-    "functions/nodesAccess.ts": [
-      "addGrantees",
-      "consoleAccess",
-      "ensureFolderDefault",
-      "exportAccessState",
-      "keepActivityPrivate",
-      "narrowArrivals",
-      "narrowMove",
-      "narrowMoves",
-      "privacyEtagNow",
-      "rowsMode",
-      "setAccess",
-      "setGrantees",
-      "setOperationTier",
-      "shareList"
-    ],
-    "functions/nodesAccessFirst.ts": [
-      "callerOwns",
-      "setGrantees",
-      "setGranteesAsCaller"
-    ],
-    "functions/nodesAccessObjects.ts": [
-      "shareEntries",
-      "shareListFrame",
-      "shareListNow"
-    ],
-    "functions/nodesFeed.ts": [
-      "changes",
-      "head",
-      "walkStart"
-    ],
-    "functions/nodesGateway.ts": [
-      "folderJobs",
-      "readClearance",
-      "taken"
-    ],
-    "functions/nodesListing.ts": [
-      "editedAt",
-      "listFolder",
-      "listServed"
-    ],
-    "functions/nodesMigration.ts": [
-      "keepCurrent",
-      "report",
-      "setPaused"
-    ],
-    "functions/nodesPrivacy.ts": [
-      "accessSet",
-      "authority",
-      "isPinnedWorkspace",
-      "readerRules",
-      "scaffoldFolderDefaults"
-    ],
-    "functions/nodesPurge.ts": [
-      "purge",
-      "purgeSmallData"
-    ],
-    "functions/noteIds.ts": [
-      "copiesFor",
-      "diagnose",
-      "diagnoseAll",
-      "idLayout",
-      "keepCurrent",
-      "pathsForNoteIds",
-      "recordCopy",
-      "repairSharedIds",
-      "repairSharedIdsPage",
-      "report",
-      "sharedIdReport"
-    ],
-    "functions/noteIdsCleanup.ts": [
-      "classifyPage",
-      "countCurrent",
-      "countOld",
-      "deletableForPage",
-      "deleteCurrent",
-      "deleteGateOpen",
-      "deleteOld",
-      "deleteOpenKeys",
-      "failCleanup",
-      "finishCount",
-      "finishDelete",
-      "listCurrent",
-      "readingPage",
-      "recordDeletePage"
-    ],
-    "functions/noteIdsCleanupRun.ts": [
-      "runCount",
-      "runDelete"
-    ],
-    "functions/noteIdsCopy.ts": [
-      "backfill",
-      "checkAfterRewrite",
-      "checkHome",
-      "checkPage",
-      "claimCopy",
-      "copyPage",
-      "failCopy",
-      "failDiagnosis",
-      "finishDiagnosis",
-      "flip",
-      "pageIsCurrent",
-      "recordCheck",
-      "recordCopy",
-      "recordKeyedCheck",
-      "releaseCopy",
-      "run",
-      "runCheck"
-    ],
-    "functions/noteIdsKeyed.ts": [
-      "adoptKeyed",
-      "notesFor",
-      "productNoteKeys",
-      "recordKeyed",
-      "removeKeyed"
-    ],
-    "functions/noteIdsLookup.ts": [
-      "lookup"
-    ],
-    "functions/noteLinks.ts": [
-      "target"
-    ],
-    "functions/noteMail.ts": [
-      "askChatMail",
-      "askTexMail",
-      "getMailbox",
-      "handOverBotJoins",
-      "jobMailboxes",
-      "joinMailbox",
-      "leaveMailbox",
-      "markMailRead",
-      "texSeatMailbox"
-    ],
-    "functions/numberList.ts": [
-      "backfill"
-    ],
-    "functions/objectAccessMirror.ts": [
-      "access",
-      "dropGrantee",
-      "narrowBases",
-      "pending"
-    ],
-    "functions/objectRowsMirror.ts": [
-      "adopt",
-      "tree",
-      "wrote"
-    ],
-    "functions/obsidianPlugins.ts": [
-      "approvePlugin",
-      "claimRuntimeRequest",
-      "executePluginRequest",
-      "installCommunityPlugin",
-      "listPluginGrants",
-      "listRuntimeStates",
-      "loadPluginBundle",
-      "persistGrant",
-      "persistRuntimeSession",
-      "pluginRuntimeCapabilities",
-      "recordLifecycle",
-      "recordLifecycleEnd",
-      "recordLifecycleOutcome",
-      "recordRuntimeAudit",
-      "recoverPluginLifecycle",
-      "reportRuntimeStatus",
-      "resolveActiveGrant",
-      "resolveRuntimeSession",
-      "revokePlugin",
-      "searchCommunityPlugins",
-      "snapshotLifecycle",
-      "startLifecycleRecovery",
-      "stopPlugin",
-      "uninstallCommunityPlugin"
-    ],
-    "functions/oldCopies.ts": [
-      "beginPass",
-      "candidatePage",
-      "catchUp",
-      "deleteCopies",
-      "erasePage",
-      "exportPaths",
-      "heldRows",
-      "hideFolders",
-      "hideRows",
-      "hideWorkspace",
-      "keepCopies",
-      "listForExport",
-      "readForExport",
-      "recordPass",
-      "summary"
-    ],
-    "functions/oldCopiesObject.ts": [
-      "deleting",
-      "erase",
-      "finish"
-    ],
-    "functions/owners.ts": [
-      "ownerCandidates",
-      "resolveOwners",
-      "searchOwners",
-      "suggestOwner"
-    ],
-    "functions/pageCovers.ts": [
-      "coverTarget",
-      "recordCover"
-    ],
-    "functions/personCalendar.ts": [
-      "claimPersonCalendarRead"
-    ],
-    "functions/personEmail.ts": [
-      "claimPersonEmail"
-    ],
-    "functions/personMail.ts": [
-      "claimPersonMailRead"
-    ],
-    "functions/phoneCheck.ts": [
-      "confirmPhoneCode",
-      "myPhoneCheck",
-      "recordConfirmedPhone",
-      "reserveSend",
-      "sendPhoneCode",
-      "skipPhoneCheck",
-      "spendCheck"
-    ],
-    "functions/phoneCodes.ts": [
-      "consume",
-      "issue",
-      "storedSender",
-      "textsTex",
-      "withdraw"
-    ],
-    "functions/phoneSignIn.ts": [
-      "reserveSend",
-      "signInUser",
-      "spendCheck",
-      "start"
-    ],
-    "functions/pinReachCensus.ts": [
-      "run"
-    ],
-    "functions/pinnedAccounts.ts": [
-      "page",
-      "start",
-      "startIfDueNow"
-    ],
-    "functions/pinnedEditor.ts": [
-      "isPinnedEditor"
-    ],
-    "functions/places.ts": [
-      "followMoves",
-      "listPins",
-      "mostOpened",
-      "pin",
-      "recentNotes",
-      "recordOpen",
-      "recordRecent",
-      "reorderPins",
-      "unpin"
-    ],
-    "functions/providers.ts": [
-      "deleteSavedKeys"
-    ],
-    "functions/provisioning.ts": [
-      "recountNotes",
-      "verifyStorageBinding"
-    ],
-    "functions/referrals.ts": [
-      "cancel",
-      "claimMail",
-      "communityLinks",
-      "mine",
-      "preview",
-      "send",
-      "sendMail",
-      "undoCancel"
-    ],
-    "functions/renderPasses.ts": [
-      "clearance",
-      "mint",
-      "purgeExpired",
-      "purgeSession",
-      "spend"
-    ],
-    "functions/reports.ts": [
-      "resolveForReport",
-      "submitReport"
-    ],
-    "functions/retiredLines.ts": [
-      "clearRetiredLineRows",
-      "page",
-      "retiredLineCounts"
-    ],
-    "functions/reviewerPasswords.ts": [
-      "check",
-      "mailToTeam",
-      "revoke",
-      "set",
-      "setFromVault"
-    ],
-    "functions/reviewerReachAudit.ts": [
-      "counts"
-    ],
-    "functions/routines.ts": [
-      "claimDueRoutines",
-      "commitRoutines",
-      "homeRoutineFiles",
-      "myTimeZone",
-      "ownerTimeZone",
-      "reconcileRoutines",
-      "recordRoutineResult",
-      "recordRoutineSignal",
-      "restoreRoutineWriters",
-      "routineForNote",
-      "routineRuns",
-      "runRoutineNow",
-      "setMyTimeZone",
-      "sweepRoutineWorkspaces",
-      "takeRoutineWriters"
-    ],
-    "functions/searchTimings.ts": [
-      "markOpened",
-      "purgeOldSearchTimings",
-      "record",
-      "reportAgain",
-      "reportOpen",
-      "reportScreen",
-      "scrubLegacyPairing"
-    ],
-    "functions/seed.ts": [
-      "preview",
-      "previewSeedActor",
-      "previewStorageToken"
-    ],
-    "functions/shareCard.ts": [
-      "cardBytesForShortLink",
-      "cardBytesForToken",
-      "cardLocation",
-      "cardLocationForShortLink",
-      "cardSubject",
-      "recordCardLeaf",
-      "recordPreviewChildren",
-      "renderShareCard"
-    ],
-    "functions/sharedInbox.ts": [
-      "markSharedSeen",
-      "sharedSeenAt"
-    ],
-    "functions/sharedTitles.ts": [
-      "now",
-      "titleAsks"
-    ],
-    "functions/shares.ts": [
-      "authorizeGrantRead",
-      "authorizeShareRead",
-      "createLinkShare",
-      "createShare",
-      "createTeamShare",
-      "gatewayCreateLink",
-      "gatewayListLinks",
-      "gatewayMintTeam",
-      "gatewayMintUnlisted",
-      "gatewayNameAndDescribe",
-      "gatewayRevokeLink",
-      "grantWriter",
-      "linkShareKind",
-      "listGrantedFolder",
-      "listSharedWithMe",
-      "listShares",
-      "liveEntry",
-      "mintLinkShare",
-      "previewForNote",
-      "previewForShortLink",
-      "previewTitleForToken",
-      "readGrantedNote",
-      "readSharedImage",
-      "readSharedNote",
-      "readShortLink",
-      "resolveShare",
-      "revokeShare",
-      "setShareCollecting",
-      "setShareSlug",
-      "shortLinkToken",
-      "stampEntryNoteIds",
-      "visibleGrantedPaths",
-      "writeGrantedNote"
-    ],
-    "functions/sheetSources.ts": [
-      "appendThroughSource",
-      "create",
-      "insertSource",
-      "list",
-      "noteSourceUse",
-      "revoke",
-      "sourceByKeyHash",
-      "spendSourceRows"
-    ],
-    "functions/signInAlerts.ts": [
-      "myPhonePause",
-      "purgeExpiredAlerts",
-      "reportNotMe",
-      "resumePhoneSignIn",
-      "sendAlert",
-      "storeAlert",
-      "useAlert"
-    ],
-    "functions/signInCodes.ts": [
-      "issue",
-      "mailToTeam"
-    ],
-    "functions/signInEmails.ts": [
-      "adoptGoogleAddress",
-      "codeFor",
-      "confirmAddEmail",
-      "consumeCode",
-      "mailCode",
-      "myEmails",
-      "prepareCode",
-      "removeEmail",
-      "setMailEmail",
-      "startAddEmail"
-    ],
-    "functions/signupAlerts.ts": [
-      "facts",
-      "send"
-    ],
-    "functions/signupChannels.ts": [
-      "atCreation",
-      "fromApp",
-      "heard",
-      "heardAsk"
-    ],
-    "functions/smallData.ts": [
-      "dropIcons",
-      "emojiLeaf",
-      "emojiList",
-      "exported",
-      "forward",
-      "icons",
-      "imported",
-      "ledger",
-      "putEmoji",
-      "recordForwarding",
-      "released",
-      "remapIcons",
-      "removeEmoji",
-      "request",
-      "setIcon",
-      "snapshot"
-    ],
-    "functions/smallDataObject.ts": [
-      "ledgerToSend",
-      "sendLedger"
-    ],
-    "functions/spelling.ts": [
-      "forgetSpellingWord",
-      "learnSpellingWord",
-      "mySpelling",
-      "setMySpelling"
-    ],
-    "functions/splicedScan.ts": [
-      "dropScan",
-      "leaseRun",
-      "mintScan",
-      "nextBindings",
-      "recordProgress",
-      "result",
-      "run"
-    ],
-    "functions/staffDeletion.ts": [
-      "deleteArchivedAccount"
-    ],
-    "functions/staffSecondFactor.ts": [
-      "census",
-      "myStaffFactor",
-      "resetForEmail",
-      "startEnrollment",
-      "submitCode"
-    ],
-    "functions/stagingPersonas.ts": [
-      "prepare"
-    ],
-    "functions/stagingStorage.ts": [
-      "checkStagingStorage",
-      "stagingWorkspaceFor",
-      "startStagingStorage"
-    ],
-    "functions/storage.ts": [
-      "applyBinding",
-      "applyBotHookRekey",
-      "applyConnectionRekey",
-      "applyDataKeyRekey",
-      "applyGoogleConnectionRekey",
-      "applyManagedMigrationRekey",
-      "applyOAuthClientRekey",
-      "applyPlatformSecretRekey",
-      "applyProviderCredentialRekey",
-      "applyRekey",
-      "bindStorage",
-      "disconnectStorage",
-      "getBindingForGateway",
-      "getBindingRow",
-      "getStorageBinding",
-      "listConnectorRekeyCandidates",
-      "listDataKeyRekeyCandidates",
-      "listGoogleConnectionRekeyCandidates",
-      "listManagedMigrationRekeyCandidates",
-      "listPlatformSecretRekeyCandidates",
-      "listProviderCredentialRekeyCandidates",
-      "listRekeyCandidates",
-      "observeStorageLayout",
-      "recordNoteCount",
-      "recordStorageLayoutState",
-      "recordVerification",
-      "rekeyStorageBindings",
-      "reverifyStorage",
-      "startManagedStorageHandoff",
-      "startStorageMove",
-      "sweepUnprobedCapabilities"
-    ],
-    "functions/storageMover.ts": [
-      "claimPage",
-      "dropPage",
-      "mintPage"
-    ],
-    "functions/telemetry.ts": [
-      "betaNoticeSeen",
-      "markBetaNoticeSeen",
-      "myTelemetryPreferences",
-      "setMyTelemetryPreferences"
-    ],
-    "functions/testAccounts.ts": [
-      "backfill"
-    ],
-    "functions/texChatHomeCensus.ts": [
-      "census"
-    ],
-    "functions/texChatHomeGrants.ts": [
-      "homeGrants"
-    ],
-    "functions/texChatHomeManifest.ts": [
-      "clearances",
-      "manifests"
-    ],
-    "functions/texChatHomePeople.ts": [
-      "nameAgain",
-      "nameAgainNow",
-      "pinnedWorkspace"
-    ],
-    "functions/texChatLanding.ts": [
-      "chatHomedIn",
-      "chatsOfHomes"
-    ],
-    "functions/texChatMoves.ts": [
-      "askTexChatMove",
-      "claimTexChatMoves",
-      "listTexChatMoves",
-      "reportTexChatMove"
-    ],
-    "functions/texChatTotals.ts": [
-      "totals"
-    ],
-    "functions/texCheckIns.ts": [
-      "sendSignal"
-    ],
-    "functions/texCommands.ts": [
-      "applyTexCommand"
-    ],
-    "functions/texDashboard.ts": [
-      "act",
-      "deskFor",
-      "deskNotesFor",
-      "readNote",
-      "triage",
-      "triageNow"
-    ],
-    "functions/texFolderEditGrants.ts": [
-      "sweep"
-    ],
-    "functions/texFolderEditRevoke.ts": [
-      "revoke",
-      "revokeIn",
-      "withEdits"
-    ],
-    "functions/texFolderNamesRows.ts": [
-      "personalPage"
-    ],
-    "functions/texFolderTeamNarrow.ts": [
-      "narrow",
-      "narrowIn",
-      "withTeamBases"
-    ],
-    "functions/texGuestRetire.ts": [
-      "chatHomeAccess",
-      "finishChat",
-      "page",
-      "retireChat",
-      "run"
-    ],
-    "functions/texHistoryMigrationRows.ts": [
-      "kindOf"
-    ],
-    "functions/texHistoryShape.ts": [
-      "shape"
-    ],
-    "functions/texHome.ts": [
-      "gmailFor",
-      "gmailStep",
-      "mine"
-    ],
-    "functions/texIdentity.ts": [
-      "cardsForGateway",
-      "chatPeopleForGateway",
-      "forGateway",
-      "groupsForGateway",
-      "holdersForGateway",
-      "senderForGateway"
-    ],
-    "functions/texJobGrants.ts": [
-      "endTexJob",
-      "grantTexJob",
-      "linkedPeople",
-      "personOfPhone",
-      "resolveGrantUserId"
-    ],
-    "functions/texLedgerExport.ts": [
-      "groupChatsForExport",
-      "listChatLedgersForExport",
-      "readChatLedgerForExport"
-    ],
-    "functions/texLineAdmin.ts": [
-      "myStaffHandle",
-      "personTexGroups"
-    ],
-    "functions/texMachineChats.ts": [
-      "attachTexMachineToChat",
-      "attachTexMachineToChatAs",
-      "chatPeopleAs",
-      "detachTexMachineFromChat",
-      "detachTexMachineFromChatAs",
-      "texMachinesForGrant"
-    ],
-    "functions/texMachineDevices.ts": [
-      "approveTexMachinePairingFromGrant",
-      "leaveTexMachine"
-    ],
-    "functions/texMachineTexts.ts": [
-      "approveTexMachinePairingFromTexts",
-      "texMachinesOwnedBy"
-    ],
-    "functions/texMachines.ts": [
-      "approveByHash",
-      "approveTexMachinePairing",
-      "claimTexMachine",
-      "countPairingAttempt",
-      "declineByHash",
-      "declineTexMachinePairing",
-      "issueTexMachineRunGrant",
-      "listTexMachines",
-      "pendingByHash",
-      "pendingTexMachinePairing",
-      "purgeExpiredTexMachinePairings",
-      "readTexMachinePairing",
-      "registerTexMachine",
-      "resolveTexMachine",
-      "revokeTexMachine",
-      "revokeTexMachineAs",
-      "revokeTexMachineRunGrant",
-      "startTexMachinePairing"
-    ],
-    "functions/texMail.ts": [
-      "claimTexMailRuns"
-    ],
-    "functions/texMigration.ts": [
-      "run"
-    ],
-    "functions/texMigrationRows.ts": [
-      "migrationWorkspaceBySlug",
-      "rowsPage",
-      "switchKey"
-    ],
-    "functions/texOldLine.ts": [
-      "getTexOldLine",
-      "oldLineForWorker",
-      "setTexOldLine"
-    ],
-    "functions/texOnboarding.ts": [
-      "funnel",
-      "recordForPhone",
-      "stateForOwner"
-    ],
-    "functions/texPage.ts": [
-      "applyTexPageSettings",
-      "guestsFor",
-      "pageFor"
-    ],
-    "functions/texPersonMerge.ts": [
-      "run"
-    ],
-    "functions/texReviews.ts": [
-      "claimReviewNote",
-      "conversationFacts",
-      "reviewFiling",
-      "textsSharingFacts"
-    ],
-    "functions/texSettingsMigration.ts": [
-      "moveToInstructions"
-    ],
-    "functions/texStagingPersona.ts": [
-      "personaIsTexLive",
-      "phoneOwner",
-      "phoneOwners",
-      "setUp",
-      "status"
-    ],
-    "functions/texStoreTickets.ts": [
-      "mint",
-      "open"
-    ],
-    "functions/texStoreWipe.ts": [
-      "wipeOwner",
-      "wipeWorkspace"
-    ],
-    "functions/texStyle.ts": [
-      "myTexStyle",
-      "setGroupTexStyle",
-      "setMyTexStyle",
-      "setTextsStyle",
-      "textsStyle",
-      "textsStyleOfUser"
-    ],
-    "functions/texThreadClose.ts": [
-      "audit",
-      "chatFor",
-      "close"
-    ],
-    "functions/textGroupHomeSession.ts": [
-      "openGroupHomeSession"
-    ],
-    "functions/textGroupNames.ts": [
-      "homeTitles",
-      "setChatName"
-    ],
-    "functions/textGroupUsage.ts": [
-      "shares"
-    ],
-    "functions/textGroups.ts": [
-      "applyGroupTurn",
-      "groupDecideWorkspace",
-      "setGroupEngagement"
-    ],
-    "functions/textGroupsMarked.ts": [
-      "turnWorkspaces"
-    ],
-    "functions/textGroupsStaging.ts": [
-      "isStagingGroup",
-      "purge"
-    ],
-    "functions/textLinks.ts": [
-      "applyAppTextsGrant",
-      "applyTextsGrant",
-      "claimPhoneLinkInvite",
-      "consumeLinkCode",
-      "issueLinkInvite",
-      "myPhoneLink",
-      "purgeExpiredPhoneLinkInvites",
-      "startPhoneLink",
-      "storeInviteCode",
-      "storeLinkCode",
-      "textsDecideWorkspace",
-      "textsTimeZone",
-      "textsTimeZoneOfUser",
-      "unlinkByPhone",
-      "unlinkPhone"
-    ],
-    "functions/textPhones.ts": [
-      "knownPhones"
-    ],
-    "functions/textSetup.ts": [
-      "answerSetupText",
-      "purgeTextSetups"
-    ],
-    "functions/textSignIn.ts": [
-      "consumeCode",
-      "open",
-      "openByHash",
-      "openedLinkPhone",
-      "purgeExpired",
-      "readyLink",
-      "resend"
-    ],
-    "functions/textingObjects.ts": [
-      "backfill",
-      "keepOpened",
-      "markPushed",
-      "push",
-      "recordFor",
-      "sessionHint",
-      "switchOff",
-      "switchedPersonal",
-      "textingHome",
-      "workspaceIdOf"
-    ],
-    "functions/tokenTransport.ts": [
-      "notePathToken",
-      "pathTokenCensus"
-    ],
-    "functions/transcriptionConsent.ts": [
-      "allowTranscription",
-      "gatewayConsent",
-      "hasConsent",
-      "myTranscriptionConsent",
-      "withdrawTranscription"
-    ],
-    "functions/trash.ts": [
-      "claimErasure",
-      "emptyDue",
-      "failErasure",
-      "finishErasure",
-      "listTrash",
-      "pendingErasures"
-    ],
-    "functions/trashEmptying.ts": [
-      "eraseWorkspace"
-    ],
-    "functions/trashObject.ts": [
-      "append",
-      "begin",
-      "dueFolder",
-      "settle"
-    ],
-    "functions/trashedNotes.ts": [
-      "readTrashedNote",
-      "trashedNote",
-      "trashedNoteFor"
-    ],
-    "functions/treeChanges.ts": [
-      "syncTreeChanges"
-    ],
-    "functions/treeFlips.ts": [
-      "flipDue",
-      "flipWorkspace",
-      "report"
-    ],
-    "functions/treeParents.ts": [
-      "checkDue",
-      "checkWorkspace",
-      "report"
-    ],
-    "functions/treeSignals.ts": [
-      "markTreeChanged",
-      "treeSignal",
-      "workspaceKnown"
-    ],
-    "functions/usage.ts": [
-      "pruneHourly",
-      "purgeWorkspaceHourly",
-      "record",
-      "recordHourly",
-      "reportAppSession"
-    ],
-    "functions/usageAnalytics.ts": [
-      "report"
-    ],
-    "functions/usageFold.ts": [
-      "foldPastShards"
-    ],
-    "functions/usagePeople.ts": [
-      "exportRows",
-      "mark",
-      "prune"
-    ],
-    "functions/vault.ts": [
-      "checkVaultRequest",
-      "confirmVaultShare",
-      "consumeVaultRequest",
-      "describeVaultRequest",
-      "issueVaultRequest",
-      "liveViewRequest",
-      "purgeExpiredVaultRequests",
-      "recordVaultAudit",
-      "requestByHash",
-      "requestLabels",
-      "revealVaultEntry",
-      "runVaultOperation",
-      "saveVaultLogin"
-    ],
-    "functions/vaultByText.ts": [
-      "chatShareLabel",
-      "memberByHandle",
-      "textActor"
-    ],
-    "functions/vaultChatLinks.ts": [
-      "chatForPage",
-      "chatOfGrant",
-      "inviteFromVaultLink",
-      "sharesForSave"
-    ],
-    "functions/vaultMove.ts": [
-      "moveVaultKey",
-      "vaultMoveTargets"
-    ],
-    "functions/vaultNotify.ts": [
-      "claimGivenMail",
-      "sendGivenMail"
-    ],
-    "functions/vaultPeople.ts": [
-      "accessNames",
-      "everyonesAccessNames",
-      "labels",
-      "shareTarget",
-      "vaultShareChoices",
-      "workspaceHandle",
-      "workspaceKind"
-    ],
-    "functions/vaultSettings.ts": [
-      "allowVaultAI",
-      "cutOffVaultAI",
-      "deleteVaultEntry",
-      "editVaultEntry",
-      "giveVaultKey",
-      "listVaultEntries",
-      "startVaultLink",
-      "takeBackVaultKey"
-    ],
-    "functions/vaultWatch.ts": [
-      "savedSince"
-    ],
-    "functions/waitlist.ts": [
-      "admitted",
-      "describe",
-      "enter",
-      "mailFacts",
-      "sendMail"
-    ],
-    "functions/waitlistStatus.ts": [
-      "answer",
-      "status"
-    ],
-    "functions/waitlistTex.ts": [
-      "putOnLine",
-      "recordOutcome",
-      "texFacts"
-    ],
-    "functions/waitlistText.ts": [
-      "claimText",
-      "sendAdmitted",
-      "textFacts"
-    ],
-    "functions/websites.ts": [
-      "beginRouteReconciliation",
-      "commitRouteReconciliation",
-      "forgetKeptPages",
-      "formSiteStart",
-      "gatewaySite",
-      "homeSiteWorkspace",
-      "invalidateRouteIndex",
-      "markWebsitePublicationEnsured",
-      "markWebsiteStarterEnsured",
-      "narrowRouteIndex",
-      "previewAddress",
-      "publicationRepairActor",
-      "publish",
-      "reconcileWorkspace",
-      "recordRouteChange",
-      "recordRouteChangeAt",
-      "refreshRouteStatuses",
-      "resolveAddress",
-      "resolvePage",
-      "siteFacts",
-      "siteIcon",
-      "siteIconPlan",
-      "siteRevision",
-      "siteRootNow",
-      "siteShotTarget",
-      "siteSnapshot",
-      "siteVersions",
-      "sweepRouteReconciliation",
-      "websiteAddressPlan",
-      "websiteEverReconciled",
-      "websiteLinkCatalog",
-      "websitePublicationRepairNeeded",
-      "websiteResolutionPlan",
-      "websiteStarterRepairNeeded"
-    ],
-    "functions/workspaceDomains.ts": [
-      "addWorkspaceDomain",
-      "joinWithDomain",
-      "listWorkspaceDomains",
-      "myDomainWorkspaces",
-      "removeWorkspaceDomain",
-      "updateWorkspaceDomain"
-    ],
-    "functions/workspaceMoves.ts": [
-      "list",
-      "memberWorkspaceIds",
-      "moveCandidates",
-      "recordAgentMove"
-    ],
-    "functions/workspaceObjectAccessParity.ts": [
-      "dryRun"
-    ],
-    "functions/workspaceObjectBinding.ts": [
-      "clear"
-    ],
-    "functions/workspaceObjectEncryption.ts": [
-      "record"
-    ],
-    "functions/workspaceObjectMarks.ts": [
-      "done",
-      "drop",
-      "open",
-      "prune",
-      "pruneUnmarked",
-      "report"
-    ],
-    "functions/workspaceObjectPush.ts": [
-      "ack",
-      "claim",
-      "drain",
-      "failed",
-      "page",
-      "pending",
-      "release",
-      "stale",
-      "sweep",
-      "treeReadsWait",
-      "waitingSince"
-    ],
-    "functions/workspaceObjects.ts": [
-      "backfill",
-      "parity",
-      "setHome",
-      "setHomeBySlug",
-      "syncRows"
-    ],
-    "functions/workspaceObjectsMove.ts": [
-      "advance",
-      "sweep"
-    ],
-    "functions/workspaceObjectsMoveRows.ts": [
-      "census",
-      "claimMove",
-      "factsFor",
-      "releaseMove",
-      "renewMove",
-      "toMove"
-    ],
-    "functions/workspaceObjectsRepair.ts": [
-      "repair",
-      "repairRecent"
-    ],
-    "functions/workspaceObjectsRows.ts": [
-      "atHome",
-      "describeUnopened",
-      "homeOf",
-      "keysWrittenSince",
-      "notesOf",
-      "recordCopy",
-      "recordFor",
-      "recordHome",
-      "recordParity",
-      "rowReadsKey",
-      "rowsPage",
-      "workspaceBySlug",
-      "workspacesPage"
-    ],
-    "functions/workspaces.ts": [
-      "applyStructure",
-      "createWorkspace",
-      "disableWebsite",
-      "enableWebsite",
-      "getWebsiteState",
-      "getWorkspace",
-      "handOver",
-      "leaveWorkspace",
-      "listMembers",
-      "listMyWorkspaces",
-      "ownership",
-      "recordWebsiteEnabled",
-      "recordWorkspaceIconPhoto",
-      "removeMember",
-      "retireSetupWidget",
-      "setMeetingsFolder",
-      "setMemberRole",
-      "setWorkspaceDisplayName",
-      "setWorkspaceIcon",
-      "websiteStateForEnable",
-      "workspaceIconLeaf"
-    ],
-    "functions/xConversions.ts": [
-      "emailFor",
-      "send"
-    ],
-    "http.ts": [
-      "domainResolve",
-      "noteLinkCard",
-      "noteLinkPreview",
-      "shareCard",
-      "shareNotePreview",
-      "sharePreview",
-      "shareShortLinkCard",
-      "shareShortLinkPreview",
-      "siteCard",
-      "siteHome",
-      "siteHomeRevision",
-      "sitePage",
-      "sitePreview",
-      "siteRevisionRoute"
-    ]
+    "functions/accessConnections.ts": ["connectionOf","createHeld","personOf"],
+    "functions/accessMirror.ts": ["apply"],
+    "functions/accessMirrorGrants.ts": ["drop","fallback"],
+    "functions/accessObjectPush.ts": ["ack","addRows","claim","drain","pending","release","stale","sweep"],
+    "functions/accessObjects.ts": ["backfill","parity","setAccess","setAccessBySlug","setAccessEvery"],
+    "functions/accessObjectsExpected.ts": ["invites","membersPageOf","person"],
+    "functions/accessObjectsRows.ts": ["accessOf","accessRecordFor","recordAccess","recordAccessCopy","recordAccessParity","workspaceFacts","workspacesPage"],
+    "functions/accessProfiles.ts": ["profilesFor"],
+    "functions/accessReachResend.ts": ["resend"],
+    "functions/accessTakeAway.ts": ["finish","planOf","retried","run"],
+    "functions/account.ts": ["deleteAccount","deleteTestWorkspace","deleteWorkspace"],
+    "functions/accountDeletion.ts": ["deletionPreview"],
+    "functions/accountName.ts": ["myName","setMyName","textedOwner","writeName"],
+    "functions/accountSetup.ts": ["finishSetup","mySetup"],
+    "functions/admin.ts": ["addToWaitlist","admitWaitlist","agentReport","aiCostsAccount","aiCostsCloudflare","aiCostsReport","amIAdmin","applySecret","censusReport","changeTexAllowlist","deleteCommunityLink","deleteSecret","getSignupAlerts","grantInvites","jevUsageReport","listCommunityLinks","listPeople","listReferrals","listSecrets","listWaitlist","personCodeLimit","readIntegrationSecret","readIntegrationSecrets","recordTexAllowlist","removeFromWaitlist","requireAdminActor","resetPersonCodeLimit","revokeReferral","saveCommunityLink","searchReport","secretEnvelope","secretEnvelopes","setInvitesOff","setJevSwitch","setPersonArchived","setPersonPhone","setSecret","setSignInTextsSender","setSignupAlerts","signInTexts","texAllowlist","texPeople","texReport","textUntoldPhoneWaitlist","traceReferral","untoldPhoneWaitlist","usageReport","waitlistLandingCounts"],
+    "functions/adminStorage.ts": ["moveWorkspaceHome","recordMoveOutcome","recordMoveProgress","runMove","storageReport"],
+    "functions/agentGrant.ts": ["applyConsoleGrant","applyConsoleGrantBehind","mintConsoleGrant"],
+    "functions/agentTurnMarks.ts": ["backfill"],
+    "functions/agentTurns.ts": ["purgeOldAgentTurns","recordAgentTurn"],
+    "functions/appVitals.ts": ["exportRows","prune","report"],
+    "functions/appearance.ts": ["myAppearance","setMyAppearance"],
+    "functions/archiveTidy.ts": ["catchUp","tidyWorkspace"],
+    "functions/audit.ts": ["listEvents","recordEvent"],
+    "functions/authorizations.ts": ["applyApproval","applyDenial","applyOwnMachineApproval","approveAuthorization","approveOwnMachineGrant","denyAuthorization","getAuthorizationRequest","listMyMachines","purgeExpiredAuthorizations"],
+    "functions/backupPending.ts": ["pendingBackups","retryPendingBackups"],
+    "functions/billing.ts": ["activateTestPremium","applyStripeEvent","billingSession","noteCap","recordSessionResult","refreshNoteCount","sessionForAction","setEntitlements","startCheckout","startFreeManaged","startPortal","status"],
+    "functions/billingStripe.ts": ["cancelEveryChargeableSubscription","cancelSubscription","countChargeableSubscriptions","createCheckoutSession","createPortalSession"],
+    "functions/billingWindDown.ts": ["liveSubscriptionIds"],
+    "functions/bindingSiblings.ts": ["forWorkspace"],
+    "functions/blocks.ts": ["blockPerson","listBlockedPeople","unblockPerson"],
+    "functions/botHelpers.ts": ["claimBotHelper","endBotHelper","purgeExpiredBotHelpers","startBotHelper"],
+    "functions/botHookTickets.ts": ["mintBotHookTicket","spendBotHookTicket"],
+    "functions/botHooks.ts": ["authorizeBotCall","authorizeObjectMail","botHookList","botHookListFor","callBotHook","carryBotHook","hookForCall","noteBotCall","removeBotHook","removeBotHookFor","setBotHook","setBotHookFor","storeBotHook","testBotHook"],
+    "functions/botLoginsCarry.ts": ["carriedBotFor"],
+    "functions/browserHandbacks.ts": ["handedBackSince","markHandedBack"],
+    "functions/browserProfiles.ts": ["forgetProfile","keepProfile","liveProfile","releaseOutcome","releaseProfile","releaseRow"],
+    "functions/bugNotes.ts": ["destination","shareWithTeam"],
+    "functions/builtInFolders.ts": ["add","jobs","setJob","survey","writeJob"],
+    "functions/builtinModel.ts": ["recordBuiltinUsage","spendShare","startBuiltinTurn"],
+    "functions/calendarConnect.ts": ["applyCalendarConnectionBinding","completeCalendarConnect","consumeCalendarAttemptAndExchange","exchangeAndBindCalendar","findSingleConnectionForWorkspace","parkCalendarAttempt","recordCalendarConnectFailure","startCalendarConnect"],
+    "functions/calendarWrite.ts": ["claimCalendarWrite"],
+    "functions/cardAssets.ts": ["appendChunk","recordWasm","wasmAsset"],
+    "functions/cardRender.ts": ["installWasm","renderCard","renderNoteCard","renderSiteCard"],
+    "functions/cardsKey.ts": ["applyCardsKey","applyCardsKeyBehind","mintCardsKey"],
+    "functions/chaosScore.ts": ["chaosScore"],
+    "functions/chatHomesPush.ts": ["push"],
+    "functions/chatNotesCensus.ts": ["run"],
+    "functions/chatNotesMove.ts": ["one","page","run"],
+    "functions/chatProduct.ts": ["applyChatConnectionBinding","completeChatConnect","consumeChatAttemptAndExchange","exchangeAndBindChat","parkChatAttempt","productsForConnection","recordChatCursors","setChatSpaceState","startChatConnect"],
+    "functions/cloudflare.ts": ["beginProvisioning","completeProvisioning","dismissProvisioning","failProvisioning","getCloudflareProvisioning","getCloudflareSetupLink","getProvisioningJob","provisionCloudflareR2","provisionCloudflareStorage","purgeExpiredProvisioning"],
+    "functions/collaborationFiling.ts": ["claim","fileDue","fileWorkspace","recordFailure","recordNoStore","recordPage","report"],
+    "functions/collect.ts": ["collectContextWritable","collectTarget","spendCollectSlot","submitThroughLink"],
+    "functions/collectCapAlert.ts": ["deliver","recipientFor"],
+    "functions/commentEmail.ts": ["claim","recipient"],
+    "functions/connectionApps.ts": ["appConnectionForCall","appsForPerson","callApp","noteTools","saveRefreshedTokens"],
+    "functions/connectionClients.ts": ["registeredClient","saveRegisteredClient"],
+    "functions/connectionConsent.ts": ["finishStandardConsent","standardConsentUrl"],
+    "functions/connectionSettings.ts": ["issueSettingsLink","myApps","startAppConnect"],
+    "functions/connections.ts": ["callProvider","completeProviderConnect","connectLinkInfo","connectionState","connectionsForCall","consumeConnectAttempt","disconnectConnection","issueConnectLink","listConnections","noteCall","noteConnectFailed","parkConnectAttempt","revokeToken","sealAttemptVerifier","startProviderConnect","storeConnection"],
+    "functions/consoleAi.ts": ["costs","meter","turns"],
+    "functions/consoleHome.ts": ["needs"],
+    "functions/consolePeople.ts": ["accountsPage","closeInbox","invitesPage","openInboxes","peopleUsage","restoreWaitlist","tellLetIn","waitlistPage"],
+    "functions/consolePeopleActivity.ts": ["activityRows","peopleActivity"],
+    "functions/contentReports.ts": ["listReports","recordContentReport","reportFacts","sendReportMail","setReportHandled"],
+    "functions/contextMoves.ts": ["advanceContextMove","dismissContextMove","listContextMoves","openMove","readMove","recordMoveProgress","reopenMove","resumeContextMove","startContextMove"],
+    "functions/contextPlugins.ts": ["listPlugins","membershipFor","recordSwitch","setPluginEnabled"],
+    "functions/controlPlane.ts": ["claimGatewayJob","consumeAuthorizationCode","createGatewayJob","editorClearanceForGateway","openGatewayJob","openStorageBinding","ownerClearanceForGateway","pruneGrantResolveCache","rememberGrantResolve","reportGatewayJob","resolveGatewaySession","resolveGrantByAccessToken","resolveLivePresenceGrants","revokeGrantByToken","rotateGrant","startAuthorization","sweepImageUploads"],
+    "functions/credentialKeyCensus.ts": ["run"],
+    "functions/customDomains.ts": ["admitLookup","checkNow","connect","emailSteps","finishRemoval","forAgent","liveMailFacts","recordCheck","recordOneClick","recordRegistration","recordSurvey","remove","resolveHost","rowForProvider","setHomepage","settings","stepsMailFacts","sweep"],
+    "functions/customDomainsLookup.ts": ["lookup"],
+    "functions/customDomainsMail.ts": ["sendLive","sendSteps"],
+    "functions/customDomainsProvision.ts": ["check","deprovision","detectProvider","provision"],
+    "functions/devlog.ts": ["devlogSeenWeek","markDevlogSeen"],
+    "functions/dreams.ts": ["recordDreamAsked","requestDreamNow"],
+    "functions/emailProof.ts": ["confirmEmailProof","consumeCode","mailCode","myEmailProof","mySessions","prepareCode","previewReissue","requireConnectorProof","requireProof","requireProofToRebind","sessionFor","signOutEverywhere","signOutOthers","startEmailProof"],
+    "functions/emailRecovery.ts": ["cancelByHash","cancelByLink","cancelMine","confirmEmailRecovery","consumeCode","finishDue","mail","myEmailRecovery","notifyCurrentEmails","prepareCode","remind","reminderTargets","startEmailRecovery"],
+    "functions/emoji.ts": ["add","importSlackmoji","list","read","remove","rename","searchSlackmojis","slackmojiPreview"],
+    "functions/emojiMeaning.ts": ["charOf","claimFill","dropOld","fill","insertBatch","markReady","prepareSuggest","setState"],
+    "functions/encryptionKeys.ts": ["applyStartWorkspaceKeyRotation","authorizeEncryptionExport","completeWorkspaceKeyRotation","exportEncryptionKeys","exportWorkspaceDataKeys","getActiveWorkspaceKeyRotation","insertDataKeyIfAbsent","listDataKeyRows","openWorkspaceDataKey","startWorkspaceKeyRotation"],
+    "functions/exportAccess.ts": ["exportAccess"],
+    "functions/faces.ts": ["clearMyPhoto","myPeople","recordMyPhoto","setMyPhoto","workspacePhoto","workspacePhotoSource"],
+    "functions/fastSearch.ts": ["autoEnable","bindingForWorkspace","claimProjection","disable","enable","forgetIndex","projectionTargetForWorkspace","recordProjectionProgress","recordProvisionResult","releaseForStorage","releaseProjection","searchableContexts","searchableContextsFor","status","sweepStalledBackfills"],
+    "functions/fastSearchProvision.ts": ["provisionIndex","releaseIndex"],
+    "functions/featureFlags.ts": ["addFlagGroup","addFlagPerson","addGroupPerson","clearRetiredFlag","createTesterGroup","deleteTesterGroup","listFlags","myFlags","removeFlagGroup","removeFlagPerson","removeGroupPerson","setFlagMode"],
+    "functions/feedback.ts": ["ackReportAnswers","closeReport","feedbackAvailable","markFeedbackAnswered","markFeedbackSent","pendingReportAnswers","purgeExpiredFeedbackReceipts","queueReportAnswer","releaseFeedback","reserveFeedback","submitFeedback"],
+    "functions/files.ts": ["activityLastSeen","archiveEntry","authorizeFileAccess","authorizeFileRole","clearVaultImportBatch","copyEntry","createDirectory","deleteEntry","duplicateEntry","folderPaths","importVaultBatch","importVaultJobBatch","latestVaultImportJob","listActivity","listFiles","listManagedPlugins","listObsidianPlugins","markActivitySeen","markWorkspaceActivity","moveEntry","namedAudience","notePaths","pauseVaultImport","readNote","readNoteImage","readNotes","readRemoteImage","recordVaultClearBatch","recordVaultImportBatch","removeNoteEncryption","restoreTrashEntry","runFileOperation","runStorageLayoutMigration","searchContext","searchContexts","setDirectoryVisibility","setFolderGroup","setNoteGroup","setNoteVisibility","setWorkspaceIconPhoto","startVaultImport","storeNoteImage","syncManifest","trashEntry","updateStorageLayout","vaultImportJobForBatch","workspaceGraph","workspaceIconPhoto","writeNote"],
+    "functions/flagObjects.ts": ["flagSetFor","markFlagsPushed","pushPeople","reconcile","switchedPeople"],
+    "functions/folderIcons.ts": ["list","set","suggest"],
+    "functions/folderNotes.ts": ["folderNotes"],
+    "functions/folderNumbers.ts": ["pinPage","plan","run","unpinRows","workspacePage"],
+    "functions/folderNumbersDiagnose.ts": ["page"],
+    "functions/folderNumbersNudge.ts": ["nudge","stopped"],
+    "functions/folderOrder.ts": ["set","write"],
+    "functions/folderSort.ts": ["heldInside","set","workspaceSort","write"],
+    "functions/folders.ts": ["undoNewFolder"],
+    "functions/formNotify.ts": ["claimSlot","deliver","recordSent","resolveRecipient","resolveRecipientById","sendDigest","takeDigest"],
+    "functions/forms.ts": ["formActor","retractSubmission","submitForm","updateSubmission","voteForm"],
+    "functions/foundingPremium.ts": ["catchUp"],
+    "functions/gatewayHandles.ts": ["resolve"],
+    "functions/gatewayMembers.ts": ["change","list"],
+    "functions/gatewayWorkspaces.ts": ["answerInvitation","applyLayout","checkName","createShared","invite","myInvitations"],
+    "functions/gmailAllMail.ts": ["setGmailAllMail"],
+    "functions/gmailDayRepair.ts": ["queueDayRepair","rearmRecentImports"],
+    "functions/gmailPush.ts": ["eligible","landed","mailboxes","markFlaggedDueNow","renew","stalled"],
+    "functions/gmailSendAs.ts": ["addressOf","dueRows","record","refreshDue","refreshOne","rowsForToken"],
+    "functions/googleChatSend.ts": ["claimChatRead","claimChatSend","claimChatSpaceRead"],
+    "functions/googleClients.ts": ["adoptOneConsent","applyAgentGrant","cacheAgentAccessToken","consumeAgentAttempt","dropAgentGrant","exchangeAndBindAgent","forgetAgentAttempt","parkAgentAttempt","revokeAgentGrant","startGoogleAgentConnect"],
+    "functions/googleClientsAccess.ts": ["agentConnectTarget","aiAccessCensus","aiAccessCensusPage","myGoogleAiAccess"],
+    "functions/googleConnect.ts": ["applyGmailConnectionBinding","cacheAccessToken","completeGmailConnect","completeGoogleConnect","consumeAttemptAndExchange","consumeGoogleAttemptAndExchange","disconnectGoogleConnection","dropCachedAccessToken","exchangeAndBind","exchangeAndBindGoogle","failGoogleGmailBackfillRun","getConnectionForSync","googleGmailBackfillForRun","listGoogleConnections","listMailboxSlugs","markReconnectRequired","mintGoogleAccessToken","mintGoogleAccessTokenOutcome","parkAttempt","recordConnectFailure","recordGoogleGmailBackfillPass","requirePersonalOwner","revokeGoogleGrant","startGmailConnect","startGoogleConnect","startGoogleSyncRun","stopGoogleGmailBackfillRun","updateGoogleSyncDestination"],
+    "functions/googleMailProbe.ts": ["probeRows","report"],
+    "functions/googleNarrowing.ts": ["keepRowIfNarrower"],
+    "functions/googlePush.ts": ["acceptCalendarNotification","pokeFromPubsub","pushState","recordPushWatch"],
+    "functions/googleReconnect.ts": ["recheckRevokedGrants","revokedGrantCandidates"],
+    "functions/googleScopeCheck.ts": ["calendarReaders","recheckCalendarWrite","recordGrantedScopes"],
+    "functions/googleSync.ts": ["googleForwardSyncJob","recordGoogleForwardSyncPass","sweepDueGoogleSyncs","updateGoogleSyncInterval"],
+    "functions/googleSyncHealth.ts": ["report"],
+    "functions/grantReader.ts": ["readerOf"],
+    "functions/grants.ts": ["createGrant","getClient","listGrants","noteToolsListed","purgeExpiredRateLimits","registerClient","resolveGrantByRefreshToken","revokeGrant","touchGrant"],
+    "functions/groupHolds.ts": ["recordHold","shareHold"],
+    "functions/groups.ts": ["addGroupMember","createGroup","deleteGroup","groupByName","listGroups","removeGroupMember"],
+    "functions/guestPass.ts": ["authorizeRead","dropPass","enrol","readNote","reserveSend","signOut","spendCheck","start","usePass","verify"],
+    "functions/handoffEmail.ts": ["claimHandoffEmail","sendHandoffEmail"],
+    "functions/heartbeats.ts": ["armChatLooks","requestAttention"],
+    "functions/ingestion.ts": ["getIngestionSettings","updateIngestionSettings"],
+    "functions/ingestionGateway.ts": ["openIngestionBinding","purgeExpiredIngestionTickets","recordIngestion","resolveForIngestion","spendIngestionTicket","ticketInbox"],
+    "functions/invitationEmail.ts": ["claimInvitationEmail","sendInvitationEmail"],
+    "functions/invitations.ts": ["acceptInvitation","declineInvitation","inviteMember","listInvitations","listMyInvitations","purgeExpiredInvitations","revokeInvitation"],
+    "functions/jev.ts": ["gate","recordUsage"],
+    "functions/jobPaths.ts": ["carry"],
+    "functions/labGroupSession.ts": ["open"],
+    "functions/labWho.ts": ["allChats","chats","isDeveloper","mine","ownChat","ownLine","page","reaches","shared","toolStats","who"],
+    "functions/layoutHeal.ts": ["explainMissing","gmailConnectTimings","recordWitness","relayMissingLayouts","setupTimings"],
+    "functions/linkRepairs.ts": ["claim","enqueue","fail","finish","repairDue","repairWorkspace","report"],
+    "functions/liveSession.ts": ["isLive"],
+    "functions/mailCanary.ts": ["delivery","send"],
+    "functions/mailCopy.ts": ["startFlagged"],
+    "functions/mailHealth.ts": ["mailHealth","raiseMailNotices"],
+    "functions/managedEncryption.ts": ["afterPlainWrites","beginWalk","decryptWorkspace","failWalk","forgetKeptBucket","gatewayMode","keptBucketMode","pauseRollout","recordPage","resealWorkspace","restartStalledWalks","resumeRollout","retryWorkspace","rolloutCandidates","rolloutStatus","runWalk","startRollout","stopStartingNew","tick","walkPlan"],
+    "functions/managedErasure.ts": ["claimManagedErasure","recordManagedErasureRun","runManagedErasure","sweepManagedErasures"],
+    "functions/managedHandoff.ts": ["beginOwnStorageMove","cancelManagedStorageHandoff","chooseExistingFilesForHandoff","dismissLeftBehind"],
+    "functions/managedProvisioning.ts": ["awaitManagedTargetReady","beginManagedStorageHandoff","beginManagedStorageMigration","claimManagedStorageTarget","clearManagedRetention","clearTemporaryKey","completeManagedProvisioning","deleteManagedStorageAfterHandoff","failManagedStorageMigration","finishManagedStorageMigration","managedBucketInUse","migrationForCopy","openMoverPage","promoteManagedKey","provisionManagedStorage","provisioningStanding","recordManagedProvisioning","recordMigrationPage","resumeManagedStorageMigration","retryManagedProvisioning","runManagedStorageMigration","temporaryKeyStanding"],
+    "functions/mapLook.ts": ["lookOfUsername","myMapLook","setMyMapLook"],
+    "functions/mcpToolFailures.ts": ["purgeOldToolFailures","recordToolFailures"],
+    "functions/meaningAdmin.ts": ["meaningIndexReport","restartFastSearch","restartMeaningIndexing"],
+    "functions/meaningCensus.ts": ["run"],
+    "functions/meaningProvision.ts": ["provisionMeaningIndex","releaseMeaningIndex"],
+    "functions/meaningSearch.ts": ["disable","enable","forgetIndex","indexForWorkspace","meaningOnForWorkspace","recordProgress","recordProvisionResult","set","status","sweep","writeTargetForWorkspace"],
+    "functions/meetingCalendar.ts": ["claimMeetingCalendars","readMeetingCalendars","upcomingMeetings"],
+    "functions/meetingPreferences.ts": ["myMeetingPreferences","setMyMeetingPreferences"],
+    "functions/meetingSummary.ts": ["recordMeetingSummaryUsage","startMeetingSummary"],
+    "functions/meetings/demoTranscribe.ts": ["consumeDemoBudget","transcribeDemoChunk"],
+    "functions/meetings/transcribe.ts": ["consumeTranscribeBudget","transcribeChunk"],
+    "functions/messages.ts": ["markMessageSeen","myMessageReads"],
+    "functions/messagesExport.ts": ["deleteBackup","eraseBackupPage","readLogForExport","recentReads","recordDeleteAsked"],
+    "functions/metaConversions.ts": ["emailFor","send"],
+    "functions/moveCatchUp.ts": ["currentBindingId","runMoveCatchUp"],
+    "functions/moveCatchUpRows.ts": ["adoptLateCopy","besideOf"],
+    "functions/names.ts": ["changeMyUsername","checkNameAvailable","myUsername","personByName","resolveMyName","validateNameShape"],
+    "functions/nodeChaos.ts": ["extras","history","recordDay"],
+    "functions/nodeFacts.ts": ["behind","candidates","claim","due","finish","neighbors","page","propsAt","propsNow","publishedRows","readiness","ready","record","visibleNotes"],
+    "functions/nodeFactsDrop.ts": ["drop"],
+    "functions/nodeLinkSources.ts": ["linking"],
+    "functions/nodeRowMoves.ts": ["archivePlan","childNames","continueRowMove","drawn","kindAt","liveAmong","markTwins","moveWorkspace","plan","planPage","rowMove","rowMoveBatch","rowMoveFor","rowMoveOverlaps","rowMovePage","rowMoveRules","rowMoveSettled"],
+    "functions/nodeRowMovesMarked.ts": ["watchdogPage"],
+    "functions/nodes.ts": ["bound","listChangedSince","listLive","paused","privacy","served","teamShareable"],
+    "functions/nodesAccess.ts": ["addGrantees","consoleAccess","ensureFolderDefault","exportAccessState","keepActivityPrivate","narrowArrivals","narrowMove","narrowMoves","privacyEtagNow","rowsMode","setAccess","setGrantees","setOperationTier","shareList"],
+    "functions/nodesAccessFirst.ts": ["callerOwns","setGrantees","setGranteesAsCaller"],
+    "functions/nodesAccessObjects.ts": ["shareEntries","shareListFrame","shareListNow"],
+    "functions/nodesFeed.ts": ["changes","head","walkStart"],
+    "functions/nodesGateway.ts": ["folderJobs","readClearance","taken"],
+    "functions/nodesListing.ts": ["editedAt","listFolder","listServed"],
+    "functions/nodesMigration.ts": ["keepCurrent","report","setPaused"],
+    "functions/nodesPrivacy.ts": ["accessSet","authority","isPinnedWorkspace","readerRules","scaffoldFolderDefaults"],
+    "functions/nodesPurge.ts": ["purge","purgeSmallData"],
+    "functions/noteIds.ts": ["copiesFor","diagnose","diagnoseAll","idLayout","keepCurrent","pathsForNoteIds","recordCopy","repairSharedIds","repairSharedIdsPage","report","sharedIdReport"],
+    "functions/noteIdsCleanup.ts": ["classifyPage","countCurrent","countOld","deletableForPage","deleteCurrent","deleteGateOpen","deleteOld","deleteOpenKeys","failCleanup","finishCount","finishDelete","listCurrent","readingPage","recordDeletePage"],
+    "functions/noteIdsCleanupRun.ts": ["runCount","runDelete"],
+    "functions/noteIdsCopy.ts": ["backfill","checkAfterRewrite","checkHome","checkPage","claimCopy","copyPage","failCopy","failDiagnosis","finishDiagnosis","flip","pageIsCurrent","recordCheck","recordCopy","recordKeyedCheck","releaseCopy","run","runCheck"],
+    "functions/noteIdsKeyed.ts": ["adoptKeyed","notesFor","productNoteKeys","recordKeyed","removeKeyed"],
+    "functions/noteIdsLookup.ts": ["lookup"],
+    "functions/noteLinks.ts": ["target"],
+    "functions/noteMail.ts": ["askChatMail","askTexMail","getMailbox","handOverBotJoins","jobMailboxes","joinMailbox","leaveMailbox","markMailRead","texSeatMailbox"],
+    "functions/numberList.ts": ["backfill"],
+    "functions/objectAccessMirror.ts": ["access","dropGrantee","narrowBases","pending"],
+    "functions/objectRowsMirror.ts": ["adopt","tree","wrote"],
+    "functions/obsidianPlugins.ts": ["approvePlugin","claimRuntimeRequest","executePluginRequest","installCommunityPlugin","listPluginGrants","listRuntimeStates","loadPluginBundle","persistGrant","persistRuntimeSession","pluginRuntimeCapabilities","recordLifecycle","recordLifecycleEnd","recordLifecycleOutcome","recordRuntimeAudit","recoverPluginLifecycle","reportRuntimeStatus","resolveActiveGrant","resolveRuntimeSession","revokePlugin","searchCommunityPlugins","snapshotLifecycle","startLifecycleRecovery","stopPlugin","uninstallCommunityPlugin"],
+    "functions/oldCopies.ts": ["beginPass","candidatePage","catchUp","deleteCopies","erasePage","exportPaths","heldRows","hideFolders","hideRows","hideWorkspace","keepCopies","listForExport","readForExport","recordPass","summary"],
+    "functions/oldCopiesObject.ts": ["deleting","erase","finish"],
+    "functions/owners.ts": ["ownerCandidates","resolveOwners","searchOwners","suggestOwner"],
+    "functions/pageCovers.ts": ["coverTarget","recordCover"],
+    "functions/personCalendar.ts": ["claimPersonCalendarRead"],
+    "functions/personEmail.ts": ["claimPersonEmail"],
+    "functions/personMail.ts": ["claimPersonMailRead"],
+    "functions/phoneCheck.ts": ["confirmPhoneCode","myPhoneCheck","recordConfirmedPhone","reserveSend","sendPhoneCode","skipPhoneCheck","spendCheck"],
+    "functions/phoneCodes.ts": ["consume","issue","storedSender","textsTex","withdraw"],
+    "functions/phoneSignIn.ts": ["reserveSend","signInUser","spendCheck","start"],
+    "functions/pinReachCensus.ts": ["run"],
+    "functions/pinnedAccounts.ts": ["page","start","startIfDueNow"],
+    "functions/pinnedEditor.ts": ["isPinnedEditor"],
+    "functions/places.ts": ["followMoves","listPins","mostOpened","pin","recentNotes","recordOpen","recordRecent","reorderPins","unpin"],
+    "functions/providers.ts": ["deleteSavedKeys"],
+    "functions/provisioning.ts": ["recountNotes","verifyStorageBinding"],
+    "functions/referrals.ts": ["cancel","claimMail","communityLinks","mine","preview","send","sendMail","undoCancel"],
+    "functions/renderPasses.ts": ["clearance","mint","purgeExpired","purgeSession","spend"],
+    "functions/reports.ts": ["resolveForReport","submitReport"],
+    "functions/retiredLines.ts": ["clearRetiredLineRows","page","retiredLineCounts"],
+    "functions/reviewerPasswords.ts": ["check","mailToTeam","revoke","set","setFromVault"],
+    "functions/reviewerReachAudit.ts": ["counts"],
+    "functions/routines.ts": ["claimDueRoutines","commitRoutines","homeRoutineFiles","myTimeZone","ownerTimeZone","reconcileRoutines","recordRoutineResult","recordRoutineSignal","restoreRoutineWriters","routineForNote","routineRuns","runRoutineNow","setMyTimeZone","sweepRoutineWorkspaces","takeRoutineWriters"],
+    "functions/searchTimings.ts": ["markOpened","purgeOldSearchTimings","record","reportAgain","reportOpen","reportScreen","scrubLegacyPairing"],
+    "functions/seed.ts": ["preview","previewSeedActor","previewStorageToken"],
+    "functions/shareCard.ts": ["cardBytesForShortLink","cardBytesForToken","cardLocation","cardLocationForShortLink","cardSubject","recordCardLeaf","recordPreviewChildren","renderShareCard"],
+    "functions/sharedInbox.ts": ["markSharedSeen","sharedSeenAt"],
+    "functions/sharedTitles.ts": ["now","titleAsks"],
+    "functions/shares.ts": ["authorizeGrantRead","authorizeShareRead","createLinkShare","createShare","createTeamShare","gatewayCreateLink","gatewayListLinks","gatewayMintTeam","gatewayMintUnlisted","gatewayNameAndDescribe","gatewayRevokeLink","grantWriter","linkShareKind","listGrantedFolder","listSharedWithMe","listShares","liveEntry","mintLinkShare","previewForNote","previewForShortLink","previewTitleForToken","readGrantedNote","readSharedImage","readSharedNote","readShortLink","resolveShare","revokeShare","setShareCollecting","setShareSlug","shortLinkToken","stampEntryNoteIds","visibleGrantedPaths","writeGrantedNote"],
+    "functions/sheetSources.ts": ["appendThroughSource","create","insertSource","list","noteSourceUse","revoke","sourceByKeyHash","spendSourceRows"],
+    "functions/signInAlerts.ts": ["myPhonePause","purgeExpiredAlerts","reportNotMe","resumePhoneSignIn","sendAlert","storeAlert","useAlert"],
+    "functions/signInCodes.ts": ["issue","mailToTeam"],
+    "functions/signInEmails.ts": ["adoptGoogleAddress","codeFor","confirmAddEmail","consumeCode","mailCode","myEmails","prepareCode","removeEmail","setMailEmail","startAddEmail"],
+    "functions/signupAlerts.ts": ["facts","send"],
+    "functions/signupChannels.ts": ["atCreation","fromApp","heard","heardAsk"],
+    "functions/smallData.ts": ["dropIcons","emojiLeaf","emojiList","exported","forward","icons","imported","ledger","putEmoji","recordForwarding","released","remapIcons","removeEmoji","request","setIcon","snapshot"],
+    "functions/smallDataObject.ts": ["ledgerToSend","sendLedger"],
+    "functions/spelling.ts": ["forgetSpellingWord","learnSpellingWord","mySpelling","setMySpelling"],
+    "functions/splicedScan.ts": ["dropScan","leaseRun","mintScan","nextBindings","recordProgress","result","run"],
+    "functions/staffDeletion.ts": ["deleteArchivedAccount"],
+    "functions/staffSecondFactor.ts": ["census","myStaffFactor","resetForEmail","startEnrollment","submitCode"],
+    "functions/stagingPersonas.ts": ["prepare"],
+    "functions/stagingStorage.ts": ["checkStagingStorage","stagingWorkspaceFor","startStagingStorage"],
+    "functions/storage.ts": ["applyBinding","applyBotHookRekey","applyConnectionRekey","applyDataKeyRekey","applyGoogleConnectionRekey","applyManagedMigrationRekey","applyOAuthClientRekey","applyPlatformSecretRekey","applyProviderCredentialRekey","applyRekey","bindStorage","disconnectStorage","getBindingForGateway","getBindingRow","getStorageBinding","listConnectorRekeyCandidates","listDataKeyRekeyCandidates","listGoogleConnectionRekeyCandidates","listManagedMigrationRekeyCandidates","listPlatformSecretRekeyCandidates","listProviderCredentialRekeyCandidates","listRekeyCandidates","observeStorageLayout","recordNoteCount","recordStorageLayoutState","recordVerification","rekeyStorageBindings","reverifyStorage","startManagedStorageHandoff","startStorageMove","sweepUnprobedCapabilities"],
+    "functions/storageMover.ts": ["claimPage","dropPage","mintPage"],
+    "functions/telemetry.ts": ["betaNoticeSeen","markBetaNoticeSeen","myTelemetryPreferences","setMyTelemetryPreferences"],
+    "functions/testAccounts.ts": ["backfill"],
+    "functions/texChatHomeCensus.ts": ["census"],
+    "functions/texChatHomeGrants.ts": ["homeGrants"],
+    "functions/texChatHomeManifest.ts": ["clearances","manifests"],
+    "functions/texChatHomePeople.ts": ["nameAgain","nameAgainNow","pinnedWorkspace"],
+    "functions/texChatLanding.ts": ["chatHomedIn","chatsOfHomes"],
+    "functions/texChatMoves.ts": ["askTexChatMove","claimTexChatMoves","listTexChatMoves","reportTexChatMove"],
+    "functions/texChatTotals.ts": ["totals"],
+    "functions/texCheckIns.ts": ["sendSignal"],
+    "functions/texCommands.ts": ["applyTexCommand"],
+    "functions/texDashboard.ts": ["act","deskFor","deskNotesFor","readNote","triage","triageNow"],
+    "functions/texFolderEditGrants.ts": ["sweep"],
+    "functions/texFolderEditRevoke.ts": ["revoke","revokeIn","withEdits"],
+    "functions/texFolderNamesRows.ts": ["personalPage"],
+    "functions/texFolderTeamNarrow.ts": ["narrow","narrowIn","withTeamBases"],
+    "functions/texGuestRetire.ts": ["chatHomeAccess","finishChat","page","retireChat","run"],
+    "functions/texHistoryMigrationRows.ts": ["kindOf"],
+    "functions/texHistoryShape.ts": ["shape"],
+    "functions/texHome.ts": ["gmailFor","gmailStep","mine"],
+    "functions/texIdentity.ts": ["cardsForGateway","chatPeopleForGateway","forGateway","groupsForGateway","holdersForGateway","senderForGateway"],
+    "functions/texJobGrants.ts": ["endTexJob","grantTexJob","linkedPeople","personOfPhone","resolveGrantUserId"],
+    "functions/texLedgerExport.ts": ["groupChatsForExport","listChatLedgersForExport","readChatLedgerForExport"],
+    "functions/texLineAdmin.ts": ["myStaffHandle","personTexGroups"],
+    "functions/texMachineChats.ts": ["attachTexMachineToChat","attachTexMachineToChatAs","chatPeopleAs","detachTexMachineFromChat","detachTexMachineFromChatAs","texMachinesForGrant"],
+    "functions/texMachineDevices.ts": ["approveTexMachinePairingFromGrant","leaveTexMachine"],
+    "functions/texMachineTexts.ts": ["approveTexMachinePairingFromTexts","texMachinesOwnedBy"],
+    "functions/texMachines.ts": ["approveByHash","approveTexMachinePairing","claimTexMachine","countPairingAttempt","declineByHash","declineTexMachinePairing","issueTexMachineRunGrant","listTexMachines","pendingByHash","pendingTexMachinePairing","purgeExpiredTexMachinePairings","readTexMachinePairing","registerTexMachine","resolveTexMachine","revokeTexMachine","revokeTexMachineAs","revokeTexMachineRunGrant","startTexMachinePairing"],
+    "functions/texMail.ts": ["claimTexMailRuns"],
+    "functions/texMigration.ts": ["run"],
+    "functions/texMigrationRows.ts": ["migrationWorkspaceBySlug","rowsPage","switchKey"],
+    "functions/texOldLine.ts": ["getTexOldLine","oldLineForWorker","setTexOldLine"],
+    "functions/texOnboarding.ts": ["funnel","recordForPhone","stateForOwner"],
+    "functions/texPage.ts": ["applyTexPageSettings","guestsFor","pageFor"],
+    "functions/texPersonMerge.ts": ["run"],
+    "functions/texReviews.ts": ["claimReviewNote","conversationFacts","reviewFiling","textsSharingFacts"],
+    "functions/texSettingsMigration.ts": ["moveToInstructions"],
+    "functions/texStagingPersona.ts": ["personaIsTexLive","phoneOwner","phoneOwners","setUp","status"],
+    "functions/texStoreTickets.ts": ["mint","open"],
+    "functions/texStoreWipe.ts": ["wipeOwner","wipeWorkspace"],
+    "functions/texStyle.ts": ["myTexStyle","setGroupTexStyle","setMyTexStyle","setTextsStyle","textsStyle","textsStyleOfUser"],
+    "functions/texThreadClose.ts": ["audit","chatFor","close"],
+    "functions/textGroupHomeSession.ts": ["openGroupHomeSession"],
+    "functions/textGroupNames.ts": ["homeTitles","setChatName"],
+    "functions/textGroupUsage.ts": ["shares"],
+    "functions/textGroups.ts": ["applyGroupTurn","groupDecideWorkspace","setGroupEngagement"],
+    "functions/textGroupsMarked.ts": ["turnWorkspaces"],
+    "functions/textGroupsStaging.ts": ["isStagingGroup","purge"],
+    "functions/textLinks.ts": ["applyAppTextsGrant","applyTextsGrant","claimPhoneLinkInvite","consumeLinkCode","issueLinkInvite","myPhoneLink","purgeExpiredPhoneLinkInvites","startPhoneLink","storeInviteCode","storeLinkCode","textsDecideWorkspace","textsTimeZone","textsTimeZoneOfUser","unlinkByPhone","unlinkPhone"],
+    "functions/textPhones.ts": ["knownPhones"],
+    "functions/textSetup.ts": ["answerSetupText","purgeTextSetups"],
+    "functions/textSignIn.ts": ["consumeCode","open","openByHash","openedLinkPhone","purgeExpired","readyLink","resend"],
+    "functions/textingObjects.ts": ["backfill","keepOpened","markPushed","push","recordFor","sessionHint","switchOff","switchedPersonal","textingHome","workspaceIdOf"],
+    "functions/tokenTransport.ts": ["notePathToken","pathTokenCensus"],
+    "functions/transcriptionConsent.ts": ["allowTranscription","gatewayConsent","hasConsent","myTranscriptionConsent","withdrawTranscription"],
+    "functions/trash.ts": ["claimErasure","emptyDue","failErasure","finishErasure","listTrash","pendingErasures"],
+    "functions/trashEmptying.ts": ["eraseWorkspace"],
+    "functions/trashObject.ts": ["append","begin","dueFolder","settle"],
+    "functions/trashedNotes.ts": ["readTrashedNote","trashedNote","trashedNoteFor"],
+    "functions/treeChanges.ts": ["syncTreeChanges"],
+    "functions/treeFlips.ts": ["flipDue","flipWorkspace","report"],
+    "functions/treeParents.ts": ["checkDue","checkWorkspace","report"],
+    "functions/treeSignals.ts": ["markTreeChanged","treeSignal","workspaceKnown"],
+    "functions/usage.ts": ["pruneHourly","purgeWorkspaceHourly","record","recordHourly","reportAppSession"],
+    "functions/usageAnalytics.ts": ["report"],
+    "functions/usageFold.ts": ["foldPastShards"],
+    "functions/usagePeople.ts": ["exportRows","mark","prune"],
+    "functions/vault.ts": ["checkVaultRequest","confirmVaultShare","consumeVaultRequest","describeVaultRequest","issueVaultRequest","liveViewRequest","purgeExpiredVaultRequests","recordVaultAudit","requestByHash","requestLabels","revealVaultEntry","runVaultOperation","saveVaultLogin"],
+    "functions/vaultByText.ts": ["chatShareLabel","memberByHandle","textActor"],
+    "functions/vaultChatLinks.ts": ["chatForPage","chatOfGrant","inviteFromVaultLink","sharesForSave"],
+    "functions/vaultMove.ts": ["moveVaultKey","vaultMoveTargets"],
+    "functions/vaultNotify.ts": ["claimGivenMail","sendGivenMail"],
+    "functions/vaultPeople.ts": ["accessNames","everyonesAccessNames","labels","shareTarget","vaultShareChoices","workspaceHandle","workspaceKind"],
+    "functions/vaultSettings.ts": ["allowVaultAI","cutOffVaultAI","deleteVaultEntry","editVaultEntry","giveVaultKey","listVaultEntries","startVaultLink","takeBackVaultKey"],
+    "functions/vaultWatch.ts": ["savedSince"],
+    "functions/waitlist.ts": ["admitted","describe","enter","mailFacts","sendMail"],
+    "functions/waitlistStatus.ts": ["answer","status"],
+    "functions/waitlistTex.ts": ["putOnLine","recordOutcome","texFacts"],
+    "functions/waitlistText.ts": ["claimText","sendAdmitted","textFacts"],
+    "functions/websites.ts": ["beginRouteReconciliation","commitRouteReconciliation","forgetKeptPages","formSiteStart","gatewaySite","homeSiteWorkspace","invalidateRouteIndex","markWebsitePublicationEnsured","markWebsiteStarterEnsured","narrowRouteIndex","previewAddress","publicationRepairActor","publish","reconcileWorkspace","recordRouteChange","recordRouteChangeAt","refreshRouteStatuses","resolveAddress","resolvePage","siteFacts","siteIcon","siteIconPlan","siteRevision","siteRootNow","siteShotTarget","siteSnapshot","siteVersions","sweepRouteReconciliation","websiteAddressPlan","websiteEverReconciled","websiteLinkCatalog","websitePublicationRepairNeeded","websiteResolutionPlan","websiteStarterRepairNeeded"],
+    "functions/workspaceDomains.ts": ["addWorkspaceDomain","joinWithDomain","listWorkspaceDomains","myDomainWorkspaces","removeWorkspaceDomain","updateWorkspaceDomain"],
+    "functions/workspaceMoves.ts": ["list","memberWorkspaceIds","moveCandidates","recordAgentMove"],
+    "functions/workspaceObjectAccessParity.ts": ["dryRun"],
+    "functions/workspaceObjectBinding.ts": ["clear"],
+    "functions/workspaceObjectEncryption.ts": ["record"],
+    "functions/workspaceObjectMarks.ts": ["done","drop","open","prune","pruneUnmarked","report"],
+    "functions/workspaceObjectPush.ts": ["ack","claim","drain","failed","page","pending","release","stale","sweep","treeReadsWait","waitingSince"],
+    "functions/workspaceObjects.ts": ["backfill","parity","setHome","setHomeBySlug","syncRows"],
+    "functions/workspaceObjectsMove.ts": ["advance","sweep"],
+    "functions/workspaceObjectsMoveRows.ts": ["census","claimMove","factsFor","releaseMove","renewMove","toMove"],
+    "functions/workspaceObjectsRepair.ts": ["repair","repairRecent"],
+    "functions/workspaceObjectsRows.ts": ["atHome","describeUnopened","homeOf","keysWrittenSince","notesOf","recordCopy","recordFor","recordHome","recordParity","rowReadsKey","rowsPage","workspaceBySlug","workspacesPage"],
+    "functions/workspaces.ts": ["applyStructure","createWorkspace","disableWebsite","enableWebsite","getWebsiteState","getWorkspace","handOver","leaveWorkspace","listMembers","listMyWorkspaces","ownership","recordWebsiteEnabled","recordWorkspaceIconPhoto","removeMember","retireSetupWidget","setMeetingsFolder","setMemberRole","setWorkspaceDisplayName","setWorkspaceIcon","websiteStateForEnable","workspaceIconLeaf"],
+    "functions/xConversions.ts": ["emailFor","send"],
+    "http.ts": ["domainResolve","noteLinkCard","noteLinkPreview","shareCard","shareNotePreview","sharePreview","shareShortLinkCard","shareShortLinkPreview","siteCard","siteHome","siteHomeRevision","sitePage","sitePreview","siteRevisionRoute"]
   },
   "routes": [
-    "/agent-texts/app-session",
-    "/agent-texts/decide/gate",
-    "/agent-texts/decide/usage",
-    "/agent-texts/gmail",
-    "/agent-texts/group",
-    "/agent-texts/group/engagement",
-    "/agent-texts/group/home-session",
-    "/agent-texts/group/name",
-    "/agent-texts/group/style",
-    "/agent-texts/handed-back",
-    "/agent-texts/invite",
-    "/agent-texts/jobs/end",
-    "/agent-texts/jobs/grant",
-    "/agent-texts/jobs/linked",
-    "/agent-texts/jobs/person",
-    "/agent-texts/lab-export",
-    "/agent-texts/lab-group-session",
-    "/agent-texts/lab-onboarding",
-    "/agent-texts/lab-own-chat",
-    "/agent-texts/lab-page",
-    "/agent-texts/lab-shared",
-    "/agent-texts/lab-tex-stats",
-    "/agent-texts/lab-tool-stats",
-    "/agent-texts/lab-who",
-    "/agent-texts/link",
-    "/agent-texts/mail-runs/due",
-    "/agent-texts/move-report",
-    "/agent-texts/moves",
-    "/agent-texts/note-card",
-    "/agent-texts/old-line",
-    "/agent-texts/onboarding",
-    "/agent-texts/own-line",
-    "/agent-texts/phones",
-    "/agent-texts/ready",
-    "/agent-texts/review-sharing",
-    "/agent-texts/routines/due",
-    "/agent-texts/routines/result",
-    "/agent-texts/session",
-    "/agent-texts/setup",
-    "/agent-texts/style",
-    "/agent-texts/unlink",
-    "/agent-texts/vault-saved",
-    "/api/sheets/rows",
-    "/domain/resolve",
-    "/gateway/access/mirror",
-    "/gateway/access/profiles",
-    "/gateway/account/name",
-    "/gateway/activity",
-    "/gateway/agent-turn",
-    "/gateway/agent/identity",
-    "/gateway/attention/ask",
-    "/gateway/authorize/start",
-    "/gateway/binding",
-    "/gateway/bots/helper/claim",
-    "/gateway/bots/helper/end",
-    "/gateway/bots/helper/start",
-    "/gateway/bots/hook",
-    "/gateway/bots/hook-ticket",
-    "/gateway/bots/mail",
-    "/gateway/browser-handback",
-    "/gateway/browser-profile",
-    "/gateway/builtin-model",
-    "/gateway/builtin-model/share",
-    "/gateway/builtin-model/usage",
-    "/gateway/calendar/days",
-    "/gateway/calendar/event",
-    "/gateway/chat/recent",
-    "/gateway/chat/send",
-    "/gateway/chat/spaces",
-    "/gateway/clients/get",
-    "/gateway/clients/register",
-    "/gateway/codes/consume",
-    "/gateway/comments/email",
-    "/gateway/connect/apps",
-    "/gateway/connect/call",
-    "/gateway/connect/request",
-    "/gateway/dreams/start",
-    "/gateway/email/draft",
-    "/gateway/email/read",
-    "/gateway/email/search",
-    "/gateway/email/send",
-    "/gateway/feedback",
-    "/gateway/forms/notify",
-    "/gateway/gmail-push/landed",
-    "/gateway/gmail-push/mailboxes",
-    "/gateway/gmail-push/renew",
-    "/gateway/grant-reader",
-    "/gateway/grants/create",
-    "/gateway/grants/revoke",
-    "/gateway/grants/rotate",
-    "/gateway/grants/tools-listed",
-    "/gateway/group/hold",
-    "/gateway/group/share",
-    "/gateway/ingest/binding",
-    "/gateway/ingest/note-ids/adopt",
-    "/gateway/ingest/note-ids/lookup",
-    "/gateway/ingest/note-ids/wrote",
-    "/gateway/ingest/record",
-    "/gateway/ingest/resolve",
-    "/gateway/jobs/create",
-    "/gateway/jobs/open",
-    "/gateway/jobs/report",
-    "/gateway/links/create",
-    "/gateway/links/list",
-    "/gateway/links/revoke",
-    "/gateway/machines/chat/attach",
-    "/gateway/machines/chat/detach",
-    "/gateway/machines/chat/people",
-    "/gateway/machines/for-chat",
-    "/gateway/machines/leave",
-    "/gateway/machines/owned",
-    "/gateway/machines/pair/approve-grant",
-    "/gateway/machines/pair/approve-texts",
-    "/gateway/machines/pair/claim",
-    "/gateway/machines/pair/read",
-    "/gateway/machines/pair/start",
-    "/gateway/machines/register",
-    "/gateway/machines/resolve",
-    "/gateway/machines/revoke",
-    "/gateway/machines/run-grant",
-    "/gateway/machines/run-grant/revoke",
-    "/gateway/mail-health",
-    "/gateway/mail-health/raised",
-    "/gateway/mail/chat",
-    "/gateway/mail/get",
-    "/gateway/mail/hand-over",
-    "/gateway/mail/jobs",
-    "/gateway/mail/join",
-    "/gateway/mail/leave",
-    "/gateway/mail/read",
-    "/gateway/mail/tex",
-    "/gateway/mail/tex-seat",
-    "/gateway/meeting-summary",
-    "/gateway/meeting-summary/usage",
-    "/gateway/mover/open",
-    "/gateway/moves",
-    "/gateway/moves/across",
-    "/gateway/moves/batch",
-    "/gateway/moves/start",
-    "/gateway/note-ids/adopt",
-    "/gateway/note-ids/lookup",
-    "/gateway/note-ids/removed",
-    "/gateway/note-ids/resolve",
-    "/gateway/note-ids/wrote",
-    "/gateway/objects/behind",
-    "/gateway/page-cover",
-    "/gateway/privacy",
-    "/gateway/render-pass",
-    "/gateway/routines",
-    "/gateway/rows/mirror",
-    "/gateway/search-index/progress",
-    "/gateway/search-open",
-    "/gateway/search-timing",
-    "/gateway/session",
-    "/gateway/sessions/by-grant",
-    "/gateway/site",
-    "/gateway/staging-persona",
-    "/gateway/tex-onboarding-state",
-    "/gateway/tex-review",
-    "/gateway/tex-store/open",
-    "/gateway/tex/chat-home",
-    "/gateway/tex/command",
-    "/gateway/tex/lab-all-chats",
-    "/gateway/tex/lab-developer",
-    "/gateway/tex/lab-reach",
-    "/gateway/tex/page",
-    "/gateway/tex/page/guests",
-    "/gateway/tex/page/settings",
-    "/gateway/texts/opened",
-    "/gateway/time-zone",
-    "/gateway/tool-failures",
-    "/gateway/transcription/consent",
-    "/gateway/tree",
-    "/gateway/tree/facts",
-    "/gateway/tree/manifest",
-    "/gateway/tree/touch",
-    "/gateway/usage",
-    "/gateway/usage/export",
-    "/gateway/vault/request",
-    "/gateway/vault/text",
-    "/gateway/website",
-    "/gateway/workspaces/connect-google",
-    "/gateway/workspaces/create",
-    "/gateway/workspaces/invitations",
-    "/gateway/workspaces/invite",
-    "/gateway/workspaces/layout",
-    "/gateway/workspaces/members",
-    "/google/push/calendar",
-    "/google/push/pubsub",
-    "/note/card",
-    "/note/preview",
-    "/share/card",
-    "/share/note",
-    "/share/preview",
-    "/share/short",
-    "/share/short/card",
-    "/site/card",
-    "/site/home",
-    "/site/home/revision",
-    "/site/page",
-    "/site/preview",
-    "/site/revision",
-    "/stripe/webhook",
-    "DEV_SIGN_IN_PATH"
+    "/agent-texts/app-session", "/agent-texts/decide/gate", "/agent-texts/decide/usage", "/agent-texts/gmail", "/agent-texts/group", "/agent-texts/group/engagement",
+    "/agent-texts/group/home-session", "/agent-texts/group/name", "/agent-texts/group/style", "/agent-texts/handed-back", "/agent-texts/invite", "/agent-texts/jobs/end",
+    "/agent-texts/jobs/grant", "/agent-texts/jobs/linked", "/agent-texts/jobs/person", "/agent-texts/lab-export", "/agent-texts/lab-group-session", "/agent-texts/lab-onboarding",
+    "/agent-texts/lab-own-chat", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tex-stats", "/agent-texts/lab-tool-stats", "/agent-texts/lab-who",
+    "/agent-texts/link", "/agent-texts/mail-runs/due", "/agent-texts/move-report", "/agent-texts/moves", "/agent-texts/note-card", "/agent-texts/old-line",
+    "/agent-texts/onboarding", "/agent-texts/own-line", "/agent-texts/phones", "/agent-texts/ready", "/agent-texts/review-sharing", "/agent-texts/routines/due",
+    "/agent-texts/routines/result", "/agent-texts/session", "/agent-texts/setup", "/agent-texts/style", "/agent-texts/unlink", "/agent-texts/vault-saved",
+    "/api/sheets/rows", "/domain/resolve", "/gateway/access/mirror", "/gateway/access/profiles", "/gateway/account/name", "/gateway/activity",
+    "/gateway/agent-turn", "/gateway/agent/identity", "/gateway/attention/ask", "/gateway/authorize/start", "/gateway/binding", "/gateway/bots/helper/claim",
+    "/gateway/bots/helper/end", "/gateway/bots/helper/start", "/gateway/bots/hook", "/gateway/bots/hook-ticket", "/gateway/bots/mail", "/gateway/browser-handback",
+    "/gateway/browser-profile", "/gateway/builtin-model", "/gateway/builtin-model/share", "/gateway/builtin-model/usage", "/gateway/calendar/days", "/gateway/calendar/event",
+    "/gateway/chat/recent", "/gateway/chat/send", "/gateway/chat/spaces", "/gateway/clients/get", "/gateway/clients/register", "/gateway/codes/consume",
+    "/gateway/comments/email", "/gateway/connect/apps", "/gateway/connect/call", "/gateway/connect/request", "/gateway/dreams/start", "/gateway/email/draft",
+    "/gateway/email/read", "/gateway/email/search", "/gateway/email/send", "/gateway/feedback", "/gateway/forms/notify", "/gateway/gmail-push/landed",
+    "/gateway/gmail-push/mailboxes", "/gateway/gmail-push/renew", "/gateway/grant-reader", "/gateway/grants/create", "/gateway/grants/revoke", "/gateway/grants/rotate",
+    "/gateway/grants/tools-listed", "/gateway/group/hold", "/gateway/group/share", "/gateway/ingest/binding", "/gateway/ingest/note-ids/adopt", "/gateway/ingest/note-ids/lookup",
+    "/gateway/ingest/note-ids/wrote", "/gateway/ingest/record", "/gateway/ingest/resolve", "/gateway/jobs/create", "/gateway/jobs/open", "/gateway/jobs/report",
+    "/gateway/links/create", "/gateway/links/list", "/gateway/links/revoke", "/gateway/machines/chat/attach", "/gateway/machines/chat/detach", "/gateway/machines/chat/people",
+    "/gateway/machines/for-chat", "/gateway/machines/leave", "/gateway/machines/owned", "/gateway/machines/pair/approve-grant", "/gateway/machines/pair/approve-texts", "/gateway/machines/pair/claim",
+    "/gateway/machines/pair/read", "/gateway/machines/pair/start", "/gateway/machines/register", "/gateway/machines/resolve", "/gateway/machines/revoke", "/gateway/machines/run-grant",
+    "/gateway/machines/run-grant/revoke", "/gateway/mail-health", "/gateway/mail-health/raised", "/gateway/mail/chat", "/gateway/mail/get", "/gateway/mail/hand-over",
+    "/gateway/mail/jobs", "/gateway/mail/join", "/gateway/mail/leave", "/gateway/mail/read", "/gateway/mail/tex", "/gateway/mail/tex-seat",
+    "/gateway/meeting-summary", "/gateway/meeting-summary/usage", "/gateway/mover/open", "/gateway/moves", "/gateway/moves/across", "/gateway/moves/batch",
+    "/gateway/moves/start", "/gateway/note-ids/adopt", "/gateway/note-ids/lookup", "/gateway/note-ids/removed", "/gateway/note-ids/resolve", "/gateway/note-ids/wrote",
+    "/gateway/objects/behind", "/gateway/page-cover", "/gateway/privacy", "/gateway/render-pass", "/gateway/routines", "/gateway/rows/mirror",
+    "/gateway/search-index/progress", "/gateway/search-open", "/gateway/search-timing", "/gateway/session", "/gateway/sessions/by-grant", "/gateway/site",
+    "/gateway/staging-persona", "/gateway/tex-onboarding-state", "/gateway/tex-review", "/gateway/tex-store/open", "/gateway/tex/chat-home", "/gateway/tex/command",
+    "/gateway/tex/lab-all-chats", "/gateway/tex/lab-developer", "/gateway/tex/lab-reach", "/gateway/tex/page", "/gateway/tex/page/guests", "/gateway/tex/page/settings",
+    "/gateway/texts/opened", "/gateway/time-zone", "/gateway/tool-failures", "/gateway/transcription/consent", "/gateway/tree", "/gateway/tree/facts",
+    "/gateway/tree/manifest", "/gateway/tree/touch", "/gateway/usage", "/gateway/usage/export", "/gateway/vault/request", "/gateway/vault/text",
+    "/gateway/website", "/gateway/workspaces/connect-google", "/gateway/workspaces/create", "/gateway/workspaces/invitations", "/gateway/workspaces/invite", "/gateway/workspaces/layout",
+    "/gateway/workspaces/members", "/google/push/calendar", "/google/push/pubsub", "/note/card", "/note/preview", "/share/card",
+    "/share/note", "/share/preview", "/share/short", "/share/short/card", "/site/card", "/site/home",
+    "/site/home/revision", "/site/page", "/site/preview", "/site/revision", "/stripe/webhook", "DEV_SIGN_IN_PATH"
   ]
 }

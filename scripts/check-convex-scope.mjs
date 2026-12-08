@@ -181,6 +181,25 @@ export function rewrite(codeInv, scope, raise) {
   return { about: scope.about, auth: scope.auth, ...sorted(next) };
 }
 
+/** The list as written: one line per table and per file, routes a few to a line, so it stays a readable size. */
+export function format(scope) {
+  const j = (value) => JSON.stringify(value);
+  const lines = (entries) => entries.map(([k, v]) => `    ${j(k)}: ${j(v)}`).join(",\n");
+  const chunks = [];
+  for (let i = 0; i < scope.routes.length; i += 6) chunks.push(`    ${scope.routes.slice(i, i + 6).map(j).join(", ")}`);
+  const auth = Object.entries(scope.auth).map(([k, v]) => `    ${j(k)}: ${j(v)}`).join(",\n");
+  return [
+    "{",
+    `  "about": [\n${scope.about.map((a) => `    ${j(a)}`).join(",\n")}\n  ],`,
+    `  "auth": {\n${auth}\n  },`,
+    `  "tables": {\n${lines(Object.entries(scope.tables))}\n  },`,
+    `  "functions": {\n${lines(Object.entries(scope.functions))}\n  },`,
+    `  "routes": [\n${chunks.join(",\n")}\n  ]`,
+    "}",
+    "",
+  ].join("\n");
+}
+
 function baseScope() {
   const sha = process.env.BASE_SHA;
   if (!sha) return null;
@@ -240,6 +259,7 @@ function selfTest() {
   expect(raised({ ...scope, auth: { ...auth, tables: [...auth.tables, "plans"] } }, scope).includes("auth.tables plans"), "a wider auth block is a raise");
   expect(OWNER_LINE.test("x\nConvex scope raised on the owner's call: Dev, \"keep it\", thread t_1\n"), "the line is read");
   expect(!OWNER_LINE.test("Convex scope raised on the owner's call:"), "an empty line is not enough");
+  expect(JSON.stringify(JSON.parse(format(scope))) === JSON.stringify(scope), "the written list reads back the same");
   console.log("check-convex-scope: self-test passed");
 }
 
@@ -249,7 +269,7 @@ function main(args) {
   const inv = inventory();
   if (args.includes("--write")) {
     const next = rewrite(inv, scope, args.includes("--raise"));
-    writeFileSync(join(ROOT, SCOPE), `${JSON.stringify(next, null, 2)}\n`);
+    writeFileSync(join(ROOT, SCOPE), format(next));
     console.log(`check-convex-scope: wrote ${SCOPE}`);
     const left = compare(inv, next);
     for (const p of left) console.error(`  ${p}`);
