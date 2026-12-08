@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { isFictionalPhone, markTestAccount } from "./lib/testAccounts";
+import { isFictionalPhone } from "./lib/testAccounts";
 import { action, type ActionCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -192,7 +192,6 @@ export async function newPhoneAccount(
   // A fictional 555-01XX number is a test user from the start (`lib/testAccounts.ts`): no alert mail, no ad network,
   // and out of the console's figures.
   const test = isFictionalPhone(phone);
-  if (test) await markTestAccount(ctx, userId, "fictional_phone");
   // What `onUserCreated` does for an account made by email (`auth.ts`),
   // founding Premium included: scheduled, so nothing in it fails this.
   await scheduleSignupAlert(ctx, { kind: "account", userId });

@@ -131,12 +131,12 @@ describe("the census's growth slice", () => {
     const unverified = await seedUser(t, "unverified@example.test");
     const linkedAndSignsIn = await seedUser(t, "both@example.test");
     await t.run(async (ctx) => {
-      await ctx.db.patch(texter, { phone: "+15555550101", phoneVerificationTime: 1 });
-      await ctx.db.insert("phoneLinks", { userId: texter, phone: "+15555550101", linkedAt: 1 });
-      await ctx.db.patch(signsIn, { phone: "+15555550102", phoneVerificationTime: 1 });
-      await ctx.db.patch(unverified, { phone: "+15555550103" });
-      await ctx.db.patch(linkedAndSignsIn, { phone: "+15555550104", phoneVerificationTime: 1 });
-      await ctx.db.insert("phoneLinks", { userId: linkedAndSignsIn, phone: "+15555550104", linkedAt: 1 });
+      await ctx.db.patch(texter, { phone: "+15555551101", phoneVerificationTime: 1 });
+      await ctx.db.insert("phoneLinks", { userId: texter, phone: "+15555551101", linkedAt: 1 });
+      await ctx.db.patch(signsIn, { phone: "+15555551102", phoneVerificationTime: 1 });
+      await ctx.db.patch(unverified, { phone: "+15555551103" });
+      await ctx.db.patch(linkedAndSignsIn, { phone: "+15555551104", phoneVerificationTime: 1 });
+      await ctx.db.insert("phoneLinks", { userId: linkedAndSignsIn, phone: "+15555551104", linkedAt: 1 });
     });
 
     const report = await as.query(api.functions.admin.censusReport, {});
