@@ -89,6 +89,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.stdout.write(`${labelsFor(process.env.PR_BODY ?? "").join("\n")}\n`);
   } else {
     const body = process.env.TEX_PR_BODY ?? "";
+    // A push to main has no pull request to read (no BASE_SHA), as `pr-follows.mjs` says: the line was checked on it.
+    if (!process.env.BASE_SHA) {
+      console.log("pr-project: not a pull request (no BASE_SHA); nothing to check.");
+      process.exit(0);
+    }
     if (body.trim() === "" && process.env.GITHUB_ACTIONS !== "true") {
       console.log("pr-project: no description yet; the line is checked on the pull request.");
       process.exit(0);
