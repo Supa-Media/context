@@ -229,7 +229,7 @@ test("an id: line left blank asks for one, wherever the note sits; a copied id i
   const copied = await projectIdForWrite(store, "resources/plan.md", "---\nid: SUPA-1\n---\n# Copied\n", null);
   assert.equal(idOf(copied), "SUPA-2");
   // An `id:` that is no project id is somebody else's field.
-  const other = "---\nid: 42\n---\n# Row 42\n";
+  const other = "---\nid: 42\n---\n# Order 42\n";
   assert.equal(await projectIdForWrite(store, "resources/row.md", other, null), other);
   // A note that already holds one keeps it.
   const kept = "---\nid: SUPA-2\nstatus: to do\n---\n# Copied\n";
