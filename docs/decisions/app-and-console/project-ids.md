@@ -37,11 +37,12 @@ List and the tex contract share.
 
 **A List never goes empty for want of a backfill** (same review). Only an id
 makes a project, so a workspace whose projects were never numbered would
-open an empty List. The first open of the List by someone who may write runs
-one pass of the backfill before it answers (`live/projectListRoute.js`), at
-most once every ten minutes per workspace in an isolate, and only over the
-projects that reader may see. A reader who may only read writes nothing; their
-List fills once a writer has opened it. The pass's floor counts every own id,
+open an empty List. The owner's first open of the List, from a connection
+with full access (the gate `project_ids` has), runs one pass of the backfill
+before it answers (`live/projectListRoute.js`), at most once every ten minutes
+per workspace in an isolate. Anyone else (a member, an editor, a team-tier
+connection) writes nothing, since the pass writes across the whole context;
+their List fills once the owner has opened it or run `project_ids`. The pass's floor counts every own id,
 in a projects folder or not, so a number asked for in an area is never
 handed out again.
 

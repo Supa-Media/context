@@ -13,10 +13,11 @@
  * somebody else's tracker makes no project here.
  *
  * A workspace whose projects were never numbered would see an empty List, since only an id makes a project (Bug
- * Basher's review of context#474). So a reader who may write first runs one pass of the backfill
+ * Basher's review of context#474). So the owner's full-access connection first runs one pass of the backfill
  * (`fillProjectIdsPage`, the `manage` action `project_ids`), at most once per workspace per `FILL_EVERY_MS` in this
- * isolate: it numbers only the projects-folder notes that reader may see, writing one `id:` line in each, as a save of
- * theirs would. A reader who may only read never writes; their List fills once a writer has opened it.
+ * isolate: it numbers the projects-folder notes with none, writing one `id:` line in each, as the owner's `project_ids`
+ * would. Anyone else (a member, an editor, a team-tier connection) never writes; their List fills once the owner has
+ * opened it, or run `project_ids`.
  *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which names only what the
  * reader may see (`workspaceStore/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
@@ -50,7 +51,9 @@ const filledAt = new Map();
 /** One backfill pass before the List is read, for a reader who may write, at most every `FILL_EVERY_MS`. Never fails the List. */
 async function numberUnnumbered(store, session, now) {
   const workspace = store?.actor?.workspaceId;
-  if (!hasScope(session, SCOPE_WRITE) || typeof workspace !== "string") return;
+  // The owner's full-access connection only, as `manage` `project_ids` is (`tools/projectIds.js`): it writes across the
+  // whole context, so a member or a team-tier connection lists the ids that exist and writes nothing.
+  if (session?.scope !== "private" || !hasScope(session, SCOPE_WRITE) || typeof workspace !== "string") return;
   const at = filledAt.get(workspace);
   if (at !== undefined && now - at < FILL_EVERY_MS) return;
   filledAt.set(workspace, now);

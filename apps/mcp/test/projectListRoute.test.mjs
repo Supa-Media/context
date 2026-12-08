@@ -6,7 +6,7 @@
 //  2. `own(id)` dropped from `projectList` (`workspaceStore/projectIdFacts.js`) → "an id'd note in an area…" lists
 //     `areas/ticket.md` and fails.
 //  3. `numberUnnumbered` not called → "a workspace never numbered…" fails; `SCOPE_WRITE` check dropped → its read-only
-//     half fails.
+//     half fails; gating on `SCOPE_WRITE` alone, without `scope === "private"`, fails its team-tier half.
 //  4. The backfill's floor without `top` → "a workspace never numbered…" hands out CARA-1 a second time.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -196,7 +196,7 @@ test("an id'd note in an area is on the list, with its front matter; no id, a ba
   assert.ok(Number.isFinite(budget.updatedAt));
 });
 
-test("a workspace never numbered: the first writer to open the List numbers its projects; a reader who may only read writes nothing", { skip }, async () => {
+test("a workspace never numbered: the owner's first open numbers its projects; a team-tier writer or a reader writes nothing", { skip }, async () => {
   forgetProjectListFills();
   const ns = namespace();
   const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
@@ -206,6 +206,11 @@ test("a workspace never numbered: the first writer to open the List numbers its 
   const access = workspaceClient(env, cara.pwid).access;
   const grant = async (scopes) =>
     access.connections.put([{ grantId: `g-${cara.pwid}`, clientId: "context-console", clientName: "Context", workspaceId: cara.pwid, scopes, tokenHash: await sha256Hex(cara.token), refreshHash: await sha256Hex(`${cara.token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 2 }]);
+  // A writer below the private tier (a team-tier connection) lists what exists and writes nothing: numbering is the owner's.
+  await grant(["context:read", "context:write"]);
+  const team = await ask({ env }, cara);
+  assert.equal(team.status, 200, JSON.stringify(team.body));
+  assert.deepEqual(paths(team.body), ["areas/budget.md"]);
   await grant(["context:read", "context:private"]);
   const read = await ask({ env }, cara);
   assert.equal(read.status, 200, JSON.stringify(read.body));
