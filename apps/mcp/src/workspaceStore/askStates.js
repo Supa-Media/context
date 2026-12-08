@@ -101,6 +101,18 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     sql.exec("DELETE FROM ws_ask_states WHERE sent_at < ? AND (dead_at IS NULL OR dead_closed_at IS NOT NULL)", at - 2 * ASK_STATES_KEPT_MS);
   }
 
+  /**
+   * Whom an ask escalates to: the target it already escalated to, when it has one, so a second escalation of the same
+   * ask never flaps to another delegate (Hermes' t_496z went from grok-bot to billy in a day); else its bot's
+   * principal's delegate, never the bot that missed it. Null when there is nobody.
+   */
+  function escalationTarget(row) {
+    if (typeof row.escalated_to === "string" && row.escalated_to !== "") return row.escalated_to;
+    const principal = principalOf(bots(), row.bot, { facts, areasRoot });
+    const delegate = principal === null ? null : delegateOfPrincipal(where(), principal);
+    return delegate !== null && delegate !== row.bot ? delegate : null;
+  }
+
   const api = {
     /**
      * An ask entered `bot`'s queue (`botInbox.js` `add` kept it): sent, with its due time. A newer line in a thread
@@ -118,7 +130,12 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
           "sent_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN excluded.sent_at ELSE sent_at END, " +
           "seen_at = NULL, seen_by = NULL, " +
           "accepted_at = CASE WHEN done_at IS NULL THEN accepted_at ELSE NULL END, done_at = NULL, done_by = NULL, " +
-          "escalated_at = NULL, escalated_to = NULL, escalation_closed_at = NULL, dead_at = NULL, dead_owner = NULL, dead_principal = NULL, dead_reason = NULL, dead_closed_at = NULL, legacy = excluded.legacy",
+          // A newer line in a thread still unseen keeps its escalation where it is; one seen again starts its clock anew
+          // but keeps the target it escalated to, so a later escalation never flaps to another (Hermes' t_496z).
+          "escalated_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN NULL ELSE escalated_at END, " +
+          "escalated_to = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL THEN NULL ELSE escalated_to END, " +
+          "escalation_closed_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN NULL ELSE escalation_closed_at END, " +
+          "dead_at = NULL, dead_owner = NULL, dead_principal = NULL, dead_reason = NULL, dead_closed_at = NULL, legacy = excluded.legacy",
         name,
         keyOf(noteId, note),
         threadKeyOf(thread),
@@ -296,10 +313,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const open = all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND seen_at IS NULL AND dead_at IS NULL AND legacy = 0 AND limit_at <= ?", at));
       for (const row of open) {
         if (row.escalated_at == null) {
-          const principal = principalOf(bots(), row.bot, { facts, areasRoot });
-          const delegate = principal === null ? null : delegateOfPrincipal(where(), principal);
           // Nobody to escalate to (or the delegate is the bot that missed it): the hour to dead letter starts anyway.
-          const to = delegate !== null && delegate !== row.bot ? delegate : null;
+          const to = escalationTarget(row);
           sql.exec("UPDATE ws_ask_states SET escalated_at = ?, escalated_to = ? WHERE bot = ? AND note_key = ? AND thread_key = ?", at, to, row.bot, row.note_key, row.thread_key);
           if (to !== null) escalated.push({ bot: row.bot, note: row.note, to });
           continue;
@@ -309,9 +324,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       // A seen (or acked) ask past its due time with no answer or close escalates the same way, once (Steve, t_yhi3,
       // 2026-12-08: "past due with no answer or close, it escalates as it does today").
       for (const row of all(sql.exec(`SELECT * FROM ws_ask_states WHERE ${OVERDUE_OPEN} AND due_at <= ?`, at))) {
-        const principal = principalOf(bots(), row.bot, { facts, areasRoot });
-        const delegate = principal === null ? null : delegateOfPrincipal(where(), principal);
-        const to = delegate !== null && delegate !== row.bot ? delegate : null;
+        const to = escalationTarget(row);
         sql.exec("UPDATE ws_ask_states SET escalated_at = ?, escalated_to = ?, escalation_closed_at = NULL WHERE bot = ? AND note_key = ? AND thread_key = ?", at, to, row.bot, row.note_key, row.thread_key);
         if (to !== null) escalated.push({ bot: row.bot, note: row.note, to, overdue: true });
       }
@@ -328,7 +341,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const items = [];
       const rowsHeld = all(
         sql.exec(
-          "SELECT * FROM ws_ask_states WHERE done_at IS NULL AND ((escalated_to = ? AND dead_at IS NULL AND escalation_closed_at IS NULL) OR (dead_owner = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL)) ORDER BY sent_at",
+          "SELECT * FROM ws_ask_states WHERE done_at IS NULL AND ((escalated_to = ? AND escalated_at IS NOT NULL AND dead_at IS NULL AND escalation_closed_at IS NULL) OR (dead_owner = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL)) ORDER BY sent_at",
           who,
           who,
         ),

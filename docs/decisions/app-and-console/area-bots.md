@@ -436,6 +436,12 @@ close it escalates to the same delegate once, as past due (Steve, t_yhi3), and
 stays on the delegate's list until it is answered, closed or the delegate closes
 it. It is never dead-lettered for being unseen.
 
+An ask escalates to one target, once. A newer line in a thread still unseen
+leaves its escalation where it is; a thread seen and asked again starts its
+clock anew but escalates to the target it went to before, even when its
+principal's delegate has changed since (Hermes' t_496z moved from grok-bot to
+billy within a day).
+
 What a "simplification" costs: escalating to the workspace's or the sender's
 delegate crosses principals; counting a webhook's 503 as delivered makes "seen"
 a lie. Tests: `apps/mcp/test/askStates.test.mjs`,
