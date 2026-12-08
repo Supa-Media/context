@@ -171,7 +171,7 @@ describe("the list by priority", () => {
   // Sabotage: hide the ok pill again and the first "On track" goes missing.
   test("every row has its health pill, On track included, and Updated says today or Nd", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["On track", "At risk", "Stalled", "No update 3d", "No update 20d", "On track"]);
+    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["On track", "At risk", "Stalled", "No update 3d", "No update 20d", "No status"]);
     expect(testIds(container, "projects-updated").map((node) => node.textContent)).toEqual(["1d", "2d", "1d", "3d", "20d"]);
     expect(testIds(container, "projects-priority").map((node) => node.textContent)).toEqual(["P0", "P1", "P2", "–", "–", "–"]);
   });
@@ -179,12 +179,12 @@ describe("the list by priority", () => {
   test("the count chips say how many are active, in progress, to do, need attention and have no priority, and each one filters", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     const chips = testIds(container, "projects-counts")[0]!;
-    expect(chips.textContent).toBe("6 active2 in progress2 to do4 need attention3 no priority");
+    expect(chips.textContent).toBe("6 active2 in progress2 to do5 need attention3 no priority");
     await act(async () => {
       testIds(container, "projects-count-attention")[0]!.click();
     });
     const names = testIds(container, "folder-row").map((row) => row.textContent?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0]);
-    expect(names).toEqual(["Bravo", "Charlie", "Echo", "Delta"]);
+    expect(names).toEqual(["Bravo", "Charlie", "Echo", "Delta", "Foxtrot"]);
   });
 
   test("a project's percent is a bar and its number; one with none is a dash", async () => {

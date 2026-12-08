@@ -50,23 +50,16 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   return { available, notes: rows, cursor, missing: missing as string[] };
 }
 
-/** One page through the gateway with the console grant: refused once, re-minted once, never a loop. */
-export async function folderNotesThroughGateway(options: {
+/** A POST to the gateway with the console grant: refused once, re-minted once, never a loop. `null` for no answer. */
+async function postWithGrant(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
-  folder: string;
-  subfolders: boolean;
-  cursor: string | undefined;
+  body: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-}): Promise<FolderNotesPage | null> {
+}): Promise<{ status: number; body: unknown } | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
-  const request = JSON.stringify({
-    folder: options.folder,
-    subfolders: options.subfolders,
-    ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
-  });
   const send = async (token: string): Promise<{ status: number; body: unknown } | null> => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
     const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? GATEWAY_FOLDER_NOTES_TIMEOUT_MS);
@@ -74,7 +67,7 @@ export async function folderNotesThroughGateway(options: {
       const response = await doFetch(options.url, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: request,
+        body: options.body,
         ...(abort === null ? {} : { signal: abort.signal }),
       });
       const body = await response.json().catch(() => null);
@@ -101,7 +94,50 @@ export async function folderNotesThroughGateway(options: {
     }
     answer = await send(token);
   }
+  return answer;
+}
+
+/** One page through the gateway with the console grant: refused once, re-minted once, never a loop. */
+export async function folderNotesThroughGateway(options: {
+  url: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  folder: string;
+  subfolders: boolean;
+  cursor: string | undefined;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<FolderNotesPage | null> {
+  const body = JSON.stringify({
+    folder: options.folder,
+    subfolders: options.subfolders,
+    ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
+  });
+  const answer = await postWithGrant({ url: options.url, token: options.token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
   return answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
+}
+
+/**
+ * Every project the reader may see, wherever it sits, through the gateway's `POST /files/projects`
+ * (`apps/mcp/src/live/projectListRoute.js`): each id'd note with its front matter, for the Projects List's rows from
+ * outside its folder. `null` where the gateway hands it back (a workspace whose notes are not in its object yet) or
+ * cannot answer: the List then draws its own folder alone.
+ */
+export async function projectNotesThroughGateway(options: {
+  mcpEndpoint: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  fetchImpl?: typeof fetch;
+}): Promise<ListNote[] | null> {
+  const folderUrl = folderNotesUrl(options.mcpEndpoint);
+  if (folderUrl === null) return null;
+  const url = folderUrl.replace(/\/files\/folder-notes$/, "/files/projects");
+  const answer = await postWithGrant({ url, token: options.token, body: "{}", ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+  if (answer?.status !== 200 || !answer.body || typeof answer.body !== "object") return null;
+  const { kind, notes } = answer.body as Record<string, unknown>;
+  if (kind !== "projectNotes" || !Array.isArray(notes)) return null;
+  const page = folderNotesAnswer({ kind: "folderNotes", available: true, notes, cursor: null, missing: [] });
+  if (page === null) return null;
+  const list = await tableListNotes({ readNotes: async () => [], folderNotes: async () => page }, "", true);
+  return list.notes as ListNote[];
 }
 
 /**

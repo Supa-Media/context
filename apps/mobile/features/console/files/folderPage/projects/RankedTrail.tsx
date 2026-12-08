@@ -18,6 +18,8 @@ import { ProgressMeter } from "../ProgressMeter";
 import { percentOf, ownersOf } from "../taskProps";
 import { daysAgo, daysBetween, healthOf, shortAgo, STALE_DAYS } from "./projectFilters";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
+import { sheetPrsOf, withLinePrs } from "./sheetPrs";
+import { isProjectId } from "./projectIds";
 
 /** The table's columns after the name, as the mock lays them out: health, owner, done, updated, links. */
 export const COLUMNS = { health: 116, owner: 128, done: 128, updated: 44, links: 52 } as const;
@@ -38,11 +40,14 @@ export function RankedTrail({
   done,
   faceOf,
   owners,
+  sheet,
 }: {
   item: FolderItem;
   now: number;
   density: ListDensity;
   repos: readonly string[] | undefined;
+  /** The pull requests sheet's index by project id (`sheetPrs.ts`): counted before the `prs:` line, as the panel lists them. */
+  sheet?: ReadonlyMap<string, readonly PrWritten[]>;
   onLinks: (refs: PrWritten[], x: number, y: number) => void;
   done: boolean;
   faceOf: ((owner: string) => Face) | undefined;
@@ -56,7 +61,10 @@ export function RankedTrail({
   const stale = !done && item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
   const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
   const narrow = density === "narrow";
-  const refs = useMemo(() => prRefsOf(item.properties, repos), [item.properties, repos]);
+  const refs = useMemo(
+    () => withLinePrs(sheet === undefined ? [] : sheetPrsOf(sheet, isProjectId(item.properties.id) ? String(item.properties.id) : null), prRefsOf(item.properties, repos)),
+    [sheet, item.properties, repos],
+  );
   const meter =
     percent === null ? (
       <Text variant="meta" style={done ? styles.muted : styles.warn} accessibilityLabel="No percent">

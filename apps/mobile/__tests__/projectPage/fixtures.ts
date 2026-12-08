@@ -37,7 +37,7 @@ export const note = (name: string, properties: ListNote["properties"], updatedAt
 });
 
 export const NOTES: ListNote[] = [
-  note("overview.md", { status: "in progress" }, 1, "Café opening"),
+  note("overview.md", { id: "WS-1", status: "in progress" }, 1, "Café opening"),
   note("lease.md", { status: "to do", priority: "p0", owner: "@nora", tags: ["Setup"], due: "2020-10-02" }, 5, "Sign the lease"),
   note("photos.md", { status: "to do", priority: "p2" }, 9, "Take photos for the menu"),
   note("post.md", { status: "to do", priority: "p3", owner: "Scout", tags: ["Writing"] }, 7, "Write the opening-day post"),
@@ -53,7 +53,7 @@ export const NOTES: ListNote[] = [
 
 /** What some of the notes say, as the device holds them; any other note has no body on this device. */
 export const BODIES: Record<string, string> = {
-  [`${CAFE}/overview.md`]: "---\nstatus: in progress\n---\n# Café opening\n\nOpen a café on the corner by spring.\n",
+  [`${CAFE}/overview.md`]: "---\nid: WS-1\nstatus: in progress\n---\n# Café opening\n\nOpen a café on the corner by spring.\n",
   [`${CAFE}/kitchen/overview.md`]: "---\nstatus: in progress\npriority: p1\n---\n# Get the kitchen ready\n\nEverything the cooks need on day one.\n",
   [`${CAFE}/kitchen/layout.md`]: "# Kitchen layout sketch\n\nOven on the back wall.\n",
   [`${CAFE}/budget.md`]: "# Opening budget\n\nRent, stock and the first month's wages.\n",

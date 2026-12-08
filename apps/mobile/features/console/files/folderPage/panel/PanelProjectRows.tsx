@@ -34,6 +34,9 @@ import { textOf } from "../items";
 import { daysAgo, healthOf, PRIORITY_GROUPS, priorityKey, threadsOf } from "../projects/projectFilters";
 import { Pill, type PillTone } from "../../../../design/components/Pill";
 import { prRefsOf, prUrl, usePrStates, type PrInfo, type PrState } from "../projects/prState";
+import { sheetPrsOf, useSheetIndex, withLinePrs } from "../projects/sheetPrs";
+import { isProjectId } from "../projects/projectIds";
+import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
 
@@ -200,10 +203,13 @@ export function ProjectLinks({
   notes,
   onOpen,
   repos,
+  readSheet,
 }: {
   item: FolderItem;
   /** The Projects folder's `repos:` line (`reposOf`). */
   repos?: readonly string[];
+  /** Reads the GitHub source's pull requests sheet, whose `project` column names this project's (`sheetPrs.ts`). */
+  readSheet?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
   /** The plain notes in the project's folder. */
   notes: readonly FolderItem[];
   /** Opens a note: a note of the folder, or the mail note a thread names. */
@@ -211,7 +217,10 @@ export function ProjectLinks({
 }) {
   const styles = useThemedStyles(makeStyles);
   const latest = textOf(item.properties, "update") || textOf(item.properties, "next");
-  const refs = useMemo(() => prRefsOf(item.properties, repos), [item.properties, repos]);
+  // The sheet's, by the project's id; the hand-kept `prs:` line only for what the sheet does not name.
+  const id = isProjectId(item.properties.id) ? String(item.properties.id).trim() : null;
+  const fromSheet = sheetPrsOf(useSheetIndex(readSheet, dataFolderNow()), id);
+  const refs = useMemo(() => withLinePrs(fromSheet, prRefsOf(item.properties, repos)), [fromSheet, item.properties, repos]);
   const infos = usePrStates(refs, true);
   const threads = useMemo(() => threadsOf(item), [item]);
   return (

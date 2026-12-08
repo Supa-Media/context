@@ -112,6 +112,8 @@ export interface RankedListProps {
   readonly say?: (message: string) => void;
   /** The Projects folder's `repos:` line (`reposOf`): the repositories the team's "context#371" short form is read in. */
   readonly repos?: readonly string[];
+  /** The pull requests sheet's index by project id (`sheetPrs.ts`), so a row counts what its panel lists. */
+  readonly sheet?: ReadonlyMap<string, readonly PrWritten[]>;
 }
 
 export function RankedList(props: RankedListProps) {
@@ -307,6 +309,7 @@ export function RankedList(props: RankedListProps) {
                   now={now}
                   density={density}
                   repos={repos}
+                  {...(props.sheet === undefined ? {} : { sheet: props.sheet })}
                   onLinks={(refs, x, y) => {
                     // One pull request opens on GitHub at once; several ask which (a project with none known opens the panel).
                     const url = refs.length === 1 ? prUrl(refs[0]!) : null;
@@ -386,6 +389,7 @@ function RankedRow({
   now,
   density,
   repos,
+  sheet,
   onLinks,
   done,
   open,
@@ -400,6 +404,7 @@ function RankedRow({
   now: number;
   density: ListDensity;
   repos: readonly string[] | undefined;
+  sheet?: ReadonlyMap<string, readonly PrWritten[]>;
   /** "N PRs" pressed, at that point of the window. */
   onLinks: (refs: PrWritten[], x: number, y: number) => void;
   /** A finished project: it carries no health, since nothing is late about work that is done. */
@@ -416,7 +421,7 @@ function RankedRow({
   const card = useCardDrag({ path: item.path, enabled: canWrite, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: () => onDrop(item.path) });
   const narrow = density === "narrow";
-  const trail = <RankedTrail item={item} now={now} density={density} repos={repos} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
+  const trail = <RankedTrail item={item} now={now} density={density} repos={repos} {...(sheet === undefined ? {} : { sheet })} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
   // A phone row is the mock's priority, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
   const health = healthOf(item, now);
   const glyph = !narrow ? undefined : done || health.tone === "ok" ? null : (

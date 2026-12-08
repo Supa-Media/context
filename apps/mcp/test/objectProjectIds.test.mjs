@@ -7,6 +7,10 @@
 //   50 asks at once got 1 distinct number.
 // - Ignoring `floor` failed "a floor keeps numbers already written by hand from being handed out again".
 // - Skipping the `sees` check on `projectIds` failed "a project the reader may not see is never named".
+// - Deciding membership by the projects-folder shape again (`projectIdFind` over `projectPlace`) failed "the id is what
+//   makes a project: an id'd note outside projects/ is found and listed"; reading a bare number as an id failed it too.
+// - Dropping `own(id)` from `projectList` and `projectIdFind` failed "only the workspace's own labels…" (ENG-9 listed,
+//   and n 9 found twice); not keeping the label in `projectIdNext` failed its renamed half.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -73,6 +77,9 @@ const NOTES = [
   ["archive/projects/old/about.md", "---\nstatus: done\n---\n# Old\n", 1],
   ["projects/secret/about.md", "---\nstatus: to do\n---\n# Private\n", 400],
   ["areas/finance/about.md", "---\nstatus: on\n---\n# Not under projects\n", 2],
+  ["areas/finance/budget.md", "---\nid: SUPA-9\n---\n# A project kept in an area, with no status\n", 3],
+  ["resources/numbers.md", "---\nid: 42\n---\n# A bare number is not a project id\n", 4],
+  ["inbox/ticket.md", "---\nid: ENG-9\n---\n# Another tracker's id\n", 6],
 ];
 
 async function seeded({ home = HOMES.OBJECT, workspaceId = "ws_one" } = {}) {
@@ -139,14 +146,53 @@ test("a project the reader may not see is never named", { skip }, async () => {
   const { ws } = await seeded();
   const answer = await ws.facts({ ask: "projectIds", roots: ["projects"], ...team });
   assert.ok(!answer.projects.some((project) => project.path.includes("secret")));
-  const find = await ws.facts({ ask: "projectIdFind", n: 7, roots: ["projects"], ...team });
+  const find = await ws.facts({ ask: "projectIdFind", n: 7, label: "SUPA", roots: ["projects"], ...team });
   assert.deepEqual(find.paths, ["projects/kitchen/overview.md"]);
 });
 
-test("projectIdFind matches the number under any prefix", { skip }, async () => {
+test("projectIdFind matches the number among the workspace's own ids", { skip }, async () => {
   const { ws } = await seeded();
-  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 7, roots: ["projects"], ...owner })).paths, ["projects/kitchen/overview.md"]);
-  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 8, roots: ["projects"], ...owner })).paths, []);
+  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 7, label: "SUPA", roots: ["projects"], ...owner })).paths, ["projects/kitchen/overview.md"]);
+  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 8, label: "SUPA", roots: ["projects"], ...owner })).paths, []);
+});
+
+test("the id is what makes a project: an id'd note outside projects/ is found and listed", { skip }, async () => {
+  const { ws } = await seeded();
+  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 9, label: "SUPA", ...owner })).paths, ["areas/finance/budget.md"]);
+  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 42, label: "SUPA", ...owner })).paths, []);
+  const listed = await ws.facts({ ask: "projectList", label: "SUPA", ...owner });
+  assert.equal(listed.served, true);
+  assert.deepEqual(
+    listed.projects.map(({ path, id }) => [path, id]),
+    [
+      ["areas/finance/budget.md", "SUPA-9"],
+      ["projects/kitchen/overview.md", "SUPA-7"],
+    ],
+  );
+  // A projects-folder note with no id is not one, whatever its status, until it gets one.
+  assert.ok(!listed.projects.some(({ path }) => path === "projects/menu/about.md"));
+  assert.ok(listed.projects.every(({ updatedAt }) => Number.isFinite(updatedAt)));
+});
+
+test("only the workspace's own labels make a project: the label asked now, and every one its counter handed out under", { skip }, async () => {
+  const { ws } = await seeded();
+  const ids = async (label) => (await ws.facts({ ask: "projectList", label, ...owner })).projects.map(({ id }) => id).sort();
+  assert.deepEqual(await ids("SUPA"), ["SUPA-7", "SUPA-9"]);
+  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 9, label: "SUPA", ...owner })).paths, ["areas/finance/budget.md"]);
+  // The highest own number anywhere, for the backfill's floor; ENG-9 is no own id, and the area's SUPA-9 counts.
+  assert.equal((await ws.facts({ ask: "projectIds", roots: ["projects"], label: "SUPA", ...owner })).top, 9);
+  // Renamed: numbers handed out under SUPA keep their notes on the List under the new name.
+  await ws.facts({ ask: "projectIdNext", label: "SUPA", ...owner });
+  assert.deepEqual(await ids("SUPAMEDIA"), ["SUPA-7", "SUPA-9"]);
+  // A label nobody here handed out is somebody else's.
+  assert.deepEqual(await ids("ENGX"), ["SUPA-7", "SUPA-9"]);
+});
+
+test("projectList names only what the reader may see", { skip }, async () => {
+  const { ws } = await seeded();
+  await ws.bodies.put(`notes/${ID(12)}.md`, "---\nid: SUPA-30\nstatus: to do\n---\n# Private\n");
+  assert.ok((await ws.facts({ ask: "projectList", label: "SUPA", ...owner })).projects.some(({ id }) => id === "SUPA-30"));
+  assert.ok(!(await ws.facts({ ask: "projectList", label: "SUPA", ...team })).projects.some(({ id }) => id === "SUPA-30"));
 });
 
 test("project id asks are not served before the notes live in the object", { skip }, async () => {

@@ -9,7 +9,8 @@
  * Letting `projectIdForWrite` keep the writer's text when a rewrite dropped the id failed "a rewrite that drops or
  * changes the id gets the stored one back". Passing no floor to the backfill's counter failed "the backfill numbers
  * above every id already written", "the backfill numbers every project with no id", "only an id line is added" and
- * the tool's answer.
+ * the tool's answer. Numbering any typed id outside a projects folder (`bringsId` without its label check) failed
+ * "another tracker's id outside a projects folder is left as written".
  */
 
 import assert from "node:assert/strict";
@@ -210,13 +211,76 @@ test("an app save of a new project gets its id behind the save, as a merge", asy
   assert.equal(stampProjectIdAfterSave(store, "projects/menu/about.md", { text: "---\nid: SUPA-1\n---\n", etag: "x" }, "---\nid: SUPA-1\n---\n"), null);
 });
 
-test("a project's id reads its note under any prefix; anything else is left as asked", async () => {
+test("a project's id reads its note asked under any prefix, among the workspace's own; anything else is left as asked", async () => {
   const { projectPathForId } = await import("../src/projects/projectIds.js");
   const store = memoryStore();
-  store.objectFacts = async (request) => (request.ask === "projectIdFind" ? { served: true, paths: request.n === 12 ? ["projects/menu/about.md"] : [] } : null);
+  store.objectFacts = async (request) => (request.ask === "projectIdFind" && request.label === "SUPA" ? { served: true, paths: request.n === 12 ? ["projects/menu/about.md"] : [] } : null);
   assert.equal(await projectPathForId(store, "SUPA-12"), "projects/menu/about.md");
   assert.equal(await projectPathForId(store, "OLDNAME-12"), "projects/menu/about.md");
   assert.equal(await projectPathForId(store, "SUPA-13"), null);
   assert.equal(await projectPathForId(store, "projects/menu/about.md"), null);
   assert.equal(await projectPathForId(store, "notes-2026.md"), null);
+});
+
+test("an id: line left blank asks for one, wherever the note sits; a copied id is replaced; a bare number is left", async () => {
+  const store = memoryStore();
+  const asked = await projectIdForWrite(store, "areas/finance/budget.md", "---\nid:\nowner: ada\n---\n# Budget\n", null);
+  assert.equal(asked, "---\nid: SUPA-1\nowner: ada\n---\n# Budget\n");
+  // Front matter copied from another note brings that note's id: refused, and the next one handed out.
+  const copied = await projectIdForWrite(store, "resources/plan.md", "---\nid: SUPA-1\n---\n# Copied\n", null);
+  assert.equal(idOf(copied), "SUPA-2");
+  // An `id:` that is no project id is somebody else's field.
+  const other = "---\nid: 42\n---\n# Order 42\n";
+  assert.equal(await projectIdForWrite(store, "resources/row.md", other, null), other);
+  // A note that already holds one keeps it.
+  const kept = "---\nid: SUPA-2\nstatus: to do\n---\n# Copied\n";
+  assert.equal(await projectIdForWrite(store, "resources/plan.md", kept, kept), kept);
+});
+
+test("another tracker's id outside a projects folder is left as written; inside one it is numbered", async () => {
+  const store = memoryStore();
+  // A Linear or Jira import, a ticket template, an agent filing an issue: `id: ENG-42` is theirs.
+  const ticket = "---\nid: ENG-42\ntitle: Fix login\n---\n# Fix login\n";
+  assert.equal(await projectIdForWrite(store, "inbox/ticket.md", ticket, null), ticket);
+  const put = await store.put("inbox/ticket.md", ticket);
+  assert.equal(stampProjectIdAfterSave(store, "inbox/ticket.md", { text: ticket, etag: put.etag }, null), null);
+  assert.equal(store.asks.filter((asked) => asked.ask === "projectIdNext").length, 0);
+  // In a projects folder, any typed id on a new note could be a copied project's: Context numbers it.
+  const copied = await projectIdForWrite(store, "projects/login/about.md", "---\nid: ENG-42\nstatus: to do\n---\n# Login\n", null);
+  assert.equal(idOf(copied), "SUPA-1");
+});
+
+test("ids start with a letter everywhere; a workspace named from a digit gets a P before its label", async () => {
+  const { isProjectId } = await import("../src/projects/projectPaths.js");
+  assert.equal(isProjectId("SUPA-12"), true);
+  assert.equal(isProjectId("2024-7"), false);
+  assert.equal(projectIdNumber("2024-7"), null);
+  assert.equal(projectIdPrefix("3m"), "P3M");
+  assert.equal(isProjectId(`${projectIdPrefix("3m")}-1`), true);
+  const { projectPathForId } = await import("../src/projects/projectIds.js");
+  const store = memoryStore();
+  store.objectFacts = async () => ({ served: true, paths: ["notes/2024.md"] });
+  assert.equal(await projectPathForId(store, "2024-7"), null);
+});
+
+test("an app save with a blank id: line, outside any projects folder, gets its id behind the save", async () => {
+  const store = memoryStore();
+  const text = "---\nid:\n---\n# Budget\n";
+  const put = await store.put("areas/finance/budget.md", text);
+  assert.equal(await stampProjectIdAfterSave(store, "areas/finance/budget.md", { text, etag: put.etag }, null), "stamped");
+  assert.equal(idOf((await readDocument(store, "areas/finance/budget.md")).text), "SUPA-1");
+  // A note outside projects with no id line asks for nothing.
+  assert.equal(stampProjectIdAfterSave(store, "areas/finance/plain.md", { text: "# Plain\n", etag: "x" }, null), null);
+});
+
+test("project_ids with a path makes that one note a project, wherever it sits", async () => {
+  const store = memoryStore();
+  await store.put("areas/finance/budget.md", "---\nowner: ada\n---\n# Budget\n");
+  const made = await toolProjectIds(store, "private", { path: "areas/finance/budget.md" }, [], new Map());
+  assert.equal(made.content[0].text, "areas/finance/budget.md is a project now: SUPA-1.");
+  assert.equal((await readDocument(store, "areas/finance/budget.md")).text, "---\nowner: ada\nid: SUPA-1\n---\n# Budget\n");
+  const again = await toolProjectIds(store, "private", { path: "areas/finance/budget.md" }, [], new Map());
+  assert.equal(again.content[0].text, "areas/finance/budget.md is already a project: SUPA-1.");
+  assert.equal((await toolProjectIds(store, "private", { path: "areas/finance/missing.md" }, [], new Map())).isError, true);
+  assert.equal((await toolProjectIds(store, "team", { path: "areas/finance/budget.md" }, [], new Map())).isError, true);
 });
