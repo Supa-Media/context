@@ -50,6 +50,7 @@ import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
 import { projectListItems } from "./projects/projectIds";
 import { useOutsideProjects } from "./projects/useOutsideProjects";
+import { useSheetIndex } from "./projects/sheetPrs";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
@@ -62,7 +63,7 @@ import { estimateOf } from "./taskProps";
 import { AREA_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasView } from "./areas/AreasView";
 import { areaTree } from "./areas/seat";
-import { archiveFolderNow, areasFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
+import { archiveFolderNow, areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";
 import { useAreaChoices } from "./areas/useAreaChoices";
 import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
@@ -220,6 +221,8 @@ export function FolderPage({
   // The id is what makes a project: the Projects List's rows are the folder's id'd projects and those kept anywhere else.
   const projectsList = redesign && projectsRoot !== "" && folder === projectsRoot;
   const outsideProjects = useOutsideProjects(host?.source, projectsList);
+  // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
+  const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
   const listed = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
   const skipped = listed.skipped;
   const items = useMemo(
@@ -707,6 +710,7 @@ export function FolderPage({
                     write={tasks.choose}
                     onOpen={openItem}
                     pageWidth={pageWidth}
+                    sheet={prSheet}
                     statusWords={GROUPS.flatMap((group) => list[group])}
                     doneWords={list.done.map((word) => word.toLowerCase())}
                     openPath={panel.path}

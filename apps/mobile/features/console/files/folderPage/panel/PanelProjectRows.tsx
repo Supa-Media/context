@@ -34,7 +34,7 @@ import { textOf } from "../items";
 import { daysAgo, healthOf, PRIORITY_GROUPS, priorityKey, threadsOf } from "../projects/projectFilters";
 import { Pill, type PillTone } from "../../../../design/components/Pill";
 import { prRefsOf, prUrl, usePrStates, type PrInfo, type PrState } from "../projects/prState";
-import { useSheetPrs, withLinePrs } from "../projects/sheetPrs";
+import { sheetPrsOf, useSheetIndex, withLinePrs } from "../projects/sheetPrs";
 import { isProjectId } from "../projects/projectIds";
 import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import type { Anchor } from "../tasks/QuickAddParts";
@@ -219,7 +219,7 @@ export function ProjectLinks({
   const latest = textOf(item.properties, "update") || textOf(item.properties, "next");
   // The sheet's, by the project's id; the hand-kept `prs:` line only for what the sheet does not name.
   const id = isProjectId(item.properties.id) ? String(item.properties.id).trim() : null;
-  const fromSheet = useSheetPrs(readSheet, dataFolderNow(), id);
+  const fromSheet = sheetPrsOf(useSheetIndex(readSheet, dataFolderNow()), id);
   const refs = useMemo(() => withLinePrs(fromSheet, prRefsOf(item.properties, repos)), [fromSheet, item.properties, repos]);
   const infos = usePrStates(refs, true);
   const threads = useMemo(() => threadsOf(item), [item]);

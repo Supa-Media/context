@@ -54,31 +54,39 @@ export function csvRows(text: string): string[][] {
   return rows;
 }
 
-/** The pull requests the sheet names for project `id`, newest first; `[]` for no id or no such column. */
-export function sheetPrsFor(text: string, id: string): PrWritten[] {
-  const wanted = id.trim().toUpperCase();
-  if (wanted === "") return [];
+/** Every project id the sheet names, upper-cased, with its pull requests newest first. */
+export function sheetIndex(text: string): Map<string, PrWritten[]> {
+  const index = new Map<string, PrWritten[]>();
   const [head, ...rows] = csvRows(text);
-  if (head === undefined) return [];
+  if (head === undefined) return index;
   const column = (name: string) => head.findIndex((cell) => cell.trim().toLowerCase() === name);
   const [repoAt, numberAt, titleAt, projectAt, mergedAt, deployedAt, openedAt] = ["repo", "number", "title", "project", "merged", "deployed", "opened"].map(column);
-  if (repoAt === -1 || numberAt === -1 || projectAt === -1) return [];
-  const found: (PrWritten & { at: string })[] = [];
+  if (repoAt === -1 || numberAt === -1 || projectAt === -1) return index;
+  const at = new Map<PrWritten, string>();
   const seen = new Set<string>();
   for (const row of rows) {
-    const projects = (row[projectAt] ?? "").split(",").map((word) => word.trim().toUpperCase());
-    if (!projects.includes(wanted)) continue;
     const repo = (row[repoAt] ?? "").trim();
     const number = Number(row[numberAt]);
     if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repo) || !Number.isSafeInteger(number) || number < 1) continue;
-    const key = `${repo.toLowerCase()}#${number}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const cell = (at: number) => (at === -1 ? "" : (row[at] ?? "").trim());
+    const cell = (place: number) => (place === -1 ? "" : (row[place] ?? "").trim());
     const mark: PrState | null = cell(deployedAt) !== "" ? "live" : cell(mergedAt) !== "" ? "merged" : null;
-    found.push({ repo, number, written: cell(titleAt), mark, at: cell(mergedAt) || cell(openedAt) });
+    const ref: PrWritten = { repo, number, written: cell(titleAt), mark };
+    at.set(ref, cell(mergedAt) || cell(openedAt));
+    for (const id of new Set((row[projectAt] ?? "").split(",").map((word) => word.trim().toUpperCase()))) {
+      if (id === "") continue;
+      const key = `${id} ${repo.toLowerCase()}#${number}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      index.set(id, [...(index.get(id) ?? []), ref]);
+    }
   }
-  return found.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.number - a.number)).map(({ at: _at, ...ref }) => ref);
+  for (const refs of index.values()) refs.sort((a, b) => (at.get(a)! < at.get(b)! ? 1 : at.get(a)! > at.get(b)! ? -1 : b.number - a.number));
+  return index;
+}
+
+/** The pull requests the sheet names for project `id`, newest first; `[]` for no id or no such column. */
+export function sheetPrsFor(text: string, id: string): PrWritten[] {
+  return sheetIndex(text).get(id.trim().toUpperCase()) ?? [];
 }
 
 /** The sheet's pull requests, then the `prs:` line's that the sheet does not name: the line is the fallback. */
@@ -108,24 +116,31 @@ export function forgetPrSheet(): void {
   kept.clear();
 }
 
-/** The pull requests the sheet names for `id`; `[]` until read, and where there is no sheet, reader or id. */
-export function useSheetPrs(
-  read: ((path: string) => Promise<{ text: string; encrypted: boolean } | null>) | undefined,
-  dataFolder: string,
-  id: string | null,
-): readonly PrWritten[] {
-  const [found, setFound] = useState<readonly PrWritten[]>([]);
+type SheetRead = (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
+
+/** The sheet's index (`sheetIndex`), read once and parsed once; empty until read, and where there is no reader. */
+export function useSheetIndex(read: SheetRead | undefined, dataFolder: string, on = true): ReadonlyMap<string, readonly PrWritten[]> {
+  const [index, setIndex] = useState<ReadonlyMap<string, readonly PrWritten[]>>(EMPTY);
   useEffect(() => {
-    setFound([]);
-    if (read === undefined || id === null) return;
+    if (read === undefined || !on) {
+      setIndex(EMPTY);
+      return;
+    }
     let live = true;
     const path = dataFolder === "" ? PR_SHEET : `${dataFolder}/${PR_SHEET}`;
     void sheetText(path, read, Date.now()).then((text) => {
-      if (live && text !== null) setFound(sheetPrsFor(text, id));
+      if (live && text !== null) setIndex(sheetIndex(text));
     });
     return () => {
       live = false;
     };
-  }, [read, dataFolder, id]);
-  return found;
+  }, [read, dataFolder, on]);
+  return index;
+}
+
+const EMPTY: ReadonlyMap<string, readonly PrWritten[]> = new Map();
+
+/** A project's pull requests from the sheet's index, by its id; `[]` for none. */
+export function sheetPrsOf(index: ReadonlyMap<string, readonly PrWritten[]>, id: string | null): readonly PrWritten[] {
+  return id === null ? [] : (index.get(id.trim().toUpperCase()) ?? []);
 }

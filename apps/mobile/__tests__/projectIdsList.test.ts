@@ -15,7 +15,7 @@ import { folderItems, type FolderItem } from "../features/console/files/folderPa
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { asksForProjectId, isProjectId, projectListItems } from "../features/console/files/folderPage/projects/projectIds";
 import { healthOf } from "../features/console/files/folderPage/projects/projectFilters";
-import { csvRows, sheetPrsFor, withLinePrs } from "../features/console/files/folderPage/projects/sheetPrs";
+import { csvRows, sheetIndex, sheetPrsFor, withLinePrs } from "../features/console/files/folderPage/projects/sheetPrs";
 import { prRefsOf } from "../features/console/files/folderPage/projects/prState";
 import { newTaskText } from "../features/console/files/folderPage/tasks/taskWrites";
 
@@ -84,6 +84,8 @@ describe("the Projects List reads only the id", () => {
   test("a project with no status says so, for its owner to fix", () => {
     const budget = listed().find((item) => item.path === "areas/finance/budget")!;
     expect(healthOf({ ...budget, updatedAt: 1 }, 1)).toEqual({ tone: "warn", label: "No status" });
+    // It leads the other words: a project with no status is neither stalled nor merely at risk.
+    expect(healthOf({ ...budget, properties: { risk: "late" }, updatedAt: 1 }, 1).label).toBe("No status");
   });
 
   test("a project added on the List asks for its id in its first save", () => {
@@ -111,6 +113,8 @@ describe("the panel reads its pull requests from the sheet's project column", ()
     expect(found.find((ref) => ref.number === 469)).toEqual({ repo: "Supa-Media/context", number: 469, written: "fetch: a project id reads its project", mark: "live" });
     expect(found.find((ref) => ref.number === 470)?.mark).toBe("merged");
     expect(sheetPrsFor(SHEET, "")).toEqual([]);
+    // One index serves every row of the List: SUPA-40 has the pull request it shares with SUPA-182.
+    expect(sheetIndex(SHEET).get("SUPA-40")?.map((ref) => ref.number)).toEqual([470]);
   });
 
   test("the prs: line is the fallback: only what the sheet does not name is added after it", () => {
