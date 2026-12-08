@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCENARIOS, admitOnPreview, admittedRow, connectPathsOf, linkKindsOf, previewChatTarget, scenariosFor, setupVerdict, stepsFor, targetFor, threadShape } from "./staging-about-you-live.mjs";
+import { SCENARIOS, texTextLines, admitOnPreview, admittedRow, connectPathsOf, linkKindsOf, previewChatTarget, scenariosFor, setupVerdict, stepsFor, targetFor, threadShape } from "./staging-about-you-live.mjs";
 
 const LINK = "https://staging.example/signin/abcdefABCDEF0123";
 const ready = { name: "about_you", outcome: "offered", at: 1 };
@@ -158,4 +158,20 @@ test("a preview run admits its fictional number on that preview before it texts,
   assert.deepEqual(Object.keys(admittedRow("+12125550142", 5)).sort(), ["admittedAt", "joinedAt", "phone", "source", "status"]);
   assert.equal(admittedRow("+12125550142", 5).status, "admitted");
   assert.throws(() => admittedRow("+14155550000"));
+});
+
+// Billy's curated-list check (t_3skj): Tex's texts can be printed for a synthetic run, and only then.
+// Sabotage, confirmed: dropping the 555-01XX test fails "a real number is refused"; returning lines with the flag
+// left out fails "off by default".
+test("Tex's texts print only with PRINT_TEX_TEXTS=1, off by default, and only for a fictional number", () => {
+  const texts = ["Here are three picks:\n1. Lark\n2. Fern", "https://staging.context.lc/signin/abc"];
+  assert.deepEqual(texTextLines({}, "session", "+12025550142", texts), [], "off by default");
+  assert.deepEqual(texTextLines({ PRINT_TEX_TEXTS: "0" }, "session", "+12025550142", texts), []);
+  assert.deepEqual(texTextLines({ PRINT_TEX_TEXTS: "1" }, "session", "+12025550142", texts), [
+    "session: tex 1: Here are three picks:\n1. Lark\n2. Fern",
+    "session: tex 2: (a sign-in link, withheld)",
+  ]);
+  assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "1" }, "session", "+12025550199x", texts), /synthetic/);
+  assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "1" }, "session", "+12025551234", texts), /synthetic/, "a real number is refused");
+  assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "yes" }, "session", "+12025550142", texts), /must be 1/);
 });

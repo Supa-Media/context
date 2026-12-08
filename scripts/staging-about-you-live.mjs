@@ -261,8 +261,26 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
   return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(ownWords(texts)), connectPaths: connectPathsOf(ownWords(texts)) };
 }
 
+/** The fictional numbers a synthetic run uses: +1, an area code, then 555-0100 to 555-0199. */
+const SYNTHETIC_PHONE = /^\+1[2-9][0-9]{2}55501[0-9]{2}$/;
+
+/**
+ * Tex's own texts in a synthetic run, one line each, for copying a scenario's words out verbatim (Billy's curated-list
+ * check, t_3skj): only with `PRINT_TEX_TEXTS=1`, which is off by default, so a run stays word-free. Refused for any
+ * number but a fictional 555-01XX one, so a real person's thread is never printed. Tex's texts only, never the
+ * person's, and a sign-in link's text is withheld.
+ */
+export function texTextLines(env, name, phone, texts) {
+  const flag = (env.PRINT_TEX_TEXTS ?? "").trim();
+  if (flag === "" || flag === "0") return [];
+  if (flag !== "1") throw new StepError("PRINT_TEX_TEXTS must be 1 or left out.");
+  if (!SYNTHETIC_PHONE.test(String(phone))) throw new StepError("PRINT_TEX_TEXTS prints only a synthetic run's thread (a fictional 555-01XX number).");
+  return texts.map((text, at) => `${name}: tex ${at + 1}: ${SIGN_IN.test(text) ? "(a sign-in link, withheld)" : String(text)}`);
+}
+
 async function runScenario(env, { origin, preview }, name, log) {
   const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
+  texTextLines(env, name, phone, []);
   const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));
   if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError(`${name}: number already linked; run again for a fresh one.`);
   admitOnPreview(env, preview, phone);
@@ -315,6 +333,7 @@ async function runScenario(env, { origin, preview }, name, log) {
   const read = await chat.thread();
   const shape = read === null ? "unread" : threadShape(read.messages);
   log(`${name}: thread ${shape}`);
+  for (const line of texTextLines(env, name, phone, await texRead())) log(line);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;
 }
