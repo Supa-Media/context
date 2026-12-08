@@ -35,9 +35,20 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Counts only: `convex data` prints rows, so only how many lines hold an `_id` reaches this public log.
+      - name: Rows before
+        run: node scripts/convex-table-count.mjs testAccounts
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+
       - name: Empty the table
         run: |
           : > "$RUNNER_TEMP/empty.jsonl"
           npx convex import --table testAccounts --replace -y "$RUNNER_TEMP/empty.jsonl"
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+
+      - name: Rows after, which must be none
+        run: node scripts/convex-table-count.mjs testAccounts --expect-empty
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
