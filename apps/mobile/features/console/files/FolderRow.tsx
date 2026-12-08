@@ -60,6 +60,7 @@ export function FolderRow({
   title,
   lead,
   glyph,
+  titleAfter,
 }: {
   row: FileEntry;
   /**
@@ -114,6 +115,8 @@ export function FolderRow({
   lead?: ReactNode;
   /** What stands in the icon's slot in place of the List's status mark: a phone's ranked project draws only its attention dot there (Mock Verifier, 2026-12-07). */
   glyph?: ReactNode;
+  /** Muted words after the name: a project's current step (status line options mock, Urkel Dec 8). */
+  titleAfter?: string;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -281,6 +284,7 @@ export function FolderRow({
       {home === null ? (
         <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
           {label}
+          {titleAfter === undefined ? null : <Text variant={roomy ? "tree" : "treeTouch"} style={{ color: colors.chromeMuted }}>{`  ·  ${titleAfter}`}</Text>}
         </Text>
       ) : (
         <View style={styles.homeText}>

@@ -21,6 +21,8 @@
  * Links (the pull requests the project's `prs:` line names).
  */
 
+import { rowStepsOf, statusLineOption } from "./statusLineOptions";
+import { rowStep } from "./lifecycle";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
@@ -421,6 +423,8 @@ function RankedRow({
   const card = useCardDrag({ path: item.path, enabled: canWrite, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: () => onDrop(item.path) });
   const narrow = density === "narrow";
+  const lifeSteps = statusLineOption() === 0 ? undefined : rowStepsOf(item.path);
+  const stepWords = lifeSteps === undefined ? undefined : rowStep(lifeSteps)?.words;
   const trail = <RankedTrail item={item} now={now} density={density} repos={repos} {...(sheet === undefined ? {} : { sheet })} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
   // A phone row is the mock's priority, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
   const health = healthOf(item, now);
@@ -444,6 +448,7 @@ function RankedRow({
           onSelect={() => onOpen(item)}
           trail={trail}
           title={projectName(item)}
+          {...(stepWords === undefined ? {} : { titleAfter: stepWords, ...(narrow ? { nameLines: 2 as const } : {}) })}
           lead={lead}
           {...(narrow ? { glyph } : density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
         />

@@ -69,6 +69,7 @@ export interface FixtureParams {
   open?: string | string[];
   /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (on for everyone). */
   lifecycle?: string | string[];
+  statusline?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -137,6 +138,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         redesign={first(params.redesign) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}
+        statusline={(Number(first(params.statusline) ?? "0") || 0) as 0 | 1 | 2 | 3 | 4}
         {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />

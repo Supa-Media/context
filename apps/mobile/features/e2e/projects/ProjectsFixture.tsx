@@ -30,7 +30,34 @@ import type { TaskHost } from "../../console/files/folderPage/tasks/taskHost";
 import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditing";
 import type { ProjectCommentsHost } from "../../console/files/folderPage/panel/ProjectComments";
 import type { EditorState } from "../../console/files/editor";
-import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import { HARBOR_LIFECYCLE, LIFECYCLE_HEAD, NEWSLETTER_LIFECYCLE, PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import { setRowSteps, setStatusLineOption, type StatusLineOption } from "../../console/files/folderPage/projects/statusLineOptions";
+import { parseLifecycle } from "../../console/files/folderPage/projects/lifecycle";
+
+/** Status line options mock: the steps each row says (Harbor and the newsletter from their files; two more, fake, for blocked and moving). */
+const MOCK_ROW_STEPS = () =>
+  new Map([
+    ["harbor", parseLifecycle(HARBOR_LIFECYCLE)],
+    ["newsletter", parseLifecycle(NEWSLETTER_LIFECYCLE)],
+    [
+      "ledger-cleanup",
+      parseLifecycle([
+        LIFECYCLE_HEAD,
+        "brief,Write the brief,blocking,Bo,,,brief approved,,done,Bo,2026-12-01 9:00 AM ET,,",
+        "fields,Estimate and fields,blocking,Bo,,,estimate set,,blocked,,,vendor invoices are late,",
+        "live,Live,blocking,Bo,,,deployed,,waiting,,,,",
+      ].join("\n")),
+    ],
+    [
+      "lint-pass",
+      parseLifecycle([
+        LIFECYCLE_HEAD,
+        "brief,Write the brief,blocking,Lint Bot,,,brief approved,,done,Lint Bot,2026-12-02 9:00 AM ET,,",
+        "code,Code complete,blocking,Lint Bot,,,every PR merged,,active,,,,",
+        "live,Live,blocking,Lint Bot,,,deployed,,waiting,,,,",
+      ].join("\n")),
+    ],
+  ]);
 import type { ProjectLifecycleHost } from "../../console/files/folderPage/projects/LifecycleStatus";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
@@ -73,6 +100,7 @@ export function ProjectsFixture({
   redesign = false,
   comments = false,
   lifecycle = false,
+  statusline = 0,
   view,
   open,
 }: {
@@ -83,6 +111,8 @@ export function ProjectsFixture({
   comments?: boolean;
   /** `lifecycle=1`: each project's lifecycle.csv as the panel's Status section, read and approved in memory as Ada. */
   lifecycle?: boolean;
+  /** `statusline=1..4`: Urkel's status line options for Sayo (Dec 8 2026), mock only. */
+  statusline?: StatusLineOption;
   view?: FolderPageView;
   /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
   open?: string;
@@ -90,6 +120,8 @@ export function ProjectsFixture({
   const styles = useThemedStyles(makeStyles);
   // Set before the first draw, so every component reads the look it is mocked in.
   setProjectsRedesign(redesign);
+  setStatusLineOption(statusline);
+  if (statusline !== 0) setRowSteps(MOCK_ROW_STEPS());
   const store = useMemo(() => {
     const mock = mockFolder();
     if (mock?.bots !== undefined) setBots(mock.bots);

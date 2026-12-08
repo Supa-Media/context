@@ -16,6 +16,7 @@ import type { FolderItem } from "../model";
 import { faceFor } from "../taskFace";
 import { ProgressMeter } from "../ProgressMeter";
 import { percentOf, ownersOf } from "../taskProps";
+import { lifecycleWord, rowStepsOf, statusLineOption } from "./statusLineOptions";
 import { daysAgo, daysBetween, healthOf, shortAgo, STALE_DAYS } from "./projectFilters";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
 import { sheetPrsOf, withLinePrs } from "./sheetPrs";
@@ -119,11 +120,23 @@ export function RankedTrail({
   }
   return (
     <View style={styles.trail} testID="projects-trail">
-      <View style={styles.healthCell}>
+      <View style={[styles.healthCell, statusLineOption() !== 0 && { width: COLUMNS.health + 22 }]}>
         {done ? null : (
-          <Pill tone={health.tone} flat testID="projects-health">
-            {health.label}
-          </Pill>
+          statusLineOption() === 0 ? (
+            <Pill tone={health.tone} flat testID="projects-health">
+              {health.label}
+            </Pill>
+          ) : (
+            (() => {
+              const steps = rowStepsOf(item.path);
+              const shown = statusLineOption() === 4 && steps !== undefined ? lifecycleWord(steps) : health;
+              return (
+                <Pill tone={shown.tone} dot dashed={statusLineOption() === 1 && shown.label.startsWith("No update")} numberOfLines={1} testID="projects-health">
+                  {shown.label}
+                </Pill>
+              );
+            })()
+          )
         )}
       </View>
       <View style={styles.ownerCell}>

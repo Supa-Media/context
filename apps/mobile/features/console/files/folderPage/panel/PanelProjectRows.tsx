@@ -31,6 +31,8 @@ import { NEW_FRONT_NOTE } from "../model";
 import { PropertyValue } from "../PropertyValue";
 import { percentOf, priorityOf, priorityWord } from "../taskProps";
 import { textOf } from "../items";
+import { lifecycleWord, rowStepsOf, statusLineOption } from "../projects/statusLineOptions";
+import { shortAgo } from "../projects/projectFilters";
 import { daysAgo, healthOf, PRIORITY_GROUPS, priorityKey, threadsOf } from "../projects/projectFilters";
 import { Pill, type PillTone } from "../../../../design/components/Pill";
 import { prRefsOf, prUrl, usePrStates, type PrInfo, type PrState } from "../projects/prState";
@@ -172,7 +174,20 @@ function isoDay(ms: number): string {
 /** The project's health, under its title in the panel, as on its row; a finished project has none. */
 export function ProjectHealthLine({ item, now, done = false }: { item: FolderItem; now: number; done?: boolean }) {
   if (done) return null;
-  const health = healthOf(item, now);
+  const option = statusLineOption();
+  const steps = option === 0 ? undefined : rowStepsOf(item.path);
+  const health = option === 4 && steps !== undefined ? lifecycleWord(steps) : healthOf(item, now);
+  if (option !== 0) {
+    const stale = option === 1 && health.label.startsWith("No update");
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Pill tone={health.tone} dot dashed={stale} testID="task-panel-health">
+          {health.label}
+        </Pill>
+        {option === 1 && item.updatedAt !== null ? <Text variant="meta" style={{ opacity: 0.7 }}>{`Updated ${shortAgo(item.updatedAt, now)} · ${String(item.properties.owner ?? "no owner")}`}</Text> : null}
+      </View>
+    );
+  }
   return (
     <Pill tone={health.tone} flat testID="task-panel-health">
       {health.label}

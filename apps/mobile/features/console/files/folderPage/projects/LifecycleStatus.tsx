@@ -21,6 +21,7 @@ import { useMemo, useState } from "react";
 import type { MailNoteIO } from "../../../mailPage/MailThread";
 import type { FolderListSource } from "../../listBlock/model";
 import { usePanelBody } from "../panel/usePanelBody";
+import { StatusTop, statusLineOption } from "./statusLineOptions";
 import { approveStep, blockingLine, currentSteps, lifecycleAt, lifecyclePathOf, parseLifecycle, sameName, stepsDone, waitingOn, type LifecycleStep } from "./lifecycle";
 
 /** What the panel is handed to draw and approve a project's lifecycle (`FolderPageHost.lifecycle`). */
@@ -143,7 +144,17 @@ export function LifecycleStatus({
         <Text variant="eyebrow" style={styles.head}>{`Status · ${done} of ${total} steps`}</Text>
         {onEdit === undefined ? null : <TextLink label="Edit lifecycle" onPress={onEdit} testID="lifecycle-edit" />}
       </View>
-      {blocker === null ? (
+      {statusLineOption() !== 0 ? (
+        <StatusTop
+          steps={steps}
+          health={null}
+          file={file}
+          fileLabel={head?.id === "brief" ? "Open brief ↗" : "Open ↗"}
+          canApprove={mine !== null && head !== undefined}
+          onOpen={onOpen}
+          onApprove={() => (head === undefined || mine === null ? undefined : onApprove?.(head, mine))}
+        />
+      ) : blocker === null ? (
         <View style={[styles.blocker, styles.blockerDone]} testID="lifecycle-blocker">
           <Icon name="check" size={11} color={colors.ok} />
           <Text variant="meta" style={styles.blockerWords}>
@@ -231,7 +242,7 @@ function StepLine({
         </Text>
         {sideBySide && !closed ? (
           <View style={styles.pill}>
-            <Pill flat testID="lifecycle-side-by-side">
+            <Pill flat={statusLineOption() === 0} testID="lifecycle-side-by-side">
               side by side
             </Pill>
           </View>

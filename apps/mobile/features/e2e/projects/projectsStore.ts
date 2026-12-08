@@ -46,7 +46,7 @@ export const REDESIGN_BOTS = [
   { name: "Mail Bot", keys: ["mail bot"], src: null },
 ] as const;
 
-const LIFECYCLE_HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link,approved";
+export const LIFECYCLE_HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link,approved";
 
 /** Harbor, owned by Ada, waits on Ada (the fixture's viewer) and Grace to approve the brief; Bo already approved. */
 export const HARBOR_LIFECYCLE = [
@@ -61,7 +61,7 @@ export const HARBOR_LIFECYCLE = [
 ].join("\n");
 
 /** The newsletter has UX review and QA side by side, its estimate skipped. */
-const NEWSLETTER_LIFECYCLE = [
+export const NEWSLETTER_LIFECYCLE = [
   LIFECYCLE_HEAD,
   '"brief","Write the brief",blocking,Mail Bot,"Ada; Bo",,the brief exists and every approver approved,,done,"approved by Ada and Bo",2026-11-21 2:15 PM ET,projects/newsletter/overview.md,"Ada; Bo"',
   "fields,Estimate and fields,blocking,Mail Bot,,,estimate set,,skipped,Ada,2026-11-21 2:20 PM ET,a monthly letter needs no estimate,",
