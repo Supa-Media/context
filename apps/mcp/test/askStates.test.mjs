@@ -252,6 +252,20 @@ test("an escalation goes to one target once: a newer line or a changed delegate 
   assert.equal(w.row("worker").escalated_to, "ops-bot", "the same target, not the new delegate");
 });
 
+test("an ask acked after it escalated, before acks closed escalations, leaves both lists when the object starts", { skip }, () => {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  // As an ack left it before: seen, its escalation still open.
+  w.sql.exec("UPDATE ws_ask_states SET seen_at = ?, seen_by = 'ack', accepted_at = ?, escalation_closed_at = NULL", w.now() + 1000, w.now() + 1000);
+  assert.equal(w.states().heldBy("ops-bot", () => true).length, 1);
+  areaRoutinesWatch(w.sql, { rows: { filesUnder: () => [], byNoteId: () => null, byPath: () => null }, objects: { get: () => null }, facts: null, findAreasRoot: () => "areas", now: () => w.now() });
+  assert.equal(w.row("worker").escalation_closed_at, w.now() + 1000);
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true), []);
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
+});
+
 test("never across principals: Kim's bot escalates and dead-letters inside Kim's own bots", { skip }, () => {
   const w = world();
   w.ask("m2", TO_KBOT, { from: "@ada", to: "kbot", text: "Anything?", topic: "check" });

@@ -72,6 +72,9 @@ export function stateOf(row) {
  */
 export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, rows = null, arm = () => {}, now = Date.now } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
+  // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
+  // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
+  sql.exec("UPDATE ws_ask_states SET escalation_closed_at = seen_at WHERE escalation_closed_at IS NULL AND escalated_at IS NOT NULL AND seen_at IS NOT NULL AND seen_at >= escalated_at");
   const where = () => ({ bots: bots(), facts, areasRoot });
 
   /** Whether `name` is a bot (a card signs it): its limit is a loop's, else a person's. */
