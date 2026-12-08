@@ -25,13 +25,13 @@
  * when they outgrow the page, on a phone as on a desktop.
  */
 
-import { StyleSheet, ScrollView, Pressable, View } from "react-native";
+import { StyleSheet, ScrollView, Pressable, View, type LayoutChangeEvent } from "react-native";
 import { useEffect, useState, type ReactNode } from "react";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { BoardCard } from "./BoardCard";
-import { boardLayout, type BoardParked } from "./boardLayout";
+import { boardLayout, cutColumnWidth, type BoardParked } from "./boardLayout";
 import { useColumnDrop } from "./boardDrag";
 import { ChooseGroup } from "./ChooseGroup";
 import type { ItemActions } from "./items";
@@ -54,6 +54,8 @@ export interface ColumnSpot {
 /** A column's width at rest; columns narrow to `BOARD_COLUMN_MIN` before the board scrolls. */
 export const BOARD_COLUMN = 240;
 const BOARD_COLUMN_MIN = 200;
+/** The space between two columns (`styles.columns`). */
+const COLUMN_GAP = space.x4;
 /** Cards a Done column shows before "Show N more". */
 const DONE_SHOWN = 5;
 
@@ -113,7 +115,11 @@ export function FolderBoard({
     setDragging(null);
     onSpotDrop?.(path, column, spot);
   };
-  const shared = { compact, now, actions, dragging, onLift: setDragging, canMove: edit !== null };
+  // The room the columns scroll in; past it the columns take one width so the room ends at a column's edge (`cutColumnWidth`).
+  const [room, setRoom] = useState(0);
+  const onRoom = (event: LayoutChangeEvent) => setRoom(Math.round(event.nativeEvent.layout.width));
+  const cut = compact ? null : cutColumnWidth(room, columns.length + (backlog !== null && backlogOpen ? 1 : 0), BOARD_COLUMN_MIN, COLUMN_GAP);
+  const shared = { compact, now, actions, dragging, onLift: setDragging, canMove: edit !== null, width: cut };
   const canPark = parked === null ? edit !== null : parked.park !== null;
   // The tall drop place opens a beat after the lift: changing the layout inside `dragstart` can cancel the drag.
   const [dropShown, setDropShown] = useState(false);
@@ -137,7 +143,7 @@ export function FolderBoard({
           onPress={() => setBacklogOpen((open) => !open)}
         />
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.columns} testID="folder-board">
+      <ScrollView horizontal showsHorizontalScrollIndicator={cut !== null} onLayout={onRoom} contentContainerStyle={styles.columns} testID="folder-board" {...cutData(cut)}>
         {backlog === null ? null : backlogOpen ? (
           <Column {...shared} group={backlog} tone="not-started" onDrop={(path) => drop(path, backlog.value)} testID="folder-board-backlog" end={null} />
         ) : dropShown ? (
@@ -163,6 +169,11 @@ export function FolderBoard({
       </ScrollView>
     </View>
   );
+}
+
+/** `data-cut="<width>"` while the columns take one width to end at an edge; react-native-web draws it, React Native drops it. */
+function cutData(cut: number | null): Record<string, unknown> {
+  return cut === null ? {} : { dataSet: { cut: String(cut) } };
 }
 
 /** Backlog, folded: a small box with its count that opens the column, and takes a dropped card to park it. */
@@ -292,10 +303,13 @@ function Column({
   lead,
   end,
   testID,
+  width = null,
 }: {
   group: FolderGroup;
   tone: StatusTone;
   compact: boolean;
+  /** One fixed width where the Board has more columns than room (`cutColumnWidth`); null, the columns share it. */
+  width?: number | null;
   now: number;
   actions: ItemActions;
   canMove: boolean;
@@ -340,7 +354,7 @@ function Column({
     />
   );
   return (
-    <View ref={ref as never} style={[styles.column, compact && styles.columnTouch]} testID={testID} aria-label={`${group.label}, ${group.items.length}`}>
+    <View ref={ref as never} style={[styles.column, compact && styles.columnTouch, width !== null && !compact && { flexGrow: 0, flexBasis: "auto", width, minWidth: width, maxWidth: width }]} testID={testID} aria-label={`${group.label}, ${group.items.length}`}>
       <GroupHead
         label={group.label}
         count={group.items.length}
@@ -378,7 +392,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     board: { flexGrow: 1, gap: space.x3 },
     boxRow: { flexDirection: "row" },
-    columns: { flexGrow: 1, flexDirection: "row", gap: space.x4, paddingBottom: space.x2 },
+    columns: { flexGrow: 1, flexDirection: "row", gap: COLUMN_GAP, paddingBottom: space.x2 },
     box: {
       flexDirection: "row",
       alignItems: "center",

@@ -32,3 +32,6 @@ Narrowed on 2026-12-05 (Steve Jobs's sign-off, behind `projects.agent-proposals`
 project's rank, owner, status or area is held as a field proposal a person answers on the project's row, so the screen
 to review it now exists. Whole-note proposals and the four tools above stay gone. See
 [agent proposals](./agent-proposals.md).
+
+Restored on 2026-12-08 (Dev: "remove the proposal thing"): the field proposals are gone too, and no proposal of any
+kind is held. See [agent proposals](./agent-proposals.md).

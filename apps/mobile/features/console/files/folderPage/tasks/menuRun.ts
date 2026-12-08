@@ -2,7 +2,7 @@
  * What each row of a task's right-click menu does (`taskMenu.ts` says what
  * is offered). Every write is a plan run through `TaskControls.perform`, so
  * it is drawn at once, said in a toast and offered back with Undo; the words
- * it is said in are the owner's ("“Sign the lease” is Urgent now").
+ * it is said in are the owner's ("“Sign the lease” is P0 now").
  */
 
 import type { FolderItem } from "../model";

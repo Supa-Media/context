@@ -13,8 +13,8 @@
  * It writes nothing itself. `onAdd` gets the task as words (`QuickAddTask`);
  * the page turns that into a note with `planNewTask` / `planAddSubtask`
  * (`taskWrites.ts`) and resolves to why not, or null. The owner never reads
- * "P0", "frontmatter" or a file name here: a priority is Urgent to Low, a
- * date is Today or "Oct 3".
+ * "frontmatter" or a file name here: a priority is P0 to P4, a date is
+ * Today or "Oct 3".
  */
 
 import { useEffect, useRef, useState } from "react";

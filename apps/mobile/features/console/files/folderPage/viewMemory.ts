@@ -18,7 +18,7 @@ const PREFIX = "context.folderView";
 const VIEWS: readonly FolderPageView[] = ["list", "board", "chart", "lanes"];
 const LOOK_PREFIX = "context.projectsLook";
 const looks = new Map<string, ProjectsLook>();
-const GROUPS: readonly ProjectGroupBy[] = ["rank", "status", "owner", "area"];
+const GROUPS: readonly ProjectGroupBy[] = ["priority", "status", "owner", "area"];
 
 /** How the Projects List is grouped and filtered, remembered per viewer, per workspace, per folder. */
 export interface ProjectsLook {
@@ -26,7 +26,7 @@ export interface ProjectsLook {
   readonly filter: ProjectFilter;
 }
 
-export const DEFAULT_PROJECTS_LOOK: ProjectsLook = { by: "rank", filter: { owner: [], status: [], area: [] } };
+export const DEFAULT_PROJECTS_LOOK: ProjectsLook = { by: "priority", filter: { owner: [], status: [], area: [] } };
 const memory = new Map<string, FolderPageView>();
 
 function keyOf(workspaceId: string, folder: string): string {

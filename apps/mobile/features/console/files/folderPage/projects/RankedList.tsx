@@ -6,16 +6,17 @@
  * Steve Jobs, 2026-12-05) and ending in its health word, owner, percent and
  * "N days ago".
  *
- * A project is dragged by its row: dropped on a row or a head it re-ranks or,
- * on a head or an empty group, changes its field (`dropPlans.ts` says which).
+ * A project is dragged by its row: grouped by priority, dropped anywhere in a
+ * group it takes that group's priority; grouped otherwise, dropped on a head or
+ * an empty group it changes that field (`dropPlans.ts` says which).
  * Under 880 wide the owner's name and the percent are dropped, and names take
  * two lines. Rows are drawn inside the page's `RowExtrasProvider`, which gives
  * them their status dot.
  *
  * Drawn as the approved mock (Dev2, 2026-12-06: "the project page looks
  * nothing like the mock"): count chips over the list (active, in progress,
- * to do, need attention, not ranked; each one filters), then a table of
- * compact rows: "#3", the status mark, the short name, the health pill (On
+ * to do, need attention, no priority; each one filters), then a table of
+ * compact rows: its priority ("P1"; Dev, 2026-12-08, replacing the rank), the status mark, the short name, the health pill (On
  * track too), the owner, a bar and its percent, Updated ("today", "3d") and
  * Links (the pull requests the project's `prs:` line names).
  */
@@ -27,7 +28,6 @@ import { Menu } from "../../../../design/components/Menu";
 import { Dot } from "../../../../design/components/Dot";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
-import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FileEntry } from "../../types";
@@ -45,6 +45,8 @@ import {
   healthOf,
   inQuick,
   NO_AREA,
+  PRIORITY_GROUPS,
+  priorityKey,
   projectName,
   quickCounts,
   type ProjectFilter,
@@ -52,24 +54,18 @@ import {
   type ProjectGroupBy,
   type ProjectQuick,
 } from "./projectFilters";
-import { planGroupDrop, type GroupDropPlan } from "./dropPlans";
+import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
 import { COLUMNS, RankedTrail, type ListDensity } from "./RankedTrail";
-import { botRankChange, rankUndoPlan, undoneRank } from "./rankMoves";
-import { wroteMessage } from "../tasks/taskEdits";
-import { ownersOf, rankOf } from "../taskProps";
-import type { Planned } from "../tasks/taskWrites";
+import { ownersOf, priorityOf, priorityWord } from "../taskProps";
 import { projectAreaTag } from "../areas/areaProjects";
-import { alreadyHeld, approvedMessage, approvePlans, changeWords, sameAsk, settleAfterWrite, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
-import { ProposalAsk } from "./ProposalAsk";
-import type { ProposalsView } from "./useAgentProposals";
 
 /** Under this many pixels a page is narrow: a phone's List, and a row's panel opens in place of it. */
 export const NARROW_BELOW = 880;
 /**
  * The List draws by its own width, not the page's (Dev2, 2026-12-07: with the panel open in a laptop window the
  * names were squeezed to nothing and "12 PRs" ran past the panel's rule): from `WIDE_FROM` the mock's full table,
- * from `MID_FROM` a row of rank, mark, name, a health dot, face, bar, Updated and Links, and under it the phone's row.
+ * from `MID_FROM` a row of priority, mark, name, a health dot, face, bar, Updated and Links, and under it the phone's row.
  */
 export const WIDE_FROM = 760;
 export const MID_FROM = 520;
@@ -80,13 +76,13 @@ export function densityOf(width: number): ListDensity {
 /** A name's width at its widest; longer names wrap or are cut. */
 export const NAME_WIDTH = 360;
 export { COLUMNS };
-/** A wide page's List keeps this much: its rank, mark and name, and the columns after it. */
+/** A wide page's List keeps this much: its priority, mark and name, and the columns after it. */
 export const RANKED_WIDTH = NAME_WIDTH + 620;
 /** The panel beside the ranked List: the mock's narrow detail column, so the table keeps its columns. */
 export const RANKED_PANEL_WIDTH = 380;
 
-const GROUP_WORDS: Record<ProjectGroupBy, string> = { rank: "Rank", status: "Status", owner: "Owner", area: "Area" };
-const BYS: readonly ProjectGroupBy[] = ["rank", "status", "owner", "area"];
+const GROUP_WORDS: Record<ProjectGroupBy, string> = { priority: "Priority", status: "Status", owner: "Owner", area: "Area" };
+const BYS: readonly ProjectGroupBy[] = ["priority", "status", "owner", "area"];
 
 export interface RankedListProps {
   /** Every project in the folder (the Backlog folder left out); the filter narrows them here. */
@@ -97,28 +93,22 @@ export interface RankedListProps {
   readonly filter: ProjectFilter;
   readonly onState: (next: { by: ProjectGroupBy; filter: ProjectFilter }) => void;
   readonly now: number;
-  /** The viewer's handle, stamped as who sets a rank (`rankMoves.ts`); null where the page does not know it. */
-  readonly viewer: string | null;
   readonly owners?: OwnerChoice;
   readonly faceOf?: (owner: string) => Face;
   /** Whether this somebody may write: a drop and a write are offered only then. */
   readonly canWrite: boolean;
-  /** Several planned writes as one change with one undo (`useTaskActions`'s `performMany`). */
-  readonly performMany: ((planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>) | null;
-  /** A field change: the page's `choose` (status, owner or area). */
+  /** A field change: the page's `choose` (priority, status, owner or area). */
   readonly write: ((item: FolderItem, key: string, value: string | null) => void) | null;
   readonly onOpen: (item: FolderItem) => void;
   /** The page's width, 0 before it is measured (the window's width stands in). */
   readonly pageWidth: number;
   /** Every status word the folder's list has, so a status with nothing in it is still a drop place. */
   readonly statusWords?: readonly string[];
-  /** The folder's finished status words, lowercase: an unranked finished project sits under "Finished", not "Needs a rank". */
+  /** The folder's finished status words, lowercase: a finished project sits under "Finished", whatever its priority. */
   readonly doneWords?: readonly string[];
   /** The project open in the panel beside the list, drawn as the chosen row; null for none. */
   readonly openPath?: string | null;
-  /** Agents' pending changes (`useAgentProposals`); null or absent where they cannot be read. */
-  readonly proposals?: ProposalsView | null;
-  /** A toast with no undo: a decline's answer. */
+  /** A toast with no undo: a refused drop's words. */
   readonly say?: (message: string) => void;
   /** The Projects folder's `repos:` line (`reposOf`): the repositories the team's "context#371" short form is read in. */
   readonly repos?: readonly string[];
@@ -150,13 +140,20 @@ export function RankedList(props: RankedListProps) {
     [items, filter, quick, now, isDone],
   );
   const groups = useMemo(() => {
-    const found = groupProjects(visible, by, (status) => props.doneWords?.includes(status.toLowerCase()) === true);
+    const found = groupProjects(visible, by, isDone);
+    // A priority with nothing in it is still a group to drop on, in its place, when nothing is filtered out.
+    if (by === "priority") {
+      if (filtering || quick !== "active") return found;
+      const present = new Map(found.map((group) => [group.key, group]));
+      const priorities = PRIORITY_GROUPS.map((priority) => present.get(priorityKey(priority)) ?? { key: priorityKey(priority), label: priorityWord(priority), count: 0, items: [] as FolderItem[] });
+      return [...priorities, ...found.filter((group) => !/^p[0-4]$/.test(group.key))];
+    }
     // A status with nothing in it is still a column to drop on, when nothing is filtered out.
     if (by !== "status" || filtering || props.statusWords === undefined) return found;
     const present = new Set(found.map((group) => group.key));
     const empty = props.statusWords.filter((word) => !present.has(word)).map((word) => ({ key: word, label: word, count: 0, items: [] as FolderItem[] }));
     return [...found, ...empty];
-  }, [visible, by, filtering, props.statusWords, props.doneWords]);
+  }, [visible, by, filtering, quick, isDone, props.statusWords]);
 
   const rowOf = useMemo(() => new Map(rows.map((row) => [row.path, row])), [rows]);
   const ownerOptions = useMemo(() => distinct(items.flatMap((item) => ownersOf(item.properties).map((owner) => owner.toLowerCase()))), [items]);
@@ -170,63 +167,12 @@ export function RankedList(props: RankedListProps) {
     setFilter({ ...filter, [kind]: next });
   };
 
-  const stamp = { by: props.viewer, now };
-  const drop = (path: string, group: ProjectGroup<FolderItem>, before: string | null, onHeader: boolean, groupEmpty: boolean) => {
-    const plan: GroupDropPlan = planGroupDrop({
-      by,
-      items,
-      dragged: path,
-      group: group.key,
-      before,
-      onHeader,
-      groupEmpty,
-      write: writeOf(group, by),
-      stamp,
+  const canDrop = canWrite && props.write !== null;
+  const drop = (path: string, group: ProjectGroup<FolderItem>, onHeader: boolean, groupEmpty: boolean) =>
+    runGroupDrop(planGroupDrop({ by, items, dragged: path, group: group.key, onHeader, groupEmpty, write: writeOf(group, by) }, isDone), {
+      write: props.write,
+      say: props.say ?? null,
     });
-    if (plan.kind === "write") void props.performMany?.(plan.planned, plan.message);
-    else if (plan.kind === "field") props.write?.(plan.item, plan.key, plan.value);
-    else if (plan.kind === "refuse") void props.performMany?.([{ ok: false, problem: plan.note }], () => "");
-  };
-
-  /** Puts a bot's rank change back to the rank it had, as one rank write with its own stamp (`rankUndoPlan`). */
-  const undo = (item: FolderItem) => {
-    void props.performMany?.([rankUndoPlan(item, stamp)], () => wroteMessage(item.target, [["priority", undoneRank(item)]]));
-  };
-
-  /**
-   * Approve (Bug Basher, 2026-12-06): checked still waiting, written as a person's change with its undo, and only then
-   * marked approved, so a write that fails leaves the proposal waiting rather than approved on an unchanged note.
-   */
-  const approve = async (item: FolderItem, proposal: AgentProposal) => {
-    const view = props.proposals;
-    const performMany = props.performMany;
-    if (view == null || performMany == null) return;
-    const fresh = await view.stillPending(proposal);
-    if (fresh === false || fresh === null) {
-      void performMany([{ ok: false, problem: settleProblem(fresh === false ? "answered" : "failed") }], () => "");
-      return;
-    }
-    // A newer proposal merged into this one since the row was drawn: approve only what the person saw (Bug Basher).
-    if (!sameAsk(fresh, proposal)) {
-      void performMany([{ ok: false, problem: `${proposal.by ?? "The agent"} changed it to ${changeWords(fresh)}. Look again, then approve.` }], () => "");
-      return;
-    }
-    const plans = approvePlans(items, item, proposal, stamp);
-    // The note already holds it: nothing to write, and the proposal is answered all the same.
-    const held = alreadyHeld(plans);
-    if (!held && (await performMany(plans, (count) => approvedMessage(proposal, count))) !== null) return;
-    const answer = await settleAfterWrite(() => view.settle(proposal, "approve", null));
-    // Written, but not marked after a second try: the change stands (Undo is on the toast), and the proposal expires as "No answer".
-    if (!answer.ok && answer.why !== "answered") props.say?.("Approved here, but the agent was not told. Its proposal will lapse on its own.");
-    else if (held) props.say?.(`Approved ${changeWords(proposal)} · the project already had it`);
-  };
-  const decline = async (proposal: AgentProposal, reason: string | null) => {
-    const answer = await props.proposals?.settle(proposal, "decline", reason);
-    if (answer === undefined) return;
-    if (answer.ok) props.say?.(declinedMessage(proposal, answer.mailed));
-    else void props.performMany?.([{ ok: false, problem: settleProblem(answer.why) }], () => "");
-  };
-  const pending = props.proposals?.proposals ?? [];
 
   const menuItems =
     menu === null
@@ -287,10 +233,10 @@ export function RankedList(props: RankedListProps) {
       </View>
       <View style={[styles.caption, !wide && styles.captionNarrow]} testID="projects-caption">
         <Text variant="meta" style={[styles.captionText, styles.captionLead]} numberOfLines={1}>
-          {by === "rank"
+          {by === "priority"
             ? !wide
-              ? "Sorted by rank"
-              : "Sorted by rank · health from updated date and status"
+              ? "Sorted by priority"
+              : "Sorted by priority · health from updated date and status"
             : `Grouped by ${GROUP_WORDS[by].toLowerCase()}${!wide ? "" : " · health from updated date and status"}`}
         </Text>
         {/* Short of the table's width Filter and Group sit at the end of this line, so the chips keep theirs. */}
@@ -298,7 +244,7 @@ export function RankedList(props: RankedListProps) {
           tools
         ) : (
           <Text variant="meta" style={styles.captionText} numberOfLines={1}>
-            Rank · Health · Owner · Done · Updated · Links
+            Priority · Health · Owner · Done · Updated · Links
           </Text>
         )}
       </View>
@@ -340,18 +286,20 @@ export function RankedList(props: RankedListProps) {
         </Text>
       ) : null}
       {groups.map((group) => {
-        const groupDrop = canWrite && props.performMany !== null ? (path: string) => drop(path, group, null, true, false) : undefined;
+        const groupDrop = canDrop ? (path: string) => drop(path, group, true, false) : undefined;
+        // An empty priority's head is its drop place: no dashed box under it (the design, 2026-12-08).
+        const quietEmpty = by === "priority" && group.items.length === 0;
         return (
-          <View key={group.key || "none"} style={styles.group} testID="projects-group-block">
+          <View key={group.key || "none"} style={[styles.group, quietEmpty && styles.groupQuiet]} testID="projects-group-block">
             <GroupHead caps label={group.label} count={group.count} {...(groupDrop === undefined ? {} : { onDrop: groupDrop })} testID="projects-group-head" />
-            {group.items.length === 0 ? (
+            {quietEmpty ? null : group.items.length === 0 ? (
               <EmptyGroup
-                canWrite={canWrite && props.performMany !== null}
-                onDrop={(path) => drop(path, group, null, false, true)}
+                canWrite={canDrop}
+                onDrop={(path) => drop(path, group, false, true)}
                 color={colors.chromeMuted}
               />
             ) : (
-              group.items.map((item, index) => (
+              group.items.map((item) => (
                 <RankedRow
                   key={item.path}
                   item={item}
@@ -367,19 +315,11 @@ export function RankedList(props: RankedListProps) {
                   }}
                   done={isDone(item.status)}
                   open={props.openPath === item.path}
-                  canWrite={canWrite && props.performMany !== null}
+                  canWrite={canDrop}
                   faceOf={props.faceOf}
                   owners={props.owners}
                   onOpen={props.onOpen}
-                  onUndo={() => undo(item)}
-                  proposal={proposalFor(pending, item)}
-                  proposals={proposalCount(pending, item)}
-                  onApprove={(proposal) => void approve(item, proposal)}
-                  onDecline={(proposal, reason) => void decline(proposal, reason)}
-                  onDrop={(path, zone) => {
-                    const next = group.items[index + 1]?.path ?? null;
-                    drop(path, group, zone === "below" ? next : item.path, false, false);
-                  }}
+                  onDrop={(path) => drop(path, group, false, false)}
                 />
               ))
             )}
@@ -392,7 +332,7 @@ export function RankedList(props: RankedListProps) {
 
 /** The write a field change makes for a group: its status word, its owner, or its area folder; null to clear. */
 function writeOf(group: ProjectGroup<FolderItem>, by: ProjectGroupBy): string | null {
-  if (by === "rank") return null;
+  if (by === "priority") return group.key === "none" ? null : group.key;
   if (by === "status") return group.key === "" ? null : group.key;
   if (by === "owner") return group.key === "" ? null : group.label;
   if (group.label === NO_AREA) return null;
@@ -453,12 +393,7 @@ function RankedRow({
   faceOf,
   owners,
   onOpen,
-  onUndo,
   onDrop,
-  proposal,
-  proposals,
-  onApprove,
-  onDecline,
 }: {
   item: FolderItem;
   row: FileEntry;
@@ -474,42 +409,26 @@ function RankedRow({
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
   onOpen: (item: FolderItem) => void;
-  onUndo: () => void;
-  onDrop: (path: string, zone: "above" | "middle" | "below") => void;
-  proposal: AgentProposal | null;
-  proposals: number;
-  onApprove: (proposal: AgentProposal) => void;
-  onDecline: (proposal: AgentProposal, reason: string | null) => void;
+  onDrop: (path: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [lifted, setLifted] = useState(false);
   const card = useCardDrag({ path: item.path, enabled: canWrite, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
-  const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: (zone) => onDrop(item.path, zone) });
-  const ask =
-    proposal === null ? null : (
-      <ProposalAsk
-        proposal={proposal}
-        more={proposals - 1}
-        canAnswer={canWrite}
-        onApprove={() => onApprove(proposal)}
-        onDecline={(reason) => onDecline(proposal, reason)}
-      />
-    );
+  const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: () => onDrop(item.path) });
   const narrow = density === "narrow";
   const trail = <RankedTrail item={item} now={now} density={density} repos={repos} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
-  // A phone row is the mock's rank, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
+  // A phone row is the mock's priority, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
   const health = healthOf(item, now);
   const glyph = !narrow ? undefined : done || health.tone === "ok" ? null : (
     <View accessibilityLabel={health.label} testID="projects-health">
       <Dot tone={health.tone} />
     </View>
   );
-  // A bot's rank change from the last 7 days says so, with an Undo, on the line under the name (an agent's waiting change comes first).
-  const mark = ask === null ? botRankChange(item.properties, now) : null;
-  const rank = rankOf(item.properties);
+  // Its priority leads the row: "P0" in ink, the others muted, a dash for none (the design, 2026-12-08).
+  const priority = priorityOf(item.properties);
   const lead = (
-    <Text variant="meta" style={styles.rank} testID="projects-rank">
-      {rank === null ? "–" : `#${rank}`}
+    <Text variant="meta" style={[styles.priority, priority === 0 && styles.priorityTop]} accessibilityLabel={priorityWord(priority)} testID="projects-priority">
+      {priority === null ? "–" : priorityWord(priority)}
     </Text>
   );
   return (
@@ -524,16 +443,6 @@ function RankedRow({
           {...(narrow ? { glyph } : density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
         />
       </View>
-      {ask !== null ? (
-        <View style={styles.askLine}>{ask}</View>
-      ) : mark !== null ? (
-        <View style={[styles.askLine, styles.markLine]}>
-          <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-rank-mark">
-            {`${mark.name} changed rank`}
-          </Text>
-          {canWrite ? <TextLink label="Undo" onPress={onUndo} style={styles.link} testID="projects-undo-rank" /> : null}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -551,20 +460,17 @@ const makeStyles = (colors: Colors) =>
     caption: { flexDirection: "row", justifyContent: "space-between", gap: space.x3, marginBottom: space.x2 },
     captionText: { color: colors.chromeMuted },
     group: { marginBottom: space.x4 },
-    /** An agent's pending change, under the row's name: past the "#3" lead (36) and the row's gap (8). */
-    askLine: { paddingLeft: 44, paddingBottom: space.x2 },
+    /** An empty priority: its head alone, closer to the next. */
+    groupQuiet: { marginBottom: space.x2 },
     rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     rowOpen: { backgroundColor: colors.surface3 },
-    rank: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
+    priority: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
+    priorityTop: { color: colors.text, fontWeight: "600" },
     empty: { paddingVertical: space.x3, color: colors.chromeMuted },
     emptyGroup: { paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.md, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     lifted: { opacity: 0.4 },
     chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
-    warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
-    markLine: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
-    link: { paddingVertical: 2 },
     chipWords: { color: colors.text2 },
     chipWordsPicked: { color: colors.surface },
     captionNarrow: { alignItems: "center", marginBottom: 0 },

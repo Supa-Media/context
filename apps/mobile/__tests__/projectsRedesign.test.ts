@@ -1,30 +1,29 @@
 /**
  * The Projects page redesign (`projectsLook.ts`), launched for everyone:
- * a project's rank (`priority: 3`, 1 = top) and percent (`percent: 80`) are
- * read from its front matter, and with the redesign on, ranked projects sort
- * first. Off, the order is exactly as before: priority, then newest.
+ * a project's priority (`priority: p1`, P0 to P4; Dev, 2026-12-08, replacing the
+ * rank) and percent (`percent: 80`) are read from its front matter, and
+ * projects sort P0 first, then newest.
  */
 
-import { afterEach, describe, expect, test } from "@jest/globals";
-import { percentOf, rankOf } from "../features/console/files/folderPage/taskProps";
+import { describe, expect, test } from "@jest/globals";
+import { percentOf, priorityOf, priorityWord } from "../features/console/files/folderPage/taskProps";
 import { compareTasks } from "../features/console/files/folderPage/model";
-import { projectsLook } from "../features/console/files/folderPage/projectsLook";
 import { daysAgo, filterProjects, groupProjects, healthOf, prsOf, projectName, quickCounts, shortAgo, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
 
-afterEach(() => {
-  projectsLook.redesign = false;
-});
 
-describe("rankOf", () => {
-  test("a whole number from 1 is a rank, with or without #", () => {
-    expect(rankOf({ priority: "1" })).toBe(1);
-    expect(rankOf({ priority: "#12" })).toBe(12);
-    expect(rankOf({ priority: " 3 " })).toBe(3);
+describe("priorityOf", () => {
+  test("p0 to p4 in any case is a priority, shown as P0 to P4", () => {
+    expect(priorityOf({ priority: "p0" })).toBe(0);
+    expect(priorityOf({ priority: "P4" })).toBe(4);
+    expect(priorityOf({ priority: " p2 " })).toBe(2);
+    expect([0, 1, 2, 3, 4].map((each) => priorityWord(each as 0))).toEqual(["P0", "P1", "P2", "P3", "P4"]);
+    expect(priorityWord(null)).toBe("No priority");
   });
 
-  test("p0 to p3, 0, blank, words and fractions are not ranks", () => {
-    for (const priority of ["p0", "p3", "0", "", "high", "1.5", "-2", "12345"]) expect(rankOf({ priority })).toBeNull();
-    expect(rankOf({})).toBeNull();
+  // A rank number is no priority: Sabotage: read "3" as p3 and this fails.
+  test("a rank number, p5, blank and words are no priority", () => {
+    for (const priority of ["1", "3", "#2", "p5", "", "high"]) expect(priorityOf({ priority })).toBeNull();
+    expect(priorityOf({})).toBeNull();
   });
 });
 
@@ -42,23 +41,11 @@ describe("percentOf", () => {
   });
 });
 
-describe("compareTasks with the redesign", () => {
-  const item = (priority: string, updatedAt: number) => ({ priority: null, updatedAt, properties: { priority } });
-
-  test("off: rank numbers do not change the order, newest first", () => {
-    const sorted = [item("2", 3), item("1", 2), item("", 1)].sort(compareTasks);
-    expect(sorted.map((each) => each.updatedAt)).toEqual([3, 2, 1]);
-  });
-
-  test("on: ranked first by rank, then the unranked newest first", () => {
-    projectsLook.redesign = true;
-    const sorted = [item("", 5), item("3", 1), item("1", 2), item("", 9), item("2", 3)].sort(compareTasks);
-    expect(sorted.map((each) => each.properties.priority || `new${each.updatedAt}`)).toEqual(["1", "2", "3", "new9", "new5"]);
-  });
-
-  test("on: two unranked items still sort by priority and time, never NaN", () => {
-    projectsLook.redesign = true;
-    expect(compareTasks({ priority: 0, updatedAt: 1, properties: {} }, { priority: 2, updatedAt: 9, properties: {} })).toBeLessThan(0);
+describe("compareTasks", () => {
+  test("P0 first, P4 before no priority, then newest first", () => {
+    const item = (priority: 0 | 1 | 2 | 3 | 4 | null, updatedAt: number) => ({ priority, updatedAt });
+    const sorted = [item(null, 9), item(4, 1), item(0, 2), item(null, 5), item(2, 3)].sort(compareTasks);
+    expect(sorted.map((each) => (each.priority === null ? `none${each.updatedAt}` : `p${each.priority}`))).toEqual(["p0", "p2", "p4", "none9", "none5"]);
   });
 });
 
@@ -135,26 +122,33 @@ describe("filterProjects", () => {
 
 describe("groupProjects", () => {
   const ranked = [
-    project("projects/b", { properties: { priority: "2" }, updatedAt: NOW - DAY_MS }),
-    project("projects/a", { properties: { priority: "1" }, updatedAt: NOW - 3 * DAY_MS }),
+    project("projects/b", { properties: { priority: "p2" }, updatedAt: NOW - DAY_MS }),
+    project("projects/a", { properties: { priority: "p0" }, updatedAt: NOW - 3 * DAY_MS }),
     project("projects/c", { updatedAt: NOW - 5 * DAY_MS }),
     project("projects/d", { updatedAt: NOW - DAY_MS }),
   ];
 
-  test("by rank: Ranked by rank, then Needs a rank newest first, each with its count", () => {
-    const groups = groupProjects(ranked, "rank");
+  test("by priority: P0 first, then each priority with something in it, then No priority newest first", () => {
+    const groups = groupProjects(ranked, "priority");
     expect(groups.map((group) => [group.label, group.count, group.items.map((each) => each.path)])).toEqual([
-      ["Ranked", 2, ["projects/a", "projects/b"]],
-      ["Needs a rank", 2, ["projects/d", "projects/c"]],
+      ["P0", 1, ["projects/a"]],
+      ["P2", 1, ["projects/b"]],
+      ["No priority", 2, ["projects/d", "projects/c"]],
     ]);
   });
 
-  test("by rank: an unranked finished project sits under Finished, not Needs a rank", () => {
-    const rows = [...ranked, project("projects/e", { status: "finished", updatedAt: NOW })];
-    const groups = groupProjects(rows, "rank", (status) => status === "finished");
+  test("by priority: inside a group, most recently updated first", () => {
+    const rows = [project("projects/x", { properties: { priority: "p1" }, updatedAt: NOW - 4 * DAY_MS }), project("projects/y", { properties: { priority: "p1" }, updatedAt: NOW })];
+    expect(groupProjects(rows, "priority")[0]!.items.map((each) => each.path)).toEqual(["projects/y", "projects/x"]);
+  });
+
+  test("by priority: a finished project sits under Finished whatever its priority", () => {
+    const rows = [...ranked, project("projects/e", { status: "finished", properties: { priority: "p0" }, updatedAt: NOW })];
+    const groups = groupProjects(rows, "priority", (status) => status === "finished");
     expect(groups.map((group) => [group.label, group.count, group.items.map((each) => each.path)])).toEqual([
-      ["Ranked", 2, ["projects/a", "projects/b"]],
-      ["Needs a rank", 2, ["projects/d", "projects/c"]],
+      ["P0", 1, ["projects/a"]],
+      ["P2", 1, ["projects/b"]],
+      ["No priority", 2, ["projects/d", "projects/c"]],
       ["Finished", 1, ["projects/e"]],
     ]);
   });
@@ -184,8 +178,8 @@ describe("groupProjects", () => {
   });
 
   test("a group with nothing in it is left out", () => {
-    expect(groupProjects([], "rank")).toEqual([]);
-    expect(groupProjects([project("projects/a")], "rank").map((group) => group.label)).toEqual(["Needs a rank"]);
+    expect(groupProjects([], "priority")).toEqual([]);
+    expect(groupProjects([project("projects/a")], "priority").map((group) => group.label)).toEqual(["No priority"]);
   });
 });
 
@@ -210,10 +204,10 @@ describe("projectName, shortAgo, prsOf and quickCounts (the approved mock, Dev2 
 
   test("the chips count active projects only; a finished one counts in none", () => {
     const rows = [
-      project("a", { status: "in progress", properties: { priority: "1" } }),
+      project("a", { status: "in progress", properties: { priority: "p1" } }),
       project("b", { status: "to do" }),
       project("c", { status: "done" }),
     ];
-    expect(quickCounts(rows, NOW, (status) => status === "done").map((each) => each.label)).toEqual(["2 active", "1 in progress", "1 to do", "0 need attention", "1 not ranked"]);
+    expect(quickCounts(rows, NOW, (status) => status === "done").map((each) => each.label)).toEqual(["2 active", "1 in progress", "1 to do", "0 need attention", "1 no priority"]);
   });
 });

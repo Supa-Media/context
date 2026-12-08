@@ -1,0 +1,21 @@
+/** The stable project ids backfill. See `tools/projectIds.js`. */
+export function projectIdsToolDefinitions() {
+  return [
+    {
+      name: "project_ids",
+      title: "Number projects",
+      description:
+        "Give every project in this context that has no `id:` a stable id (the workspace's name in capitals and the next number, like SUPA-12), oldest " +
+        "first, the archive included. Only an `id:` line is written into each project's own note. New projects get theirs when they are saved; this is the " +
+        "pass for projects made before. dry_run: true only counts. Owner only. A long context answers in passes: call again until none is left.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          dry_run: { type: "boolean", description: "Count the projects with and without an id, and write nothing." },
+        },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+  ];
+}

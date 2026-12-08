@@ -18,6 +18,7 @@ import { isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs
 import { isSheetPath } from "../../sheets/csv.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { normalizePath } from "../../notes/paths.js";
+import { projectPathForId } from "../../projects/projectIds.js";
 import { probeWithLegacyFallback } from "../../notes/storage.js";
 import { splitMessageAnchor } from "../../search/commsIndex.js";
 import { withSyncLine } from "../../data/sync/aboutStatus.js";
@@ -49,8 +50,11 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   // link covers — so the anchor is dropped here, exactly as the console's
   // `noteFromQuery` drops it. Without this the one key search prints for a
   // message is the one key `read_note` answers "not found" for.
-  const requested = splitMessageAnchor(named).path;
-  if (!requested) return toolError("invalid path");
+  const asked = splitMessageAnchor(named).path;
+  if (!asked) return toolError("invalid path");
+  // A project's stable id (`SUPA-12`, under any prefix the workspace has had) reads that project's note
+  // (`projects/projectIds.js`); the object names only projects this caller may see, so a hidden one reads as missing.
+  const requested = (await projectPathForId(store, asked)) ?? asked;
   // The person's own chat with Tex, from its ledger, whether or not its history row was made (`historyRead.js`).
   if (ownHistoryRead(store, requested, scope, rules, overrides)) return await toolReadOwnHistory(store, rules, overrides, history);
   /*

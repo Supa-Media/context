@@ -30,6 +30,7 @@ import { dreamToolDefinitions } from "./schemas/dreams.js";
 import { runModelToolDefinitions } from "./schemas/runModel.js";
 import { texLineToolDefinitions } from "./schemas/texLine.js";
 import { fillDatesToolDefinitions } from "./schemas/fillDates.js";
+import { projectIdsToolDefinitions } from "./schemas/projectIds.js";
 import { mailArchiveToolDefinitions } from "./schemas/mailArchive.js";
 import { dataSyncToolDefinitions } from "./schemas/dataSync.js";
 import { areaToolDefinitions } from "./schemas/areas.js";
@@ -62,6 +63,7 @@ export function baseToolDefinitions() {
     ...runModelToolDefinitions(),
     ...texDevToolDefinitions(),
     ...fillDatesToolDefinitions(),
+    ...projectIdsToolDefinitions(),
     ...mailArchiveToolDefinitions(),
     ...dataSyncToolDefinitions(),
     ...areaToolDefinitions(),

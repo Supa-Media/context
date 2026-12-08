@@ -132,7 +132,6 @@ const ACTIONS = {
     vote: { tool: "vote_form", summary: "Upvote, or take back a vote on, a form answer.", take: (call) => withNote(call) },
     save_session: { tool: "save_context", summary: "Save what mattered from this session before it ends.", take: (call) => withNote(call) },
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
-    withdraw: { tool: "agent_proposals", summary: "Take back one of your proposals: args { id }.", take: (call) => ({ withdraw: call.args?.id }) },
   },
   manage: {
     move: { tool: "move_note", summary: "Move or rename one note, also into another workspace.", take: plain },
@@ -189,6 +188,7 @@ const ACTIONS = {
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },
+    project_ids: { tool: "project_ids", summary: "Give every project with no id: line its stable id (SUPA-12), oldest first, archive included; dry_run counts (owner only).", take: plain },
     mail_archive: {
       tool: "mail_archive",
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",

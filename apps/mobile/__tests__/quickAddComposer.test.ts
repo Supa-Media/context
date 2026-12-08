@@ -6,7 +6,7 @@
  * THE TASK COMPOSER: ENTER ADDS AND STAYS OPEN, ESCAPE LEAVES, @NAME ASSIGNS.
  *
  * Mounted through react-native-web, so the keys are real DOM key events on the
- * real field. What it hands `onAdd` is words — Urgent is `p0`, a due date is a
+ * real field. What it hands `onAdd` is words — P0 is `p0`, a due date is a
  * day — and the screen never says "P0".
  */
 
@@ -195,10 +195,10 @@ describe("the task composer", () => {
     const added: QuickAddTask[] = [];
     await mount({ onAdd: (task) => (added.push(task), null) });
     await press(one("quick-add-priority"));
-    expect(text()).toContain("Urgent");
+    expect(text()).toContain("P0");
     expect(text()).toContain("No priority");
     await press(one("quick-add-menu-p0"));
-    expect(one("quick-add-priority").textContent).toBe("Urgent");
+    expect(one("quick-add-priority").textContent).toBe("P0");
     await type("quick-add-title", "Sign the lease");
     await press(one("quick-add-submit"));
     expect(added[0]).toMatchObject({ priority: "p0" });
