@@ -158,7 +158,6 @@
   "apps/mobile/features/landing/landingCss.ts": {"type":10,"colour":6,"radius":3,"shadow":2},
   "apps/mobile/features/landing/notesCss.ts": {"type":35,"colour":2,"radius":13,"shadow":2},
   "apps/mobile/features/landing/signUpCss.ts": {"type":10,"colour":3,"radius":3},
-  "apps/mobile/features/meetings/components/MeetingRefusal.tsx": {"colour":1},
   "apps/mobile/features/meetings/components/NextUpPill.tsx": {"radius":1},
   "apps/mobile/features/meetings/components/Waveform.tsx": {"radius":1},
   "apps/mobile/features/meetings/MeetingNoteScreen.tsx": {"radius":1},
