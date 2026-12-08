@@ -62,8 +62,11 @@ carries one line: `Project: SUPA-12` (several as `Project: SUPA-12, SUPA-40`),
 or `Project: none (<why, 10+ characters>)` for work no project covers.
 `scripts/pr-project.mjs` checks the format in Fast repository guards, beside
 the `Follows:` line, and a description edit that changes it re-runs the
-guards. CI cannot read the workspace, so an id that names no project is caught
-by the hourly GitHub sync, not at merge.
+guards. After the merge, `pr-follows-label.yml` labels the pull request
+`project:<id>` (one per id), `project:none` or `project:unstated`, and the
+GitHub data source keeps those labels as the `project` column of
+`pull-requests.csv`: a label, never the body. CI cannot read the workspace, so
+an id that names no project is caught from that column, not at merge.
 
 What a "simplification" would cost: a counter outside the object gives two
 creates one number (`objectProjectIds.test.mjs`, "concurrent asks never share

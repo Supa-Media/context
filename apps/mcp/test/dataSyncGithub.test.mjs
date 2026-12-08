@@ -77,6 +77,15 @@ test("a pull request's follow_up is the kind from its follow-up: label, and noth
   assert.equal(pullRequestRow("supa/app", { ...pr(7, "2026-11-20T09:00:00Z", null), body: "Follows: #1 (other)" }).follow_up, "", "a body is never read");
 });
 
+test("a pull request's project is the ids from its project: labels, and nothing else is read", () => {
+  const at = (labels) => pullRequestRow("supa/app", { ...pr(6, "2026-11-20T09:00:00Z", "2026-11-24T10:00:00Z"), labels: { nodes: labels.map((name) => ({ name })) } });
+  assert.equal(at(["bug", "project:SUPA-12"]).project, "SUPA-12");
+  assert.equal(at(["project:SUPA-12", "project:SUPA-40", "project:SUPA-12"]).project, "SUPA-12, SUPA-40", "several, once each");
+  assert.equal(at(["project:none"]).project, "none");
+  assert.equal(at(["bug"]).project, "", "a pull request with no project label has none");
+  assert.equal(pullRequestRow("supa/app", { ...pr(7, "2026-11-20T09:00:00Z", null), body: "Project: SUPA-1" }).project, "", "a body is never read");
+});
+
 test("a pull request's branch is its head ref's name, on one line and clipped to 120 characters", () => {
   const at = (headRefName) => pullRequestRow("supa/app", { ...pr(8, "2026-11-20T09:00:00Z", null), headRefName });
   assert.equal(at("claude/fix-the-thing").branch, "claude/fix-the-thing");
