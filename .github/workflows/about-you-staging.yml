@@ -11,7 +11,9 @@
 # counts and timings only, unless print_tex_texts is on: then it also prints
 # Tex's texts in each fictional number's thread (t_3skj, the curated list).
 #
-# Manual, from main only, staging only.
+# Manual, from main only, staging only. Since tex#445 (2026-12-05) staging Tex
+# answers only the staff test persona, so a never-seen number is not set up
+# here and every scenario fails at sign-up: run about-you-preview.yml instead.
 name: About-you setup live (staging)
 
 on:

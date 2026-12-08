@@ -183,3 +183,14 @@ test("a printed text masks every link: no host, id, code or query", () => {
   assert.equal(line, "s: tex 1: Connect: [link /connect/gmail?…]. Or [link /o/:id/:id/auth?…]");
   assert.doesNotMatch(line, /abc123|zz9|state=|code=|context\.lc|google\.com/);
 });
+
+// #490: a never-seen number signs up only on a preview (staging answers the staff persona alone since tex#445), so the
+// preview workflow takes the print input too. Sabotage, confirmed: dropping its PRINT_TEX_TEXTS line fails here.
+test("both about-you workflows pass print_tex_texts through as PRINT_TEX_TEXTS, off by default", () => {
+  for (const name of ["about-you-preview.yml", "about-you-staging.yml"]) {
+    const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+    assert.match(text, /print_tex_texts:\n(?:\s+\w+:.*\n)*?\s+default: false\n/, `${name} offers the input, off`);
+    assert.match(text, /PRINT_TEX_TEXTS: \$\{\{ inputs\.print_tex_texts && '1' \|\| '' \}\}/, `${name} passes it`);
+    assert.match(text, /options: \[[^\]]*\bsession\b[^\]]*\]/, `${name} offers the session scenario`);
+  }
+});

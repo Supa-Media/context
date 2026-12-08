@@ -8,6 +8,8 @@
 # Manual, from main only. The preview deploy key reaches only pr<N> deployments,
 # never staging or production. Logs scenario names, step codes, counts and
 # timings only; the workers.dev subdomain names the account, so it is masked.
+# With print_tex_texts on, it also prints Tex's texts in each fictional
+# number's thread, every link masked (t_3skj, the curated list).
 name: About-you setup live (preview)
 
 on:
@@ -23,6 +25,11 @@ on:
         default: "all"
         type: choice
         options: [all, typed, voice, skip, decline, gmail, session]
+      print_tex_texts:
+        description: "Print Tex's texts, links masked (fictional numbers only; off keeps the run word-free)."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -42,6 +49,7 @@ jobs:
       APP_ENV: preview
       SCENARIO: ${{ inputs.scenario }}
       PR: ${{ inputs.pr }}
+      PRINT_TEX_TEXTS: ${{ inputs.print_tex_texts && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
