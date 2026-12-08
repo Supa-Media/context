@@ -10,7 +10,7 @@
  *   whoever can't open the note dimmed and not pressable).
  */
 
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
@@ -76,6 +76,7 @@ export function CommentBox({
   size,
   inputTestID,
   sendTestID,
+  inputRef,
 }: {
   value: string;
   onChangeText: (text: string) => void;
@@ -90,6 +91,8 @@ export function CommentBox({
   size: number;
   inputTestID: string;
   sendTestID: string;
+  /** The box itself, for a caller that puts the cursor back in it (after an @ pick, or Reply). */
+  inputRef?: Ref<TextInput>;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -98,6 +101,7 @@ export function CommentBox({
   return (
     <View style={[styles.box, focused && styles.boxFocused]}>
       <TextInput
+        {...(inputRef === undefined ? {} : { ref: inputRef })}
         value={value}
         onChangeText={onChangeText}
         onFocus={() => setFocused(true)}
@@ -108,6 +112,8 @@ export function CommentBox({
         accessibilityLabel={label}
         style={[styles.input, fieldFont]}
         onSubmitEditing={() => (onSubmit ?? (() => canSend && onSend()))()}
+        // Enter keeps the cursor here: it may only pick an @name, and a sent box is ready for the next line.
+        blurOnSubmit={false}
         testID={inputTestID}
       />
       <Pressable onPress={() => canSend && onSend()} disabled={!canSend} accessibilityRole="button" accessibilityLabel="Send" style={[styles.send, !canSend && styles.sendOff]} testID={sendTestID}>
