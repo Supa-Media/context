@@ -30,6 +30,7 @@ import { usagePersonId, usagePersonKeyOf } from "../../usage/person.js";
 import { frontMatterFields } from "./about.js";
 import { mergeSynced } from "./keep.js";
 import { routeBugReports } from "./bugRouting.js";
+import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
 import { sourceFolderOf } from "./run.js";
 import { ownerReader } from "./runApp.js";
@@ -478,6 +479,10 @@ export async function usageRows(exported, { key, held, now }) {
  * `usageExport` and `personKey` stand in for it and the MAC key in the suite.
  */
 export async function runUsageSource(deps) {
+  return await alertWhenStuck(deps, await runUsageOnce(deps));
+}
+
+async function runUsageOnce(deps) {
   const { client, workspaceId, source, env } = deps;
   const now = typeof deps.now === "function" ? deps.now() : Date.now();
 

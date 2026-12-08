@@ -540,7 +540,7 @@ export function dataSyncClass(deps = {}) {
         const done = await run({ ...deps, env: this.env, client, workspaceId, source, now: () => now, ...(kind === "app" ? { sealed, rekey: (kept) => this.rekey(workspaceId, source.app, kept) } : {}) });
         const { outcome, said, rows } = done;
         console.log(JSON.stringify({ event: "data_sync_run", workspaceId, kind: kindOf(source), outcome, ...(Number.isFinite(rows) ? { rows } : {}) }));
-        return { outcome, ...(typeof said === "string" ? { said } : {}), ...(Number.isFinite(rows) ? { rows } : {}), ...(done.gone === true ? { gone: true } : {}) };
+        return { outcome, ...(typeof said === "string" ? { said } : {}), ...(Number.isFinite(rows) ? { rows } : {}), ...(done.gone === true ? { gone: true } : {}), ...(done.alerted === true ? { alerted: true } : {}) };
       } catch (error) {
         console.error(JSON.stringify({ event: "data_sync_run_failed", workspaceId, error: String(error?.name ?? "Error").slice(0, 60) }));
         return { outcome: "failed", said: "The sync failed; it will try again within the hour." };

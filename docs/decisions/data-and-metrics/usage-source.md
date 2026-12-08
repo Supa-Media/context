@@ -49,6 +49,12 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   days it has no rows for (so a gap is still found after a good run has
   written past it), never more than 30 days. Reading two days alone left the
   rows of 2026-12-04 to 12-06 unwritten for good.
+- **A stuck sync tells a person** (2026-12-08): the second failed run in a
+  row mails the holder of `bug_area` (or the nearest holder above it) one
+  note through bug routing's mailbox (`src/data/sync/usageAlert.js`); a run
+  after that which still fails sends nothing more, and a good run starts the
+  count again. Off with bug routing. From 2026-12-04 to 12-08 the sync failed
+  every hour and only its page said so.
 - **Test users are left out** (Dev, 2026-12-07): the export names them only in `testPeople`, and the run drops every
   row of theirs from every sheet, older rows included
   ([test-users](../app-and-console/test-users.md)).
