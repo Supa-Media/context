@@ -57,11 +57,13 @@ async function stuckWorld() {
   for (const { store } of w.ns.objects.values()) {
     store.bugRoutes = { holder: (fields) => (w.asked.push(fields), { served: true, holder: { holder: "Steve", path: MAILBOX, to: "steve" } }) };
   }
-  // The mailbox's text where the routed line was written (this world's rows keep no created note, so it is found by key).
+  // The holder's mailbox, made already (as bug routing makes one), read through its editing history as its mail is.
+  const box = { path: MAILBOX, key: `notes/${noteId(60)}.md`, noteId: noteId(60) };
+  who.object.store.rows.put([{ id: "f-box", path: MAILBOX, kind: "file", at: 20, storageKey: box.key, noteId: box.noteId, etag: "e-box" }]);
+  await who.object.store.objects.put(box.key, "# Mail from bug routing\n");
   w.mailbox = async () => {
-    const texts = [];
-    for (const [key, object] of who.bucket.objects) if (key.startsWith("notes/") && key !== `notes/${noteId(20)}.md`) texts.push(String(object.body));
-    return texts.length === 0 ? null : texts.join("\n");
+    const text = (await client.collab.read({ ...box, start: true }))?.collaboration?.text ?? "";
+    return text.includes("failed twice") ? text : null;
   };
   w.next = async () => {
     w.clock.now += HOUR;
