@@ -4,8 +4,9 @@
  *
  *  - **A save** (`projectIdForWrite`, from `write_note`): a project's note saved with no id gets the next one in the
  *    same save; a save that drops or changes the id of a note that had one gets the stored id back, since the number is
- *    the project's identity. Context alone hands out numbers: an id a writer typed into a project that had none is
- *    replaced by the next one, so a copied template or project brings no duplicate.
+ *    the project's identity. Context alone hands out numbers: an id a writer typed into a note that had none, anywhere,
+ *    is replaced by the next one, so a copied template or project, or front matter copied from another note, brings
+ *    no duplicate. An `id:` line left blank asks for one, in any note: the save fills it (Dev, 2026-12-07).
  *  - **An app save** (`stampProjectIdAfterSave`, from `/files/write`): the same, written just behind the save as its
  *    own merge, so the editor's next save keeps it (as `notes/dateStamp.js` stamps dates).
  *  - **The backfill** (`fillProjectIdsPage`, `manage` action `project_ids`): every project with no id, oldest first,
@@ -25,6 +26,8 @@ import {
   formatProjectId,
   frontNoteCandidates,
   frontNoteOf,
+  asksForProjectId,
+  isProjectId,
   placeIsProject,
   projectIdIn,
   projectIdNumber,
@@ -86,7 +89,7 @@ const LOOKS_LIKE_ID = /^[A-Za-z][A-Za-z0-9-]{0,63}-\d{1,9}$/;
 export async function projectPathForId(store, asked) {
   if (typeof asked !== "string" || !LOOKS_LIKE_ID.test(asked) || typeof store?.objectFacts !== "function") return null;
   try {
-    const answer = await store.objectFacts({ ask: "projectIdFind", n: projectIdNumber(asked), roots: await projectRootsOf(store) });
+    const answer = await store.objectFacts({ ask: "projectIdFind", n: projectIdNumber(asked) });
     return Array.isArray(answer?.paths) && answer.paths.length === 1 ? answer.paths[0] : null;
   } catch {
     return null;
@@ -117,6 +120,16 @@ async function holdsProjectId(store, path, text) {
   return frontNoteOf([path, ...present.map((entry) => entry.path)]) === path;
 }
 
+/**
+ * Whether `text` brings an id the note did not have: an `id:` line left blank (asking for one), or a typed or copied
+ * id. Either way Context gives the next number, wherever the note sits: a blank line is the ask, and a typed one
+ * could be another project's.
+ */
+function bringsId(text) {
+  const properties = noteProperties(text);
+  return asksForProjectId(properties) || isProjectId(properties[PROJECT_ID_KEY]);
+}
+
 /** `text` with its id line set to `id`, or null where the front matter cannot take it safely. */
 function withId(text, id) {
   const set = setNoteProperty(text, PROJECT_ID_KEY, id);
@@ -135,7 +148,7 @@ export async function projectIdForWrite(store, path, content, storedBody) {
       // The number is the project's identity: a rewrite that dropped or changed it gets it back.
       return projectIdIn(content) === kept ? content : (withId(content, kept) ?? content);
     }
-    if (!(await holdsProjectId(store, path, content))) return content;
+    if (!bringsId(content) && !(await holdsProjectId(store, path, content))) return content;
     const n = await nextProjectNumber(store);
     if (n === null) return content;
     const next = withId(content, formatProjectId(prefixOf(store), n));
@@ -157,11 +170,13 @@ export function stampProjectIdAfterSave(store, path, committed, before) {
   if (typeof committed?.text !== "string" || typeof committed.etag !== "string" || isEncryptedNote(committed.text)) return null;
   const kept = typeof before === "string" && !isEncryptedNote(before) ? projectIdIn(before) : null;
   const now = projectIdIn(committed.text);
-  if (now !== null && (kept === null || now === kept)) return null;
-  if (kept === null && !mayBeProjectNote(path)) return null;
+  if (kept !== null && now === kept) return null;
+  // A note that had none: an id line it brings (blank, typed or copied) is given the next number, anywhere.
+  const brought = kept === null && bringsId(committed.text);
+  if (kept === null && !brought && (now !== null || !mayBeProjectNote(path))) return null;
   const work = (async () => {
     try {
-      if (kept === null && !(await holdsProjectId(store, path, committed.text))) return "not_project";
+      if (kept === null && !brought && !(await holdsProjectId(store, path, committed.text))) return "not_project";
       // Read as the editing history has it: a later save waiting its turn gets the id on its own.
       const current = await readCollaborationDocument(store, path);
       if (typeof current?.text !== "string" || current.text !== committed.text || !collaborationEligible(path, current.text)) return "superseded";

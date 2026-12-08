@@ -6,17 +6,56 @@
  *
  * The owner's, like `fill_dates`: it writes across the whole context, so a connection below the private tier is
  * refused. `dry_run: true` counts and writes nothing. A long context is done in passes: call again until none is left.
+ *
+ * With `path`, it asks for one note's id instead (Dev, 2026-12-07: the id is what makes a project, wherever it sits):
+ * the note is saved with an `id:` line left blank, which the save fills from the counter, as a writer's own blank
+ * line would be (`projectIdForWrite`). A note that has one already answers with it, unchanged.
  */
 
 import { fillProjectIdsPage } from "../projects/projectIds.js";
+import { projectIdIn, PROJECT_ID_KEY } from "../projects/projectPaths.js";
+import { setNoteProperty } from "../lists/setProperty.js";
+import { normalizePath } from "../notes/paths.js";
+import { openNote } from "./notes/setArea.js";
+import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
 
 const NOT_YOURS = "Not run: only the owner can number the projects across a context, from a connection with full access.";
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export async function toolProjectIds(store, scope, args = {}) {
+const textOf = (result) => (result?.content ?? []).map((part) => part.text ?? "").join("\n");
+/** Written, then turned into a blank `id:` line: `setNoteProperty` takes no empty value. */
+const ASKING = "asking-for-an-id";
+
+/** One note given its project id: `{path}` read and saved with a blank `id:` line at this connection's clearance. */
+async function giveOneId(store, scope, rules, overrides, raw) {
+  const path = typeof raw === "string" ? normalizePath(raw) : null;
+  if (!path || !path.endsWith(".md")) return toolError("invalid: path names one note, like projects/kitchen/about.md. Pass it that way, then try again.");
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const opened = await openNote(store, scope, rules, overrides, path);
+    if (opened.missing) return toolError(`${path} isn't there, or this connection can't see it. Check the path with search, then try again.`);
+    if (opened.error) return toolError(`${path}: ${opened.error}`);
+    const had = projectIdIn(opened.body);
+    if (had !== null) return toolText(`${path} is already a project: ${had}.`);
+    const set = setNoteProperty(opened.body, PROJECT_ID_KEY, ASKING);
+    if ("error" in set) return toolError(`${path}: ${set.error}. Fix that note's front matter, then try again.`);
+    const content = set.text.replace(new RegExp(`^${PROJECT_ID_KEY}: ${ASKING}$`, "m"), `${PROJECT_ID_KEY}:`);
+    const written = await toolWriteNote(store, scope, rules, overrides, { path, content, ...(opened.etag ? { expected_etag: opened.etag } : {}) });
+    if (written.isError && textOf(written).startsWith("conflict") && attempt === 0) continue;
+    if (written.isError) return toolError(`${path}: ${textOf(written)}`);
+    const after = await openNote(store, scope, rules, overrides, path);
+    const id = after.body === undefined ? null : projectIdIn(after.body);
+    return id === null
+      ? toolError(`${path} was saved, but no id was given: this context's counter did not answer. Try again in a moment.`)
+      : toolText(`${path} is a project now: ${id}.`);
+  }
+  return toolError(`${path} kept changing, so no id was given. Wait a moment, then try again.`);
+}
+
+export async function toolProjectIds(store, scope, args = {}, rules, overrides) {
   if (scope !== "private") return toolError(NOT_YOURS);
+  if (args?.path !== undefined) return giveOneId(store, scope, rules, overrides, args.path);
   const dryRun = args?.dry_run === true;
   let page;
   try {

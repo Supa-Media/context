@@ -1,0 +1,68 @@
+/**
+ * `POST /files/projects`: every note the reader may see whose front matter holds a project id, wherever it sits, each
+ * with its front matter, for the app's Projects List (Dev, 2026-12-07, part 4 of SUPA-182: "the id is what makes a
+ * project"). The List draws its own folder's projects from the folder's notes (`folderNotesRoute.js`); this adds the
+ * ones kept anywhere else, so a project note in an area or a resource folder is on the List too.
+ *
+ * The answer is the folder notes route's shape (`{kind: "projectNotes", notes: [{path, updatedAt?, props}]}`), so the
+ * app reads each note as it reads a folder's. What this route does not serve answers 409 `not_object`, and the List
+ * then draws its own folder alone: a workspace whose notes are not in its object yet, one behind on a change, a reader
+ * the object cannot judge.
+ *
+ * Who may see each note is judged twice, as the folder notes route judges it: by the object, which names only what the
+ * reader may see (`workspaceStore/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
+ */
+
+import { canSee, isPlumbing } from "../privacy/engine.js";
+import { json } from "../http/responses.js";
+import { hasScope, SCOPE_READ } from "../session.js";
+import { loadPrivacyState } from "../privacy/state.js";
+import { objectReader } from "../store/objectLookup.js";
+import { onceMore } from "./mailNotesRoute.js";
+
+export const PROJECT_LIST_PATH = "/files/projects";
+
+/** Projects one answer carries at most. */
+export const PROJECT_LIST_NOTES = 2_000;
+/** Paths one facts ask names, as the folder notes route asks. */
+const PROPS_PER_ASK = 100;
+
+const notServed = () => json({ error: "not_object" }, 409);
+
+/** Serves the List's projects for `session` on `store`, the request's own store (`objectReading` names its object). */
+export async function handleProjectList(request, store, session) {
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
+
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client.facts !== "function") return notServed();
+  const { client, judged, settledBehind } = reader;
+
+  const [privacy, listed] = await Promise.all([loadPrivacyState(store), onceMore(() => client.facts({ ask: "projectList", ...judged })).catch(() => null)]);
+  if (privacy.error || listed === null) return json({ error: "unavailable" }, 503);
+  if (settledBehind(listed) || listed.served !== true || !Array.isArray(listed.projects)) return notServed();
+  const { rules, overrides } = privacy;
+
+  const updated = new Map(listed.projects.filter((project) => Number.isFinite(project?.updatedAt)).map((project) => [project.path, project.updatedAt]));
+  const paths = listed.projects
+    .map((project) => project?.path)
+    .filter((path) => typeof path === "string" && path.endsWith(".md") && !isPlumbing(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups))
+    .slice(0, PROJECT_LIST_NOTES);
+
+  const notes = [];
+  for (let at = 0; at < paths.length; at += PROPS_PER_ASK) {
+    let answer;
+    try {
+      answer = await client.facts({ ask: "props", paths: paths.slice(at, at + PROPS_PER_ASK), ...judged });
+    } catch {
+      return json({ error: "unavailable" }, 503);
+    }
+    if (settledBehind(answer) || answer?.served !== true || !Array.isArray(answer.props)) return notServed();
+    for (const row of answer.props) {
+      // Sealed: its front matter is sealed too (no props), so it is left out, as a folder's sealed note is.
+      if (!row || typeof row.path !== "string" || row.sealed === true || typeof row.props !== "string") continue;
+      notes.push({ path: row.path, ...(updated.has(row.path) ? { updatedAt: updated.get(row.path) } : {}), props: row.props });
+    }
+  }
+  return json({ kind: "projectNotes", notes });
+}

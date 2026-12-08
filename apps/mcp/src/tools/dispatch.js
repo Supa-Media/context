@@ -393,7 +393,7 @@ async function runTool(name, args, store, scope, options = {}) {
     case "fill_dates":
       return toolFillDates(store, scope, args);
     case "project_ids":
-      return toolProjectIds(store, scope, args);
+      return toolProjectIds(store, scope, args, rules, overrides);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
     case "data_sync":

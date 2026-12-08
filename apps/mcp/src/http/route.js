@@ -61,6 +61,7 @@ import { handleNoteReadMany, NOTE_READ_MANY_PATH } from "../live/noteReadManyRou
 import { handleNoteWrite, NOTE_WRITE_PATH } from "../live/noteWriteRoute.js";
 import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
+import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
@@ -306,6 +307,8 @@ export async function route(request, env, ctx) {
     const noteVisibilityRoute = path === NOTE_VISIBILITY_PATH;
     // A folder page's notes and their front matter, from the workspace's object (`live/folderNotesRoute.js`).
     const folderNotesRoute = path === FOLDER_NOTES_PATH;
+    // Every project the reader may see, wherever it sits, for the Projects List (`live/projectListRoute.js`).
+    const projectListRoute = path === PROJECT_LIST_PATH;
     // The console's Trash list, from the workspace's object (`live/trashListRoute.js`).
     const trashListRoute = path === TRASH_LIST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
@@ -329,6 +332,7 @@ export async function route(request, env, ctx) {
       noteWriteRoute ||
       noteVisibilityRoute ||
       folderNotesRoute ||
+      projectListRoute ||
       trashListRoute ||
       mailNotesRoute ||
       metricsRoute ||
@@ -451,6 +455,7 @@ export async function route(request, env, ctx) {
       if (noteReadRoute) return handleNoteRead(request, store, session);
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
       if (folderNotesRoute) return handleFolderNotes(request, store, session);
+      if (projectListRoute) return handleProjectList(request, store, session);
       if (trashListRoute) return handleTrashList(request, store, session);
       if (mailNotesRoute) return handleMailNotes(request, store, session);
       if (metricsRoute) return handleMetrics(request, store, session);

@@ -7,6 +7,8 @@
 //   50 asks at once got 1 distinct number.
 // - Ignoring `floor` failed "a floor keeps numbers already written by hand from being handed out again".
 // - Skipping the `sees` check on `projectIds` failed "a project the reader may not see is never named".
+// - Deciding membership by the projects-folder shape again (`projectIdFind` over `projectPlace`) failed "the id is what
+//   makes a project: an id'd note outside projects/ is found and listed"; reading a bare number as an id failed it too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -73,6 +75,8 @@ const NOTES = [
   ["archive/projects/old/about.md", "---\nstatus: done\n---\n# Old\n", 1],
   ["projects/secret/about.md", "---\nstatus: to do\n---\n# Private\n", 400],
   ["areas/finance/about.md", "---\nstatus: on\n---\n# Not under projects\n", 2],
+  ["areas/finance/budget.md", "---\nid: SUPA-9\n---\n# A project kept in an area, with no status\n", 3],
+  ["resources/numbers.md", "---\nid: 42\n---\n# A bare number is not a project id\n", 4],
 ];
 
 async function seeded({ home = HOMES.OBJECT, workspaceId = "ws_one" } = {}) {
@@ -147,6 +151,31 @@ test("projectIdFind matches the number under any prefix", { skip }, async () => 
   const { ws } = await seeded();
   assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 7, roots: ["projects"], ...owner })).paths, ["projects/kitchen/overview.md"]);
   assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 8, roots: ["projects"], ...owner })).paths, []);
+});
+
+test("the id is what makes a project: an id'd note outside projects/ is found and listed", { skip }, async () => {
+  const { ws } = await seeded();
+  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 9, ...owner })).paths, ["areas/finance/budget.md"]);
+  assert.deepEqual((await ws.facts({ ask: "projectIdFind", n: 42, ...owner })).paths, []);
+  const listed = await ws.facts({ ask: "projectList", ...owner });
+  assert.equal(listed.served, true);
+  assert.deepEqual(
+    listed.projects.map(({ path, id }) => [path, id]),
+    [
+      ["areas/finance/budget.md", "SUPA-9"],
+      ["projects/kitchen/overview.md", "SUPA-7"],
+    ],
+  );
+  // A projects-folder note with no id is not one, whatever its status, until it gets one.
+  assert.ok(!listed.projects.some(({ path }) => path === "projects/menu/about.md"));
+  assert.ok(listed.projects.every(({ updatedAt }) => Number.isFinite(updatedAt)));
+});
+
+test("projectList names only what the reader may see", { skip }, async () => {
+  const { ws } = await seeded();
+  await ws.bodies.put(`notes/${ID(12)}.md`, "---\nid: SUPA-30\nstatus: to do\n---\n# Private\n");
+  assert.ok((await ws.facts({ ask: "projectList", ...owner })).projects.some(({ id }) => id === "SUPA-30"));
+  assert.ok(!(await ws.facts({ ask: "projectList", ...team })).projects.some(({ id }) => id === "SUPA-30"));
 });
 
 test("project id asks are not served before the notes live in the object", { skip }, async () => {

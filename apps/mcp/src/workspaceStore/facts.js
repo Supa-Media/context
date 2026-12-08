@@ -88,11 +88,11 @@ function pathList(value, cap) {
 export function workspaceFacts(sql, objects) {
   for (const statement of SCHEMA) sql.exec(statement);
 
-  /** Every live note row, later rows winning a path: `{path, key, etag, parsed, whole}`. */
+  /** Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`. */
   function notes(where = "", ...binds) {
     const found = all(
       sql.exec(
-        `SELECT r.path AS path, ${KEY} AS key, o.etag AS etag, f.etag AS parsed, f.whole AS whole
+        `SELECT r.path AS path, ${KEY} AS key, o.etag AS etag, f.etag AS parsed, f.whole AS whole, r.at AS at
          FROM ws_rows r
          LEFT JOIN objects o ON o.key = ${KEY}
          LEFT JOIN ws_facts f ON f.key = ${KEY}
@@ -178,7 +178,7 @@ export function workspaceFacts(sql, objects) {
   return {
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
-    // `projectIdNext`, `projectIds`, `projectIdFind`: the workspace's project id counter and its projects (`projectIdFacts.js`).
+    // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
     ...projectIdAsks({ sql, notes, parsed, stale, read }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
     ...workspaceMailIndex(sql, objects),
@@ -345,7 +345,7 @@ export function workspaceFacts(sql, objects) {
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "projectIds", "projectIdFind"]);
+export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "projectIds", "projectIdFind", "projectList"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control

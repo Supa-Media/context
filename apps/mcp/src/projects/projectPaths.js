@@ -7,9 +7,12 @@
  * matches the number under any prefix the workspace has had. It lives as one `id:` line in the front matter of the
  * project's own note, so it moves with the project into a sub-project or the archive, and leaves with an export.
  *
- * A project is what the Projects List calls one (`docs/decisions/folder-lists.md`, "A project is anything with a
- * status"), in a projects folder (`projects/`, `1-projects/`, or the folder doing the projects job) or in that folder
- * kept under `archive/`, with a `backlog/` folder directly in it seen through as the List sees it:
+ * **The id is what makes a project** (Dev, 2026-12-07, part 4 of SUPA-182): a note whose front matter holds an id is a
+ * project wherever it sits, and a folder is one when its front note holds it (`isProjectId`, `projectHome`).
+ *
+ * Where ids are handed out is the shape below (`projectPlace`), and nothing else: a save of a note in this shape gets
+ * the next number, and so does the backfill. In a projects folder (`projects/`, `1-projects/`, or the folder doing the
+ * projects job) or in that folder kept under `archive/`, with a `backlog/` folder directly in it seen through:
  *
  *  - a folder directly in it: its front note, the first of `about.md`, `overview.md`, `index.md`, `README.md` it holds;
  *  - a sub-project folder one level down: its front note, when that has a `status`;
@@ -118,6 +121,24 @@ export function hasStatus(properties) {
 /** Whether `place` is a project given its note's properties (a `sub` or `note` needs a status). */
 export function placeIsProject(place, properties) {
   return place !== null && (place.kind === "folder" || hasStatus(properties));
+}
+
+/** Whether a front-matter value is a project id, `SUPA-12`: what makes its note a project. A bare number is not one. */
+export function isProjectId(value) {
+  return typeof value === "string" && ID.test(value.trim()) && projectIdNumber(value) !== null;
+}
+
+/** Whether a note's properties ask for an id: an `id:` line left blank, which the save fills. */
+export function asksForProjectId(properties) {
+  if (!properties || !Object.hasOwn(properties, PROJECT_ID_KEY)) return false;
+  const value = properties[PROJECT_ID_KEY];
+  return value === null || (Array.isArray(value) && value.length === 0) || (typeof value === "string" && value.trim() === "");
+}
+
+/** What a project id names: a front note's folder (`projects/x/about.md` is `projects/x`), else the note itself. */
+export function projectHome(path) {
+  const slash = path.lastIndexOf("/");
+  return slash > 0 && FRONT.has(path.slice(slash + 1).toLowerCase()) ? path.slice(0, slash) : path;
 }
 
 /** A note's id as its text says, or null when it holds none (`noteProperties`, the reader the facts use). */

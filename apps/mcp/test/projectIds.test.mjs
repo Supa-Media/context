@@ -220,3 +220,40 @@ test("a project's id reads its note under any prefix; anything else is left as a
   assert.equal(await projectPathForId(store, "projects/menu/about.md"), null);
   assert.equal(await projectPathForId(store, "notes-2026.md"), null);
 });
+
+test("an id: line left blank asks for one, wherever the note sits; a copied id is replaced; a bare number is left", async () => {
+  const store = memoryStore();
+  const asked = await projectIdForWrite(store, "areas/finance/budget.md", "---\nid:\nowner: ada\n---\n# Budget\n", null);
+  assert.equal(asked, "---\nid: SUPA-1\nowner: ada\n---\n# Budget\n");
+  // Front matter copied from another note brings that note's id: refused, and the next one handed out.
+  const copied = await projectIdForWrite(store, "resources/plan.md", "---\nid: SUPA-1\n---\n# Copied\n", null);
+  assert.equal(idOf(copied), "SUPA-2");
+  // An `id:` that is no project id is somebody else's field.
+  const other = "---\nid: 42\n---\n# Row 42\n";
+  assert.equal(await projectIdForWrite(store, "resources/row.md", other, null), other);
+  // A note that already holds one keeps it.
+  const kept = "---\nid: SUPA-2\nstatus: to do\n---\n# Copied\n";
+  assert.equal(await projectIdForWrite(store, "resources/plan.md", kept, kept), kept);
+});
+
+test("an app save with a blank id: line, outside any projects folder, gets its id behind the save", async () => {
+  const store = memoryStore();
+  const text = "---\nid:\n---\n# Budget\n";
+  const put = await store.put("areas/finance/budget.md", text);
+  assert.equal(await stampProjectIdAfterSave(store, "areas/finance/budget.md", { text, etag: put.etag }, null), "stamped");
+  assert.equal(idOf((await readDocument(store, "areas/finance/budget.md")).text), "SUPA-1");
+  // A note outside projects with no id line asks for nothing.
+  assert.equal(stampProjectIdAfterSave(store, "areas/finance/plain.md", { text: "# Plain\n", etag: "x" }, null), null);
+});
+
+test("project_ids with a path makes that one note a project, wherever it sits", async () => {
+  const store = memoryStore();
+  await store.put("areas/finance/budget.md", "---\nowner: ada\n---\n# Budget\n");
+  const made = await toolProjectIds(store, "private", { path: "areas/finance/budget.md" }, [], new Map());
+  assert.equal(made.content[0].text, "areas/finance/budget.md is a project now: SUPA-1.");
+  assert.equal((await readDocument(store, "areas/finance/budget.md")).text, "---\nowner: ada\nid: SUPA-1\n---\n# Budget\n");
+  const again = await toolProjectIds(store, "private", { path: "areas/finance/budget.md" }, [], new Map());
+  assert.equal(again.content[0].text, "areas/finance/budget.md is already a project: SUPA-1.");
+  assert.equal((await toolProjectIds(store, "private", { path: "areas/finance/missing.md" }, [], new Map())).isError, true);
+  assert.equal((await toolProjectIds(store, "team", { path: "areas/finance/budget.md" }, [], new Map())).isError, true);
+});
