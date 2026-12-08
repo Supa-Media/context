@@ -1,0 +1,43 @@
+# Empty the retired `testAccounts` table (Dev, 2026-12-08: Convex keeps sign-in
+# only, docs/decisions/storage-and-credentials/convex-auth-only.md). A test user
+# is now any account whose own number is fictional, so the marks are no longer
+# read. A schema push that drops a table still holding rows is refused, so the
+# table is emptied here first and its definition deleted after. Manual only;
+# running it again on an empty table changes nothing. Convex prints counts, never
+# a row: this repository is public, and so is this job's log.
+name: Test accounts table clear
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: "Which deployment's table to empty."
+        required: true
+        default: staging
+        type: choice
+        options: [staging, production]
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.deployment }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Empty the table
+        run: |
+          : > "$RUNNER_TEMP/empty.jsonl"
+          npx convex import --table testAccounts --replace -y "$RUNNER_TEMP/empty.jsonl"
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
