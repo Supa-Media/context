@@ -16,6 +16,7 @@ import { fillProjectIdsPage } from "../projects/projectIds.js";
 import { projectIdIn, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { normalizePath } from "../notes/paths.js";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { openNote } from "./notes/setArea.js";
 import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
@@ -31,7 +32,7 @@ const ASKING = "asking-for-an-id";
 /** One note given its project id: `{path}` read and saved with a blank `id:` line at this connection's clearance. */
 async function giveOneId(store, scope, rules, overrides, raw) {
   const path = typeof raw === "string" ? normalizePath(raw) : null;
-  if (!path || !path.endsWith(".md")) return toolError("invalid: path names one note, like projects/kitchen/about.md. Pass it that way, then try again.");
+  if (!path || !isNotePath(path)) return toolError("invalid: path names one note, like projects/kitchen/about.md. Pass it that way, then try again.");
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const opened = await openNote(store, scope, rules, overrides, path);
     if (opened.missing) return toolError(`${path} isn't there, or this connection can't see it. Check the path with search, then try again.`);

@@ -19,6 +19,7 @@ import { hasScope, SCOPE_READ } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { onceMore } from "./mailNotesRoute.js";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 export const PROJECT_LIST_PATH = "/files/projects";
 
@@ -46,7 +47,7 @@ export async function handleProjectList(request, store, session) {
   const updated = new Map(listed.projects.filter((project) => Number.isFinite(project?.updatedAt)).map((project) => [project.path, project.updatedAt]));
   const paths = listed.projects
     .map((project) => project?.path)
-    .filter((path) => typeof path === "string" && path.endsWith(".md") && !isPlumbing(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups))
+    .filter((path) => typeof path === "string" && isNotePath(path) && !isPlumbing(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups))
     .slice(0, PROJECT_LIST_NOTES);
 
   const notes = [];
