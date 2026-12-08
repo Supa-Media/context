@@ -22,6 +22,8 @@ import { StudioScriptRail } from "./StudioScriptRail";
 import { scriptEdits, type WriteScript } from "./scriptEdits";
 import { useMovedStarts, useOutsideChanges } from "./scriptChanges";
 import { StudioPace } from "./StudioPace";
+import { StudioMoreMenu } from "./StudioMoreMenu";
+import { HEADER_MIN_WINDOW } from "./studioMore";
 import { StudioStage } from "./StudioStage";
 import { StudioTransport } from "./StudioTransport";
 import { useStudioPlayer } from "./useStudioPlayer";
@@ -76,7 +78,10 @@ export function CastStudio({
   members?: readonly PresenceMember[];
 }) {
   const styles = useThemedStyles(makeStyles);
-  const wide = useWindowDimensions().width >= RAIL_MIN_WINDOW;
+  const windowWidth = useWindowDimensions().width;
+  const wide = windowWidth >= RAIL_MIN_WINDOW;
+  // Narrower than this, frame, pace and Sounds fold into one menu (A-B3).
+  const fullHeader = windowWidth >= HEADER_MIN_WINDOW;
   const [frameId, setFrameId] = useState<StudioFrameId>("desktop");
   const [recording, setRecording] = useState(false);
   const [soundsOpen, setSoundsOpen] = useState(false);
@@ -134,11 +139,19 @@ export function CastStudio({
       <View style={styles.ground} testID="cast-studio">
         <View style={styles.top}>
           <View style={styles.topSide}>
-            <Pressable onPress={onClose} accessibilityRole="button" style={styles.back} testID="studio-back">
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Back to note"
+              style={styles.back}
+              testID="studio-back"
+            >
               <Icon name="chevronLeft" size={16} />
-              <Text variant="rowSub" style={styles.muted}>
-                Back to note
-              </Text>
+              {fullHeader ? (
+                <Text variant="rowSub" style={styles.muted}>
+                  Back to note
+                </Text>
+              ) : null}
             </Pressable>
             <View style={styles.titleBox}>
               <Text variant="rowTitle" numberOfLines={1}>
@@ -149,40 +162,53 @@ export function CastStudio({
               </Text>
             </View>
           </View>
-          <View style={styles.frames} accessibilityRole="radiogroup" aria-label="Frame">
-            {STUDIO_FRAMES.map((one) => {
-              const on = one.id === frameId;
-              return (
-                <Pressable
-                  key={one.id}
-                  onPress={() => setFrameId(one.id)}
-                  accessibilityRole="radio"
-                  aria-checked={on}
-                  style={[styles.frameButton, on ? styles.frameOn : null]}
-                  testID={`studio-frame-${one.id}`}
-                >
-                  <View style={[styles.frameGlyph, { aspectRatio: one.width / one.height }, on ? styles.frameGlyphOn : null]} />
-                  <Text variant="rowSub" style={on ? styles.frameTextOn : styles.muted}>
-                    {one.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={[styles.topSide, styles.topEnd]}>
-            <StudioPace pace={script.pace} onChange={choosePace} />
-            <Pressable
-              onPress={() => setSoundsOpen((open) => !open)}
-              accessibilityRole="button"
-              aria-pressed={soundsOpen}
-              style={[styles.frameButton, styles.soundsButton, soundsOpen ? styles.frameOn : null]}
-              testID="studio-sounds-toggle"
-            >
-              <Icon name="speaker" size={16} />
-              <Text variant="rowSub" style={soundsOpen ? styles.frameTextOn : styles.muted}>
-                Sounds
-              </Text>
-            </Pressable>
+          {fullHeader ? (
+            <View style={styles.frames} accessibilityRole="radiogroup" aria-label="Frame">
+              {STUDIO_FRAMES.map((one) => {
+                const on = one.id === frameId;
+                return (
+                  <Pressable
+                    key={one.id}
+                    onPress={() => setFrameId(one.id)}
+                    accessibilityRole="radio"
+                    aria-checked={on}
+                    style={[styles.frameButton, on ? styles.frameOn : null]}
+                    testID={`studio-frame-${one.id}`}
+                  >
+                    <View style={[styles.frameGlyph, { aspectRatio: one.width / one.height }, on ? styles.frameGlyphOn : null]} />
+                    <Text variant="rowSub" style={on ? styles.frameTextOn : styles.muted}>
+                      {one.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+          <View style={[styles.topSide, styles.topEnd, fullHeader ? null : styles.topEndNarrow]}>
+            {fullHeader ? <StudioPace pace={script.pace} onChange={choosePace} /> : null}
+            {fullHeader ? (
+              <Pressable
+                onPress={() => setSoundsOpen((open) => !open)}
+                accessibilityRole="button"
+                aria-pressed={soundsOpen}
+                style={[styles.frameButton, styles.soundsButton, soundsOpen ? styles.frameOn : null]}
+                testID="studio-sounds-toggle"
+              >
+                <Icon name="speaker" size={16} />
+                <Text variant="rowSub" style={soundsOpen ? styles.frameTextOn : styles.muted}>
+                  Sounds
+                </Text>
+              </Pressable>
+            ) : (
+              <StudioMoreMenu
+                frameId={frameId}
+                pace={script.pace}
+                soundsOpen={soundsOpen}
+                onFrame={setFrameId}
+                onPace={choosePace}
+                onSounds={() => setSoundsOpen((open) => !open)}
+              />
+            )}
             <Button
               label="Record"
               variant="accent"
@@ -249,7 +275,9 @@ const makeStyles = (colors: Colors) =>
     },
     topSide: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.x4, minWidth: 0 },
     topEnd: { justifyContent: "flex-end", gap: space.x2 },
-    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, paddingRight: space.x2 },
+    // Only "more" and Record: they keep their size and the title takes the rest.
+    topEndNarrow: { flex: 0, flexShrink: 0 },
+    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, minWidth: 44, paddingRight: space.x2 },
     titleBox: { minWidth: 0, flexShrink: 1 },
     muted: { color: colors.muted },
     frames: { flexDirection: "row", gap: 2, padding: 3, borderRadius: radii.xl, backgroundColor: colors.chipFill },

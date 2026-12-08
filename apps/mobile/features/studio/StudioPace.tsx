@@ -1,10 +1,10 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { CAST_PACES, type CastPaceName } from "@context/shared";
+import { PACE_LABELS } from "./studioMore";
 import { Text } from "../design/components/Text";
 import { radii, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 
-const LABELS: Record<CastPaceName, string> = { slow: "Slow", lively: "Lively", fast: "Fast" };
 
 /**
  * How fast the scene plays, drawn like the frame switch beside it. The choice
@@ -26,7 +26,7 @@ export function StudioPace({ pace, onChange }: { pace: CastPaceName; onChange: (
             testID={`studio-pace-${one}`}
           >
             <Text variant="rowSub" style={on ? styles.textOn : styles.muted}>
-              {LABELS[one]}
+              {PACE_LABELS[one]}
             </Text>
           </Pressable>
         );
