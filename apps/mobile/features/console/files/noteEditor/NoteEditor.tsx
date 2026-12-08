@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, ScrollView, View, useWindowDimensions } from "react-native";
 import { useFrame } from "../../../app/AppFrame";
+import { barAwayAfter } from "../../../app/appFrame/scrollAway";
 import { useSurfacePadding } from "../../../app/Screen";
 import { densityFor } from "../../../app/frame";
 import { useThemedStyles } from "../../../design/theme";
@@ -307,6 +308,30 @@ export function NoteEditor({
   const [heldLink, setHeldLink] = useState<HeldLink | null>(null);
   useEffect(() => setHeldLink(null), [state.path]);
   const frame = useFrame();
+  /*
+    Reading on down a note on a phone puts the floating bottom bar away, and scrolling back up brings it back
+    (`scrollAway.ts`, phone audit N-P1). A new note, or leaving this one, always gives the bar back.
+  */
+  const { setScrolledAway } = frame;
+  const readY = useRef(0);
+  const readAway = useRef(false);
+  useEffect(() => {
+    readY.current = 0;
+    readAway.current = false;
+    setScrolledAway(false);
+    return () => setScrolledAway(false);
+  }, [state.path, setScrolledAway]);
+  const onReadScroll = useMemo(
+    () =>
+      compact
+        ? (y: number) => {
+            readAway.current = barAwayAfter(readAway.current, readY.current, y);
+            readY.current = y;
+            setScrolledAway(readAway.current);
+          }
+        : null,
+    [compact, setScrolledAway],
+  );
   const padding = useSurfacePadding();
   const barUp = accessoryUp({ compact, editable, focused });
   const voice = useVoiceHost();
@@ -474,7 +499,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, addAsked, setAddAsked, controls, titleHint, setLineState, padding, barUp, voice, moving, settledAt,
+    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, addAsked, setAddAsked, controls, titleHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

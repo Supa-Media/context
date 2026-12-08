@@ -57,6 +57,8 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   setHeldLink: (link: HeldLink) => void;
   padding: ReturnType<typeof useSurfacePadding>;
   barUp: boolean;
+  /** Puts the phone's bottom toolbar away while reading on down (`scrollAway.ts`); null off a phone. */
+  onReadScroll: ((y: number) => void) | null;
   voice: VoiceHost | null;
   moving: { current: boolean };
   settledAt: { current: number };
