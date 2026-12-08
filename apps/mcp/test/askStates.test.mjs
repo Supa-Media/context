@@ -4,7 +4,10 @@
 //
 // Sabotage: in `askStates.js` `run`, escalate to `delegateOfPrincipal(where(), "@nora")` for every bot → "never across
 // principals" fails; drop `states.seen(...)` from `withAskStates` `check` → "a check-in delivers it" fails; treat a
-// non-2xx as delivered in `delivered` → "a webhook's non-2xx is retried" fails.
+// non-2xx as delivered in `delivered` → "a webhook's non-2xx is retried" fails; count an escalated row as escalated in
+// `sentBy` once seen → "an ack marks it seen and closes its unseen escalation" fails on the sender's list; drop the overdue
+// loop in `run` → the same test fails past its due time; `escalationTarget` always asking the principal again → "an
+// escalation goes to one target once" fails on the re-escalation.
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -119,7 +122,7 @@ function world({ webhook = () => ({ ok: false, status: 0, hook: false }) } = {})
   const states = () => routines.inbox.states;
   const row = (bot) => sql.exec("SELECT * FROM ws_ask_states WHERE bot = ?", bot).toArray()[0];
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { routines, states, save, ask, notes, sql, told, row, settle, armed: () => armed, at: (ms) => (clock = ms), now: () => clock };
+  return { routines, states, save, ask, notes, props, sql, told, row, settle, armed: () => armed, at: (ms) => (clock = ms), now: () => clock };
 }
 
 test("an ask moves sent > seen > accepted > done, with its due time", { skip }, async () => {
@@ -175,6 +178,92 @@ test("unseen past 20 minutes escalates to the bot's principal's delegate, then d
   const closed = w.routines.inbox.close("keeper", { noteId: "m1", note: TO_WORKER });
   assert.equal(closed.closed, 1);
   assert.deepEqual(w.states().heldBy("keeper", () => true), []);
+});
+
+test("an ack marks it seen and closes its unseen escalation; past due with no answer it escalates again", { skip }, () => {
+  const w = world();
+  const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything by 6 PM?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot");
+  assert.deepEqual(w.states().sentBy("@ada", () => true).map(({ escalatedTo }) => escalatedTo), ["ops-bot"]);
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + 60_000);
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "worker", mailKind: "ack", text: "On it.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  assert.equal(w.row("worker").seen_by, "ack");
+  assert.equal(w.row("worker").escalation_closed_at, w.now());
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true), [], "off the delegate's list");
+  assert.deepEqual(w.states().sentBy("@ada", () => true), [], "off the sender's list: not unseen, not escalated");
+  // Before its due time an acked ask stays put.
+  const due = w.row("worker").due_at;
+  w.at(due - 1000);
+  w.routines.run();
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true), []);
+  // Past its due time with no answer or close it escalates again, as past due (Steve, t_yhi3), once; never dead-lettered.
+  assert.ok(w.routines.wake() <= due, "its due time is on the alarm");
+  w.at(due + 1000);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot");
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true).map(({ kind, overdue }) => ({ kind, overdue })), [{ kind: "escalation", overdue: true }]);
+  assert.deepEqual(w.states().sentBy("@ada", () => true).map(({ state, escalatedTo, overdue }) => ({ state, escalatedTo, overdue })), [{ state: "accepted", escalatedTo: "ops-bot", overdue: true }]);
+  const escalatedAt = w.row("worker").escalated_at;
+  w.at(due + DEAD_AFTER_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_at, escalatedAt, "escalated once");
+  assert.equal(w.row("worker").dead_at, null);
+  // An answer in its thread ends it.
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "worker", text: "Done.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
+});
+
+test("an ask acked before its limit never escalates for being unseen, nor before its due time", { skip }, () => {
+  const w = world();
+  const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + 60_000);
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "worker", mailKind: "ack", text: "On it.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + DEAD_AFTER_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_at, null);
+  assert.equal(w.row("worker").dead_at, null);
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
+});
+
+test("an escalation goes to one target once: a newer line or a changed delegate never moves it", { skip }, () => {
+  const w = world();
+  const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  const first = w.row("worker");
+  assert.equal(first.escalated_to, "ops-bot");
+  // Nora's delegate changes, and the sender writes again in the still-unseen thread: it stays where it went, once.
+  w.props.set("areas/people/nora.md", { kind: "person", holder: "@nora", delegate: "Keeper", dead_letter: "Keeper" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + 5 * 60_000);
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "@ada", to: "worker", mailKind: "ask", text: "Still need this.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot");
+  assert.equal(w.row("worker").escalated_at, first.escalated_at, "not escalated again");
+  assert.deepEqual(w.states().heldBy("keeper", () => true), [], "never on the new delegate's list");
+  // Seen, then asked again in its thread: past its limit it escalates again, to the same target.
+  w.routines.inbox.check("Worker");
+  w.at(w.now() + 60_000);
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "@ada", to: "worker", mailKind: "ask", text: "And this?", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  assert.equal(w.row("worker").escalated_at, null, "its clock starts anew");
+  w.at(w.now() + LOOP_LIMIT_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot", "the same target, not the new delegate");
+});
+
+test("an ask acked after it escalated, before acks closed escalations, leaves both lists when the object starts", { skip }, () => {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  // As an ack left it before: seen, its escalation still open.
+  w.sql.exec("UPDATE ws_ask_states SET seen_at = ?, seen_by = 'ack', accepted_at = ?, escalation_closed_at = NULL", w.now() + 1000, w.now() + 1000);
+  assert.equal(w.states().heldBy("ops-bot", () => true).length, 1);
+  areaRoutinesWatch(w.sql, { rows: { filesUnder: () => [], byNoteId: () => null, byPath: () => null }, objects: { get: () => null }, facts: null, findAreasRoot: () => "areas", now: () => w.now() });
+  assert.equal(w.row("worker").escalation_closed_at, w.now() + 1000);
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true), []);
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
 });
 
 test("never across principals: Kim's bot escalates and dead-letters inside Kim's own bots", { skip }, () => {

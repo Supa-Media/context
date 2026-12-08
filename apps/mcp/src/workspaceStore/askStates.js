@@ -47,6 +47,12 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_ask_retry (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, PRIMARY KEY (bot, note_key, thread_key))",
 ];
 
+/**
+ * A seen ask still open whose due time can escalate it: never escalated, or escalated before that time for being unseen
+ * and closed once it was seen (an escalation for being overdue stays until its delegate or an answer closes it).
+ */
+const OVERDUE_OPEN =
+  "done_at IS NULL AND dead_at IS NULL AND legacy = 0 AND seen_at IS NOT NULL AND due_at IS NOT NULL AND (escalated_at IS NULL OR (escalation_closed_at IS NOT NULL AND escalated_at < due_at))";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? noteId : `path:${note}`);
 const threadKeyOf = (thread) => (typeof thread === "string" ? thread : "");
@@ -66,6 +72,9 @@ export function stateOf(row) {
  */
 export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, rows = null, arm = () => {}, now = Date.now } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
+  // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
+  // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
+  sql.exec("UPDATE ws_ask_states SET escalation_closed_at = seen_at WHERE escalation_closed_at IS NULL AND escalated_at IS NOT NULL AND seen_at IS NOT NULL AND seen_at >= escalated_at");
   const where = () => ({ bots: bots(), facts, areasRoot });
 
   /** Whether `name` is a bot (a card signs it): its limit is a loop's, else a person's. */
@@ -95,6 +104,18 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     sql.exec("DELETE FROM ws_ask_states WHERE sent_at < ? AND (dead_at IS NULL OR dead_closed_at IS NOT NULL)", at - 2 * ASK_STATES_KEPT_MS);
   }
 
+  /**
+   * Whom an ask escalates to: the target it already escalated to, when it has one, so a second escalation of the same
+   * ask never flaps to another delegate (Hermes' t_496z went from grok-bot to billy in a day); else its bot's
+   * principal's delegate, never the bot that missed it. Null when there is nobody.
+   */
+  function escalationTarget(row) {
+    if (typeof row.escalated_to === "string" && row.escalated_to !== "") return row.escalated_to;
+    const principal = principalOf(bots(), row.bot, { facts, areasRoot });
+    const delegate = principal === null ? null : delegateOfPrincipal(where(), principal);
+    return delegate !== null && delegate !== row.bot ? delegate : null;
+  }
+
   const api = {
     /**
      * An ask entered `bot`'s queue (`botInbox.js` `add` kept it): sent, with its due time. A newer line in a thread
@@ -112,7 +133,12 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
           "sent_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN excluded.sent_at ELSE sent_at END, " +
           "seen_at = NULL, seen_by = NULL, " +
           "accepted_at = CASE WHEN done_at IS NULL THEN accepted_at ELSE NULL END, done_at = NULL, done_by = NULL, " +
-          "escalated_at = NULL, escalated_to = NULL, escalation_closed_at = NULL, dead_at = NULL, dead_owner = NULL, dead_principal = NULL, dead_reason = NULL, dead_closed_at = NULL, legacy = excluded.legacy",
+          // A newer line in a thread still unseen keeps its escalation where it is; one seen again starts its clock anew
+          // but keeps the target it escalated to, so a later escalation never flaps to another (Hermes' t_496z).
+          "escalated_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN NULL ELSE escalated_at END, " +
+          "escalated_to = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL THEN NULL ELSE escalated_to END, " +
+          "escalation_closed_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN NULL ELSE escalation_closed_at END, " +
+          "dead_at = NULL, dead_owner = NULL, dead_principal = NULL, dead_reason = NULL, dead_closed_at = NULL, legacy = excluded.legacy",
         name,
         keyOf(noteId, note),
         threadKeyOf(thread),
@@ -136,14 +162,26 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       if (name === "" || !Number.isFinite(at)) return;
       const key = keyOf(noteId, note);
       const threadClause = thread === null ? "" : " AND thread_key = ?";
-      sql.exec(`UPDATE ws_ask_states SET seen_at = ?, seen_by = ? WHERE bot = ? AND note_key = ? AND done_at IS NULL AND seen_at IS NULL AND sent_at <= ?${threadClause}`, at, by, name, key, at, ...(thread === null ? [] : [threadKeyOf(thread)]));
+      // Seen closes an escalation it was under for being unseen, as an ack does.
+      sql.exec(
+        `UPDATE ws_ask_states SET seen_at = ?, seen_by = ?, escalation_closed_at = CASE WHEN escalated_at IS NOT NULL THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND done_at IS NULL AND seen_at IS NULL AND sent_at <= ?${threadClause}`,
+        at, by, at, name, key, at, ...(thread === null ? [] : [threadKeyOf(thread)]),
+      );
       if (by === "webhook") sql.exec(`DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ?${threadClause}`, name, key, ...(thread === null ? [] : [threadKeyOf(thread)]));
     },
-    /** `bot` acked the ask in its thread (`[ack]`): accepted, and plainly seen. */
+    /**
+     * `bot` acked the ask in its thread (`[ack]`): accepted, and plainly seen. An escalation it was under for being
+     * unseen is closed, so it leaves the delegate's list and the sender's (Hermes' t_98e0 was acked three times and
+     * still read "unseen, escalated", 2026-12-08). Seen, it never escalates for being unseen again; past its due time
+     * with no answer or close it escalates for being overdue (`run`).
+     */
     accepted(bot, { noteId = null, note = "" }, thread, at = now()) {
       const name = mailJoinName(bot ?? "");
       if (name === "" || !Number.isFinite(at)) return;
-      sql.exec("UPDATE ws_ask_states SET accepted_at = COALESCE(accepted_at, ?), seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, 'ack') WHERE bot = ? AND note_key = ? AND thread_key = ? AND done_at IS NULL AND sent_at <= ?", at, at, name, keyOf(noteId, note), threadKeyOf(thread), at);
+      sql.exec(
+        "UPDATE ws_ask_states SET accepted_at = COALESCE(accepted_at, ?), seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, 'ack'), escalation_closed_at = CASE WHEN escalated_at IS NOT NULL THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND thread_key = ? AND done_at IS NULL AND sent_at <= ?",
+        at, at, at, name, keyOf(noteId, note), threadKeyOf(thread), at,
+      );
     },
     /**
      * The webhook's answer to a mail wake (`controlPlane/botMail.js`): a 2xx delivered it (seen); anything else, or no
@@ -238,7 +276,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     wake() {
       const retry = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_ask_retry"))[0]?.at ?? null;
       const unseen = all(sql.exec("SELECT MIN(CASE WHEN escalated_at IS NULL THEN limit_at ELSE escalated_at + ? END) AS at FROM ws_ask_states WHERE done_at IS NULL AND seen_at IS NULL AND dead_at IS NULL AND legacy = 0", DEAD_AFTER_MS))[0]?.at ?? null;
-      const times = [retry, unseen].filter((value) => typeof value === "number" && Number.isFinite(value));
+      const overdue = all(sql.exec(`SELECT MIN(due_at) AS at FROM ws_ask_states WHERE ${OVERDUE_OPEN}`))[0]?.at ?? null;
+      const times = [retry, unseen, overdue].filter((value) => typeof value === "number" && Number.isFinite(value));
       return times.length === 0 ? null : Math.min(...times);
     },
     /**
@@ -277,15 +316,20 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const open = all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND seen_at IS NULL AND dead_at IS NULL AND legacy = 0 AND limit_at <= ?", at));
       for (const row of open) {
         if (row.escalated_at == null) {
-          const principal = principalOf(bots(), row.bot, { facts, areasRoot });
-          const delegate = principal === null ? null : delegateOfPrincipal(where(), principal);
           // Nobody to escalate to (or the delegate is the bot that missed it): the hour to dead letter starts anyway.
-          const to = delegate !== null && delegate !== row.bot ? delegate : null;
+          const to = escalationTarget(row);
           sql.exec("UPDATE ws_ask_states SET escalated_at = ?, escalated_to = ? WHERE bot = ? AND note_key = ? AND thread_key = ?", at, to, row.bot, row.note_key, row.thread_key);
           if (to !== null) escalated.push({ bot: row.bot, note: row.note, to });
           continue;
         }
         if (at >= Number(row.escalated_at) + DEAD_AFTER_MS) dead.push(deadLetter(row, at, "unseen"));
+      }
+      // A seen (or acked) ask past its due time with no answer or close escalates the same way, once (Steve, t_yhi3,
+      // 2026-12-08: "past due with no answer or close, it escalates as it does today").
+      for (const row of all(sql.exec(`SELECT * FROM ws_ask_states WHERE ${OVERDUE_OPEN} AND due_at <= ?`, at))) {
+        const to = escalationTarget(row);
+        sql.exec("UPDATE ws_ask_states SET escalated_at = ?, escalated_to = ?, escalation_closed_at = NULL WHERE bot = ? AND note_key = ? AND thread_key = ?", at, to, row.bot, row.note_key, row.thread_key);
+        if (to !== null) escalated.push({ bot: row.bot, note: row.note, to, overdue: true });
       }
       prune(at);
       return { retried, escalated, dead };
@@ -300,7 +344,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const items = [];
       const rowsHeld = all(
         sql.exec(
-          "SELECT * FROM ws_ask_states WHERE done_at IS NULL AND ((escalated_to = ? AND seen_at IS NULL AND dead_at IS NULL AND escalation_closed_at IS NULL) OR (dead_owner = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL)) ORDER BY sent_at",
+          "SELECT * FROM ws_ask_states WHERE done_at IS NULL AND ((escalated_to = ? AND escalated_at IS NOT NULL AND dead_at IS NULL AND escalation_closed_at IS NULL) OR (dead_owner = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL)) ORDER BY sent_at",
           who,
           who,
         ),
@@ -309,7 +353,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         const path = pathOf(row);
         if (path === null || !sees(path)) continue;
         const dead = row.dead_at != null;
-        items.push({ kind: dead ? "dead_letter" : "escalation", bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, from: row.sender ?? null, at: Number(row.sent_at), ...(dead ? { reason: row.dead_reason } : {}) });
+        items.push({ kind: dead ? "dead_letter" : "escalation", bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, from: row.sender ?? null, at: Number(row.sent_at), ...(dead ? { reason: row.dead_reason } : {}), ...(!dead && row.seen_at != null ? { overdue: true } : {}) });
       }
       return items;
     },
@@ -324,10 +368,12 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       for (const row of all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND legacy = 0 ORDER BY sent_at"))) {
         if (mailJoinName(row.sender ?? "") !== who) continue;
         const overdue = row.due_at != null && at > Number(row.due_at);
-        if (row.escalated_at == null && row.dead_at == null && !overdue) continue;
+        // Escalated only while that escalation is open: one its bot has since seen or acked is where that left it.
+        const escalated = row.escalated_at != null && row.escalation_closed_at == null;
+        if (!escalated && row.dead_at == null && !overdue) continue;
         const path = pathOf(row);
         if (path === null || !sees(path)) continue;
-        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
+        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(escalated && row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
       }
       return out;
     },
