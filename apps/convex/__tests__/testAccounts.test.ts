@@ -44,7 +44,7 @@ describe("test users", () => {
     }
   });
 
-  test("an account with a fictional number is a test user; one with a real number is not, and nothing is stored", async () => {
+  test("an account with a fictional number is a test user; one with a real number is not", async () => {
     const t = setupTest();
     const fake = await phoneAccount(t, "+12125550177");
     const real = await phoneAccount(t, "+12125551234");
@@ -53,7 +53,6 @@ describe("test users", () => {
     expect((await testUsers(t)).sort()).toEqual([fake, older].sort());
     expect(await t.run(async (ctx) => await isTestAccount(ctx.db, real))).toBe(false);
     expect(await t.run(async (ctx) => await isTestAccount(ctx.db, fake))).toBe(true);
-    expect(await t.run(async (ctx) => await ctx.db.query("testAccounts").collect())).toEqual([]);
   });
 
   test("the People list says which accounts are test users", async () => {

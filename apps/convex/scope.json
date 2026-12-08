@@ -161,7 +161,6 @@
     "storageLagSubscribers": ["by_user"],
     "storageMoves": ["by_workspace"],
     "telemetryPreferences": ["by_user"],
-    "testAccounts": ["by_user"],
     "testerGroupPeople": ["by_group","by_group_user","by_user"],
     "testerGroups": ["by_name"],
     "texChatMoves": ["by_chat","by_status"],
