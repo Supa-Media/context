@@ -55,8 +55,15 @@ reads that project's note. The object names only projects the caller may see,
 so a hidden project reads as missing.
 
 **Out of scope**, as asked: renumbering after a move or merge, and issue or
-ticket ids. The `Project: SUPA-n` line on pull requests is checked by CI
-separately (Bug Basher, after this is live).
+ticket ids.
+
+**Every pull request names its project** (Dev, 2026-12-07). Its description
+carries one line: `Project: SUPA-12` (several as `Project: SUPA-12, SUPA-40`),
+or `Project: none (<why, 10+ characters>)` for work no project covers.
+`scripts/pr-project.mjs` checks the format in Fast repository guards, beside
+the `Follows:` line, and a description edit that changes it re-runs the
+guards. CI cannot read the workspace, so an id that names no project is caught
+by the hourly GitHub sync, not at merge.
 
 What a "simplification" would cost: a counter outside the object gives two
 creates one number (`objectProjectIds.test.mjs`, "concurrent asks never share
