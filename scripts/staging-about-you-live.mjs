@@ -206,6 +206,23 @@ export function threadShape(messages) {
     .join(" ");
 }
 
+/** A URL's path with its host dropped, any segment that could be a code or an id as `:id`, and any query as `?…`. */
+function maskedPath(url) {
+  return url.pathname.split("/").map((part) => (/\d/.test(part) || part.length > 16 ? ":id" : part)).join("/") + (url.search ? "?…" : "");
+}
+
+/** `text` with every link in it masked (`maskedPath`), so a printed text never carries a host, a code or a state. */
+export function maskedLinks(text) {
+  return String(text).replace(/https?:\/\/\S+/g, (raw) => {
+    const trail = raw.match(/[).,!?]+$/)?.[0] ?? "";
+    try {
+      return `[link ${maskedPath(new URL(raw.slice(0, raw.length - trail.length)))}]${trail}`;
+    } catch {
+      return "[link]";
+    }
+  });
+}
+
 /**
  * The path of each connect link in Tex's own words, its host dropped and any segment that could carry a code or an id
  * (digits, or longer than 16 characters) shown as `:id`, so a run says which page he handed out and never a secret.
@@ -222,7 +239,7 @@ export function connectPathsOf(texts) {
         continue;
       }
       if (!/connect|gmail|google/i.test(url.pathname)) continue;
-      paths.push(url.pathname.split("/").map((part) => (/\d/.test(part) || part.length > 16 ? ":id" : part)).join("/") + (url.search ? "?…" : ""));
+      paths.push(maskedPath(url));
     }
   }
   return paths;
@@ -268,14 +285,15 @@ const SYNTHETIC_PHONE = /^\+1[2-9][0-9]{2}55501[0-9]{2}$/;
  * Tex's own texts in a synthetic run, one line each, for copying a scenario's words out verbatim (Billy's curated-list
  * check, t_3skj): only with `PRINT_TEX_TEXTS=1`, which is off by default, so a run stays word-free. Refused for any
  * number but a fictional 555-01XX one, so a real person's thread is never printed. Tex's texts only, never the
- * person's, and a sign-in link's text is withheld.
+ * person's; a sign-in link's text is withheld, and every other link is masked (`maskedLinks`): no host, id, code or
+ * query, since Actions logs here are public.
  */
 export function texTextLines(env, name, phone, texts) {
   const flag = (env.PRINT_TEX_TEXTS ?? "").trim();
   if (flag === "" || flag === "0") return [];
   if (flag !== "1") throw new StepError("PRINT_TEX_TEXTS must be 1 or left out.");
   if (!SYNTHETIC_PHONE.test(String(phone))) throw new StepError("PRINT_TEX_TEXTS prints only a synthetic run's thread (a fictional 555-01XX number).");
-  return texts.map((text, at) => `${name}: tex ${at + 1}: ${SIGN_IN.test(text) ? "(a sign-in link, withheld)" : String(text)}`);
+  return texts.map((text, at) => `${name}: tex ${at + 1}: ${SIGN_IN.test(text) ? "(a sign-in link, withheld)" : maskedLinks(text)}`);
 }
 
 async function runScenario(env, { origin, preview }, name, log) {

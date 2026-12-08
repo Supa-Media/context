@@ -175,3 +175,11 @@ test("Tex's texts print only with PRINT_TEX_TEXTS=1, off by default, and only fo
   assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "1" }, "session", "+12025551234", texts), /synthetic/, "a real number is refused");
   assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "yes" }, "session", "+12025550142", texts), /must be 1/);
 });
+
+// Bug Basher on #487: the repository is public, so Actions logs are; a printed text must never carry a link's state.
+// Sabotage, confirmed: printing `String(text)` in place of `maskedLinks(text)` fails here.
+test("a printed text masks every link: no host, id, code or query", () => {
+  const [line] = texTextLines({ PRINT_TEX_TEXTS: "1" }, "s", "+12025550142", ["Connect: https://staging.context.lc/connect/gmail?state=abc123. Or https://accounts.google.com/o/oauth2/v2/auth?code=zz9"]);
+  assert.equal(line, "s: tex 1: Connect: [link /connect/gmail?…]. Or [link /o/:id/:id/auth?…]");
+  assert.doesNotMatch(line, /abc123|zz9|state=|code=|context\.lc|google\.com/);
+});
