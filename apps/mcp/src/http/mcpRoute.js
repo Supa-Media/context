@@ -23,6 +23,7 @@ import { decorateRequestStore } from "./requestStore.js";
 import { attachLinkCalls } from "./routing.js";
 import { handleMcp } from "../mcp/handlers.js";
 import { callOf, mcpEntry } from "../mcp/mcpEntryPoint.js";
+import { batchReadsOn } from "./batchReads.js";
 import { laySavePhase } from "../mcp/phase.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
 import { judgeFor } from "../privacy/judge.js";
@@ -66,6 +67,12 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   console.log(JSON.stringify({ event: "mcp_call_start", call: mcp.call, workspace: session.workspaceId, ...load.fields }));
   const refusal = scopeRefusal(session, origin);
   if (refusal) return mcp.done(refusal);
+  // A notification or a ping reads nothing from the workspace, so with batched reads on it is answered without opening
+  // the workspace's store: an MCP connection's `notifications/initialized` alone was a `ws.open` on its object every
+  // time (gateway object overload, 2026-12-09, `http/batchReads.js`). The session was still checked above.
+  if (needsNoStore(body) && batchReadsOn(workerEnv, session)) {
+    return mcp.done(await mcp.step("answer", () => handleMcp(request, {}, session)));
+  }
   const openOnce = onceEach((target) => openOtherContext(mcp, target, env, controlPlane));
   prefetchNamedContexts(session, namedContextsIn(body), openOnce);
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
@@ -77,6 +84,13 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   const response = await mcp.step("answer", () => handleMcp(request, store, session));
   return mcp.done(response);
   // MCP ENTRY POINT: end
+}
+
+/** One JSON-RPC message that reads nothing from the workspace: a notification (no id), or a ping. */
+export function needsNoStore(body) {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return false;
+  if (typeof body.method !== "string") return false;
+  return body.id === undefined || body.id === null ? body.method.startsWith("notifications/") : body.method === "ping";
 }
 
 /**
