@@ -103,17 +103,30 @@ async function freshWorkspace(role, touchPath) {
   const handle = `e2es${role[0]}${run}`;
   const { workspaceId } = await convex.mutation(ref("functions/workspaces:createWorkspace"), { slug: handle, displayName: `Sam ${role}`, kind: "personal" });
   // "Start fresh": our bucket. Staging may have provisioned it already (ALREADY_PREMIUM), which is the same start.
-  await convex.mutation(ref("functions/billing:startFreeManaged"), { workspaceId }).catch((error) => {
-    if (error?.data?.code !== "ALREADY_PREMIUM") throw error;
-  });
+  // "Start fresh": our bucket. Staging makes a new workspace Premium, which refuses the free start
+  // (ALREADY_PREMIUM); there the welcome card's press is choosing managed storage, as the seeded personas do.
+  const premium = await convex.mutation(ref("functions/billing:startFreeManaged"), { workspaceId }).then(
+    () => false,
+    (error) => {
+      if (error?.data?.code !== "ALREADY_PREMIUM") throw error;
+      return true;
+    },
+  );
+  if (premium) {
+    await convex.mutation(ref("functions/billing:setEntitlements"), { workspaceId, managedStorage: true, fastSearch: false });
+    await convex.mutation(ref("functions/billing:activateTestPremium"), { workspaceId }).catch((error) => {
+      console.log(`      activateTestPremium: ${error?.data?.code ?? "error"}`);
+    });
+  }
   let ready = false;
+  let binding = null;
   for (let i = 0; i < 90 && !ready; i++) {
-    const binding = await convex.query(ref("functions/storage:getStorageBinding"), { workspaceId });
+    binding = await convex.query(ref("functions/storage:getStorageBinding"), { workspaceId });
     if (binding?.status === "error") throw new Error(`the ${role}'s storage failed: ${binding.errorCode ?? "unknown"}`);
     ready = binding?.status === "connected";
     if (!ready) await pause(2000);
   }
-  assert.ok(ready, `the ${role}'s storage did not become ready`);
+  assert.ok(ready, `the ${role}'s storage did not become ready (binding ${binding?.status ?? "none"}, premium ${premium})`);
   await convex.mutation(ref("functions/workspaces:applyStructure"), { workspaceId, template: "para" });
   let index = null;
   for (let i = 0; i < 60 && index === null; i++) {
