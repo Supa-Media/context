@@ -13,6 +13,7 @@ import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
 import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { judgedReader } from "./members.js";
+import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
@@ -113,9 +114,24 @@ const READERS = new Set([...AUDIENCES, "chat"]);
  * `canSee` over the row's path, with the grant's scope and row tokens. A chat reads by the guest rules as its own
  * names render them (`chatRules.js`); a chat with no names given sees nothing.
  */
-export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null }, members = null) {
+export function judgeFor(rows, { scope, groups, audience = "member", userId = null, chatNames = null, setupRead = false }, members = null, access = null) {
   if (!SCOPES.has(scope)) throw new WorkspaceRowRefused("a read needs its scope");
   if (!READERS.has(audience)) throw new WorkspaceRowRefused("not an audience");
+  // Tex's setup read (`setupRules.js`): a member reading at `team` with no names, by the member rules narrowed to the
+  // setup folders, whoever the texting person is. Judged by membership it saw nothing, so every lookup of a setup note
+  // in a preview's pin answered "absent" (t_t3le, 2026-12-09). Only the gateway asks this, for a Tex client's door.
+  if (setupRead === true) {
+    if (scope !== "team" || audience !== "member" || (Array.isArray(groups) && groups.length > 0)) throw new WorkspaceRowRefused("a setup read is a member's at team with no names");
+    const held = setupHeldRules(rows.rules("member"), membersTokensOf(typeof access?.judged === "function" ? access.judged() : null));
+    const parsed = held === null ? null : parsedRules(held);
+    const names = new Set();
+    return {
+      accessVersion: held?.accessVersion ?? null,
+      clearance: parsed === null ? null : { scope, names },
+      parsed,
+      sees: (row) => row !== null && parsed !== null && canSee(row.path, scope, parsed.rules, parsed.overrides, names),
+    };
+  }
   let reader = { scope, tokens: new Set(Array.isArray(groups) ? groups.filter((group) => typeof group === "string") : []) };
   // Where this object decides access, a member's reading is judged by who is a member here (`members.js`
   // `judgedReader`): a member read that names nobody, or somebody who is not a member, sees nothing. A guest's or a
@@ -140,7 +156,7 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
 function lookUp(rows, fields, by, members = null, access = null) {
   const asked = Array.isArray(fields[by === "path" ? "paths" : "noteIds"]) ? fields[by === "path" ? "paths" : "noteIds"] : null;
   if (asked === null || asked.length === 0 || asked.length > MAX_READ_IDS) throw new WorkspaceRowRefused(`a lookup names 1 to ${MAX_READ_IDS}`);
-  const judge = judgeFor(rows, fields, members);
+  const judge = judgeFor(rows, fields, members, access);
   // What may reroute a path with no row (`lookupMiss.js`): chat homes only where this object's access set says it holds
   // them, and a Tex folder only where the gateway has not said the workspace is shared.
   const sealsChats = typeof access?.sealsChats === "function" ? access.sealsChats() : null;
