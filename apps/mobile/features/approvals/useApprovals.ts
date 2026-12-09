@@ -3,6 +3,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import type { GrantRefresh } from "../agent/consoleGrantCache";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { onReturnToApp } from "../app/returnToApp";
+import { readWithWakeRetry } from "../app/wakeRetry";
 import { decisionNotice } from "./copy";
 import {
   GONE_SENTENCE,
@@ -167,13 +168,19 @@ export function useApprovals(options: {
               : { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      try {
-        const token = await grant(false);
-        let response = await request(token);
+      const attempt = async (refresh: GrantRefresh) => {
+        const token = await grant(refresh);
+        const response = await request(token);
         // One re-mint, never a loop. See `useAgentEngine`.
         if (response.status === 401 || response.status === 403) {
-          response = await request(await grant({ rejected: token }));
+          return request(await grant({ rejected: token }));
         }
+        return response;
+      };
+      try {
+        // A listing that got no answer (a tab waking from sleep) is asked once
+        // more before it is shown as unreachable; a decision never is.
+        const response = method === "GET" ? await readWithWakeRetry(attempt) : await attempt(false);
         let parsed: unknown = null;
         try {
           parsed = await response.json();
