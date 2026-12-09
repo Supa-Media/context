@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { getFunctionName } from "convex/server";
 
-import { cliFailureReason, issuePersonaCode, probeCloudflare, runConvexSeed, seedPlan, storeStorageToken, writeFixtureNote } from "./seed.mjs";
+import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, runConvexSeed, seedPlan, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
 
 test("a failed CLI run names its cause from stderr", () => {
   const reason = cliFailureReason(
@@ -229,4 +229,45 @@ test("a CONFLICT on a write that passed an etag is a real conflict and is rethro
     (error) => error.data.code === "CONFLICT",
   );
   assert.deepEqual(client.calls, ["functions/files:readNote", "functions/files:writeNote"], "an etag conflict is not retried by reading again");
+});
+
+// Tex's setup in a preview's pin (t_t3le, 2026-12-08): only ai/production/ and ai/agents/, as team notes.
+const SETUP = { notes: [
+  { path: "ai/production/texting-assistant.md", text: "---\njob: texting-assistant\n---\n" },
+  { path: "ai/production/skills/onboarding.md", text: "About 20 things.\n" },
+] };
+
+test("only Tex's setup folders are setup paths", () => {
+  assert.equal(isSetupPath("ai/agents/reviewer.md"), true);
+  for (const path of ["people/fixture-person.md", "ai/production/../people.md", "ai/productionx/a.md", "ai/production/a.txt", "tex/groups/x.md"]) {
+    assert.equal(isSetupPath(path), false, path);
+  }
+});
+
+test("the setup file is refused when it reaches outside the setup or lacks the texting-assistant setup", () => {
+  assert.equal(parseSetupFile(JSON.stringify(SETUP)).length, 2);
+  assert.throws(() => parseSetupFile(JSON.stringify({ notes: [...SETUP.notes, { path: "people/fixture-person.md", text: "x" }] })), /outside ai\/production/);
+  assert.throws(() => parseSetupFile(JSON.stringify({ notes: [SETUP.notes[1]] })), /no ai\/production\/texting-assistant\.md/);
+  assert.throws(() => parseSetupFile(JSON.stringify({})), /no notes list/);
+});
+
+test("the setup is written where missing or changed, and every note is made team", async () => {
+  const stored = { "ai/production/skills/onboarding.md": { text: "About 20 things.\n", etag: "e-1" } };
+  const writes = [];
+  const visibility = [];
+  const client = fakeFixtureClient({
+    "functions/files:readNote": ({ path }) => { if (!stored[path]) throw convexError("FILE_NOT_FOUND"); return stored[path]; },
+    "functions/files:writeNote": (args) => { writes.push(args); return { path: args.path }; },
+    "functions/files:setNoteVisibility": (args) => { visibility.push(args); return null; },
+  });
+  const result = await writeSetupNotes(client, { workspaceId: "pin", notes: SETUP.notes });
+  assert.deepEqual(result, { written: 1, same: 1 });
+  assert.deepEqual(writes.map((w) => w.path), ["ai/production/texting-assistant.md"]);
+  assert.deepEqual(visibility.map((v) => [v.path, v.visibility]), [["ai/production/texting-assistant.md", "team"], ["ai/production/skills/onboarding.md", "team"]]);
+});
+
+test("hasSetup reads the texting-assistant setup and rethrows anything but a missing note", async () => {
+  assert.equal(await hasSetup(fakeFixtureClient({ "functions/files:readNote": () => ({ text: "x" }) }), "pin"), true);
+  assert.equal(await hasSetup(fakeFixtureClient({ "functions/files:readNote": () => { throw convexError("FILE_NOT_FOUND"); } }), "pin"), false);
+  await assert.rejects(hasSetup(fakeFixtureClient({ "functions/files:readNote": () => { throw convexError("STORAGE_UNAVAILABLE"); } }), "pin"));
 });

@@ -680,6 +680,43 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node packages/sandbox/src/seed.mjs
 
+      # Tex's setup in the preview's pin (t_t3le, 2026-12-08). Every Tex turn reads ai/production/ and ai/agents/
+      # there; a pin without them ran every preview turn on Tex's built-in words (tex_setup_door_missed). Only when
+      # the seed found none (PREVIEW_SETUP_MISSING): Supa-Media/tex's preview-setup.yml, at tex's main, reads those two
+      # folders from production as its benchmark runner and keeps them as a one-day artifact, which this downloads
+      # with TEX_DISPATCH_TOKEN (Actions read and write on tex) and the seed writes as team notes, nothing else of
+      # production. A preview without it still works, so a failure here warns and does not fail the deploy.
+      - name: Give the preview's pin Tex's setup
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' && env.PREVIEW_SETUP_MISSING == '1' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ secrets.TEX_DISPATCH_TOKEN }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+          APP_ENV: preview
+          PREVIEW_R2_API_TOKEN: ${{ secrets.PREVIEW_R2_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          key="setup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh workflow run preview-setup.yml -R Supa-Media/tex --ref main -f pr="$PR" -f key="$key"
+          run_id=""
+          for attempt in $(seq 1 20); do
+            run_id="$(gh run list -R Supa-Media/tex --workflow preview-setup.yml --limit 30 --json databaseId,displayTitle \
+              --jq "[.[] | select(.displayTitle | endswith(\"($key)\"))][0].databaseId // empty")"
+            [ -n "$run_id" ] && break
+            sleep 3
+          done
+          [ -n "$run_id" ] || { echo "::warning::Tex's setup read for key $key did not start; the preview runs without Tex's setup."; exit 1; }
+          echo "Watching Supa-Media/tex run $run_id."
+          gh run watch "$run_id" -R Supa-Media/tex --exit-status --interval 15 > /dev/null \
+            || { echo "::warning::Tex's setup read, Supa-Media/tex run $run_id, failed; the preview runs without Tex's setup."; exit 1; }
+          dir="$RUNNER_TEMP/tex-setup"
+          gh run download "$run_id" -R Supa-Media/tex -n tex-setup -D "$dir"
+          TEX_SETUP_FILE="$dir/tex-setup.json" node packages/sandbox/src/seed.mjs
+          rm -rf "$dir"
+
       - name: Smoke the preview
         if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         env:
