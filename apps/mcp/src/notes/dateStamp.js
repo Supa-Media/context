@@ -16,9 +16,9 @@
  * for later, no zone is the routines' default, never UTC.
  */
 
-import { readDocument as readCollaborationDocument, eligible as collaborationEligible, noteVersions } from "@context/collaboration";
+import { readDocument as readCollaborationDocument, eligible as collaborationEligible, noteFirstSavedAt } from "@context/collaboration";
 import { contentChanged, dateKeysOf, hasDateKeys, stampDates } from "./dateProperties.js";
-import { addDateKeys, contentChangedBesideDates, missingDateKeys } from "./addedDates.js";
+import { addDateKeys, contentChangedBesideDates, createdNotAfterModified, missingDateKeys, valueOf } from "./addedDates.js";
 import { replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { announceCommittedToPresence } from "../live/presence.js";
 
@@ -199,14 +199,15 @@ export function stampAfterQuiet(store, path, committed, before, savedAt, { quiet
 
 /**
  * When the note at `path` was first saved, as best its history says: the earlier of its row's `created` clock and its
- * oldest saved version (`@context/collaboration` `noteVersions`). A row moved into the object later than the note was
+ * oldest saved version (`@context/collaboration` `noteFirstSavedAt`). A row moved into the object later than the note was
  * written carries the move's time; its versions can be older. Null when neither says.
  */
 async function firstSaved(store, path, rowCreated) {
   const times = Number.isFinite(rowCreated) ? [rowCreated] : [];
   try {
-    const found = await noteVersions(store, path);
-    for (const version of found?.versions ?? []) if (Number.isFinite(version.at)) times.push(version.at);
+    // The time alone: rebuilding each version's text (`noteVersions`) took seconds a note on @supa (2026-12-09).
+    const at = await noteFirstSavedAt(store, path);
+    if (Number.isFinite(at)) times.push(at);
   } catch {
     // No history to read: the row's clock alone.
   }
@@ -250,9 +251,20 @@ export async function fillDatesPage(store, { after = null, budgetMs = FILL_BUDGE
           workspaceStyle,
         });
         if (adding(store, gap.path, text)) {
-          const createdAt = await firstSaved(store, gap.path, Number.isFinite(gap.created) ? gap.created : null);
-          text = addDateKeys(gap.path, text, { previous: null, modifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : createdAt, createdAt, timeZone, workspaceStyle });
+          // created is the earliest time known of the note: its first save where the row or history keeps one, its own
+          // modified value, or its last save. Never later than modified: a history whose only time is a stamp this pass
+          // made earlier said "created today" for a note last changed in September (Bug Basher's QA, t_4s40).
+          // A modified value the note writes is copied as written when it wins, so a day stays that day in every zone.
+          const ownModified = valueOf(text, "modified");
+          const ownAt = Date.parse(ownModified ?? "");
+          const first = await firstSaved(store, gap.path, Number.isFinite(gap.created) ? gap.created : null);
+          const known = [first, ownAt, modifiedAt].filter(Number.isFinite);
+          const createdAt = known.length === 0 ? null : Math.min(...known);
+          const ownFirst = Number.isFinite(ownAt) && ownAt === createdAt;
+          text = addDateKeys(gap.path, text, { previous: null, modifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : createdAt, createdAt, createdValue: ownFirst ? ownModified : null, timeZone, workspaceStyle });
         }
+        // A created later than the note's own modified (written by the first @supa pass) takes modified's value.
+        if (store.addDates === true) text = createdNotAfterModified(gap.path, text);
         if (text === current.text) continue;
         const result = await replaceNoteText(store, gap.path, { expectedEtag: current.etag, onlyCurrent: true, text });
         await announceCommittedToPresence(store, gap.path, result);

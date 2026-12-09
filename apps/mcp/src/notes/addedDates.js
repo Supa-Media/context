@@ -17,7 +17,7 @@
  */
 
 import { isEncryptedNote } from "../encryption/format.js";
-import { dateKeysOf, formatDate, styleNamed, styleOf } from "./dateProperties.js";
+import { dateKeysOf, formatDate, roleOfKey, styleNamed, styleOf } from "./dateProperties.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const NAME = /^@?([a-z0-9][a-z0-9-]{0,62})$/;
@@ -79,7 +79,7 @@ export function missingDateKeys(path, text) {
 }
 
 /** The first non-empty value of `role` in `text`, as written, or null. */
-function valueOf(text, role) {
+export function valueOf(text, role) {
   return dateKeysOf(text).find((key) => key.role === role && !key.empty)?.value ?? null;
 }
 
@@ -89,9 +89,9 @@ function valueOf(text, role) {
  *
  * @param {string} path the note's path
  * @param {string} text the note as it is about to be (or was just) saved, its existing date keys already stamped
- * @param {{previous: string|null, modifiedAt: number, createdAt: number|null, timeZone?: string|null, workspaceStyle?: string|null}} when
+ * @param {{previous: string|null, modifiedAt: number, createdAt: number|null, createdValue?: string|null, timeZone?: string|null, workspaceStyle?: string|null}} when
  */
-export function addDateKeys(path, text, { previous = null, modifiedAt, createdAt = null, timeZone = null, workspaceStyle = null } = {}) {
+export function addDateKeys(path, text, { previous = null, modifiedAt, createdAt = null, createdValue = null, timeZone = null, workspaceStyle = null } = {}) {
   if (!missingDateKeys(path, text)) return text;
   const keys = dateKeysOf(text);
   const roles = new Set(keys.map((key) => key.role));
@@ -101,7 +101,8 @@ export function addDateKeys(path, text, { previous = null, modifiedAt, createdAt
   const style = own ?? styleNamed(workspaceStyle);
   const added = [];
   if (!roles.has("created")) {
-    const kept = typeof previous === "string" ? valueOf(previous, "created") : null;
+    // `createdValue`: a date as the note already writes it, copied as written (the backfill's fallback, `dateStamp.js`).
+    const kept = typeof previous === "string" ? valueOf(previous, "created") : typeof createdValue === "string" ? createdValue : null;
     if (kept !== null) added.push(["created", kept]);
     else if (Number.isFinite(createdAt)) added.push(["created", formatDate(createdAt, timeZone, style)]);
   }
@@ -131,7 +132,8 @@ const instant = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null
  * `read_note`'s `created:` and `modified:` header lines (Tex Worker, t_l1kn: Tex's `newerNote` setting reads them), or
  * "" where `CONTEXT_NOTE_DATES` does not cover the workspace or the object does not answer. ISO 8601 in UTC, so Tex
  * compares them without parsing a format. `created` is the note's own `created` value where it reads as a date (the
- * backfill took it from version history) and is earlier than the row's first-save clock; `modified` is its last save.
+ * backfill took it from version history) and is earlier than the row's first-save clock; `modified` is the note's own
+ * `modified` value where it reads as a date, else its last save.
  * Never fails a read.
  */
 export async function dateHeaderLines(store, path, text) {
@@ -143,9 +145,42 @@ export async function dateHeaderLines(store, path, text) {
     return "";
   }
   if (!dates || typeof dates !== "object") return "";
-  const written = typeof text === "string" ? Date.parse(valueOf(text, "created") ?? "") : NaN;
+  const own = (role) => (typeof text === "string" ? Date.parse(valueOf(text, role) ?? "") : NaN);
+  const written = own("created");
   const row = Number.isFinite(dates.created) ? dates.created : null;
   const created = instant(Number.isFinite(written) && (row === null || written < row) ? written : row);
-  const modified = instant(Number.isFinite(dates.saved) ? dates.saved : null);
+  // The note's own `modified` moves on every content save and on nothing else; the row's clock also moves when Context
+  // writes the dates themselves (the backfill rewrote every note it filled), so it is only the fallback.
+  const changed = own("modified");
+  const modified = instant(Number.isFinite(changed) ? changed : Number.isFinite(dates.saved) ? dates.saved : null);
   return `${created === null ? "" : `\ncreated: ${created}`}${modified === null ? "" : `\nmodified: ${modified}`}`;
+}
+
+/** Whether `text`'s own created and modified values both read as dates and created is the later. */
+export function createdAfterModified(text) {
+  const created = Date.parse(valueOf(text, "created") ?? "");
+  const modified = Date.parse(valueOf(text, "modified") ?? "");
+  return Number.isFinite(created) && Number.isFinite(modified) && created > modified;
+}
+
+/**
+ * `text` with its created value replaced by its modified value, as written, where created was the later (the first
+ * @supa backfill, 2026-12-09, could write "created today" on a note last changed months ago). Else `text` itself.
+ * Only a plain note; one line edit inside the front matter.
+ */
+export function createdNotAfterModified(path, text) {
+  if (!addsDatesAt(path) || typeof text !== "string" || isEncryptedNote(text) || !createdAfterModified(text)) return text;
+  const value = valueOf(text, "modified");
+  const match = FRONT.exec(text);
+  if (!match) return text;
+  let done = false;
+  const lines = match[3].split(/(\r?\n)/).map((part) => {
+    if (done || /^\r?\n$/.test(part)) return part;
+    const key = /^([^:#\s][^:]*?)(\s*:\s*)(.*)$/.exec(part);
+    if (!key || roleOfKey(key[1]) !== "created" || key[3].trim() === "") return part;
+    done = true;
+    return `${key[1]}${key[2]}${value}`;
+  });
+  if (!done) return text;
+  return `${match[1]}---${match[2]}${lines.join("")}${match[4] ?? ""}---${match[5]}${text.slice(match[0].length)}`;
 }

@@ -16,7 +16,7 @@ import { sealDocument as seal, moveDocument as move, tombstoneDocument as tombst
 import { renameDocument as rename } from "./rename.js";
 import { eraseDocument as erase } from "./erase.js";
 import { purgeHistory as purge } from "./purgeHistory.js";
-import { noteVersions as versions } from "./history.js";
+import { firstSavedAt, noteVersions as versions } from "./history.js";
 import { noteOfDocument as documentNote, pathHeadLive, scoped } from "./address.js";
 import { fileHeadsByNote as fileHeads } from "./backfill.js";
 
@@ -39,6 +39,8 @@ export const eraseDocument = scopedEntry(erase);
 export const purgeHistory = scopedEntry(purge);
 /** A note's recent versions as text, newest first, or `null` when it has no document yet (`history.js`). */
 export const noteVersions = scopedEntry(versions);
+/** The earliest save time a note's history keeps, without rebuilding versions (`history.js`). */
+export const noteFirstSavedAt = scopedEntry(firstSavedAt);
 /** The note id a document was made for, or `null`. */
 export const noteOfDocument = scopedEntry(documentNote);
 export const fileHeadsByNote = scopedEntry(fileHeads);

@@ -50,3 +50,20 @@ export async function noteVersions(store, path) {
   }
   return { documentId: state.documentId, versions };
 }
+
+/**
+ * The earliest save time a note's history keeps (ms), or `null`: the oldest of its version markers' times and its
+ * last edit, without rebuilding any version's text. What `versions` would list as the oldest timed version, for the
+ * date backfill (`apps/mcp/src/notes/dateStamp.js`), which only needs the time and read every version at seconds each.
+ */
+export async function firstSavedAt(store, path) {
+  requireSupported(store);
+  if (!eligible(path, "")) throw fail("INELIGIBLE_DOCUMENT", "document is not eligible for collaboration");
+  const head = await readHead(store, path, { pathHeadTogether: true });
+  if (head === null) return null;
+  const { state } = await ready(store, path, head);
+  const times = (Array.isArray(state.bases) ? state.bases : []).map((entry) => (isObject(entry) && Number.isFinite(entry.at) ? entry.at : null));
+  if (Number.isFinite(state.editedAt)) times.push(state.editedAt);
+  const kept = times.filter((at) => at !== null);
+  return kept.length === 0 ? null : Math.min(...kept);
+}

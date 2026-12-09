@@ -52,6 +52,14 @@ function datesIn(json) {
   return found;
 }
 
+/** Whether a note's props say created later than modified (`addedDates.js` `createdNotAfterModified` mends it). */
+function createdLater(dates) {
+  const at = (role) => Date.parse(String(dates.find((date) => date.role === role && typeof date.value === "string")?.value ?? ""));
+  const created = at("created");
+  const modified = at("modified");
+  return Number.isFinite(created) && Number.isFinite(modified) && created > modified;
+}
+
 /** A cheap first cut in SQL before each note's props are read: any props naming a date key's word. */
 const MENTIONS = "(f.props LIKE '%created%' OR f.props LIKE '%modified%' OR f.props LIKE '%updated%')";
 
@@ -142,7 +150,7 @@ export function dateFactAsks({ sql, key, notes, current, catchUp, parsed, stale,
         if (!parsed(note) || !sees(path)) continue;
         const row = all(sql.exec("SELECT props FROM ws_facts WHERE key = ?", note.key))[0];
         const dates = datesIn(row?.props);
-        const lacking = missing === true && addsDatesAt(path) && !["created", "modified"].every((role) => dates.some((date) => date.role === role));
+        const lacking = missing === true && addsDatesAt(path) && (!["created", "modified"].every((role) => dates.some((date) => date.role === role)) || createdLater(dates));
         if (!lacking && !dates.some(({ value }) => isEmpty(value))) continue;
         gaps.push({ path, ...clocks(path) });
       }

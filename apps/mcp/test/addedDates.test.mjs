@@ -181,6 +181,7 @@ test("the object names notes missing a key only when asked, and never pages", ()
     { path: "b.md", props: JSON.stringify({ properties: { created: "x", modified: "y" } }) },
     { path: "c.page.md", props: JSON.stringify({ properties: {} }) },
     { path: "d.md", props: JSON.stringify({ properties: { created: "" } }) },
+    { path: "e.md", props: JSON.stringify({ properties: { created: "2026-12-09", modified: "2026-09-26" } }) },
   ];
   const byPath = new Map(rows.map((row) => [row.path, { path: row.path, key: row.path }]));
   const sql = {
@@ -193,7 +194,7 @@ test("the object names notes missing a key only when asked, and never pages", ()
   const asks = dateFactAsks({ sql, key: "r.key", notes: () => byPath, current: () => byPath, catchUp: () => true, parsed: () => true, stale: () => false, read: () => {} });
   const sees = () => true;
   assert.deepEqual(asks.dateGaps({}, sees).gaps.map((gap) => gap.path), ["d.md"]);
-  assert.deepEqual(asks.dateGaps({ missing: true }, sees).gaps.map((gap) => gap.path), ["a.md", "d.md"]);
+  assert.deepEqual(asks.dateGaps({ missing: true }, sees).gaps.map((gap) => gap.path), ["a.md", "d.md", "e.md"]);
 });
 
 test("read_note's header says created and modified in ISO, only with the flag on", async () => {
@@ -215,6 +216,40 @@ test("read_note's header says created and modified in ISO, only with the flag on
     await dateHeaderLines(store(true), "a.md", "---\ncreated: 2026-03-14T09:05:09-05:00\n---\nA\n"),
     "\ncreated: 2026-03-14T14:05:09.000Z\nmodified: 2026-12-09T18:00:00.000Z",
   );
+  // The note's own modified wins over the row's clock, which the backfill's own rewrite moved to now.
+  assert.equal(
+    await dateHeaderLines(store(true), "a.md", "---\ncreated: 2026-03-14T09:05:09-05:00\nmodified: 2026-11-26\n---\nA\n"),
+    "\ncreated: 2026-03-14T14:05:09.000Z\nmodified: 2026-11-26T00:00:00.000Z",
+  );
   const failing = { addDates: true, objectFacts: async () => { throw new Error("busy"); } };
   assert.equal(await dateHeaderLines(failing, "a.md", "A\n"), "");
+});
+
+test("with no first-save time anywhere, the backfill's created is the earliest time known of the note", async () => {
+  // Bug Basher's QA (t_4s40): an old note with no row clock and no timed version got modified alone.
+  const store = collabStore({ addDates: true, gaps: [{ path: "old.md", created: null, saved: SAVED }, { path: "upd.md", created: null, saved: SAVED }] });
+  await store.put("old.md", "# Old\n");
+  await store.put("upd.md", "---\nupdated: 2026-09-26\n---\nText.\n");
+  assert.equal((await fillDatesPage(store)).filled, 2);
+  assert.equal((await readDocument(store, "old.md")).text, "---\ncreated: 2026-11-09T21:34:00-06:00\nmodified: 2026-11-09T21:34:00-06:00\n---\n# Old\n");
+  // Its own modified is earlier than the row's last save: created takes it, as written.
+  assert.equal((await readDocument(store, "upd.md")).text, "---\nupdated: 2026-09-26\ncreated: 2026-09-26\n---\nText.\n");
+});
+
+test("created is never after modified: the earliest known time wins, and a later created is mended", async () => {
+  const { createdNotAfterModified } = await import("../src/notes/addedDates.js");
+  // History's only time is a stamp made today; the note says it was last changed in September.
+  const store = collabStore({ addDates: true, gaps: [{ path: "a.md", created: null, saved: NOW }, { path: "b.md", created: null, saved: NOW }] });
+  await store.put("a.md", "---\nmodified: 2026-09-26\n---\nA\n");
+  const base = await readDocument(store, "a.md");
+  await replaceText(store, "a.md", { expectedEtag: base.etag, text: "---\nmodified: 2026-09-26\n---\nA\n\n" });
+  await store.put("b.md", "---\nmodified: 2026-09-26\ncreated: 2026-12-09\n---\nB\n");
+  await fillDatesPage(store);
+  assert.equal((await readDocument(store, "a.md")).text, "---\nmodified: 2026-09-26\ncreated: 2026-09-26\n---\nA\n\n");
+  assert.equal((await readDocument(store, "b.md")).text, "---\nmodified: 2026-09-26\ncreated: 2026-09-26\n---\nB\n");
+  // Left alone: created before modified, a page, a value that is not a date.
+  for (const [path, text] of [["c.md", "---\ncreated: 2026-01-01\nmodified: 2026-09-26\n---\n"], ["c.page.md", "---\ncreated: 2026-12-09\nmodified: 2026-09-26\n---\n"], ["c.md", "---\ncreated: by hand\nmodified: 2026-09-26\n---\n"]]) {
+    assert.equal(createdNotAfterModified(path, text), text);
+  }
+  assert.equal(createdNotAfterModified("c.md", "---\r\ndate created: \"2026-12-09\"\r\nupdated: 2026-09-26\r\n---\r\nC\r\n"), "---\r\ndate created: 2026-09-26\r\nupdated: 2026-09-26\r\n---\r\nC\r\n");
 });

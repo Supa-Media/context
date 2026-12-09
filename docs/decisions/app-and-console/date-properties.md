@@ -100,13 +100,23 @@ The backfill (`fill_dates`, owner only) asks the object for notes missing a key
 too (`dateGaps` with `missing: true`). `created` is the earlier of the row's
 first-save clock and the note's oldest saved version (`noteVersions`), since a
 row moved into the object later carries the move's time; `modified` is its
-last save.
+last save. Where neither keeps a time (old notes on @supa whose first version
+says "time not kept": Bug Basher's QA, t_4s40), `created` is the earliest time
+known of the note, its own `modified` value or its last save, so every filled
+note has both keys and `created` is never after `modified`. The earliest of
+the first save, the note's own `modified` and its last save wins, since a
+history whose only time is a stamp an earlier pass made reads as "today".
+A note whose `created` reads later than its `modified` is listed again and
+its `created` set to the `modified` value.
 
 With it on, `read_note`'s header also carries `created:` and `modified:` in
 ISO 8601 UTC beside `etag`, `path` and `visibility` (Tex Worker, t_l1kn: Tex's
 `newerNote` setting reads them). `created` is the note's own `created` value
 where it reads as a date and is earlier than the row's first-save clock, else
-that clock; `modified` is the last save. The object answers them with a
+that clock; `modified` is the note's own `modified` value where it reads as a
+date, else the last save. The row's clock is only the fallback because it also
+moves when Context writes the dates themselves: after the first @supa backfill
+(2026-12-09) every filled note's row said "modified today". The object answers them with a
 `dates` ask that skips the format scan (`clocksOnly`).
 
 Where it lives: `apps/mcp/src/notes/addedDates.js` (the flag and the rules),

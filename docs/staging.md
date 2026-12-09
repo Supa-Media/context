@@ -260,23 +260,28 @@ Cloudflare token on the log step alone.
 
 **Not on staging since 2026-12-07.** Staging Tex runs on production Context, so
 these runs set their fictional numbers up as real production accounts (six were
-left there). `/agent-texts/setup` is now closed to Tex's staging Worker, so both
-runs below fail at sign-up until they move to a pull request's preview; any
-account made with a 555-01XX number is marked a test user
+left there). `/agent-texts/setup` is now closed to Tex's staging Worker, so a
+new number is set up on a pull request's preview instead: its own Convex
+deployment, its own texts simulator, name-first setup by default. Any account
+made with a 555-01XX number is marked a test user
 ([test-users](./decisions/app-and-console/test-users.md)).
 
-**Actions → Text sign-up live (staging)** runs
-`scripts/staging-text-signup-live.mjs` from `main` only. A fresh fictional
-number (+1, a random area code, 555-01XX) texts Tex through
-`https://staging.context.lc/texts-simulator`, introduces itself by name and
-takes the handle Tex suggests (or texts one of its own), the fixed name-first
-setup a real never-seen number gets. It passes when the number's new account
-has a `signupChannels` row with channel `tex` and the usage export that
-`sign-ups.csv` is written from carries the same sign-up. Staging names no usage
-workspace, so there is no sheet here: the export is the check. The account
-stays on staging under its fictional number. The log holds step names,
+**Actions → Text sign-up live (preview)** (`text-signup-preview.yml`, input
+`pr`) runs `scripts/staging-text-signup-live.mjs` from `main` only, on
+`pr<N>`'s preview (it refuses staging). A fresh fictional number (+1, a random
+area code, 555-01XX) is admitted past the preview's waitlist, texts Tex
+through that preview's simulator, introduces itself by name and takes the
+handle Tex suggests (or texts one of its own), the fixed name-first setup a
+real never-seen number gets. It passes when the number's new account has a
+`signupChannels` row with channel `tex` and the usage export that
+`sign-ups.csv` is written from carries the same sign-up. A preview names no
+usage workspace, so there is no sheet: the export is the check. The account
+stays on the preview under its fictional number. The log holds step names,
 timings, the channel and the ref, never an account id, a key or Tex's words.
-The staging environment's `CONVEX_DEPLOY_KEY` is its only secret.
+The preview environment's `CONVEX_PREVIEW_DEPLOY_KEY` (which reaches only
+`pr<N>` deployments) and the Cloudflare token that reads the workers.dev
+subdomain, masked, are its secrets. **Actions → About-you setup live
+(preview)** runs the about-you check below the same way.
 
 **Actions → About-you setup live (staging)** runs
 `scripts/staging-about-you-live.mjs` from `main` only. Each scenario (typed,
