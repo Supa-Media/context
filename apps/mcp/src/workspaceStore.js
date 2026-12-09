@@ -21,6 +21,7 @@
  * in tables of their own, answered to a call that names the person.
  */
 
+import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
@@ -158,6 +159,8 @@ export class WorkspaceStore {
       facts: workspaceFacts(sql, objects),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
       forwarding: workspaceForwarding(sql),
+      // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
+      treeFiles: treeFilesCache({ env: this.env }),
       // A word index over that text, so a search is one call here (`workspaceStore/searchIndex.js`).
       search: workspaceSearch(sql, { rows, objects }),
       // Its own meaning index (`workspaceStore/meaningIndex.js`), built with the model this Worker is bound to.

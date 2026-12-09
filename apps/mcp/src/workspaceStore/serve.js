@@ -186,6 +186,19 @@ async function settledAnswer(store, answer) {
 }
 
 /**
+ * One page of the control plane's tree listing: each row listed carries its body's version here, so a reader's copy
+ * is not taken as changed (`rowVersions.js`). Kept between calls until anything here changes, where the deployment
+ * turns that on (`treeFilesCache.js`).
+ */
+function treeListing(store, fields) {
+  const build = () => {
+    if (store.sql) restampRowVersions(store.sql, store.rows);
+    return { served: true, ...store.rows.filesPage(fields), rules: store.rows.rules(fields.audience ?? "member") };
+  };
+  return store.treeFiles ? store.treeFiles.listing(store, fields, build) : build();
+}
+
+/**
  * A note facts ask (`workspaceStore/facts.js`), judged like a read: the reader's audience, scope and row tokens over
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
@@ -531,9 +544,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // The control plane's tree reads, through the door: unjudged rows and the audience's rules from one call,
         // settled like a lookup, so a reader there falls back to its own rows only while this object is behind.
         if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        // Each row listed carries its body's version here, so a reader's copy is not taken as changed (`rowVersions.js`).
-        if (store.sql) restampRowVersions(store.sql, rows);
-        return Response.json(await settledAnswer(store, () => ({ served: true, ...rows.filesPage(fields), rules: rows.rules(fields.audience ?? "member") })));
+        return Response.json(await settledAnswer(store, () => treeListing(store, fields)));
       case "ws.rows.listing":
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         restampRowVersions(store.sql, rows);
