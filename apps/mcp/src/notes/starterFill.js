@@ -39,12 +39,18 @@ async function current(store, path) {
 export async function fillTexStarters(store, aboutText) {
   const fill = starterFillFromAbout(aboutText);
   const filled = [];
+  let found = 0;
+  let untouched = 0;
   for (const starter of STARTERS) {
     const items = fill[starter.id];
-    if (!Array.isArray(items) || items.length === 0) continue;
+    if (!Array.isArray(items)) continue;
     try {
       const now = await current(store, starter.path);
-      if (now === null || !isUntouchedTexStarter(starter.id, now.text)) continue;
+      if (now === null) continue;
+      found++;
+      if (!isUntouchedTexStarter(starter.id, now.text)) continue;
+      untouched++;
+      if (items.length === 0) continue;
       const text = renderStarter(starter.id, "tex", items);
       if (now.collab) {
         await replaceNoteText(store, starter.path, { expectedEtag: now.etag, onlyCurrent: true, text });
@@ -57,8 +63,20 @@ export async function fillTexStarters(store, aboutText) {
       // A conflict means the person got there first; anything else leaves the starter as it was.
     }
   }
-  if (filled.length > 0) {
-    console.log(JSON.stringify({ event: "starter_notes_filled", workspace: store.workspaceId ?? null, notes: filled.length }));
+  // Counts only, never a word of the note: whether the starters were there, still untouched, and what the about note
+  // held for them. A workspace with no starters logs nothing.
+  if (found > 0) {
+    console.log(
+      JSON.stringify({
+        event: "starter_notes_fill",
+        workspace: store.workspaceId ?? null,
+        found,
+        untouched,
+        work_items: fill.work.length,
+        people_items: fill.people.length,
+        filled: filled.length,
+      }),
+    );
   }
   return filled;
 }
