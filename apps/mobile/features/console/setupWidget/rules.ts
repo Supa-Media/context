@@ -43,7 +43,7 @@ function storageSub(slug: string, storage: ConsoleStorage | null | undefined): s
   if (storage === null) return "Not connected yet";
   if (storage.status === "error") return "Needs attention — we could not reach it";
   if (storage.status !== "connected") return "Being checked";
-  if (storage.managed === true) return `Our bucket · @${slug}`;
+  if (storage.managed === true) return `Ready · @${slug}`;
   return storage.bucket
     ? `${providerLabel(storage.provider)} · ${storage.bucket}`
     : providerLabel(storage.provider);
