@@ -1,7 +1,7 @@
 /**
  * The Trash page's list read from the workspace object through the gateway's `POST /files/trash-list`, with the
- * console grant as a bearer and an empty JSON body. Behind the flag `files.app-trash-list-in-objects`
- * (`packages/shared/src/flags.cjs`); `useTrashListing` decides whether to ask.
+ * console grant as a bearer and an empty JSON body, for everyone since 2026-12-09 (the flag
+ * `files.app-trash-list-in-objects` launched and is gone); `useTrashListing` asks.
  *
  * The answer is one of three things:
  *  - `listed`: the object's list, with its fields read by name;
@@ -19,9 +19,6 @@
 
 import { objectFileOpUrl } from "../files/objectFileOps";
 import type { TrashItem } from "./trashCopy";
-
-/** The flag that turns this on (`packages/shared/src/flags.cjs`). */
-export const TRASH_LIST_FLAG = "files.app-trash-list-in-objects";
 
 /** Long enough for a long trash on a slow link; the page shows its unavailable line past it. */
 export const TRASH_LIST_TIMEOUT_MS = 10_000;

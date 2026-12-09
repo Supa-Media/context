@@ -106,7 +106,11 @@ launched to everyone and was deleted on 2026-12-02
 2026-12-07 ([app-saves-through-gateway](../storage-and-credentials/app-saves-through-gateway.md)). The trash list
 (`files.app-trash-list-in-objects`) and Shared with me
 (`shares.shared-with-me-in-objects`) followed for staff on 2026-12-06, the off-Convex
-launch dates Steve Jobs agreed (staff first, then everyone).
+launch dates Steve Jobs agreed (staff first, then everyone); the trash list
+launched to everyone and was deleted on 2026-12-09. Share cards
+(`files.share-cards-in-objects`), granted notes (`shares.granted-in-objects`)
+and visibility (`notes.app-visibility-in-objects`) went on for staff the same
+day: the staff step that has to come before Convex's tree copy stops.
 
 **What replacing it costs.** Turning staff on by console rows puts the
 launch outside review and outside a revert. The check:
