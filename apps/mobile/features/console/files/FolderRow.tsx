@@ -290,8 +290,9 @@ export function FolderRow({
             {label}
           </Text>
         ) : (
-          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }]}>
-            <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={nameLines}>
+          // The words after the name take the row's free width; the name alone keeps the column's width (Mock Verifier, #529).
+          <View style={styles.rowNameWith}>
+            <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
               {label}
             </Text>
             {titleAfter}

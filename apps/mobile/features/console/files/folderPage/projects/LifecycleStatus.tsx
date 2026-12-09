@@ -351,7 +351,7 @@ function StepLine({
           {step.state === "blocked" ? "" : step.step}
           {who === "" ? null : <Text variant="meta" style={styles.who}>{` · ${who}`}</Text>}
         </Text>
-        {sideBySide && !closed ? (
+        {sideBySide && !closed && !phone ? (
           <Text variant="meta" style={styles.when} testID="lifecycle-side-by-side">
             side by side
           </Text>
@@ -372,7 +372,7 @@ function StepLine({
         ) : null}
         {step.state === "skipped" ? (
           <Text variant="meta" style={styles.when}>
-            skipped
+            Skipped
           </Text>
         ) : null}
       </Pressable>
@@ -501,7 +501,8 @@ const makeStyles = (colors: Colors) =>
     lineTap: { minHeight: 44 },
     words: { flex: 1, minWidth: 0, color: colors.text },
     open: { fontWeight: "600" },
-    done: { color: colors.chromeMuted, textDecorationLine: "line-through", textDecorationColor: colors.lineStrong },
+    // Muted words only: the step track above already crosses done steps out (Mock Verifier, #528).
+    done: { color: colors.chromeMuted },
     blockedName: { flexShrink: 1, minWidth: 0 },
     overdue: { color: colors.warnText },
     overdueBox: { alignSelf: "center" },

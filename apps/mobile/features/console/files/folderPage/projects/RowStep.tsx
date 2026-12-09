@@ -56,6 +56,6 @@ export function RowStep({ source, project, kind }: { source: FolderListSource; p
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    quiet: { color: colors.chromeMuted, flexShrink: 0, maxWidth: "60%" },
-    marked: { alignSelf: "center", flexShrink: 0, maxWidth: "60%" },
+    quiet: { color: colors.chromeMuted, flexShrink: 1, minWidth: 0 },
+    marked: { alignSelf: "center", flexShrink: 1, minWidth: 0 },
   });
