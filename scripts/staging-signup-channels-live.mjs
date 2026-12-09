@@ -26,7 +26,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
-import { needsAdmission, readDoors } from "./staging-signup-channels.mjs";
+import { needsAdmission, readDoors, referralSent } from "./staging-signup-channels.mjs";
 import { channelFor, convex as convexCli } from "./staging-text-signup-live.mjs";
 
 const AGENTMAIL = "https://api.agentmail.to/v0";
@@ -151,20 +151,26 @@ try {
   await teammate.mutation(ref("functions/invitations:acceptInvitation"), { token: decodeURIComponent(invitation.pathname.slice("/invite/".length)) });
   pass("the teammate signed in from the invitation link and joined");
 
-  // 3. A friend the host refers to Context, signed in with a mailed code.
-  await staff.mutation(ref("functions/admin:grantInvites"), { userId: host.userId, add: 1 });
-  const friendInbox = newInbox("friend");
-  assert.deepEqual(await host.convex.mutation(ref("functions/referrals:send"), { email: friendInbox.email }), { status: "sent" });
-  await waitForMail(friendInbox, /invited you to Context\.LC/);
-  const friend = await signInWithMailedCode(friendInbox);
-  pass("the friend got the referral mail and signed in");
-
-  // 4. Each door's channel, in the table and in the export.
   const doors = [
     { role: "teammate", userId: userIdOf(byLink.tokens.token), expected: "invitation" },
-    { role: "friend", userId: friend.userId, expected: "referral" },
     { role: "host (/s)", userId: host.userId, expected: "invite" },
   ];
+
+  // 3. A friend the host refers to Context, signed in with a mailed code. With sign-up open nobody needs a referral,
+  // so `referrals.send` answers `already`, sends nothing and the door can't be walked here.
+  await staff.mutation(ref("functions/admin:grantInvites"), { userId: host.userId, add: 1 });
+  const friendInbox = newInbox("friend");
+  const referral = await host.convex.mutation(ref("functions/referrals:send"), { email: friendInbox.email });
+  if (referralSent(referral)) {
+    await waitForMail(friendInbox, /invited you to Context\.LC/);
+    const friend = await signInWithMailedCode(friendInbox);
+    doors.push({ role: "friend", userId: friend.userId, expected: "referral" });
+    pass("the friend got the referral mail and signed in");
+  } else {
+    console.log("SKIP  referral: sign-up is open on staging, so no referral is sent; the Convex suite proves this door");
+  }
+
+  // 4. Each door's channel, in the table and in the export.
   const deadline = Date.now() + 30_000;
   let table = "";
   while (Date.now() < deadline) {
@@ -176,7 +182,7 @@ try {
   const { lines, wrong } = readDoors(table, exported, doors);
   for (const line of lines) console.log(`  ${line}`);
   assert.deepEqual(wrong, [], `wrong sign-up channel for: ${wrong.join(", ")}`);
-  pass("sign-up channels: invitation, referral, and a shared-note sign-up still invite, in the table and the export");
+  pass(`sign-up channels: ${doors.map((door) => door.expected).join(", ")} for ${doors.map((door) => door.role).join(", ")}, in the table and the export`);
 } finally {
   for (const convex of [...signedIn].reverse()) {
     await convex.mutation(ref("functions/account:deleteAccount"), {}).catch((error) => console.log(`  could not delete a run account: ${error.message}`));
