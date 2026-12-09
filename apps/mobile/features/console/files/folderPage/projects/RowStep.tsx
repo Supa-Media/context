@@ -56,6 +56,7 @@ export function RowStep({ source, project, kind }: { source: FolderListSource; p
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    // The words take what the name leaves; the name is never cut for them (Mock Verifier, #529).
     quiet: { color: colors.chromeMuted, flexShrink: 1, minWidth: 0 },
     marked: { alignSelf: "center", flexShrink: 1, minWidth: 0 },
   });
