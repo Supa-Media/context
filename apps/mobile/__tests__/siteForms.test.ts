@@ -102,6 +102,32 @@ describe("sending a site form", () => {
     expect((root.querySelector("button") as HTMLButtonElement).hidden).toBe(true);
   });
 
+  test("with Turnstile's hidden input in the form, only the site's fields are sent and the token goes as the challenge", async () => {
+    const root = page(FORM);
+    const submit = jest.fn(async (_args: unknown) => ({ ok: true }));
+    // As Turnstile does: a hidden cf-turnstile-response input inside the widget's slot.
+    const turnstile: SiteFormCheck = (slot, onToken) => {
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = "cf-turnstile-response";
+      hidden.value = "token-1";
+      slot.appendChild(hidden);
+      onToken("token-1");
+      return () => hidden.remove();
+    };
+    wireSiteForms(root, { submit, check: turnstile });
+    const form = root.querySelector("form")!;
+    expect(form.querySelector('input[name="cf-turnstile-response"]')).not.toBeNull();
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await flush();
+    expect(submit).toHaveBeenCalledTimes(1);
+    const args = submit.mock.calls[0]![0] as { challenge: string; values: { field: string }[] };
+    expect(args.challenge).toBe("token-1");
+    expect(args.values.map((value) => value.field)).not.toContain("cf-turnstile-response");
+    expect(args.values).toContainEqual({ field: "name", value: "Ada" });
+    expect((root.querySelector("[data-context-done]") as HTMLElement).hidden).toBe(false);
+  });
+
   test("the browser never posts it: the submit is always taken over", () => {
     const root = page(FORM);
     wireSiteForms(root, { submit: jest.fn(async () => ({})), check: passing });
