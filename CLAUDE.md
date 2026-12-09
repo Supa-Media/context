@@ -384,6 +384,11 @@ checked is not a guard.**
 
 ## Engineering standards
 
+- **UI follows the UI/UX guide** (approved Dec 9, 2026). Before any visible
+  change, read [`docs/design/ui-guide/`](./docs/design/ui-guide/README.md) and
+  the section for what you touch; build only from its components and tokens,
+  and name the sections you followed in the pull request (`UI guide:`). A
+  missing component is a finding for the UI owner, never a one-off.
 - **Test-first.** Write the failing test, then the code. Tenant isolation,
   authorization scopes, etag conflicts, storage failures, ingestion idempotency
   and revocation all need real coverage.

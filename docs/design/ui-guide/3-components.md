@@ -1,0 +1,60 @@
+# 3. Components
+
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+
+**Rule: build every screen from the shared components in `apps/mobile/features/design/components`. Before drawing anything, find the row below for what you need. If none fits, stop: a missing component is a finding for Urkel (and a look call for Sayo), never a one-off.** Sayo picked the look of buttons, fields, the view switch, the on/off switch, the Undo line and phone menus on Dec 8; the mock below is drawn to those picks for him to check. Bot picker: Sayo picked A (call 2).
+
+## Which component
+
+```csv
+You need,Use,Look (Sayo's picks marked),Never
+"The main action",Button primary,"Sayo (11:33 PM ET Dec 8): a regular solid button, 10 corners. Tex blue #2A45CF with #FFFDF9 words in light; cream #EDE8E0 with #1A1714 words in dark. sm 28, md 36, lg 44; hover and press subtle","The pale #8A9BF2 as a fill; a second primary in one place"
+"Any other action",Button,"Sayo: the same button with a 1px outline, no fill","Grey filled boxes; ghost words that look like stray text"
+"The last step of a delete that cannot be undone",Button danger,"Sayo: the solid button in red, only on that final confirmation","Red anywhere before that step"
+"A way out or a lighter action",TextLink,"Link-blue words beside the main action (#3B5BDB, dark #657CE6), no underline until hover or focus (Sayo, Dec 8)",A box for Skip or Not now
+"Text input","TextField","Sayo (11:33 PM ET Dec 8): a box, 48 tall, 1px line, 10 corners, on sign-in and in every form. The label above, help below. An error turns the edge red and says the fix below. The writing line stays only where people write, like a note title","A box with a glow or a fill; a placeholder as the only label; a bare line in a form (it reads as a divider)"
+"On or off, changed in place",Switch,"Sayo: a small ink switch (30 × 18, 44 touch area), not the blue one","A checkbox for a setting; a green or blue 'on'"
+"One of a few views (List / Board / Lanes)",View switch,"Sayo: the words, the current one underlined in pencil, plain ink","The grey slider; pills as tabs"
+"Pick one filter or scope from words",LoopChoice,"Words, the pick circled in pencil",Capsule chips; filled chips
+"A status",Status words,"Sayo: plain words with a coloured pencil mark: green underline on track, amber underline waiting (say on whom), red highlighter blocked or failed, plain grey done (section 2)","Any pill, badge, tinted tag or coloured dot"
+"A tag",SketchBox look tape,,A pill for a tag
+"Actions on a thing",Menu (MenuRow),"Sayo: opens from the button you pressed, on desktop and on a phone",A sheet from the bottom for a menu; a custom dropdown
+"A question or a form over the page",Dialog,"Desktop: a 460 card, corner 16. Phone: open call 9","A raw Modal; a full screen for a short question on desktop"
+"Something that just happened, with Undo",Undo line,"Sayo: a quiet line of words with Undo as an underlined word, 8 seconds, no floating box",An alert dialog for a success; a floating card
+"A group of facts",Card + Row + Grow,"Hairline, corner 10, padding 17 × 18",A shadowed card; a card inside a card
+"A row you press",PressRow,Full row is the target,Nested buttons inside a row
+"Someone's picture",Face (Avatar),"20 / 24 / 28; falls back to the Supa mark",Initials in a coloured circle drawn by hand
+"Search and commands",Palette (⌘K),,A second search box
+"A row that appears or goes",Reveal / Settle,See Motion,A row that pops in a single frame
+```
+
+## What has to change in code (after the freeze)
+
+Every row here is a finding, built in the order Steve sets once Sayo approves the guide.
+
+```csv
+Component,Today,To match the picks
+Button,"Flat rounded boxes; primary drawn in ink","Regular, 10 corners: solid primary, 1px outline for the rest, solid red final delete, in one shared Button"
+TextField,"A box with a well fill (#397, #403)","A plain box, 48, 1px, 10 corners, no well fill; red edge on error"
+Switch,40 × 24 Tex blue track,Small ink switch
+Pill and Dot,"Shared since #397 for status; the pill fixes in defects.csv","Retired for status (Sayo, Dec 8: no pills, badges, tags or dots). Status words with the pencil mark instead; the pill fixes in defects.csv are dropped (Steve, Dec 8)"
+View switch,The grey segmented slider,Words with a pencil underline
+Toast,A floating card,The quiet Undo line
+Menu,"18 local menus; MenuSheet from the bottom on a phone",One Menu that opens from its button everywhere
+Card,"42 of 106 on the shared one",Unchanged
+Banner,"3 local",One shared banner (a look call when built)
+Sideways scroller,none,"Call 4 A, picked: scroll with an edge fade"
+```
+
+## Rules for every component
+
+- **States:** rest, hover (desktop), pressed (opacity 0.82), focused (a 2px ring outside the edge, keyboard only), disabled (opacity 0.45, never hidden without a reason), loading (the words stay; a quiet spinner replaces the icon).
+- **Size goes with the place, not the importance.** A Cancel and a Delete side by side are the same size; the main one is the solid one.
+- **One solid button per view.** Two on one screen means no main action.
+- **Every press target is 44 on touch** (the drawing may be smaller, as the switch and icon buttons are).
+- **Light, dark and phone are part of a component, not extras.** A component change ships with all three shot.
+
+## See it
+
+Every component above is drawn live, light and dark, desktop and phone, in the mock in the Context project.
+
