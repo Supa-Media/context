@@ -14,7 +14,10 @@
 
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery } from "../_generated/server";
+import { internalQuery, type QueryCtx } from "../_generated/server";
+import { handleForUser } from "./lib/identities";
+import { flagOnFor } from "./lib/featureFlags";
+import { INVITE_CONFIRM_FLAG } from "./lib/invitations/texAsk";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { startFreeManagedHandler } from "./lib/billing/freeManaged";
@@ -160,28 +163,51 @@ async function inviteAll(
 
 // ── Answering an invitation through an agent (t116) ─────────────────────────
 
-const invitationSummary = v.object({ slug: v.string(), name: v.string(), role: v.string() });
+const invitationSummary = v.object({
+  slug: v.string(),
+  name: v.string(),
+  role: v.string(),
+  /** Who asked them: the inviter's name, or `@handle` for an account with none (SUPA-202). */
+  invitedBy: v.optional(v.string()),
+});
 
 /**
  * The workspaces `actorUserId` has been invited to and can still answer, by
- * handle, name and role. No inviter, no token and no other member: the agent
- * says "you've been invited to @acme", never who else is there. A workspace
- * they are in already is left out (an invitation to it can still wait, to an
- * address of theirs it was sent to as well): there is nothing to offer.
+ * handle, name, role and who invited them. No token and no other member: the
+ * agent says "Ada invited you to @acme", never who else is there. Who invited
+ * them is what the invitation email and the app's invitation already show them
+ * (`listMyInvitations`' `invitedByHandle`), and an invitation from somebody they
+ * blocked is not in the list at all (SUPA-202, Seyi 2026-12-09, widening t116).
+ * Only for a person with `tex.invite-confirm` on, until Billy's privacy yes.
+ * A workspace they are in already is left out (an invitation to it can still
+ * wait, to an address of theirs it was sent to as well): there is nothing to offer.
  */
 export const myInvitations = internalQuery({
   args: { actorUserId: v.id("users") },
   returns: v.array(invitationSummary),
   handler: async (ctx, args) => {
-    const out: Array<{ slug: string; name: string; role: string }> = [];
+    const out: Array<{ slug: string; name: string; role: string; invitedBy?: string }> = [];
+    const showInviter = await flagOnFor(ctx, args.actorUserId, INVITE_CONFIRM_FLAG);
     for (const { invitation, workspace } of await myPendingInvitations(ctx, args.actorUserId, Date.now())) {
       if ((await getMembership(ctx, workspace._id, args.actorUserId)) !== null) continue;
       if (out.some((row) => row.slug === workspace.slug)) continue;
-      out.push({ slug: workspace.slug, name: workspace.displayName, role: invitation.role });
+      // Behind `tex.invite-confirm` until Billy's privacy yes (t116 said never the inviter; SUPA-202 asks for it).
+      const invitedBy = showInviter ? await inviterName(ctx, invitation.invitedBy) : null;
+      out.push({ slug: workspace.slug, name: workspace.displayName, role: invitation.role, ...(invitedBy === null ? {} : { invitedBy }) });
     }
     return out;
   },
 });
+
+/** The inviter as the invitation email names them: their name, else `@handle`, else null. */
+async function inviterName(ctx: QueryCtx, userId: Id<"users">): Promise<string | null> {
+  const user = await ctx.db.get(userId);
+  if (user === null) return null;
+  const name = typeof user.name === "string" ? user.name.trim() : "";
+  if (name !== "") return name.slice(0, 80);
+  const handle = await handleForUser(ctx, userId);
+  return handle === null ? null : `@${handle}`;
+}
 
 /**
  * Join, or say no to, the invitation `actorUserId` holds to `slug`. The same
