@@ -8,8 +8,9 @@
  *     names split on commas, `and`, `with`, and words in brackets such as "co-owner Bug Basher" count too).
  *   - **Not finished.** Any status outside the Done group (`lists/statuses.js` `KNOWN_WORDS.done`: done, finished,
  *     shipped, cancelled, archived…), so a paused or backlog project still shows, marked so. No status shows as none.
- *   - **Next due.** The earliest of the `due:` front matter line and the first dated timeline step after the project's
- *     last update (`projectSteps.js` `nextStepAfter`), each read in Eastern Time; overdue when it has passed.
+ *   - **Next due.** The earliest of the `due:` front matter line, the first dated timeline step after the project's
+ *     last update (`projectSteps.js` `nextStepAfter`), and its soonest due open lifecycle step (`lifecycle.csv`, as
+ *     the lifecycle watch keeps it), each read in Eastern Time; overdue when it has passed.
  *   - **Privacy.** Only notes the reader may already open (`sees`); paths, statuses, priorities, the next step's name
  *     and times only, never a note's body.
  */
@@ -46,12 +47,12 @@ const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value 
 /**
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
- *   updatedAt: (row: any, props: any) => number}} deps
+ *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
  * @param {string} bot the bot's mail name
  * @param {(path: string) => boolean} sees this reader's clearance
  * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null}>}
  */
-export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt }, bot, sees, now = Date.now()) {
+export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
   const found = [];
   for (const row of projects()) {
     if (!sees(row.path)) continue;
@@ -70,6 +71,11 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt }, b
         due = next.due;
         step = next.step || null;
       }
+    }
+    const open = lifecycleDue(row.path);
+    if (open !== null && (due === null || open.due < due)) {
+      due = open.due;
+      step = open.step;
     }
     const priority = said(props.priority);
     found.push({ path: row.path, status: said(props.status), priority: priority === "" ? null : priority, role, due, step });

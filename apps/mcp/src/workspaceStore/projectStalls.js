@@ -127,6 +127,21 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     return Math.max(saved, Number(row.uploaded ?? 0), Number(row.at ?? 0), said);
   }
 
+  /**
+   * The soonest due open lifecycle step of the project whose front note is `aboutPath`: `{due, step}` or null. Read from
+   * the steps the lifecycle watch keeps for the bots they wait on (`lifecycleAsks.js`), which only holds current steps.
+   */
+  function lifecycleDue(aboutPath) {
+    try {
+      const sheet = `${aboutPath.slice(0, aboutPath.lastIndexOf("/"))}/lifecycle.csv`;
+      const row = all(sql.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", sheet))[0];
+      return row && Number.isFinite(Number(row.due)) ? { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null } : null;
+    } catch {
+      // No lifecycle watch in this object yet: no lifecycle dues.
+      return null;
+    }
+  }
+
   /** One alert, as an inbox item on the project note and a wake. */
   function alert(bot, row, area, at) {
     inbox()?.add?.({ bot, noteId: row.noteId, note: row.path, kind: "mail", area, from: STALL_FROM, at, ask: true, addressed: "one" });
@@ -262,6 +277,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
           // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
           isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
           updatedAt,
+          lifecycleDue,
         },
         mail,
         sees,
