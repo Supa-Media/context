@@ -6,8 +6,8 @@ import { turnOnFlagFor } from "./featureFlags.helpers";
 import { asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 
 /**
- * AN INVITATION TELLS TEX, SO TEX CAN ASK THE INVITED PERSON ONCE WHETHER THEY WANT TO JOIN (SUPA-202; Seyi,
- * 2026-12-09, Steve Jobs's brief `projects/tex-workspace-invite-confirm/brief.md` in @supa).
+ * AN INVITATION TELLS TEX, SO TEX CAN ASK THE INVITED PERSON ONCE WHETHER THEY WANT TO JOIN
+ * (SUPA-202; Seyi, 2026-12-09, Steve Jobs's brief `projects/tex-workspace-invite-confirm/brief.md` in @supa).
  *
  * Context's half: `inviteMember` schedules one `invite` signal for the invitee (`lib/invitations/texAsk.ts`), only
  * when `tex.invite-confirm` is on for them and they text Tex, never for a phone invitation, and the inviter's answer
