@@ -1,7 +1,9 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { Animated, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { Path, Svg } from "react-native-svg";
 import { leading, pointerType as t, radii } from "../tokens";
-import { useThemedStyles, type Colors } from "../theme";
+import { useColors, useScheme, useThemedStyles, type Colors } from "../theme";
+import { seedOf, sketchStrokes } from "./sketch/sketchGeometry";
 import { FocusRing } from "./FocusRing";
 import { Text, type TextVariant } from "./Text";
 
@@ -20,6 +22,16 @@ export { PressRow } from "./PressRow";
  *   `quiet` is everything else, `.mini`'s materials; `icon` is a square that is
  *   borderless until hover, and takes its glyph from `icon`.
  * - `tone: "danger"` fills a primary red for a step that cannot be undone.
+ *
+ * ## The stamp
+ *
+ * A sized button is drawn as an inked stamp: a rounded rectangle with slightly
+ * uneven edges, behind the label (`stampPath` in `sketch/sketchGeometry.ts`).
+ * `primary` (and any `danger`) is that stamp solid: `accent` in light, `text`
+ * in dark (where `accent` is a pale violet and not a fill), with paper-coloured
+ * words. Every other `quiet` button is the same stamp as a hollow ink outline.
+ * `icon` buttons are not stamped. A press stamps down: scale 0.97 and opacity
+ * 0.82 for 100 ms.
  *
  * Primary is a matter of weight and colour, never of size: a Cancel and a
  * confirm side by side are the same box, so saying no is as easy as yes.
@@ -87,6 +99,14 @@ const heroLabel: Record<HeroVariant, TextVariant> = {
 };
 
 const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 44 };
+/** How long a press takes to stamp down and come back up. */
+const PRESS_MS = 100;
+const PRESS_SCALE = 0.97;
+const PRESS_OPACITY = 0.82;
+const HOVER_OPACITY = 0.9;
+/** Room round a stamp for its outline, which runs a little past its box. */
+const STAMP_BLEED = 2;
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const GLYPH: Record<ButtonSize, number> = { sm: 14, md: 16, lg: 18 };
 const radiusOf = (size: ButtonSize) => (size === "lg" ? radii.control : radii.md);
 
@@ -148,44 +168,89 @@ function SizedButton({
   testID,
 }: ButtonProps & { shape: Shape }) {
   const styles = useThemedStyles(makeSizedStyles);
+  const colors = useColors();
+  const scheme = useScheme();
   const group = useContext(ButtonGroupContext);
   const dialogSize = useContext(DialogButtonSizeContext);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const press = useRef(new Animated.Value(0)).current;
   const drawn: ButtonSize =
     size ?? group?.size ?? (shape.dialog === true ? dialogSize : null) ?? shape.size ?? "md";
   const { kind } = shape;
   const danger = shape.tone === "danger";
+  const stamped = kind !== "icon";
+  const solid = stamped && (kind === "primary" || danger);
+  /** Primary is `accent` in light; in dark `accent` is a pale violet, so the cream `text` is the fill. */
+  const fill = danger ? colors.crit : scheme === "dark" ? colors.text : colors.accent;
   const glyphColor = hovered ? styles.iconHover.color : styles.iconRest.color;
 
+  const pressTo = (toValue: 0 | 1) =>
+    Animated.timing(press, {
+      toValue,
+      duration: stamped ? PRESS_MS : 0,
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
+  const pressScale = press.interpolate({ inputRange: [0, 1], outputRange: [1, stamped ? PRESS_SCALE : 1] });
+  const pressOpacity = press.interpolate({ inputRange: [0, 1], outputRange: [1, PRESS_OPACITY] });
+  const hoverOpacity = hovered && stamped ? HOVER_OPACITY : 1;
+  const disabledOpacity = disabled ? (styles.disabled.opacity ?? 1) : 1;
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (box === null || box.width !== width || box.height !== height) setBox({ width, height });
+  };
+
   return (
-    <Pressable
+    <AnimatedPressable
       role="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
+      onPressIn={() => pressTo(1)}
+      onPressOut={() => pressTo(0)}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
+      onLayout={onLayout}
       testID={testID}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         styles[drawn],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
-        styles[kind],
-        danger && styles.danger,
-        hovered && kind === "quiet" && styles.quietHover,
-        hovered && kind === "primary" && styles.primaryHover,
+        kind === "icon" && styles.icon,
         hovered && kind === "icon" && styles.iconHoverBox,
         group?.fill === "row" && styles.fill,
         group?.fill === "column" && styles.fillColumn,
-        pressed && styles.pressed,
-        disabled && styles.disabled,
+        {
+          transform: [{ scale: pressScale }],
+          opacity: Animated.multiply(Animated.multiply(pressOpacity, hoverOpacity), disabledOpacity),
+        },
         style,
       ]}
     >
+      {stamped && box !== null ? (
+        <Svg
+          width={box.width + STAMP_BLEED * 2}
+          height={box.height + STAMP_BLEED * 2}
+          style={styles.stamp}
+          aria-hidden
+        >
+          {sketchStrokes("stamp", box.width, box.height, seedOf(label), undefined, radiusOf(drawn)).map((stroke) => (
+            <Path
+              key="stamp"
+              d={stroke.d}
+              transform={`translate(${STAMP_BLEED},${STAMP_BLEED})`}
+              fill={solid ? fill : "none"}
+              stroke={solid ? "none" : colors.text}
+              strokeWidth={stroke.width}
+              strokeLinejoin="round"
+            />
+          ))}
+        </Svg>
+      ) : null}
       {kind === "icon" ? (
         icon?.({ size: GLYPH[drawn], color: glyphColor })
       ) : (
@@ -194,7 +259,7 @@ function SizedButton({
           <Text
             variant="mini"
             numberOfLines={1}
-            style={[styles[`${drawn}Label`], kind === "primary" && styles.primaryLabel]}
+            style={[styles[`${drawn}Label`], { color: solid ? colors.ground : colors.text }]}
           >
             {label}
           </Text>
@@ -202,7 +267,7 @@ function SizedButton({
         </>
       )}
       <FocusRing visible={focused && !disabled} radius={radiusOf(drawn)} />
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -214,6 +279,7 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
     alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: "transparent",
+    backgroundColor: "transparent",
   },
   sm: { height: HEIGHT.sm, gap: 6, paddingHorizontal: 10, borderRadius: radiusOf("sm") },
   md: { height: HEIGHT.md, gap: 7, paddingHorizontal: 14, borderRadius: radiusOf("md") },
@@ -222,14 +288,8 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   mdLabel: { fontSize: t.ui, lineHeight: leading(t.ui, 1.4) },
   lgLabel: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4) },
 
-  primary: { borderColor: colors.white, backgroundColor: colors.white },
-  danger: { borderColor: colors.crit, backgroundColor: colors.crit },
-  primaryLabel: { color: colors.ink },
-  primaryHover: { opacity: 0.9 },
-
-  quiet: { borderColor: colors.lineStrong, backgroundColor: colors.surface3 },
-  /** A theme colour, so the edge brightens on paper as well as on graphite. */
-  quietHover: { borderColor: colors.muted },
+  /** The stamp is drawn over the whole box, out past its edge by the bleed. */
+  stamp: { position: "absolute", left: -STAMP_BLEED, top: -STAMP_BLEED, pointerEvents: "none" },
 
   icon: { backgroundColor: "transparent" },
   iconHoverBox: { backgroundColor: colors.surface3 },
@@ -244,7 +304,6 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   fill: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", alignSelf: "stretch" },
   /** A full-width row of a stacked sheet's actions. */
   fillColumn: { alignSelf: "stretch" },
-  pressed: { opacity: 0.82 },
   disabled: { opacity: 0.45 },
 });
 

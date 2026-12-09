@@ -46,7 +46,7 @@
  * opinion on. What it holds is that the two agree.
  */
 
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeAll, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -68,6 +68,7 @@ beforeAll(() => {
 
 const roots: (() => void)[] = [];
 afterEach(() => {
+  jest.restoreAllMocks();
   while (roots.length > 0) roots.pop()!();
   document.body.innerHTML = "";
 });
@@ -120,9 +121,29 @@ function box(host: HTMLElement, label: string): Box {
 }
 
 /** Which of the two a person can tell apart without a ruler. */
+/** jsdom lays nothing out: every button is given a box, and reports it to the layout observer. */
+function laidOutButtons(height: number) {
+  jest.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(120);
+  jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height);
+  (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+    constructor(private readonly callback: (entries: { target: Element }[]) => void) {}
+    observe(target: Element) {
+      this.callback([{ target }]);
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
+/**
+ * A sized button's fill is its stamp's: the solid accent for primary, and no
+ * fill for the hollow outline of a quiet button. A button with no stamp keeps
+ * its background.
+ */
 function fill(host: HTMLElement, label: string): string {
   const button = host.querySelector(`[aria-label="${label}"]`) as HTMLElement;
-  return getComputedStyle(button).backgroundColor;
+  const stamp = button.querySelector("svg path");
+  return stamp !== null ? stamp.getAttribute("fill") ?? "" : getComputedStyle(button).backgroundColor;
 }
 
 /**
@@ -184,12 +205,16 @@ describe("a dialog's two actions are the same size", () => {
 
 describe("and the confirm still reads as the primary one", () => {
   for (const dialog of DIALOGS) {
-    test(`${dialog.name}'s confirm is filled differently from Cancel`, () => {
+    test(`${dialog.name}'s confirm is filled differently from Cancel`, async () => {
       // The other half of the rule. Making the two identical is trivially
       // achievable by making them the *same* button, and that is a different
       // defect: primary has to survive in weight and colour, since it no
       // longer survives in size.
+      // A stamp is drawn once a button has a size, and jsdom lays nothing
+      // out, so give each button the box a button has and let it report.
+      laidOutButtons(36);
       const host = mount(dialog.render());
+      await act(() => new Promise<void>((done) => setTimeout(done, 0)));
       expect(fill(host, dialog.confirm)).not.toEqual(fill(host, dialog.cancel));
     });
   }

@@ -10,10 +10,10 @@
  * here, for any surface to pick.
  */
 
-export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape";
+export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape" | "stamp";
 
 /** One stroke: its path, its width in points, and whether it is a broad marker or a pencil line. */
-export type SketchStroke = { d: string; width: number; pen: "marker" | "pencil" | "tape"; opacity: number; dashed?: boolean };
+export type SketchStroke = { d: string; width: number; pen: "marker" | "pencil" | "tape" | "stamp"; opacity: number; dashed?: boolean };
 
 type Point = readonly [number, number];
 type Random = () => number;
@@ -96,12 +96,72 @@ export function loopPoints(width: number, height: number, random: Random, mess: 
   return points;
 }
 
+/** The most a stamp's edge strays from its rectangle, in points (the stamp's own wobble). */
+export const STAMP_WOBBLE = 0.5;
+
+/** Stamp outline points with the outward normal at each, for a rounded rectangle of `width` × `height`. */
+function roundedRectSamples(width: number, height: number, corner: number): { p: Point; n: Point; s: number }[] {
+  const r = Math.max(0, Math.min(corner, width / 2, height / 2));
+  const out: { p: Point; n: Point; s: number }[] = [];
+  let length = 0;
+  const push = (p: Point, n: Point) => {
+    const last = out[out.length - 1];
+    if (last !== undefined) length += Math.hypot(p[0] - last.p[0], p[1] - last.p[1]);
+    out.push({ p, n, s: length });
+  };
+  const edge = (a: Point, b: Point, n: Point) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
+    for (let i = 0; i < steps; i++) {
+      const k = i / steps;
+      push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], n);
+    }
+  };
+  const arc = (cx: number, cy: number, from: number, to: number) => {
+    for (let i = 0; i < 8; i++) {
+      const th = from + ((to - from) * i) / 8;
+      push([cx + r * Math.cos(th), cy + r * Math.sin(th)], [Math.cos(th), Math.sin(th)]);
+    }
+  };
+  const half = Math.PI / 2;
+  edge([r, 0], [width - r, 0], [0, -1]);
+  arc(width - r, r, -half, 0);
+  edge([width, r], [width, height - r], [1, 0]);
+  arc(width - r, height - r, 0, half);
+  edge([width - r, height], [r, height], [0, 1]);
+  arc(r, height - r, half, Math.PI);
+  edge([0, height - r], [0, r], [-1, 0]);
+  arc(r, r, Math.PI, Math.PI * 1.5);
+  return out;
+}
+
+/**
+ * A stamp: a rounded rectangle whose edges wobble by at most `STAMP_WOBBLE`,
+ * as one closed path. The wobble is three sines of the outline's own length,
+ * each a whole number of cycles round the perimeter so the path closes
+ * without a seam, with phases drawn from the seed.
+ */
+export function stampPath(width: number, height: number, corner: number, random: Random): string {
+  const samples = roundedRectSamples(width, height, corner);
+  const perimeter = samples[samples.length - 1]!.s + Math.hypot(samples[0]!.p[0] - samples[samples.length - 1]!.p[0], samples[0]!.p[1] - samples[samples.length - 1]!.p[1]);
+  const waves = [
+    { cycles: Math.max(1, Math.round(perimeter / 90)), amp: 0.6, phase: random() * Math.PI * 2 },
+    { cycles: Math.max(1, Math.round(perimeter / 37)), amp: 0.3, phase: random() * Math.PI * 2 },
+    { cycles: Math.max(1, Math.round(perimeter / 13)), amp: 0.1, phase: random() * Math.PI * 2 },
+  ];
+  const points = samples.map(({ p, n, s }) => {
+    const wobble = waves.reduce((sum, w) => sum + w.amp * Math.sin((2 * Math.PI * w.cycles * s) / perimeter + w.phase), 0);
+    return [p[0] + n[0] * STAMP_WOBBLE * wobble, p[1] + n[1] * STAMP_WOBBLE * wobble] as Point;
+  });
+  return `${pathOf(points)}Z`;
+}
+
 /**
  * The strokes for one look over a box of `width` × `height` points, in the
  * box's own space (a loop reaches a few points outside it). A box too small to
- * draw in gets none.
+ * draw in gets none. `corner` is the stamp's corner radius and is ignored by
+ * the other looks.
  */
-export function sketchStrokes(look: SketchLook, width: number, height: number, seed: number, mess = SKETCH_MESS): SketchStroke[] {
+export function sketchStrokes(look: SketchLook, width: number, height: number, seed: number, mess = SKETCH_MESS, corner = 6): SketchStroke[] {
   if (!(width > 4 && height > 4)) return [];
   const random = seededRandom(seed);
   switch (look) {
@@ -131,5 +191,8 @@ export function sketchStrokes(look: SketchLook, width: number, height: number, s
       const right = torn(width + 2).reverse();
       return [{ d: `${pathOf([...left, ...right])}Z`, width: 0, pen: "tape", opacity: 1 }];
     }
+    case "stamp":
+      // The Button draws it solid or as a hollow outline; the width is the outline's.
+      return [{ d: stampPath(width, height, corner, random), width: 1.25, pen: "stamp", opacity: 1 }];
   }
 }
