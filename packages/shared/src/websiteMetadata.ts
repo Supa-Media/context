@@ -319,6 +319,30 @@ function codeNoteProblems(
   return [];
 }
 
+/**
+ * A form's answers and its playbook are never pages (forms cut B, condition 2).
+ *
+ * The answers are strangers' words, kept for the form's owners, and a playbook
+ * is the owner's instructions to whoever handles them. A website publishes
+ * everything under its folder that the team can read, so one saved there, or
+ * named by a `folder:` line, would go live. This holds it as a page problem: it
+ * is never served, a release that holds it is refused, and the owner is told
+ * why. Answers are known by the marker line every `.md` answers note carries;
+ * a `.csv` answers sheet is never a route. A playbook is known by its name.
+ */
+const FORM_ANSWERS_MARKER = /^<!--\s*context:form responses id=[a-z0-9-]+ layout=(?:table|sections)\s*-->$/m;
+const FORM_PLAYBOOK_NAME = /\.playbook\.md$/i;
+
+export function websiteFormPrivateProblems(objectKey: string, markdown: string): WebsiteRouteProblem[] {
+  if (FORM_ANSWERS_MARKER.test(markdown)) {
+    return [{ code: "form_private", message: "This holds a form's answers, which a website never publishes. Keep it outside the website folder." }];
+  }
+  if (FORM_PLAYBOOK_NAME.test(objectKey)) {
+    return [{ code: "form_private", message: "A form's playbook is never published. Keep it outside the website folder, beside its form in forms/." }];
+  }
+  return [];
+}
+
 /** Produce the authenticated status for every Markdown route claimant. */
 export function buildWebsiteRouteStatuses(
   pages: readonly WebsitePageSource[],
@@ -392,6 +416,7 @@ export function buildWebsiteRouteStatuses(
       ...page.problems,
       ...(role === undefined ? [] : codeNoteProblems(objectKey, role, page.body, prefix)),
       ...layoutProblems,
+      ...websiteFormPrivateProblems(objectKey, byKey.get(objectKey)!),
       // An exploring line that reads like a promise holds the release, the
       // way a broken page does: the devlog is where that rule is kept — and
       // only there. Every workspace's site compiles through this function, so

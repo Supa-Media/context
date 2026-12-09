@@ -188,6 +188,7 @@ export { SITES_DOMAIN, sitesDomainAddress, sitesSubdomainHandle } from "./sitesD
 export {
   buildWebsiteRouteStatuses,
   parseWebsitePage,
+  websiteFormPrivateProblems,
   websitePageTitle,
   type ParsedWebsitePage,
   type WebsitePageSource,
