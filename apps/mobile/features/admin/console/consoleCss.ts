@@ -250,7 +250,7 @@ ${ROOT_VARS}
 .sc .tgt .g{border:1px solid var(--line);border-radius:var(--r-container);padding:9px 11px}
 .sc .tgt .g .l{font-size:var(--t-meta);color:var(--dim)}
 .sc .tgt .g .v{font-size:var(--t-h3);font-weight:600;font-variant-numeric:tabular-nums}
-/* Active people: a person's active days out of the window (`pages/Active.web.tsx`). */
+/* Active people: a person active days out of the window (pages/Active.web.tsx). */
 .sc .dbar{display:inline-block;width:84px;height:6px;border-radius:3px;background:var(--chip);position:relative;vertical-align:middle}
 .sc .dbar i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--accent)}
 .sc .tgt .meter{height:6px;border-radius:3px;background:var(--chip);position:relative;margin-top:6px}
