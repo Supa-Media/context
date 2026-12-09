@@ -98,6 +98,7 @@ export function Pill({
     return (
       <StatusWords
         tone={status}
+        variant="pill"
         leading={leading}
         style={style}
         {...(numberOfLines === undefined ? {} : { numberOfLines })}
@@ -127,7 +128,7 @@ export function Pill({
           </Text>
         </SketchBox>
       ) : (
-        <StatusWords tone={status} leading={leading} {...(numberOfLines === undefined ? {} : { numberOfLines })}>
+        <StatusWords tone={status} variant="pill" leading={leading} {...(numberOfLines === undefined ? {} : { numberOfLines })}>
           {children}
         </StatusWords>
       )}
