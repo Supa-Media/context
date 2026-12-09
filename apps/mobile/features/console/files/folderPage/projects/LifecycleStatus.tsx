@@ -266,7 +266,7 @@ export function LifecycleStatus({
   const blocker = notStarted ? ({ kind: "waiting", words: `Not started · steps from ${from}` } as const) : blockingLine(steps);
   const head = current[0];
   const file = head === undefined ? null : linkedFile(head.link);
-  const mine = head === undefined || onApprove === undefined || head.state === "blocked" ? null : myApproval(head, me);
+  const mine = head === undefined || onApprove === undefined || head.state === "blocked" || head.state === "parked" ? null : myApproval(head, me);
   const unreached = notStarted ? [] : noInboxLines(steps, noInbox);
   return (
     <View style={styles.section} testID="task-panel-lifecycle">
@@ -422,9 +422,9 @@ function StepLine({
             {shortAt(step.at)}
           </Text>
         ) : null}
-        {step.state === "skipped" ? (
-          <Text variant="meta" style={styles.when}>
-            Skipped
+        {step.state === "skipped" || step.state === "parked" ? (
+          <Text variant="meta" style={styles.when} testID={step.state === "parked" ? `lifecycle-step-${step.id}-parked` : undefined}>
+            {step.state === "parked" ? "Parked" : "Skipped"}
           </Text>
         ) : null}
       </Pressable>
@@ -434,11 +434,13 @@ function StepLine({
           {step.approvers.length === 0 ? null : <Detail label="Approvers" words={`${step.approvers.join(", ")} · getting them is ${step.owner === "" ? "the owner" : step.owner}'s job`} />}
           <Detail label="Template" words={step.template} file={linkedFile(step.template)} onOpen={onOpen} />
           <Detail label="Prompt for agents" words={step.prompt} />
-          {step.state === "skipped" || step.state === "blocked" ? <Detail label={step.state === "skipped" ? "Why skipped" : "Blocked by"} words={reasonOf(step)} /> : null}
-          {(step.state === "skipped" || step.state === "blocked") && step.note === "" ? null : (
+          {step.state === "skipped" || step.state === "blocked" || step.state === "parked" ? (
+            <Detail label={step.state === "skipped" ? "Why skipped" : step.state === "parked" ? "Why parked" : "Blocked by"} words={reasonOf(step)} />
+          ) : null}
+          {(step.state === "skipped" || step.state === "blocked" || step.state === "parked") && step.note === "" ? null : (
             <Detail label={step.id === "brief" ? "Brief" : "Link"} words={step.link} file={linkedFile(step.link)} onOpen={onOpen} />
           )}
-          {actions === null ? null : <StepActionsRow step={step} actions={actions} phone={phone} />}
+          {actions === null || step.state === "parked" ? null : <StepActionsRow step={step} actions={actions} phone={phone} />}
         </View>
       ) : null}
     </View>
@@ -526,7 +528,7 @@ function whoHasIt(step: LifecycleStep): string {
 }
 
 /** The state a screen reader hears after a step's name, now that no mark draws it. */
-const STATE_WORD: Record<LifecycleStep["state"], string> = { waiting: "not yet", active: "open", done: "done", skipped: "skipped", blocked: "blocked" };
+const STATE_WORD: Record<LifecycleStep["state"], string> = { waiting: "not yet", active: "open", done: "done", skipped: "skipped", blocked: "blocked", parked: "parked" };
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
