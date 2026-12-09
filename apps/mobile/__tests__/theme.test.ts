@@ -561,7 +561,7 @@ describe("one card per pointer layout", () => {
 });
 
 /**
- * A phone draws the desktop's palette (Sayo's R15 pick, 2026-12-08): paper in
+ * A phone draws the desktop's palette (the owner's R15 pick, 2026-12-08): paper in
  * light, graphite in dark. `phoneColors.ts` re-exports `colors.ts`, so this
  * test is what stops a phone's colours drifting from the desktop's unnoticed.
  *

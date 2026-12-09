@@ -3,7 +3,7 @@ import { darkColors, lightColors, type Colors } from "./colors";
 /**
  * THE PHONE'S PALETTES: THE DESKTOP'S OWN.
  *
- * Since Sayo's R15 pick (2026-12-08), a phone uses the same paper (light) and
+ * Since the owner's R15 pick (2026-12-08), a phone uses the same paper (light) and
  * graphite (dark) palettes as the desktop, so `colors.ts` is the one place a
  * colour is decided. This replaces the Apple Notes contrast palettes of
  * 2026-10-15 and 2026-10-16, which swapped the neutrals for true black and
