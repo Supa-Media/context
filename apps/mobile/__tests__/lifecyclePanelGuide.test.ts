@@ -4,7 +4,7 @@
 
 /**
  * The lifecycle Status section drawn to the Context UI/UX guide (projects/context-ui-ux-guide in @supa, draft held for
- * Sayo's approval):
+ * the owner's approval):
  *
  * - No status pills, anywhere (Sayo, 2026-12-08): the top line is plain words, never a tinted box; "side by side" is
  *   words, never a Pill; no coloured dot or ring marks a step.
