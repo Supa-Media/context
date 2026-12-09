@@ -128,8 +128,8 @@ to prevent:
   one refresh per workspace a minute, and after a failed one waits five
   minutes (`store/bindingRefresh.js`). What it gives up: what can lag behind a
   served copy (above) may lag a minute longer, or five after a failure, never
-  past `SERVE_STALE_MS`; who may read is still decided live. Off by default
-  until the staff read; `test/bindingRefresh.test.mjs` and the spacing test in
+  past `SERVE_STALE_MS`; who may read is still decided live. On in
+  production and staging since 2026-12-09; `test/bindingRefresh.test.mjs` and the spacing test in
   `test/objectBinding.test.mjs` fail if the gate goes.
 - **A miss is kept beside the request, not before it** (2026-11-24, Speed:
   `ws.binding.put` queued behind the request's own calls to the same object,

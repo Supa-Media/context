@@ -147,6 +147,10 @@ CONTEXT_FORMS_WAKE = "on"
 # conditions (no secret field names, #454). Anything but "on" turns it off.
 CONTEXT_FORMS_SITE_SWITCH = "on"
 
+# SUPA-180 "Client disconnected": the binding refresh behind a stale serve is spaced, one per workspace a minute per
+# isolate and five minutes after a failure (src/store/bindingRefresh.js). Anything but "on" refreshes on every stale serve.
+BINDING_REFRESH_SPACING = "on"
+
 # Store operations one search may spend (index sync + conditional write +
 # snippet reads). Set ONLY on a worker verifiably on the paid plan: the code's
 # default of 40 fits the free tier's 50-subrequest ceiling, and a raised value
@@ -576,6 +580,8 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
 CONTEXT_BUG_ROUTING = "on"
+# SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
+BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
 CONTEXT_DELEGATE_SEAT = "@seyi"
 
