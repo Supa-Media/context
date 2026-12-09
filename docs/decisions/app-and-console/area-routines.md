@@ -242,6 +242,13 @@ minutes it can be in good standing".
   characters). A `blocked` step asks only its owner, never its approvers
   (Urkel, t_3li1). A sheet read under the other setting is read again by the
   check-in sweep, so flipping the flag reaches every sheet without a save.
+- **Parked steps** (Steve Jobs, t_hjjd, 2026-12-09). `parked` is a step state
+  of its own, for work on hold on purpose, with its reason in the `link`
+  column. A parked step asks nobody, so it never pins, and it holds the steps
+  after it: while it is the first open step nothing in the sheet is open, and a
+  run of verification steps stops at one. Saving a step as parked drops its
+  rows; setting it to any other state brings the steps back. It is not closed,
+  so it does not count toward done. An explicit state, never a folder rule.
 - **The cheap call.** `orient { for: "<bot>", check: true }` records the
   check-in (`ws_bot_checks`, by mail name) and never builds the full holder
   answer. Nothing waiting: `Nothing new. Check again in 5 minutes.` Something
