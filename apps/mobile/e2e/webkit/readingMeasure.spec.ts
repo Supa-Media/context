@@ -236,7 +236,11 @@ test.describe("at a desktop console width", () => {
 
     // The way up out of the note, which lands on the folder's own page.
     await page.getByTestId("breadcrumb-folder-1-projects").click();
-    await expect(page.getByTestId("folder-row").first()).toBeVisible();
+    // Wait on the column, not on a row: `1-projects` is the Projects folder,
+    // whose List draws only notes with an `id:` (#474), and the fixture's
+    // notes have none, so its page is the ranked List with empty groups. The
+    // column is what this test measures, and it is drawn either way.
+    await expect(page.getByTestId("folder-column")).toBeVisible();
     const column = await page.getByTestId("folder-column").boundingBox();
     if (column === null) throw new Error("the folder drew no column");
 
