@@ -427,12 +427,24 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         .filter((held) => queued.has(held.step))
         .map((held) => ({ project: held.project, step: held.step, stepName: held.step_name, roles: String(held.roles).split(",").filter(Boolean) }));
     },
-    /** Names open steps wait on that reach no inbox, in sheets `sees` lets the reader open: `[{path, step, stepName, name}]`. */
+    /**
+     * Names open steps wait on that reach no inbox, in sheets `sees` lets the reader open: `[{path, step, stepName, name}]`.
+     * Checked again on every read (SUPA-201 QA, 2026-12-09): a row is written only when its sheet is saved, so one kept
+     * from before `;` split owners (#549), or a name that has since been given a card, would otherwise warn wrongly until
+     * the next save. A stored name is split as a cell is, and only the parts that still reach nobody are answered.
+     */
     unknown(sees = () => true) {
       if (!enabled()) return [];
-      return all(sql.exec("SELECT * FROM ws_lifecycle_unknown ORDER BY path, step LIMIT 200"))
-        .filter((each) => rows.byNoteId?.(each.note_id)?.path === each.path && sees(each.path))
-        .map((each) => ({ path: each.path, step: each.step, stepName: each.step_name, name: each.name }));
+      const found = [];
+      for (const each of all(sql.exec("SELECT * FROM ws_lifecycle_unknown ORDER BY path, step LIMIT 200"))) {
+        if (rows.byNoteId?.(each.note_id)?.path !== each.path || !sees(each.path)) continue;
+        for (const name of namesIn(each.name)) {
+          if (inboxOf(name) !== null) continue;
+          if (found.some((had) => had.path === each.path && had.step === each.step && had.name === name)) continue;
+          found.push({ path: each.path, step: each.step, stepName: each.step_name, name });
+        }
+      }
+      return found;
     },
   };
 }
