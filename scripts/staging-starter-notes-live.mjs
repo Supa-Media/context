@@ -181,13 +181,14 @@ function expectLaid(label, notes, kind) {
 /** One `write` of the about note through the gateway, saying why when it does not go (HTTP status or JSON-RPC error). */
 async function saveAbout(ws, lines) {
   let why = "";
+  let expectedEtag;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const started = Date.now();
     try {
       const response = await fetch(MCP, {
         method: "POST",
         headers: { Authorization: `Bearer ${ws.mcpToken}`, "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "write", arguments: { path: "tex/about.md", content: lines.join("\n") + "\n" } } }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "write", arguments: { path: "tex/about.md", content: lines.join("\n") + "\n", ...(expectedEtag ? { expected_etag: expectedEtag } : {}) } } }),
         signal: AbortSignal.timeout(120_000),
       });
       const text = await response.text();
@@ -199,6 +200,8 @@ async function saveAbout(ws, lines) {
         return;
       }
       why = `HTTP ${response.status} after ${Date.now() - started} ms: ${(body?.error?.message ?? words ?? text).slice(0, 300)}`;
+      // A second save of an existing about note names the version it replaces, as Tex's does.
+      expectedEtag = /current etag (\S+?)\)/.exec(words)?.[1] ?? expectedEtag;
     } catch (error) {
       why = `${error?.name ?? "error"} after ${Date.now() - started} ms`;
     }
