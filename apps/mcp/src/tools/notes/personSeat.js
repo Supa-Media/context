@@ -22,6 +22,7 @@
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
+import { noteProperties } from "../../lists/properties.js";
 import { toolError, toolText } from "../results.js";
 import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
 
@@ -58,11 +59,15 @@ export function personCardHandle(root, path) {
   return match === null ? null : `@${match[1].toLowerCase()}`;
 }
 
-/** A Markdown text's front matter value for `field` (one line), or "". */
+/**
+ * A text's front matter value for `field`, read by the same parser the facts layer reads it with (`tree/props.js`), so a
+ * repeated key or odd spacing is seen here as the routing sees it (Bug Basher, Dec 9: a second `delegate:` line won,
+ * the last one, while a first-line regex saw no change). "" when absent; a list is compared as its JSON.
+ */
 function frontValue(text, field) {
-  const head = typeof text === "string" ? /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "" : "";
-  const raw = new RegExp(`^${field}:[ \\t]*(.*)$`, "m").exec(head)?.[1] ?? "";
-  return raw.trim().replace(/^["']|["']$/g, "").trim();
+  const value = noteProperties(typeof text === "string" ? text : "")[field];
+  if (value === undefined || value === null) return "";
+  return typeof value === "string" ? value.trim() : JSON.stringify(value);
 }
 
 /** Whether a front matter `kind:` says person, read from the text being written or the one it replaces. */
