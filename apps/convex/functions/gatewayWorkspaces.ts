@@ -16,6 +16,8 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { handleForUser } from "./lib/identities";
+import { flagOnFor } from "./lib/featureFlags";
+import { INVITE_CONFIRM_FLAG } from "./lib/invitations/texAsk";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { startFreeManagedHandler } from "./lib/billing/freeManaged";
@@ -176,6 +178,7 @@ const invitationSummary = v.object({
  * them is what the invitation email and the app's invitation already show them
  * (`listMyInvitations`' `invitedByHandle`), and an invitation from somebody they
  * blocked is not in the list at all (SUPA-202, Seyi 2026-12-09, widening t116).
+ * Only for a person with `tex.invite-confirm` on, until Billy's privacy yes.
  * A workspace they are in already is left out (an invitation to it can still
  * wait, to an address of theirs it was sent to as well): there is nothing to offer.
  */
@@ -184,10 +187,12 @@ export const myInvitations = internalQuery({
   returns: v.array(invitationSummary),
   handler: async (ctx, args) => {
     const out: Array<{ slug: string; name: string; role: string; invitedBy?: string }> = [];
+    const showInviter = await flagOnFor(ctx, args.actorUserId, INVITE_CONFIRM_FLAG);
     for (const { invitation, workspace } of await myPendingInvitations(ctx, args.actorUserId, Date.now())) {
       if ((await getMembership(ctx, workspace._id, args.actorUserId)) !== null) continue;
       if (out.some((row) => row.slug === workspace.slug)) continue;
-      const invitedBy = await inviterName(ctx, invitation.invitedBy);
+      // Behind `tex.invite-confirm` until Billy's privacy yes (t116 said never the inviter; SUPA-202 asks for it).
+      const invitedBy = showInviter ? await inviterName(ctx, invitation.invitedBy) : null;
       out.push({ slug: workspace.slug, name: workspace.displayName, role: invitation.role, ...(invitedBy === null ? {} : { invitedBy }) });
     }
     return out;

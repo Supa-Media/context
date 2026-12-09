@@ -6,8 +6,8 @@
  * What is proved here:
  *
  *  1. The list is the person's own pending invitations, by workspace handle,
- *     name, role and who invited them (SUPA-202, as the invitation email
- *     names them): never a token or anybody else in it.
+ *     name and role: never a token or anybody else in it. Who invited them
+ *     only with `tex.invite-confirm` on for them (SUPA-202).
  *  2. Join makes them a member through the app's own `joinByInvitation`,
  *     audited with the agent's client, and spends the invitation; decline
  *     spends it with no membership and no audit row.
@@ -20,7 +20,7 @@
  *
  *   the route skipping its personal-owner check                       1
  *   `answerInvitation` ignoring `join` (always joins)                 1
- *   the list carrying `invitedBy` (before SUPA-202 widened it)        1
+ *   the list carrying `invitedBy` with the flag off                   1
  *   the list keeping a workspace they are in already                  1
  */
 
@@ -29,6 +29,8 @@ import type { Id } from "../../_generated/dataModel";
 import { addMember, gatewayPost } from "../fixtures.helpers";
 import { fixture } from "../files/fixtures.helpers";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
+import { turnOnFlagFor } from "../featureFlags.helpers";
+import { INVITE_CONFIRM_FLAG } from "../../functions/lib/invitations/texAsk";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -101,17 +103,26 @@ async function standing(w: World, workspaceId: Id<"workspaces">) {
 }
 
 describe("/gateway/workspaces/invitations", () => {
-  test("lists the person's own invitations by handle, name, role and who invited them, and nothing about who else is there", async () => {
+  test("lists the person's own invitations by handle, name and role, and nothing about who else is there", async () => {
     const w = await world();
     await invitedTo(w, "acme-studio");
+    const body = await post(w, { accessToken: INVITEE, expectedWorkspaceId: w.inviteeHome });
+    expect(body).toEqual({ invitations: { ok: true, list: [{ slug: "acme-studio", name: "Acme Studio", role: "member" }] } });
+    // No inviter (flag off), no token, no member: only the three fields above.
+    expect(JSON.stringify(body)).not.toMatch(/invitedBy|token|owner/i);
+  });
+
+  test("with tex.invite-confirm on for them, the list also names who invited them (SUPA-202)", async () => {
+    const w = await world();
+    await invitedTo(w, "acme-named");
+    await turnOnFlagFor(w.t, INVITE_CONFIRM_FLAG, w.stranger);
     const inviter = await w.t.run(async (ctx) => (await ctx.db.get(w.owner))!);
     const body = await post(w, { accessToken: INVITEE, expectedWorkspaceId: w.inviteeHome });
-    expect(body).toEqual({ invitations: { ok: true, list: [{ slug: "acme-studio", name: "Acme Studio", role: "member", invitedBy: expect.any(String) }] } });
-    // Who invited them, as the invitation email names them (SUPA-202): their name, else their @handle.
+    expect(body).toEqual({ invitations: { ok: true, list: [{ slug: "acme-named", name: "Acme Studio", role: "member", invitedBy: expect.any(String) }] } });
+    // Their name, else their @handle, as the invitation email names them.
     const invitedBy = (body as { invitations: { list: { invitedBy: string }[] } }).invitations.list[0].invitedBy;
     if (typeof inviter.name === "string" && inviter.name.trim() !== "") expect(invitedBy).toBe(inviter.name.trim());
     else expect(invitedBy).toMatch(/^@/);
-    // No token and no member: only the four fields above.
     expect(JSON.stringify(body)).not.toMatch(/token/i);
   });
 

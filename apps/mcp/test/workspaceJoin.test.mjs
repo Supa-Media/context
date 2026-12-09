@@ -102,7 +102,7 @@ test("orient names a waiting invitation by handle, with the way to answer it, an
   assert.match(oriented.text, /## Invitations waiting/);
   assert.match(oriented.text, /@acme-test \("Acme"\), as an editor/);
   assert.match(oriented.text, /Want to join it\?/);
-  assert.match(oriented.text, /never say who else is in it/);
+  assert.match(oriented.text, /Never say who invited them/);
   assert.doesNotMatch(oriented.text, /invited by/);
 });
 

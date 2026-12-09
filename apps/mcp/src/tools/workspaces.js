@@ -270,7 +270,10 @@ export function invitationsText(list) {
   );
   return (
     `The person has been invited to ${list.length === 1 ? "a workspace" : `${list.length} workspaces`}:\n${lines.join("\n")}\n` +
-    'Offer each: "Ada invited you to @handle. Want to join it?" On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words }; ' +
-    "on their no, answer decline. You may say who invited them, as their invitation email does; never say who else is in it."
+    'Offer each: "You\'ve been invited to @handle. Want to join it?" On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words }; ' +
+    "on their no, answer decline. " +
+    (list.some((row) => typeof row.invitedBy === "string" && row.invitedBy !== "")
+      ? "You may say who invited them, as their invitation email does; never say who else is in it."
+      : "Never say who invited them or who is in it.")
   );
 }
