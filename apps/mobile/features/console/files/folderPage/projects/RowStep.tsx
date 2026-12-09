@@ -2,7 +2,8 @@
  * A project's open lifecycle step, said on its row right after the name (the project-lifecycle brief, "Row: the current
  * step's name next to the status mark"; row option A, "after the name"), drawn to the UI/UX guide: plain words, never a
  * pill. A step waiting on someone gets the amber pencil underline, a blocked one the red highlighter; work that is moving
- * stays quiet grey, so only what needs action stands out on a long list.
+ * stays quiet grey, so only what needs action stands out on a long list. The words are the open step as the panel's
+ * step track says it (call 1, the step track, picked 2026-12-08).
  *
  * Read from the project's own lifecycle.csv, through the page's own source and cache (`useNearestLifecycle`), the file
  * its panel reads. A project with no copy of its own has not started, and its row says nothing.
@@ -14,13 +15,21 @@ import { Text } from "../../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMemo } from "react";
 import type { FolderListSource } from "../../listBlock/model";
-import { lifecycleCandidates, parseLifecycle, rowStep } from "./lifecycle";
+import { currentSteps, lifecycleCandidates, parseLifecycle, trackLabel } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
 
-/** The words for a project's row, from its own lifecycle.csv's text; null when there is nothing to say. */
-export function rowStepOf(text: string | null): ReturnType<typeof rowStep> {
+/**
+ * The words for a project's row, from its own lifecycle.csv's text: the open step as the panel's step track says it
+ * ("Write the brief: waiting on Lin and Grace"), side-by-side steps joined with "+", and the strongest mark among
+ * them. Null when there is nothing to say.
+ */
+export function rowStepOf(text: string | null): { kind: "blocked" | "waiting" | "moving"; words: string } | null {
   if (text === null) return null;
-  return rowStep(parseLifecycle(text));
+  const open = currentSteps(parseLifecycle(text));
+  if (open.length === 0) return null;
+  const labels = open.map(trackLabel);
+  const kind = labels.some((label) => label.tone === "blocked") ? "blocked" : labels.some((label) => label.tone === "waiting") ? "waiting" : "moving";
+  return { kind, words: labels.map((label) => label.words).join(" + ") };
 }
 
 export function RowStep({ source, project, kind }: { source: FolderListSource; project: string; kind: "folder" | "note" }) {
