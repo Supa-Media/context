@@ -54,8 +54,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install a browser for the screenshots
         if: inputs.screenshots
-        working-directory: apps/mobile
-        run: pnpm exec playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+        run: pnpm --dir apps/mobile exec playwright install chromium || echo "Playwright's Chromium did not install; the runner's Chrome is used."
       - name: Sign up on the web and by Tex, and read the starter notes
         run: node scripts/staging-starter-notes-live.mjs
       - name: Keep the screenshots

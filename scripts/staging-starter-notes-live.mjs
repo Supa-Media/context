@@ -102,7 +102,10 @@ async function freshWorkspace(role, touchPath) {
   await convex.mutation(ref("functions/signupChannels:fromApp"), { touch: { path: touchPath } });
   const handle = `e2es${role[0]}${run}`;
   const { workspaceId } = await convex.mutation(ref("functions/workspaces:createWorkspace"), { slug: handle, displayName: `Sam ${role}`, kind: "personal" });
-  await convex.mutation(ref("functions/billing:startFreeManaged"), { workspaceId });
+  // "Start fresh": our bucket. Staging may have provisioned it already (ALREADY_PREMIUM), which is the same start.
+  await convex.mutation(ref("functions/billing:startFreeManaged"), { workspaceId }).catch((error) => {
+    if (error?.data?.code !== "ALREADY_PREMIUM") throw error;
+  });
   let ready = false;
   for (let i = 0; i < 90 && !ready; i++) {
     const binding = await convex.query(ref("functions/storage:getStorageBinding"), { workspaceId });
@@ -169,7 +172,8 @@ async function screenshot(ws) {
     const { chromium } = require("@playwright/test");
     mkdirSync(shots, { recursive: true });
     const namespace = CONVEX_URL.replace(/[^a-zA-Z0-9]/g, "");
-    const browser = await chromium.launch();
+    // Playwright's own Chromium, or the runner's Chrome when that did not install (as deploy-preview.yml does).
+    const browser = await chromium.launch().catch(() => chromium.launch({ channel: "chrome" }));
     for (const [size, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
       await context.addInitScript(([jwtKey, refreshKey, jwt, refresh]) => {
