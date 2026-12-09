@@ -22,6 +22,22 @@ import { api } from "@context/convex/_generated/api";
 const DEVICE_KEY = "context.signInDevice";
 const REPORTED_KEY = "context.signInDeviceSession";
 
+/** How long a session waits to ask again after the server said it records nothing (flag off, or no route yet). */
+export const OFF_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether this session still has to report, given what was kept: the session
+ * id once it was recorded, or `off:<session>:<ms>` when the server recorded
+ * nothing. So a load with the flag off costs one call a day, not one a load.
+ */
+export function shouldReport(kept: string | null, session: string, now: number = Date.now()): boolean {
+  if (kept === session) return false;
+  const off = kept?.match(/^off:([^:]+):(\d+)$/);
+  return !(off && off[1] === session && now - Number(off[2]) < OFF_RETRY_MS);
+}
+
+export const offMark = (session: string, now: number = Date.now()) => `off:${session}:${now}`;
+
 /** The session id a Convex Auth token names (`userId|sessionId`), or null. */
 export function sessionOfToken(token: string | null | undefined): string | null {
   const payload = token?.split(".")[1];
@@ -55,19 +71,19 @@ export function useSignInDevice(): void {
     void (async () => {
       try {
         if (Platform.OS === "web") {
-          if (window.localStorage.getItem(REPORTED_KEY) === session) return;
+          if (!shouldReport(window.localStorage.getItem(REPORTED_KEY), session)) return;
           const answer = await fetch("/sign-in/device", {
             method: "POST",
             credentials: "same-origin",
             headers: { Authorization: `Bearer ${token}` },
           });
-          // Marked done only once recorded: while the flag is off, every session tries again.
+          // Done once recorded. Flag off, or a router without the route: ask again in a day, not on every load.
           const { recorded } = answer.ok ? ((await answer.json()) as { recorded?: boolean }) : {};
-          if (recorded === true && live) window.localStorage.setItem(REPORTED_KEY, session);
+          if (live) window.localStorage.setItem(REPORTED_KEY, recorded === true ? session : offMark(session));
           return;
         }
         const SecureStore = await import("expo-secure-store");
-        if ((await SecureStore.getItemAsync(REPORTED_KEY)) === session) return;
+        if (!shouldReport(await SecureStore.getItemAsync(REPORTED_KEY), session)) return;
         const kept = await SecureStore.getItemAsync(DEVICE_KEY);
         const { device } = await report(kept === null ? { label: appLabel() } : { device: kept, label: appLabel() });
         if (device !== undefined && device !== kept) {
@@ -75,7 +91,7 @@ export function useSignInDevice(): void {
             keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
           });
         }
-        if (device !== undefined && live) await SecureStore.setItemAsync(REPORTED_KEY, session);
+        if (live) await SecureStore.setItemAsync(REPORTED_KEY, device !== undefined ? session : offMark(session));
       } catch {
         // Unreported: the server treats this sign-in as a new device.
       }
