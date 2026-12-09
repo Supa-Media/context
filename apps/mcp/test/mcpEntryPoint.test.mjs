@@ -179,9 +179,9 @@ before(async () => {
   await cp.addGrant({ workspaceId: "ws_entry", role: "owner", userId: "user_entry", accessToken: TOKEN, scopes: ["context:read", "context:write"], clientId: "mcp_client_entry", alsoMemberOf: [{ workspaceId: "ws_other", role: "member" }] });
 });
 
-async function post(payload, token = TOKEN) {
+async function post(payload, token = TOKEN, extraEnv = {}) {
   const MCP_ENTRY = dataset();
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, MCP_ENTRY };
+  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, MCP_ENTRY, ...extraEnv };
   const { ctx, settle } = createWorkerCtx();
   const response = await worker.fetch(
     new Request(MCP_URL, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
@@ -246,6 +246,26 @@ test("a notification is answered 202 and still timed by its method", async () =>
   const { status, points } = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
   assert.equal(status, 202);
   assert.equal(points.at(-1).blobs[1], "notifications/initialized");
+});
+
+// Gateway object overload (2026-12-09): with batched reads on, a notification or a ping opens no store (each was a
+// `ws.open` on the workspace's object). Sabotage: drop the `needsNoStore` branch in `mcpRoute.js` → this fails.
+test("with batched reads on, a notification or a ping is answered without opening the workspace's store", async () => {
+  const on = { CONTEXT_BATCH_READS: "on" };
+  const off = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
+  assert.ok(steps(off.points).includes("open_store"), "off: opened as before");
+  const notification = await post({ jsonrpc: "2.0", method: "notifications/initialized" }, TOKEN, on);
+  assert.equal(notification.status, 202);
+  assert.ok(steps(notification.points).includes("session"), "the session is still checked");
+  assert.ok(!steps(notification.points).includes("open_store"), steps(notification.points).join(", "));
+  const ping = await post({ jsonrpc: "2.0", id: 9, method: "ping" }, TOKEN, on);
+  assert.equal(ping.status, 200);
+  assert.deepEqual(JSON.parse(ping.text), { jsonrpc: "2.0", id: 9, result: {} });
+  assert.ok(!steps(ping.points).includes("open_store"));
+  const listed = await post({ jsonrpc: "2.0", id: 10, method: "tools/list" }, TOKEN, on);
+  assert.ok(steps(listed.points).includes("open_store"), "a call that reads still opens it");
+  const refused = await post({ jsonrpc: "2.0", method: "notifications/initialized" }, `cat_wrong_${"1".repeat(28)}`, on);
+  assert.equal(refused.status, 401, "a refused token is still refused");
 });
 
 test("each call through the workspace object's door is timed under \"door\" by its op and workspace", async () => {
