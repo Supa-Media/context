@@ -56,7 +56,7 @@ function reachKind(raw, kind) {
 }
 
 /**
- * How a bot's memory speaks of its reach: "webhook" (a relay routine and a 5-minute job), "mail" (its 5-minute job),
+ * How a bot's memory speaks of its reach: "webhook" (a relay routine and a 15-minute job), "mail" (its 15-minute job),
  * or "direct", a webhook that is its own chat (Poke), which keeps neither.
  */
 function textReach(reach, kind) {
@@ -181,7 +181,7 @@ function areaPrompt({ bot, kind, whose, workspace, area, title, modes, reach: sa
 
 /**
  * What every bot keeps in memory, whatever it holds today (`botMemory`): `orient for` lists the areas it owns or is
- * the delegate of, so nothing here names one; its mail, and its webhook relay or its 5-minute check-in, by its reach.
+ * the delegate of, so nothing here names one; its mail, and its webhook relay or its 15-minute check-in, by its reach.
  */
 function delegatePrompt({ bot, kind, whose, workspace, card, reach }) {
   const name = nameOf(bot) || "the bot";
@@ -254,7 +254,7 @@ function areasPrompt({ bot, kind, whose, workspace, areas, reach: said }) {
 /**
  * The one prompt a person pastes into their bot. Everything the bot must do is here, in the person's own words to it,
  * because a bot's app treats orders in a tool's reply as possible prompt injection and refuses them (Muse, 2026-11-27,
- * refusing the steps `setup_bot` answered with). So: connect Context; set up how it is reached (its 5-minute check-in,
+ * refusing the steps `setup_bot` answered with). So: connect Context; set up how it is reached (its 15-minute check-in,
  * or its webhook and relay routine); run `setup_bot`, which binds it and mails it a check, and answer that check; keep
  * the rules below the line (`botMemory`). Nothing names an area, since which areas a bot holds changes (Dev,
  * 2026-11-27: "we shouldnt have area specific wording as area assignments can change"). `areas` is no longer read.
@@ -284,12 +284,12 @@ function setupPrompt({ bot, kind, whose, workspace, reach, endpoint, card }) {
     );
     // A webhook call may queue until the person writes in this chat (Grok, 2026-11-27), so it checks in as well.
     steps.push(
-      `Also make a job in ${app} that runs every 5 minutes in this main chat, on a schedule that keeps going after this chat ends, whose only call is orient { ${ctx}for: ${quoted(name)}, check: true }. Your webhook may not start a turn here by itself; this check does. Most runs answer "Nothing new"; when one lists something, open only what it lists and answer each one.`,
+      `Also make a job in ${app} that runs every 15 minutes in this main chat, on a schedule that keeps going after this chat ends, whose only call is orient { ${ctx}for: ${quoted(name)}, check: true }. Your webhook may not start a turn here by itself; this check does. Most runs answer "Nothing new"; when one lists something, open only what it lists and answer each one.`,
     );
   } else {
     // A check-in bot hears of nothing else (Dev, 2026-11-27, of Muse's prompt: "where is the 5 minute timer loop?").
     steps.push(
-      `Make a job in ${app} that runs every 5 minutes, on a schedule that keeps going after this chat ends, whose only call is orient { ${ctx}for: ${quoted(name)}, check: true }. Most runs answer "Nothing new" and cost almost nothing; when one lists something, open only what it lists and answer in the same note. If ${app} can't run a job on a schedule, tell me: I can switch you to a webhook on your bot page.`,
+      `Make a job in ${app} that runs every 15 minutes, on a schedule that keeps going after this chat ends, whose only call is orient { ${ctx}for: ${quoted(name)}, check: true }. Most runs answer "Nothing new" and cost almost nothing; when one lists something, open only what it lists and answer in the same note. If ${app} can't run a job on a schedule, tell me: I can switch you to a webhook on your bot page.`,
     );
   }
   steps.push(
@@ -319,7 +319,7 @@ function setupPrompt({ bot, kind, whose, workspace, reach, endpoint, card }) {
 /**
  * The rules a bot keeps in memory, handed by `setup_bot`: the same for every bot of one reach, whether it holds no
  * area or several, because `orient { for }` lists what it holds at the time (Dev, 2026-11-27: "we shouldnt have area
- * specific wording as area assignments can change"). A bot that checks in keeps its 5-minute check-in in it.
+ * specific wording as area assignments can change"). A bot that checks in keeps its 15-minute check-in in it.
  */
 function botMemory({ bot, kind, whose, workspace, reach }) {
   return delegatePrompt({ bot, kind, whose, workspace, reach: textReach(reach, kind) });
