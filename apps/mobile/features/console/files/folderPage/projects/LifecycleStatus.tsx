@@ -14,18 +14,38 @@ import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
+import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMemo, useState } from "react";
-import type { MailNoteIO } from "../../../mailPage/MailThread";
 import type { FolderListSource } from "../../listBlock/model";
-import { usePanelBody } from "../panel/usePanelBody";
-import { approveStep, blockingLine, currentSteps, lifecycleAt, lifecyclePathOf, parseLifecycle, sameName, stepsDone, waitingOn, type LifecycleStep } from "./lifecycle";
+import {
+  approveStep,
+  blockingLine,
+  blockStep,
+  currentSteps,
+  lifecycleAt,
+  lifecycleCandidates,
+  parseLifecycle,
+  reasonOf,
+  sameName,
+  skipStep,
+  startLifecycle,
+  stepsDone,
+  unblockStep,
+  waitingOn,
+  type LifecycleStep,
+} from "./lifecycle";
+import { useNearestLifecycle } from "./useNearestLifecycle";
 
-/** What the panel is handed to draw and approve a project's lifecycle (`FolderPageHost.lifecycle`). */
+/** What the panel is handed to draw and change a project's lifecycle (`FolderPageHost.lifecycle`). */
 export interface ProjectLifecycleHost {
-  readonly io: Pick<MailNoteIO, "read" | "write">;
+  readonly io: {
+    read(path: string): Promise<{ text: string; etag: string }>;
+    /** With no `expectedEtag`, a new file (Start lifecycle); else a change to the one read. */
+    write(path: string, text: string, expectedEtag?: string): Promise<unknown>;
+  };
   /** The viewer's names and handles, to match the `approvers` column; empty for a reader who may not approve. */
   readonly me: readonly string[];
 }
@@ -61,39 +81,82 @@ export function ProjectLifecycle({
   /** A phone: each step's line is a 44pt target. */
   phone?: boolean;
 }) {
-  const path = host === undefined ? null : lifecyclePathOf(project, kind);
-  const body = usePanelBody(source, path);
+  const candidates = useMemo(() => (host === undefined ? null : lifecycleCandidates(project, kind)), [host, project, kind]);
+  const nearest = useNearestLifecycle(source, candidates);
   // What this panel last wrote, shown until the page's own read catches up with it.
-  const [wrote, setWrote] = useState<{ path: string; from: string | null; text: string } | null>(null);
+  const [wrote, setWrote] = useState<{ path: string; text: string; fromPath: string; from: string | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const read = body.kind === "text" ? body.text : null;
-  const text = wrote !== null && wrote.path === path && wrote.from === read ? wrote.text : read;
-  const steps = useMemo(() => (text === null ? [] : parseLifecycle(text)), [text]);
-  if (host === undefined || path === null) return null;
-  const approve = async (step: LifecycleStep, approver: string) => {
+  const read = nearest !== null && nearest.body.kind === "text" ? nearest.body.text : null;
+  const shown = wrote !== null && nearest !== null && wrote.fromPath === nearest.path && wrote.from === read ? { path: wrote.path, text: wrote.text } : nearest === null ? null : { path: nearest.path, text: read };
+  const shownText = shown?.text ?? null;
+  const steps = useMemo(() => (shownText === null ? [] : parseLifecycle(shownText)), [shownText]);
+  if (host === undefined || candidates === null || nearest === null || shown === null) return null;
+  const own = candidates[0]!;
+  // Read from a folder above: the project has no copy of its own yet, so nothing has started.
+  const from = shown.path === own ? null : shown.path;
+  const by = host.me[0] ?? "";
+  const remember = (text: string) => setWrote({ path: own, text, fromPath: nearest.path, from: read });
+  /** One change to the project's own copy, read fresh and saved against what was read. */
+  const change = async (edit: (text: string) => string | null, failed: string, moved: string) => {
     setProblem(null);
     try {
-      const now = await host.io.read(path);
-      const next = approveStep(now.text, step.id, approver, lifecycleAt(new Date()));
+      const now = await host.io.read(own);
+      const next = edit(now.text);
       if (next === null) {
-        setProblem("Already approved, or the step has moved on.");
-        return;
+        setProblem(moved);
+        return false;
       }
-      await host.io.write(path, next, now.etag);
-      setWrote({ path, from: read, text: next });
+      await host.io.write(own, next, now.etag);
+      remember(next);
+      return true;
     } catch (error) {
-      setProblem(`Couldn't approve: ${error instanceof Error ? error.message : "the file did not save"}`);
+      setProblem(`${failed}: ${error instanceof Error ? error.message : "the file did not save"}`);
+      return false;
     }
   };
+  const start = async () => {
+    setProblem(null);
+    if (from === null || shown.text === null) return;
+    const copy = startLifecycle(shown.text);
+    if (copy === null) {
+      setProblem(`${from} holds no steps to start from.`);
+      return;
+    }
+    try {
+      // Only where there is none: a copy made meanwhile (by the gateway or another person) is kept, never written over.
+      const there = await host.io.read(own).then(
+        (note) => note.text.trim() !== "",
+        () => false,
+      );
+      if (there) {
+        setProblem("This project has its own lifecycle now. Open it again to see it.");
+        return;
+      }
+      await host.io.write(own, copy);
+      remember(copy);
+    } catch (error) {
+      setProblem(`Couldn't start the lifecycle: ${error instanceof Error ? error.message : "the file did not save"}`);
+    }
+  };
+  const moved = "The step has moved on. Open the project again to see where it is.";
   return (
     <LifecycleStatus
       steps={steps}
       me={host.me}
       problem={problem}
       phone={phone}
+      from={from}
       onOpen={onOpen}
-      onEdit={() => onEdit(path)}
-      onApprove={(step, approver) => void approve(step, approver)}
+      onEdit={() => onEdit(shown.path)}
+      onApprove={(step, approver) => void change((text) => approveStep(text, step.id, approver, lifecycleAt(new Date())), "Couldn't approve", "Already approved, or the step has moved on.")}
+      {...(by === ""
+        ? {}
+        : {
+            onStart: () => void start(),
+            onSkip: (step: LifecycleStep, reason: string) => change((text) => skipStep(text, step.id, by, reason, lifecycleAt(new Date())), "Couldn't skip", moved),
+            onBlock: (step: LifecycleStep, reason: string) => change((text) => blockStep(text, step.id, reason), "Couldn't mark it blocked", moved),
+            onUnblock: (step: LifecycleStep) => void change((text) => unblockStep(text, step.id), "Couldn't unblock", moved),
+          })}
     />
   );
 }
@@ -109,31 +172,57 @@ export function linkedFile(link: string): string | null {
   return found === null ? null : found[1]!;
 }
 
+/** A step's actions in its details (the Dec 7 mock): Skip and Blocked ask why first; a blocked step has Unblock. */
+export interface StepActions {
+  /** Resolves true once saved, so the reason box can close. */
+  readonly onSkip: (step: LifecycleStep, reason: string) => Promise<boolean>;
+  readonly onBlock: (step: LifecycleStep, reason: string) => Promise<boolean>;
+  readonly onUnblock: (step: LifecycleStep) => void;
+}
+
 export function LifecycleStatus({
-  steps,
+  steps: listed,
   me = [],
   problem = null,
   phone = false,
+  from = null,
   onOpen,
   onEdit,
   onApprove,
+  onStart,
+  onSkip,
+  onBlock,
+  onUnblock,
 }: {
   steps: readonly LifecycleStep[];
   me?: readonly string[];
   problem?: string | null;
   phone?: boolean;
+  /**
+   * The folder's lifecycle.csv the steps were read from, when the project has none of its own (SUPA-191 fix 2): the
+   * section says it has not started and offers Start lifecycle, which writes the project's own copy.
+   */
+  from?: string | null;
   onOpen: (path: string) => void;
   onEdit?: () => void;
   onApprove?: (step: LifecycleStep, approver: string) => void;
+  onStart?: () => void;
+  onSkip?: StepActions["onSkip"];
+  onBlock?: StepActions["onBlock"];
+  onUnblock?: StepActions["onUnblock"];
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [opened, setOpened] = useState<string | null | undefined>(undefined);
-  if (steps.length === 0) return null;
-  const current = currentSteps(steps);
+  if (listed.length === 0) return null;
+  const notStarted = from !== null;
+  // Not started: the folder's steps as they would begin, every one still to come, none open.
+  const steps = notStarted ? listed.map((step) => ({ ...step, state: "waiting" as const, by: "", at: "", approved: [], note: "" })) : listed;
+  const actions: StepActions | null = notStarted || onSkip === undefined || onBlock === undefined || onUnblock === undefined ? null : { onSkip, onBlock, onUnblock };
+  const current = notStarted ? [] : currentSteps(steps);
   const open = new Set(current.map((step) => step.id));
   const { done, total } = stepsDone(steps);
-  const blocker = blockingLine(steps);
+  const blocker = notStarted ? ({ kind: "waiting", words: `Not started · steps from ${from}` } as const) : blockingLine(steps);
   const head = current[0];
   const file = head === undefined ? null : linkedFile(head.link);
   const mine = head === undefined || onApprove === undefined || head.state === "blocked" ? null : myApproval(head, me);
@@ -169,6 +258,11 @@ export function LifecycleStatus({
               <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
             </View>
           )}
+          {!notStarted || onStart === undefined ? null : (
+            <View style={styles.blockerAct} testID="lifecycle-start-row">
+              <Button label="Start lifecycle" kind="primary" size="sm" onPress={onStart} accessibilityLabel="Start lifecycle: copy these steps into this project" testID="lifecycle-start" />
+            </View>
+          )}
         </View>
       )}
       {problem === null ? null : (
@@ -179,7 +273,7 @@ export function LifecycleStatus({
       {steps.map((step, at) => {
         const sideBySide = step.type === "verification" && (steps[at - 1]?.type === "verification" || steps[at + 1]?.type === "verification");
         // The open step shows its details until another is chosen.
-        const expanded = opened === undefined ? step.id === head?.id : opened === step.id;
+        const expanded = opened === undefined ? !notStarted && step.id === head?.id : opened === step.id;
         return (
           <StepLine
             key={step.id}
@@ -191,6 +285,7 @@ export function LifecycleStatus({
             onOpen={onOpen}
             phone={phone}
             colors={colors}
+            actions={open.has(step.id) ? actions : null}
           />
         );
       })}
@@ -207,6 +302,7 @@ function StepLine({
   onOpen,
   phone,
   colors,
+  actions,
 }: {
   step: LifecycleStep;
   current: boolean;
@@ -216,6 +312,8 @@ function StepLine({
   onOpen: (path: string) => void;
   phone: boolean;
   colors: Colors;
+  /** The open step's Skip, Blocked and Unblock, for a reader who may change the file; else null. */
+  actions: StepActions | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const closed = step.state === "done" || step.state === "skipped";
@@ -253,14 +351,74 @@ function StepLine({
           {step.approvers.length === 0 ? null : <Detail label="Approvers" words={`${step.approvers.join(", ")} · getting them is ${step.owner === "" ? "the owner" : step.owner}'s job`} />}
           <Detail label="Template" words={step.template} file={linkedFile(step.template)} onOpen={onOpen} />
           <Detail label="Prompt for agents" words={step.prompt} />
-          <Detail
-            label={step.state === "skipped" ? "Why skipped" : step.state === "blocked" ? "Blocked by" : step.id === "brief" ? "Brief" : "Link"}
-            words={step.link}
-            file={step.state === "skipped" || step.state === "blocked" ? null : linkedFile(step.link)}
-            onOpen={onOpen}
-          />
+          {step.state === "skipped" || step.state === "blocked" ? <Detail label={step.state === "skipped" ? "Why skipped" : "Blocked by"} words={reasonOf(step)} /> : null}
+          {(step.state === "skipped" || step.state === "blocked") && step.note === "" ? null : (
+            <Detail label={step.id === "brief" ? "Brief" : "Link"} words={step.link} file={linkedFile(step.link)} onOpen={onOpen} />
+          )}
+          {actions === null ? null : <StepActionsRow step={step} actions={actions} phone={phone} />}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The open step's actions (the Dec 7 mock in projects/project-lifecycle): Skip and Blocked, quiet, each asking for
+ * its reason in a field before it saves (Enter saves; a skip needs one); a blocked step has Unblock instead.
+ */
+function StepActionsRow({ step, actions, phone }: { step: LifecycleStep; actions: StepActions; phone: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  const [asking, setAsking] = useState<"skip" | "block" | null>(null);
+  const [words, setWords] = useState("");
+  const [saving, setSaving] = useState(false);
+  const size = phone ? "lg" : "sm";
+  if (step.state === "blocked") {
+    return (
+      <View style={styles.acts} testID={`lifecycle-actions-${step.id}`}>
+        <Button label="Unblock" kind="quiet" size={size} onPress={() => actions.onUnblock(step)} accessibilityLabel={`Unblock ${step.step}`} testID="lifecycle-unblock" />
+      </View>
+    );
+  }
+  if (asking !== null) {
+    const save = async () => {
+      if (words.trim() === "" || saving) return;
+      setSaving(true);
+      const saved = await (asking === "skip" ? actions.onSkip(step, words) : actions.onBlock(step, words));
+      setSaving(false);
+      if (saved) {
+        setAsking(null);
+        setWords("");
+      }
+    };
+    return (
+      <View style={styles.ask} testID={`lifecycle-ask-${asking}`}>
+        <TextField
+          label={asking === "skip" ? "Why skip it?" : "What blocks it?"}
+          labelHidden
+          size={phone ? "lg" : "sm"}
+          placeholder={asking === "skip" ? "Why skip it? (required)" : "What blocks it?"}
+          value={words}
+          onChangeText={setWords}
+          onSubmitEditing={() => void save()}
+          onKeyPress={(event) => {
+            if (event.nativeEvent.key === "Escape") setAsking(null);
+          }}
+          returnKeyType="done"
+          autoFocus
+          editable={!saving}
+          containerStyle={styles.askField}
+          testID="lifecycle-reason"
+        />
+        <Text variant="meta" style={styles.later}>
+          Enter to save
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.acts} testID={`lifecycle-actions-${step.id}`}>
+      <Button label="Skip" kind="quiet" size={size} onPress={() => setAsking("skip")} accessibilityLabel={`Skip ${step.step}`} testID="lifecycle-skip" />
+      <Button label="Blocked" kind="quiet" size={size} onPress={() => setAsking("block")} accessibilityLabel={`Mark ${step.step} blocked`} testID="lifecycle-block" />
     </View>
   );
 }
@@ -368,4 +526,7 @@ const makeStyles = (colors: Colors) =>
     box: { width: MARK, height: MARK, flexShrink: 0 },
     mark: { width: MARK, height: MARK, borderRadius: radii.pill, borderWidth: 1.5, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     dash: { width: 5, height: 1.5 },
+    acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingTop: space.x1 },
+    ask: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingTop: space.x1 },
+    askField: { flex: 1, minWidth: 0 },
   });

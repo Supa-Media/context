@@ -98,9 +98,10 @@ export function ProjectsFixture({
       canWrite: !member,
       slowBodies,
       comments,
+      lifecycle,
       ...(mock === undefined ? { seed: redesign ? "redesign" : "busy" } : { files: mock.files }),
     });
-  }, [member, slowBodies, redesign, comments]);
+  }, [member, slowBodies, redesign, comments, lifecycle]);
   // The view the page opens in: remembered for this folder before the page first reads it.
   useState(() => {
     if (view !== undefined) rememberView("ws_fixture", PROJECTS, view);

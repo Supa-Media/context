@@ -91,3 +91,80 @@ describe("A-P19: the lifecycle's waiting box", () => {
     expect(box.querySelector('[data-testid="lifecycle-open"]')).not.toBeNull();
   });
 });
+
+describe("SUPA-191 fix 2: a project with no lifecycle of its own", () => {
+  const FOLDER = parseLifecycle(["id,step,type,owner,approvers,done when", "brief,Write the brief,blocking,,Lin,all", "code,Code complete,blocking,,,merged"].join("\n"));
+
+  async function drawFrom(props: Record<string, unknown>): Promise<HTMLElement> {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(createElement(LifecycleStatus, { steps: FOLDER, onOpen: () => {}, from: "projects/lifecycle.csv", ...props }));
+    });
+    return container;
+  }
+
+  test("shows the folder's steps as not started, with Start lifecycle for a member", async () => {
+    let started = 0;
+    const box = await drawFrom({ me: ["Lin"], onStart: () => (started += 1), onApprove: () => {} });
+    expect(box.textContent).toContain("Not started · steps from projects/lifecycle.csv");
+    expect(box.textContent).toContain("Status · 0 of 2 steps");
+    // Nothing is open, so nobody is asked to approve and no step offers Skip.
+    expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
+    expect(box.querySelector('[data-testid="lifecycle-skip"]')).toBeNull();
+    const start = box.querySelector('[data-testid="lifecycle-start"]') as HTMLElement;
+    await act(async () => start.click());
+    expect(started).toBe(1);
+  });
+
+  test("a visitor sees it not started, with nothing to press", async () => {
+    const box = await drawFrom({});
+    expect(box.textContent).toContain("Not started");
+    expect(box.querySelector('[data-testid="lifecycle-start"]')).toBeNull();
+  });
+});
+
+describe("Skip and Blocked on the open step (the Dec 7 mock)", () => {
+  async function drawActs(steps = STEPS): Promise<{ box: HTMLElement; calls: string[] }> {
+    const calls: string[] = [];
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(LifecycleStatus, {
+          steps,
+          me: ["Lin"],
+          onOpen: () => {},
+          onSkip: async (_step: unknown, reason: string) => (calls.push(`skip:${reason}`), true),
+          onBlock: async (_step: unknown, reason: string) => (calls.push(`block:${reason}`), true),
+          onUnblock: () => calls.push("unblock"),
+        }),
+      );
+    });
+    return { box: container, calls };
+  }
+
+  test("Skip asks why before it saves", async () => {
+    const { box, calls } = await drawActs();
+    await act(async () => (box.querySelector('[data-testid="lifecycle-skip"]') as HTMLElement).click());
+    expect(box.querySelector('[data-testid="lifecycle-ask-skip"]')).not.toBeNull();
+    expect((box.querySelector("input") as HTMLInputElement).placeholder).toBe("Why skip it? (required)");
+    expect(calls).toEqual([]);
+  });
+
+  test("Blocked asks what blocks it; a blocked step offers Unblock", async () => {
+    const { box } = await drawActs();
+    await act(async () => (box.querySelector('[data-testid="lifecycle-block"]') as HTMLElement).click());
+    expect((box.querySelector("input") as HTMLInputElement).placeholder).toBe("What blocks it?");
+    const blocked = parseLifecycle(["id,step,type,owner,approvers,done when,state,note", "brief,Write the brief,blocking,Ada,Lin,all,blocked,vendor late"].join("\n"));
+    const drawn = await drawActs(blocked);
+    expect(drawn.box.textContent).toContain("Blocked at write the brief: vendor late");
+    expect(drawn.box.textContent).toContain("Blocked by vendor late");
+    await act(async () => (drawn.box.querySelector('[data-testid="lifecycle-unblock"]') as HTMLElement).click());
+    expect(drawn.calls).toEqual(["unblock"]);
+  });
+});

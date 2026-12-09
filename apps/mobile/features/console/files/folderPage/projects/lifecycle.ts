@@ -32,14 +32,36 @@ export interface LifecycleStep {
   readonly link: string;
   /** Approvers who have approved so far, from the `approved` column (or, in an older copy, "X approved" in `link`). */
   readonly approved: readonly string[];
+  /** Why the step was skipped or what blocks it, from the `note` column (or, in an older copy, the `link`). */
+  readonly note: string;
 }
 
 export const LIFECYCLE_FILE = "lifecycle.csv";
 
-/** Where a project's lifecycle is: beside its front note, in its own folder. Null for a one-note project. */
-export function lifecyclePathOf(projectPath: string, kind: "folder" | "note"): string | null {
-  if (kind !== "folder") return null;
-  return `${projectPath.replace(/\/+$/, "")}/${LIFECYCLE_FILE}`;
+/**
+ * Where a project's own lifecycle is: beside its front note, in its own folder; for a one-note project
+ * (`projects/x.md`), beside the note as `projects/x.lifecycle.csv`, so it never lands on the shared file
+ * that covers the whole folder (SUPA-191 fix 2, 2026-12-09).
+ */
+export function lifecyclePathOf(projectPath: string, kind: "folder" | "note"): string {
+  const path = projectPath.replace(/\/+$/, "");
+  if (kind === "folder") return `${path}/${LIFECYCLE_FILE}`;
+  return `${path.replace(/\.[^./]+$/, "")}.${LIFECYCLE_FILE}`;
+}
+
+/**
+ * Where a project's lifecycle is looked for, nearest first (SUPA-191 fix 2, 2026-12-09): its own copy, then
+ * the `lifecycle.csv` of each folder above it, up to the workspace's top. A project kept under `archive/`, or in a
+ * folder whose name starts with `_` (`_templates/`), gets only its own copy, as the gateway's `projectPlace`
+ * hands those no id: an archived or template project is not started from the folder's steps.
+ */
+export function lifecycleCandidates(projectPath: string, kind: "folder" | "note"): string[] {
+  const own = lifecyclePathOf(projectPath, kind);
+  const parts = projectPath.replace(/\/+$/, "").split("/");
+  if (parts[0]?.toLowerCase() === "archive" || parts.some((part) => part.startsWith("_"))) return [own];
+  const above: string[] = [];
+  for (let depth = parts.length - 1; depth >= 0; depth -= 1) above.push([...parts.slice(0, depth), LIFECYCLE_FILE].join("/"));
+  return [own, ...above];
 }
 
 const STATES: ReadonlySet<string> = new Set(["waiting", "active", "done", "skipped", "blocked"]);
@@ -75,6 +97,7 @@ export function parseLifecycle(text: string): LifecycleStep[] {
         by: col(cells, "by"),
         at: col(cells, "at"),
         link,
+        note: col(cells, "note"),
         approved: approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(who)}\\s+approved`, "i").test(link)),
       },
     ];
@@ -140,13 +163,21 @@ export function blockingLine(steps: readonly LifecycleStep[]): { kind: "blocked"
   const open = currentSteps(steps);
   if (open.length === 0) return null;
   const head = open[0]!;
-  if (head.state === "blocked") return { kind: "blocked", words: `Blocked at ${lower(head.step)}${head.link === "" ? "" : `: ${head.link}`}` };
+  if (head.state === "blocked") {
+    const why = reasonOf(head);
+    return { kind: "blocked", words: `Blocked at ${lower(head.step)}${why === "" ? "" : `: ${why}`}` };
+  }
   // Every open step still owed an approval: side-by-side steps each name their own approvers.
   const owed = open.filter((step) => step.state !== "blocked" && waitingOn(step).length > 0);
   if (owed.length > 0) return { kind: "waiting", words: `Waiting on ${owed.map((step) => `${joinNames(waitingOn(step))} to approve ${approvesWhat(step.step)}`).join(" and ")}` };
   if (head.owner === "") return { kind: "waiting", words: `${head.step} has no owner` };
   if (open.length > 1) return { kind: "moving", words: `${open.map((step) => `${step.step} with ${step.owner === "" ? "no owner" : step.owner}`).join(" and ")}, side by side` };
   return { kind: "moving", words: `${head.step} with ${head.owner}` };
+}
+
+/** Why a skipped or blocked step is so: its `note`, else (an older copy, or an agent's hand edit) its `link`. */
+export function reasonOf(step: LifecycleStep): string {
+  return step.note !== "" ? step.note : step.link;
 }
 
 /** What an approver approves: "Write the brief" approves "the brief"; any other step by its own name. */
@@ -188,36 +219,125 @@ function joinNames(names: readonly string[]): string {
  * active. Null when the step is not open, `approver` is not one of its approvers, or already approved.
  */
 export function approveStep(text: string, stepId: string, approver: string, at: string): string | null {
+  const sheet = sheetOf(text, ["approved"]);
+  if (sheet === null) return null;
+  const step = sheet.open(stepId);
+  if (step === null || step.state === "blocked") return null;
+  const name = step.approvers.find((each) => sameName(each, approver));
+  if (name === undefined || step.approved.includes(name)) return null;
+  const approved = [...step.approved, name];
+  sheet.set(stepId, "approved", approved.join("; "));
+  if (approved.length === step.approvers.length) {
+    sheet.set(stepId, "state", "done");
+    sheet.set(stepId, "by", `approved by ${joinNames(approved)}`);
+    sheet.set(stepId, "at", at);
+    sheet.openNext();
+  }
+  return sheet.text();
+}
+
+/**
+ * The file with an open step skipped (SUPA-191, the Dec 7 mock in projects/project-lifecycle): its state is
+ * `skipped`, `by` and `at` say who and when, and `note` says why, which is required. The step or steps that open
+ * next become active. Null when the step is not open, is blocked, or no reason is given.
+ */
+export function skipStep(text: string, stepId: string, by: string, reason: string, at: string): string | null {
+  const why = oneLine(reason);
+  const sheet = sheetOf(text, ["by", "at", "note"]);
+  if (sheet === null || why === "") return null;
+  const step = sheet.open(stepId);
+  if (step === null || step.state === "blocked") return null;
+  sheet.set(stepId, "state", "skipped");
+  sheet.set(stepId, "by", by);
+  sheet.set(stepId, "at", at);
+  sheet.set(stepId, "note", why);
+  sheet.openNext();
+  return sheet.text();
+}
+
+/**
+ * The file with an open step marked blocked, with what blocks it in `note` (required): the panel's top line turns
+ * red and says so, and Approve waits until it is unblocked. Null when the step is not open, already blocked, or no
+ * reason is given.
+ */
+export function blockStep(text: string, stepId: string, reason: string): string | null {
+  const why = oneLine(reason);
+  const sheet = sheetOf(text, ["note"]);
+  if (sheet === null || why === "") return null;
+  const step = sheet.open(stepId);
+  if (step === null || step.state === "blocked") return null;
+  sheet.set(stepId, "state", "blocked");
+  sheet.set(stepId, "note", why);
+  return sheet.text();
+}
+
+/** The file with a blocked step open again: `active`, its `note` cleared. Null when the step is not blocked. */
+export function unblockStep(text: string, stepId: string): string | null {
+  const sheet = sheetOf(text, []);
+  if (sheet === null) return null;
+  const step = sheet.open(stepId);
+  if (step === null || step.state !== "blocked") return null;
+  sheet.set(stepId, "state", "active");
+  sheet.set(stepId, "note", "");
+  return sheet.text();
+}
+
+/**
+ * A project's own copy of a lifecycle it does not have yet (the "Start lifecycle" action, SUPA-191 fix 2): the
+ * steps of `template` (the nearest lifecycle.csv up the tree) with every `state`, `by`, `at`, `link`, `approved`
+ * and `note` cleared, those columns added where the template has none, and the first open step (or the side-by-side
+ * run) set active. Null when the template holds no steps.
+ */
+export function startLifecycle(template: string): string | null {
+  const sheet = sheetOf(template, ["state", "by", "at", "link", "approved", "note"]);
+  if (sheet === null || sheet.steps().length === 0) return null;
+  for (const step of sheet.steps()) {
+    sheet.set(step.id, "state", "waiting");
+    for (const column of ["by", "at", "link", "approved", "note"]) sheet.set(step.id, column, "");
+  }
+  sheet.openNext();
+  return sheet.text();
+}
+
+const oneLine = (words: string) => words.replace(/\s+/g, " ").trim();
+
+/** A lifecycle.csv held as rows to change cell by cell, with `columns` added at the end where it has none. */
+function sheetOf(text: string, columns: readonly string[]) {
   const { records } = parseCsvRecords(text);
   if (records.length === 0) return null;
   const head = headOf(records[0]!.cells);
   const rows = records.map((record) => [...record.cells]);
-  if (!head.includes("approved")) {
-    head.push("approved");
-    rows[0]!.push("approved");
+  for (const column of columns) {
+    if (head.includes(column)) continue;
+    head.push(column);
+    rows[0]!.push(column);
   }
-  const width = head.length;
-  for (const row of rows) while (row.length < width) row.push("");
-  const at_ = (name: string) => head.indexOf(name);
-  const steps = parseLifecycle(serialize(rows));
-  const step = steps.find((each) => each.id === stepId);
-  if (step === undefined || !currentSteps(steps).includes(step) || step.state === "blocked") return null;
-  const name = step.approvers.find((each) => sameName(each, approver));
-  if (name === undefined || step.approved.includes(name)) return null;
-  const row = rows.find((cells, index) => index > 0 && (cells[at_("id")] ?? "").trim() === stepId)!;
-  const approved = [...step.approved, name];
-  row[at_("approved")] = approved.join("; ");
-  if (approved.length === step.approvers.length) {
-    row[at_("state")] = "done";
-    if (at_("by") >= 0) row[at_("by")] = `approved by ${joinNames(approved)}`;
-    if (at_("at") >= 0) row[at_("at")] = at;
-    const next = currentSteps(parseLifecycle(serialize(rows)));
-    for (const open of next) {
-      const cells = rows.find((each, index) => index > 0 && (each[at_("id")] ?? "").trim() === open.id);
-      if (cells !== undefined && open.state === "waiting") cells[at_("state")] = "active";
-    }
-  }
-  return serialize(rows);
+  for (const row of rows) while (row.length < head.length) row.push("");
+  const rowOf = (id: string) => rows.find((cells, index) => index > 0 && (cells[head.indexOf("id")] ?? "").trim() === id);
+  const steps = () => parseLifecycle(serialize(rows));
+  return {
+    steps,
+    /** The step, when it is open now; else null. */
+    open: (id: string): LifecycleStep | null => {
+      const all = steps();
+      const step = all.find((each) => each.id === id);
+      return step !== undefined && currentSteps(all).includes(step) ? step : null;
+    },
+    set: (id: string, column: string, value: string) => {
+      const row = rowOf(id);
+      const at = head.indexOf(column);
+      if (row !== undefined && at >= 0) row[at] = value;
+    },
+    /** The step or steps open now become active where they were waiting. */
+    openNext: () => {
+      const at = head.indexOf("state");
+      for (const open of currentSteps(steps())) {
+        const row = rowOf(open.id);
+        if (row !== undefined && at >= 0 && open.state === "waiting") row[at] = "active";
+      }
+    },
+    text: () => serialize(rows),
+  };
 }
 
 /** "2026-12-07 12:17 PM ET": how a lifecycle.csv writes a time, in Eastern time. */
