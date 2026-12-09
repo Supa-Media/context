@@ -122,3 +122,31 @@ export function stepTitle(key: StepKey, shape?: FlowShape): string {
       return "Here's what's in your bucket";
   }
 }
+
+/**
+ * Whether the fork ("Where should we start you?") is asked at all.
+ *
+ * SUPA-199 step 2, Sayo's sign-in redo: a new person is never asked where
+ * their notes live. Bringing your own bucket is retired for new workspaces
+ * (decided by the owner, 2026-11-01), so wherever Context can start its own
+ * storage for free it simply does, and the person goes from their handle to
+ * their workspace. The cards are drawn only where nothing can be started for
+ * them (a self-hosted deployment with no managed storage, or the dormant paid
+ * offer), or when the free start failed and the failure needs a way on.
+ *
+ *  - `wait`: the offer has not answered yet. Draw the setting-up screen, not
+ *    a fork with only "I already have notes" on it.
+ *  - `start`: start the free storage now, with no question.
+ *  - `ask`: draw the fork as before.
+ */
+export type ForkStage = "wait" | "start" | "ask";
+
+export function forkStage(
+  offer: { kind: string } | null,
+  answered: boolean,
+  failure: string | undefined,
+): ForkStage {
+  if (failure !== undefined) return "ask";
+  if (offer !== null && offer.kind === "free") return "start";
+  return answered ? "ask" : "wait";
+}

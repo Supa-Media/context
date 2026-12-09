@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useReachability } from "../offline/reachability";
-import { BetaNotice } from "./BetaNotice";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { drainQueue } from "./queue";
 import { useCanSendFeedback, useFeedbackTransport } from "./transport";
@@ -17,6 +16,11 @@ import { useAppVitals } from "../observability/useAppVitals";
  * feedback switches following the account, and the app's own vitals
  * (start time, load time, clean sessions) reaching the control plane. A new
  * account's first touch is sent by the layout itself, above its gates.
+ *
+ * It no longer opens the "Context is in early beta" dialog on a first visit
+ * (SUPA-199 step 1, Sayo's sign-in redo): the same words live in Settings →
+ * Privacy & feedback, where the switches are, and nothing stands between a
+ * new person and their workspace.
  */
 export function FeedbackHost() {
   useAccountTelemetrySync();
@@ -30,12 +34,7 @@ export function FeedbackHost() {
     if (reachability !== "offline" && canReport) void drainQueue();
   }, [reachability, canReport]);
 
-  return (
-    <>
-      {report === null ? null : (
-        <FeedbackDialog key={report.openedAt} report={report} onClose={closeFeedback} />
-      )}
-      <BetaNotice />
-    </>
+  return report === null ? null : (
+    <FeedbackDialog key={report.openedAt} report={report} onClose={closeFeedback} />
   );
 }

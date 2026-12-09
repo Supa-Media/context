@@ -44,6 +44,8 @@ import {
   afterDryRun,
   laysOutAfterDryRun,
   afterName,
+  forkStage,
+  type ForkStage,
   afterStorage,
   type FlowShape,
   type Next,
@@ -111,6 +113,8 @@ export interface OnboardingController {
   pickOwn: () => void;
   startingFree: boolean;
   forkFailure?: string;
+  /** `ask` draws the fork; `wait` and `start` draw the setting-up screen. */
+  forkStage: ForkStage;
 
   // The storage track
   connect: (values: ConnectFormValues) => Promise<{ status: string }>;
@@ -404,6 +408,20 @@ export function useOnboarding(
     if (step === "fork" && managed.mode === "settling") setStep("storage");
   }, [managed.mode, step]);
 
+  /*
+    No storage question (SUPA-199 step 2): where the free start is on offer it
+    is taken for the person, once per run. A failure comes back as `ask`, so
+    the fork is drawn with our sentence and its own "Start fresh" to retry.
+  */
+  const forkFailure = step === "fork" ? managed.failure : undefined;
+  const fork = forkStage(forkOffer, managed.answered !== false, forkFailure);
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (step !== "fork" || fork !== "start" || autoStarted.current) return;
+    autoStarted.current = true;
+    pickManaged();
+  }, [fork, pickManaged, step]);
+
   const pickOwn = useCallback(() => {
     setRoute("byo");
     setStep("storage");
@@ -445,7 +463,9 @@ export function useOnboarding(
     pickManaged,
     pickOwn,
     startingFree: managed.startingFree,
-    forkFailure: step === "fork" ? managed.failure : undefined,
+    forkFailure,
+    /** Whether the fork is asked, waited on, or answered for them. */
+    forkStage: fork,
 
     connect,
     connectState,

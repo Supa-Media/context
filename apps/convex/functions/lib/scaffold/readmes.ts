@@ -28,6 +28,12 @@ export function renderIndex(
   kind: ContextKind = "personal",
 ): string {
   const shared = kind === "shared";
+  /*
+    Plain words only (SUPA-199 step 1, Sayo's sign-in redo): this is the first
+    note a new person opens, so it says what the workspace is for them, not
+    how it is stored. No bucket, rclone, `.context/`, `privacy.md` or PARA —
+    `DEVELOPER_WORDS` below is the list the tests hold it to.
+  */
   const lines = [
     "---",
     "role: context-manifest",
@@ -37,32 +43,26 @@ export function renderIndex(
     shared ? "# Workspace" : "# Context",
     "",
     shared
-      ? "This bucket is a shared workspace: plain Markdown files the workspace owns, readable by any AI client its members connect. Nothing here is a database export — every file is a file, editable in Obsidian, in a text editor, or over rclone."
-      : "This bucket is a context: plain Markdown files you own, readable by any AI client you connect. Nothing here is a database export — every file is a file, editable in Obsidian, in a text editor, or over rclone.",
+      ? "This is your team's shared workspace. Every note is plain text the workspace owns, and any AI app its members connect can read it."
+      : "This is your workspace. Every note is plain text you own, and any AI app you connect can read it. You can download all of it as folders at any time.",
     "",
-    "## Conventions",
+    "## Good to know",
     "",
-    "- One idea per note. Notes are shared between many tools, so keep them concise and factual.",
+    "- One idea per note. Short, factual notes work best across apps.",
     ...(shared
       ? [
           "- Write for the next person, not for yourself. A note nobody else can follow is why the workspace exists and why it stops being used.",
+          "- Members can read every folder below unless it is set to private.",
         ]
-      : []),
-    "- `privacy.md` decides what a connected client can see. Folder rules are defaults; an exact note can override its folder.",
-    ...(shared
-      ? [
-          "- Every folder listed below is readable by every member. A folder held back to owners says `private` in `privacy.md`, and says so there only.",
-        ]
-      : []),
-    "- Paths under `.context/` are product plumbing, never notes, and are not shown to any client.",
+      : ["- Notes are private to you until you share them."]),
     "",
   ];
 
   if (template === "para") {
     lines.push(
-      "## Structure",
+      "## Folders",
       "",
-      "The starting shape is PARA. It is a suggestion, not a schema — rename these folders, nest them, or ignore them entirely. The tools address whatever paths exist.",
+      "These folders are a place to start. Rename them, nest them, or ignore them.",
       "",
     );
     for (const folder of PARA_FOLDERS) {
@@ -71,11 +71,11 @@ export function renderIndex(
     lines.push("");
   } else if (customFolders.length > 0) {
     lines.push(
-      "## Structure",
+      "## Folders",
       "",
       shared
-        ? "These are the folders this workspace was set up with. They are a starting point, not a schema — rename them, nest inside them, add more, or delete them. The tools address whatever paths exist."
-        : "These are the folders you named when you set this context up. They are a starting point, not a schema — rename them, nest inside them, add more, or delete them. The tools address whatever paths exist.",
+        ? "These are the folders this workspace was set up with. Rename them, nest inside them, add more, or delete them."
+        : "These are the folders you named when you set up. Rename them, nest inside them, add more, or delete them.",
       "",
     );
     for (const entry of customFolders) {
@@ -84,15 +84,21 @@ export function renderIndex(
     lines.push("");
   } else {
     lines.push(
-      "## Structure",
+      "## Folders",
       "",
-      "This context has no imposed folder structure. Create whatever paths suit the work; the tools address paths, not a taxonomy.",
+      "There are no set folders. Make whatever folders suit the work.",
       "",
     );
   }
 
   return lines.join("\n");
 }
+
+/**
+ * Words a new person should never meet on their first screen. Held by
+ * `__tests__/scaffold/plainIndex.test.ts` against every `renderIndex` shape.
+ */
+export const DEVELOPER_WORDS = ["bucket", "rclone", ".context/", "privacy.md", "PARA", "schema", "taxonomy"] as const;
 
 /**
  * A folder the owner named. Their description, verbatim, as the whole body.
