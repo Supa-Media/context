@@ -601,14 +601,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     alignItems: "center",
     height: TAB_HEIGHT,
     /*
-      8, which is not in `radii` and is deliberate.
-
-      The family there is 6 / 10 / 16 and it is a *nesting* rule — "a child's
-      radius is its parent's minus the padding between them". A tab nests in
-      nothing: it hangs off the edge of the title bar with no padding between
-      the two, so the rule has no input for it. The canvas draws 8, between the
-      6 of the chip beside it and the 10 of a panel, and taking 6 here makes a
-      34pt tab look like a 28pt chip that grew.
+      The inner 6 of the one radius family the owner picked on Dec 4, 2026
+      (Radius A: 6, 10, 16; `radii.ts`). It was a deliberate 8 outside `radii`
+      while a tab hung off the title bar's edge and nested in nothing; it now
+      sits in the top of the note card (`noteCardStyles.ts`), so it takes the
+      family's inner corner like the chip beside it.
     */
     borderTopLeftRadius: radii.sm,
     borderTopRightRadius: radii.sm,
