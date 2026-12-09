@@ -20,7 +20,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mcp/src/forms/grammar.js": "a90b3c7547173f31dde18adb32ba64b5b52956b8ec06dda74d429ed805725157",
   "apps/mcp/src/forms/parseBlock.js": "05882608cab0b5bb731176154d3bcd3f0c2cd7f4a61961ffc4db123d6d834e4c",
   "apps/mcp/src/forms/parseResponses.js": "cc9954460ce8736c505981f2d4d0575a748be321e7b876f660af95d5d2ec0a4c",
-  "apps/mcp/src/forms/render.js": "a648eff7224b3ee3f85f363c2a47f6a13e859d4e6eca1c4a32e5507c5b2442be",
+  "apps/mcp/src/forms/render.js": "95568575121affca048e87f69f1ba1fc4966b9f13c0119c6efba3bd48771850d",
   "apps/mcp/src/forms/renderBlock.js": "f43e2ed6070c8ac51199bad8f4548ff4697d00799c50ff90a2bc0c9dda9a3fbf",
   "apps/mcp/src/forms/validate.js": "4be06a9ba1de44f5c90ba83eb2c782f2123087609911f47d517e301741035354",
   "apps/mcp/src/lists.js": "582b9647ffb9771971b589117815a4fee21c2ac22bcb9c01a503e442769207db",
