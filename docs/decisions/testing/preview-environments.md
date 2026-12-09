@@ -196,6 +196,9 @@ keeps them as a one-day artifact; the seed then writes them as `team` notes
 and makes both folders `team`, as production's `ai` folder is (per-note `team`
 alone still missed on every setup read, #443). That second pass visits only the
 pin, so it fits the deploy job's 15 minutes.
+A pin that already has the setup keeps the copy it got. To take production's
+current setup after it changed, label the pull request `refresh-tex-setup`: each
+deploy then copies the two folders again, rewriting a note whose text differs.
 The file is refused if it names any other path. Nothing else of production, and
 nothing of any person, reaches a preview this way, and no production secret is
 added to the preview environment. A failed copy warns and the preview deploys
