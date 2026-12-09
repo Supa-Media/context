@@ -44,7 +44,6 @@ const SEARCH_SETTINGS_BOUNDS = Object.freeze({
   waitAfterMeaning: { min: 0, max: 5000, integer: true },
   sharedWords: { min: 0, max: 2, integer: true },
   workspaceWeight: { min: 0, max: 1, integer: false },
-  rerankScale: { min: 0, max: 1, integer: true },
   openMine: { min: 0, max: 5, integer: false },
   openPeople: { min: 0, max: 5, integer: false },
   openAi: { min: 0, max: 5, integer: false },
@@ -70,7 +69,7 @@ const SETTINGS_OF = Object.freeze({
   rerank: Object.freeze(["rerankTop", "rerankWeight", "rerankChars", "readLate", "leadChars"]),
   code: Object.freeze([]),
   answer: Object.freeze([]),
-  fuse: Object.freeze(["hits", "rrfK", "loosePenalty", "titleWeight", "phraseBonus", "snippetPhraseBonus", "meaningFloor", "looseReads", "boostFactor", "logPrior", "inboxPrior", "rerankWeight", "rerankScale", "sharedWords", "workspaceWeight", "openMine", "openPeople", "openAi"]),
+  fuse: Object.freeze(["hits", "rrfK", "loosePenalty", "titleWeight", "phraseBonus", "snippetPhraseBonus", "meaningFloor", "looseReads", "boostFactor", "logPrior", "inboxPrior", "rerankWeight", "sharedWords", "workspaceWeight", "openMine", "openPeople", "openAi"]),
 });
 
 /** The steps every search needs, which a draft may not turn off: the others are passed over when off (`config/nodes.js`). */
