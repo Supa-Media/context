@@ -1,31 +1,33 @@
 #!/usr/bin/env node
 /**
- * A never-seen number texts Tex on staging and is set up by text, end to end,
+ * A never-seen number texts Tex on a preview and is set up by text, end to end,
  * and the sign-up lands with its channel: the "new number texts Tex" half of
  * the production new-account check (Billy, 2026-12-01: run it in a synthetic
  * environment with a fake never-seen number, not a real one).
  *
- * Runs from `.github/workflows/text-signup-staging.yml` (manual, main only).
+ * Runs from `.github/workflows/text-signup-preview.yml` (manual, main only), on one pull request's preview: since
+ * 2026-12-07 staging Tex runs on production Context and sets nobody up (docs/decisions/app-and-console/test-users.md).
  *
  * 1. Picks a fresh fictional number: +1, a random area code, 555-01XX. The
  *    simulator takes only those (`SIMULATED_PHONE`), and with eight hundred
  *    area codes a run almost never meets a number an earlier run set up; one
  *    that is already linked is refused before anything is texted.
- * 2. Texts Tex through https://staging.context.lc/texts-simulator, says hello,
+ * 2. Admits the number past the preview's invite-only waitlist (`admitOnPreview`), then texts Tex through that
+ *    preview's texts simulator, says hello,
  *    gives its name when asked, then takes the handle Tex suggests ("yes"), or, if that
  *    did not set it up, texts a one-word handle of its own. This is the fixed
  *    name-first exchange (`functions/textSetup.ts`), the same one a real new
  *    number gets; nothing is made any other way.
- * 3. Reads staging's tables with the deploy key (`convex data`): the number's
+ * 3. Reads the preview's tables with the preview deploy key (`convex data`): the number's
  *    `phoneLinks` row names the new account, and that account's
  *    `signupChannels` row must exist with channel `tex`. Then the usage export
  *    (`usagePeople.exportRows`) must carry that sign-up with the same channel:
- *    that export is what `sign-ups.csv` is written from (staging names no
+ *    that export is what `sign-ups.csv` is written from (a preview names no
  *    usage workspace, so it has no sheet of its own).
  *
- * Staging only (`stagingGuard`). Prints step names, timings, the channel and
+ * Preview only (`targetFor`). Prints step names, timings, the channel and
  * the ref; never an account id, a key, a code or Tex's words. The account it
- * makes stays on staging, a synthetic deployment, under its fictional number.
+ * makes stays on the preview, a synthetic deployment, under its fictional number.
  */
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
@@ -40,7 +42,6 @@ import {
   simulatorKeyFor,
   simulatorSendUrl,
   simulatorThreadUrl,
-  stagingGuard,
 } from "./staging-browser-use-e2e.mjs";
 
 export const REPLY_TIMEOUT_MS = 120_000;
@@ -171,14 +172,20 @@ export async function setUpByText(chat, who, log) {
 }
 
 export async function run(env = process.env, { log = console.log } = {}) {
-  const { origin } = stagingGuard(env);
+  // Staging Tex runs on production Context and `/agent-texts/setup` is closed to it (Dev, 2026-12-07), so a never-seen
+  // number is set up on a pull request's preview: its own Convex, its own texts simulator, name-first setup by default.
+  // Loaded here: the about-you check imports this module's helpers.
+  if (env.APP_ENV !== "preview") throw new StepError("target: staging Tex sets nobody up since 2026-12-07; run on a preview (APP_ENV=preview).");
+  const { admitOnPreview, previewChatTarget, targetFor } = await import("./staging-about-you-live.mjs");
+  const { origin, preview } = targetFor(env);
   const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
   const who = persona();
-  const chat = simulatorChat(env, origin, phone);
+  const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));
 
-  // 1. A number nobody holds.
-  if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError("number: already linked on staging; run again for a fresh one.");
-  log(`number: a fresh fictional 555-01XX number`);
+  // 1. A number nobody holds, admitted past the invite-only waitlist for this run.
+  if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError("number: already linked on the preview; run again for a fresh one.");
+  admitOnPreview(env, preview, phone);
+  log(`number: a fresh fictional 555-01XX number on ${preview}`);
 
   // 2. The fixed exchange: introduce, take the suggested handle, else give one.
   const link = await setUpByText(chat, who, log);
@@ -189,7 +196,7 @@ export async function run(env = process.env, { log = console.log } = {}) {
   log(`channel: ${row.channel}; ref: ${row.ref ?? "none"}`);
   if (row.channel !== "tex") throw new StepError(`channel: expected tex, got ${row.channel}.`);
   const since = Date.now() - 60 * 60 * 1000;
-  const exported = JSON.parse(convex(["run", "functions/usagePeople:exportRows", JSON.stringify({ since })], env));
+  const exported = JSON.parse(convex(["run", "functions/usagePeople:exportRows", JSON.stringify({ since }), "--preview-name", preview], env));
   const signup = (exported?.signups ?? []).find((s) => s?.userId === link.userId);
   if (signup === undefined) throw new StepError("export: the sign-up is not in the usage export.");
   log(`export: sign-up row present, channel ${signup.channel ?? "none"}, ref ${signup.ref ?? "none"}`);

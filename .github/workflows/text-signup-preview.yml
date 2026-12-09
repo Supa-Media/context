@@ -1,0 +1,77 @@
+# A never-seen number texts Tex on one pull request's preview and is set up by
+# text, end to end (Billy, 2026-12-01: the new-number check runs in a synthetic
+# environment with a fake number, not a real one).
+#
+# Not on staging since 2026-12-07: staging Tex runs on production Context and
+# `/agent-texts/setup` is closed to it (docs/decisions/app-and-console/test-users.md).
+# A preview has its own Convex deployment, its own texts simulator and
+# name-first setup by default, like About-you setup live (preview).
+#
+# Runs scripts/staging-text-signup-live.mjs: a fresh fictional 555-01XX number
+# is admitted past the preview's waitlist, texts Tex through that preview's
+# simulator, takes the handle Tex suggests, and the run passes when the new
+# account's sign-up is recorded with channel tex and carried by the usage export
+# that sign-ups.csv is written from. It logs step names, timings, the channel
+# and the ref only; the workers.dev subdomain names the account, so it is masked.
+#
+# Manual, from main only. The preview deploy key reaches only pr<N> deployments.
+name: Text sign-up live (preview)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number whose preview to text (it must have a deployed preview)."
+        type: string
+        required: true
+      phone:
+        description: "Optional simulated number (+1, area code, 555-0100 to 555-0199). Empty picks a fresh one."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: text-signup-preview-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  signup:
+    name: New number texts Tex and is set up
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 15
+    env:
+      APP_ENV: preview
+      PR: ${{ inputs.pr }}
+      SIMULATED_PHONE: ${{ inputs.phone }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read the preview's texting Worker origin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "::error::pr is a pull request number"; exit 1; }
+          sub="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // ""')"
+          [ -n "$sub" ] || { echo "::error::no workers.dev subdomain"; exit 1; }
+          echo "::add-mask::$sub"
+          echo "PREVIEW_NAME=pr$PR" >> "$GITHUB_ENV"
+          echo "PREVIEW_AGENT_ORIGIN=https://context-agent-pr$PR.$sub.workers.dev" >> "$GITHUB_ENV"
+
+      - name: Text Tex from a never-seen number and check the sign-up
+        # The deploy key is on this step alone: it keys the simulator claim and
+        # reads the preview's tables. Never printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+        run: node scripts/staging-text-signup-live.mjs
