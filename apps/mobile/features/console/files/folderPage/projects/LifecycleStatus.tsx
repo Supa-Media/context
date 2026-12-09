@@ -243,7 +243,7 @@ export function LifecycleStatus({
       ) : (
         <View style={styles.blocker} testID={`lifecycle-blocker-${blocker.kind}`}>
           {/* The words and Open on one line, Approve under them, at every width (A-P19, Steve Jobs, 2026-12-07). */}
-          <View style={styles.blockerLine}>
+          <View style={styles.blockerLine} testID="lifecycle-blocker-line">
             <StatusWords tone={notStarted ? "done" : TONE[blocker.kind]} variant="rowTitle" textStyle={styles.sentence} style={styles.blockerWords} testID="lifecycle-blocker-words">
               {blocker.words}
             </StatusWords>

@@ -81,8 +81,10 @@ describe("A-P19: the lifecycle's waiting box", () => {
     expect(open).not.toBeNull();
     // Open shares a line with the words; Approve is in a row of its own, not that line.
     expect(approveRow!.contains(open)).toBe(false);
-    expect(open!.parentElement!.textContent).toContain("Waiting on");
-    expect(open!.parentElement!.contains(box.querySelector('[data-testid="lifecycle-approve"]'))).toBe(false);
+    const line = box.querySelector('[data-testid="lifecycle-blocker-line"]');
+    expect(line!.contains(open)).toBe(true);
+    expect(line!.textContent).toContain("Waiting on");
+    expect(line!.contains(box.querySelector('[data-testid="lifecycle-approve"]'))).toBe(false);
   });
 
   test("a member, who has no Approve, sees the one line", async () => {
