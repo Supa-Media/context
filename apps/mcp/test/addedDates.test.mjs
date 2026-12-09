@@ -1,5 +1,5 @@
 /**
- * Date keys on every note (`notes/addedDates.js`, `CONTEXT_NOTE_DATES`; Sayo via Billy t_8iuz, 2026-12-09): with the
+ * Date keys on every note (`notes/addedDates.js`, `CONTEXT_NOTE_DATES`; the owner via Billy t_8iuz, 2026-12-09): with the
  * flag on, a save adds a missing `created` and `modified`, an agent's rewrite that drops them gets them back as they
  * were, and the backfill adds them from version history. With it off, nothing changes.
  *
