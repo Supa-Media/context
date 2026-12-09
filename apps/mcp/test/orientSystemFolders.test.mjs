@@ -100,3 +100,13 @@ test("the Areas line says an area's settings are its about.md lines, one metric 
   for (const key of ["metric", "formula", "every", "format"]) assert.match(data, new RegExp(`\\b${key}:`));
   assert.match(data, /never a value/i);
 });
+
+// Seyi, 2026-12-09: "make sure that when things are marked as done, they are not archived". The old line ("a finished
+// project moves to Archive") had a bot archive twelve just-finished projects overnight, off the Projects List.
+test("finished projects stay in Projects; only the oldest past 30 move to Archive", () => {
+  const text = systemFoldersSection({ folders: [], jobs: jobs({ projects: "projects", archive: "archive" }) });
+  const projects = /^- Projects `projects\/` — .*$/m.exec(text)?.[0] ?? "";
+  assert.match(projects, /A finished project stays here, listed as done on the Projects page; never move one to Archive when it finishes/);
+  assert.match(projects, /more than 30 finished projects/);
+  assert.doesNotMatch(text, /a finished project moves to Archive/i);
+});

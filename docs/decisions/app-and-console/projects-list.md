@@ -103,3 +103,18 @@ approved, which is the complaint this answers. `__tests__/projectsRankedList.tes
 ("every row has its health pill", "the count chips") and
 `__tests__/projectsRedesign.test.ts` ("projectName", "a rank number, p5, blank and words are no priority") fail if it
 is reversed.
+
+## Finished projects stay on the List; only the oldest past 30 are archived (Seyi, 2026-12-09)
+
+Seyi, 2026-12-09 8:22 AM ET: "make sure that when things are marked as done, they are not archived, or they are only
+archived when the list gets to like over 30 items or something, I like seeing the list of things that did get done".
+
+- **A finished project stays in the Projects folder**, under Finished on the List. Moving a project to the archive is
+  still what takes it off the List (`projectIds.ts`), so nothing should move it there on finishing.
+- **Only once more than 30 finished projects are in the folder** do the oldest finished ones move to the archive.
+- **Agents learn this from orient's folder lines** (`apps/mcp/src/orient/systemFolders.js`). They had said "a finished
+  project moves to Archive", and on the night of 2026-12-08 a bot following that line archived twelve projects that
+  had just finished, so they vanished from the List. The line now states this rule.
+
+What a "simplification" would cost: the old line comes back and finished work disappears from the page the moment it
+is done. `apps/mcp/test/orientSystemFolders.test.mjs` ("finished projects stay in Projects") fails if it is reversed.

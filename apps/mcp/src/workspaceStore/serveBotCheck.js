@@ -59,5 +59,12 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   const states = inbox.states;
   const holding = states?.heldBy(bot, sees) ?? [];
   const sent = states?.sentBy(bot, sees) ?? [];
-  return { served: true, previousAt, items, cursor, ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  // Every unfinished project it owns or builds, in every check-in, mail or none (`ownedProjects.js`, Seyi 2026-12-09).
+  let projects = [];
+  try {
+    projects = store.projectStalls?.owned?.(name, sees, now()) ?? [];
+  } catch {
+    // A project list never fails a check-in.
+  }
+  return { served: true, previousAt, items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }
