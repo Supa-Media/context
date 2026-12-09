@@ -36,6 +36,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 30
+    # The runner's Ubuntu is newer than Playwright's WebKit supports; this image
+    # is the one the WebKit browser suite runs in, matching @playwright/test 1.56.1.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
     env:
       APP_ENV: staging
       STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
@@ -48,8 +52,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Install the phone browser
-        run: pnpm --dir apps/mobile exec playwright install --with-deps "$PHONE_ENGINE"
       - name: Sign in twice from a phone browser and count the alerts
         # The deploy key keys the simulator and reads staging's tables; the
         # AgentMail key reads the test inbox. Neither is ever printed.
