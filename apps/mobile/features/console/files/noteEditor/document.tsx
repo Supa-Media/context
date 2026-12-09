@@ -253,7 +253,7 @@ export function noteDocument(view: NoteView) {
         ) : null}
         {/* A starter note's plain line (SUPA-205), see `starterLine.ts`. */}
         {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet ? (
-          <StarterLine frontmatter={frontmatter} gutter={gutter} />
+          <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
         ) : null}
         <Reveal open={!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding)}>
         {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding) ? (

@@ -1,26 +1,41 @@
+import {
+  STARTER_KEY as SHARED_STARTER_KEY,
+  STARTER_KINDS,
+  STATUS,
+  starterIdOf,
+  type StarterKind,
+} from "@context/shared/src/starterNotes.cjs";
 import { properties } from "../frontmatter";
 
 /**
- * The plain line a starter note reads under its name (SUPA-205).
+ * The plain line a starter note reads (SUPA-205).
  *
- * A new workspace opens on three starter notes instead of a blank page. Each
- * carries `starter: web` (the plain three a web sign-up gets) or `starter: tex`
- * (filled from that person's own chats with Tex). The reader says which in one
- * muted line of words: no pill, no dot, no pop-up (UI guide sections 3 and 7;
- * the approved mock is in the brief, projects/context-starter-notes/brief.md).
+ * A new workspace opens on three starter notes instead of a blank page
+ * (`packages/shared/src/starterNotes.cjs`, which lays them down and holds their
+ * words). Each carries `starter: web` (the plain three a web sign-up gets) or
+ * `starter: tex` (filled from that person's own chats with Tex). The reader says
+ * which in one muted line of words: no pill, no dot, no pop-up (UI guide sections
+ * 3 and 7; the approved mock is in the brief, projects/context-starter-notes/brief.md).
  *
- * Any other value, or none, draws nothing: the line is a statement about where
- * the words came from, and a value we do not know is not one we can make.
+ * The words are the shared module's `STATUS`, by kind and by which starter the
+ * note is. A starter moved or renamed is still a starter; it reads the kind's
+ * plain "Starter note" rather than a claim about where its words came from.
+ * Any other value, or none, draws nothing.
  */
-export const STARTER_KEY = "starter";
+export const STARTER_KEY = SHARED_STARTER_KEY;
 
-export function starterLineWords(frontmatter: string): string | null {
+function starterKind(frontmatter: string): StarterKind | null {
   const row = properties(frontmatter).find((property) => property.key === STARTER_KEY);
   if (row === undefined) return null;
   const value = row.value.trim().toLowerCase();
-  if (value === "web") return "Starter note";
-  if (value === "tex") return "Starter note · from your chats with Tex";
-  return null;
+  return (STARTER_KINDS as readonly string[]).includes(value) ? (value as StarterKind) : null;
+}
+
+export function starterLineWords(frontmatter: string, path: string | null = null): string | null {
+  const kind = starterKind(frontmatter);
+  if (kind === null) return null;
+  const id = path === null ? null : starterIdOf(path);
+  return STATUS[kind][id ?? "ask"];
 }
 
 /**

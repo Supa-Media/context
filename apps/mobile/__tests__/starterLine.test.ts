@@ -71,9 +71,17 @@ const BODY = "\n# What I'm working on\n\nPut what is on your plate this week her
 
 describe("starterLineWords", () => {
   test("web and tex say where the words came from, in plain words", () => {
-    expect(starterLineWords("---\nstarter: web\n---")).toBe("Starter note");
-    expect(starterLineWords("---\nstarter: tex\n---")).toBe("Starter note · from your chats with Tex");
-    expect(starterLineWords('---\nstarter: "Tex"\n---')).toBe("Starter note · from your chats with Tex");
+    const WORK = "What I'm working on.md";
+    expect(starterLineWords("---\nstarter: web\n---", WORK)).toBe("Starter note");
+    expect(starterLineWords("---\nstarter: tex\n---", WORK)).toBe("Starter note · from your chats with Tex");
+    expect(starterLineWords("---\nstarter: tex\n---", "People.md")).toBe("Starter note · from your chats with Tex");
+    expect(starterLineWords('---\nstarter: "Tex"\n---', WORK)).toBe("Starter note · from your chats with Tex");
+  });
+
+  test("Ask Tex, and a starter moved or renamed, read the plain words (the shared STATUS)", () => {
+    expect(starterLineWords("---\nstarter: tex\n---", "Ask Tex.md")).toBe("Starter note");
+    expect(starterLineWords("---\nstarter: tex\n---", "projects/What I'm working on.md")).toBe("Starter note");
+    expect(starterLineWords("---\nstarter: web\n---", null)).toBe("Starter note");
   });
 
   test("no mark, or a value we do not know, draws nothing", () => {

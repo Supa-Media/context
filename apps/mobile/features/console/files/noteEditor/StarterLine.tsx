@@ -5,9 +5,9 @@ import { makeStyles } from "./styles";
 import { starterLineWords } from "./starterLine";
 
 /** The starter note's one plain line. See `starterLine.ts`. */
-export function StarterLine({ frontmatter, gutter }: { frontmatter: string; gutter: number }) {
+export function StarterLine({ frontmatter, path, gutter }: { frontmatter: string; path: string | null; gutter: number }) {
   const styles = useThemedStyles(makeStyles);
-  const words = starterLineWords(frontmatter);
+  const words = starterLineWords(frontmatter, path);
   if (words === null) return null;
   return (
     <View style={[styles.starterLine, { paddingLeft: gutter, paddingRight: gutter }]} testID="note-starter-line">
