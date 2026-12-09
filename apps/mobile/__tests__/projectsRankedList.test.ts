@@ -203,7 +203,7 @@ describe("the list by priority", () => {
     expect(container.textContent).toContain("At risk");
   });
 
-  test("on a phone the ring's slot stays empty and the health word rides in the trail, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
+  test("on a phone the ring's slot stays empty and the health word takes the second line, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
     // Sabotage: drop FolderRow's `glyph` and the rings come back here, and this fails.
     projectsLook.redesign = true;
     windowOf(390);
@@ -211,7 +211,7 @@ describe("the list by priority", () => {
     expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
     expect(container.querySelector('[data-testid^="status-mark-"]')).toBeNull();
     const trails = testIds(container, "projects-trail");
-    expect(trails.some((trail) => trail.querySelector('[data-testid="projects-health"]') !== null)).toBe(true);
+    expect(trails.some((trail) => trail.querySelector('[data-testid="projects-health"]') !== null)).toBe(false);
     expect(testIds(container, "projects-health").length).toBeGreaterThan(0);
   });
 

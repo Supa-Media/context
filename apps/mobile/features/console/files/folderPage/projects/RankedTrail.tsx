@@ -75,12 +75,6 @@ export function RankedTrail({
   if (narrow) {
     return (
       <View style={[styles.trail, styles.trailNarrow]} testID="projects-trail">
-        {/* No coloured dot (the owner, 2026-12-08): on track says nothing; anything else is its word with the pencil mark. */}
-        {done || health.tone === "ok" ? null : (
-          <Pill tone={health.tone} numberOfLines={1} testID="projects-health" style={styles.healthWords}>
-            {health.label}
-          </Pill>
-        )}
         <OwnerFace face={face} size={18} />
         <View style={styles.phoneDone} testID="projects-percent">
           {meter}
