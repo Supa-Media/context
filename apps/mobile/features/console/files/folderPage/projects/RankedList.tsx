@@ -21,6 +21,8 @@
  * Links (the pull requests the project's `prs:` line names).
  */
 
+import type { FolderListSource } from "../../listBlock/model";
+import { RowStep } from "./RowStep";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
@@ -112,6 +114,8 @@ export interface RankedListProps {
   readonly say?: (message: string) => void;
   /** The Projects folder's `repos:` line (`reposOf`): the repositories the team's "context#371" short form is read in. */
   readonly repos?: readonly string[];
+  /** Where each project's lifecycle.csv is read, for the open step after its name (`RowStep`); none, no step words. */
+  readonly lifecycleSource?: FolderListSource;
   /** The pull requests sheet's index by project id (`sheetPrs.ts`), so a row counts what its panel lists. */
   readonly sheet?: ReadonlyMap<string, readonly PrWritten[]>;
 }
@@ -309,6 +313,7 @@ export function RankedList(props: RankedListProps) {
                   now={now}
                   density={density}
                   repos={repos}
+                  {...(props.lifecycleSource === undefined ? {} : { lifecycleSource: props.lifecycleSource })}
                   {...(props.sheet === undefined ? {} : { sheet: props.sheet })}
                   onLinks={(refs, x, y) => {
                     // One pull request opens on GitHub at once; several ask which (a project with none known opens the panel).
@@ -389,6 +394,7 @@ function RankedRow({
   now,
   density,
   repos,
+  lifecycleSource,
   sheet,
   onLinks,
   done,
@@ -404,6 +410,7 @@ function RankedRow({
   now: number;
   density: ListDensity;
   repos: readonly string[] | undefined;
+  lifecycleSource?: FolderListSource;
   sheet?: ReadonlyMap<string, readonly PrWritten[]>;
   /** "N PRs" pressed, at that point of the window. */
   onLinks: (refs: PrWritten[], x: number, y: number) => void;
@@ -445,6 +452,7 @@ function RankedRow({
           trail={trail}
           title={projectName(item)}
           lead={lead}
+          {...(lifecycleSource === undefined || narrow ? {} : { titleAfter: <RowStep source={lifecycleSource} project={item.path} kind={item.kind} /> })}
           {...(narrow ? { glyph } : density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
         />
       </View>

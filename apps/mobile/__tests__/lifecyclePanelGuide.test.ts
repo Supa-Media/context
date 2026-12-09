@@ -20,6 +20,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LifecycleStatus } from "../features/console/files/folderPage/projects/LifecycleStatus";
 import { dueMs, dueWords, parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
+import { rowStepOf } from "../features/console/files/folderPage/projects/RowStep";
 
 let roots: Root[] = [];
 afterEach(() => {
@@ -120,5 +121,14 @@ describe("the step track (call 1, picked 2026-12-08)", () => {
     const done = box.querySelector('[data-testid="lifecycle-track-brief"]') as HTMLElement;
     expect(getComputedStyle(done).textDecorationLine || getComputedStyle(done).textDecoration).toContain("line-through");
     expect(box.querySelector('[data-testid="lifecycle-blocker-waiting"]')?.getAttribute("aria-label")).toBe("Waiting on Lin and Grace to approve work assigned");
+  });
+});
+
+describe("the open step on a project's row", () => {
+  test("says the open step as the track does; nothing once every step is done", () => {
+    expect(rowStepOf([HEAD, 'brief,Write the brief,blocking,Ada,"Lin; Grace",,all,,active,,,,'].join("\n"))).toEqual({ kind: "waiting", words: "Write the brief: waiting on Lin and Grace" });
+    expect(rowStepOf([HEAD, "code,Code complete,blocking,Ada,,,merged,,blocked,,,no quote,"].join("\n"))?.kind).toBe("blocked");
+    expect(rowStepOf([HEAD, "code,Code complete,blocking,Ada,,,merged,,done,Ada,,,"].join("\n"))).toBeNull();
+    expect(rowStepOf(null)).toBeNull();
   });
 });
