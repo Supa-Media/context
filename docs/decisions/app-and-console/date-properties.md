@@ -100,7 +100,10 @@ The backfill (`fill_dates`, owner only) asks the object for notes missing a key
 too (`dateGaps` with `missing: true`). `created` is the earlier of the row's
 first-save clock and the note's oldest saved version (`noteVersions`), since a
 row moved into the object later carries the move's time; `modified` is its
-last save.
+last save. Where neither keeps a time (old notes on @supa whose first version
+says "time not kept": Bug Basher's QA, t_4s40), `created` is the earliest time
+known of the note, its own `modified` value or its last save, so every filled
+note has both keys and `created` is never after `modified`.
 
 With it on, `read_note`'s header also carries `created:` and `modified:` in
 ISO 8601 UTC beside `etag`, `path` and `visibility` (Tex Worker, t_l1kn: Tex's
