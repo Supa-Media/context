@@ -9,8 +9,9 @@
  * never guesses which note it meant.
  */
 
-import { setNoteProperty } from "../../../mcp/src/lists.js";
+import { noteProperties, setNoteProperty } from "../../../mcp/src/lists.js";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
+import { rolesIn } from "@context/shared/src/folderRoles.cjs";
 import type { DemoContextTree } from "../console/placeholderData/treeHelpers";
 import { addFolder, addNote } from "./localTree";
 
@@ -56,6 +57,11 @@ export function findPath(
  * The folder at `path`, made along with any folder above it that is missing.
  * A part that names a folder already there, however it was written, is that
  * folder: `projects/launch` goes inside `1-projects`.
+ *
+ * The id is what makes a project (SUPA-182): a folder made right in the
+ * Projects folder is one, so it is made with its front note asking for an id
+ * (`id:` left blank), as a project added from the List is, and the List draws
+ * it while it lands.
  */
 export function ensureFolder(tree: DemoContextTree, path: string): { tree: DemoContextTree; path: string } | null {
   let next = tree;
@@ -70,6 +76,11 @@ export function ensureFolder(tree: DemoContextTree, path: string): { tree: DemoC
     const made = addFolder(next, at, part);
     if (made === null) return null;
     next = made.tree;
+    if (at !== "" && at === projectsFolderOf(next)) {
+      const front = addNote(next, made.path, "overview", `---\nid:\n---\n# ${titleOf(made.path)}\n`);
+      if (front === null) return null;
+      next = front.tree;
+    }
     at = made.path;
   }
   return at === "" ? null : { tree: next, path: at };
@@ -78,8 +89,9 @@ export function ensureFolder(tree: DemoContextTree, path: string): { tree: DemoC
 /**
  * Where a status is written: a note's own front matter, or a folder's front
  * note (`overview.md`, `index.md`, `README.md`, the first there), which is
- * made, titled as the folder, when there is none. The folder is then a
- * project, the way anybody makes one.
+ * made, titled as the folder, when there is none. A note or folder right in
+ * the Projects folder is then a project, so it asks for an id too when it has
+ * none: the List draws only what holds one or asks for one.
  */
 export function setStatus(tree: DemoContextTree, path: string, status: string): { tree: DemoContextTree; path: string } | null {
   let next = tree;
@@ -96,7 +108,26 @@ export function setStatus(tree: DemoContextTree, path: string, status: string): 
   }
   const written = setNoteProperty(next.notes[note]!, "status", status) as { text: string } | { error: string };
   if ("error" in written) return null;
-  return { tree: { ...next, notes: { ...next.notes, [note]: written.text } }, path: note };
+  const text = isProjectPath(next, path) ? askingForId(written.text) : written.text;
+  return { tree: { ...next, notes: { ...next.notes, [note]: text } }, path: note };
+}
+
+/** The top-level folder doing the Projects folder's job, by its name (`1-projects`, `Projects`), as the app reads it. */
+function projectsFolderOf(tree: DemoContextTree): string | null {
+  const names = (tree.listings[""]?.entries ?? []).filter((entry) => entry.kind === "folder").map((entry) => entry.name);
+  return rolesIn(names).projects ?? null;
+}
+
+/** Whether a note or folder sits right in the Projects folder. */
+function isProjectPath(tree: DemoContextTree, path: string): boolean {
+  return path.includes("/") && path.slice(0, path.lastIndexOf("/")) === projectsFolderOf(tree);
+}
+
+/** A note whose front matter (there, since a status was just written) gains a blank `id:` line when it has no id. */
+function askingForId(text: string): string {
+  if (Object.hasOwn(noteProperties(text), "id")) return text;
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  return text.replace(/^(\uFEFF?---\r?\n)/, `$1id:${eol}`);
 }
 
 /** A task in a project folder: a note of its own, named for its words, not started. */

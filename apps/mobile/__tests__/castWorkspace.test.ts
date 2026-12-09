@@ -54,6 +54,17 @@ describe("folders", () => {
     expect(made.tree.listings["1-projects/beta-launch/research"]!.entries).toEqual([]);
   });
 
+  // Since SUPA-182 the Projects List draws only what holds an id or asks for one: a scene's
+  // project with neither was off the List, so the nightly WebKit castChat checks found no row.
+  // Sabotage checked: without the front note, this fails and castChat.spec.ts:89 finds nothing.
+  test("a folder made right in the Projects folder is a project asking for an id; one deeper is not", () => {
+    const made = ensureFolder(site, "1-projects/beta-launch/research")!;
+    expect(noteProperties(made.tree.notes["1-projects/beta-launch/overview.md"]!)).toEqual({ id: [] });
+    expect(made.tree.notes["1-projects/beta-launch/overview.md"]).toContain("# Beta launch");
+    expect(made.tree.listings["1-projects/beta-launch/research"]!.entries).toEqual([]);
+    expect(Object.keys(ensureFolder(site, "notes/beta")!.tree.notes).filter((path) => path.startsWith("notes/"))).toEqual([]);
+  });
+
   test("a folder already there, however it was written, is used rather than doubled", () => {
     const tree = withProjects();
     const again = ensureFolder(tree, "Projects/Beta launch")!;
@@ -68,17 +79,30 @@ describe("folders", () => {
 
 describe("statuses", () => {
   test("a folder with no front note becomes a project: an overview, titled, with the status", () => {
-    const made = setStatus(withProjects(), "1-projects/beta-launch", "in progress")!;
-    expect(made.path).toBe("1-projects/beta-launch/overview.md");
+    const made = setStatus(ensureFolder(site, "notes/beta-launch")!.tree, "notes/beta-launch", "in progress")!;
+    expect(made.path).toBe("notes/beta-launch/overview.md");
     expect(noteProperties(made.tree.notes[made.path]!)).toEqual({ status: "in progress" });
     expect(made.tree.notes[made.path]).toContain("# Beta launch");
   });
 
-  test("a folder's front note keeps every other line", () => {
-    const tree = addNote(withProjects(), "1-projects/beta-launch", "index", "---\nowner: '@maya'\nstatus: to do\n---\n# Beta\n\nWords.\n")!.tree;
-    const made = setStatus(tree, "1-projects/beta-launch", "done")!;
-    expect(made.path).toBe("1-projects/beta-launch/index.md");
+  test("in the Projects folder, the project keeps asking for its id", () => {
+    const made = setStatus(withProjects(), "1-projects/beta-launch", "in progress")!;
+    expect(made.path).toBe("1-projects/beta-launch/overview.md");
+    expect(noteProperties(made.tree.notes[made.path]!)).toEqual({ id: [], status: "in progress" });
+  });
+
+  test("a folder's front note keeps every other line, and an id it holds", () => {
+    const tree = addNote(ensureFolder(site, "notes/beta-launch")!.tree, "notes/beta-launch", "index", "---\nowner: '@maya'\nstatus: to do\n---\n# Beta\n\nWords.\n")!.tree;
+    const made = setStatus(tree, "notes/beta-launch", "done")!;
+    expect(made.path).toBe("notes/beta-launch/index.md");
     expect(made.tree.notes[made.path]).toBe("---\nowner: '@maya'\nstatus: done\n---\n# Beta\n\nWords.\n");
+    const note = addNote(withProjects(), "1-projects", "site", "---\nid: SUPA-7\n---\n# Site\n")!;
+    expect(setStatus(note.tree, note.path, "done")!.tree.notes[note.path]).toBe("---\nid: SUPA-7\nstatus: done\n---\n# Site\n");
+  });
+
+  test("a note right in the Projects folder with no id asks for one", () => {
+    const note = addNote(withProjects(), "1-projects", "site", "# Site\n")!;
+    expect(noteProperties(setStatus(note.tree, note.path, "to do")!.tree.notes[note.path]!)).toEqual({ id: [], status: "to do" });
   });
 
   test("a note's own status, and nothing for a path that is not there", () => {
