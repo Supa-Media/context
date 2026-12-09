@@ -5,7 +5,7 @@
     "Run node scripts/check-convex-scope.mjs --write after removing Convex code, or after a sign-in addition."
   ],
   "auth": {
-    "tables": ["emailHandOffs","emailProofCodes","emailProofs","emailRecoveries","emailRecoveryCodes","issuedSignInCodes","oauthAuthorizations","oauthClients","oauthGrants","phoneCodes","phoneSignInPauses","reviewerPasswords","signInAlerts","signInEmailCodes","signInEmails","staffSecondFactors","staffStepUps","textSignInLinks","textsEarlierTokens"],
+    "tables": ["emailHandOffs","emailProofCodes","emailProofs","emailRecoveries","emailRecoveryCodes","issuedSignInCodes","oauthAuthorizations","oauthClients","oauthGrants","phoneCodes","phoneSignInPauses","reviewerPasswords","signInAlerts","signInDevices","signInEmailCodes","signInEmails","staffSecondFactors","staffStepUps","textSignInLinks","textsEarlierTokens"],
     "functionFiles": ["auth.ts","functions/authorizations.ts","functions/emailProof.ts","functions/emailRecovery.ts","functions/phoneCodes.ts","functions/phoneSignIn.ts","functions/reviewerPasswords.ts","functions/signInAlerts.ts","functions/signInCodes.ts","functions/signInEmails.ts","functions/staffSecondFactor.ts","functions/textSignIn.ts"],
     "routes": ["/gateway/session","/gateway/sessions/by-grant","/gateway/clients/register","/gateway/clients/get","/gateway/authorize/start","/gateway/codes/consume","/gateway/grants/create","/gateway/grants/rotate","/gateway/grants/revoke","/agent-texts/session","/agent-texts/app-session","DEV_SIGN_IN_PATH"]
   },
@@ -147,6 +147,7 @@
     "sharedInboxReads": ["by_user"],
     "sheetSources": ["by_key_hash","by_workspace_path"],
     "signInAlerts": ["by_expiresAt","by_token","by_user"],
+    "signInDevices": ["by_device","by_expiresAt","by_session","by_user","by_user_device"],
     "signInEmailCodes": ["by_user"],
     "signInEmails": ["by_email","by_user"],
     "signupAlertSubscribers": ["by_user"],
@@ -430,7 +431,7 @@
     "functions/sharedTitles.ts": ["now","titleAsks"],
     "functions/shares.ts": ["authorizeGrantRead","authorizeShareRead","createLinkShare","createShare","createTeamShare","gatewayCreateLink","gatewayListLinks","gatewayMintTeam","gatewayMintUnlisted","gatewayNameAndDescribe","gatewayRevokeLink","grantWriter","linkShareKind","listGrantedFolder","listSharedWithMe","listShares","liveEntry","mintLinkShare","previewForNote","previewForShortLink","previewTitleForToken","readGrantedNote","readSharedImage","readSharedNote","readShortLink","resolveShare","revokeShare","setShareCollecting","setShareSlug","shortLinkToken","stampEntryNoteIds","visibleGrantedPaths","writeGrantedNote"],
     "functions/sheetSources.ts": ["appendThroughSource","create","insertSource","list","noteSourceUse","revoke","sourceByKeyHash","spendSourceRows"],
-    "functions/signInAlerts.ts": ["myPhonePause","purgeExpiredAlerts","reportNotMe","resumePhoneSignIn","sendAlert","storeAlert","useAlert"],
+    "functions/signInAlerts.ts": ["alertUnlessKnownDevice","myPhonePause","purgeExpiredAlerts","purgeExpiredDevices","recordSignInDevice","reportDevice","reportNotMe","resumePhoneSignIn","sendAlert","storeAlert","useAlert"],
     "functions/signInCodes.ts": ["issue","mailToTeam"],
     "functions/signInEmails.ts": ["adoptGoogleAddress","codeFor","confirmAddEmail","consumeCode","mailCode","myEmails","prepareCode","removeEmail","setMailEmail","startAddEmail"],
     "functions/signupAlerts.ts": ["facts","send"],

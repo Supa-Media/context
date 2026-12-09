@@ -63,8 +63,9 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   let projects = [];
   try {
     projects = store.projectStalls?.owned?.(name, sees, now()) ?? [];
-  } catch {
-    // A project list never fails a check-in.
+  } catch (error) {
+    // A project list never fails a check-in; the failure is a code, never a path.
+    console.log(JSON.stringify({ event: "owned_projects_failed", reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
   }
   return { served: true, previousAt, items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }

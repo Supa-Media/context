@@ -101,10 +101,10 @@ describe("Pill (no pills: the owner, 2026-12-08)", () => {
 
 describe("TextField", () => {
   test.each<[InputSize, number, number]>([
-    ["sm", 28, radii.md],
-    ["md", 36, radii.md],
-    ["lg", 44, radii.control],
-  ])("size %s is %ipt tall with Button's %ipt corner", (size, height, radius) => {
+    ["sm", 28, radii.control],
+    ["md", 36, radii.control],
+    ["lg", 48, radii.control],
+  ])("size %s is %ipt tall with the %ipt corner (the owner, 2026-12-08)", (size, height, radius) => {
     mount(createElement(TextField, { label: "Name", size, testID: "field" }));
     const field = byTestId("field");
     expect(INPUT_HEIGHT[size]).toBe(height);
@@ -112,18 +112,20 @@ describe("TextField", () => {
     expect(css(field).borderTopLeftRadius).toBe(px(radius));
   });
 
-  test("on a phone md is drawn at 44, the height of a sheet's buttons", () => {
+  test("on a phone md is drawn as the 48 form field", () => {
     widthIs(390);
     mount(createElement(TextField, { label: "Passphrase", size: "md", testID: "md" }));
     mount(createElement(TextField, { label: "Filter", size: "sm", testID: "sm" }));
-    expect(css(byTestId("md")).height).toBe(px(44));
+    expect(css(byTestId("md")).height).toBe(px(48));
     expect(css(byTestId("md")).borderTopLeftRadius).toBe(px(radii.control));
     expect(css(byTestId("sm")).height).toBe(px(28));
   });
 
-  test("a field with no size is the 44 one forms already used", () => {
+  test("a field with no size is the 48 box every form uses, with no fill", () => {
     mount(createElement(TextField, { label: "Name", testID: "field" }));
-    expect(css(byTestId("field")).height).toBe(px(44));
+    expect(css(byTestId("field")).height).toBe(px(48));
+    expect(["rgba(0, 0, 0, 0)", "transparent"]).toContain(css(byTestId("field")).backgroundColor);
+    expect(css(byTestId("field")).borderTopWidth).toBe("1px");
   });
 
   test("a multiline field takes the height as its least and grows", () => {
