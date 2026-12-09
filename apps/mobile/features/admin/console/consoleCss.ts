@@ -251,8 +251,8 @@ ${ROOT_VARS}
 .sc .tgt .g .l{font-size:var(--t-meta);color:var(--dim)}
 .sc .tgt .g .v{font-size:var(--t-h3);font-weight:600;font-variant-numeric:tabular-nums}
 /* Active people: a person active days out of the window (pages/Active.web.tsx). */
-.sc .dbar{display:inline-block;width:84px;height:6px;border-radius:3px;background:var(--chip);position:relative;vertical-align:middle}
-.sc .dbar i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--accent)}
+.sc .dbar{display:inline-block;width:84px;height:6px;border-radius:var(--r-pill);background:var(--chip);position:relative;vertical-align:middle}
+.sc .dbar i{position:absolute;inset:0 auto 0 0;border-radius:var(--r-pill);background:var(--accent)}
 .sc .tgt .meter{height:6px;border-radius:3px;background:var(--chip);position:relative;margin-top:6px}
 .sc .tgt .meter i{position:absolute;inset:0 auto 0 0;border-radius:3px}
 .sc .tgt .meter b{position:absolute;top:-3px;width:2px;height:12px;background:var(--text2)}
