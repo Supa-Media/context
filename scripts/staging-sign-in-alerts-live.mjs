@@ -30,8 +30,6 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { ConvexHttpClient } from "convex/browser";
-import { makeFunctionReference } from "convex/server";
 import { StepError, elapsedMs, stagingGuard } from "./staging-browser-use-e2e.mjs";
 import { freshPhone, pause, persona, setUpByText, simulatorChat } from "./staging-text-signup-live.mjs";
 
@@ -76,6 +74,9 @@ export async function run(env = process.env, { log = console.log } = {}) {
   if (!agentmailKey) throw new StepError("AGENTMAIL_API_KEY is required (GitHub staging environment).");
   if (!/^[^\s@+]+@[^\s@]+$/.test(sharedInbox)) throw new StepError("AGENTMAIL_INBOX (the shared test inbox) is required.");
 
+  // Loaded here, not at the top: the pure helpers' tests run in Fast repository guards, which installs nothing.
+  const { ConvexHttpClient } = await import("convex/browser");
+  const { makeFunctionReference } = await import("convex/server");
   const ref = (name) => makeFunctionReference(name);
   const phone = freshPhone();
   const email = runAddress(sharedInbox);
