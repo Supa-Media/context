@@ -7,7 +7,7 @@ import { asUser, createUser, createWorkspace, seedGoogleConnection, setupTest } 
 
 /**
  * TEX LOOK-AHEAD: EACH NEW MESSAGE REACHES TEX AS TYPED FACTS (Steve Jobs's brief
- * `projects/backlog/tex-look-ahead/brief.md` in @supa, approved by Seyi 2026-12-09).
+ * `projects/backlog/tex-look-ahead/brief.md` in @supa; approved (Seyi, 2026-12-09)).
  *
  * Context's half, through the real pass record and the real pass job: with `tex.mail-arrived` on for the mailbox's
  * owner and a linked phone, the job asks the pass for arrivals and the record sends one `mailArrived` signal per
