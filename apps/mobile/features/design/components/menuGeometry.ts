@@ -101,7 +101,13 @@ export function offsetOfRow(items: readonly MenuItem<string>[], index: number): 
   return offset;
 }
 
-/** `position: fixed` is web-only and absent from React Native's style type. */
+/**
+ * `position: fixed` is web-only and absent from React Native's style type.
+ *
+ * A menu taller than the window is clamped to it by `place`, and the rows past the clamp scroll inside the box: without
+ * `overflowY`, react-native-web's View clips them, and the bottom of a long list cannot be reached at all (Sayo,
+ * 2026-12-08, on an area's Delegate menu: "i can't even scroll to see my own bots").
+ */
 export function fixedAt(box: Box): ViewStyle {
   return {
     position: "fixed",
@@ -109,5 +115,16 @@ export function fixedAt(box: Box): ViewStyle {
     top: box.top,
     width: box.width,
     maxHeight: box.height,
+    overflowY: "auto",
+    overscrollBehavior: "contain",
   } as unknown as ViewStyle;
+}
+
+/**
+ * Whether a scroll means "you are no longer pointing at this menu". A scroll of the page under the menu does; a scroll
+ * of the menu's own list (`inside`, its open boxes) does not, or the first turn of the wheel on a long menu closes it.
+ */
+export function scrollDismisses(target: unknown, inside: readonly ({ contains: (node: never) => boolean } | null | undefined)[]): boolean {
+  if (target === null || typeof target !== "object") return true;
+  return !inside.some((box) => box !== null && box !== undefined && box.contains(target as never));
 }

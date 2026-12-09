@@ -4,7 +4,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
 import { radii } from "../tokens";
 import { MARGIN, place, type Box } from "./popoverPlacement";
-import { ROW_HEIGHT, PADDING, BORDER, widthFor, heightFor, offsetOfRow, fixedAt } from "./menuGeometry";
+import { ROW_HEIGHT, PADDING, BORDER, widthFor, heightFor, offsetOfRow, fixedAt, scrollDismisses } from "./menuGeometry";
 import { useThemedStyles, type Colors } from "../theme";
 import { ItemRow, Separator } from "./MenuRow";
 import { MenuSheet } from "./MenuSheet";
@@ -217,7 +217,8 @@ function Popover<Id extends string = MenuActionId>({
    * `fixed` popover left hanging over a scrolled page points at whatever
    * happens to be under it now, which is how a menu ends up acting on the wrong
    * file. Listening in the capture phase catches scrolling inside the tree,
-   * which never reaches `window`.
+   * which never reaches `window`. A scroll of the menu's own list is the one
+   * exception (`scrollDismisses`): a menu taller than the window scrolls inside itself.
    */
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -226,12 +227,15 @@ function Popover<Id extends string = MenuActionId>({
       if (target !== null && subNode.current?.contains(target) === true) return;
       onDismiss();
     };
+    const onScroll = (event: Event) => {
+      if (scrollDismisses(event.target, [rootNode.current, subNode.current])) onDismiss();
+    };
     document.addEventListener("mousedown", onPointerDown, true);
-    document.addEventListener("scroll", onDismiss, true);
+    document.addEventListener("scroll", onScroll, true);
     window.addEventListener("blur", onDismiss);
     return () => {
       document.removeEventListener("mousedown", onPointerDown, true);
-      document.removeEventListener("scroll", onDismiss, true);
+      document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("blur", onDismiss);
     };
   }, [onDismiss]);
