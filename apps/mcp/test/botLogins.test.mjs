@@ -250,7 +250,7 @@ test("a several-bot send that names no bot, and an ask to nobody, are sent and t
   assert.match(said(unnamed), /mail dry run: from Wed Dec 9 this ask names no reader/);
   assert.doesNotMatch(said(unnamed), /several bots/, "as names the bot");
   assert.equal((await mailOf(text, "bots/grok-bot/mail/nora.md")).at(-1).mailKind, "ask", "the dry run sends it");
-  const named = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/nora.md", mail: { topic: "Status C", text: "Can you check?", kind: "ask", to: "reviewer", used: 0, as: "grok-bot" } });
+  const named = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/reviewer/mail/nora.md", mail: { topic: "Status C", text: "Can you check?", kind: "ask", to: "reviewer", used: 0, as: "grok-bot" } });
   assert.equal(named.isError, undefined, said(named));
   assert.doesNotMatch(said(named), /dry run/);
   assert.match(said(named), /mail told: reviewer/);
@@ -434,11 +434,36 @@ test("a named bot with a card may be asked in its own unjoined mail folder (Herm
   assert.equal(line.text, "Repro is in the thread.");
 });
 
-test("a named bot with a card may be asked in an area's mail though it never wrote there (Hermes, 2026-12-04)", async () => {
+// Hermes t_yrxi (2026-12-09) narrowed the 2026-12-04 rule: a named bot that is no member of another area's mail never
+// sees the line, so the send is refused and names the bot's own mail, where it is joined.
+test("a named bot with a card that is no member of another area's mail is refused, told its own mail (Hermes t_yrxi)", async () => {
   const { store, text } = await world({ role: "editor", name: "@nora" }, CARD, BUG_EXTRA);
   const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: OPS_NOTE, mail: { text: "Can you check the card?", to: "bug-basher", kind: "ask", used: 1 } });
-  assert.equal(sent.isError, undefined, said(sent));
-  assert.equal((await mailOf(text, OPS_NOTE)).at(-1).to, "bug-basher");
+  assert.equal(sent.isError, true, said(sent));
+  assert.match(said(sent), /^refused: "bug-basher" is not a member of this note's mail and this is not its own inbox/);
+  assert.match(said(sent), /bots\/nora\/bug-basher\/mail\//);
+  assert.doesNotMatch(await text(OPS_NOTE), /Can you check the card\?/);
+});
+
+// Hermes t_yrxi (2026-12-09): in its own inbox, its folder's mail or the mail of an area it holds, a bot that never
+// joined is joined for the sender, so the line lands where it reads. Sabotage: drop `autoJoin` in `mail.js` → these fail
+// on the joined line; answer false from `isOwnInbox` → they are refused.
+test("a named bot is joined for the sender in its own folder's mail and in an area it holds (Hermes t_yrxi)", async () => {
+  const QA_NOTE = "areas/qa/mail/nora.md";
+  const { store, text } = await world({ role: "editor", name: "@nora" }, CARD, { ...BUG_EXTRA, "areas/qa/about.md": "---\nowner: Bug Basher\n---\n\n# QA\n", [QA_NOTE]: "# Mail with QA\n" });
+  for (const path of [BUG_BOX, QA_NOTE]) {
+    const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { text: `Look at ${path}`, to: "bug-basher", kind: "ask", used: 1 } });
+    assert.equal(sent.isError, undefined, `${path}: ${said(sent)}`);
+    assert.match(said(sent), /mail: bug-basher was not a member of this note's mail; this is its own inbox, so it was joined here/);
+    const events = mail.parseMail(await text(path)).events;
+    assert.deepEqual(events.map(({ kind, from }) => `${kind}:${from}`).slice(-2), ["joined:bug-basher", `mail:${events.at(-1).from}`]);
+    assert.equal(events.at(-1).to, "bug-basher");
+    // Joined now: the next line is no join again.
+    const again = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { text: "And this?", to: "bug-basher", kind: "ask", topic: "Again", used: 1 } });
+    assert.equal(again.isError, undefined, said(again));
+    assert.doesNotMatch(said(again), /was not a member/);
+    assert.equal(mail.parseMail(await text(path)).events.filter((event) => event.kind === "joined").length, 1);
+  }
 });
 
 test("a bot that joined a mail folder's note and left it is refused until it comes back (2026-12-04)", async () => {

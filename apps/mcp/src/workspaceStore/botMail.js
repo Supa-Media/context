@@ -41,6 +41,7 @@ import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
 import { deliveredKind } from "../mail/kinds.js";
 import { isArchivedPath } from "../mail/archive.js";
+import { newJoins, owedTo } from "./mailRedeliver.js";
 
 const { parseMail, SILENT_KINDS } = mail;
 const { mailJoinName } = areaBots;
@@ -186,7 +187,10 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const object = objects.get(`notes/${noteId}.md`);
     if (!object?.body) return;
     const text = new TextDecoder().decode(object.body);
-    const lines = parseMail(text).events.filter((event) => event.kind === "mail");
+    const events = parseMail(text).events;
+    // A bot that just joined is handed the asks it was named in here before (`mailRedeliver.js`, Hermes t_yrxi).
+    redeliver(noteId, row, area, events);
+    const lines = events.filter((event) => event.kind === "mail");
     const newest = lines[lines.length - 1];
     // The thread the line is in and its opener's topic, for the bot's webhook (`projects/mail-threading`, draft 3 §1).
     const threadOf = (line) => ({ thread: line.thread, ...(() => {
@@ -228,6 +232,22 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
       routines?.inbox?.states?.track({ bot: message.bot, noteId, note: row.path, thread: message.thread ?? null }, message, reply);
     };
     for (const line of fresh) noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake });
+  }
+
+  /** Each new join by a bot with a card: the lines still owed to it here go in its queue, as asks sent now. */
+  function redeliver(noteId, row, area, events) {
+    for (const { event, index } of newJoins(sql, noteId, events, now())) {
+      const name = event.from;
+      if (bots.cardOfMail(name) === null) continue;
+      for (const line of owedTo(events, name, index)) {
+        routines?.inbox?.add({ bot: name, noteId, note: row.path, kind: "mail", area, from: line.from, at: now(), ask: true, addressed: "one", thread: line.thread, text: line.text });
+        try {
+          Promise.resolve(tell({ bot: name, area, note: row.path, from: line.from, thread: line.thread })).catch(() => null);
+        } catch {
+          // A wake that fails leaves the ask in the queue for the bot's check-in.
+        }
+      }
+    }
   }
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */

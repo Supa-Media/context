@@ -84,6 +84,10 @@ function heldLine(item) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
+  if (item.kind === "dead_letter" && item.reason === "not_member") {
+    // Not "never saw": the bot could not see it, as it is not a member of the note's mail (Hermes t_yrxi, 2026-12-09).
+    return `- dead letter: recipient not a member of ${item.note}: your ask to ${item.bot}${at ? `, ${at}` : ""}${thread}. Send it in ${item.bot}'s own mail or have it join this note's mail, then close it here`;
+  }
   if (item.kind === "dead_letter") {
     const why = item.reason === "dropped" ? "dropped from its queue unanswered" : "still unseen after escalating";
     return `- dead letter: ${item.bot} never saw an ask${sender}${at ? `, ${at}` : ""} (${why}): ${item.note}${thread}`;
@@ -95,7 +99,7 @@ function heldLine(item) {
 /** An ask this bot sent that needs its eye (`askStates.js` `sentBy`): escalated (unseen, or past due), dead-lettered, or overdue. */
 function sentLine(item) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
-  const where = item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `${item.state === "sent" ? "unseen" : `${item.state}, past due`}, escalated to ${item.escalatedTo}` : item.state;
+  const where = item.dead === true && item.reason === "not_member" ? `recipient not a member of ${item.note}` : item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `${item.state === "sent" ? "unseen" : `${item.state}, past due`}, escalated to ${item.escalatedTo}` : item.state;
   const overdue = item.overdue === true && typeof item.dueAt === "number" ? `, overdue since ${easternLabel(item.dueAt)}` : "";
   return `- your ask to ${item.bot}: ${where}${overdue}: ${item.note}${thread}`;
 }

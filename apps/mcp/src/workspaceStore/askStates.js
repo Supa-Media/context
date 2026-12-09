@@ -34,6 +34,8 @@ const { mailJoinName } = areaBots;
 export const LOOP_LIMIT_MS = 20 * 60 * 1000;
 /** A person, or a name with no bot card. */
 export const PERSON_LIMIT_MS = 60 * 60 * 1000;
+/** The dead-letter reason for an ask whose bot is not a member of its note's mail (Hermes, t_yrxi, 2026-12-09). */
+export const NOT_MEMBER = "not_member";
 /** Still unseen this long after it escalated (or would have), it is a dead letter. */
 export const DEAD_AFTER_MS = 60 * 60 * 1000;
 /** Webhook retries after a non-2xx or no answer: 1, 2, 4, 8, 16, then 32 minutes. Then the bot's checks are the way. */
@@ -70,12 +72,19 @@ export function stateOf(row) {
  * @param {any} sql
  * @param {{bots?: () => any, facts?: any, areasRoot?: () => string|null, tell?: (message: object) => any, rows?: any, arm?: () => void, now?: () => number}} deps
  */
-export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, rows = null, arm = () => {}, now = Date.now } = {}) {
+export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, rows = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
   // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
   sql.exec("UPDATE ws_ask_states SET escalation_closed_at = seen_at WHERE escalation_closed_at IS NULL AND escalated_at IS NOT NULL AND seen_at IS NOT NULL AND seen_at >= escalated_at");
   const where = () => ({ bots: bots(), facts, areasRoot });
+  const memberOf = (row) => {
+    try {
+      return isMember(row) !== false;
+    } catch {
+      return true;
+    }
+  };
 
   /** Whether `name` is a bot (a card signs it): its limit is a loop's, else a person's. */
   const limitOf = (name) => (bots()?.cardOfMail?.(name) ? LOOP_LIMIT_MS : PERSON_LIMIT_MS);
@@ -94,8 +103,10 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
 
   function deadLetter(row, at, reason) {
     const principal = principalOf(bots(), row.bot, { facts, areasRoot });
-    const owner = principal === null ? null : deadLetterOwnerOf(where(), principal);
-    sql.exec("UPDATE ws_ask_states SET dead_at = ?, dead_owner = ?, dead_principal = ?, dead_reason = ? WHERE bot = ? AND note_key = ? AND thread_key = ?", at, owner, principal, reason, row.bot, row.note_key, row.thread_key);
+    // A recipient that is not a member of the note never had the ask: a delivery fault, not a dark seat, so it goes back
+    // to its sender and never to the principal's delegate (Hermes, t_yrxi, 2026-12-09); an escalation it was under closes.
+    const owner = reason === NOT_MEMBER ? mailJoinName(row.sender ?? "") || null : principal === null ? null : deadLetterOwnerOf(where(), principal);
+    sql.exec("UPDATE ws_ask_states SET dead_at = ?, dead_owner = ?, dead_principal = ?, dead_reason = ?, escalation_closed_at = CASE WHEN ? THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND thread_key = ?", at, owner, principal, reason, reason === NOT_MEMBER ? 1 : 0, at, row.bot, row.note_key, row.thread_key);
     return { bot: row.bot, note: row.note, owner, reason };
   }
 
@@ -315,6 +326,11 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const escalated = [];
       const open = all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND seen_at IS NULL AND dead_at IS NULL AND legacy = 0 AND limit_at <= ?", at));
       for (const row of open) {
+        // Unseen because its bot is not a member of the note: no escalation, straight back to the sender.
+        if (!memberOf(row)) {
+          dead.push(deadLetter(row, at, NOT_MEMBER));
+          continue;
+        }
         if (row.escalated_at == null) {
           // Nobody to escalate to (or the delegate is the bot that missed it): the hour to dead letter starts anyway.
           const to = escalationTarget(row);
@@ -373,7 +389,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         if (!escalated && row.dead_at == null && !overdue) continue;
         const path = pathOf(row);
         if (path === null || !sees(path)) continue;
-        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(escalated && row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
+        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(escalated && row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true, reason: row.dead_reason ?? null } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
       }
       return out;
     },
