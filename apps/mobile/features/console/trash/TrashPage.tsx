@@ -31,8 +31,8 @@ import { radii } from "../../design/tokens/radii";
  * stays beside it. What goes soonest first, in bold red under "Erased this
  * week"; Restore on every row; no Delete forever (Dev2, 2026-10-14).
  *
- * The list is `trash.listTrash` (or, behind `files.app-trash-list-in-objects`, the
- * workspace object's list through the gateway; see `useTrashListing`), which
+ * The list is the workspace object's list through the gateway (or
+ * `trash.listTrash` when the object is not the one to answer; see `useTrashListing`), which
  * shows only what this person could see before it was trashed. A refused list
  * shows no rows, only the unavailable line. Restore is the ordinary `restoreTrashEntry`; the row
  * leaves the list when the server says it is back, and a "Restored" line with

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "@jest/globals";
-import { TRASH_LIST_FLAG, trashListThroughGateway, type TrashListTarget } from "../features/console/trash/gatewayTrashList";
+import { trashListThroughGateway, type TrashListTarget } from "../features/console/trash/gatewayTrashList";
 
 /**
  * The Trash page's list through the gateway's `POST /files/trash-list` (`features/console/trash/gatewayTrashList.ts`),
- * behind the `files.app-trash-list-in-objects` flag. A list the object answers is shown; only "this is not the
+ * for everyone since 2026-12-09. A list the object answers is shown; only "this is not the
  * object's to answer" (`409 not_object`, no origin, no fetch, a failed mint, a network failure or a timeout, a 401 a
  * re-mint did not cure) falls back to Convex; every other answer is a refusal and shows no list.
  *
@@ -51,12 +51,6 @@ function target(overrides: Partial<TrashListTarget> = {}): TrashListTarget {
     ...overrides,
   };
 }
-
-describe("the flag", () => {
-  test("is named as the flag the page checks", () => {
-    expect(TRASH_LIST_FLAG).toBe("files.app-trash-list-in-objects");
-  });
-});
 
 describe("a 200 the object answers", () => {
   test("is listed, with its fields read by name", async () => {
