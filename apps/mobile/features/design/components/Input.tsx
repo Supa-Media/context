@@ -19,7 +19,7 @@ import { Text } from "./Text";
  * Editable counterparts to `Field` — same eyebrow label, but you can type in
  * them.
  *
- * Sayo's pick (Dec 8): a line to write on, no box or fill. The label above,
+ * the owner's pick (Dec 8): a line to write on, no box or fill. The label above,
  * help below. Rest is a `--line-strong` bottom hairline; focus is a thicker
  * accent line; an error is a crit line with the fix in `critText` below.
  * Nothing new is invented; the tokens are the same ones every other surface
