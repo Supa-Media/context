@@ -1,0 +1,68 @@
+# The three starter notes on a fresh workspace (SUPA-205), live against staging
+# with real mail.
+#
+# Runs scripts/staging-starter-notes-live.mjs: a web sign-up and a Tex sign-up
+# (first touch /texts) are made with mailed codes and laid out as the welcome
+# screens do. It passes when each gets the three starters in its own approved
+# words, a Tex sign-up's about save fills them with the person's own lines only,
+# an edited starter is left alone by a later about save, and an existing
+# workspace gets none. Stand-in facts only; the accounts are deleted at the end.
+#
+# Manual only, from main: it creates real accounts and sends real mail. It uses
+# the staging environment's AGENTMAIL_API_KEY, AGENTMAIL_INBOX and
+# CONVEX_DEPLOY_KEY, as Sign-up channels (staging) does.
+name: Starter notes (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      screenshots:
+        description: "Also shoot each new workspace's starters at phone and desktop width."
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: starter-notes-staging
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: A fresh workspace opens with its starter notes
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 25
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+      AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
+      AGENTMAIL_INBOX: ${{ secrets.AGENTMAIL_INBOX }}
+      SCREENSHOTS: ${{ inputs.screenshots }}
+      SCREENSHOT_DIR: starter-shots
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install a browser for the screenshots
+        if: inputs.screenshots
+        working-directory: apps/mobile
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Sign up on the web and by Tex, and read the starter notes
+        run: node scripts/staging-starter-notes-live.mjs
+      - name: Keep the screenshots
+        if: always() && inputs.screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: starter-notes-screenshots
+          path: starter-shots/
+          if-no-files-found: ignore
+          retention-days: 7
