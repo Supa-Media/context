@@ -13,11 +13,14 @@
  * So over any window, `sum(allowed)` is tool_stats' `allowedCalls` (calls less the two refusals) and `sum(failed)` its
  * `allowedFailed`. Each row is dated by its own record's `at`, as tool_stats reads each table by its own `at`.
  * Names and numbers only: a tool's name from Tex's fixed list, never an argument, a reason or who called it.
+ *
+ * `staging` is 1 on a row from staging Tex's test persona (a turn under one of its grants, a failure marked when it
+ * was recorded), 0 on anyone else's, so the sheet can show staging apart (Tex Worker, 2026-12-09, `texToolStats.ts`).
  */
 
 import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
-import { isNotThisTurn } from "./texToolStats";
+import { isNotThisTurn, stagingGrantIdsOf } from "./texToolStats";
 
 /** One read's most turns and failures: an hourly run reads a few hours, a first run a day. */
 export const MAX_TOOL_TURNS_READ = 2_500;
@@ -25,10 +28,10 @@ export const MAX_TOOL_FAILURES_READ = 5_000;
 
 const NOT_HELD = new Set(["not_offered", "no_such_action"]);
 
-export type ToolCallRow = { id: string; at: number; tool: string; allowed: 1 | 0 | -1; failed: 1 | 0 };
+export type ToolCallRow = { id: string; at: number; tool: string; allowed: 1 | 0 | -1; failed: 1 | 0; staging: 1 | 0 };
 
-type TurnLike = { _id: string; at: number; trace: Array<{ kind: string; tool?: string; six?: string; held?: boolean }> };
-type FailureLike = { _id: string; at: number; tool: string; cause: string; why: string };
+type TurnLike = { _id: string; at: number; staging?: boolean; trace: Array<{ kind: string; tool?: string; six?: string; held?: boolean }> };
+type FailureLike = { _id: string; at: number; tool: string; cause: string; why: string; staging?: boolean };
 
 /** The rows for these turns and failures, oldest first. Pure: the test holds it to `toolStatsReport`. */
 export function toolCallRowsOf(turns: TurnLike[], failures: FailureLike[]): ToolCallRow[] {
@@ -36,12 +39,12 @@ export function toolCallRowsOf(turns: TurnLike[], failures: FailureLike[]): Tool
   for (const turn of turns) {
     turn.trace.forEach((entry, index) => {
       if (entry.kind !== "tool" || entry.tool === undefined || entry.held === true) return;
-      rows.push({ id: `${turn._id}:${index}`, at: turn.at, tool: entry.six ?? entry.tool, allowed: 1, failed: 0 });
+      rows.push({ id: `${turn._id}:${index}`, at: turn.at, tool: entry.six ?? entry.tool, allowed: 1, failed: 0, staging: turn.staging === true ? 1 : 0 });
     });
   }
   for (const failure of failures) {
     const refused = isNotThisTurn(failure) || NOT_HELD.has(failure.cause);
-    rows.push({ id: String(failure._id), at: failure.at, tool: failure.tool, allowed: refused ? -1 : 0, failed: refused ? 0 : 1 });
+    rows.push({ id: String(failure._id), at: failure.at, tool: failure.tool, allowed: refused ? -1 : 0, failed: refused ? 0 : 1, staging: failure.staging === true ? 1 : 0 });
   }
   return rows.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
@@ -66,12 +69,13 @@ export async function toolCallRowsSince(ctx: QueryCtx, since: number, now: numbe
   if (turns.length > MAX_TOOL_TURNS_READ) upTo = Math.min(upTo, turns[MAX_TOOL_TURNS_READ - 1].at);
   if (failures.length > MAX_TOOL_FAILURES_READ) upTo = Math.min(upTo, failures[MAX_TOOL_FAILURES_READ - 1].at);
   const cut = upTo < now;
+  const stagingGrants = await stagingGrantIdsOf(ctx, process.env);
   const keptTurns = turns.slice(0, MAX_TOOL_TURNS_READ).filter((turn) => turn.at <= upTo);
   const keptFailures = failures.slice(0, MAX_TOOL_FAILURES_READ).filter((failure) => failure.at <= upTo);
   return {
     rows: toolCallRowsOf(
-      keptTurns.map((turn) => ({ _id: turn._id as Id<"agentTurns"> as string, at: turn.at, trace: turn.trace })),
-      keptFailures.map((failure) => ({ _id: failure._id as string, at: failure.at, tool: failure.tool, cause: failure.cause, why: failure.why })),
+      keptTurns.map((turn) => ({ _id: turn._id as Id<"agentTurns"> as string, at: turn.at, staging: stagingGrants.has(String(turn.grantId)), trace: turn.trace })),
+      keptFailures.map((failure) => ({ _id: failure._id as string, at: failure.at, tool: failure.tool, cause: failure.cause, why: failure.why, staging: failure.staging === true })),
     ),
     cut,
   };

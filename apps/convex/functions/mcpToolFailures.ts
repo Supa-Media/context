@@ -19,6 +19,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";
 import { dayKey } from "./lib/usage";
+import { stagingPersonaOf } from "./lib/stagingPersona";
 
 /** Long enough to see a fix hold over weeks; the dashboard's widest window is 90 days. */
 export const TOOL_FAILURE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
@@ -76,6 +77,9 @@ export const recordToolFailures = internalMutation({
     if (args.expectedWorkspaceId !== null && args.expectedWorkspaceId !== session.workspaceId) return 0;
     if (!(TOOL_FAILURE_KINDS as readonly string[]).includes(args.kind)) return 0;
     const at = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+    // Staging Tex runs on this Context as one test persona; its failures are marked so the numbers show them apart.
+    // By the person the grant is, not its workspace: a group chat's grant answers in the chat's home, not the persona's.
+    const staging = stagingPersonaOf(process.env)?.userId === session.actorUserId;
     let kept = 0;
     for (const failure of args.failures.slice(0, MAX_FAILURES_PER_REPORT)) {
       if (!TOOL_NAME.test(failure.tool) || !(TOOL_FAILURE_CAUSES as readonly string[]).includes(failure.cause)) continue;
@@ -87,6 +91,7 @@ export const recordToolFailures = internalMutation({
         cause: failure.cause,
         why: keptWhy(failure.why),
         ...(failure.model !== undefined && MODEL.test(failure.model) ? { model: failure.model } : {}),
+        ...(staging ? { staging: true as const } : {}),
       });
       kept += 1;
     }

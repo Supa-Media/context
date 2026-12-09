@@ -60,6 +60,21 @@ sentence Tex's gateway writes ("isn't on this turn", "isn't available on this
 turn"), and each row counts once. Tests:
 `apps/convex/__tests__/toolFailureSplit.test.ts`.
 
+**Staging Tex is counted apart** (Tex Worker, 2026-12-09). Staging Tex runs on
+production Context as one staff test persona (`TEX_STAGING_PERSONA`), and its
+runs push edges on purpose, so its failures landed in a number meant for
+people (on Dec 9 every draw_visual and notify failure was staging's).
+`tool_stats` returns `staging` and `production` (turns, calls, failures and
+their split) beside the unchanged headline; `tex-tool-calls.csv` rows say
+`staging` 1 or 0, and the daily sheet keeps staging's share and
+`production_failure_rate`. A turn is staging's when its grant is one of the
+persona's (a group chat's turn is recorded in the chat's home, so the
+workspace would miss it); a failure row is marked `staging` when it is
+recorded, from the person the sending grant is. The mark names nobody: the
+persona is the company's test account. Rows before 2026-12-09 carry no mark.
+The headline still counts both until Steve Jobs says to drop staging from it.
+Tests: `apps/convex/__tests__/toolStatsStaging.test.ts`.
+
 **Not covered:** a job on a person's own computer runs Claude Code or Codex
 there, whose tool calls never pass through `runTurn`.
 

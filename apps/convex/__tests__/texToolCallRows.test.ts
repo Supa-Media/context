@@ -106,11 +106,11 @@ describe("the Tool failures area's live reading", () => {
       ],
     );
     expect(rows).toEqual([
-      { id: "t1:0", at: 5, tool: "write", allowed: 1, failed: 0 },
-      { id: "f1", at: 6, tool: "orient", allowed: -1, failed: 0 },
-      { id: "f2", at: 7, tool: "write", allowed: -1, failed: 0 },
-      { id: "f3", at: 8, tool: "fetch", allowed: -1, failed: 0 },
-      { id: "f4", at: 9, tool: "browse", allowed: 0, failed: 1 },
+      { id: "t1:0", at: 5, tool: "write", allowed: 1, failed: 0, staging: 0 },
+      { id: "f1", at: 6, tool: "orient", allowed: -1, failed: 0, staging: 0 },
+      { id: "f2", at: 7, tool: "write", allowed: -1, failed: 0, staging: 0 },
+      { id: "f3", at: 8, tool: "fetch", allowed: -1, failed: 0, staging: 0 },
+      { id: "f4", at: 9, tool: "browse", allowed: 0, failed: 1, staging: 0 },
     ]);
   });
 });
