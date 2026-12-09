@@ -10,7 +10,7 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 Thing,Desktop,Phone
 Colours,"Paper (light) and graphite (dark)","The same paper and graphite (R15: Sayo, Dec 8; Seyi, 7:49 AM ET Dec 9). This replaces the Oct 15 rule of Apple's system white, black and greys (phoneColors.ts), which the code still uses until it is rolled out"
 Type,"Pointer scale: ui 13, title 30","Touch scale: ui 16, lede and body 17, title 28, page titles 34"
-Targets,"Pointer; rows 36","44 everywhere (hard floor 24); rows 48"
+Targets,"Pointer; row height 36","44 everywhere (hard floor 24); row height 48"
 Navigation,"Explorer, path, right rail","Bottom bar of five keys (Back, Browse, Search, New, Recent); Browse opens the tree as a full page"
 Note actions,"Menus and the toolbar","Top right: read/edit and •••; ••• opens its menu from the button (today it opens a sheet)"
 Account,"Account button bottom left","Avatar top left; its menu opens from it"

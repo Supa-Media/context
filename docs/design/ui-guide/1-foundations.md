@@ -45,7 +45,7 @@ display,40,46,Instrument Sans,Landing and first run only
 
 ## Spacing (Option A)
 
-4, 8, 12, 16, 24, 32, and nothing else. The bigger the separation, the bigger the gap: inside a chip 8, inside a row 12, between paragraphs 16, between groups 24, section to title and page gutters 32 (16 on a phone). Finding: `tokens/spacing.ts` still offers 20 and 28 (`x5`, `x7`); they come out.
+4, 8, 12, 16, 24, 32, and nothing else. The bigger the separation, the bigger the gap: inside a chip 8, inside a row (12), between paragraphs 16, between groups 24, section to title and page gutters 32 (16 on a phone). Finding: `tokens/spacing.ts` still offers 20 and 28 (`x5`, `x7`); they come out.
 
 ## Corners
 
