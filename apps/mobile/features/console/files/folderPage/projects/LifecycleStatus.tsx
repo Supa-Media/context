@@ -247,7 +247,11 @@ export function LifecycleStatus({
             <StatusWords tone={notStarted ? "done" : TONE[blocker.kind]} variant="rowTitle" textStyle={styles.sentence} style={styles.blockerWords} testID="lifecycle-blocker-words">
               {blocker.words}
             </StatusWords>
-            {file === null ? null : <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />}
+            {file === null ? null : (
+              <View style={styles.openLink}>
+                <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />
+              </View>
+            )}
           </View>
           {mine === null || head === undefined ? null : (
             <View style={styles.blockerAct} testID="lifecycle-approve-row">
@@ -339,7 +343,7 @@ function StepLine({
           </Text>
         ) : null}
         {due === null ? null : due.overdue ? (
-          <StatusWords tone="waiting" textStyle={styles.overdue} testID={`lifecycle-step-${step.id}-overdue`}>
+          <StatusWords tone="waiting" style={styles.overdueBox} textStyle={styles.overdue} testID={`lifecycle-step-${step.id}-overdue`}>
             overdue
           </StatusWords>
         ) : (
@@ -478,6 +482,8 @@ const makeStyles = (colors: Colors) =>
     sentence: { fontWeight: "500" },
     // The words take the line, and Open keeps its place at the line's end.
     blockerWords: { flexShrink: 1, minWidth: 0 },
+    // Open keeps its words whole at the line's end.
+    openLink: { flexShrink: 0, marginLeft: "auto" },
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     lineTap: { minHeight: 44 },
     words: { flex: 1, minWidth: 0, color: colors.text },
@@ -485,6 +491,7 @@ const makeStyles = (colors: Colors) =>
     done: { color: colors.chromeMuted, textDecorationLine: "line-through", textDecorationColor: colors.lineStrong },
     blockedName: { flexShrink: 1, minWidth: 0 },
     overdue: { color: colors.warnText },
+    overdueBox: { alignSelf: "center" },
     who: { color: colors.text2 },
     later: { color: colors.chromeMuted },
     when: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
