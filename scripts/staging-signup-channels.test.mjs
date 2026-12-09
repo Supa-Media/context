@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needsAdmission, readDoors } from "./staging-signup-channels.mjs";
+import { needsAdmission, readDoors, referralSent } from "./staging-signup-channels.mjs";
 
 test("an open sign-up admits the host at once; invite-only waits for staff", () => {
   assert.equal(needsAdmission({ status: "admitted" }), false);
@@ -24,4 +24,9 @@ test("a door wrong in the export, or missing from it, is named", () => {
   const { lines, wrong } = readDoors(table, exported, doors);
   assert.deepEqual(wrong, ["teammate", "friend"]);
   assert.equal(lines[0], "teammate: table invitation, export invite (expected invitation)");
+});
+
+test("with sign-up open a referral answers already and is not walked", () => {
+  assert.equal(referralSent({ status: "sent" }), true);
+  assert.equal(referralSent({ status: "already" }), false);
 });

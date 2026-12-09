@@ -26,3 +26,8 @@ export function readDoors(table, exported, doors) {
   }
   return { lines, wrong };
 }
+
+/** Whether `referrals.send` sent a referral. `already` means the address needs none (open sign-up), so none was sent. */
+export function referralSent(answer) {
+  return answer?.status === "sent";
+}

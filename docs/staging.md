@@ -212,7 +212,10 @@ real mail on the same shared AgentMail inbox, a host signs in and sends a
 shared-note (`/s`) first touch, invites a teammate into a shared workspace, and
 refers a friend. The run passes when, in `signupChannels` and in the usage export
 sign-ups.csv is written from, the teammate reads `invitation`, the friend
-`referral` and the host `invite`. It deletes the three accounts at the end. The
+`referral` and the host `invite`. While staging's sign-up is open (`OPEN_SIGNUP`), nobody needs a referral, so
+`referrals.send` answers `already` and the run skips the friend, saying so; the
+Convex suite (`signupChannels.test.ts`) proves that door. It deletes the accounts
+at the end. The
 guest pass door needs a live Tex guest chat and a real number, so
 `apps/convex/__tests__/guestPass.test.ts` proves it instead.
 
