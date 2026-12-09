@@ -30,17 +30,17 @@ describe("a menu taller than the window", () => {
 });
 
 describe("the Delegate menu's bots", () => {
-  const whose: Record<string, string> = { Finance: "@seyi", Pablo: "@shyoh", Hermes: "@seyi", Muse: "@shyoh", Pipeline: "" };
+  const whose: Record<string, string> = { Finance: "@ada", Quill: "@lin", Ledger: "@ada", Juno: "@lin", Pipeline: "" };
   const belongsTo = (bot: string) => whose[bot] ?? "";
-  const bots = ["Finance", "Pablo", "Hermes", "Muse", "Pipeline"];
+  const bots = ["Finance", "Quill", "Ledger", "Juno", "Pipeline"];
 
   test("the owner's own bots come first, each half in its order", () => {
-    expect(ownersBotsFirst(bots, "@shyoh", belongsTo)).toEqual(["Pablo", "Muse", "Finance", "Hermes", "Pipeline"]);
-    expect(ownersBotsFirst(bots, " @SHYOH ", belongsTo)).toEqual(["Pablo", "Muse", "Finance", "Hermes", "Pipeline"]);
+    expect(ownersBotsFirst(bots, "@lin", belongsTo)).toEqual(["Quill", "Juno", "Finance", "Ledger", "Pipeline"]);
+    expect(ownersBotsFirst(bots, " @LIN ", belongsTo)).toEqual(["Quill", "Juno", "Finance", "Ledger", "Pipeline"]);
   });
 
   test("no owner, or an owner with no bots, leaves the order as it was", () => {
     expect(ownersBotsFirst(bots, null, belongsTo)).toEqual(bots);
-    expect(ownersBotsFirst(bots, "@ada", belongsTo)).toEqual(bots);
+    expect(ownersBotsFirst(bots, "@kim", belongsTo)).toEqual(bots);
   });
 });
