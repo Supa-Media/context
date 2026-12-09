@@ -120,8 +120,13 @@ test("the peek floats: it lands where the column was and moves nothing", async (
   expect(note.x).toBe(folded.x);
   expect(note.width).toBe(folded.width);
 
-  // And it arrives over the editor, at the width the column had.
-  expect(peek.x).toBeGreaterThan(note.x - 1);
+  // And it arrives on the note card's leading edge, at the width the column
+  // had: not over the gutter or the closed seam it was summoned from, and not
+  // adrift inside the card either. Within the card's own hairline, because the
+  // fixture's slot is measured inside the card's 1pt left border, which the
+  // peek lies over. A stale token in the sum (the rail's seam, retired with
+  // the rail) put it a point further left, over the gutter.
+  expect(Math.abs(peek.x - note.x)).toBeLessThanOrEqual(1);
   // Within the column's own hairline: the fixture's slot is measured inside the
   // column's 1pt right border, and the floating panel has none.
   expect(Math.abs(peek.width - column.width)).toBeLessThanOrEqual(1);
