@@ -21,7 +21,7 @@ import { Text } from "./Text";
 export type PillTone = "ok" | "warn" | "crit" | "neutral" | "accent";
 
 /**
- * Retired as a capsule (Sayo, Dec 8, 2026: "NO STATUS PILLS ... HARD RULE FOR
+ * Retired as a capsule (the owner, 2026-12-08: "NO STATUS PILLS ... HARD RULE FOR
  * ALL EVERYTHING"). Kept as a name so its 118 callers move in one change:
  * a Pill now draws as `StatusWords`, plain words with a coloured pencil mark
  * (green underline on track, amber underline waiting, red highlighter blocked,
@@ -87,7 +87,7 @@ export function Pill({
   const colors = useColors();
   const [focused, setFocused] = useState(false);
   /*
-    No pills (Sayo, Dec 8, 2026): every Pill now draws as status words. The
+    No pills (the owner, 2026-12-08): every Pill now draws as status words. The
     tone picks the pencil mark, the capsule, wash, hairline and dot are gone.
     A picked filter is circled in pencil like LoopChoice. `dot`, `flat` and
     `dashed` stay in the props so callers compile; `dashed` (not measured)
@@ -137,7 +137,7 @@ export function Pill({
   );
 }
 
-/** Pill tone to status look: the five old tones onto Sayo's four marks. */
+/** Pill tone to status look: the five old tones onto the owner's four marks. */
 const STATUS_FOR: Record<PillTone, StatusTone> = {
   ok: "ok",
   warn: "waiting",

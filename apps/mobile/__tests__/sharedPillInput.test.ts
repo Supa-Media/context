@@ -52,7 +52,7 @@ const byTestId = (id: string) => {
 const css = (node: HTMLElement) => getComputedStyle(node);
 const px = (n: number) => `${n}px`;
 
-describe("Pill (no pills: Sayo, Dec 8, 2026)", () => {
+describe("Pill (no pills: the owner, 2026-12-08)", () => {
   test.each<PillTone>(["ok", "warn", "crit", "neutral", "accent"])("%s draws as words, never a capsule", (tone) => {
     mount(createElement(Pill, { tone, testID: "pill", children: "Live" }));
     const pill = byTestId("pill");
@@ -67,7 +67,7 @@ describe("Pill (no pills: Sayo, Dec 8, 2026)", () => {
     expect(byTestId("with").querySelectorAll("[aria-hidden='true']").length).toBe(0);
   });
 
-  test("each tone gets Sayo's mark: underline on track and waiting, highlighter blocked, none otherwise", () => {
+  test("each tone gets the owner's mark: underline on track and waiting, highlighter blocked, none otherwise", () => {
     expect(statusMark("ok")).toBe("underline");
     expect(statusMark("waiting")).toBe("underline");
     expect(statusMark("blocked")).toBe("marker");

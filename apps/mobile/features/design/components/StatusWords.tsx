@@ -6,7 +6,7 @@ import type { SketchLook } from "./sketch/sketchGeometry";
 import { Text, type TextVariant } from "./Text";
 
 /**
- * How a status reads (Sayo, 2026-12-08, the hard rule in the UI/UX guide, sections 2 and 7: "no status pills,
+ * How a status reads (the owner, 2026-12-08, the hard rule in the UI/UX guide, sections 2 and 7: "no status pills,
  * anywhere"): plain words with a coloured pencil mark, never a capsule, badge, tinted tag or coloured dot.
  *
  * - `ok` (on track): a green pencil underline.
