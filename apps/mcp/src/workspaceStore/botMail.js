@@ -104,8 +104,11 @@ export function helperOfNote(path) {
   return match === null || !isNotePath(path) ? null : match[1];
 }
 
-/** The bot an area's `about.md` props say answers its mail: a bot owner, else a person owner's delegate; or null. */
-export function botOfArea(propsJson) {
+/**
+ * The bot an area's `about.md` props say answers its mail: a bot owner, else a person owner's delegate seat (when
+ * `bots.seatOf` answers, `botDirectory.js`), else the area's own delegate line; or null.
+ */
+export function botOfArea(propsJson, bots = null) {
   let properties;
   try {
     properties = JSON.parse(propsJson ?? "null")?.properties ?? {};
@@ -119,7 +122,7 @@ export function botOfArea(propsJson) {
     return holder.startsWith("@") || holder.toLowerCase() === "tex" ? null : holder;
   }
   // The area's holder: one rule, shared with mail to a role (`mailRoles.cjs`, agent mail v2 change 8).
-  return holderOfArea(properties);
+  return holderOfArea(properties, bots?.seatOf ?? null);
 }
 
 /**
@@ -148,12 +151,12 @@ export function cardFolderBot(area, propsJson) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: {bot: string, area: string, note: string, from: string}) => void, defer?: (work: () => void) => void}} deps
  */
-export function botMailWatch(sql, { rows, objects, facts, tell, routines = null, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function botMailWatch(sql, { rows, objects, facts, tell, routines = null, seats = () => undefined, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   // The seat each sender writes from, so a reply reaches whoever holds the asking seat now (`mailRoute.js`).
   // The bot cards, so a holder line reaches the mail name its card says (`botDirectory.js`).
-  const bots = routines?.bots ?? botDirectory({ rows, facts, areasRoot: findAreasRoot, now });
-  const route = mailRoute(sql, { rows, facts, areasRoot: findAreasRoot, holderOf: botOfArea, mailOf: bots.mailOf, isBotMail: (name) => bots.cardOfMail(name) !== null });
+  const bots = routines?.bots ?? botDirectory({ rows, facts, areasRoot: findAreasRoot, seats, now });
+  const route = mailRoute(sql, { rows, facts, areasRoot: findAreasRoot, holderOf: (props) => botOfArea(props, bots), mailOf: bots.mailOf, isBotMail: (name) => bots.cardOfMail(name) !== null });
   // An ask that links a task note closes when that note is saved finished (`askUntil.js`).
   const until = askUntil(sql, { facts, inbox: () => routines?.inbox ?? null, now });
   const pending = new Map(); // noteId → whether only a fresh line may be told (its row landed, its bytes did not change)
@@ -167,7 +170,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const area = routines?.areaOfRoutine?.(path) ?? null;
     if (area === null) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
-    const holder = botOfArea(about?.props);
+    const holder = botOfArea(about?.props, bots);
     if (holder === null || about?.sealed) return;
     routines.recordMail(noteId, area, holder, path);
   }
@@ -206,7 +209,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     if (fresh.length === 0) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
     if (about?.sealed) return;
-    const holder = botOfArea(about?.props);
+    const holder = botOfArea(about?.props, bots);
     const folderBot = holder === null ? null : cardFolderBot(area, about?.props);
     // A helper's note wakes only the bot whose own folder it is in, never an area's bot.
     if (folderBot === null && helperOfNote(row.path) !== null) return;

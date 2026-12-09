@@ -94,7 +94,7 @@ function propsOf(json) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: object) => void, findAreasRoot: () => string|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRoot, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRoot, seats = () => undefined, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addDeliveryColumns(sql);
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
@@ -125,7 +125,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, now });
+  const bots = botDirectory({ rows, facts, areasRoot, seats, now });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -147,7 +147,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
   function budget(area, at = now()) {
     const about = propsAt(`${area}/about.md`);
     if (!about || about.sealed) return null;
-    const bot = botOfArea(about.props);
+    const bot = botOfArea(about.props, bots);
     if (bot === null) return null;
     // A bot's own folder (`bots/<bot>/`, its card the folder's about.md) is mail to the bot, not work in an area: no
     // area's share is spent there, so it is never held.

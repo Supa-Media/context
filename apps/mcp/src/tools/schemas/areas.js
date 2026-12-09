@@ -11,13 +11,16 @@ export function areaToolDefinitions() {
         "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; " +
         "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
-        "area is needed for everything but setup_bot, bind_bot, start_helper and end_helper.",
+        "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
+        "area is needed for everything but setup_bot, bind_bot, start_helper, end_helper, seat and dead_letter.",
       inputSchema: {
         type: "object",
         properties: {
           area: { type: "string", description: 'The area\'s folder, like "areas/finance". Needed for everything but setup_bot and bind_bot.' },
           owner: { type: ["string", "null"], description: "@handle or bot name; null clears it." },
           delegate: { type: ["string", "null"], description: "The one bot's name (or Tex) that acts for this area's person owner here; never a person, none when a bot owns it; null clears it." },
+          seat: { type: ["string", "null"], description: "Your delegate seat: one of your own bots, acting for you in every area you own. Takes no area; null clears it." },
+          dead_letter: { type: ["string", "null"], description: "The one bot of yours that takes your missed asks. Takes no area; null clears it." },
           modes: { type: "array", items: { type: "string" }, description: "Any of Visionary, Manager, Doer; [] clears them." },
           approvals: { type: "array", items: { type: "string" }, description: "One-line rules that need the owner's approval first; [] clears them." },
           metric: {

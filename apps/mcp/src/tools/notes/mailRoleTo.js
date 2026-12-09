@@ -13,6 +13,7 @@ import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
 import { areasRootOf } from "./botCards.js";
 import { botCardOf } from "./botBind.js";
+import { seatOfPerson } from "./personSeat.js";
 
 const { holderOfArea, roleArea } = mailRoles;
 
@@ -29,6 +30,9 @@ export async function resolveRole(store, role) {
   const about = `${area}/about.md`;
   const properties = (await factProps(store, [about]))?.get(about)?.props?.properties ?? null;
   if (properties === null) return { error: `refused: role ${role} has no area here: its area ${area} has no about.md, so no one holds it` };
+  // A person owner's one delegate seat comes first, as for the area's own mail (`personSeat.js`, SUPA-194).
+  const owned = typeof properties.owner === "string" && properties.owner.trim().startsWith("@") ? await seatOfPerson(store, properties.owner.trim()) : null;
+  if (owned !== null) return { role, area, holder: owned.name, mail: owned.mail };
   const holder = holderOfArea(properties);
   if (holder === null) {
     const owner = typeof properties.owner === "string" ? properties.owner.trim() : "";

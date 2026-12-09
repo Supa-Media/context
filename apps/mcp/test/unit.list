@@ -559,3 +559,4 @@ test/botHandover.test.mjs
 test/siteOn.test.mjs
 test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
+test/delegateSeat.test.mjs
