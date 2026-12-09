@@ -85,8 +85,8 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
       case "/gateway/workspaces/members": {
         // As `gatewayWorkspacesMembersHandler`: a shared workspace, by its owner; owners stay in the app.
         const cleared = await clear(body);
-        if (!cleared || !["list", "set_role", "remove", "cancel_invite"].includes(body.op)) return { members: null };
-        calls.push({ path, userId: cleared.grant.userId, workspaceId: cleared.entry.workspaceId, op: body.op, who: body.who, role: body.role });
+        if (!cleared || !["list", "set_role", "remove", "cancel_invite", "groups", "make_group", "group_add", "group_remove", "delete_group"].includes(body.op)) return { members: null };
+        calls.push({ path, userId: cleared.grant.userId, workspaceId: cleared.entry.workspaceId, op: body.op, who: body.who, role: body.role, ...(body.group === undefined ? {} : { group: body.group }) });
         if (cleared.entry.kind !== "shared") return { members: { ok: false, message: "A personal workspace has only its owner in it; members are in shared workspaces." } };
         if (cleared.entry.role !== "owner") return { members: { ok: false, message: "Only an owner of this workspace can change who is in it." } };
         if (body.op === "list") {
@@ -98,6 +98,21 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
                 { handle: "bart", email: "bart@example.test", role: "editor", owner: false, you: false },
               ],
               invitations: [{ invitee: "ada@example.test", role: "member" }],
+            },
+          };
+        }
+        // The group ops (`lib/workspaces/groupOps.ts`): one group, @homer-team-leads, naming Bart, shared with 3 items.
+        if (body.op === "groups") return { members: { ok: true, groups: [{ name: "homer-team-leads", label: "leads", members: [{ handle: "bart", live: true }], shared: 3 }] } };
+        if (body.op === "make_group") return { members: { ok: true, done: "made", group: `@homer-team-${body.group}` } };
+        if (["group_add", "group_remove", "delete_group"].includes(body.op)) {
+          const done = { group_add: "added", group_remove: "removed", delete_group: "deleted" }[body.op];
+          return {
+            members: {
+              ok: true,
+              done,
+              group: `@${String(body.group).replace(/^@/, "")}`,
+              ...(body.who === undefined ? {} : { who: body.who }),
+              ...(body.op === "group_add" ? { shared: 3 } : {}),
             },
           };
         }
