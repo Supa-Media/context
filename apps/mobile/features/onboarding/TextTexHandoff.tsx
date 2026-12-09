@@ -1,14 +1,14 @@
 import { useMemo, useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 import { Path, Rect, Svg } from "react-native-svg";
+import { Tex } from "../chaos/Tex";
 import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../design/theme";
-import { space } from "../design/tokens";
+import { fonts, layout, leading, pointerType as t, space } from "../design/tokens";
 import { lightColors } from "../design/tokens/colors";
-import { makeGmailStyles } from "../auth/gmailFirst/gmailStyles";
 import { TEXT_TEX_COPY as COPY, deviceOf, shownNumber, type TextTexDevice } from "./textTex";
 import { qrPath } from "./textTexQr";
 
@@ -18,17 +18,27 @@ export function currentTextTexDevice(): TextTexDevice {
   return deviceOf({ os: Platform.OS, userAgent: nav?.userAgent ?? null, touchPoints: nav?.maxTouchPoints ?? 0 });
 }
 
+/** The column of the sign-in sketch Sayo picked: about 360 wide, centred. */
+const COLUMN = 360;
+/** The # with its googly eyes, as the sketch draws it above the title: about 72 across. */
+const MARK = 72;
+/**
+ * Tex draws its bold app-icon # only at 28 and under (`SMALL_FIGURE`); larger it
+ * draws the thin full-size figure. The sketch's mark is the bold one, so it is
+ * drawn at 28 and scaled up, which an SVG does without loss.
+ */
+const MARK_DRAWN = 28;
+
 /**
  * The web "Text Tex" handoff (`textTex.ts`): one tap opens Messages with the
  * first text typed on a phone or a Mac, and a QR and the number where Messages
  * can't open. "Skip for now" carries on to the console, so nobody is trapped.
  *
- * Kept to one action (Sayo, Dec 9: "simple but effective ... Screens can feel
- * cluttered"; UI/UX guide section 3): one solid full-width button with no
- * icon, and the ways out as links under it rather than boxes. Where Messages
- * can't open, the QR is the one action and there is no button. No line under
- * the heading: the button (or "Scan to text Tex") already says what to do
- * (Billy, t_cr3p, 9:53 AM ET Dec 9: Sayo left the words to Urkel too).
+ * Drawn to the sign-in sketch Sayo picked (projects/context-ui-ux-guide/
+ * sign-in-sketch.md, Dec 8, "looks lovely"; Dec 9 via Billy, t_cr3p: match it):
+ * one centred column about 360 wide, Tex's # centred above a serif title, one
+ * solid button, the ways out as quiet grey links, and the QR small and
+ * secondary. Where Messages can't open, the QR is the one action.
  */
 export function TextTexHandoff({
   device,
@@ -46,8 +56,7 @@ export function TextTexHandoff({
   /** A fixture's Mac shot with the QR already open. */
   qrOpenAtStart?: boolean;
 }) {
-  const styles = useThemedStyles(makeGmailStyles);
-  const own = useThemedStyles(makeStyles);
+  const styles = useThemedStyles(makeStyles);
   // A Mac without Messages set up asks for the phone's way in: the QR, under the button.
   const [qrOpen, setQrOpen] = useState(qrOpenAtStart);
   const scan = device === "other" || (device === "mac" && qrOpen);
@@ -56,39 +65,32 @@ export function TextTexHandoff({
   return (
     <View style={styles.ground}>
       <CenteredScroll testID="text-tex-handoff">
-        <View style={styles.form}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          <Text role="heading" aria-level={1} style={styles.pitch}>
+        <View style={styles.column}>
+          {/* The light ink in both themes: the sketch's mark is Tex blue on paper and on the dark board. */}
+          <View style={styles.mark} aria-hidden>
+            <View style={{ transform: [{ scale: MARK / MARK_DRAWN }] }}>
+              <Tex chaos={0} size={MARK_DRAWN} scheme="light" />
+            </View>
+          </View>
+          <Text role="heading" aria-level={1} style={styles.title}>
             {COPY.heading}
           </Text>
           {tap ? (
-            <View style={styles.primaryRow}>
-              <Button
-                label={COPY.button}
-                kind="primary"
-                size="lg"
-                style={own.wide}
-                onPress={() => void Linking.openURL(href)}
-                testID="text-tex-open"
-              />
-            </View>
+            <Button
+              label={COPY.button}
+              kind="primary"
+              size="lg"
+              style={styles.wide}
+              onPress={() => void Linking.openURL(href)}
+              testID="text-tex-open"
+            />
           ) : null}
-          {scan ? <TexQr qr={qr} number={number} /> : null}
-          <View style={own.links}>
+          {scan ? <TexQr qr={qr} number={number} small={tap} /> : null}
+          <View style={styles.links}>
             {device === "mac" && !qrOpen ? (
-              <TextLink
-                label={COPY.fromPhone}
-                onPress={() => setQrOpen(true)}
-                style={own.link}
-                testID="text-tex-from-phone"
-              />
+              <TextLink tone="quiet" label={COPY.fromPhone} onPress={() => setQrOpen(true)} testID="text-tex-from-phone" />
             ) : null}
-            <TextLink label={COPY.skip} onPress={onSkip} style={own.link} testID="text-tex-skip" />
+            <TextLink tone="quiet" label={COPY.skip} onPress={onSkip} testID="text-tex-skip" />
           </View>
         </View>
       </CenteredScroll>
@@ -96,23 +98,23 @@ export function TextTexHandoff({
   );
 }
 
-function TexQr({ qr, number }: { qr: string; number: string }) {
-  const own = useThemedStyles(makeStyles);
+/** The QR and the number: small under the button on a Mac, the one action where Messages can't open. */
+function TexQr({ qr, number, small }: { qr: string; number: string; small: boolean }) {
+  const styles = useThemedStyles(makeStyles);
   const { size, d } = useMemo(() => qrPath(qr), [qr]);
   const quiet = 2;
+  const drawn = small ? 112 : 152;
   return (
-    <View style={own.qr} testID="text-tex-qr">
-      <Svg width={160} height={160} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} accessibilityLabel={COPY.underQr}>
+    <View style={styles.qr} testID="text-tex-qr">
+      <Svg width={drawn} height={drawn} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} accessibilityLabel={COPY.underQr}>
         {/* Ink on paper from the light palette in either theme: a scanner reads dark on light, and an inverted code fails on many phones. */}
         <Rect x={-quiet} y={-quiet} width={size + quiet * 2} height={size + quiet * 2} fill={lightColors.ground} />
         <Path d={d} fill={lightColors.text} />
       </Svg>
-      <Text variant="foot" style={own.caption}>
-        {COPY.underQr}
-      </Text>
-      <Text style={own.numberLine}>
-        <Text style={own.muted}>{COPY.underNumber} </Text>
-        <Text style={own.number} selectable testID="text-tex-number">
+      <Text style={styles.caption}>{COPY.underQr}</Text>
+      <Text style={styles.caption}>
+        {COPY.underNumber}{" "}
+        <Text style={styles.number} selectable testID="text-tex-number">
           {shownNumber(number)}
         </Text>
       </Text>
@@ -122,15 +124,31 @@ function TexQr({ qr, number }: { qr: string; number: string }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The ways out sit on one line under the action, left with the column; they wrap on a narrow phone.
-    // Full column width, as on the sign-in pages: one block, one thing to press.
+    ground: { flex: 1, backgroundColor: colors.ground },
+    column: {
+      width: "100%",
+      maxWidth: COLUMN + layout.gutter * 2,
+      alignSelf: "center",
+      alignItems: "center",
+      paddingHorizontal: layout.gutter,
+      paddingVertical: 48,
+    },
+    // The sketch's serif title: the reading face, the one serif the app ships.
+    title: {
+      marginTop: space.x5,
+      marginBottom: space.x8,
+      fontFamily: fonts.reading,
+      fontSize: t.h2,
+      lineHeight: leading(t.h2, 1.3),
+      fontWeight: "600",
+      color: colors.text,
+      textAlign: "center",
+    },
+    mark: { width: MARK, height: MARK, alignItems: "center", justifyContent: "center" },
+    // The column's full width, as the sketch's button is.
     wide: { alignSelf: "stretch" },
-    links: { marginTop: space.x3, flexDirection: "row", flexWrap: "wrap", columnGap: space.x6 },
-    // A 44 touch target around the words (guide section 3).
-    link: { minHeight: 44, paddingVertical: 12 },
-    qr: { marginTop: space.x6, alignItems: "flex-start" },
-    caption: { marginTop: space.x3, color: colors.text2 },
-    numberLine: { marginTop: space.x1 },
-    muted: { color: colors.text2 },
-    number: { fontWeight: "600", color: colors.text },
+    links: { marginTop: space.x3, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.x6 },
+    qr: { marginTop: space.x5, alignItems: "center", gap: space.x1 },
+    caption: { marginTop: space.x1, fontSize: t.ui, color: colors.muted, textAlign: "center" },
+    number: { fontWeight: "600", color: colors.text2 },
   });

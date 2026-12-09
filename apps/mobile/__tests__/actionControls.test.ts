@@ -53,6 +53,18 @@ describe("a secondary action is a link", () => {
     expect(pressed).toBe(0);
     view.unmount();
   });
+
+  test("quiet, it is a grey link with no underline until hover, and presses", () => {
+    let pressed = 0;
+    const view = mount(createElement(TextLink, { label: "Skip for now", onPress: () => pressed++, testID: "q", tone: "quiet" }));
+    expect(view.el("q").getAttribute("role")).toBe("link");
+    const words = [...view.el("q").querySelectorAll("*")].find((n) => n.children.length === 0 && n.textContent === "Skip for now") as HTMLElement;
+    const line = (n: HTMLElement) => getComputedStyle(n).textDecorationLine || getComputedStyle(n).textDecoration || "";
+    expect(line(words)).not.toMatch(/underline/);
+    act(() => view.el("q").click());
+    expect(pressed).toBe(1);
+    view.unmount();
+  });
 });
 
 describe("deleting something just typed is a bin", () => {
