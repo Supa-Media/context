@@ -17,6 +17,7 @@ export function bridgeControls(
     toggleLinePrefix: (prefix) => bridge.run({ name: "toggleLinePrefix", prefix }),
     lineStyle: (prefix) => bridge.run({ name: "lineStyle", prefix }),
     titleHint: (text) => bridge.run({ name: "titleHint", text }),
+    itemHint: (text) => bridge.run({ name: "itemHint", text }),
     /*
       The `ask` is held here rather than sent: a function cannot cross the
       bridge, so the guest is told only that there is one, and answers with a

@@ -72,6 +72,7 @@ type MockControls = {
   toggleLinePrefix(prefix: string): void;
   lineStyle(prefix: string): void;
   titleHint(text: string | null): void;
+  itemHint(text: string | null): void;
   insertLink(ask?: (text: string) => void): void;
   applyLink(link: unknown): void;
   cancelLink(): void;
@@ -133,6 +134,7 @@ jest.mock("../features/console/files/LiveEditor", () => ({
       titleHint(text: string | null) {
         mockHints.push(text);
       },
+      itemHint() {},
       insertLink(ask?: (text: string) => void) {
         // The real command (`runCommand` in editorSetup.ts): with words
         // selected and a sheet to ask, it saves them and asks, writing

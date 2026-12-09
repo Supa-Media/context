@@ -17,6 +17,7 @@ import { changedSinceSeen, leaveArea, rememberBeforeArea, useAsideChoice } from 
 import { useFrame } from "../../app/AppFrame";
 import type { CalendarEvent } from "../../meetings/protocol";
 import { asideTabFor, visibleAsideTabs, type AsideTab } from "./tabs";
+import { openPanelApp } from "./openPanel";
 
 /**
  * What is inside the console's right panel.
@@ -201,18 +202,13 @@ export function AsidePanel({
   const live = useMeetingsSnapshot().live;
   const meetingLive = live !== null;
   const setFolded = frame.setAsideFolded;
-  const toggleAside = frame.toggleAside;
 
   /*
     The rail is always drawn, open or folded (Dev2, 2026-11-20: "the meeting
     and tex icon just live forever in a thin right column"), so the panel has
     no tab row: the rail is the one place to switch tabs and to fold.
   */
-  const unfold = (tab: AsideTab | null) => {
-    if (tab !== null) setChosen(tab);
-    if (frame.state.asideOpen) setFolded(false);
-    else toggleAside();
-  };
+  const unfold = (tab: AsideTab | null) => openPanelApp(frame, tab, setChosen);
   const rail = (open: boolean) => (
     <AsideStrip
       tabs={tabs}

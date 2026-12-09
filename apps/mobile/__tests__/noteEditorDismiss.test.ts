@@ -46,6 +46,7 @@ jest.mock("../features/console/files/LiveEditor", () => ({
       toggleLinePrefix: () => {},
       lineStyle: () => {},
       titleHint: () => {},
+      itemHint: () => {},
       insertLink: () => {},
       applyLink: () => {},
       cancelLink: () => {},

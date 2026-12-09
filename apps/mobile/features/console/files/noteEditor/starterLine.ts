@@ -1,8 +1,10 @@
 import {
+  PLACEHOLDER,
   STARTER_KEY as SHARED_STARTER_KEY,
   STARTER_KINDS,
   STATUS,
   starterIdOf,
+  starterKindOf,
   type StarterKind,
 } from "@context/shared/src/starterNotes.cjs";
 import { properties } from "../frontmatter";
@@ -60,3 +62,30 @@ export function onlyStarterMark(frontmatter: string): boolean {
  * nobody has touched.
  */
 const STARTER_ONLY_KEYS = new Set([STARTER_KEY, "created", "modified"]);
+
+/**
+ * The starter kind a note's whole text carries. The store may hand a note back
+ * with CRLF line ends, which the shared `starterKindOf` (it looks for "---\n")
+ * does not read, so they are evened out first.
+ */
+function kindOf(text: string): ReturnType<typeof starterKindOf> {
+  return starterKindOf(text.replace(/\r\n/g, "\n"));
+}
+
+/**
+ * The hint drawn in a web starter's empty item (`starterItemHint.ts`), or null.
+ *
+ * Only the web starters carry one, and only "What I'm working on" and "People"
+ * at the workspace's root: a Tex starter is filled from its person's chats, and
+ * any other note is somebody's own. The hint is drawn, never written.
+ */
+export function starterItemPlaceholder(text: string, path: string | null): string | null {
+  if (path === null || kindOf(text) !== "web") return null;
+  const id = starterIdOf(path);
+  return id === "work" || id === "people" ? PLACEHOLDER[id] : null;
+}
+
+/** Whether this note is the Ask Tex starter, which carries the Ask Tex button. */
+export function isAskStarter(text: string, path: string | null): boolean {
+  return path !== null && starterIdOf(path) === "ask" && kindOf(text) !== null;
+}

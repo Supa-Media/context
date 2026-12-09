@@ -57,6 +57,8 @@ export interface EditorControls {
   lineStyle(prefix: string): void;
   /** The line under a new note's "Title", or `null` for none (`untitledTitle.ts`). */
   titleHint(text: string | null): void;
+  /** A starter note's empty-item hint, or `null` for none (`starterItemHint.ts`). Never written to the file. */
+  itemHint(text: string | null): void;
   /**
    * The link key. With nothing selected, `[[]]` with the `[[` completion
    * opened (A2). With words selected and `ask` given, the selection is saved

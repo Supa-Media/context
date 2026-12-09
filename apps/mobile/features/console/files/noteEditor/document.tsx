@@ -12,6 +12,7 @@ import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
 import { Properties } from "./Properties";
 import { StarterLine } from "./StarterLine";
+import { StarterAsk } from "./StarterAsk";
 import { onlyStarterMark } from "./starterLine";
 import { changeProperty } from "./propertyEdit";
 import { NoteRoutineBar, type NoteEdit } from "../../routines/RoutineBar";
@@ -79,6 +80,7 @@ export function noteDocument(view: NoteView) {
     onSave,
     controls,
     titleHint,
+    itemHint,
     setLineState,
     setHeldLink,
     moving,
@@ -253,7 +255,11 @@ export function noteDocument(view: NoteView) {
         ) : null}
         {/* A starter note's plain line (SUPA-205), see `starterLine.ts`. */}
         {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet ? (
-          <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
+          <>
+            <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
+            {/* The Ask Tex starter's one button, which opens Tex in the side panel (`StarterAsk.tsx`). */}
+            <StarterAsk text={presence?.collaboration?.text ?? state.draft} path={state.path ?? null} gutter={gutter} compact={compact} />
+          </>
         ) : null}
         <Reveal open={!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding)}>
         {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding) ? (
@@ -513,6 +519,7 @@ export function noteDocument(view: NoteView) {
           controls={(api) => {
             controls.current = api;
             api?.titleHint(titleHint);
+            api?.itemHint(itemHint);
           }}
           onLineState={setLineState}
           /*

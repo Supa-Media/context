@@ -51,6 +51,8 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   controls: { current: EditorControls | null };
   /** The line under a new note's "Title" (`untitledTitle.ts`), or null. */
   titleHint: string | null;
+  /** A web starter's empty-item hint (`starterItemHint.ts`), or null. */
+  itemHint: string | null;
   /** The caret line's style and list, which the Aa panel lights. */
   setLineState: (state: LineState) => void;
   /** A link was held: open its menu (`LinkHoldMenu.tsx`). */

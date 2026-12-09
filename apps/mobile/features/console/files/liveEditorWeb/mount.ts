@@ -345,6 +345,7 @@ export function mountEditor({
     toggleLinePrefix: (prefix) => runCommand(created, { name: "toggleLinePrefix", prefix }),
     lineStyle: (prefix) => runCommand(created, { name: "lineStyle", prefix }),
     titleHint: (text) => runCommand(created, { name: "titleHint", text }),
+    itemHint: (text) => runCommand(created, { name: "itemHint", text }),
     insertLink: (ask) => runCommand(created, { name: "insertLink" }, ask),
     applyLink: (link) => runCommand(created, { name: "applyLink", link }),
     cancelLink: () => runCommand(created, { name: "cancelLink" }),

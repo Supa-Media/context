@@ -57,6 +57,7 @@ import { applyLink, cancelLink, requestLink, requestLinkEdit } from "./linkSelec
 import { heldForEdit, unlinkHeld } from "./linkHold";
 import { lineStateOf, sameLineState, type LineState } from "./lineState";
 import { showTitleHint, untitledTitle } from "./untitledTitle";
+import { showItemHint, starterItemHint } from "./starterItemHint";
 
 /**
  * "This text did not come from the person; it came from the app."
@@ -391,6 +392,10 @@ export function runCommand(
   // Drawing, not editing: a reader sees it too, and it never takes focus.
   if (command.name === "titleHint") {
     showTitleHint(view, command.text);
+    return;
+  }
+  if (command.name === "itemHint") {
+    showItemHint(view, command.text);
     return;
   }
   if (view.state.readOnly) return;
@@ -739,6 +744,8 @@ export function editorExtensions(options: {
     placeholder(EDITOR_PLACEHOLDER),
     // A new note's "Title" and the line under it (board 3). See `untitledTitle.ts`.
     untitledTitle(),
+    // A web starter note's empty item, with its hint drawn in (SUPA-205). See `starterItemHint.ts`.
+    starterItemHint(),
     lineStateReporter(options.handlers),
     /*
       P1 in the sweep. CodeMirror's own default is `spellcheck="false"` on the

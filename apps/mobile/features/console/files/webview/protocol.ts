@@ -86,6 +86,8 @@ export type EditorCommand =
   | { name: "lineStyle"; prefix: string }
   /** The line under a new note's "Title" (`untitledTitle.ts`), or `null`. Draws only; never focuses. */
   | { name: "titleHint"; text: string | null }
+  /** A starter note's empty-item hint (`starterItemHint.ts`), or `null`. Draws only; never focuses. */
+  | { name: "itemHint"; text: string | null }
   /**
    * `[[]]`, caret between the brackets, with the `[[` completion opened
    * immediately — A2 in the editor-polish sweep. See `docs/decisions/app-and-console.md`,
@@ -166,6 +168,10 @@ export function decodeCommand(value: unknown): EditorCommand | null {
       const text = (command as { text?: unknown }).text;
       return text === null || (typeof text === "string" && text.length <= 200) ? { name: "titleHint", text } : null;
     }
+    case "itemHint": {
+      const text = (command as { text?: unknown }).text;
+      return text === null || (typeof text === "string" && text.length <= 200) ? { name: "itemHint", text } : null;
+    }
     case "insertLink":
       return (command as { ask?: unknown }).ask === true ? { name: "insertLink", ask: true } : { name: "insertLink" };
     case "applyLink": {
@@ -193,8 +199,10 @@ export function decodeCommand(value: unknown): EditorCommand | null {
 
 /** Would running this change the document? */
 export function writesDocument(command: EditorCommand): boolean {
-  // `cancelLink` only puts a selection back; `titleHint` only draws a line.
-  return command.name !== "blur" && command.name !== "cancelLink" && command.name !== "titleHint";
+  // `cancelLink` only puts a selection back; `titleHint` and `itemHint` only draw.
+  return (
+    command.name !== "blur" && command.name !== "cancelLink" && command.name !== "titleHint" && command.name !== "itemHint"
+  );
 }
 
 /**
