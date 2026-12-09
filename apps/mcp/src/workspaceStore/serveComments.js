@@ -20,7 +20,7 @@
  *   digest, turned on or off, or (with neither) as it is. Off for everyone until they turn it on.
  * - `ws.comments.maker` `{path, author, fences?}` → `{served, found, ok}`: the gateway's record of who made a note's
  *   mocks (`mockMakers.js`), sent after its own save with the save's signer, never a caller's field: `fences` (each
- *   `{from}`) renumbers the note's inline mocks; with none, a `.html` note was created by `author`.
+ *   `{hash, from}`) are new versions of the note's inline mocks; with none, a `.html` note was created by `author`.
  * - `ws.comments.link` `{token}` → `{served, ok, action}`: a one-tap link from a digest's footer
  *   (`commentEmailLinks.js`), checked here: `off`, or `mute` on one thread. Judged by its signature, not a reader.
  */
@@ -83,7 +83,7 @@ export function serveComments(store, op, fields, judge) {
     if (!store.mockMakers) return { served: false };
     const fences = Array.isArray(fields.fences) ? fields.fences : null;
     if (fences === null && !/\.html$/i.test(row.path)) return { served: true, found: true, ok: false };
-    const ok = fences === null ? store.mockMakers.file(noteId, fields.author) : store.mockMakers.remap(noteId, fences, fields.author);
+    const ok = fences === null ? store.mockMakers.file(noteId, fields.author) : store.mockMakers.versions(noteId, fences, fields.author);
     return { served: true, found: true, ok };
   }
   if (op === COMMENT_OPS.CHECK) {

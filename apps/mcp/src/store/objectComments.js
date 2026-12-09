@@ -82,7 +82,7 @@ export function objectFirstComments(options, { resolveHandles = null } = {}) {
     },
     /**
      * Who made the mocks of the note at `path`, from the gateway's own save (`tools/notes/mockMaker.js`): `fences`
-     * renumbers its inline mocks, and with none a `.html` note was created. `{found, ok}`, or null.
+     * are new versions of its inline mocks, and with none a `.html` note was created. `{found, ok}`, or null.
      */
     async maker(path, { author, fences = null }) {
       return await ask("maker", { path, author, ...(Array.isArray(fences) ? { fences } : {}) });
