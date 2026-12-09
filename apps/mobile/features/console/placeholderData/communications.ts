@@ -10,6 +10,15 @@ import type { CommunicationEvent } from "@context/communications/protocol";
 import type { FolderListing } from "../files/types";
 import { file, folder, listing } from "./treeHelpers";
 
+/**
+ * `@ada`'s tree keeps its Inbox as `0-inbox` (`ada.ts`), and the package's
+ * paths now spell it `inbox` (`asInboxKey`). The app reads both names, but a
+ * listing or note keyed under the other one is not in the tree at all, so
+ * every path here is put under the tree's own spelling.
+ */
+const inTree = (path: string): string => path.replace(/^inbox\//, "0-inbox/");
+const CONTACTS = inTree(CONTACTS_FOLDER);
+
 // ── Communications fixtures ──────────────────────────────────────────────────
 //
 // Real notes, rendered by the same package the gateway renders a customer's
@@ -159,17 +168,17 @@ const GOOGLE_CHAT_DAY = {
  */
 const BOARD_MESSAGE_ANCHOR = messageAnchor(EMAIL_DAY_EVENTS[5]!);
 
-const EMAIL_DAY_PATH = channelDayNotePath({
+const EMAIL_DAY_PATH = inTree(channelDayNotePath({
   channel: "email",
   account: "name-at-example-com",
   date: "2026-09-07",
-});
-const EMAIL_DAY_EARLIER_PATH = channelDayNotePath({
+}));
+const EMAIL_DAY_EARLIER_PATH = inTree(channelDayNotePath({
   channel: "email",
   account: "name-at-example-com",
   date: "2026-09-05",
-});
-const GOOGLE_CHAT_DAY_PATH = channelDayNotePath({ channel: "google-chat", date: "2026-09-06" });
+}));
+const GOOGLE_CHAT_DAY_PATH = inTree(channelDayNotePath({ channel: "google-chat", date: "2026-09-06" }));
 
 const ADAM_CONTACT = {
   name: "Adam Okonkwo",
@@ -194,7 +203,7 @@ const ADAM_CONTACT = {
  * page's header (`communications/contactPages.ts`) are drawn from.
  */
 const ADAM_CONTACT_SLUG = contactSlug(ADAM_CONTACT.name);
-const ADAM_CONTACT_PATH = `${CONTACTS_FOLDER}/a/${ADAM_CONTACT_SLUG}.md`;
+const ADAM_CONTACT_PATH = `${CONTACTS}/a/${ADAM_CONTACT_SLUG}.md`;
 const MARA_CONTACT = {
   name: "Mara Lindqvist",
   identifiers: [
@@ -205,9 +214,9 @@ const MARA_CONTACT = {
   notes: "",
   now: "2026-09-06T09:12:00.000Z",
 };
-const MARA_CONTACT_PATH = `${CONTACTS_FOLDER}/m/${contactSlug(MARA_CONTACT.name)}.md`;
+const MARA_CONTACT_PATH = `${CONTACTS}/m/${contactSlug(MARA_CONTACT.name)}.md`;
 /** The imported iMessage format: `role: communication-contact` and `## Identities`. */
-const SAM_IMPORTED_PATH = `${CONTACTS_FOLDER}/imessage/sam-reyes.md`;
+const SAM_IMPORTED_PATH = `${CONTACTS}/imessage/sam-reyes.md`;
 const SAM_IMPORTED =
   "---\ntitle: \"Sam Reyes\"\nrole: communication-contact\n---\n\n" +
   "# Sam Reyes\n\n## Identities\n\n- iMessage: `+15550100456`\n\n" +
@@ -223,18 +232,18 @@ export const COMMS_LISTINGS: Record<string, FolderListing> = {
     [file(EMAIL_DAY_EARLIER_PATH), file(EMAIL_DAY_PATH)],
   ),
   "0-inbox/google-chat": listing("0-inbox/google-chat", "private", [file(GOOGLE_CHAT_DAY_PATH)]),
-  [CONTACTS_FOLDER]: listing(CONTACTS_FOLDER, "private", [
-    folder(`${CONTACTS_FOLDER}/a`, "private"),
-    folder(`${CONTACTS_FOLDER}/m`, "private"),
-    folder(`${CONTACTS_FOLDER}/imessage`, "private"),
+  [CONTACTS]: listing(CONTACTS, "private", [
+    folder(`${CONTACTS}/a`, "private"),
+    folder(`${CONTACTS}/m`, "private"),
+    folder(`${CONTACTS}/imessage`, "private"),
   ]),
-  [`${CONTACTS_FOLDER}/a`]: listing(`${CONTACTS_FOLDER}/a`, "private", [
+  [`${CONTACTS}/a`]: listing(`${CONTACTS}/a`, "private", [
     file(ADAM_CONTACT_PATH, { updatedAt: Date.parse(ADAM_CONTACT.now) }),
   ]),
-  [`${CONTACTS_FOLDER}/m`]: listing(`${CONTACTS_FOLDER}/m`, "private", [
+  [`${CONTACTS}/m`]: listing(`${CONTACTS}/m`, "private", [
     file(MARA_CONTACT_PATH, { updatedAt: Date.parse(MARA_CONTACT.now) }),
   ]),
-  [`${CONTACTS_FOLDER}/imessage`]: listing(`${CONTACTS_FOLDER}/imessage`, "private", [file(SAM_IMPORTED_PATH)]),
+  [`${CONTACTS}/imessage`]: listing(`${CONTACTS}/imessage`, "private", [file(SAM_IMPORTED_PATH)]),
 };
 
 export const COMMS_NOTES: Record<string, string> = {
