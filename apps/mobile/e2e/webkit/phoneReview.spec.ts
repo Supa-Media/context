@@ -75,11 +75,23 @@ test("two quick notes in a row are two notes, and neither is refused", async ({ 
   */
   await touch(page, "phone-back");
   await page.getByTestId("phone-home").getByText("Legal", { exact: true }).first().tap();
-  await expect(page.getByTestId("folder-row")).toHaveCount(2);
+  /*
+    Count what Legal already holds rather than pin it: the folder is
+    `LEGAL_PAGES` (homeSite.ts), and adding Support there turned a fixed 2
+    red with nothing wrong on screen. The folder lists in one render.
+  */
+  const rows = page.getByTestId("folder-row");
+  await expect(rows.first()).toBeVisible();
+  const before = await rows.count();
   await touch(page, "notes-bar-compose");
   await expect(page.getByTestId("phone-back")).toHaveAccessibleName("Back to Legal");
   await touch(page, "notes-bar-compose");
   await expect(page.getByText(/already exists/)).toHaveCount(0);
+  // ‹ is the page before (Dev2, 2026-10-18; phoneHistory.ts): the second note goes back to the first, then Legal.
+  await expect(page.getByTestId("phone-back")).toHaveAccessibleName(/^Back to untitled-/);
   await touch(page, "phone-back");
-  await expect(page.getByTestId("folder-row")).toHaveCount(4);
+  await expect(page.getByTestId("phone-back")).toHaveAccessibleName("Back to Legal");
+  await touch(page, "phone-back");
+  await expect(page.getByTestId("phone-folder-head")).toBeVisible();
+  await expect(rows).toHaveCount(before + 2);
 });
