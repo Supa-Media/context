@@ -174,8 +174,8 @@ test('only staging can deploy automatically; production services share one manua
       // main (the clean split, 2026-11-29) or with the code of the tex branch the pull request's `Tex ref:` line
       // names, as checked by scripts/tex-preview-ref.mjs (Sayo, 2026-11-30). The workflow always runs at tex's
       // main, whose scripts and checks stay main's (tex#202); the branch's code is written by people who can already
-      // push to tex and dispatch it themselves. The other start is Tex's Preview setup (preview-setup.yml, Sayo,
-      // 2026-12-09): at tex's main, given only the pull request and a key, it reads Tex's setup folders and deploys
+      // push to tex and dispatch it themselves. The other start is Tex's Preview setup (preview-setup.yml, the owner's
+      // yes of 2026-12-09): at tex's main, given only the pull request and a key, it reads Tex's setup folders and deploys
       // nothing. Any other start of a deploy workflow, here or there, is refused.
       const starts = text.split('\n').filter(line => !/^\s*#/.test(line) && /gh workflow run\b/.test(line));
       assert.deepEqual(starts.map(line => line.trim().split(' -f ')[0]), ['gh workflow run deploy-agent-preview.yml -R Supa-Media/tex --ref main', 'gh workflow run preview-setup.yml -R Supa-Media/tex --ref main']);
