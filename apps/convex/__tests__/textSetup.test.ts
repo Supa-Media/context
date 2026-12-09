@@ -7,6 +7,8 @@ import { SETUP_ASK_TTL_MS } from "../functions/textSetup";
 import { APP_REVIEW_PHONE } from "../functions/lib/reviewerAccount";
 import { syncSignInNumber } from "../functions/lib/numberList";
 import { FOUNDING_PREMIUM_ACCOUNTS } from "../functions/lib/billing/founding";
+import { STARTER_FLAG } from "@context/shared/src/starterNotes.cjs";
+import { turnOnFlagFor } from "./featureFlags.helpers";
 
 /**
  * SETTING SOMEBODY UP BY TEXT (Dev2, 2026-10-17: onboarding happens by text,
@@ -330,6 +332,35 @@ describe("storage", () => {
       expect.objectContaining({ action: "workspace.structure_applied", actorUserId: userId, details: { template: "para", folderCount: 0 } }),
     );
     expect(after.rows).toEqual([]);
+    await drainScheduled(t);
+  });
+
+  test("a texted layout asks for the starter notes in Tex's words when the owner has them (SUPA-205)", async () => {
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, ACCOUNT_ID);
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("offline");
+    });
+    const t = setupTest();
+    await admit(t);
+    await setup(t);
+    await setup(t, "ada");
+    const { workspaceId, userId } = await t.run(async (ctx) => {
+      const workspace = (await ctx.db.query("workspaces").unique())!;
+      return { workspaceId: workspace._id, userId: workspace.createdBy };
+    });
+    await drainScheduled(t);
+    await turnOnFlagFor(t, STARTER_FLAG, userId);
+    await seedStorageBinding(t, { workspaceId, boundBy: userId, status: "unverified", bucket: managedBucketName(workspaceId) });
+    await t.mutation(internal.functions.storage.recordVerification, {
+      workspaceId,
+      actorUserId: userId,
+      ok: true,
+      capabilities: { conditionalWrite: true },
+      scaffoldReason: "empty",
+    });
+    const queued = await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const layout = queued.find((job) => job.name.includes("verifyStorageBinding") && (job.args[0] as { structure?: unknown }).structure);
+    expect((layout?.args[0] as { structure: { starters?: string } }).structure.starters).toBe("tex");
     await drainScheduled(t);
   });
 

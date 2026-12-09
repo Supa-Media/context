@@ -239,6 +239,8 @@ const structureChoiceValidator = v.object({
   template: v.union(v.literal("para"), v.literal("custom")),
   folders: v.array(v.object({ folder: v.string(), description: v.string() })),
   kind: v.optional(v.union(v.literal("personal"), v.literal("shared"))),
+  /** The starter notes to add after a fresh layout, and in whose words (`lib/workspaces/starters.ts`). */
+  starters: v.optional(v.union(v.literal("web"), v.literal("tex"))),
 });
 
 /**

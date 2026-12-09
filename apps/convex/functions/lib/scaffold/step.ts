@@ -26,12 +26,15 @@ import { managedEncryptionOption } from "../managedEncryptionFns/storeOption";
 import { consoleIdLayoutHooks } from "../noteIds/consoleLayer";
 import { redactSecrets } from "../verification";
 import { PARA_FOLDERS, type CustomFolder, type ScaffoldStore, scaffoldContext } from "../scaffold";
+import { layStarterNotes } from "./starters";
 
 /** The layout somebody chose, as `verifyStorageBinding` receives it. */
 export interface StructureChoice {
   template: "para" | "custom";
   folders: CustomFolder[];
   kind?: "personal" | "shared";
+  /** The three starter notes after a fresh layout, and in whose words; absent for none (`lib/workspaces/starters.ts`). */
+  starters?: "web" | "tex";
 }
 
 /** What the caller records on the binding about this attempt. */
@@ -119,6 +122,13 @@ export async function scaffoldStep(
       folders,
       attempt: 0,
     });
+  }
+  // Only beside a layout laid into an empty bucket just now: never into a workspace that held anything.
+  if (result.reason === "created" && options.structure.starters !== undefined && options.structure.kind === "personal") {
+    const laid = await layStarterNotes(store, options.structure.starters, (event, details) =>
+      console.log(JSON.stringify({ event, workspaceId: options.workspaceId, ...details })),
+    );
+    result.written.push(...laid.written);
   }
   if (result.reason === "existing-context" && witness !== undefined) {
     try {

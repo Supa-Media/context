@@ -106,6 +106,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-09",
     expires: "2027-03-08",
   },
+  "tex.mail-arrived": {
+    label: "Tex hears about new mail at once",
+    description: "When new mail lands in a person's own mailbox and they text Tex, Context sends Tex one typed signal per message (ids, arrival time, read, sent by them, who started the thread, their last reply to the sender; never a body, subject or address), so Tex's look-ahead can text them about an important unread mail within minutes.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
+  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
@@ -117,6 +123,12 @@ const FLAGS = Object.freeze({
     description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",
     added: "2026-12-09",
     expires: "2027-02-07",
+  },
+  "notes.starter-notes": {
+    label: "Starter notes",
+    description: "A new personal workspace opens with three starter notes (What I'm working on, People, Ask Tex) beside its folders, in Tex's words for a Tex sign-up.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
   },
 });
 

@@ -76,6 +76,7 @@ export {
   getMessageOrNull,
   getMessageHeaders,
   getReplyHeaders,
+  getThreadLabels,
   LIVE_RETRY_MS,
   getProfileHistoryId,
   listHistoryPage,

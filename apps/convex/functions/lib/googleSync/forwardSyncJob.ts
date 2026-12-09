@@ -17,6 +17,7 @@ import { nextProductToSync, syncableProductsOf, syncBytesUsed } from "../googleS
 import { REPAIR_DAYS_PER_PASS } from "./repairDays";
 import { mailInNotesFor } from "./mailCopy";
 import { aiAccessNeeded } from "../googleConnect/aiScopes";
+import { mailArrivedRecipient } from "../texMailArrived";
 
 export const googleForwardSyncJobArgs = {
   workspaceId: v.id("workspaces"),
@@ -43,6 +44,8 @@ export const googleForwardSyncJobReturns = v.union(
     historyId: v.optional(v.string()),
     recentImport: v.optional(v.boolean()),
     repairDays: v.optional(v.array(v.string())),
+    /** Collect typed new-mail facts for Tex's look-ahead (`lib/texMailArrived.ts`): the flag is on and the owner texts Tex. */
+    mailArrived: v.optional(v.literal(true)),
   }),
   v.object({
     kind: v.literal("run"),
@@ -236,6 +239,7 @@ export async function googleForwardSyncJobHandler(
   }
 
   const gmail = connection.gmail!;
+  const mailArrived = (await mailArrivedRecipient(ctx, connection.workspaceId)) !== null;
   return {
     kind: "run" as const,
     connectionId: connection._id,
@@ -257,5 +261,6 @@ export async function googleForwardSyncJobHandler(
     ...(gmail.recentImport?.status !== "pending" && (gmail.repairDays?.length ?? 0) > 0
       ? { repairDays: gmail.repairDays!.slice(0, REPAIR_DAYS_PER_PASS) }
       : {}),
+    ...(mailArrived ? { mailArrived: true as const } : {}),
   };
 }
