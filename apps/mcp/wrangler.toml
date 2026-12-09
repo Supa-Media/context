@@ -135,6 +135,11 @@ CONTEXT_BUG_ROUTING = "on"
 # handles for those people only. Seyi's only until Sayo's yes; left out, off.
 CONTEXT_DELEGATE_SEAT = "@seyi"
 
+# Batched object reads (projects/gateway-do-overload, SUPA-203; src/http/batchReads.js): a /files/read-many batch
+# is one lookup and one read in its workspace object. "on" for every workspace, or a list of workspace names; left
+# out, off. @supa first, its object the one that overloads at the bots' peak.
+CONTEXT_BATCH_READS = "@supa"
+
 # Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
 # wakes its handlers, Tex by default or the bots its playbook names, by row id
 # only (src/workspaceStore/formRows.js). On in production since 2026-12-07
