@@ -12,7 +12,7 @@
 
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
-import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
@@ -26,6 +26,7 @@ import {
   blockStep,
   currentSteps,
   dueWords,
+  trackLabel,
   lifecycleAt,
   lifecycleCandidates,
   parseLifecycle,
@@ -234,37 +235,50 @@ export function LifecycleStatus({
         <Text variant="eyebrow" style={styles.head}>{`Status · ${done} of ${total} steps`}</Text>
         {onEdit === undefined ? null : <TextLink label="Edit lifecycle" onPress={onEdit} testID="lifecycle-edit" />}
       </View>
-      {blocker === null ? (
-        <View style={styles.blocker} testID="lifecycle-blocker">
-          <StatusWords tone="done" variant="rowTitle" textStyle={styles.sentence}>
-            Every step is done
-          </StatusWords>
-        </View>
-      ) : (
-        <View style={styles.blocker} testID={`lifecycle-blocker-${blocker.kind}`}>
-          {/* The words and Open on one line, Approve under them, at every width (A-P19, Steve Jobs, 2026-12-07). */}
-          <View style={styles.blockerLine} testID="lifecycle-blocker-line">
-            <StatusWords tone={notStarted ? "done" : TONE[blocker.kind]} variant="rowTitle" textStyle={styles.sentence} style={styles.blockerWords} testID="lifecycle-blocker-words">
-              {blocker.words}
-            </StatusWords>
-            {file === null ? null : (
-              <View style={styles.openLink}>
-                <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />
-              </View>
-            )}
+      {/* The step track (call 1, picked 2026-12-08): every step in a row, done ones crossed out, the open one with its mark. */}
+      <View style={styles.blocker} testID={blocker === null ? "lifecycle-blocker" : `lifecycle-blocker-${blocker.kind}`} accessibilityLabel={blocker === null ? "Every step is done" : blocker.words}>
+        {notStarted ? (
+          <Text variant="meta" style={styles.later} testID="lifecycle-not-started">
+            {`Not started · steps from ${from}`}
+          </Text>
+        ) : null}
+        {/* The track and Open on one line, Approve under them, at every width (A-P19, Steve Jobs, 2026-12-07). */}
+        <View style={styles.blockerLine} testID="lifecycle-blocker-line">
+          <View style={styles.track} testID="lifecycle-track">
+            {steps.map((step) => {
+              if (open.has(step.id)) {
+                const label = trackLabel(step);
+                return (
+                  <StatusWords key={step.id} tone={label.tone} variant="rowTitle" textStyle={styles.trackWord} testID={`lifecycle-track-${step.id}`}>
+                    {label.words}
+                  </StatusWords>
+                );
+              }
+              const closedStep = step.state === "done" || step.state === "skipped";
+              return (
+                <Text key={step.id} variant="rowTitle" style={[styles.trackWord, closedStep ? styles.trackDone : styles.trackLater]} testID={`lifecycle-track-${step.id}`}>
+                  {step.step}
+                </Text>
+              );
+            })}
           </View>
-          {mine === null || head === undefined ? null : (
-            <View style={styles.blockerAct} testID="lifecycle-approve-row">
-              <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
-            </View>
-          )}
-          {!notStarted || onStart === undefined ? null : (
-            <View style={styles.blockerAct} testID="lifecycle-start-row">
-              <Button label="Start lifecycle" kind="primary" size="sm" onPress={onStart} accessibilityLabel="Start lifecycle: copy these steps into this project" testID="lifecycle-start" />
+          {file === null ? null : (
+            <View style={styles.openLink}>
+              <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />
             </View>
           )}
         </View>
-      )}
+        {mine === null || head === undefined ? null : (
+          <View style={styles.blockerAct} testID="lifecycle-approve-row">
+            <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
+          </View>
+        )}
+        {!notStarted || onStart === undefined ? null : (
+          <View style={styles.blockerAct} testID="lifecycle-start-row">
+            <Button label="Start lifecycle" kind="primary" size="sm" onPress={onStart} accessibilityLabel="Start lifecycle: copy these steps into this project" testID="lifecycle-start" />
+          </View>
+        )}
+      </View>
       {problem === null ? null : (
         <Text variant="meta" style={styles.problem} testID="lifecycle-problem">
           {problem}
@@ -459,9 +473,6 @@ function whoHasIt(step: LifecycleStep): string {
   return step.approvers.map((who) => (yes.includes(who) ? `${who} ✓` : who)).join(", ");
 }
 
-/** How the panel's top line marks each kind (the guide, section 7): moving is on track, green; waiting amber; blocked red. */
-const TONE: Record<"blocked" | "waiting" | "moving", StatusTone> = { blocked: "blocked", waiting: "waiting", moving: "ok" };
-
 /** The state a screen reader hears after a step's name, now that no mark draws it. */
 const STATE_WORD: Record<LifecycleStep["state"], string> = { waiting: "not yet", active: "open", done: "done", skipped: "skipped", blocked: "blocked" };
 
@@ -478,10 +489,12 @@ const makeStyles = (colors: Colors) =>
     blocker: { flexDirection: "column", alignItems: "stretch", gap: space.x1, paddingVertical: space.x1, marginBottom: space.x1 },
     blockerLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     blockerAct: { flexDirection: "row" },
-    // The sentence at the interface size, a little lighter than a title (the guide, call 1 mock).
-    sentence: { fontWeight: "500" },
+    // The step track (the guide's call 1 mock): steps at the interface size, wrapping, done ones crossed out.
+    track: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, rowGap: space.x1 },
+    trackWord: { fontWeight: "400" },
+    trackDone: { color: colors.chromeMuted, textDecorationLine: "line-through", textDecorationColor: colors.lineStrong },
+    trackLater: { color: colors.text2 },
     // The words take the line, and Open keeps its place at the line's end.
-    blockerWords: { flexShrink: 1, minWidth: 0 },
     // Open keeps its words whole at the line's end.
     openLink: { flexShrink: 0, marginLeft: "auto" },
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },

@@ -83,7 +83,7 @@ describe("A-P19: the lifecycle's waiting box", () => {
     expect(approveRow!.contains(open)).toBe(false);
     const line = box.querySelector('[data-testid="lifecycle-blocker-line"]');
     expect(line!.contains(open)).toBe(true);
-    expect(line!.textContent).toContain("Waiting on");
+    expect(line!.textContent).toContain("waiting on");
     expect(line!.contains(box.querySelector('[data-testid="lifecycle-approve"]'))).toBe(false);
   });
 
@@ -164,7 +164,7 @@ describe("Skip and Blocked on the open step (the Dec 7 mock)", () => {
     expect((box.querySelector("input") as HTMLInputElement).placeholder).toBe("What blocks it?");
     const blocked = parseLifecycle(["id,step,type,owner,approvers,done when,state,note", "brief,Write the brief,blocking,Ada,Lin,all,blocked,vendor late"].join("\n"));
     const drawn = await drawActs(blocked);
-    expect(drawn.box.textContent).toContain("Blocked at write the brief: vendor late");
+    expect(drawn.box.textContent).toContain("Write the brief: blocked, vendor late");
     expect(drawn.box.textContent).toContain("Blocked by vendor late");
     await act(async () => (drawn.box.querySelector('[data-testid="lifecycle-unblock"]') as HTMLElement).click());
     expect(drawn.calls).toEqual(["unblock"]);

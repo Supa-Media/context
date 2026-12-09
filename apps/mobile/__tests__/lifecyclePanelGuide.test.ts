@@ -105,3 +105,20 @@ describe("no status pills in the Status section", () => {
     expect(box.querySelector('[data-testid="lifecycle-step-code-overdue"]')).toBeNull();
   });
 });
+
+describe("the step track (call 1, picked 2026-12-08)", () => {
+  test("every step in a row: done ones crossed out, the open one says what it needs", async () => {
+    const box = await draw(
+      csv(
+        "brief,Write the brief,blocking,Ada,,,all,,done,Ada,2026-12-07 9:00 AM ET,,",
+        'assign,Work assigned,blocking,Ada,"Lin; Grace",,named,,active,,,,',
+        "code,Code complete,blocking,Ada,,,merged,,waiting,,,,",
+      ),
+    );
+    const track = box.querySelector('[data-testid="lifecycle-track"]');
+    expect(track?.textContent).toBe("Write the briefWork assigned: waiting on Lin and GraceCode complete");
+    const done = box.querySelector('[data-testid="lifecycle-track-brief"]') as HTMLElement;
+    expect(getComputedStyle(done).textDecorationLine || getComputedStyle(done).textDecoration).toContain("line-through");
+    expect(box.querySelector('[data-testid="lifecycle-blocker-waiting"]')?.getAttribute("aria-label")).toBe("Waiting on Lin and Grace to approve work assigned");
+  });
+});

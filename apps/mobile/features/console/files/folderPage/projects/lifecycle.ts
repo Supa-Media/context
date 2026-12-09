@@ -220,6 +220,22 @@ export function dueWords(step: LifecycleStep, now: number): { words: string; ove
   return { words: found[4] === undefined ? `due ${day}` : `due ${found[4].toUpperCase().replace(/\s+/, " ")} ET ${day}`, overdue: false };
 }
 
+/**
+ * How an open step reads on the step track (call 1, Sayo, 2026-12-08: the step track): its name, and what it needs
+ * when it needs something, with the tone of its pencil mark. "Write the brief: waiting on Ada and Grace" (amber),
+ * "Code complete: blocked, no quote" (red), "UX review" (green, moving).
+ */
+export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blocked"; words: string } {
+  if (step.state === "blocked") {
+    const why = reasonOf(step);
+    return { tone: "blocked", words: `${step.step}: blocked${why === "" ? "" : `, ${why}`}` };
+  }
+  const owed = waitingOn(step);
+  if (owed.length > 0) return { tone: "waiting", words: `${step.step}: waiting on ${joinNames(owed)}` };
+  if (step.owner === "") return { tone: "waiting", words: `${step.step}: no owner` };
+  return { tone: "ok", words: step.step };
+}
+
 /** Why a skipped or blocked step is so: its `note`, else (an older copy, or an agent's hand edit) its `link`. */
 export function reasonOf(step: LifecycleStep): string {
   return step.note !== "" ? step.note : step.link;
