@@ -725,6 +725,9 @@ SEARCH_TEST_SET_RUNS = "off"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`): on in previews so they can be tried; off in staging
 # and production until Grok Bot says yes for Seyi.
 CONTEXT_LIFECYCLE_PINNED = "on"
+# Batched object reads (`src/http/batchReads.js`): `/files/read-many` as one lookup and one read. On in previews so
+# they can be tried; off in staging and production until it is turned on for @supa first.
+CONTEXT_BATCH_READS = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`src/workspaceStore/formRows.js`), as in
 # production.
 CONTEXT_FORMS_WAKE = "on"
