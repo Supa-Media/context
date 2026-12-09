@@ -127,9 +127,9 @@ export function judgeFor(rows, { scope, groups, audience = "member", userId = nu
     const names = new Set();
     return {
       accessVersion: held?.accessVersion ?? null,
-      clearance: parsed === null ? null : { scope: "team", names },
+      clearance: parsed === null ? null : { scope, names },
       parsed,
-      sees: (row) => row !== null && parsed !== null && canSee(row.path, "team", parsed.rules, parsed.overrides, names),
+      sees: (row) => row !== null && parsed !== null && canSee(row.path, scope, parsed.rules, parsed.overrides, names),
     };
   }
   let reader = { scope, tokens: new Set(Array.isArray(groups) ? groups.filter((group) => typeof group === "string") : []) };
