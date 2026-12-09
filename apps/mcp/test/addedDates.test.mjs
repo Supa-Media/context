@@ -195,3 +195,26 @@ test("the object names notes missing a key only when asked, and never pages", ()
   assert.deepEqual(asks.dateGaps({}, sees).gaps.map((gap) => gap.path), ["d.md"]);
   assert.deepEqual(asks.dateGaps({ missing: true }, sees).gaps.map((gap) => gap.path), ["a.md", "d.md"]);
 });
+
+test("read_note's header says created and modified in ISO, only with the flag on", async () => {
+  const { dateHeaderLines } = await import("../src/notes/addedDates.js");
+  const asks = [];
+  const store = (addDates) => ({
+    addDates,
+    async objectFacts(request) {
+      asks.push(request);
+      return { served: true, dates: { created: SAVED, saved: NOW, style: null } };
+    },
+  });
+  assert.equal(await dateHeaderLines(store(false), "a.md", "A\n"), "");
+  assert.equal(asks.length, 0, "off asks the object nothing");
+  assert.equal(await dateHeaderLines(store(true), "a.md", "A\n"), "\ncreated: 2026-11-10T03:34:00.000Z\nmodified: 2026-12-09T18:00:00.000Z");
+  assert.equal(asks[0].clocksOnly, true);
+  // The note's own created, from version history, wins when it is earlier than the row's clock.
+  assert.equal(
+    await dateHeaderLines(store(true), "a.md", "---\ncreated: 2026-03-14T09:05:09-05:00\n---\nA\n"),
+    "\ncreated: 2026-03-14T14:05:09.000Z\nmodified: 2026-12-09T18:00:00.000Z",
+  );
+  const failing = { addDates: true, objectFacts: async () => { throw new Error("busy"); } };
+  assert.equal(await dateHeaderLines(failing, "a.md", "A\n"), "");
+});

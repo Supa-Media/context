@@ -102,6 +102,13 @@ first-save clock and the note's oldest saved version (`noteVersions`), since a
 row moved into the object later carries the move's time; `modified` is its
 last save.
 
+With it on, `read_note`'s header also carries `created:` and `modified:` in
+ISO 8601 UTC beside `etag`, `path` and `visibility` (Tex Worker, t_l1kn: Tex's
+`newerNote` setting reads them). `created` is the note's own `created` value
+where it reads as a date and is earlier than the row's first-save clock, else
+that clock; `modified` is the last save. The object answers them with a
+`dates` ask that skips the format scan (`clocksOnly`).
+
 Where it lives: `apps/mcp/src/notes/addedDates.js` (the flag and the rules),
 with the moments in `notes/dateStamp.js`. `test/addedDates.test.mjs` fails if
 the flag stops gating it, a rewrite loses its dates, or the backfill stops
