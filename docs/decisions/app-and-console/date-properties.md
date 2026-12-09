@@ -106,7 +106,10 @@ With it on, `read_note`'s header also carries `created:` and `modified:` in
 ISO 8601 UTC beside `etag`, `path` and `visibility` (Tex Worker, t_l1kn: Tex's
 `newerNote` setting reads them). `created` is the note's own `created` value
 where it reads as a date and is earlier than the row's first-save clock, else
-that clock; `modified` is the last save. The object answers them with a
+that clock; `modified` is the note's own `modified` value where it reads as a
+date, else the last save. The row's clock is only the fallback because it also
+moves when Context writes the dates themselves: after the first @supa backfill
+(2026-12-09) every filled note's row said "modified today". The object answers them with a
 `dates` ask that skips the format scan (`clocksOnly`).
 
 Where it lives: `apps/mcp/src/notes/addedDates.js` (the flag and the rules),

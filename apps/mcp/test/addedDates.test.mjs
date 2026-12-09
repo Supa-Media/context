@@ -215,6 +215,11 @@ test("read_note's header says created and modified in ISO, only with the flag on
     await dateHeaderLines(store(true), "a.md", "---\ncreated: 2026-03-14T09:05:09-05:00\n---\nA\n"),
     "\ncreated: 2026-03-14T14:05:09.000Z\nmodified: 2026-12-09T18:00:00.000Z",
   );
+  // The note's own modified wins over the row's clock, which the backfill's own rewrite moved to now.
+  assert.equal(
+    await dateHeaderLines(store(true), "a.md", "---\ncreated: 2026-03-14T09:05:09-05:00\nmodified: 2026-11-26\n---\nA\n"),
+    "\ncreated: 2026-03-14T14:05:09.000Z\nmodified: 2026-11-26T00:00:00.000Z",
+  );
   const failing = { addDates: true, objectFacts: async () => { throw new Error("busy"); } };
   assert.equal(await dateHeaderLines(failing, "a.md", "A\n"), "");
 });
