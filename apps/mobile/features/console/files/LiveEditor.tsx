@@ -101,6 +101,9 @@ export type { EditorControls, LiveEditorProps };
  */
 const SOURCE = { html: EDITOR_HTML } as const;
 
+/** The room asked for before the button has drawn: a md button and its padding (`styles.starterAsk`). */
+const ASK_ROOM_ESTIMATE = 56;
+
 export function LiveEditor({
   value,
   editable,
@@ -131,6 +134,7 @@ export function LiveEditor({
   onStoreImage,
   commenter, commentModerator,
   folderLists,
+  starterAsk,
 }: LiveEditorProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -170,6 +174,13 @@ export function LiveEditor({
    * then.
    */
   const [height, setHeight] = useState<number | null>(null);
+  /**
+   * The Ask Tex starter's button on the wide layout (A-P25): where the guest
+   * says its room is, and how tall the button drew, which is the room asked
+   * for. See `showStarterAskRoom`.
+   */
+  const [askBox, setAskBox] = useState<{ top: number; left: number } | null>(null);
+  const [askHeight, setAskHeight] = useState(ASK_ROOM_ESTIMATE);
 
   /**
    * The callbacks, held in a ref and read at call time.
@@ -311,6 +322,7 @@ export function LiveEditor({
             can answer.
           */
           onHeight: (next) => setHeight(next),
+          onAskSlot: (box) => setAskBox(box),
           onCaret: (caret) => keepCaretClear(caret),
           onLineState: (state) => handlers.current.onLineState?.(state),
           onFailed: (message) => setFailure(message),
@@ -607,6 +619,10 @@ export function LiveEditor({
     };
   }, [bridge, windowHeight, barUp, compact]);
 
+  // Room for the Ask Tex starter's button, or none (A-P25); kept on the bridge across a reload.
+  const asking = starterAsk != null;
+  useEffect(() => bridge.setAskSlot(asking ? askHeight : null), [bridge, asking, askHeight]);
+
   if (failure !== null) {
     /*
       The degraded editor reports no focus, so the accessory bar never appears
@@ -730,12 +746,32 @@ export function LiveEditor({
         style={styles.web}
         containerStyle={styles.webContainer}
       />
+      {/*
+        The Ask Tex starter's button, over the room the guest keeps for it under
+        the first paragraph (A-P25). `box-none` so only the button takes a tap;
+        its measured height is the room asked for, so nothing under it is hidden.
+      */}
+      {starterAsk != null && askBox !== null ? (
+        <View
+          pointerEvents="box-none"
+          style={[styles.askRoom, { top: askBox.top, left: askBox.left }]}
+          onLayout={(event) => {
+            const drawn = Math.round(event.nativeEvent.layout.height);
+            if (drawn > 0 && drawn !== askHeight) setAskHeight(drawn);
+          }}
+          testID="note-starter-ask-room"
+        >
+          {starterAsk}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  wrap: { flex: 1, minHeight: 0 },
+  // `overflow` so the Ask Tex button (`askRoom`) is cut at the editor's edge when its room scrolls away.
+  wrap: { flex: 1, minHeight: 0, overflow: "hidden" },
+  askRoom: { position: "absolute", right: 0 },
   /**
    * A `WebView` has an opaque white background of its own until it paints,
    * which on a dark note is a full-screen flash on every open. The document's
