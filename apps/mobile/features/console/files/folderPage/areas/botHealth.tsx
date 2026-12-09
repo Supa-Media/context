@@ -72,7 +72,7 @@ const WEEK = 7 * 24 * HOUR;
 export interface ReachFacts {
   readonly reach?: string | null;
   readonly checkedAt?: number | null;
-  /** Minutes between its checks, its card's `checks_every:`; 5 with none. */
+  /** Minutes between its checks, its card's `checks_every:`; 15 with none. */
   readonly minutes?: number;
   /** Its card says it is paused. */
   readonly paused?: boolean;

@@ -165,7 +165,7 @@ export interface Card {
   readonly worksIn?: readonly string[];
   /**
    * What a bot's card states for agent mail v2 (change 7, Seyi 2026-12-05; `@context/shared/src/botPresence.cjs`): how
-   * it runs (`runtime:` loop, webhook or runner, else from its reach), minutes between its checks (`checks_every:`, 5
+   * it runs (`runtime:` loop, webhook or runner, else from its reach), minutes between its checks (`checks_every:`, 15
    * with none), the same-owner bot that backs it up (`backup:`, a name as written), and whether it is paused.
    */
   readonly runtime?: BotRuntime;
