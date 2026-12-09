@@ -116,11 +116,50 @@ export async function readPinnedNote({ contexts, openPinned, here }, path, shape
  */
 export async function readPinnedSetupNote(store, session, path, shape) {
   if (typeof store.openPinnedSetup === "function") {
-    const read = await readPinnedNote({ contexts: [{ name: PINNED_CONTEXT_NAME }], openPinned: store.openPinnedSetup, here: null }, path, shape);
+    const { read, step } = await readThroughSetupDoor(store.openPinnedSetup, path, shape);
     if (read !== null) return read;
-    console.log(JSON.stringify({ event: "tex_setup_door_missed", workspace: session?.workspaceId ?? null, client: session?.actorClientId ?? null }));
+    // Which step came back empty, and for which setup note: "absent" is a note the pin does not hold (as for a skill
+    // name the setup never had), every other step is the door failing (t_t3le, 2026-12-09: previews missed every
+    // read and the log could not say why). The path is only ever a setup path, never a person's note.
+    console.log(
+      JSON.stringify({
+        event: "tex_setup_door_missed",
+        workspace: session?.workspaceId ?? null,
+        client: session?.actorClientId ?? null,
+        step,
+        path: SETUP_LOG_PATH.test(String(path)) ? path : null,
+      }),
+    );
   }
   return await readPinnedNote(await pinnedReach(store, session), path, shape);
+}
+
+/** A path the miss log may name: only under the setup's own folders. */
+const SETUP_LOG_PATH = /^ai\/(?:production|agents|setups)\/[A-Za-z0-9_./-]{1,160}$/;
+
+/**
+ * One read through Tex's setup door, as `readPinnedNote` reads it, with the step that came back empty: `open` (the
+ * door threw), `rules` (the opened store holds no access rules), `hidden` (`canSee` refused it), `absent` (no
+ * note at that path), `shape` (the note read but shaped to nothing), or `error`.
+ */
+async function readThroughSetupDoor(openPinned, path, shape) {
+  let opened;
+  try {
+    opened = await openPinned();
+  } catch {
+    return { read: null, step: "open" };
+  }
+  try {
+    const privacy = await loadPrivacyState(opened.store);
+    if (privacy.error) return { read: null, step: "rules" };
+    if (!canSee(path, opened.session.scope, privacy.rules, privacy.overrides)) return { read: null, step: "hidden" };
+    const object = await getWithLegacyFallback(opened.store, path);
+    if (!object) return { read: null, step: "absent" };
+    const read = shape(await object.text());
+    return { read: read ?? null, step: read === null || read === undefined ? "shape" : null };
+  } catch {
+    return { read: null, step: "error" };
+  }
 }
 
 /**

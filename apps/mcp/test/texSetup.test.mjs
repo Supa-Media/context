@@ -70,3 +70,31 @@ test("a model's tool call never reaches the action", async () => {
   assert.equal(result.isError, true);
   assert.deepEqual(opened, []);
 });
+
+test("a miss says which step came back empty and which setup note it was, never another path", async () => {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    await read(pinned({}).store, { op: "read", path: "ai/production/skills/none.md" });
+    const held = pinned({});
+    held.store.openPinnedSetup = async () => ({ store: { get: async () => ({ etag: "r", [PRE_PARSED_RULES]: { rules: [{ prefix: "ai", vis: "private" }], overrides: new PrivacyOverrides() } }) }, session: { scope: "team" } });
+    await read(held.store, { op: "read", path: "ai/production/texting-assistant.md" });
+    const broken = pinned({});
+    broken.store.openPinnedSetup = async () => {
+      throw new Error("door refused");
+    };
+    await read(broken.store, { op: "read", path: "ai/production/texting-assistant.md" });
+  } finally {
+    console.log = log;
+  }
+  const misses = lines.map((line) => JSON.parse(line)).filter((line) => line.event === "tex_setup_door_missed");
+  assert.deepEqual(
+    misses.map(({ step, path }) => [step, path]),
+    [
+      ["absent", "ai/production/skills/none.md"],
+      ["hidden", "ai/production/texting-assistant.md"],
+      ["open", "ai/production/texting-assistant.md"],
+    ],
+  );
+});
