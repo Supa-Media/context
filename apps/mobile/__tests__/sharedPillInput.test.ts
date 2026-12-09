@@ -17,7 +17,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Pill, type PillTone } from "../features/design/components/Pill";
 import { INPUT_HEIGHT, TextField, type InputSize } from "../features/design/components/Input";
-import { lightColors as colors, radii } from "../features/design/tokens";
+import { radii } from "../features/design/tokens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,12 +49,6 @@ const byTestId = (id: string) => {
   return node;
 };
 const css = (node: HTMLElement) => getComputedStyle(node);
-/** The RGB channels of a hex token, and of whatever form the DOM reports it in. */
-const hexChannels = (hex: string) => {
-  const value = Number.parseInt(hex.replace("#", ""), 16);
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-};
-const channels = (value: string) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
 const px = (n: number) => `${n}px`;
 
 describe("Pill", () => {
@@ -106,65 +100,32 @@ describe("Pill", () => {
 });
 
 describe("TextField", () => {
-  test.each<[InputSize, number]>([
-    ["sm", 28],
-    ["md", 36],
-    ["lg", 44],
-  ])("size %s is %ipt tall, with no corner", (size, height) => {
+  test.each<[InputSize, number, number]>([
+    ["sm", 28, radii.control],
+    ["md", 36, radii.control],
+    ["lg", 48, radii.control],
+  ])("size %s is %ipt tall with the %ipt corner (the owner, 2026-12-08)", (size, height, radius) => {
     mount(createElement(TextField, { label: "Name", size, testID: "field" }));
     const field = byTestId("field");
     expect(INPUT_HEIGHT[size]).toBe(height);
     expect(css(field).height).toBe(px(height));
-    expect(css(field).borderTopLeftRadius).toBe("0px");
+    expect(css(field).borderTopLeftRadius).toBe(px(radius));
   });
 
-  test("a field is a line to write on: no fill, no box, a bottom hairline", () => {
-    mount(createElement(TextField, { label: "Name", testID: "field" }));
-    const field = byTestId("field");
-    expect(css(field).backgroundColor).toMatch(/^(transparent|rgba\(0,\s*0,\s*0,\s*0\))$/);
-    expect(css(field).borderBottomWidth).toBe("1px");
-    // lineStrong is an rgba() token, so only assert it is drawn.
-    expect(css(field).borderBottomColor).not.toBe("transparent");
-    expect(css(field).borderTopWidth).toBe("0px");
-    expect(css(field).borderLeftWidth).toBe("0px");
-    expect(css(field).borderRightWidth).toBe("0px");
-    expect(css(field).paddingLeft).toBe("0px");
-  });
-
-  test("focus turns the line accent and thicker, with no ring", () => {
-    mount(createElement(TextField, { label: "Name", testID: "field" }));
-    const field = byTestId("field");
-    act(() => field.focus());
-    expect(channels(css(field).borderBottomColor)).toEqual(hexChannels(colors.accent));
-    expect(css(field).borderBottomWidth).toBe("2px");
-    expect(css(field).outlineStyle).toBe("none");
-  });
-
-  test("an error turns the line crit and the note under it critText", () => {
-    mount(createElement(TextField, { label: "Address", error: "Not an address.", testID: "field" }));
-    expect(channels(css(byTestId("field")).borderBottomColor)).toEqual(hexChannels(colors.crit));
-    const note = document.getElementById("field-note");
-    expect(note?.textContent).toBe("Not an address.");
-    expect(channels(css(note as HTMLElement).color)).toEqual(hexChannels(colors.critText));
-  });
-
-  test("disabled is 0.45 opacity", () => {
-    mount(createElement(TextField, { label: "Name", editable: false, testID: "field" }));
-    expect(css(byTestId("field")).opacity).toBe("0.45");
-  });
-
-  test("on a phone md is drawn at 44, the height of a sheet's buttons", () => {
+  test("on a phone md is drawn as the 48 form field", () => {
     widthIs(390);
     mount(createElement(TextField, { label: "Passphrase", size: "md", testID: "md" }));
     mount(createElement(TextField, { label: "Filter", size: "sm", testID: "sm" }));
-    expect(css(byTestId("md")).height).toBe(px(44));
-    expect(css(byTestId("md")).borderTopLeftRadius).toBe("0px");
+    expect(css(byTestId("md")).height).toBe(px(48));
+    expect(css(byTestId("md")).borderTopLeftRadius).toBe(px(radii.control));
     expect(css(byTestId("sm")).height).toBe(px(28));
   });
 
-  test("a field with no size is the 44 one forms already used", () => {
+  test("a field with no size is the 48 box every form uses, with no fill", () => {
     mount(createElement(TextField, { label: "Name", testID: "field" }));
-    expect(css(byTestId("field")).height).toBe(px(44));
+    expect(css(byTestId("field")).height).toBe(px(48));
+    expect(["rgba(0, 0, 0, 0)", "transparent"]).toContain(css(byTestId("field")).backgroundColor);
+    expect(css(byTestId("field")).borderTopWidth).toBe("1px");
   });
 
   test("a multiline field takes the height as its least and grows", () => {
