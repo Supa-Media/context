@@ -291,6 +291,8 @@ async function openSessionStore(session, env, controlPlane) {
     chatNames: session.chatNames ?? null,
     workspaceId: session.workspaceId,
     userId: session.actorUserId ?? null,
+    // Tex's setup door: its lookups are judged by the setup's narrowed rules in the object (`serve.js` `judgeFor`).
+    setupRead: session.setupRead === true,
     // Personal or shared, from the control plane's session: where a new note with no row is placed (`lookupMiss.js`).
     workspaceKind: session.workspaceKind ?? null,
     // A group chat's own home and its chat, both from its grant (`session.js` `sessionForChatHome`), or null.

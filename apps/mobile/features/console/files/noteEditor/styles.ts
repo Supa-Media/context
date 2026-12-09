@@ -291,6 +291,9 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   conflictText: { color: colors.warnText },
   conflictActions: { flexDirection: "row", gap: 10 },
 
+  /** A starter note's plain line (SUPA-205): muted words, no pill or dot. */
+  starterLine: { paddingTop: space.x2, paddingBottom: space.x1 },
+  starterLineText: { color: colors.muted },
   notice: {
   },
   noticeStrong: { color: colors.hintStrong, fontFamily: fonts.mono },

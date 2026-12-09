@@ -369,3 +369,8 @@ Even with the rules right, the setup door's note lookup is judged as the texting
 and could not find a members-only note (step `absent`). Production shares these notes with all Context users (`team`
 plus the `accounts` grant, from the pinned workspace's move to "team means members"), so the seed now writes the setup
 folders and notes the same way. A preview's accounts are its fictional personas; the proof is a session scenario with no `tex_setup_door_missed`.
+
+The door's note lookups were the last gap: the pin's object judged them by who is a member there, and the texting
+person is not, so every setup lookup answered "absent". A setup-door lookup now carries `setupRead`, and the object
+judges it by the same narrowed setup rules as the door's binding (`serve.js` `judgeFor`): at `team`, with no names, in
+`ai/production` and `ai/agents` only.
