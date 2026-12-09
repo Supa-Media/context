@@ -2,8 +2,9 @@
  * A bot's health, one word and one line why, from what every workspace member can already read: its webhook row
  * (`apps/convex/functions/botHooks.ts` `botHookList`: last call, its HTTP reply), when it last checked in
  * (`orient { check: true }`, the state's `checks`) and the last run of each routine sent to it (`areaRoutines.ts`:
- * outcome, answeredAt). A bot reaches Context one of two ways: a webhook Context calls, or checking in every 5 minutes
- * for what is new (Dev, 2026-11-27: "as long as the agent is pinging every 5 minutes it can be in good standing").
+ * outcome, answeredAt). A bot reaches Context one of two ways: a webhook Context calls, or checking in every 15 minutes
+ * for what is new (Dev, 2026-11-27: "as long as the agent is pinging every 5 minutes it can be in good standing";
+ * Dev2, 2026-12-08: the check-in SLO is 15 minutes, to spare the bots' usage).
  *
  * A bot with a webhook row:
  *   last call failed or didn't reach                 → Webhook failing  (crit)
@@ -22,7 +23,7 @@
  * A bot whose card says `paused: true`               → Paused           (grey), never offline, whatever else is true
  *
  * Presence is agent mail v2's change 7 (Seyi, 2026-12-05): every check is a heartbeat, three missed checks of the
- * bot's own cadence (its card's `checks_every:`, 5 min with none) is offline, and a paused bot is paused
+ * bot's own cadence (its card's `checks_every:`, 15 min with none) is offline, and a paused bot is paused
  * (`@context/shared/src/botPresence.cjs`, which the gateway's roster reads too).
  */
 
@@ -63,7 +64,7 @@ export interface BotHealth {
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-/** Three missed check-ins at the default 5 minutes: a bot that hasn't checked in 15 minutes is offline. */
+/** Three missed check-ins at the default 15 minutes: a bot that hasn't checked in 45 minutes is offline. */
 export const CHECK_STALE_MS = offlineAfterMs(DEFAULT_CHECK_MINUTES);
 const WEEK = 7 * 24 * HOUR;
 

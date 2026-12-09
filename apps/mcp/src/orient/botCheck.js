@@ -244,7 +244,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // Asks held for others and this bot's own asks needing a look (`askStates.js`).
   const states = askStateLines(answer);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
-    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 5 minutes.";
+    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...(cursor ? [cursor] : [])].join("\n"));
   }
   return toolText(

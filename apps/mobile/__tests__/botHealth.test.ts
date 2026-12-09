@@ -27,7 +27,7 @@ describe("a webhook bot", () => {
     expect(botHealth(ROW, [{ ...unanswered, lastAt: NOW - 10 * MIN }], NOW)).toMatchObject({ state: "reachable", bad: false, why: expect.stringContaining("No answer yet.") });
     expect(botHealth(ROW, [], NOW)).toMatchObject({ state: "reachable", why: expect.stringContaining("No routines this week.") });
     // Its own check-in counts as answering, as for a bot with no webhook.
-    expect(botHealth(ROW, [], NOW, { checkedAt: NOW - 2 * MIN })).toMatchObject({ state: "answering", why: "Checks every 5 min · last check 2 min ago" });
+    expect(botHealth(ROW, [], NOW, { checkedAt: NOW - 2 * MIN })).toMatchObject({ state: "answering", why: "Checks every 15 min · last check 2 min ago" });
     expect(botHealth({ ...ROW, lastCallAt: null, lastCallOk: null, lastCallStatus: null }, [], NOW)).toMatchObject({ state: "not tried", bad: false });
   });
 
@@ -42,7 +42,7 @@ describe("a bot that checks in", () => {
     // Agent mail v2, change 7 (Seyi, 2026-12-05): every check is a heartbeat; three missed checks is offline.
     expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - 4 * MIN })).toMatchObject({ state: "checking", word: "Online", tone: "ok", via: "check", why: "Last check 4 min ago" });
     expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - 14 * MIN }).word).toBe("Online");
-    expect(CHECK_STALE_MS).toBe(15 * MIN);
+    expect(CHECK_STALE_MS).toBe(45 * MIN);
     expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - CHECK_STALE_MS - MIN })).toMatchObject({ state: "stopped checking", word: "Offline", tone: "crit", bad: true, why: expect.stringMatching(/^Missed 3 checks · last check /) });
     expect(botHealth(null, [], NOW, { reach: "mail" })).toMatchObject({ state: "not checking", bad: true, via: "check" });
     expect(botHealth(null, [unanswered], NOW, { reach: "mail", checkedAt: NOW - MIN })).toMatchObject({ state: "not answering", via: "check" });

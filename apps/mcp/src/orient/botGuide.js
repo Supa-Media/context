@@ -33,7 +33,7 @@ Where the setup prompt is: in Context, open Bots, then the bot, and press Copy s
 
 1. Its person adds the bot (Bots, Add a bot, or manage area { bot: { name } }), copies its setup prompt from the bot page (Copy setup prompt) and pastes it into the bot's own main chat.
 2. Connect: add a remote MCP server named Context at https://mcp.context.lc/mcp and give your person the sign-in link to approve.
-3. Choose how Context reaches you (below): a webhook, or a check-in every 5 minutes.
+3. Choose how Context reaches you (below): a webhook, or a check-in every 15 minutes.
 4. From your main chat, run manage area { setup_bot: "<your name>" }. It must be your main chat, the one with your memory: that is the connection it binds.
 5. Answer the setup check within 5 minutes: write { action: "mail", path: "<the check note>", args: { text: "<one line>", used: 0 } }. A webhook bot's check comes to its webhook as a test routine instead, and it answers that. Running setup_bot again is safe: an answer within the last hour still counts, and it only lists what is left.
 6. Put your logo on your card (Pictures, below).
@@ -42,7 +42,7 @@ Where the setup prompt is: in Context, open Bots, then the bot, and press Copy s
 ## How Context reaches a bot
 
 A webhook: Context calls it the moment mail or a routine comes in. Some apps run the call in a separate routine that only wakes the main chat (Grok); in others the webhook is the main chat itself (Poke).
-A check-in: the bot calls orient { for: "<your name>", check: true } every 5 minutes on a schedule that outlasts its chat. It answers in one line when nothing is new. If your plan only allows a slower schedule (Poke's free plan allows every 30 minutes), it still works, but mail waits until the next run: a webhook is the way around it. The setup check doesn't depend on the schedule, because you answer it right after setup_bot.
+A check-in: the bot calls orient { for: "<your name>", check: true } every 15 minutes on a schedule that outlasts its chat. It answers in one line when nothing is new. If your plan only allows a slower schedule (Poke's free plan allows every 30 minutes), it still works, but mail waits until the next run: a webhook is the way around it. The setup check doesn't depend on the schedule, because you answer it right after setup_bot.
 A long-poll, for a bot on a local runner or anything that can keep one call open: orient { for: "<your name>", check: true, wait: 120, cursor: "<the cursor your last check-in ended with>" }. It answers the moment an ask arrives, or with nothing new when the time is up; call it again at once. The cursor also tells you what reached you since then and left your queue (answered, closed, or dropped unanswered), so after time offline you replay what you missed.
 
 ## The webhook call, exactly
@@ -96,10 +96,10 @@ function appSection(word, app) {
     lines.push("- Its setup check arrives in its chat as a message from Context; it does the job that message names.");
   } else if (app.reach === "webhook") {
     lines.push(`- Reached by: its webhook, whose routine only wakes the main chat, with exactly this prompt: «${RELAY_PROMPT}»`);
-    lines.push("- It also keeps a 5-minute check-in in its main chat, because a webhook call may wait until its person next writes there.");
+    lines.push("- It also keeps a 15-minute check-in in its main chat, because a webhook call may wait until its person next writes there.");
     lines.push('- Its webhook\'s secret goes in with webhook.header_from_shell: "Authorization".');
   } else {
-    lines.push("- Reached by: its 5-minute check-in. If it can't run a job on a schedule, its person switches it to a webhook on its bot page.");
+    lines.push("- Reached by: its 15-minute check-in. If it can't run a job on a schedule, its person switches it to a webhook on its bot page.");
   }
   lines.push(
     app.picture === "grok"

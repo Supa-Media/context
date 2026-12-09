@@ -5,7 +5,7 @@ export type BotRuntime = "loop" | "webhook" | "runner";
 export type PresenceState = "paused" | "never" | "offline" | "online";
 
 export declare const RUNTIMES: readonly BotRuntime[];
-export declare const DEFAULT_CHECK_MINUTES: 5;
+export declare const DEFAULT_CHECK_MINUTES: 15;
 export declare const MISSED_FOR_OFFLINE: 3;
 export declare function botRuntime(props: Record<string, unknown> | null | undefined, reach?: unknown): BotRuntime;
 export declare function checkMinutes(props: Record<string, unknown> | null | undefined): number;
