@@ -117,7 +117,7 @@ function SwitchWord({ label, on, compact, onPress, testID }: { label: string; on
       testID={testID}
     >
       {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `LoopChoice` does). */}
-      <SketchBox look={on ? "underline" : null} color={colors.text} seed={label} testID={`${testID}-word`}>
+      <SketchBox look={on ? "underline" : null} color={colors.text} seed={label} style={styles.wordBox} testID={`${testID}-word`}>
         <Text variant="tree" style={[styles.word, hovered && styles.wordHover, on && styles.wordOn]}>
           {label}
         </Text>
@@ -368,6 +368,8 @@ const makeStyles = (colors: Colors) =>
     word: { color: colors.text2 },
     wordHover: { color: colors.text },
     wordOn: { color: colors.text },
+    // The underline is drawn 6 in from each side and 3 up from the bottom, so the box carries that room and gives it back, keeping the words where they were.
+    wordBox: { paddingHorizontal: 6, marginHorizontal: -6, paddingBottom: 5, marginBottom: -5 },
     dot: { color: colors.chromeMuted, paddingHorizontal: 6 },
     line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 2 },
     part: { flexDirection: "row", alignItems: "center" },
