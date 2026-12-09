@@ -50,6 +50,8 @@ export const MAX_FACT_VALUE = 100;
 /** Metric thresholds (tune later): About me areas for rung (c), real asks for Habit. */
 export const KNOWN_AREAS = 2;
 export const HABIT_ASKS = 3;
+/** Metric threshold (tune later): no 1:1 text to Tex in this many days, and they have left (A6 "left"). */
+export const LEFT_AFTER_DAYS = 14;
 
 export type OnboardingEvent =
   | { kind: "step"; name: OnboardingStep; outcome: StepOutcome }
@@ -100,6 +102,8 @@ export interface PersonFacts {
   steps: { at: number; name: OnboardingStep; outcome: StepOutcome }[];
   /** Reported facts, oldest first: the latest at or before a moment is its value then. */
   facts: { at: number; name: OnboardingFact; value: number }[];
+  /** When they last texted Tex 1:1 (their latest texted 1:1 turn), or null when they never have. */
+  lastText: number | null;
 }
 
 export const LIFE_RUNGS = ["a", "b", "c", "d"] as const;
@@ -163,3 +167,15 @@ export function capabilitiesAt(facts: PersonFacts, t: number): Record<Capability
 
 /** The checkpoints the rung metric is read at, after sign-up (metric checkpoints, tune later). */
 export const RUNG_CHECKPOINTS = Object.freeze({ day1: 1, day7: 7 });
+
+const LEFT_MS = LEFT_AFTER_DAYS * 86_400_000;
+
+/**
+ * Whether they have left at `now` (A6, B2a's "left"): their account is at least `LEFT_AFTER_DAYS` old and they have
+ * not texted Tex 1:1 in that long (never texting counts from sign-up). Derived, never stored, never a gate: a text
+ * brings them back. Read at `now` only, since `lastText` is their latest text, not one at a past moment.
+ */
+export function hasLeft(facts: PersonFacts, now: number): boolean {
+  if (facts.joined + LEFT_MS > now) return false;
+  return (facts.lastText ?? facts.joined) + LEFT_MS <= now;
+}
