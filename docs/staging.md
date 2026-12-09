@@ -201,11 +201,20 @@ persona, which must be in staging's `ADMIN_EMAILS`) let them in, the mailed
 code signs them in, they take a new workspace to Premium with staging's
 no-card upgrade, and they invite a teammate into it and a friend to Context. The three people are `+tag` addresses on one AgentMail
 inbox (`AGENTMAIL_INBOX`, read with `AGENTMAIL_API_KEY`), codes and links are
-read from it, and the run deletes the accounts and link it made. Before it does, it checks each
-sign-up's channel in `signupChannels` and in the usage export: the teammate reads `invitation`, the friend
-`referral`, and the stranger, given a shared-note (`/s`) first touch, `invite` (SUPA-121; staging runs with
-`SIGNUP_CHANNEL_SPLIT` on). The same journeys run on every pull request against a fake mailbox in
+read from it, and the run deletes the accounts and link it made. The same journeys run on every pull request against a fake mailbox in
 `apps/convex/__tests__/waitlistJourney.test.ts`.
+
+### Sign-up channels, live
+
+**Actions → Sign-up channels (staging)** checks that each invite door lands on its
+own sign-up channel (SUPA-121; staging runs with `SIGNUP_CHANNEL_SPLIT` on). With
+real mail on the same shared AgentMail inbox, a host signs in and sends a
+shared-note (`/s`) first touch, invites a teammate into a shared workspace, and
+refers a friend. The run passes when, in `signupChannels` and in the usage export
+sign-ups.csv is written from, the teammate reads `invitation`, the friend
+`referral` and the host `invite`. It deletes the three accounts at the end. The
+guest pass door needs a live Tex guest chat and a real number, so
+`apps/convex/__tests__/guestPass.test.ts` proves it instead.
 
 ### Fixture logos
 

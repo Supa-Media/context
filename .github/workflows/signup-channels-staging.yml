@@ -1,0 +1,48 @@
+# Each invite door's sign-up channel (SUPA-121), live against staging with
+# real mail.
+#
+# Runs scripts/staging-signup-channels-live.mjs: a host signs in with a mailed
+# code and sends a shared-note (/s) first touch, invites a teammate into a
+# shared workspace and refers a friend. It passes when the teammate reads
+# invitation, the friend referral and the host invite, in signupChannels and
+# in the usage export. The three accounts are deleted at the end. Logs carry
+# roles and channels only.
+#
+# Manual only, from main: it creates real accounts and sends real mail. It
+# uses the staging environment's AGENTMAIL_API_KEY, AGENTMAIL_INBOX and
+# CONVEX_DEPLOY_KEY, as Waitlist Live does.
+name: Sign-up channels (staging)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signup-channels-staging
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: Each invite door lands on its own channel
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+      AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
+      AGENTMAIL_INBOX: ${{ secrets.AGENTMAIL_INBOX }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Sign up through each invite door and read the channels
+        run: node scripts/staging-signup-channels-live.mjs
