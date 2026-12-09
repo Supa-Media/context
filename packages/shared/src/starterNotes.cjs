@@ -105,9 +105,11 @@ function starterFiles(kind) {
   return STARTERS.map((starter) => ({ key: starter.path, body: renderStarter(starter.id, kind) }));
 }
 
-/** The starter kind a note's text carries in its front matter (`web` or `tex`), or null for any other note. */
-function starterKindOf(text) {
-  if (typeof text !== "string" || !text.startsWith("---\n")) return null;
+/** The starter kind a note's text carries in its front matter (`web` or `tex`), or null for any other note. Any line ends. */
+function starterKindOf(raw) {
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(/\r\n?/g, "\n");
+  if (!text.startsWith("---\n")) return null;
   const end = text.indexOf("\n---", 4);
   if (end === -1) return null;
   const match = new RegExp(`^${STARTER_KEY}:\\s*(\\w+)\\s*$`, "m").exec(text.slice(4, end));
@@ -142,7 +144,7 @@ const plainBody = (value) => value.replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
  */
 function isUntouchedTexStarter(id, text) {
   if ((id !== "work" && id !== "people") || typeof text !== "string") return false;
-  if (starterKindOf(text.replace(/\r\n?/g, "\n")) !== "tex") return false;
+  if (starterKindOf(text) !== "tex") return false;
   return plainBody(splitFrontMatter(text).body) === plainBody(splitFrontMatter(renderStarter(id, "tex")).body);
 }
 

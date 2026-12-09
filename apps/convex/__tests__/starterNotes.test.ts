@@ -104,6 +104,8 @@ describe("the words", () => {
     expect(starterIdOf("People.md")).toBe("people");
     expect(starterIdOf("projects/People.md")).toBeNull();
     expect(starterKindOf("---\nstarter: other\n---\n")).toBeNull();
+    expect(starterKindOf(renderStarter("work", "web").replace(/\n/g, "\r\n"))).toBe("web");
+    expect(starterKindOf("---\rstarter: tex\r---\r")).toBe("tex");
   });
 });
 
