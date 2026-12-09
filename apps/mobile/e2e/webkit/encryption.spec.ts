@@ -47,6 +47,8 @@ const EDITED_LINE = "This line only exists because the note was unlocked.";
  * would need to know which.
  */
 const STORAGE_KEY = "context-e2e-encryption-fixture";
+/** The fixture note every test here locks (`features/console/e2eEncryptionFixture.ts`). */
+const NOTE_PATH = "1-projects/e2e-secret.md";
 
 async function storedText(page: Page): Promise<string> {
   const record = await page.evaluate((key) => {
@@ -93,8 +95,7 @@ async function editorText(page: Page): Promise<string> {
  * not on screen at all.
  */
 async function openFixtureNote(page: Page): Promise<void> {
-  await page.getByTestId("breadcrumb-folder-1-projects").click();
-  await page.getByLabel("e2e-secret", { exact: true }).click();
+  await page.goto(`/e2e-fixture?note=${encodeURIComponent(NOTE_PATH)}`);
   await page.getByTestId("browse-read").waitFor();
 }
 
