@@ -106,6 +106,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-06",
     expires: "2027-01-05",
   },
+  "onboarding.text-tex": {
+    label: "Text Tex after web sign-up",
+    description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",
+    added: "2026-12-09",
+    expires: "2027-02-07",
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

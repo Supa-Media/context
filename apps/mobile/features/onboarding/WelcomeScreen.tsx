@@ -15,6 +15,7 @@ import { StorageStep } from "./steps/StorageStep";
 import { ForkStep } from "./redesign/ForkStep";
 import { DryRunStep } from "./redesign/DryRunStep";
 import { ResumeNotice } from "./ResumeNotice";
+import { WelcomeEnd } from "./WelcomeEnd";
 import { markResumeAsked } from "./resume";
 import { useMessages } from "../messages/MessagesProvider";
 import { useMessageSlot } from "../messages/useInAppMessage";
@@ -113,7 +114,13 @@ export function WelcomeScreen() {
   if (controller.finished) {
     if (next !== null) return <Redirect href={next} />;
     const slug = controller.claimed?.slug;
-    return <Redirect href={slug === undefined ? "/console" : browseHref(slug)} />;
+    const done = slug === undefined ? "/console" : browseHref(slug);
+    /*
+      A fresh run on the web ends in a first text to Tex when its flag is on
+      (`textTex.ts`, `onboarding.text-tex`); a resumed run goes straight back.
+    */
+    if (!resuming) return <WelcomeEnd next={next} done={done} />;
+    return <Redirect href={done} />;
   }
 
   return (
