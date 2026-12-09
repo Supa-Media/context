@@ -78,6 +78,12 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   run sets `staff` to 1 on every `activity.csv` row of theirs, older rows included, and 0 on the rest, every run, so
   Active humans keeps counting everyone and Active humans (non-staff) reads `active = 1 and staff = 0`. Test users
   are still dropped as above; the mark covers who is left.
+- **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
+  into an account: it reads the same two facts by account id instead, a person's own 1:1 texts (`agentTurnMarks`)
+  and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves `usagePeopleDaily`
+  marks as `wrote`), drops test users and marks staff with the same `staffUserIds`
+  (`apps/convex/functions/lib/adminFns/activePeople.ts`). Left out, its 7-day count is Active humans (non-staff).
+  Its window reaches back 30 days, as far as turn marks are kept.
 - **Where each fact comes from, and nothing new where something exists.**
   Texted: a person's own 1:1 texts, already `agentTurnMarks` in their personal
   workspace (a group's turn runs on its sponsor's grant, so it can't say who
