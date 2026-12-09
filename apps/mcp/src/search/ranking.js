@@ -26,6 +26,8 @@
  *                 floor and budget), which 1 drops; 0: each workspace's own word rank, a loose hit counted lower.
  *   openMine, openPeople, openAi  how much a note's opens raise it ("Opened before", `opens.js`): the searcher's own
  *                 opens in the app, everyone else's, and AI clients' reads, each as weight x log2(1 + opens).
+ *   rerankScale   1: across workspaces the reranker places each workspace's rows only against its own (its scores
+ *                 for different workspaces are not one scale); 0 (main): one rerank order across every workspace.
  *   workspaceWeight  above 0: each workspace's hits weighed by its share of the best shared-scale evidence, never
  *                 below this floor (0 on main: weighing lowered the split bench).
  *
