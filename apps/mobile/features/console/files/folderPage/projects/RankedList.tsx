@@ -25,7 +25,6 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
-import { Dot } from "../../../../design/components/Dot";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
@@ -42,7 +41,6 @@ import {
   areaLabelOf,
   filterProjects,
   groupProjects,
-  healthOf,
   inQuick,
   NO_AREA,
   PRIORITY_GROUPS,
@@ -422,13 +420,9 @@ function RankedRow({
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: () => onDrop(item.path) });
   const narrow = density === "narrow";
   const trail = <RankedTrail item={item} now={now} density={density} repos={repos} {...(sheet === undefined ? {} : { sheet })} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
-  // A phone row is the mock's priority, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
-  const health = healthOf(item, now);
-  const glyph = !narrow ? undefined : done || health.tone === "ok" ? null : (
-    <View accessibilityLabel={health.label} testID="projects-health">
-      <Dot tone={health.tone} />
-    </View>
-  );
+  // A phone row is the mock's priority, name, face, bar and percent. No coloured attention dot in the ring's slot
+  // (the owner, 2026-12-08): the status word rides in the trail instead, and the slot stays empty so the name has room.
+  const glyph = !narrow ? undefined : null;
   // Its priority leads the row: "P0" in ink, the others muted, a dash for none (the design, 2026-12-08).
   const priority = priorityOf(item.properties);
   const lead = (
