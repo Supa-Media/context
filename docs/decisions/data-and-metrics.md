@@ -37,7 +37,7 @@ with Download as folders, and every agent reads it with `fetch`
   column `source/dataset.column`, and `count(distinct …)`, which counts each
   filled value once (people active, not their rows; added 2026-11-25 for the
   Context usage source), and `latest`, the value from the newest row in the
-  window by the row's time column (`on`, a metric note's `on:` front matter, read the same by the app and by orient since 2026-12-01 so a pull request metric can count by `merged`; a metric note's `empty:` is what a period with no rows reads as, "no reports" rather than "no data", read the same way since 2026-12-01; else the first date column; a tie
+  window by the row's time column (`on`, a metric note's `on:` front matter, read the same by the app and by orient since 2026-12-01 so a pull request metric can count by `merged`; a metric note's `empty:` is what a period with no rows reads as, "no reports" rather than "no data", read the same way since 2026-12-01; a metric note's `hold: last` makes a current period with no rows read as the newest earlier period shown that has a value, said as held from that day, so a score written once a day does not go blank between runs (Workhorse, 2026-12-09, for Architecture score; only no data is held, never an error, a hidden sheet or a real value); else the first date column; a tie
   goes to the later row), so a reading that drops shows the day it drops
   (added 2026-11-29 for Agent parity, approved by Billy for product; `where`
   narrows it like the others, and no row is no data), with per-row `+ − × ÷` inside
