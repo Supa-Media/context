@@ -262,6 +262,8 @@ export function rowStep(steps: readonly LifecycleStep[]): { kind: "blocked" | "w
   const open = currentSteps(steps);
   const line = blockingLine(steps);
   if (open.length === 0 || line === null) return null;
+  // A parked step asks nobody: it says so, with why, and no approval count.
+  if (open[0]!.state === "parked") return { kind: line.kind, words: trackLabel(open[0]!).words };
   const asked = open.reduce((sum, step) => sum + step.approvers.length, 0);
   const yes = open.reduce((sum, step) => sum + step.approved.length, 0);
   const words = open.map((step) => step.step).join(" + ") + (asked === 0 ? "" : ` · ${yes} of ${asked} approvals`);
@@ -438,6 +440,8 @@ export interface NoInbox {
 export function noInboxLines(steps: readonly LifecycleStep[], unknown: readonly NoInbox[]): string[] {
   const lines: string[] = [];
   for (const step of currentSteps(steps)) {
+    // A parked step asks nobody, so nobody it names is missed.
+    if (step.state === "parked") continue;
     for (const each of unknown) {
       if (each.step !== step.id) continue;
       const words = `Step waits on ${each.name}, who has no inbox`;

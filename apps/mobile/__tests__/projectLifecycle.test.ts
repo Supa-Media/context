@@ -163,4 +163,9 @@ describe("a parked step stays parked (Bug Basher's QA on #589, t_64ug)", () => {
     expect(blockStep(parked, "code", "why")).toBeNull();
     expect(approveStep(parked, "code", "Ada", "t")).toBeNull();
   });
+
+  it("the Projects row says parked, with why, and counts no approvals", () => {
+    const parked = parseLifecycle([HEAD, "brief,Write the brief,blocking,Ada,Lin,,all,,parked,Ada,,Dec 14 backlog review,", "live,Live,blocking,Ada,,,deployed,,waiting,,,,"].join("\n"));
+    expect(rowStep(parked)).toEqual({ kind: "waiting", words: "Write the brief: parked, Dec 14 backlog review" });
+  });
 });
