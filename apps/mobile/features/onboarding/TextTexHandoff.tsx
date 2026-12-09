@@ -6,7 +6,7 @@ import { CenteredScroll } from "../design/components/CenteredScroll";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { useColors, useThemedStyles } from "../design/theme";
-import { qrColors } from "../design/tokens/colors";
+import { lightColors } from "../design/tokens/colors";
 import { makeGmailStyles } from "../auth/gmailFirst/gmailStyles";
 import { TEXT_TEX_COPY as COPY, deviceOf, shownNumber, type TextTexDevice } from "./textTex";
 import { qrPath } from "./textTexQr";
@@ -91,9 +91,9 @@ function TexQr({ qr, number }: { qr: string; number: string }) {
   return (
     <View style={[styles.primaryRow, { alignItems: "center" }]} testID="text-tex-qr">
       <Svg width={184} height={184} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} accessibilityLabel={COPY.underQr}>
-        {/* Always dark on white, in either theme: a scanner reads it that way. */}
-        <Rect x={-quiet} y={-quiet} width={size + quiet * 2} height={size + quiet * 2} fill={qrColors.light} />
-        <Path d={d} fill={qrColors.dark} />
+        {/* Ink on paper from the light palette in either theme: a scanner reads dark on light, and an inverted code fails on many phones. */}
+        <Rect x={-quiet} y={-quiet} width={size + quiet * 2} height={size + quiet * 2} fill={lightColors.ground} />
+        <Path d={d} fill={lightColors.text} />
       </Svg>
       <Text variant="foot" style={styles.foot}>
         {COPY.underQr}
