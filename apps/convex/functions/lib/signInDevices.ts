@@ -1,6 +1,7 @@
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
 import { isIsolatedPreview } from "./previewDeployment";
+import { isIsolatedStaging } from "./otpBypass";
 
 /**
  * Sign-in alerts step 2 (SUPA-5, `projects/sign-in-alerts/about.md` in @supa):
@@ -24,7 +25,7 @@ import { isIsolatedPreview } from "./previewDeployment";
  *  - `SIGN_IN_DEVICES` is `off` (the default, and production's) or `observe`
  *    (ids recorded silently, alerts exactly as before: the observe week) or
  *    `alerts` (a phone sign-in from a known device is not mailed). Alerts go on
- *    only with the owners' yes; a preview defaults to `alerts` to prove it.
+ *    only with the owners' yes; a preview and staging default to `alerts` to prove it.
  */
 
 export const DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -39,11 +40,15 @@ const LABEL = /^[A-Za-z]+(?: [A-Za-z]+){0,5}$/;
 
 export type DeviceMode = "off" | "observe" | "alerts";
 
-/** What `SIGN_IN_DEVICES` says, off unless set; a preview proves the whole path, so it defaults to alerts. */
+/**
+ * What `SIGN_IN_DEVICES` says, off unless set. A preview and staging prove the
+ * whole path, so they default to alerts: staging is where a staff phone signs in
+ * twice for QA (Bug Basher, 2026-12-09). Production stays off until the owners' yes.
+ */
 export function deviceMode(env: Record<string, string | undefined> = process.env): DeviceMode {
   const value = env.SIGN_IN_DEVICES;
   if (value === "off" || value === "observe" || value === "alerts") return value;
-  return isIsolatedPreview(env) ? "alerts" : "off";
+  return isIsolatedPreview(env) || isIsolatedStaging(env) ? "alerts" : "off";
 }
 
 /** A new device id. Web Crypto randomness: run it in an action or the router, never a deterministic mutation. */
