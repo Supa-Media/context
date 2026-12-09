@@ -26,7 +26,9 @@ export function currentTextTexDevice(): TextTexDevice {
  * Kept to one action (Sayo, Dec 9: "simple but effective ... Screens can feel
  * cluttered"; UI/UX guide section 3): one solid full-width button with no
  * icon, and the ways out as links under it rather than boxes. Where Messages
- * can't open, the QR is the one action and there is no button.
+ * can't open, the QR is the one action and there is no button. No line under
+ * the heading: the button (or "Scan to text Tex") already says what to do
+ * (Billy, t_cr3p, 9:53 AM ET Dec 9: Sayo left the words to Urkel too).
  */
 export function TextTexHandoff({
   device,
@@ -64,7 +66,6 @@ export function TextTexHandoff({
           <Text role="heading" aria-level={1} style={styles.pitch}>
             {COPY.heading}
           </Text>
-          <Text style={styles.body}>{tap ? COPY.bodyTap : COPY.bodyScan}</Text>
           {tap ? (
             <View style={styles.primaryRow}>
               <Button

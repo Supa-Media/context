@@ -111,7 +111,6 @@ describe("the screen", () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     draw("phone");
     expect(container.textContent).toContain(TEXT_TEX_COPY.heading);
-    expect(container.textContent).toContain(TEXT_TEX_COPY.bodyTap);
     expect(byId("text-tex-qr")).toBeNull();
     act(() => byId("text-tex-open")!.click());
     expect(open).toHaveBeenCalledWith(SMS);
@@ -128,7 +127,7 @@ describe("the screen", () => {
     draw("other");
     expect(byId("text-tex-open")).toBeNull();
     expect(byId("text-tex-qr")).not.toBeNull();
-    expect(container.textContent).toContain(TEXT_TEX_COPY.bodyScan);
+    expect(container.textContent).toContain(TEXT_TEX_COPY.underQr);
     expect(byId("text-tex-number")!.textContent).toBe("+1 (555) 555-0164");
   });
   test("Skip for now carries on", () => {
