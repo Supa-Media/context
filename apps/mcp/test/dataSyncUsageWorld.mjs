@@ -42,7 +42,7 @@ export const EXPORT = {
       { at: NOW - 63_000, userId: "uBea", kind: "step", name: "Tell me about you", outcome: "done" },
       { at: NOW - 62_000, userId: "uBea", kind: "note", name: "about_you", outcome: "done" },
     ],
-    rungs: [{ userId: "uBea", joined: NOW - 2 * 3_600_000, now: "b", day1: null, day7: null, has: ["email", "nonsense"] }],
+    rungs: [{ userId: "uBea", joined: NOW - 2 * 3_600_000, now: "b", day1: null, day7: null, has: ["email", "nonsense"], lastText: NOW - 3_600_000 }],
     cut: false,
   },
   vitals: [
