@@ -142,6 +142,19 @@ test("a name with no inbox is flagged, never sent anywhere", { skip }, () => {
   assert.deepEqual(watch.unknown(() => false), [], "only in sheets the reader may open");
 });
 
+test("a stored no-inbox row is checked again on read: a pre-split owner cell and a name given a card since (SUPA-201)", { skip }, () => {
+  const { sql, watch, save } = world();
+  save(sheet("brief,Write the brief,blocking,Stev Jobs,Urkel,,active,,,,"));
+  const [{ note_id: noteId }] = sql.exec("SELECT note_id FROM ws_lifecycle_unknown").toArray();
+  // As #549 found them: one row holding the whole cell, from a save before owners were split on ";".
+  sql.exec("INSERT INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, 'brief', 'Steve Jobs; Urkel', ?, 'Write the brief')", noteId, SHEET);
+  sql.exec("INSERT INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, 'brief', 'Urkel; Nobody Here', ?, 'Write the brief')", noteId, SHEET);
+  assert.deepEqual(watch.unknown(), [
+    { path: SHEET, step: "brief", stepName: "Write the brief", name: "Stev Jobs" },
+    { path: SHEET, step: "brief", stepName: "Write the brief", name: "Nobody Here" },
+  ]);
+});
+
 test("a step's row survives 14 days and the 50-ask cap", { skip }, () => {
   const { inbox, save, tick } = world();
   save(sheet("brief,Write the brief,blocking,Workhorse,,,active,,,,"));
