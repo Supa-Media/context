@@ -205,3 +205,13 @@ test("a preview's Tex Worker deploys from Tex's repository, not from this plan",
   assert.match(workflow, /gh run watch "\$run_id" -R Supa-Media\/tex --exit-status/);
   assert.doesNotMatch(workflow, /apps\/agent/);
 });
+
+test("a preview copies Tex's setup again when its pull request is labelled refresh-tex-setup", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  // The label is read in the resolve job (main's workflow), and the copy step runs on it as well as on a missing setup:
+  // without it a pin that already had a setup kept its first copy (#443, 2026-12-09: onboarding step 6 changed).
+  assert.match(workflow, /index\("refresh-tex-setup"\) != null/);
+  assert.match(workflow, /refresh_setup: \$\{\{ steps\.pr\.outputs\.refresh_setup \}\}/);
+  const step = workflow.split("- name: Give the preview's pin Tex's setup")[1].split("\n")[1];
+  assert.match(step, /env\.PREVIEW_SETUP_MISSING == '1' \|\| needs\.resolve\.outputs\.refresh_setup == 'true'/);
+});
