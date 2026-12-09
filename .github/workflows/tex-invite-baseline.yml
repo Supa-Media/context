@@ -1,0 +1,43 @@
+# Count unanswered workspace invitations to people who text Tex (SUPA-202 baseline).
+#
+# Run by hand. It prints counts from `functions/invitations.ts:texInviteBaseline`, which answers with numbers only
+# and never a row id, a name, an address or a time: this repository is public, and so is this job's log.
+name: Tex invite baseline
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: tex-invite-baseline
+  cancel-in-progress: false
+
+jobs:
+  count:
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Count
+        run: |
+          set -euo pipefail
+          # stderr is dropped: `convex run` prints the function's own log lines there.
+          counts=$(npx convex run functions/invitations:texInviteBaseline 2>/dev/null)
+          echo "$counts"
+          echo "### Tex invite baseline" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "$counts" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
