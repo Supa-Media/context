@@ -48,8 +48,8 @@ const px = (n: number) => `${n}px`;
 
 describe("Button", () => {
   test.each<["sm" | "md" | "lg", number, number]>([
-    ["sm", 28, radii.md],
-    ["md", 36, radii.md],
+    ["sm", 28, radii.control],
+    ["md", 36, radii.control],
     ["lg", 44, radii.control],
   ])("size %s is %ipt tall with the %ipt corner", (size, height, radius) => {
     mount(createElement(Button, { label: "Save", kind: "primary", size }));
