@@ -274,8 +274,9 @@ through that preview's simulator, introduces itself by name and takes the
 handle Tex suggests (or texts one of its own), the fixed name-first setup a
 real never-seen number gets. It passes when the number's new account has a
 `signupChannels` row with channel `tex` and the usage export that
-`sign-ups.csv` is written from carries the same sign-up. A preview names no
-usage workspace, so there is no sheet: the export is the check. The account
+`sign-ups.csv` is written from leaves the sign-up out, since a 555-01XX number
+is a test user. A preview names no usage workspace, so there is no sheet: the
+export is the check. The account
 stays on the preview under its fictional number. The log holds step names,
 timings, the channel and the ref, never an account id, a key or Tex's words.
 The preview environment's `CONVEX_PREVIEW_DEPLOY_KEY` (which reaches only
