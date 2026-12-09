@@ -203,8 +203,10 @@ async function screenshot(ws) {
         }
       }, [`__convexAuthJWT_${namespace}`, `__convexAuthRefreshToken_${namespace}`, ws.tokens.token, ws.tokens.refreshToken]);
       const page = await context.newPage();
-      await page.goto(`${APP}/`, { waitUntil: "domcontentloaded" });
-      await pause(10_000);
+      // The console, not the home page: `/` is the public page even when signed in.
+      await page.goto(`${APP}/console`, { waitUntil: "domcontentloaded" });
+      await pause(12_000);
+      console.log(`      ${size} opened ${new URL(page.url()).pathname.replace(/@[^/]+/, "@<handle>")}`);
       for (const starter of STARTERS) {
         await page.evaluate((path) => {
           history.pushState(null, "", `?note=${encodeURIComponent(path)}`);
