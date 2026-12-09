@@ -1,0 +1,110 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * THE UNDO IS A LINE, NOT A CARD (Sayo's pick, Dec 8, 2026).
+ *
+ * "Undo message: a quiet line of text with Undo as an underlined word. No
+ * floating box." The guide asks for an action that stays eight seconds, where
+ * the person acted, and a success that never opens a dialog. The toast carries
+ * no surface, border, shadow or radius of its own; its one fill is the page's
+ * `ground`, so the words stay legible over whatever is beneath them, and the
+ * action is an underlined word in full ink with no box around it.
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { ToastHost, TOAST_MS, type ToastSpec } from "../features/design/components/Toast";
+import { useColors } from "../features/design/theme";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function widthIs(width: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+  window.dispatchEvent(new Event("resize"));
+}
+
+const roots: (() => void)[] = [];
+beforeEach(() => widthIs(1440));
+afterEach(() => {
+  for (const unmount of roots.splice(0)) act(unmount);
+  document.body.innerHTML = "";
+});
+
+function mount(element: ReactElement): HTMLElement {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() => root.render(element));
+  roots.push(() => root.unmount());
+  return container;
+}
+
+const byTestId = (id: string) => {
+  const node = document.querySelector(`[data-testid='${id}']`) as HTMLElement | null;
+  if (node === null) throw new Error(`no ${id}`);
+  return node;
+};
+const css = (node: HTMLElement) => getComputedStyle(node);
+
+/** Reads the real ground token from the theme, so the test does not hard-code a hex. */
+function GroundProbe() {
+  const colors = useColors();
+  return createElement("div", { "data-testid": "ground-ref", style: { backgroundColor: colors.ground } });
+}
+
+const undoable: ToastSpec = { id: "moved", message: "Moved note.md", undo: () => {} };
+const plain: ToastSpec = { id: "saved", message: "Saved" };
+
+describe("Toast as a line of text", () => {
+  test("the container has no border, radius or shadow, and its only fill is ground", () => {
+    mount(createElement(GroundProbe));
+    mount(createElement(ToastHost, { toasts: [undoable], onDismiss: () => {} }));
+    const toast = byTestId("toast-moved");
+    const style = css(toast);
+    expect(style.borderTopWidth).toBe("0px");
+    // jsdom reports an unset radius as "", a zero one as "0px"; both are square.
+    expect(["", "0px"]).toContain(style.borderTopLeftRadius);
+    expect(style.boxShadow).toBe("");
+    expect(style.backgroundColor).toBe(css(byTestId("ground-ref")).backgroundColor);
+  });
+
+  test("the action is an underlined word, not a button box", () => {
+    mount(createElement(ToastHost, { toasts: [undoable], onDismiss: () => {} }));
+    const undo = byTestId("toast-undo-moved");
+    expect(undo.textContent).toBe("Undo");
+    expect(css(undo).textDecoration).toContain("underline");
+    expect(css(undo).borderTopWidth).toBe("0px");
+    expect(["", "rgba(0, 0, 0, 0)", "transparent"]).toContain(css(undo).backgroundColor);
+    expect(undo.getAttribute("role")).toBe("button");
+  });
+
+  test("with no action there is no Undo at all", () => {
+    mount(createElement(ToastHost, { toasts: [plain], onDismiss: () => {} }));
+    expect(document.querySelector("[data-testid='toast-undo-saved']")).toBeNull();
+    expect(byTestId("toast-saved").textContent).toBe("Saved");
+  });
+
+  test("the message is announced politely, as a status", () => {
+    mount(createElement(ToastHost, { toasts: [undoable], onDismiss: () => {} }));
+    const toast = byTestId("toast-moved");
+    expect(toast.getAttribute("role")).toBe("status");
+    expect(toast.getAttribute("aria-live")).toBe("polite");
+  });
+
+  test("the undo runs its callback and dismisses the toast", () => {
+    const undo = jest.fn();
+    const onDismiss = jest.fn();
+    mount(createElement(ToastHost, { toasts: [{ ...undoable, undo }], onDismiss }));
+    act(() => byTestId("toast-undo-moved").click());
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledWith("moved");
+  });
+
+  test("an action keeps the eight-second budget", () => {
+    expect(TOAST_MS).toBe(8000);
+  });
+});
