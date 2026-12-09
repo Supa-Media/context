@@ -16,6 +16,10 @@
  *    Tex answers `{ dueAt }`.
  *  - `{ signal: "dream", userId, timeZone }`: their agent may have a dream now
  *    (`lib/dreamNow.ts`). Tex answers `{ status: "started" | "running" }`.
+ *  - `{ signal: "invite", userId, timeZone }`: they were just invited to a
+ *    workspace (`lib/invitations/invite.ts`, behind `tex.invite-confirm`), so
+ *    Tex may ask them once whether they want to join. Tex reads the
+ *    invitation itself, through `join_workspace` under their own grant.
  *
  * Only an id, a zone and a code cross: never mail, a ping's words or a phone.
  */
@@ -37,7 +41,8 @@ const SIGNAL_TIMEOUT_MS = 8_000;
 export type TexSignal =
   | { signal: "mail"; userId: string; timeZone: string }
   | { signal: "attention"; userId: string; urgency: AttentionUrgency; timeZone: string }
-  | { signal: "dream"; userId: string; timeZone: string };
+  | { signal: "dream"; userId: string; timeZone: string }
+  | { signal: "invite"; userId: string; timeZone: string };
 
 type Environment = Record<string, string | undefined>;
 

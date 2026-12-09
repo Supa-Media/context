@@ -100,6 +100,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-09",
     expires: "2027-03-08",
   },
+  "tex.invite-confirm": {
+    label: "Tex asks about workspace invites",
+    description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
+  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",

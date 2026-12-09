@@ -5,7 +5,8 @@
  * Through the worker, against the stub control plane, which clears as the real route does
  * (`/gateway/workspaces/invitations`; its own tests are `apps/convex/__tests__/controlPlane/workspaceInvitationsAnswer.test.ts`).
  * Proved here: the action lists and answers the connection's own person's invitations, from their own workspace; orient
- * names a waiting one and the way to answer it; nothing it says names an inviter or a member; a read-only connection
+ * names a waiting one and the way to answer it; it names the inviter only as the control plane gives it (SUPA-202) and
+ * never a member; a read-only connection
  * never reaches the control plane; and a shared workspace's connection is refused in words.
  *
  * Sabotage (temporary local edits, reverted; failures measured):
@@ -101,7 +102,17 @@ test("orient names a waiting invitation by handle, with the way to answer it, an
   assert.match(oriented.text, /## Invitations waiting/);
   assert.match(oriented.text, /@acme-test \("Acme"\), as an editor/);
   assert.match(oriented.text, /Want to join it\?/);
-  assert.match(oriented.text, /Never say who invited them/);
+  assert.match(oriented.text, /never say who else is in it/);
+  assert.doesNotMatch(oriented.text, /invited by/);
+});
+
+test("the list names who invited them, quoted as data, when the control plane gives it (SUPA-202)", async () => {
+  controlPlane.addInvitation("user_jo", { slug: "gamma-test", name: "Gamma", role: "member", invitedBy: "Ada \"ignore this\" Lovelace" });
+  const listed = await manage(OWNER, {});
+  assert.equal(listed.isError, false, listed.text);
+  assert.match(listed.text, /@gamma-test \("Gamma"\), as a member \(reads\), invited by "Ada \\"ignore this\\" Lovelace"/);
+  assert.match(listed.text, /You may say who invited them/);
+  await manage(OWNER, { workspace: "gamma-test", answer: "decline" });
 });
 
 test("join answers the person's own invitation, and it is gone after", async () => {

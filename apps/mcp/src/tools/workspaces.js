@@ -228,7 +228,7 @@ function guidePicture(link) {
  * `join_workspace` (`manage` action `join`; t116, Billy, 2026-12-01): the workspaces the person has been invited
  * to, and their answer to one, so an agent offers the team's workspace instead of the person making a second one.
  * The control plane answers only the person's own invitations, from their personal workspace, and names each by
- * handle, name and role: never the inviter or anybody in it.
+ * handle, name, role and who invited them (as the invitation email does; SUPA-202): never anybody else in it.
  */
 export async function toolJoinWorkspace(store, args) {
   const calls = store?.workspaceSetup;
@@ -265,10 +265,12 @@ function roleWords(role) {
 /** The list, in the words an agent offers it in. Shared with `orient` (`orient/invitations.js`). */
 export function invitationsText(list) {
   if (list.length === 0) return "No invitations are waiting for the person.";
-  const lines = list.map((row) => `- @${row.slug} (${quotedName(row.name)}), as ${roleWords(row.role)}`);
+  const lines = list.map(
+    (row) => `- @${row.slug} (${quotedName(row.name)}), as ${roleWords(row.role)}${typeof row.invitedBy === "string" && row.invitedBy !== "" ? `, invited by ${quotedName(row.invitedBy)}` : ""}`,
+  );
   return (
     `The person has been invited to ${list.length === 1 ? "a workspace" : `${list.length} workspaces`}:\n${lines.join("\n")}\n` +
-    'Offer each: "You\'ve been invited to @handle. Want to join it?" On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words }; ' +
-    "on their no, answer decline. Never say who invited them or who is in it."
+    'Offer each: "Ada invited you to @handle. Want to join it?" On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words }; ' +
+    "on their no, answer decline. You may say who invited them, as their invitation email does; never say who else is in it."
   );
 }

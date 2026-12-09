@@ -6,7 +6,8 @@
  * What is proved here:
  *
  *  1. The list is the person's own pending invitations, by workspace handle,
- *     name and role only: never the inviter, a token or anybody in it.
+ *     name, role and who invited them (SUPA-202, as the invitation email
+ *     names them): never a token or anybody else in it.
  *  2. Join makes them a member through the app's own `joinByInvitation`,
  *     audited with the agent's client, and spends the invitation; decline
  *     spends it with no membership and no audit row.
@@ -19,7 +20,7 @@
  *
  *   the route skipping its personal-owner check                       1
  *   `answerInvitation` ignoring `join` (always joins)                 1
- *   the list carrying `invitedBy`                                     1
+ *   the list carrying `invitedBy` (before SUPA-202 widened it)        1
  *   the list keeping a workspace they are in already                  1
  */
 
@@ -100,13 +101,18 @@ async function standing(w: World, workspaceId: Id<"workspaces">) {
 }
 
 describe("/gateway/workspaces/invitations", () => {
-  test("lists the person's own invitations by handle, name and role, and nothing about who else is there", async () => {
+  test("lists the person's own invitations by handle, name, role and who invited them, and nothing about who else is there", async () => {
     const w = await world();
     await invitedTo(w, "acme-studio");
+    const inviter = await w.t.run(async (ctx) => (await ctx.db.get(w.owner))!);
     const body = await post(w, { accessToken: INVITEE, expectedWorkspaceId: w.inviteeHome });
-    expect(body).toEqual({ invitations: { ok: true, list: [{ slug: "acme-studio", name: "Acme Studio", role: "member" }] } });
-    // No inviter, no token, no member: only the three fields above.
-    expect(JSON.stringify(body)).not.toMatch(/invitedBy|token|owner/i);
+    expect(body).toEqual({ invitations: { ok: true, list: [{ slug: "acme-studio", name: "Acme Studio", role: "member", invitedBy: expect.any(String) }] } });
+    // Who invited them, as the invitation email names them (SUPA-202): their name, else their @handle.
+    const invitedBy = (body as { invitations: { list: { invitedBy: string }[] } }).invitations.list[0].invitedBy;
+    if (typeof inviter.name === "string" && inviter.name.trim() !== "") expect(invitedBy).toBe(inviter.name.trim());
+    else expect(invitedBy).toMatch(/^@/);
+    // No token and no member: only the four fields above.
+    expect(JSON.stringify(body)).not.toMatch(/token/i);
   });
 
   test("join makes them a member, audited with the agent's client, and the invitation is spent", async () => {

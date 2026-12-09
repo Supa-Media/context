@@ -19,6 +19,7 @@ import { formatInvitee, inviteeRejectionError, parseInvitee, type Invitee } from
 import { consumeRateLimit } from "../rateLimit";
 import { isPending } from "./forCaller";
 import { getMembership, requireWorkspaceRole } from "../workspaceAuth";
+import { tellTexOfInvitation } from "./texAsk";
 
 /**
  * How long an invitation stays answerable.
@@ -235,6 +236,10 @@ export async function inviteMemberWithId(
       { invitationId, inviteeKind: parsed.invitee.kind },
     );
   }
+
+  // Tex asks them once whether they want to join, if they text Tex and `tex.invite-confirm` is on for them
+  // (`./texAsk.ts`). Scheduled inside, like the mail above, so nothing about it reaches the inviter.
+  await tellTexOfInvitation(ctx, parsed.invitee, existing);
 
   return invitationId;
 }
