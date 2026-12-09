@@ -409,7 +409,7 @@
     "functions/personEmail.ts": ["claimPersonEmail"],
     "functions/personMail.ts": ["claimPersonMailRead"],
     "functions/phoneCheck.ts": ["confirmPhoneCode","myPhoneCheck","recordConfirmedPhone","reserveSend","sendPhoneCode","skipPhoneCheck","spendCheck"],
-    "functions/phoneCodes.ts": ["consume","issue","storedSender","textsTex","withdraw"],
+    "functions/phoneCodes.ts": ["consume","issue","previewReissue","storedSender","textsTex","withdraw"],
     "functions/phoneSignIn.ts": ["reserveSend","signInUser","spendCheck","start"],
     "functions/pinReachCensus.ts": ["run"],
     "functions/pinnedAccounts.ts": ["page","start","startIfDueNow"],

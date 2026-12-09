@@ -1,0 +1,89 @@
+# The web "Text Tex" handoff, end to end on one pull request's preview, with no
+# person and no phone (Steve Jobs, 2026-12-09, t_o63n).
+#
+# Not on staging: staging Tex runs on production Context, so it never knows a
+# staging account's number. A preview has its own Convex, its own Tex Worker and
+# texts simulator, a fictional stand-in Tex number, and a held sign-in code for
+# a fictional number (apps/convex/functions/lib/previewTexLine.ts).
+#
+# Runs scripts/preview-text-tex-handoff.mjs in an iPhone browser and a Mac
+# browser (WebKit): a fresh 555-01XX number signs up on the web by phone, is put
+# on onboarding.text-tex on that preview only, finishes the first run and lands
+# on the handoff; the iPhone's Text Tex link and the Mac's QR must be the same
+# sms: link with "Hi Tex, I just signed up"; that text, sent through the
+# simulator, must get Tex's reply in the same account with no second account;
+# Skip for now must land in the console. Logs check names and timings only.
+#
+# Manual, from main only. The preview deploy key reaches only pr<N> deployments.
+name: Text Tex handoff (preview)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number whose preview to test (it must have a deployed preview)."
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: text-tex-handoff-preview-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  handoff:
+    name: A web phone sign-up texts Tex from the handoff
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 30
+    # The runner's Ubuntu is newer than Playwright's WebKit supports; this image
+    # is the one the WebKit browser suite runs in, matching @playwright/test 1.56.1.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    env:
+      APP_ENV: preview
+      PR: ${{ inputs.pr }}
+      SCREENSHOT_DIR: text-tex-shots
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the QR reader
+        run: apt-get update -qq && apt-get install -y -qq zbar-tools jq curl > /dev/null
+
+      - name: Read the preview's texting Worker origin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "::error::pr is a pull request number"; exit 1; }
+          sub="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // ""')"
+          [ -n "$sub" ] || { echo "::error::no workers.dev subdomain"; exit 1; }
+          echo "::add-mask::$sub"
+          echo "PREVIEW_NAME=pr$PR" >> "$GITHUB_ENV"
+          echo "PREVIEW_AGENT_ORIGIN=https://context-agent-pr$PR.$sub.workers.dev" >> "$GITHUB_ENV"
+          echo "PREVIEW_APP_ORIGIN=https://pr$PR.preview.context.lc" >> "$GITHUB_ENV"
+
+      - name: Sign up on the web by phone, then text Tex from the handoff
+        # The deploy key is on this step alone: it keys the simulator, reissues
+        # the held code and reads the preview's tables. Never printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+        run: node scripts/preview-text-tex-handoff.mjs
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: text-tex-handoff-pr${{ inputs.pr }}
+          path: text-tex-shots
+          if-no-files-found: ignore
+          retention-days: 7
