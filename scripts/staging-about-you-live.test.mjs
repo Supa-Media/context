@@ -6,11 +6,12 @@
  * 2. `setupVerdict` allowing a link in Tex's words: "a link in Tex's own words fails" fails.
  * 3. `setupVerdict` ignoring `saidYes`: "a yes to Gmail that brings no link fails, and one that brings it passes" fails.
  * 4. `stepsFor` keeping other accounts' rows: "steps are this account's, oldest first" fails.
+ * 5. `typedYes` counting links on both sides as after: "the typed yes: one link after it ..." fails.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCENARIOS, texTextLines, admitOnPreview, admittedRow, connectPathsOf, linkKindsOf, previewChatTarget, scenariosFor, setupVerdict, stepsFor, targetFor, threadShape } from "./staging-about-you-live.mjs";
+import { SCENARIOS, texTextLines, admitOnPreview, admittedRow, connectPathsOf, linkKindsOf, previewChatTarget, scenariosFor, setupVerdict, stepsFor, targetFor, threadShape, typedYes, GMAIL_YES } from "./staging-about-you-live.mjs";
 
 const LINK = "https://staging.example/signin/abcdefABCDEF0123";
 const ready = { name: "about_you", outcome: "offered", at: 1 };
@@ -193,4 +194,14 @@ test("both about-you workflows pass print_tex_texts through as PRINT_TEX_TEXTS, 
     assert.match(text, /PRINT_TEX_TEXTS: \$\{\{ inputs\.print_tex_texts && '1' \|\| '' \}\}/, `${name} passes it`);
     assert.match(text, /options: \[[^\]]*\bsession\b[^\]]*\]/, `${name} offers the session scenario`);
   }
+});
+
+test("the typed yes: one link after it passes; a link before it, or none after, shows; no yes is null", () => {
+  const you = (text) => ({ dir: "out", text });
+  const tex = (text) => ({ dir: "in", text });
+  const about = you("I run a small bakery.");
+  assert.deepEqual(typedYes([about, tex("Want to connect Gmail?"), you(GMAIL_YES), tex("Here it is."), tex(LINK)]), { before: 0, after: 1 });
+  assert.deepEqual(typedYes([about, tex(LINK), tex("Connect Gmail?"), you(GMAIL_YES), tex("Done.")]), { before: 1, after: 0 });
+  assert.equal(typedYes([about, tex("Connect Gmail?")]), null);
+  assert.ok(SCENARIOS.gmail.includes(GMAIL_YES) && SCENARIOS.session.includes(GMAIL_YES), "the Gmail scenarios type the yes");
 });
