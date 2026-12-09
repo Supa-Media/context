@@ -245,3 +245,35 @@ test("the preview environment never takes the real Google OAuth client secret", 
   const preview = secretAllowlistFor(loadAllowlist(), "preview");
   assert.ok(![...preview.required, ...preview.optional].includes("GOOGLE_OAUTH_CLIENT_SECRET"));
 });
+
+// Hand-set preview copies (2026-12-09): the eight keys a preview takes from staging have GitHub
+// preview values from Nov 30 and no vault field. The sync must leave them out of the preview
+// allowlist (the framework then never writes or prunes them), while the Secret names check still
+// requires the preview environment to hold them.
+test("handSetIn leaves a name out of that environment's sync but not out of what it must hold", () => {
+  const cfg = { required: ["KEY_A", "KEY_B"], handSetIn: { KEY_A: ["preview"] } };
+  assert.deepEqual(allowlistProblems(cfg), []);
+  assert.deepEqual(secretAllowlistFor(cfg, "preview").required, ["KEY_B"]);
+  assert.deepEqual(secretAllowlistFor(cfg, "preview", { handSet: true }).required, ["KEY_A", "KEY_B"]);
+  assert.deepEqual(secretAllowlistFor(cfg, "staging").required, ["KEY_A", "KEY_B"]);
+});
+
+test("allowlistProblems refuses a handSetIn on a non-required name or an excluded environment", () => {
+  const problems = allowlistProblems({
+    required: ["KEY_A"],
+    optional: ["KEY_B"],
+    handSetIn: { KEY_A: ["preview"], KEY_B: ["preview"] },
+    onlyIn: { KEY_A: ["staging"] },
+  });
+  assert.ok(problems.some((p) => p.includes("KEY_B, which is not a required secret")));
+  assert.ok(problems.some((p) => p.includes("handSetIn.KEY_A names preview, which onlyIn keeps it out of")));
+});
+
+test("the preview sync asks the vault for no field it has no preview value for", () => {
+  const preview = secretAllowlistFor(loadAllowlist(), "preview");
+  for (const name of ["STORAGE_SECRET_ENCRYPTION_KEY", "GATEWAY_SECRET", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID",
+    "TRANSCRIBE_WORKER_SECRET", "TRANSCRIBE_WORKER_URL", "PLUGIN_EGRESS_SECRET", "PLUGIN_EGRESS_URL"]) {
+    assert.ok(!preview.required.includes(name) && !preview.optional.includes(name), name);
+    assert.ok(secretAllowlistFor(loadAllowlist(), "preview", { handSet: true }).required.includes(name), name);
+  }
+});

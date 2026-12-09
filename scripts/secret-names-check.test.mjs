@@ -75,3 +75,10 @@ test("a required variable missing from an environment fails for that environment
   const gaps = secretGaps({ reads, allowlist: { ...allowlist, variables: { required: ["APP_ORIGIN"] } }, held, heldVars, environments });
   assert.deepEqual(gaps.requiredMissing, [{ env: "preview", name: "APP_ORIGIN", variable: true }]);
 });
+
+test("a handSetIn name is still required where it is hand-set", () => {
+  const cfg = { required: ["HAND_KEY"], handSetIn: { HAND_KEY: ["preview"] } };
+  const held = { repo: new Set(), environments: { staging: new Set(["HAND_KEY"]), production: new Set(["HAND_KEY"]), preview: new Set() } };
+  const gaps = secretGaps({ reads: new Map(), allowlist: cfg, held, environments });
+  assert.deepEqual(gaps.requiredMissing, [{ env: "preview", name: "HAND_KEY" }]);
+});
