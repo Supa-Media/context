@@ -47,7 +47,9 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   } catch {
     // A sweep never fails a check-in.
   }
-  const items = [...botCommentItems(store, bot, sees), ...inbox.check(bot, sees)];
+  const queued = inbox.check(bot, sees);
+  // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
+  const items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
   const cursor = cursors.cursor(name);
