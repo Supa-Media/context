@@ -397,8 +397,9 @@ test("on a phone the header keeps Back, the title and Record, and the rest is on
   expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(390);
 
   await page.getByTestId("studio-more").click();
-  // A pointer's popover opens the page on hover; a thumb's sheet pushes it on a tap.
-  await page.getByTestId("studio-more-pace").hover();
+  // Under the narrow breakpoint the menu is the sheet, never the popover, and a
+  // sheet pushes a page on a tap: a hover there opens nothing.
+  await page.getByTestId("studio-more-pace").click();
   await page.getByTestId("studio-more-pace-slow").click();
   await page.getByTestId("studio-more").click();
   await expect(page.getByTestId("studio-more-pace")).toContainText("Slow");
