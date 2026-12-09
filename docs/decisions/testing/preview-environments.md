@@ -364,3 +364,8 @@ a member reading at `team` with no names, so it could not hold that grant's toke
 (`apps/mcp/src/workspaceStore/setupRules.js`) now writes a setup row granted to the members as `team`, which is what
 it is to any member. A row granted to anyone else, and every row outside `ai/production` and `ai/agents`, is
 unchanged (`setupRulesMembers.test.mjs`). This pull request's own preview is its proof: a fresh pin seeded with the setup, read by a session scenario with no `tex_setup_door_missed`.
+
+Even with the rules right, the setup door's note lookup is judged as the texting person, who is no member of the pin
+and could not find a members-only note (step `absent`). Production shares these notes with all Context users (`team`
+plus the `accounts` grant, from the pinned workspace's move to "team means members"), so the seed now writes the setup
+folders and notes the same way. A preview's accounts are its fictional personas.
