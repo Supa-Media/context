@@ -32,13 +32,14 @@ import {
  * (projects/sign-in-sign-up-redo/step-3-architecture.md; Seyi, 2026-12-09, "Yes to sign-in step 3").
  *
  * Google never makes a second account for someone who already has one. The rules are in
- * `lib/oneSignIn/rules.ts` (`decide`); this file holds the Google sign-in in flight (`googleSignIns`) and what
+ * `lib/oneSignIn/rules.ts` (its `decide()`); this file holds the Google sign-in in flight (`googleSignIns`) and what
  * finishing it does. The HTTP half, Google's round trip, is `lib/oneSignIn/routes.ts`; the provider that signs in
  * is `lib/oneSignIn/provider.ts`.
  *
  * - A row is bound to the browser that started it: the browser keeps a key, the row keeps its hash, and nothing here
- *   reads or spends a row without the key. A cookie set on the start binds Google's callback to the same browser, so
- *   a sign-in somebody else started cannot be finished by sending its Google link to another person.
+ *   reads or spends a row without the key. A completion secret set in a cookie on the start binds Google's callback to
+ *   the same browser, the binding every third-party connect carries (`hashedState` with `hashedCompletion`), so a
+ *   sign-in somebody else started cannot be finished by sending its Google link to another person.
  * - It is spent once, within 15 minutes of the callback, and every rule is read again in the transaction that signs
  *   in (`finish`): what Google said is kept, what it means is decided fresh.
  * - With no match nothing is created until a phone's texted code is typed back. An account is made only then, only
@@ -181,8 +182,7 @@ export const park = internalMutation({
   args: {
     keyHash: v.string(),
     hashedState: v.string(),
-    hashedBrowser: v.string(),
-    encryptedVerifier: v.string(),
+    hashedCompletion: v.string(),
     next: v.optional(v.string()),
     from: v.optional(v.literal("tex")),
   },
@@ -201,18 +201,37 @@ export const park = internalMutation({
   },
 });
 
-/** `/auth/google/callback`: the attempt this state and this browser's cookie started, before the code is spent. */
-export const attemptFor = internalQuery({
-  args: { hashedState: v.string(), hashedBrowser: v.string() },
-  returns: v.union(v.null(), v.object({ encryptedVerifier: v.string(), next: v.optional(v.string()), from: v.optional(v.literal("tex")) })),
-  handler: async (ctx, { hashedState, hashedBrowser }) => {
-    const row = await ctx.db
-      .query("googleSignIns")
-      .withIndex("by_hashed_state", (q) => q.eq("hashedState", hashedState))
-      .unique();
-    if (row === null || row.hashedBrowser !== hashedBrowser || row.expiresAt <= Date.now() || row.encryptedVerifier === undefined) return null;
+/** The attempt Google's round trip left under `hashedState`, before the callback fills it in. */
+async function attemptUnder(ctx: QueryCtx, hashedState: string): Promise<Doc<"googleSignIns"> | null> {
+  return await ctx.db
+    .query("googleSignIns")
+    .withIndex("by_hashed_state", (q) => q.eq("hashedState", hashedState))
+    .unique();
+}
+
+/**
+ * Whether this attempt may go on: a row under this state, unlapsed and unanswered, whose completion hash is this
+ * browser's. A row under the state with any other secret is deleted, so a wrong secret spends the attempt and is
+ * never something to retry against a state somebody holds. Every refusal is the same `null`.
+ */
+async function claimable(ctx: MutationCtx, hashedState: string, hashedCompletion: string): Promise<Doc<"googleSignIns"> | null> {
+  const row = await attemptUnder(ctx, hashedState);
+  if (row === null || row.outcome !== undefined) return null;
+  if (row.hashedCompletion !== hashedCompletion || row.expiresAt <= Date.now()) {
+    await ctx.db.delete(row._id);
+    return null;
+  }
+  return row;
+}
+
+/** `/auth/google/callback`: the attempt this state and this browser's completion secret started, before the code is spent. */
+export const open = internalMutation({
+  args: { hashedState: v.string(), hashedCompletion: v.string() },
+  returns: v.union(v.null(), v.object({ next: v.optional(v.string()), from: v.optional(v.literal("tex")) })),
+  handler: async (ctx, { hashedState, hashedCompletion }) => {
+    const row = await claimable(ctx, hashedState, hashedCompletion);
+    if (row === null) return null;
     return {
-      encryptedVerifier: row.encryptedVerifier,
       ...(row.next === undefined ? {} : { next: row.next }),
       ...(row.from === undefined ? {} : { from: row.from }),
     };
@@ -227,7 +246,7 @@ export const attemptFor = internalQuery({
 export const complete = internalMutation({
   args: {
     hashedState: v.string(),
-    hashedBrowser: v.string(),
+    hashedCompletion: v.string(),
     sub: v.string(),
     email: v.string(),
     emailVerified: v.boolean(),
@@ -235,12 +254,9 @@ export const complete = internalMutation({
     emailCodeHash: v.string(),
   },
   returns: v.union(v.null(), v.object({ g: v.string(), mail: v.boolean() })),
-  handler: async (ctx, { hashedState, hashedBrowser, emailCodeHash, ...claims }) => {
-    const row = await ctx.db
-      .query("googleSignIns")
-      .withIndex("by_hashed_state", (q) => q.eq("hashedState", hashedState))
-      .unique();
-    if (row === null || row.hashedBrowser !== hashedBrowser || row.expiresAt <= Date.now() || row.outcome !== undefined) return null;
+  handler: async (ctx, { hashedState, hashedCompletion, emailCodeHash, ...claims }) => {
+    const row = await claimable(ctx, hashedState, hashedCompletion);
+    if (row === null) return null;
     const email = normalizeEmail(claims.email);
     const decision = await decide(ctx, { ...claims, email });
     let outcome: NonNullable<Doc<"googleSignIns">["outcome"]> = decision.kind;
@@ -250,8 +266,7 @@ export const complete = internalMutation({
     }
     await ctx.db.patch(row._id, {
       hashedState: undefined,
-      hashedBrowser: undefined,
-      encryptedVerifier: undefined,
+      hashedCompletion: undefined,
       sub: claims.sub,
       email,
       emailVerified: claims.emailVerified,

@@ -1,7 +1,7 @@
 import type { HttpRouter } from "convex/server";
 import { httpAction } from "../../../_generated/server";
 import { internal } from "../../../_generated/api";
-import { decryptSecret, encryptSecret, hashToken, requireKeyset } from "../crypto";
+import { hashToken } from "../crypto";
 import { GOOGLE_AUTHORIZE_ENDPOINT, createPkcePair } from "../googleOAuth";
 import { outsideUrl } from "../emulators";
 import { newCode } from "../../phoneCodes";
@@ -13,18 +13,20 @@ import { GOOGLE_CALLBACK_PATH, GOOGLE_SCOPES, GOOGLE_SIGN_IN_TTL_MS, KEY_HASH_SH
 /**
  * Google's round trip for sign-in step 3 (`functions/oneSignIn.ts`).
  *
- * `GET /auth/google/start?key_hash=…&next=…&from=tex` keeps the attempt (state and PKCE verifier, the verifier
- * sealed at rest) bound to the browser's key hash, sets a cookie that binds the callback to this browser, and sends it
- * to Google for `openid email profile` and nothing more. `GET /auth/google/callback` checks state and cookie, spends
- * the code here, on the server, decides what the result means, and sends the browser to one fixed page of the app,
+ * `GET /auth/google/start?key_hash=…&next=…&from=tex` keeps the attempt (the hashes of the state and of a
+ * completion secret) bound to the browser's key hash, and sets a cookie holding the completion secret and the PKCE
+ * verifier, so both go to the starting browser alone and neither travels through Google: the browser binding every
+ * third-party connect carries (docs/decisions/identity-and-access/grants-and-reach.md, "A third-party OAuth callback
+ * carries a secret the browser kept"). The server keeps no verifier, so nothing here opens a sealed value. It sends the
+ * browser to Google for `openid email profile` and nothing more. `GET /auth/google/callback` checks state and the
+ * cookie's secret (a wrong one spends the attempt), spends the code here, on the server, decides what the result
+ * means, and sends the browser to one fixed page of the app,
  * `${SITE_URL}/login/google`, with the row's id, the narrowed `next` and `from`: never an address, a phone or a token.
  * The row's id signs nobody in without the browser's key. Both answer 404 unless CONTEXT_ONE_SIGNIN is "on" and the
  * Google client is set.
  */
 
 const COOKIE = "__Host-context_google_sign_in";
-/** The verifier is sealed like a platform credential: encrypted at rest, opened only here. */
-const SEAL = { platform: "integration" } as const;
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
@@ -49,10 +51,14 @@ function landing(params: { g?: string; next?: string; from?: "tex" }): Response 
   });
 }
 
-function cookieValue(request: Request): string | null {
+/** The cookie's `<completion secret>.<PKCE verifier>`, both base64url, so the dot is never inside either. */
+function cookieValue(request: Request): { completionSecret: string; verifier: string } | null {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
     const [name, ...rest] = part.trim().split("=");
-    if (name === COOKIE) return rest.join("=");
+    if (name !== COOKIE) continue;
+    const [completionSecret, verifier, extra] = rest.join("=").split(".");
+    if (!completionSecret || !verifier || extra !== undefined) return null;
+    return { completionSecret, verifier };
   }
   return null;
 }
@@ -65,13 +71,12 @@ const googleStart = httpAction(async (ctx, request) => {
   const next = safeNext(url.searchParams.get("next"));
   const from = url.searchParams.get("from") === "tex" ? ("tex" as const) : undefined;
   const state = randomBase64Url();
-  const browser = randomBase64Url();
+  const completionSecret = randomBase64Url();
   const { verifier, challenge } = await createPkcePair();
   const parked = await ctx.runMutation(internal.functions.oneSignIn.park, {
     keyHash,
     hashedState: await hashToken(state),
-    hashedBrowser: await hashToken(browser),
-    encryptedVerifier: await encryptSecret(verifier, requireKeyset(), SEAL),
+    hashedCompletion: await hashToken(completionSecret),
     ...(next === undefined ? {} : { next }),
     ...(from === undefined ? {} : { from }),
   });
@@ -89,7 +94,7 @@ const googleStart = httpAction(async (ctx, request) => {
     status: 302,
     headers: {
       Location: google.toString(),
-      "Set-Cookie": `${COOKIE}=${browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${GOOGLE_SIGN_IN_TTL_MS / 1000}`,
+      "Set-Cookie": `${COOKIE}=${completionSecret}.${verifier}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${GOOGLE_SIGN_IN_TTL_MS / 1000}`,
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
     },
@@ -101,11 +106,11 @@ const googleCallback = httpAction(async (ctx, request) => {
   const url = new URL(request.url);
   const state = url.searchParams.get("state");
   const code = url.searchParams.get("code");
-  const browser = cookieValue(request);
-  if (state === null || browser === null || browser === "") return landing({});
+  const kept = cookieValue(request);
+  if (state === null || kept === null) return landing({});
   const hashedState = await hashToken(state);
-  const hashedBrowser = await hashToken(browser);
-  const attempt = await ctx.runQuery(internal.functions.oneSignIn.attemptFor, { hashedState, hashedBrowser });
+  const hashedCompletion = await hashToken(kept.completionSecret);
+  const attempt = await ctx.runMutation(internal.functions.oneSignIn.open, { hashedState, hashedCompletion });
   if (attempt === null) return landing({});
   const back = { ...(attempt.next === undefined ? {} : { next: attempt.next }), ...(attempt.from === undefined ? {} : { from: attempt.from }) };
   // Google's own refusal (the person said no) comes back with no code.
@@ -116,7 +121,7 @@ const googleCallback = httpAction(async (ctx, request) => {
       clientId: process.env.AUTH_GOOGLE_ID!,
       clientSecret: process.env.AUTH_GOOGLE_SECRET!,
       code,
-      verifier: await decryptSecret(attempt.encryptedVerifier, requireKeyset(), SEAL),
+      verifier: kept.verifier,
       redirectUri: `${siteOrigin("CONVEX_SITE_URL")}${GOOGLE_CALLBACK_PATH}`,
     });
   } catch {
@@ -129,7 +134,7 @@ const googleCallback = httpAction(async (ctx, request) => {
   const emailCode = newCode();
   const done = await ctx.runMutation(internal.functions.oneSignIn.complete, {
     hashedState,
-    hashedBrowser,
+    hashedCompletion,
     ...claims,
     emailCodeHash: await hashOneTimeCode("google-sign-in", emailCode),
   });

@@ -404,7 +404,7 @@
     "functions/obsidianPlugins.ts": ["approvePlugin","claimRuntimeRequest","executePluginRequest","installCommunityPlugin","listPluginGrants","listRuntimeStates","loadPluginBundle","persistGrant","persistRuntimeSession","pluginRuntimeCapabilities","recordLifecycle","recordLifecycleEnd","recordLifecycleOutcome","recordRuntimeAudit","recoverPluginLifecycle","reportRuntimeStatus","resolveActiveGrant","resolveRuntimeSession","revokePlugin","searchCommunityPlugins","snapshotLifecycle","startLifecycleRecovery","stopPlugin","uninstallCommunityPlugin"],
     "functions/oldCopies.ts": ["beginPass","candidatePage","catchUp","deleteCopies","erasePage","exportPaths","heldRows","hideFolders","hideRows","hideWorkspace","keepCopies","listForExport","readForExport","recordPass","summary"],
     "functions/oldCopiesObject.ts": ["deleting","erase","finish"],
-    "functions/oneSignIn.ts": ["attachGoogle","attemptFor","complete","finish","googleState","mailGoogleAdded","mailTo","myGoogle","park","removeGoogle","rowIsMine","settings"],
+    "functions/oneSignIn.ts": ["attachGoogle","complete","finish","googleState","mailGoogleAdded","mailTo","myGoogle","open","park","removeGoogle","rowIsMine","settings"],
     "functions/owners.ts": ["ownerCandidates","resolveOwners","searchOwners","suggestOwner"],
     "functions/pageCovers.ts": ["coverTarget","recordCover"],
     "functions/personCalendar.ts": ["claimPersonCalendarRead"],

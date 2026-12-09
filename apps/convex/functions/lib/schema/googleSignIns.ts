@@ -5,8 +5,9 @@ import { v } from "convex/values";
  * One Google sign-in in flight (sign-in step 3, `functions/oneSignIn.ts`).
  *
  * A row is made when `/auth/google/start` sends a browser to Google, holding the hash of that browser's sign-in
- * key (`keyHash`, base64url SHA-256 of a key that never leaves the browser), the hash of the state and of a cookie
- * set on the start, and the PKCE verifier sealed at rest. The callback fills in what Google said and what it means
+ * key (`keyHash`, base64url SHA-256 of a key that never leaves the browser), and the hash of the state and of the
+ * completion secret the start set in that browser's cookie (the PKCE verifier stays in the cookie; no verifier is kept
+ * here). The callback fills in what Google said and what it means
  * (`outcome`), and from then on the row lives 15 minutes and is spent once: only a caller holding the key whose
  * hash is `keyHash` can read it or sign in with it. No token is kept.
  */
@@ -18,8 +19,7 @@ export const googleSignInTables = {
     expiresAt: v.number(),
     // Until the callback: Google's round trip.
     hashedState: v.optional(v.string()),
-    hashedBrowser: v.optional(v.string()),
-    encryptedVerifier: v.optional(v.string()),
+    hashedCompletion: v.optional(v.string()),
     // After the callback: what Google said, from the id token of a code this server exchanged.
     sub: v.optional(v.string()),
     email: v.optional(v.string()),

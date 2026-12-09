@@ -27,6 +27,8 @@ export interface Harness {
   claims: FakeClaims;
   mails: { to: string; subject: string; text: string }[];
   tokenCalls: number;
+  /** The form body of the last token exchange, to check the PKCE verifier against the start's challenge. */
+  lastTokenBody: URLSearchParams | null;
 }
 
 function b64url(value: string): string {
@@ -48,11 +50,12 @@ export async function stubWorld(): Promise<Harness> {
   const { generateKeyPairSync } = await import("node:crypto");
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   vi.stubEnv("JWT_PRIVATE_KEY", privateKey.export({ type: "pkcs8", format: "pem" }).toString());
-  const harness: Harness = { claims: { sub: "g-1", email: gmail("ada"), email_verified: true }, mails: [], tokenCalls: 0 };
+  const harness: Harness = { claims: { sub: "g-1", email: gmail("ada"), email_verified: true }, mails: [], tokenCalls: 0, lastTokenBody: null };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.startsWith("https://oauth2.googleapis.com/token")) {
       harness.tokenCalls += 1;
+      harness.lastTokenBody = new URLSearchParams(String(init?.body ?? ""));
       return new Response(JSON.stringify({ access_token: "fake-access", id_token: fakeIdToken(harness.claims) }), { status: 200 });
     }
     if (url.startsWith("https://api.resend.com/emails")) {

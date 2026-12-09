@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asUser, createUser, setupTest } from "./fixtures.helpers";
 import { foldIn } from "../functions/lib/account/foldIn";
+import { pkceChallengeFor } from "../functions/lib/googleOAuth";
 import {
   googleIdsOf,
   googleRound,
@@ -14,8 +15,8 @@ import {
 } from "./oneSignIn.helpers";
 
 /**
- * SIGN-IN STEP 3: GOOGLE, ONE PERSON, ONE ACCOUNT (projects/sign-in-sign-up-redo/step-3-architecture.md, signed off
- * by Seyi 2026-12-09). The Google ID finds the person; a verified Gmail matching one account signs in there; any
+ * SIGN-IN STEP 3: GOOGLE, ONE PERSON, ONE ACCOUNT (projects/sign-in-sign-up-redo/step-3-architecture.md; signed off by
+ * Seyi, 2026-12-09). The Google ID finds the person; a verified Gmail matching one account signs in there; any
  * other address takes a mailed code first; two matches or an unverified address are refused; a row is the starting
  * browser's alone, once, for 15 minutes; and with CONTEXT_ONE_SIGNIN unset nothing here answers.
  * The phone half is oneSignInPhone.test.ts.
@@ -38,6 +39,8 @@ import {
  *   provider and `finish` ignoring the flag                               1 (flag unset)
  *   routes ignoring the flag                                              2 (flag unset; flag on, no client)
  *   callback ignoring the start's cookie                                  1 (cookie)
+ *   a wrong completion secret not spending the attempt                    1 (somebody else's secret)
+ *   the completion secret's hash not compared                             1 (somebody else's secret)
  */
 
 let harness: Harness;
@@ -100,6 +103,49 @@ describe("Google's round trip", () => {
     const browser = await googleRound(t, { dropCookie: true });
     expect(browser.g).toBeNull();
     expect(harness.tokenCalls).toBe(0);
+  });
+
+  /**
+   * The browser binding every third-party connect carries (connectBinding.test.ts): the completion secret goes to
+   * the starting browser alone, and a callback with any other secret spends the attempt, so the state somebody holds
+   * is never something to retry against.
+   */
+  test("a callback with somebody else's completion secret spends the attempt, and is the answer a state nobody issued gets", async () => {
+    const t = setupTest();
+    await createUser(t, gmail("ada"));
+    const start = await t.fetch(`/auth/google/start?key_hash=${"a".repeat(43)}`, { method: "GET" });
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const cookie = /^([^;]+)/.exec(start.headers.get("set-cookie")!)![1];
+    const [name, value] = cookie.split("=");
+    const verifier = value.split(".")[1];
+    const callback = (query: string, sent: string) =>
+      t.fetch(`/auth/google/callback?${query}&code=fake-code`, { method: "GET", headers: { Cookie: sent } });
+
+    const wrong = await callback(`state=${encodeURIComponent(state)}`, `${name}=not-the-one-kept.${verifier}`);
+    const neverIssued = await callback("state=never-issued-at-all", cookie);
+    expect(wrong.headers.get("location")).toBe(neverIssued.headers.get("location"));
+    const afterwards = await callback(`state=${encodeURIComponent(state)}`, cookie);
+    expect(new URL(afterwards.headers.get("location")!).searchParams.get("g")).toBeNull();
+    expect(harness.tokenCalls).toBe(0);
+  });
+
+  test("the PKCE verifier rides in the starting browser's cookie, never through Google, and is what the exchange sends", async () => {
+    const t = setupTest();
+    await createUser(t, gmail("ada"));
+    const browser = await googleRound(t);
+    expect(browser.g).not.toBeNull();
+    const [completionSecret, verifier] = browser.cookie!.split("=")[1].split(".");
+    expect(harness.lastTokenBody!.get("code_verifier")).toBe(verifier);
+    const start = await t.fetch(`/auth/google/start?key_hash=${"a".repeat(43)}`, { method: "GET" });
+    const google = start.headers.get("location")!;
+    const [secondSecret, secondVerifier] = /^[^=]+=([^;]+)/.exec(start.headers.get("set-cookie")!)![1].split(".");
+    expect(new URL(google).searchParams.get("code_challenge")).toBe(await pkceChallengeFor(secondVerifier));
+    expect(google).not.toContain(secondVerifier);
+    expect(google).not.toContain(secondSecret);
+    const rows = await t.run((ctx) => ctx.db.query("googleSignIns").collect());
+    expect(JSON.stringify(rows)).not.toContain(secondVerifier);
+    expect(JSON.stringify(rows)).not.toContain(secondSecret);
+    expect(completionSecret).not.toBe(secondSecret);
   });
 });
 

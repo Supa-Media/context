@@ -171,6 +171,14 @@ jobs:
           GOOGLE_AGENT_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_AGENT_OAUTH_CLIENT_ID || secrets.GOOGLE_AGENT_OAUTH_CLIENT_ID }}
           GOOGLE_AGENT_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_AGENT_OAUTH_CLIENT_SECRET }}
           GOOGLE_AGENT_CLIENT_ACTIVE: ${{ vars.GOOGLE_AGENT_CLIENT_ACTIVE || secrets.GOOGLE_AGENT_CLIENT_ACTIVE }}
+          # Google sign-in (sign-in step 3, `functions/oneSignIn.ts`): the web
+          # client people sign in to Context with, and the switch that turns the
+          # one sign-in on. Absent is a working state: with CONTEXT_ONE_SIGNIN
+          # not `on`, or either half of the client unset, `/auth/google/*`
+          # answers 404 and the sign-in page offers no Google.
+          AUTH_GOOGLE_ID: ${{ vars.AUTH_GOOGLE_ID || secrets.AUTH_GOOGLE_ID }}
+          AUTH_GOOGLE_SECRET: ${{ secrets.AUTH_GOOGLE_SECRET }}
+          CONTEXT_ONE_SIGNIN: ${{ vars.CONTEXT_ONE_SIGNIN || secrets.CONTEXT_ONE_SIGNIN }}
           # `required` closes the staff console to staff with no authenticator
           # (`docs/decisions/identity-and-access/staff-second-factor.md`).
           # Absent: enrolled staff step up, the rest are offered enrollment.
@@ -319,6 +327,7 @@ jobs:
             TWILIO_VERIFY_SERVICE_SID TWILIO_MESSAGING_SERVICE_SID PHONE_CHECK APP_ORIGIN EMAIL_WORKER_SECRET AGENT_WORKER_SECRET LINQ_API_KEY TEX_LINE_NUMBERS TEX_NUMBER TEX_AGENT_ORIGIN \
             GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SLACK_CLIENT_ID SLACK_CLIENT_SECRET \
             GOOGLE_AGENT_OAUTH_CLIENT_ID GOOGLE_AGENT_OAUTH_CLIENT_SECRET GOOGLE_AGENT_CLIENT_ACTIVE \
+            AUTH_GOOGLE_ID AUTH_GOOGLE_SECRET CONTEXT_ONE_SIGNIN \
             STAFF_SECOND_FACTOR GOOGLE_CALENDAR_SCOPE GOOGLE_CUTOVER_CANARY_WORKSPACES \
             MAIL_CONNECT_ENABLED CALENDAR_CONNECT_ENABLED \
             GOOGLE_PUSH_TOPIC GOOGLE_PUSH_SERVICE_ACCOUNT \
