@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, query, type QueryCtx } from "../_generated/server";
 import { mutation } from "./lib/rowWatch/mutations";
-import { texNumberHere } from "./lib/adminFns/texAllowlist";
+import { texNumberFor } from "./lib/previewTexLine";
 import { ATTEMPT_TTL_MS } from "./lib/googleConnect/config";
 import { currentPhoneOf } from "./lib/emailProof";
 import { personalWorkspaceOf } from "./textLinks";
@@ -60,7 +60,7 @@ export const mine = query({
     const user = await ctx.db.get(userId);
     if (user === null) return null;
     const phone = await currentPhoneOf(ctx, user);
-    const texNumber = texNumberHere({ TEX_NUMBER: process.env.TEX_NUMBER, TEX_LINE_NUMBERS: process.env.TEX_LINE_NUMBERS });
+    const texNumber = texNumberFor();
     const workspaceId = await personalWorkspaceOf(ctx, userId);
     return {
       ending: phone === null ? null : phone.slice(-4),

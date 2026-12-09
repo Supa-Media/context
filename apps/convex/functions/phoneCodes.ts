@@ -8,6 +8,9 @@ import { contextVerifyKeys } from "./lib/phoneCheck";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { smsKeysWithSender, storedMessagingServiceSid } from "./lib/adminFns/signInTexts";
 import { texCodesReady, textCodeFromTex } from "./lib/texLineCodes";
+import { holdsPreviewCode } from "./lib/previewTexLine";
+import { isIsolatedPreview } from "./lib/previewDeployment";
+import { isFictionalPhone } from "./lib/testAccounts";
 
 /**
  * Sign-in codes in Context's own words (Dev2, 2026-10-09).
@@ -88,7 +91,17 @@ export async function textCode(ctx: ActionCtx, phone: string): Promise<TwilioSen
   const sms = await smsKeys(ctx);
   if (sms === null) {
     const verify = contextVerifyKeys();
-    return verify === null ? { ok: false, reason: "failed" } : await sendTwilioVerification(verify, phone);
+    if (verify !== null) return await sendTwilioVerification(verify, phone);
+    // A preview has no sender: a fictional number's code is held for the preview's CI (`previewReissue`), never sent.
+    if (holdsPreviewCode(phone)) {
+      await ctx.runMutation(internal.functions.phoneCodes.issue, {
+        phone,
+        codeHash: await hashCode(phone, newCode()),
+        expiresAt: Date.now() + CODE_LIFETIME_MS,
+      });
+      return { ok: true };
+    }
+    return { ok: false, reason: "failed" };
   }
   const code = newCode();
   await ctx.runMutation(internal.functions.phoneCodes.issue, {
@@ -187,5 +200,29 @@ export const consume = internalMutation({
     }
     await ctx.db.patch(row._id, { attempts: row.attempts + 1 });
     return "wrong";
+  },
+});
+
+/**
+ * The digits of the sign-in code a fictional number's sign-in just asked for on a preview (`lib/previewTexLine.ts`),
+ * for the preview's CI, which holds the deploy key and has no phone. The waiting code is replaced by a fresh one,
+ * returned once. Refused anywhere but an isolated preview, for any number but a fictional 555-01XX one, and when no
+ * code is waiting: the sign-in page's send comes first.
+ */
+export const previewReissue = internalMutation({
+  args: { phone: v.string() },
+  returns: v.object({ code: v.string(), expiresAt: v.number() }),
+  handler: async (ctx, { phone }) => {
+    if (!isIsolatedPreview()) throw new Error("phoneCodes:previewReissue runs only on a preview deployment.");
+    if (!isFictionalPhone(phone)) throw new Error("phoneCodes:previewReissue is only for fictional 555-01XX numbers.");
+    const waiting = await ctx.db
+      .query("phoneCodes")
+      .withIndex("by_phone", (q) => q.eq("phone", phone))
+      .first();
+    if (waiting === null || waiting.expiresAt <= Date.now()) throw new Error("No code is waiting: send one from the sign-in page first.");
+    const code = newCode();
+    const expiresAt = Date.now() + CODE_LIFETIME_MS;
+    await ctx.db.patch(waiting._id, { codeHash: await hashCode(phone, code), attempts: 0, expiresAt });
+    return { code, expiresAt };
   },
 });
