@@ -293,9 +293,9 @@ jobs:
           # 2026-10-25). Unset mails each subscriber, as a self-hoster gets.
           SIGNUP_ALERTS_EMAIL: context@supa.media
           # Sign-up channel split (SUPA-121, `functions/signupChannels.ts`):
-          # off in production until staging is read clean; `on` names
+          # on in production (staging read clean); `on` names
           # invitation, referral and guest_pass instead of invite.
-          SIGNUP_CHANNEL_SPLIT: "off"
+          SIGNUP_CHANNEL_SPLIT: "on"
           # The CUJ account's address (`functions/lib/testAccount.ts`): a
           # GitHub variable, because this repository is public and a real inbox
           # does not belong in it. Unset leaves the deployment with no CUJ account.
