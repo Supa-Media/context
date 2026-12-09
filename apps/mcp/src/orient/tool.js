@@ -37,6 +37,8 @@ import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer } from "./area.js";
 import { botCheckAnswer, recordCheckIn } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
+import { projectsMissingFields } from "../projects/lifecycleOnCreate.js";
+import { projectRootsOf } from "../projects/projectIds.js";
 
 export { ORIENT_OTHER_WORKSPACE_WAIT_MS, surveyOtherContexts } from "./workspaces.js";
 
@@ -120,7 +122,23 @@ async function healthAnswer(store, scope, rules, overrides) {
         lines.join("\n")
     );
   }
+  const gaps = await projectFieldsSection(store, scope, rules, overrides).catch(() => null);
+  if (gaps) parts.push(gaps);
   return parts.join("\n\n");
+}
+
+/** Projects the caller may see that leave out owner, priority or builder (SUPA-191, `projects/lifecycleOnCreate.js`). */
+async function projectFieldsSection(store, scope, rules, overrides) {
+  const found = await projectsMissingFields(store, { roots: await projectRootsOf(store), sees: (path) => canSee(path, scope, rules, overrides) });
+  if (found.length === 0) return null;
+  const SHOWN = 40;
+  const lines = found.slice(0, SHOWN).map(({ path, missing }) => `- ${path}: no ${missing.join(", ")}`);
+  if (found.length > SHOWN) lines.push(`- (+${found.length - SHOWN} more projects)`);
+  return (
+    "## Projects missing owner, priority or builder\n" +
+    "Every project names an owner, a priority (P0 to P4) and a builder in its front matter. These leave one out:\n" +
+    lines.join("\n")
+  );
 }
 
 /** Every `about` answer, each for the one thing it names. */

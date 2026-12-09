@@ -10,9 +10,15 @@
  * With `path`, it asks for one note's id instead (Dev, 2026-12-07: the id is what makes a project, wherever it sits):
  * the note is saved with an `id:` line left blank, which the save fills from the counter, as a writer's own blank
  * line would be (`projectIdForWrite`). A note that has one already answers with it, unchanged.
+ *
+ * With `lifecycles: true`, it is the one-time lifecycle pass instead (SUPA-191, `projects/lifecycleOnCreate.js`): every
+ * project outside the archive whose folder has no `lifecycle.csv` gets a copy of the nearest one above it, the same copy
+ * a new project gets on the save that gives it its id. `dry_run: true` counts first. A file already there is never
+ * touched.
  */
 
-import { fillProjectIdsPage } from "../projects/projectIds.js";
+import { fillProjectIdsPage, projectRootsOf } from "../projects/projectIds.js";
+import { fillLifecyclesPage } from "../projects/lifecycleOnCreate.js";
 import { projectIdIn, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { normalizePath } from "../notes/paths.js";
@@ -56,11 +62,12 @@ async function giveOneId(store, scope, rules, overrides, raw) {
 
 export async function toolProjectIds(store, scope, args = {}, rules, overrides) {
   if (scope !== "private") return toolError(NOT_YOURS);
+  if (args?.lifecycles === true) return fillLifecycles(store, rules, overrides, args.dry_run === true);
   if (args?.path !== undefined) return giveOneId(store, scope, rules, overrides, args.path);
   const dryRun = args?.dry_run === true;
   let page;
   try {
-    page = await fillProjectIdsPage(store, { dryRun });
+    page = await fillProjectIdsPage(store, { dryRun, access: { scope, rules, overrides } });
   } catch {
     return toolError("Not finished: the pass could not run just now. Try again later; no id it gave is taken back.");
   }
@@ -75,4 +82,24 @@ export async function toolProjectIds(store, scope, args = {}, rules, overrides) 
   const done = `Numbered ${plural(page.numbered, "project")}${range}; ${page.had} already had an id, ${page.skipped} skipped, of ${page.total}.`;
   if (page.left > 0 || page.skipped > 0) return toolText(`${done} ${page.left + page.skipped} still have none: call project_ids again.${dupes}`);
   return toolText(`${done} Every project has an id now.${dupes}`);
+}
+
+/** The lifecycle pass: every project folder with no `lifecycle.csv` given the copy, or counted with `dryRun`. */
+async function fillLifecycles(store, rules, overrides, dryRun) {
+  let page;
+  try {
+    page = await fillLifecyclesPage(store, { roots: await projectRootsOf(store), rules, overrides, dryRun });
+  } catch {
+    return toolError("Not finished: the lifecycle pass could not run just now. Try again later; no file it wrote is taken back.");
+  }
+  if (!page.served) {
+    return toolError("Not run: this context's notes have not moved into its workspace object yet, so its projects cannot be listed here.");
+  }
+  if (dryRun) {
+    return toolText(`${plural(page.total, "project folder")}: ${page.had} already have a lifecycle.csv, ${page.left} would get one. Nothing was written.`);
+  }
+  const done = `Wrote ${plural(page.written, "lifecycle.csv")}; ${page.had} already had one, ${page.skipped} skipped, of ${page.total}.`;
+  if (page.left > 0) return toolText(`${done} ${page.left} still to do: call project_ids { lifecycles: true } again.`);
+  if (page.skipped > 0) return toolText(`${done} A skipped project has no lifecycle.csv above it to copy, or would be seen more widely than its note.`);
+  return toolText(`${done} Every project folder has one now.`);
 }
