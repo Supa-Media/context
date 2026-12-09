@@ -1,3 +1,4 @@
+import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
 import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
@@ -167,6 +168,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The live map open over Browse, on invented data. See its own header.
   if (first(params.screen) === "live-map") return <LiveMapFixture />;
   if (first(params.screen) === "setup-done") return <SetupDoneFixture />;
+  if (first(params.screen) === "text-tex") return <TextTexFixture at={first(params.at)} />;
   // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
   if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;

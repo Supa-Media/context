@@ -28,17 +28,20 @@ export function TextTexHandoff({
   qr,
   number,
   onSkip,
+  qrOpenAtStart = false,
 }: {
   device: TextTexDevice;
   href: string | null;
   qr: string;
   number: string;
   onSkip: () => void;
+  /** A fixture's Mac shot with the QR already open. */
+  qrOpenAtStart?: boolean;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeGmailStyles);
   // A Mac without Messages set up asks for the phone's way in: the QR, under the button.
-  const [qrOpen, setQrOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(qrOpenAtStart);
   const scan = device === "other" || (device === "mac" && qrOpen);
   const tap = device !== "other" && href !== null;
 
