@@ -131,7 +131,8 @@ const instant = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null
  * `read_note`'s `created:` and `modified:` header lines (Tex Worker, t_l1kn: Tex's `newerNote` setting reads them), or
  * "" where `CONTEXT_NOTE_DATES` does not cover the workspace or the object does not answer. ISO 8601 in UTC, so Tex
  * compares them without parsing a format. `created` is the note's own `created` value where it reads as a date (the
- * backfill took it from version history) and is earlier than the row's first-save clock; `modified` is its last save.
+ * backfill took it from version history) and is earlier than the row's first-save clock; `modified` is the note's own
+ * `modified` value where it reads as a date, else its last save.
  * Never fails a read.
  */
 export async function dateHeaderLines(store, path, text) {
@@ -143,9 +144,13 @@ export async function dateHeaderLines(store, path, text) {
     return "";
   }
   if (!dates || typeof dates !== "object") return "";
-  const written = typeof text === "string" ? Date.parse(valueOf(text, "created") ?? "") : NaN;
+  const own = (role) => (typeof text === "string" ? Date.parse(valueOf(text, role) ?? "") : NaN);
+  const written = own("created");
   const row = Number.isFinite(dates.created) ? dates.created : null;
   const created = instant(Number.isFinite(written) && (row === null || written < row) ? written : row);
-  const modified = instant(Number.isFinite(dates.saved) ? dates.saved : null);
+  // The note's own `modified` moves on every content save and on nothing else; the row's clock also moves when Context
+  // writes the dates themselves (the backfill rewrote every note it filled), so it is only the fallback.
+  const changed = own("modified");
+  const modified = instant(Number.isFinite(changed) ? changed : Number.isFinite(dates.saved) ? dates.saved : null);
   return `${created === null ? "" : `\ncreated: ${created}`}${modified === null ? "" : `\nmodified: ${modified}`}`;
 }
