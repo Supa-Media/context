@@ -266,7 +266,7 @@ export const USAGE_SHEETS = Object.freeze({
  * The channels a sign-up can name, as `SIGNUP_CHANNELS` in `packages/shared/src/signupChannel.ts` says them (a test
  * holds the two lists equal). Anything else an export carries is not written.
  */
-export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "direct", "other", "tex", "agent"]);
+export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "invitation", "referral", "guest_pass", "direct", "other", "tex", "agent"]);
 /** The ways a bug report comes in, as the control plane's receipts say them. */
 const BUG_CHANNELS = new Set(["app", "tex", "tex-group", "agent"]);
 /** The app's platforms and vital kinds (`apps/convex/functions/appVitals.ts`). */

@@ -156,6 +156,10 @@ jobs:
       # Content reports are mailed here too, subject marked [staging], so the
       # path can be checked before production (`functions/contentReports.ts`).
       REPORTS_EMAIL: context@supa.media
+      # Sign-up channel split (SUPA-121, `functions/signupChannels.ts`): on in
+      # staging, so invitation, referral and guest-pass sign-ups land under
+      # their own channel. Production's is set in deploy-convex.yml.
+      SIGNUP_CHANNEL_SPLIT: "on"
       # The CUJ account's address (`functions/lib/testAccount.ts`), a GitHub
       # variable: never written in this public repository.
       TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}

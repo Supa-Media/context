@@ -80,6 +80,21 @@ describe("the classifier", () => {
     expect(signupChannelOf({}, { invited: true })).toBe("invite");
     expect(signupChannelOf(undefined, { invited: true })).toBe("invite");
     expect(signupChannelOf({ referrer: "https://www.google.com" }, { invited: true })).toBe("search");
+    // Without the split switch, which door it was changes nothing.
+    expect(signupChannelOf({}, { invited: true, invitedAs: "referral" })).toBe("invite");
+  });
+
+  test("with the split switch (SUPA-121): invitation, referral or guest pass; a door that can't be told apart stays invite", () => {
+    const split = { split: true } as const;
+    expect(signupChannelOf(undefined, { ...split, invited: true, invitedAs: "guest_pass" })).toBe("guest_pass");
+    expect(signupChannelOf({}, { ...split, invited: true, invitedAs: "invitation" })).toBe("invitation");
+    expect(signupChannelOf({ path: "/" }, { ...split, invited: true, invitedAs: "referral" })).toBe("referral");
+    expect(signupChannelOf({}, { ...split, invited: true })).toBe("invite");
+    expect(signupChannelOf(firstTouchFromLocation("https://context.lc/invite/tok", ""), split)).toBe("invitation");
+    expect(signupChannelOf(firstTouchFromLocation("https://context.lc/s/tok", ""), split)).toBe("invite");
+    expect(signupChannelOf(firstTouchFromLocation("https://context.lc/note/tok", ""), split)).toBe("invite");
+    // A referrer still names the channel first.
+    expect(signupChannelOf({ referrer: "https://www.google.com" }, { ...split, invited: true, invitedAs: "referral" })).toBe("search");
   });
 
   test("Tex and AI clients: a sign-up with no web touch, or one that landed on their pages with nothing else", () => {

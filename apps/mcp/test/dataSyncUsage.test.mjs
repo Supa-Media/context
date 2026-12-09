@@ -462,7 +462,7 @@ test("the gateway's channel list is the shared classifier's", () => {
   const shared = readFileSync(new URL("../../../packages/shared/src/signupChannel.ts", import.meta.url), "utf8");
   const listed = /export const SIGNUP_CHANNELS = \[([^\]]*)\]/.exec(shared)?.[1];
   assert.ok(listed, "SIGNUP_CHANNELS is still a literal list");
-  assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z]+)"/g)].map((m) => m[1]));
+  assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
 });
 
 test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is kept as its own column, beside the coarse channel", async () => {
