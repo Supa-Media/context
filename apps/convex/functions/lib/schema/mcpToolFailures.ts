@@ -15,6 +15,12 @@ const failureRow = {
   why: v.string(),
   /** The model that made the call, when the caller said. */
   model: v.optional(v.string()),
+  /**
+   * Sent under staging Tex's staff test persona (`TEX_STAGING_PERSONA`, `lib/stagingPersona.ts`), marked when it is
+   * recorded, so the failure numbers can show staging apart (Tex Worker, 2026-12-09). Names nobody: the persona is
+   * the company's test account, and a real person's row carries no mark. Missing on rows before 2026-12-09.
+   */
+  staging: v.optional(v.literal(true)),
 };
 
 export const mcpToolFailureTables = {
@@ -25,7 +31,7 @@ export const mcpToolFailureTables = {
    * understand why"). Context's data: the tools are Context's, whoever called
    * them (`functions/mcpToolFailures.ts`).
    *
-   * NAMES NOBODY. No workspace, grant, chat or person, and `at` is kept to the
+   * NAMES NOBODY. No workspace, grant, chat or person (only `staging`, the test persona's mark), and `at` is kept to the
    * hour, so a row cannot be laid beside a turn row to find whose it was.
    * `why` is the reason with every value taken out by the caller and again
    * here (`keptWhy`): the sentence our code wrote, never the path, quote or

@@ -17,6 +17,7 @@
 import { v, type Infer } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import { failuresIn } from "./toolFailures";
+import { stagingPersonaOf } from "../stagingPersona";
 
 /** Convex's read limits: a bigger window is cut and says so, never read past. */
 export const MAX_TURNS_READ = 2_500;
@@ -99,6 +100,38 @@ export function failureSplitOf(failures: Array<{ cause: string; why: string }>):
   return { total: failures.length, notThisTurn, notHeld, allowedFailed: failures.length - notThisTurn - notHeld };
 }
 
+/**
+ * One side of the staging split (Tex Worker, 2026-12-09): staging Tex runs on production Context as one staff test
+ * persona, so its turns and failures land in the tables this report reads. `staging` counts the persona's; `production`
+ * everything else. They add up to the headline, which still counts both until Steve Jobs says to drop staging.
+ */
+export const toolStatsSideValidator = v.object({
+  turns: v.number(),
+  calls: v.number(),
+  failuresTotal: v.number(),
+  failureSplit: failureSplitValidator,
+});
+
+export type ToolStatsSide = Infer<typeof toolStatsSideValidator>;
+
+/**
+ * Whose a turn is: staging's when it was recorded under one of the persona's grants (`TEX_STAGING_PERSONA`). By grant,
+ * not workspace: a staging group chat's turn is recorded in the chat's home, under the persona's group grant. A
+ * failure row names no grant, so it carries its own mark, set when it was recorded (`mcpToolFailures.recordToolFailures`).
+ * No persona set, no grant is staging's.
+ */
+export async function stagingGrantIdsOf(ctx: QueryCtx, env: Record<string, string | undefined>): Promise<Set<string>> {
+  const persona = stagingPersonaOf(env);
+  if (persona === null) return new Set();
+  const user = ctx.db.normalizeId("users", persona.userId);
+  if (user === null) return new Set();
+  const grants = await ctx.db
+    .query("oauthGrants")
+    .withIndex("by_user", (q) => q.eq("userId", user))
+    .take(500);
+  return new Set(grants.map((grant) => String(grant._id)));
+}
+
 export const toolStatsValidator = v.object({
   days: v.number(),
   /** The four tool rules over the same window (`toolRulesOf`). Optional so an older client's check still passes. */
@@ -112,6 +145,9 @@ export const toolStatsValidator = v.object({
   failuresTotal: v.number(),
   /** The same failures split into not-this-turn refusals, not-held calls and allowed calls that failed. Optional so an older client's check still passes. */
   failureSplit: v.optional(failureSplitValidator),
+  /** The same counts for staging Tex's test persona alone, and for everyone else. Optional so an older client's check still passes. */
+  staging: v.optional(toolStatsSideValidator),
+  production: v.optional(toolStatsSideValidator),
   rows: v.array(
     v.object({
       /** `tool` for a tool's row, `tool.action` for one of its actions. */
@@ -265,6 +301,28 @@ export async function toolStatsReport(ctx: QueryCtx, days: number, now: number, 
   const calls = (toolRows.length > 0 ? toolRows : kept).reduce((total, row) => total + row.calls, 0);
   const rules = toolRulesOf(readTurns as unknown as TurnRow[], keptFailures);
   const split = failureSplitOf(keptFailures);
+
+  // The staging split: the same calls and failures, counted by whose they are.
+  const stagingGrants = await stagingGrantIdsOf(ctx, process.env);
+  const isStagingTurn = (turn: { grantId: string }) => stagingGrants.has(String(turn.grantId));
+  const callCounts = (sideTurns: typeof readTurns) => {
+    let total = 0;
+    for (const turn of sideTurns) {
+      for (const entry of turn.trace) {
+        if (entry.kind !== "tool" || entry.tool === undefined || entry.held === true) continue;
+        const name = entry.six ?? entry.tool;
+        if (kind === undefined || name === kind || (entry.action !== undefined && `${name}.${entry.action}` === kind)) total += 1;
+      }
+    }
+    return total;
+  };
+  const sideOf = (sideTurns: typeof readTurns, sideFailures: typeof keptFailures): ToolStatsSide => {
+    const sideCalls = callCounts(sideTurns);
+    const sideSplit = failureSplitOf(sideFailures);
+    return { turns: sideTurns.length, calls: sideCalls, failuresTotal: sideFailures.length, failureSplit: { ...sideSplit, allowedCalls: Math.max(0, sideCalls - sideSplit.notThisTurn - sideSplit.notHeld) } };
+  };
+  const staging = sideOf(readTurns.filter(isStagingTurn), keptFailures.filter((failure) => failure.staging === true));
+  const production = sideOf(readTurns.filter((turn) => !isStagingTurn(turn)), keptFailures.filter((failure) => failure.staging !== true));
   return {
     days,
     ...(kind !== undefined ? { kind } : {}),
@@ -274,6 +332,8 @@ export async function toolStatsReport(ctx: QueryCtx, days: number, now: number, 
     calls,
     failuresTotal: keptFailures.length,
     failureSplit: { ...split, allowedCalls: Math.max(0, calls - split.notThisTurn - split.notHeld) },
+    staging,
+    production,
     rows: kept,
     rules,
   };

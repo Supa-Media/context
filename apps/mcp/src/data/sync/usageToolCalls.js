@@ -11,6 +11,10 @@
  *  - `tex-tool-calls-daily.csv`: one row per whole UTC day, its allowed calls, allowed failures and their share,
  *    written by the sync itself from the rows above: the daily snapshot, kept 400 days after the rows age out.
  *
+ * Staging Tex runs on production Context as one staff test persona, and its runs push edges on purpose (Tex Worker,
+ * 2026-12-09), so each row says `staging` 1 or 0 and the daily sheet keeps staging's share and the rate without it
+ * beside the whole. The area's number still reads every row until Steve Jobs says to drop staging from it.
+ *
  * Each run reads from two hours before the newest row the sheet holds (a turn is logged when it ends), so a run reads
  * a few hours, not days; rows merge by id, so reading a stretch twice changes nothing.
  */
@@ -43,7 +47,10 @@ export const TOOL_SHEETS = Object.freeze({
       { name: "tool", type: "text" },
       { name: "allowed", type: "number" },
       { name: "failed", type: "number" },
+      { name: "staging", type: "number" },
     ],
+    // Added 2026-12-09: a sheet made before it gains the column, empty on its older rows.
+    added: ["staging"],
   },
   toolDays: {
     file: "tex-tool-calls-daily.csv",
@@ -57,7 +64,11 @@ export const TOOL_SHEETS = Object.freeze({
       { name: "allowed_calls", type: "number" },
       { name: "allowed_failed", type: "number" },
       { name: "failure_rate", type: "number" },
+      { name: "staging_allowed_calls", type: "number" },
+      { name: "staging_allowed_failed", type: "number" },
+      { name: "production_failure_rate", type: "number" },
     ],
+    added: ["staging_allowed_calls", "staging_allowed_failed", "production_failure_rate"],
   },
 });
 
@@ -81,7 +92,7 @@ export function toolCallRows(exported) {
   const rows = [];
   for (const row of Array.isArray(exported) ? exported : []) {
     if (!Number.isFinite(row?.at) || typeof row.id !== "string" || !ROW_ID.test(row.id) || typeof row.tool !== "string" || !TOOL_NAME.test(row.tool)) continue;
-    rows.push({ id: row.id, at: instant(row.at), tool: row.tool, allowed: signed(row.allowed), failed: row.failed === 1 ? "1" : "0" });
+    rows.push({ id: row.id, at: instant(row.at), tool: row.tool, allowed: signed(row.allowed), failed: row.failed === 1 ? "1" : "0", staging: row.staging === 1 ? "1" : "0" });
   }
   return rows;
 }
@@ -99,9 +110,13 @@ export function toolDayRows(heldRows, incoming, now) {
     const at = dateMs(row.at);
     if (!Number.isFinite(at)) continue;
     const day = new Date(at).toISOString().slice(0, 10);
-    const totals = days.get(day) ?? { allowed: 0, failed: 0 };
+    const totals = days.get(day) ?? { allowed: 0, failed: 0, stagingAllowed: 0, stagingFailed: 0 };
     totals.allowed += Number(row.allowed) || 0;
     totals.failed += Number(row.failed) || 0;
+    if (String(row.staging) === "1") {
+      totals.stagingAllowed += Number(row.allowed) || 0;
+      totals.stagingFailed += Number(row.failed) || 0;
+    }
     days.set(day, totals);
   }
   const today = new Date(now).toISOString().slice(0, 10);
@@ -109,8 +124,16 @@ export function toolDayRows(heldRows, incoming, now) {
   const out = [];
   for (const [day, totals] of [...days.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (day === today || day === oldest) continue;
-    const rate = totals.allowed > 0 ? String(Math.round((totals.failed / totals.allowed) * 10_000) / 10_000) : "";
-    out.push({ day, allowed_calls: String(totals.allowed), allowed_failed: String(totals.failed), failure_rate: rate });
+    const rateOf = (failed, allowed) => (allowed > 0 ? String(Math.round((failed / allowed) * 10_000) / 10_000) : "");
+    out.push({
+      day,
+      allowed_calls: String(totals.allowed),
+      allowed_failed: String(totals.failed),
+      failure_rate: rateOf(totals.failed, totals.allowed),
+      staging_allowed_calls: String(totals.stagingAllowed),
+      staging_allowed_failed: String(totals.stagingFailed),
+      production_failure_rate: rateOf(totals.failed - totals.stagingFailed, totals.allowed - totals.stagingAllowed),
+    });
   }
   return out;
 }
