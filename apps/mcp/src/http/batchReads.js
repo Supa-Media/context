@@ -3,7 +3,8 @@
  * 2026-12-09, `projects/gateway-do-overload`): `/files/read-many` as one lookup and one read for the whole batch
  * (`live/noteReadManyRoute.js`), and an MCP notification or ping answered without opening the store at all
  * (`http/mcpRoute.js`), and the control plane's tree listing (`ws.rows.files`) kept in the workspace object until
- * anything there changes (`workspaceStore/treeFilesCache.js`).
+ * anything there changes (`workspaceStore/treeFilesCache.js`), and a folder page's props asked in as few calls as the
+ * object takes (`live/folderNotesRoute.js`).
  *
  * Off unless the deployment's `CONTEXT_BATCH_READS` turns it on: `on` for every workspace, or a list of workspace
  * names (`@supa,@alice`) to try it on those first. Anything else, unset included, is off.
