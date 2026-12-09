@@ -477,7 +477,7 @@ const makeStyles = (colors: Colors) =>
     chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     chipWords: { color: colors.text2 },
-    chipWordsPicked: { color: colors.surface },
+    chipWordsPicked: { color: colors.text },
     captionNarrow: { alignItems: "center", marginBottom: 0 },
     captionLead: { flexShrink: 1 },
   });

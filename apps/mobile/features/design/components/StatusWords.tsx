@@ -82,7 +82,9 @@ export function StatusWords({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // Room under the words for the underline, so it never touches the next line.
-    box: { alignSelf: "flex-start", paddingBottom: 2, maxWidth: "100%", gap: 6 },
+    // The underline is drawn 6 in from each side and 3 up from the bottom: the box carries most of that room (4 a side), so the
+    // line runs nearly the words' full width and neighbouring statuses keep a gap.
+    box: { alignSelf: "flex-start", paddingHorizontal: 4, paddingBottom: 4, maxWidth: "100%", gap: 6 },
     ok: { color: colors.text, flexShrink: 1 },
     waiting: { color: colors.text, flexShrink: 1 },
     blocked: { color: colors.text, flexShrink: 1 },

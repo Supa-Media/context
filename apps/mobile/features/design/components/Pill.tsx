@@ -147,7 +147,7 @@ const STATUS_FOR: Record<PillTone, StatusTone> = {
 };
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  press: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 4 },
+  press: { alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%" },
   pressed: { opacity: 0.82 },
   loop: { gap: 6, paddingHorizontal: 6, paddingVertical: 2 },
   selectedText: { color: colors.text, fontWeight: "600" },
