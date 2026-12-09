@@ -204,6 +204,15 @@ export function typedYes(messages) {
   return { before: links(messages.slice(0, at)), after: links(messages.slice(at + 1)) };
 }
 
+/**
+ * The typed-yes pass bar (Bug Basher, option (a), 10:14 AM ET Dec 9, SUPA-109 QA): Gmail offered sends the link (tex
+ * docs/decisions/texting-assistant/onboarding.md), so exactly one sign-in link in all, with Tex's offer or after the
+ * yes, never none and never two.
+ */
+export function typedYesProblems({ before, after }) {
+  return before + after === 1 ? [] : [`typed yes: ${before + after} sign-in links in all (expected exactly 1, with the offer or after the yes)`];
+}
+
 export function threadShape(messages) {
   return messages
     .map(({ dir, text }) => {
@@ -365,8 +374,7 @@ async function runScenario(env, { origin, preview }, name, log) {
   const yes = read === null ? null : typedYes(read.messages);
   if (yes !== null) {
     log(`${name}: typed yes to Gmail: yes; sign-in links before it: ${yes.before}, after it: ${yes.after}`);
-    if (yes.before !== 0) verdict.problems.push(`typed yes: ${yes.before} sign-in links went before the yes (expected 0)`);
-    if (yes.after !== 1) verdict.problems.push(`typed yes: ${yes.after} sign-in links went after the yes (expected exactly 1)`);
+    verdict.problems.push(...typedYesProblems(yes));
   } else if (EXPECTS_GMAIL.has(name)) {
     verdict.problems.push("typed yes: the scenario's yes to Gmail is not in the thread");
   }
