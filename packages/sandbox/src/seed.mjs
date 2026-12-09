@@ -98,6 +98,22 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
   return { written, same };
 }
 
+/**
+ * Makes the setup folders `team`, as production's pin holds them (its `ai` folder is team by default). Per-note `team`
+ * exceptions alone wrote the notes, yet every preview setup read still missed (#443, 2026-12-09), so the preview's pin
+ * now matches production's folder rule as well. A folder with no notes yet (ai/agents) is skipped.
+ */
+export async function setSetupFolders(client, { workspaceId, log = () => {} }) {
+  for (const path of SETUP_FOLDERS) {
+    try {
+      await client.action(ref('functions/files:setDirectoryVisibility'), { workspaceId, path, visibility: 'team' });
+      log(`context-lc: ${path}/ is team.`);
+    } catch (error) {
+      log(`context-lc: ${path}/ left as it is (${error?.data?.code ?? 'refused'}).`);
+    }
+  }
+}
+
 /** Whether the pin already holds Tex's setup. */
 export async function hasSetup(client, workspaceId) {
   try {
@@ -359,7 +375,11 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
   }
 
   let noteCount = 0;
+  // With Tex's setup file the deploy has already seeded everything else: only the pin is visited, so the second pass
+  // fits the deploy job's 15 minutes (the full second pass was cut off there on #443, 2026-12-09).
+  const setupOnly = Boolean(env.TEX_SETUP_FILE);
   for (const [slug, entry] of bySlug) {
+    if (setupOnly && seedPlan(slug).notes) continue;
     const fixture = stagingNotes[slug];
     const writer = writerFor(entry.memberships);
     if (!writer) {
@@ -422,8 +442,10 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
         const notes = parseSetupFile(readFileSync(env.TEX_SETUP_FILE, 'utf8'));
         const { written, same } = await writeSetupNotes(client, { workspaceId, notes });
         log(`${slug}: Tex's setup: ${written} notes written, ${same} already current (${notes.length} in ai/production and ai/agents).`);
+        await setSetupFolders(client, { workspaceId, log });
       } else if (await hasSetup(client, workspaceId)) {
         log(`${slug}: Tex's setup is there.`);
+        await setSetupFolders(client, { workspaceId, log });
       } else {
         log(`${slug}: Tex's setup is missing; the deploy fetches it from Supa-Media/tex.`);
         if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, 'PREVIEW_SETUP_MISSING=1\n');
@@ -454,6 +476,12 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
       noteCount++;
     }
     log(`${slug}: storage ready, ${Object.keys(fixture).length} fixture notes written.`);
+  }
+
+  if (setupOnly) {
+    for (const client of Object.values(clients)) await client.action(ref('auth:signOut'), {});
+    log("PASS: Tex's setup written to the pin.");
+    return { notes: 0 };
   }
 
   // One read proves the seed landed: alpha's own front page.

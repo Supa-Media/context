@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { getFunctionName } from "convex/server";
 
-import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, runConvexSeed, seedPlan, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
+import { cliFailureReason, hasSetup, isSetupPath, issuePersonaCode, parseSetupFile, probeCloudflare, runConvexSeed, seedPlan, setSetupFolders, storeStorageToken, writeFixtureNote, writeSetupNotes } from "./seed.mjs";
 
 test("a failed CLI run names its cause from stderr", () => {
   const reason = cliFailureReason(
@@ -270,4 +270,20 @@ test("hasSetup reads the texting-assistant setup and rethrows anything but a mis
   assert.equal(await hasSetup(fakeFixtureClient({ "functions/files:readNote": () => ({ text: "x" }) }), "pin"), true);
   assert.equal(await hasSetup(fakeFixtureClient({ "functions/files:readNote": () => { throw convexError("FILE_NOT_FOUND"); } }), "pin"), false);
   await assert.rejects(hasSetup(fakeFixtureClient({ "functions/files:readNote": () => { throw convexError("STORAGE_UNAVAILABLE"); } }), "pin"));
+});
+
+test("the setup folders are made team as production's are, and a folder with no notes is skipped without failing", async () => {
+  const folders = [];
+  const client = fakeFixtureClient({
+    "functions/files:setDirectoryVisibility": (args) => {
+      if (args.path === "ai/agents") throw convexError("FILE_NOT_FOUND");
+      folders.push([args.workspaceId, args.path, args.visibility]);
+      return null;
+    },
+  });
+  const lines = [];
+  await setSetupFolders(client, { workspaceId: "pin", log: (line) => lines.push(line) });
+  assert.deepEqual(folders, [["pin", "ai/production", "team"]]);
+  assert.deepEqual(client.calls, ["functions/files:setDirectoryVisibility", "functions/files:setDirectoryVisibility"]);
+  assert.match(lines[1], /ai\/agents\/ left as it is \(FILE_NOT_FOUND\)/);
 });
