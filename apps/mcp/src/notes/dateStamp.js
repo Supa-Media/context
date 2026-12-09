@@ -18,7 +18,7 @@
 
 import { readDocument as readCollaborationDocument, eligible as collaborationEligible, noteFirstSavedAt } from "@context/collaboration";
 import { contentChanged, dateKeysOf, hasDateKeys, stampDates } from "./dateProperties.js";
-import { addDateKeys, contentChangedBesideDates, missingDateKeys } from "./addedDates.js";
+import { addDateKeys, contentChangedBesideDates, missingDateKeys, valueOf } from "./addedDates.js";
 import { replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { announceCommittedToPresence } from "../live/presence.js";
 
@@ -251,8 +251,15 @@ export async function fillDatesPage(store, { after = null, budgetMs = FILL_BUDGE
           workspaceStyle,
         });
         if (adding(store, gap.path, text)) {
-          const createdAt = await firstSaved(store, gap.path, Number.isFinite(gap.created) ? gap.created : null);
-          text = addDateKeys(gap.path, text, { previous: null, modifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : createdAt, createdAt, timeZone, workspaceStyle });
+          // With no first-save time anywhere (an old note whose row and history keep none: Bug Basher's QA, t_4s40), the
+          // earliest time known of it stands in: its own modified value or its last save. Never later than either.
+          // A modified value the note writes is copied as written, so a day stays that day in every zone.
+          const ownModified = valueOf(text, "modified");
+          const ownAt = Date.parse(ownModified ?? "");
+          const first = await firstSaved(store, gap.path, Number.isFinite(gap.created) ? gap.created : null);
+          const ownFirst = first === null && Number.isFinite(ownAt) && !(Number.isFinite(modifiedAt) && modifiedAt < ownAt);
+          const createdAt = first ?? (ownFirst ? ownAt : Number.isFinite(modifiedAt) ? modifiedAt : null);
+          text = addDateKeys(gap.path, text, { previous: null, modifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : createdAt, createdAt, createdValue: ownFirst ? ownModified : null, timeZone, workspaceStyle });
         }
         if (text === current.text) continue;
         const result = await replaceNoteText(store, gap.path, { expectedEtag: current.etag, onlyCurrent: true, text });

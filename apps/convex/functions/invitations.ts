@@ -75,7 +75,7 @@
 
 import { ConvexError, v } from "convex/values";
 import { requireAuthId } from "./lib/signedIn";
-import { query } from "../_generated/server";
+import { internalQuery, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -84,6 +84,7 @@ import { handleForUser } from "./lib/identities";
 import { formatInvitee } from "./lib/invitees";
 import { findName } from "./lib/nameClaims";
 import { purgeExpiredInvitationsHandler } from "./lib/invitations/sweep";
+import { inviteBaseline } from "./lib/invitations/baseline";
 import { invitationForCaller, isPending } from "./lib/invitations/forCaller";
 import { MAX_INVITATIONS_RETURNED, inviteMemberHandler } from "./lib/invitations/invite";
 import { joinByInvitation } from "./lib/invitations/join";
@@ -432,4 +433,19 @@ export const purgeExpiredInvitations = internalMutation({
   args: { limit: v.optional(v.number()) },
   returns: v.object({ deleted: v.number(), moreRemaining: v.boolean() }),
   handler: async (ctx, args) => purgeExpiredInvitationsHandler(ctx, args),
+});
+
+/**
+ * Counts of unanswered invitations to people who text Tex, for the SUPA-202 baseline (`lib/invitations/baseline.ts`).
+ * Internal: `.github/workflows/tex-invite-baseline.yml` runs it with the deploy key. Numbers only.
+ */
+export const texInviteBaseline = internalQuery({
+  args: {},
+  returns: v.object({
+    pending: v.number(),
+    toTexters: v.number(),
+    toTextersOlderThanDay: v.number(),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx) => await inviteBaseline(ctx, Date.now()),
 });

@@ -223,3 +223,14 @@ test("read_note's header says created and modified in ISO, only with the flag on
   const failing = { addDates: true, objectFacts: async () => { throw new Error("busy"); } };
   assert.equal(await dateHeaderLines(failing, "a.md", "A\n"), "");
 });
+
+test("with no first-save time anywhere, the backfill's created is the earliest time known of the note", async () => {
+  // Bug Basher's QA (t_4s40): an old note with no row clock and no timed version got modified alone.
+  const store = collabStore({ addDates: true, gaps: [{ path: "old.md", created: null, saved: SAVED }, { path: "upd.md", created: null, saved: SAVED }] });
+  await store.put("old.md", "# Old\n");
+  await store.put("upd.md", "---\nupdated: 2026-09-26\n---\nText.\n");
+  assert.equal((await fillDatesPage(store)).filled, 2);
+  assert.equal((await readDocument(store, "old.md")).text, "---\ncreated: 2026-11-09T21:34:00-06:00\nmodified: 2026-11-09T21:34:00-06:00\n---\n# Old\n");
+  // Its own modified is earlier than the row's last save: created takes it, as written.
+  assert.equal((await readDocument(store, "upd.md")).text, "---\nupdated: 2026-09-26\ncreated: 2026-09-26\n---\nText.\n");
+});

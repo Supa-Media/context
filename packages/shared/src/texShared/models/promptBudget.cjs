@@ -85,6 +85,16 @@ const BULK_FLOOR = 8_000;
  */
 const PREFIX_CAP = HAIKU_INPUT_BUDGET - 2 * TRIM_STEP;
 
+/**
+ * With `stepClip` (Tex's calls, opted in from Tex's own repository), how much the message across the reserve's edge
+ * (step c) drops moves in steps of this many estimated tokens, and the part kept starts on a whole line. The drop is
+ * what the newer messages took of the reserve, so it grew by about one text a text and the clip moved with every text:
+ * the history's first message, and the cache after it, was written again on 25 of 34 texts within the hour in the two
+ * heavy 1:1 chats that hit it (production, Dec 7-9 2026). Rounded up to a step, the same clip holds for about half a
+ * dozen ordinary texts, at the cost of at most this much more of the oldest history.
+ */
+const CLIP_STEP = 8_000;
+
 /** A picture or a PDF page, counted once. The base64 is not tokens. */
 const IMAGE_TOKENS = 1_600;
 
@@ -163,10 +173,13 @@ function messagePlainText(message) {
  * tool results and pictures are never clipped. Mutates `message`. Returns false when there is no text
  * to clip or the result would not be shorter.
  */
-function clipMessageTail(message, dropTokens) {
+function clipMessageTail(message, dropTokens, { wholeLines = false } = {}) {
   const found = messagePlainText(message);
   if (!found || found.text.length <= EARLIER.length + 1) return false;
-  const kept = found.text.slice(Math.ceil(dropTokens * TEXT_CHARS_PER_TOKEN));
+  const at = Math.ceil(dropTokens * TEXT_CHARS_PER_TOKEN);
+  // On a whole line: from just after the first line break at or past the cut, so the kept part never opens mid-line.
+  const lineEnd = wholeLines ? found.text.indexOf("\n", Math.max(0, at - 1)) : -1;
+  const kept = found.text.slice(wholeLines ? (lineEnd < 0 ? found.text.length : lineEnd + 1) : at);
   const clipped = kept === "" ? EARLIER : `${EARLIER}\n${kept}`;
   if (clipped.length >= found.text.length) return false;
   found.set(clipped);
@@ -380,7 +393,7 @@ const stepOf = (tokens) => Math.max(0, Math.ceil((tokens - HAIKU_INPUT_BUDGET) /
  * reach the step does the frame's newest tool result go, and then a clip, and
  * only on the frame.
  */
-function fitHaikuBody(body, { turnFrom, capPrefix: withCap = false } = {}) {
+function fitHaikuBody(body, { turnFrom, capPrefix: withCap = false, stepClip = false } = {}) {
   const before = estimateBodyTokens(body);
   if (before <= HAIKU_INPUT_BUDGET) return { body, before, after: before, shed: 0 };
   const next = JSON.parse(JSON.stringify(body));
@@ -419,8 +432,10 @@ function fitHaikuBody(body, { turnFrom, capPrefix: withCap = false } = {}) {
     const room = HISTORY_RESERVE - used;
     const excess = messageTokens(fm[straddler]) - room;
     const need = estimateBodyTokens(frame) - low;
-    const drop = Math.min(excess, need);
-    if (drop > 0 && clipMessageTail(fm[straddler], drop)) shed += 1;
+    const exact = Math.min(excess, need);
+    // With `stepClip`, in whole steps (`CLIP_STEP`), so a newer text leaves the clip where it was.
+    const drop = stepClip && exact > 0 ? Math.min(Math.ceil(exact / CLIP_STEP) * CLIP_STEP, messageTokens(fm[straddler])) : exact;
+    if (drop > 0 && clipMessageTail(fm[straddler], drop, { wholeLines: stepClip })) shed += 1;
   }
   // (d) The system prompt and tools yield to the reserved history, when they alone can bring the call to the step.
   // With `capPrefix` (Tex's calls, opted in from Tex's own repository; Grok Bot, 2026-11-30: the contract change does
@@ -466,4 +481,4 @@ function fitHaikuBody(body, { turnFrom, capPrefix: withCap = false } = {}) {
   return { body: fitted, before, after: estimateBodyTokens(fitted), shed };
 }
 
-module.exports = { HAIKU_INPUT_BUDGET, TRIM_STEP, HISTORY_RESERVE, PREFIX_CAP, LEFT_OUT, EARLIER, estimateBodyTokens, fitHaikuBody };
+module.exports = { HAIKU_INPUT_BUDGET, TRIM_STEP, HISTORY_RESERVE, PREFIX_CAP, CLIP_STEP, LEFT_OUT, EARLIER, estimateBodyTokens, fitHaikuBody };
