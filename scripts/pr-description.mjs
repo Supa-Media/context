@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { mergeGroupPr } from "./merge-group.mjs";
 import { CASE_LINE, LINE as FOLLOWS_LINE, NOT_LINE, PART_LINE, RAN_LINE } from "./pr-follows.mjs";
 import { PROJECT_LINE } from "./pr-project.mjs";
+import { MOCK_LINE, UI_GUIDE_LINE, VERIFIER_LINE } from "./pr-ui-guide.mjs";
 export const WORKFLOWS = ["fast-guards.yml"];
 const RUNNING = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 
@@ -35,9 +36,9 @@ export function followsLine(body, start = FOLLOWS_LINE) {
   );
 }
 
-/** The workflows a description edit re-runs: the guards, when the "Follows:", "Missed case tested:", "Ran for real:", "Not a follow-up because:", "Part of:" or "Project:" line changed. */
+/** The workflows a description edit re-runs: the guards, when the "Follows:", "Missed case tested:", "Ran for real:", "Not a follow-up because:", "Part of:", "Project:", "UI guide:", "Mock:" or "Verifier:" line changed. */
 export function workflowsToRerun(before, after) {
-  const changed = [FOLLOWS_LINE, CASE_LINE, RAN_LINE, NOT_LINE, PART_LINE, PROJECT_LINE].some((start) => followsLine(before, start) !== followsLine(after, start));
+  const changed = [FOLLOWS_LINE, CASE_LINE, RAN_LINE, NOT_LINE, PART_LINE, PROJECT_LINE, UI_GUIDE_LINE, MOCK_LINE, VERIFIER_LINE].some((start) => followsLine(before, start) !== followsLine(after, start));
   return changed ? WORKFLOWS : [];
 }
 
@@ -77,6 +78,8 @@ function selfTest() {
     ["a Missed case tested line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nMissed case tested: run 5 on the branch").join() === "fast-guards.yml"],
     ["a Not a follow-up line added re-runs the guards", workflowsToRerun("Follows: none", "Follows: none\nNot a follow-up because: a new decision, not a miss").join() === "fast-guards.yml"],
     ["a Project line changed re-runs the guards", workflowsToRerun("Follows: none\nProject: none", "Follows: none\nProject: SUPA-12").join() === "fast-guards.yml"],
+    ["a UI guide line added re-runs the guards", workflowsToRerun("Follows: none", "Follows: none\nUI guide: 3-components").join() === "fast-guards.yml"],
+    ["a Verifier score changed re-runs the guards", workflowsToRerun("Verifier: 80", "Verifier: 91").join() === "fast-guards.yml"],
     ["a Ran for real line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nRan for real: https://github.com/o/r/actions/runs/5").join() === "fast-guards.yml"],
     ["no pull request uses the event body", liveBody({ pr: "", eventBody: "event", run: () => "live" }) === "event"],
     ["a live read wins", liveBody({ pr: "1", eventBody: "event", run: () => "live\n" }) === "live"],
