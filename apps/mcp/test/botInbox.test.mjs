@@ -428,6 +428,29 @@ test("a first check-in, or the first after six hours, is answered with the full 
   assert.equal(await answer(now - 5 * 60 * 1000), "Nothing new. Check again in 15 minutes.");
 });
 
+// Seyi, 2026-12-09 (t_pqsp): owned work shows in every check-in, mail or none, and in the full answer too.
+test("every check-in lists the unfinished projects the bot owns or builds, with status and next due", async () => {
+  const now = Date.parse("2026-12-09T13:30:00.000Z");
+  const projects = [
+    { path: "projects/launch/about.md", status: "in progress", priority: "p0", role: "owner", due: Date.parse("2026-12-09T13:00:00.000Z"), step: "ship to staging" },
+    { path: "projects/build/about.md", status: "to do", priority: null, role: "builder", due: null, step: null },
+  ];
+  const lines = [
+    "Your unfinished projects (2), soonest due first: move each one and keep its status, next and percent current in its note.",
+    '- projects/launch/about.md: in progress, p0, owner, due Wed Dec 9 8:00 AM ET OVERDUE ("ship to staging")',
+    "- projects/build/about.md: to do, builder, no due date",
+  ];
+  const nothing = text(await botCheckAnswer(orientStore(async () => ({ items: [], projects, previousAt: now - 60_000 })), "Grok Bot", null, now));
+  assert.equal(nothing, ["Nothing new. Check again in 15 minutes.", ...lines].join("\n"));
+  const items = [{ kind: "mail", note: KIM, area: AREA, from: "@kim", at: Date.parse("2026-12-09T13:20:00.000Z") }];
+  const some = text(await botCheckAnswer(orientStore(async () => ({ items, projects, previousAt: now - 60_000 })), "Grok Bot", null, now));
+  assert.match(some, new RegExp(lines.map((line) => line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\n")));
+  const full = async () => ({ content: [{ type: "text", text: "FULL" }] });
+  assert.equal(text(await botCheckAnswer(orientStore(async () => ({ items: [], projects, previousAt: null })), "Grok Bot", full, now)), ["FULL", "", ...lines].join("\n"));
+  // None owned: the one short line, unchanged.
+  assert.equal(text(await botCheckAnswer(orientStore(async () => ({ items: [], previousAt: now - 60_000 })), "Grok Bot", null, now)), "Nothing new. Check again in 15 minutes.");
+});
+
 // Dev, 2026-11-27: Muse ran its 5-minute job and still read "Not checking yet": an app connected before check existed
 // drops the argument. The bot's own orient for itself counts; anyone else orienting for it never does.
 test("a bot orienting for itself checks in, even without check; anyone else records nothing", async () => {

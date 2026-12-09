@@ -129,6 +129,28 @@ function docLine(item, now) {
   ${how}`;
 }
 
+/**
+ * The unfinished projects this bot owns or builds (`workspaceStore/ownedProjects.js`), shown in every check-in, with mail
+ * or without (Seyi, 2026-12-09, t_pqsp), so owned work never waits on somebody writing about it. Paths, statuses,
+ * priorities, a step's name and due times only.
+ */
+export function ownedLines(answer, now = Date.now()) {
+  const projects = Array.isArray(answer?.projects) ? answer.projects.filter((each) => each && typeof each.path === "string") : [];
+  if (projects.length === 0) return [];
+  const short = (words, max = 60) => (words.length > max ? `${words.slice(0, max - 1).trimEnd()}…` : words);
+  return [
+    `Your unfinished projects (${projects.length}), soonest due first: move each one and keep its status, next and percent current in its note.`,
+    ...projects.map((each) => {
+      const status = typeof each.status === "string" && each.status !== "" ? short(each.status, 30) : "no status";
+      const priority = typeof each.priority === "string" && each.priority !== "" ? `, ${short(each.priority, 10)}` : "";
+      const role = typeof each.role === "string" && each.role !== "" ? `, ${each.role}` : "";
+      const step = typeof each.step === "string" && each.step !== "" ? ` (${quoted(short(each.step))})` : "";
+      const due = typeof each.due === "number" && Number.isFinite(each.due) ? `${dueWords(each.due, now)}${step}` : ", no due date";
+      return `- ${each.path}: ${status}${priority}${role}${due}`;
+    }),
+  ];
+}
+
 /** How long since `since`, as "3h" or "2d 4h". */
 export function waitedWords(since, now = Date.now()) {
   if (typeof since !== "number" || !Number.isFinite(since) || since > now) return "just now";
@@ -274,7 +296,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
-  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), cursor);
+  const owned = ownedLines(answer, now);
+  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
   // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
@@ -283,13 +306,14 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const states = askStateLines(answer);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
-    return toolText([nothing, ...(cursor ? [cursor] : [])].join("\n"));
+    return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
   }
   return toolText(
     [
       ...(items.length + handovers.length ? [`${items.length + handovers.length} new for ${bot}:`, ...handovers.map(handoverLine), ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
       ...missed,
       ...states,
+      ...owned,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
       ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,

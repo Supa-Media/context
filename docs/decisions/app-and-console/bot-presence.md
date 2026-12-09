@@ -37,3 +37,23 @@ say a shorter or longer cadence and is held to its own. A task note's mail rhyth
 helper's wait for an answer are separate and unchanged. What reverting it would cost: every bot on a 15-minute loop
 reads offline again, or runs 5-minute checks it can't afford. Tests: `apps/mcp/test/botPresence.test.mjs` ("three
 missed checks is offline"), `apps/mobile/__tests__/botHealth.test.ts`.
+
+## Every check-in lists the bot's unfinished projects (Seyi, 2026-12-09)
+
+Seyi, 2026-12-09 8:21 AM ET (t_pqsp): "I feel like I already asked for this but literally its not getting done". A
+bot only saw its projects when someone mailed it about them, so owned work could sit untouched.
+
+- **`orient { for, check: true }` ends with the bot's unfinished projects**, in every answer: one with nothing new,
+  one with mail, and the full answer a first check-in gets. Each line is the project note's path, its status, its
+  priority, whether the bot owns it, builds it or both, and its next due time in Eastern Time, marked OVERDUE once
+  past.
+- **Which projects**: `<projects>/<name>/about.md` whose `owner:` or `builder:` names the bot, by name or mail name,
+  in a list or in brackets ("co-owner Bug Basher"), and whose status is not a Done word (`lists/statuses.js`), so a
+  paused or backlog project still shows.
+- **Next due**: the sooner of its `due:` line and its next dated timeline step after its last update
+  (`projectSteps.js`, as the stall alert reads it).
+- **Privacy**: only notes the reader may open; paths, statuses, priorities, a step's name and times, never a body.
+
+What a "simplification" would cost: owned work goes quiet again whenever the mail does. `test/projectStalls.test.mjs`
+("a bot's check-in lists every unfinished project it owns or builds") and `test/botInbox.test.mjs` ("every check-in
+lists the unfinished projects") fail if it is reversed.

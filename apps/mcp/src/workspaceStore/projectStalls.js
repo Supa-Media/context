@@ -23,8 +23,11 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
+import { ownedProjects } from "./ownedProjects.js";
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
+const { mailJoinName } = areaBots;
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const SCHEMA = [
@@ -240,6 +243,29 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       return next === null ? rescan : Math.min(Number(next), rescan);
     },
     drain,
+    /**
+     * The unfinished projects `bot` (its mail name) owns or builds, in notes `sees` lets the reader open, for its
+     * check-in (`ownedProjects.js`): `[{path, status, priority, role, due, step}]`.
+     */
+    owned(bot, sees, at = now()) {
+      const root = projectsRoot();
+      if (root === null || typeof rows?.filesUnder !== "function") return [];
+      const mail = mailJoinName(bot);
+      if (mail === "") return [];
+      return ownedProjects(
+        {
+          projects: () => rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root)).slice(0, MAX_PROJECTS),
+          propsAt,
+          textOf,
+          // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
+          isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
+          updatedAt,
+        },
+        mail,
+        sees,
+        at,
+      );
+    },
     /** Read the projects now: alerts and escalations due are sent. */
     run(at = now()) {
       return scan(at);

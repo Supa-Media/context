@@ -90,10 +90,10 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
     defer: () => {},
     now: () => clock,
   });
-  const write = (id, path, owner, status, steps, savedAt = clock) => {
+  const write = (id, path, owner, status, steps, savedAt = clock, extra = {}) => {
     const text = ABOUT(owner, status, steps);
     notes.set(id, { path, text, at: savedAt });
-    props.set(path, { status, owner });
+    props.set(path, { status, owner, ...extra });
   };
   const save = (id, path, owner, status, steps) => {
     write(id, path, owner, status, steps);
@@ -168,4 +168,41 @@ test("nobody is told of a project their person can't open, and resting projects 
   watch.run();
   watch.run();
   assert.equal(told.length, 0);
+});
+
+// Owned projects in every check-in (`ownedProjects.js`; Seyi 2026-12-09, t_pqsp). Sabotage: drop the `isFinished` test
+// in `ownedProjects.js` → "finished ones are left out" fails; drop the builder read → "a project it builds" fails; drop
+// `sees` → "a project the reader can't open" fails.
+test("a bot's check-in lists every unfinished project it owns or builds, soonest due first", { skip }, () => {
+  const { write, watch, at } = world();
+  const saved = Date.parse("2026-12-06T12:00:00Z");
+  write("o1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")], ["ship", ET("6:00 PM")]], saved, { priority: "p1" });
+  write("o2", "projects/build/about.md", "Steve Jobs", "to do", [], saved, { builder: "Keeper, Ops Bot", due: "2026-12-06 3:00 PM ET" });
+  write("o3", "projects/cobuilt/about.md", "Steve Jobs (co-owner Ops Bot)", "paused", [], saved);
+  write("o4", "projects/shipped/about.md", "Ops Bot", "finished", [["ship", ET("6:00 PM")]], saved);
+  write("o5", "projects/done-late/about.md", "Ops Bot", "Done Dec 8", [], saved);
+  write("o6", "projects/others/about.md", "Keeper", "in progress", [["ship", ET("6:00 PM")]], saved);
+  write("o7", "projects/launch/notes.md", "Ops Bot", "in progress", [], saved);
+  write("o8", "projects/nostatus/about.md", "ops-bot", "", [], saved);
+  at(Date.parse("2026-12-06T13:30:00Z"));
+  const owned = watch.owned("ops-bot", () => true);
+  assert.deepEqual(owned.map((each) => each.path), ["projects/launch/about.md", "projects/build/about.md", "projects/cobuilt/about.md", "projects/nostatus/about.md"]);
+  // The next step after the last update: plan (8 AM ET) is still owed, so it is the next due, overdue now.
+  assert.equal(owned[0].due, Date.parse("2026-12-06T13:00:00Z"));
+  assert.equal(owned[0].step, "plan");
+  assert.equal(owned[0].priority, "p1");
+  assert.equal(owned[0].role, "owner");
+  assert.equal(owned[1].due, Date.parse("2026-12-06T20:00:00Z"));
+  assert.equal(owned[1].role, "builder");
+  assert.equal(owned[2].status, "paused");
+  assert.equal(owned[2].due, null);
+  assert.equal(owned[3].status, "");
+});
+
+test("a project the reader can't open is not listed", { skip }, () => {
+  const { write, watch } = world();
+  write("o1", "projects/launch/about.md", "Ops Bot", "in progress", [["ship", ET("6:00 PM")]]);
+  assert.equal(watch.owned("ops-bot", () => true).length, 1);
+  assert.deepEqual(watch.owned("ops-bot", () => false), []);
+  assert.deepEqual(watch.owned("keeper", () => true), []);
 });
