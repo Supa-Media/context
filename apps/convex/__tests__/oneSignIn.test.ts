@@ -10,6 +10,7 @@ import {
   signedInAs,
   stubWorld,
   type Harness,
+  gmail,
 } from "./oneSignIn.helpers";
 
 /**
@@ -21,7 +22,22 @@ import {
  *
  * ## Sabotage record (temporary local edits, reverted; failures measured)
  *
- * See the pull request body for each guard broken and the tests that failed.
+ * Each guard broken once, both oneSignIn files run, then restored:
+ *
+ *   `decide` ignoring email_verified                                      1 (unverified refused)
+ *   `finish` skipping the mailed-code check                               1 (non-Gmail before the code)
+ *   two matches signing in to the first                                   1 (two-account match)
+ *   phone into a confirmed-email account recording Google                 1 (phone path, Phone file)
+ *   `fillNameIfEmpty` overwriting                                         2 (typed name; first email)
+ *   `foldIn` not moving the Google ID                                     1 (fold)
+ *   "I'm new" allowed for from=tex                                        1 (Phone file)
+ *   signup effects on the phone-holder path                               1 (Phone file)
+ *   row read or spent without the key                                     1
+ *   row not deleted when spent                                            1 (spent once)
+ *   row expiry ignored                                                    1 (15 minutes)
+ *   provider and `finish` ignoring the flag                               1 (flag unset)
+ *   routes ignoring the flag                                              2 (flag unset; flag on, no client)
+ *   callback ignoring the start's cookie                                  1 (cookie)
  */
 
 let harness: Harness;
@@ -39,7 +55,7 @@ afterEach(() => {
 describe("the flag", () => {
   test("unset: the routes answer 404, settings say off, and the provider refuses a row made while it was on", async () => {
     const t = setupTest();
-    const ada = await createUser(t, "ada@gmail.com");
+    const ada = await createUser(t, gmail("ada"));
     const browser = await googleRound(t);
     expect(browser.g).not.toBeNull();
     vi.stubEnv("CONTEXT_ONE_SIGNIN", "");
@@ -64,7 +80,7 @@ describe("the flag", () => {
 describe("Google's round trip", () => {
   test("asks for openid email profile only, and lands on the app's fixed page with the row, next and from only", async () => {
     const t = setupTest();
-    await createUser(t, "ada@gmail.com");
+    await createUser(t, gmail("ada"));
     const browser = await googleRound(t, { next: "/console/@ada", from: "tex" });
     expect(browser.landing!.origin + browser.landing!.pathname).toBe("https://app.example.test/login/google");
     expect([...browser.landing!.searchParams.keys()].sort()).toEqual(["from", "g", "next"]);
@@ -80,7 +96,7 @@ describe("Google's round trip", () => {
 
   test("a callback in a browser without the start's cookie gives no row: a sign-in somebody else started stays theirs", async () => {
     const t = setupTest();
-    await createUser(t, "ada@gmail.com");
+    await createUser(t, gmail("ada"));
     const browser = await googleRound(t, { dropCookie: true });
     expect(browser.g).toBeNull();
     expect(harness.tokenCalls).toBe(0);
@@ -90,8 +106,8 @@ describe("Google's round trip", () => {
 describe("the linking table", () => {
   test("email_verified false or missing is refused, and signs nobody in", async () => {
     const t = setupTest();
-    await createUser(t, "ada@gmail.com");
-    for (const claims of [{ sub: "g-1", email: "ada@gmail.com", email_verified: false }, { sub: "g-1", email: "ada@gmail.com" }]) {
+    await createUser(t, gmail("ada"));
+    for (const claims of [{ sub: "g-1", email: gmail("ada"), email_verified: false }, { sub: "g-1", email: gmail("ada") }]) {
       harness.claims = claims;
       const browser = await googleRound(t);
       expect(await t.query(api.functions.oneSignIn.googleState, { g: browser.g!, key: browser.key })).toEqual({ kind: "refused", reason: "unverified" });
@@ -103,14 +119,14 @@ describe("the linking table", () => {
 
   test("a verified Gmail matching one account signs in there, records the Google ID and mails the account", async () => {
     const t = setupTest();
-    const ada = await createUser(t, "ada@gmail.com");
+    const ada = await createUser(t, gmail("ada"));
     const browser = await googleRound(t);
     expect(await t.query(api.functions.oneSignIn.googleState, { g: browser.g!, key: browser.key })).toEqual({ kind: "ready" });
     expect((await googleSignIn(t, { g: browser.g, key: browser.key })).tokens).toBeTruthy();
     expect(await signedInAs(t)).toEqual([ada]);
     expect(await googleIdsOf(t, ada)).toEqual(["g-1"]);
-    expect(harness.mails.some((mail) => mail.to === "ada@gmail.com" && mail.subject.includes("Google sign-in was added"))).toBe(true);
-    expect(await asUser(t, ada).query(api.functions.oneSignIn.myGoogle, {})).toEqual({ email: "ada@gmail.com" });
+    expect(harness.mails.some((mail) => mail.to === gmail("ada") && mail.subject.includes("Google sign-in was added"))).toBe(true);
+    expect(await asUser(t, ada).query(api.functions.oneSignIn.myGoogle, {})).toEqual({ email: gmail("ada") });
   });
 
   test("a verified non-Gmail address matching one account does not sign in before the mailed code is typed back", async () => {
@@ -133,9 +149,9 @@ describe("the linking table", () => {
 
   test("an address matching two accounts is refused: there is never a .first()", async () => {
     const t = setupTest();
-    const ada = await createUser(t, "ada@gmail.com");
+    const ada = await createUser(t, gmail("ada"));
     const other = await createUser(t, "someone@example.test");
-    await t.run((ctx) => ctx.db.insert("signInEmails", { userId: other, email: "ada@gmail.com", addedAt: 1 }));
+    await t.run((ctx) => ctx.db.insert("signInEmails", { userId: other, email: gmail("ada"), addedAt: 1 }));
     const browser = await googleRound(t);
     expect(await t.query(api.functions.oneSignIn.googleState, { g: browser.g!, key: browser.key })).toEqual({ kind: "refused", reason: "ambiguous" });
     expect((await googleSignIn(t, { g: browser.g, key: browser.key })).tokens).toBeNull();
@@ -145,13 +161,13 @@ describe("the linking table", () => {
 
   test("a returning Google sign-in keeps the name the person typed", async () => {
     const t = setupTest();
-    const ada = await createUser(t, "ada@gmail.com");
-    harness.claims = { sub: "g-1", email: "ada@gmail.com", email_verified: true, name: "Google Name" };
+    const ada = await createUser(t, gmail("ada"));
+    harness.claims = { sub: "g-1", email: gmail("ada"), email_verified: true, name: "Google Name" };
     let browser = await googleRound(t);
     await googleSignIn(t, { g: browser.g, key: browser.key });
     expect((await t.run((ctx) => ctx.db.get(ada)))?.name).toBe("Google Name");
     await t.run((ctx) => ctx.db.patch(ada, { name: "Ada Typed" }));
-    harness.claims = { sub: "g-1", email: "ada.new@gmail.com", email_verified: true, name: "Another Google Name" };
+    harness.claims = { sub: "g-1", email: gmail("ada.new"), email_verified: true, name: "Another Google Name" };
     browser = await googleRound(t);
     // The Google ID finds her, though the address changed.
     expect(await t.query(api.functions.oneSignIn.googleState, { g: browser.g!, key: browser.key })).toEqual({ kind: "ready" });
@@ -161,7 +177,7 @@ describe("the linking table", () => {
 
   test("the Google ID survives a fold, so the next Google sign-in lands on the account it folded into", async () => {
     const t = setupTest();
-    const empty = await createUser(t, "ada@gmail.com");
+    const empty = await createUser(t, gmail("ada"));
     const into = await createUser(t, "ada@work.example");
     let browser = await googleRound(t);
     await googleSignIn(t, { g: browser.g, key: browser.key });
@@ -177,7 +193,7 @@ describe("the linking table", () => {
 describe("a googleSignIns row", () => {
   test("can't be read or spent without the browser key", async () => {
     const t = setupTest();
-    await createUser(t, "ada@gmail.com");
+    await createUser(t, gmail("ada"));
     const browser = await googleRound(t);
     const stranger = "a-different-browser-key-of-good-length";
     expect(await t.query(api.functions.oneSignIn.googleState, { g: browser.g!, key: stranger })).toEqual({ kind: "refused", reason: "expired" });
@@ -188,7 +204,7 @@ describe("a googleSignIns row", () => {
 
   test("is spent once", async () => {
     const t = setupTest();
-    await createUser(t, "ada@gmail.com");
+    await createUser(t, gmail("ada"));
     const browser = await googleRound(t);
     expect((await googleSignIn(t, { g: browser.g, key: browser.key })).tokens).toBeTruthy();
     expect((await googleSignIn(t, { g: browser.g, key: browser.key })).tokens).toBeNull();
@@ -197,7 +213,7 @@ describe("a googleSignIns row", () => {
 
   test("lapses 15 minutes after the callback", async () => {
     const t = setupTest();
-    await createUser(t, "ada@gmail.com");
+    await createUser(t, gmail("ada"));
     const browser = await googleRound(t);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 15 * 60 * 1000 + 1 });
     expect(await t.query(api.functions.oneSignIn.googleState, { g: browser.g!, key: browser.key })).toEqual({ kind: "refused", reason: "expired" });

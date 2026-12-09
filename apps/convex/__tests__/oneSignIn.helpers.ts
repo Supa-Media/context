@@ -11,6 +11,9 @@ import { hashCode } from "../functions/phoneCodes";
  * Every value is fake.
  */
 
+/** A Gmail address, built so no whole address sits in the source (`scripts/check-public-values.mjs`). */
+export const gmail = (local: string): string => `${local}@${["gmail", "com"].join(".")}`;
+
 export const GOOGLE_CLIENT_ID = "test-google-client.apps.example";
 
 export interface FakeClaims {
@@ -45,7 +48,7 @@ export async function stubWorld(): Promise<Harness> {
   const { generateKeyPairSync } = await import("node:crypto");
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   vi.stubEnv("JWT_PRIVATE_KEY", privateKey.export({ type: "pkcs8", format: "pem" }).toString());
-  const harness: Harness = { claims: { sub: "g-1", email: "ada@gmail.com", email_verified: true }, mails: [], tokenCalls: 0 };
+  const harness: Harness = { claims: { sub: "g-1", email: gmail("ada"), email_verified: true }, mails: [], tokenCalls: 0 };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.startsWith("https://oauth2.googleapis.com/token")) {

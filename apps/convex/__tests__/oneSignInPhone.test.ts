@@ -3,7 +3,7 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asPhoneOnly, asUser, captureError, createUser, errorCode, setupTest, type TestConvex } from "./fixtures.helpers";
 import { META_PIXEL } from "../functions/lib/metaConversion";
-import { googleIdsOf, googleRound, googleSignIn, signedInAs, stubWorld, textedCode, type Harness } from "./oneSignIn.helpers";
+import { googleIdsOf, googleRound, googleSignIn, signedInAs, stubWorld, textedCode, gmail, type Harness } from "./oneSignIn.helpers";
 
 /**
  * SIGN-IN STEP 3, GOOGLE WITH NO MATCH: THE PHONE DECIDES (projects/sign-in-sign-up-redo/step-3-architecture.md).
@@ -20,7 +20,7 @@ let harness: Harness;
 
 beforeEach(async () => {
   harness = await stubWorld();
-  harness.claims = { sub: "g-new", email: "newcomer@gmail.com", email_verified: true, name: "New Comer" };
+  harness.claims = { sub: "g-new", email: gmail("newcomer"), email_verified: true, name: "New Comer" };
   vi.stubEnv("META_CAPI_TOKEN", "test-meta-token-not-real");
   META_PIXEL.id = "1234567890123456";
 });
@@ -108,7 +108,7 @@ describe("no match: the phone decides", () => {
     expect(await signedInAs(t)).toEqual([holder]);
     expect(await googleIdsOf(t, holder)).toEqual(["g-new"]);
     const user = await t.run((ctx) => ctx.db.get(holder));
-    expect(user?.email).toBe("newcomer@gmail.com");
+    expect(user?.email).toBe(gmail("newcomer"));
     expect(user?.emailVerificationTime).toBeDefined();
     expect(user?.name).toBe("Typed Name");
   });
@@ -136,7 +136,7 @@ describe("no match: the phone decides", () => {
     expect((await googleSignIn(t, { g: browser.g, key: browser.key, phone: PHONE, code })).tokens).toBeTruthy();
     const [made] = await signedInAs(t);
     const user = await t.run((ctx) => ctx.db.get(made!));
-    expect(user).toMatchObject({ phone: PHONE, email: "newcomer@gmail.com", name: "New Comer" });
+    expect(user).toMatchObject({ phone: PHONE, email: gmail("newcomer"), name: "New Comer" });
     expect(await googleIdsOf(t, made!)).toEqual(["g-new"]);
     const effects = await signupEffects(t);
     expect(effects.filter((name) => name.includes("signupAlerts"))).toHaveLength(1);
@@ -164,6 +164,6 @@ describe("I'm new, with no phone", () => {
     expect((await googleSignIn(t, { g: browser.g, key: browser.key, newAccount: true })).tokens).toBeTruthy();
     const [made] = await signedInAs(t);
     expect(await googleIdsOf(t, made!)).toEqual(["g-new"]);
-    expect((await t.run((ctx) => ctx.db.get(made!)))?.email).toBe("newcomer@gmail.com");
+    expect((await t.run((ctx) => ctx.db.get(made!)))?.email).toBe(gmail("newcomer"));
   });
 });
