@@ -14,9 +14,17 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
   never in the file. The "Ask Tex" starter carries one main button that opens
   Tex in the side panel, the way the rail's Tex button does.
 
+  The button sits under the note's first paragraph, so the sentence is read
+  first: on the web in a box the editor keeps there (`starterAskSlot.ts`), on
+  native after its content-sized editor. A starter note with only its mark has
+  no chips box, which put a second gap between its plain line and its text.
+
   SABOTAGE (checked): `emptyStarterItem` answering any empty item, even with
   other items in the list, fails "a second item takes the hint away"; the
-  button pressing nothing fails both "pressing it" tests.
+  button pressing nothing fails both "pressing it" tests; the box placed at
+  the paragraph's start fails both "place in the web editor" tests; the note
+  handing its editor no Ask Tex host fails the four button tests; chips kept
+  on a starter note with only its mark fails "no chips box".
 */
 
 const mockPush = jest.fn();
@@ -26,9 +34,15 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 /* The editor as a fake that records what the note asks it to draw, as `noteAccessory.test.ts` does. */
 const mockItemHints: (string | null)[] = [];
+/* The hosts the note handed its editor, last render first: where the chips and the Ask Tex button are drawn. */
+const mockHosts: { property: HTMLElement | null; ask: HTMLElement | null }[] = [];
 jest.mock("../features/console/files/LiveEditor", () => ({
-  LiveEditor: (props: { controls?: (api: unknown) => void }) => {
-    const { useEffect } = require("react") as typeof import("react");
+  LiveEditor: (props: {
+    controls?: (api: unknown) => void;
+    propertyHost?: HTMLElement | null;
+    starterAskHost?: HTMLElement | null;
+  }) => {
+    const { createElement: make, useEffect } = require("react") as typeof import("react");
     useEffect(() => {
       props.controls?.({
         titleHint: () => {},
@@ -37,7 +51,15 @@ jest.mock("../features/console/files/LiveEditor", () => ({
         },
       });
     }, []);
-    return null;
+    mockHosts.unshift({ property: props.propertyHost ?? null, ask: props.starterAskHost ?? null });
+    // The web editor keeps the Ask Tex host in a box under the first paragraph (`starterAskSlot.ts`).
+    const ask = props.starterAskHost ?? null;
+    return make("div", {
+      "data-testid": "mock-editor",
+      ref: (box: HTMLElement | null) => {
+        if (box !== null && ask !== null && ask.parentElement !== box) box.appendChild(ask);
+      },
+    });
   },
 }));
 
@@ -51,6 +73,8 @@ const { NoteEditor } =
   require("../features/console/files/NoteEditor") as typeof import("../features/console/files/NoteEditor");
 const { emptyEditor } =
   require("../features/console/files/editor") as typeof import("../features/console/files/editor");
+const { starterAskSlot, showStarterAskSlot, starterAskSlotAt } =
+  require("../features/console/files/liveEditorWeb/starterAskSlot") as typeof import("../features/console/files/liveEditorWeb/starterAskSlot");
 const { editorExtensions, runCommand } =
   require("../features/console/files/editorSetup") as typeof import("../features/console/files/editorSetup");
 const { starterItemPlaceholder, isAskStarter } =
@@ -69,6 +93,7 @@ const ASK = "Ask Tex.md";
 const roots: (() => void)[] = [];
 beforeEach(() => {
   mockItemHints.length = 0;
+  mockHosts.length = 0;
   mockPush.mockClear();
   forgetAsideChoice();
 });
@@ -77,7 +102,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function editor(doc: string): EditorView {
+function editor(doc: string, more: import("@codemirror/state").Extension[] = []): EditorView {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const view = new EditorView({
@@ -88,7 +113,7 @@ function editor(doc: string): EditorView {
         editable: true,
         editableCompartment: new Compartment(),
         handlers: { current: { onChange: () => {}, onSave: () => {} } },
-      }),
+      }).concat(more),
     }),
   });
   roots.push(() => view.destroy());
@@ -162,6 +187,35 @@ describe("the hint in the editor", () => {
   });
 });
 
+describe("the Ask Tex button's place in the web editor", () => {
+  test("its box comes after the paragraph's text, so the sentence is read first", () => {
+    const file = renderStarter("ask", "tex");
+    const view = editor(file, [starterAskSlot()]);
+    const host = document.createElement("div");
+    host.textContent = ASK_BUTTON;
+    act(() => showStarterAskSlot(view, host));
+    const paragraph = [...view.contentDOM.querySelectorAll(".cm-line")].find((line) =>
+      (line.textContent ?? "").startsWith("Ask Tex anything"),
+    )!;
+    expect(paragraph).toBeDefined();
+    expect(host.parentElement?.className).toBe("cm-lp-starter-ask-slot");
+    expect(paragraph.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Right under it: nothing of the note's text between the paragraph and the box.
+    expect(paragraph.nextElementSibling).toBe(host.parentElement);
+    // Drawn, never written.
+    expect(view.state.doc.toString()).toBe(file);
+    act(() => showStarterAskSlot(view, null));
+    expect(host.parentElement).toBeNull();
+  });
+
+  test("past the front matter and a title, at the end of a wrapped paragraph", () => {
+    const at = (doc: string) => starterAskSlotAt(EditorState.create({ doc }));
+    const file = "---\nstarter: tex\n---\n# Ask Tex\n\nFirst line\nsecond line\n\n- an item\n";
+    expect(file.slice(0, at(file)).endsWith("second line")).toBe(true);
+    expect(at("---\nstarter: tex\n---\n")).toBe("---\nstarter: tex\n---\n".length);
+  });
+});
+
 function mount(path: string, file: string, width = 1440) {
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 956, configurable: true });
@@ -210,6 +264,24 @@ describe("the note editor", () => {
   test("an ordinary note asks for none", () => {
     mount(WORK, "Put what is on your plate this week here.\n\n- [ ] \n");
     expect(mockItemHints.every((text) => text === null)).toBe(true);
+  });
+
+  test("the Ask Tex button is drawn in the editor's box under the paragraph, not over the editor", () => {
+    const { find } = mount(ASK, renderStarter("ask", "tex"));
+    const button = find("note-starter-ask-button")!;
+    expect(mockHosts[0]!.ask).not.toBeNull();
+    expect(mockHosts[0]!.ask!.contains(button)).toBe(true);
+    expect(find("mock-editor")!.contains(button)).toBe(true);
+    // The plain line still reads first, above the editor.
+    expect(find("note-starter-line")!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("a starter note with only its mark has no chips box between its line and its paragraph", () => {
+    mount(ASK, renderStarter("ask", "tex"));
+    expect(mockHosts[0]!.property).toBeNull();
+    mount(WORK, "---\nstatus: open\n---\nPut what is on your plate here.\n");
+    expect(mockHosts[0]!.property).not.toBeNull();
+    expect(mockHosts[0]!.ask).toBeNull();
   });
 
   test("the Ask Tex button shows only on the Ask Tex starter", () => {

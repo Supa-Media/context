@@ -286,6 +286,10 @@ export function NoteEditor({
   const [chipHost] = useState<HTMLElement | null>(() =>
     Platform.OS === "web" && typeof document !== "undefined" ? document.createElement("div") : null,
   );
+  /* And the Ask Tex starter's button, in a box under its first paragraph (`liveEditorWeb/starterAskSlot.ts`). */
+  const [askHost] = useState<HTMLElement | null>(() =>
+    Platform.OS === "web" && typeof document !== "undefined" ? document.createElement("div") : null,
+  );
   /** "Other property…" under the chips' More: the Properties card opens on its Add row. */
   const [addAsked, setAddAsked] = useState(0);
   useEffect(() => setAddAsked(0), [state.path]);
@@ -504,7 +508,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

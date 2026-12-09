@@ -12,8 +12,8 @@ import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
 import { Properties } from "./Properties";
 import { StarterLine } from "./StarterLine";
-import { StarterAsk } from "./StarterAsk";
-import { onlyStarterMark } from "./starterLine";
+import { StarterAskPlacement } from "./StarterAskPlacement";
+import { isAskStarter, onlyStarterMark } from "./starterLine";
 import { changeProperty } from "./propertyEdit";
 import { NoteRoutineBar, type NoteEdit } from "../../routines/RoutineBar";
 import { ContactHeader } from "../../communications/ContactHeader";
@@ -113,6 +113,7 @@ export function noteDocument(view: NoteView) {
     onTitleCaret,
     titleNote,
     chipHost,
+    askHost,
     addAsked,
     setAddAsked,
   } = view;
@@ -153,14 +154,6 @@ export function noteDocument(view: NoteView) {
     Due date are offered only in the Projects folder (`tracks`); elsewhere only
     a value the note already has shows.
   */
-  const chipsOn =
-    state.path !== null &&
-    !passphraseLocked &&
-    !state.encrypted &&
-    !drawing &&
-    !sheet &&
-    !activityList &&
-    chipsFit(state.path);
   const adding = addAsked > 0 && wholeEdit !== undefined;
   /*
     A metric note in the Data folder's `metrics/` opens as board 12: its
@@ -179,6 +172,24 @@ export function noteDocument(view: NoteView) {
     changed === null
       ? null
       : { text: changed.text, onOpen: onOpenNote === undefined ? undefined : () => onOpenNote(ACTIVITY_PATH) };
+  /*
+    Not on a starter note whose only property is its starter mark, unless
+    somebody else changed it last (SUPA-205): its plain line sits under the name
+    where the chips' row would, and the row's quiet "Add property" box put a
+    second gap between that line and the first paragraph, which the approved
+    mock does not have. ••• → Add property still opens the Properties card.
+  */
+  const chipsOn =
+    state.path !== null &&
+    !passphraseLocked &&
+    !state.encrypted &&
+    !drawing &&
+    !sheet &&
+    !activityList &&
+    chipsFit(state.path) &&
+    !(onlyStarterMark(frontmatter) && lastChange === null);
+  // The Ask Tex starter's one button, under its first paragraph (`StarterAskPlacement`).
+  const askStarter = isAskStarter(presence?.collaboration?.text ?? state.draft, state.path ?? null);
   // Where the note's own first character is — see the Properties call below.
   const gutter = compact ? layout.readingMargin : noteGutterFor(docWidth);
   const localTitleEdit = (text: string) => {
@@ -255,11 +266,7 @@ export function noteDocument(view: NoteView) {
         ) : null}
         {/* A starter note's plain line (SUPA-205), see `starterLine.ts`. */}
         {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet ? (
-          <>
-            <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
-            {/* The Ask Tex starter's one button, which opens Tex in the side panel (`StarterAsk.tsx`). */}
-            <StarterAsk text={presence?.collaboration?.text ?? state.draft} path={state.path ?? null} gutter={gutter} compact={compact} />
-          </>
+          <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
         ) : null}
         <Reveal open={!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding)}>
         {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding) ? (
@@ -546,6 +553,7 @@ export function noteDocument(view: NoteView) {
           onTitleCaret={onTitleCaret}
           titleNote={titleNote}
           propertyHost={chipsOn ? chipHost : null}
+          starterAskHost={askStarter ? askHost : null}
           /*
             The caret went under the keyboard and the editor cannot reach it.
             Compact only, because the editor scrolls itself everywhere else —
@@ -600,6 +608,16 @@ export function noteDocument(view: NoteView) {
           onSignInToComment={onSignInToComment}
           texInNote={texInNote?.host ?? null}
         />
+        {/* The Ask Tex starter's one button, which opens Tex in the side panel (`StarterAsk.tsx`). */}
+        {askStarter ? (
+          <StarterAskPlacement
+            host={askHost}
+            text={presence?.collaboration?.text ?? state.draft}
+            path={state.path ?? null}
+            gutter={gutter}
+            compact={compact}
+          />
+        ) : null}
         </>
         )}
       </View>

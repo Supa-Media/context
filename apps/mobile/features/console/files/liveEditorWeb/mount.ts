@@ -26,6 +26,7 @@ import type { EditorControls, EditorHandlers, LiveEditorProps, MenuOpen, MenuPoi
 import { contextMenuListener } from "./contextMenu";
 import { selectTitle, titleLine } from "./titleLine";
 import { propertySlot } from "./propertySlot";
+import { starterAskSlot } from "./starterAskSlot";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
 import { popover } from "../comments/popover";
@@ -226,6 +227,8 @@ export function mountEditor({
       titleLine(() => handlers.current.onTitleCaret),
       // The box under the title the note page's property chips are drawn in.
       propertySlot(),
+      // The box under the first paragraph the Ask Tex starter's button is drawn in.
+      starterAskSlot(),
       /*
         Comments: the highlights, the hidden markers and block, the thread popover
         and selection toolbar on a wide pane and the bottom sheet on a phone

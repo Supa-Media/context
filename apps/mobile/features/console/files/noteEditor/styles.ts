@@ -294,8 +294,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A starter note's plain line (SUPA-205): muted words, no pill or dot. */
   starterLine: { paddingTop: space.x2, paddingBottom: space.x1 },
   starterLineText: { color: colors.muted },
-  // The Ask Tex starter's one button, under its plain line, at the text's own start.
-  starterAsk: { flexDirection: "row", paddingTop: space.x2, paddingBottom: space.x2 },
+  // The Ask Tex starter's one button, under its first paragraph, at the text's own start.
+  starterAsk: { flexDirection: "row", paddingTop: space.x3, paddingBottom: space.x2 },
   notice: {
   },
   noticeStrong: { color: colors.hintStrong, fontFamily: fonts.mono },

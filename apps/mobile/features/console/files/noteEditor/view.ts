@@ -45,6 +45,8 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   setDocWidth: (width: number) => void;
   /** Where the web editor's property chips are drawn; null on native. */
   chipHost: HTMLElement | null;
+  /** Where the web editor draws the Ask Tex starter's button (`starterAskSlot.ts`); null on native. */
+  askHost: HTMLElement | null;
   /** Bumped to open the Properties card on its Add row. */
   addAsked: number;
   setAddAsked: (asked: number) => void;

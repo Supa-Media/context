@@ -184,6 +184,12 @@ export interface LiveEditorProps {
    */
   propertyHost?: HTMLElement | null;
   /**
+   * The element the Ask Tex starter's button is drawn into, put in a box under
+   * the note's first paragraph (`starterAskSlot.ts`); absent for no box. Web
+   * only: native draws the button after its content-sized editor instead.
+   */
+  starterAskHost?: HTMLElement | null;
+  /**
    * Who else has this note open, and where to send this editor's own caret.
    *
    * Absent on every surface with no room behind it — the landing page's demo
