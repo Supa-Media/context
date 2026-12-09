@@ -1,0 +1,339 @@
+/**
+ * Lifecycle steps in the bots' inboxes (@supa `projects/lifecycle-inbox-tasks`, signed off by Steve Jobs, Seyi and
+ * Urkel, 2026-12-08). A project's `lifecycle.csv` (`projects/x/lifecycle.csv`, or `projects/x.lifecycle.csv` beside a
+ * one-note project) says which step it is on and who owns and approves each one. A step used to reach its people only
+ * when somebody mailed them; now whoever an open step waits on sees it in every check-in until the sheet says it moved.
+ *
+ *   - **Which steps.** The app's own rule (`apps/mobile/.../projects/lifecycle.ts` `currentSteps`): the first step not
+ *     done or skipped, and when it is a verification step, the verification steps right after it, side by side.
+ *   - **Who.** A step waits on its owner while it is open, and on each approver not yet in its `approved` column.
+ *   - **Names.** A bot's name reaches its card's mail name. A person (a card at `<areas>/people/<handle>.md`, matched by
+ *     handle, `name:` or `aka:`) reaches their delegate bot (`principals.js` `delegateOfPrincipal`), "for" them. A name
+ *     that reaches nobody is kept as "has no inbox", for orient's health and the project's Status.
+ *   - **Rows.** One `doc` row per bot, project and step in the bots' queue (`botInbox.js`), thread key
+ *     `lifecycle:<step id>`, due at the step's `due`. The queue never drops one for age or its size cap, and a bot's
+ *     close or reply never clears one: only a save of the sheet that moves the step (done, skipped, approved, a new
+ *     owner) does. Escalation reads them as it reads any ask (`askStates.js`).
+ *   - **Launch.** No start-clean: every step open when a sheet is first read gets its rows.
+ *
+ * The sheet's bytes live in the files bucket, which this object cannot read, so the gateway hands each saved sheet over
+ * (`saved`): the hand-over every sheet save already makes for form wakes (`ws.form.saved`, from a tool and from the
+ * app), and a check-in's sweep of the sheets whose saves this object has not read yet (`stale`,
+ * `orient/lifecycleSweep.js`). Nothing is kept of a sheet but paths, step ids and names, the step's name and its due
+ * time. `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off.
+ */
+
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
+import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
+import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
+import { propsOf } from "./commentReach.js";
+import { delegateOfPrincipal } from "./principals.js";
+import { parseDue } from "./projectSteps.js";
+
+const { mailJoinName } = areaBots;
+const { cardMailName } = botFolders;
+
+export const LIFECYCLE_FILE = "lifecycle.csv";
+/** The queue's thread key prefix for a step's row (`botInbox.js` exempts these from its age and size limits). */
+export const LIFECYCLE_THREAD = "lifecycle:";
+/** Sheets one sweep hands over at most. */
+export const STALE_PER_SWEEP = 10;
+/** Steps one sheet is read for at most. */
+const MAX_STEPS = 60;
+const SCHEMA = [
+  // Each sheet read here: its row's etag when it was read, so a sweep knows which saves it has not seen.
+  "CREATE TABLE IF NOT EXISTS ws_lifecycle_files (note_id TEXT PRIMARY KEY, path TEXT NOT NULL, etag TEXT, at INTEGER NOT NULL)",
+  // One row per sheet, step and bot it waits on: what the check-in line says. `roles` and `via` are comma lists.
+  "CREATE TABLE IF NOT EXISTS ws_lifecycle_asks (note_id TEXT NOT NULL, step TEXT NOT NULL, bot TEXT NOT NULL, path TEXT NOT NULL, project TEXT NOT NULL, step_name TEXT NOT NULL, roles TEXT NOT NULL, via TEXT NOT NULL DEFAULT '', due INTEGER, since INTEGER NOT NULL, PRIMARY KEY (note_id, step, bot))",
+  // A name an open step waits on that reaches no inbox.
+  "CREATE TABLE IF NOT EXISTS ws_lifecycle_unknown (note_id TEXT NOT NULL, step TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, step_name TEXT NOT NULL, PRIMARY KEY (note_id, step, name))",
+];
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+const closed = (step) => step.state === "done" || step.state === "skipped";
+/** "Seyi", "@seyi", "seyi" and "Bug Basher (until a QA bot exists)" as one plain name. */
+export const plainName = (words) => String(words ?? "").trim().replace(/\s*\([^)]*\)\s*$/, "").replace(/^@+/, "").replace(/\s+/g, " ").trim();
+const sameName = (a, b) => plainName(a) !== "" && plainName(a).toLowerCase() === plainName(b).toLowerCase();
+const namesIn = (cell) => String(cell ?? "").split(";").map((each) => each.trim()).filter((each) => each !== "");
+const headOf = (cells) => cells.map((cell) => String(cell).trim().toLowerCase().replace(/:[a-z]+$/, ""));
+const escape = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The steps a lifecycle.csv holds, as the app reads them (`lifecycle.ts` `parseLifecycle`): `[{id, step, type, owner,
+ * approvers, approved, state, due, at}]`, rows with no id or step left out.
+ */
+export function lifecycleSteps(text) {
+  const { records } = parseCsvRecords(String(text ?? ""));
+  if (records.length === 0) return [];
+  const head = headOf(records[0].cells);
+  const col = (cells, name) => {
+    const at = head.indexOf(name);
+    return at < 0 ? "" : String(cells[at] ?? "").trim();
+  };
+  const steps = [];
+  for (const { cells } of records.slice(1)) {
+    const id = col(cells, "id");
+    const step = col(cells, "step");
+    if (id === "" || step === "") continue;
+    const state = col(cells, "state").toLowerCase();
+    const approvers = namesIn(col(cells, "approvers"));
+    const link = col(cells, "link");
+    const listed = namesIn(col(cells, "approved"));
+    steps.push({
+      id,
+      step,
+      type: col(cells, "type").toLowerCase() === "verification" ? "verification" : "blocking",
+      owner: col(cells, "owner"),
+      approvers,
+      // An approval carries its time and thread after the name ("Urkel (9:08 PM ET, t_xjp3)"); an older copy says
+      // "X approved" in `link`.
+      approved: approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(plainName(who))}\\s+approved`, "i").test(link)),
+      state: ["waiting", "active", "done", "skipped", "blocked"].includes(state) ? state : "waiting",
+      due: col(cells, "due"),
+      at: col(cells, "at"),
+    });
+    if (steps.length >= MAX_STEPS) break;
+  }
+  return steps;
+}
+
+/** The steps open now (`lifecycle.ts` `currentSteps`): the first not closed, and its verification neighbours. */
+export function currentSteps(steps) {
+  const first = steps.findIndex((step) => !closed(step));
+  if (first < 0) return [];
+  if (steps[first].type !== "verification") return [steps[first]];
+  const run = [];
+  for (const step of steps.slice(first)) {
+    if (step.type !== "verification") break;
+    if (!closed(step)) run.push(step);
+  }
+  return run;
+}
+
+/** Who an open step waits on: `[{name, role}]`, the owner, then each approver not yet approved. */
+export function waitsOn(step) {
+  const out = [];
+  if (plainName(step.owner) !== "") out.push({ name: plainName(step.owner), role: "owner" });
+  for (const who of step.approvers) {
+    if (step.approved.includes(who) || plainName(who) === "") continue;
+    out.push({ name: plainName(who), role: "approve" });
+  }
+  return out;
+}
+
+/**
+ * The project a lifecycle sheet is for, `{project, path}`, or null: `<project folder>/lifecycle.csv` beside the folder's
+ * front note, or `<name>.lifecycle.csv` beside a one-note project. A folder's shared `projects/lifecycle.csv` is a
+ * template, never a project's, as are sheets under `archive/` or a `_` folder.
+ */
+export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
+  if (typeof path !== "string" || path.toLowerCase().startsWith("archive/")) return null;
+  const slash = path.lastIndexOf("/");
+  const folder = slash < 0 ? "" : path.slice(0, slash);
+  const name = path.slice(slash + 1);
+  if (name === LIFECYCLE_FILE) {
+    if (folder === "") return null;
+    const place = projectPlace(`${folder}/about.md`, roots);
+    return place !== null && place.kind !== "note" ? { project: folder.split("/").pop(), path } : null;
+  }
+  if (name.endsWith(`.${LIFECYCLE_FILE}`)) {
+    const note = `${path.slice(0, -(LIFECYCLE_FILE.length + 1))}.md`;
+    const place = projectPlace(note, roots);
+    return place !== null && place.kind === "note" ? { project: name.slice(0, -(LIFECYCLE_FILE.length + 1)), path } : null;
+  }
+  return null;
+}
+
+/**
+ * `{saved, stale, describe, unknown}` over the object's SQL.
+ *
+ * @param {any} sql
+ * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
+ *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
+ */
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, now = Date.now }) {
+  for (const statement of SCHEMA) sql.exec(statement);
+
+  const roots = () => {
+    const root = projectsRoot();
+    return typeof root === "string" && root !== "" ? [...new Set([root, ...DEFAULT_PROJECT_ROOTS])] : DEFAULT_PROJECT_ROOTS;
+  };
+
+  /** The mail name of the bot a name reaches, or null for a person, Tex or nobody. */
+  function botOf(name) {
+    const directory = bots();
+    const card = directory?.cardOfMail?.(mailJoinName(name)) ?? directory?.cardOf?.(name) ?? null;
+    if (card === null) return null;
+    const mail = cardMailName(card);
+    return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
+  }
+
+  /** The person a name is, as `@handle`: a person card by handle, or one whose `name:` or `aka:` says it. */
+  function personOf(name) {
+    const root = areasRoot();
+    if (typeof root !== "string" || root === "") return null;
+    const handle = plainName(name).toLowerCase();
+    if (/^[a-z0-9][a-z0-9._-]{0,63}$/.test(handle) && propsOf(facts, `${root}/people/${handle}.md`)?.kind === "person") return `@${handle}`;
+    const cards = typeof rows?.filesUnder === "function" ? rows.filesUnder(`${root}/people/`).slice(0, 200) : [];
+    for (const card of cards) {
+      if (typeof card?.path !== "string" || !isNotePath(card.path)) continue;
+      const props = propsOf(facts, card.path);
+      if (props?.kind !== "person") continue;
+      const said = [props.name, ...(Array.isArray(props.aka) ? props.aka : [props.aka])].filter((each) => typeof each === "string");
+      if (said.some((each) => sameName(each, name))) return `@${withoutTextExtension(card.path.slice(root.length + "/people/".length)).toLowerCase()}`;
+    }
+    return null;
+  }
+
+  /** Whose inbox a name reaches: `{bot, via}` (via: the person it is for), or null. */
+  function inboxOf(name) {
+    const bot = botOf(name);
+    if (bot !== null) return { bot, via: null };
+    const person = personOf(name);
+    if (person === null) return null;
+    const delegate = delegateOfPrincipal({ bots: bots(), facts, areasRoot }, person);
+    return delegate === null ? null : { bot: delegate, via: plainName(name) };
+  }
+
+  /** When the step started waiting: the previous closed step's `at`, else when this object first saw it open. */
+  function sinceOf(steps, step, seen) {
+    const before = steps.slice(0, steps.indexOf(step)).filter(closed).pop();
+    const at = before ? parseDue(before.at) : null;
+    return Number.isFinite(at) && at <= now() ? at : seen;
+  }
+
+  /**
+   * A sheet's save, handed over by the gateway: its rows kept in step with the open steps it says. `{watched, open,
+   * added, dropped, unknown}`; `{watched: false}` for a sheet that is no project's lifecycle.
+   */
+  function saved({ path, text } = {}) {
+    if (!enabled()) return { watched: false, off: true };
+    const project = projectOfLifecycle(typeof path === "string" ? path : "", roots());
+    if (project === null || typeof text !== "string") return { watched: false };
+    const row = rows.byPath?.(project.path) ?? null;
+    const noteId = typeof row?.noteId === "string" && row.noteId !== "" ? row.noteId : null;
+    if (noteId === null) return { watched: false };
+    const at = now();
+    const steps = lifecycleSteps(text);
+    const wanted = new Map();
+    const unknown = [];
+    for (const step of currentSteps(steps)) {
+      for (const { name, role } of waitsOn(step)) {
+        const reached = inboxOf(name);
+        if (reached === null) {
+          unknown.push({ step, name });
+          continue;
+        }
+        const key = `${step.id}\u0000${reached.bot}`;
+        const was = wanted.get(key) ?? { step, bot: reached.bot, roles: new Set(), via: new Set() };
+        was.roles.add(role);
+        if (reached.via !== null) was.via.add(reached.via);
+        wanted.set(key, was);
+      }
+    }
+    const queue = inbox();
+    const where = { noteId, note: project.path };
+    const kept = new Map(all(sql.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map((each) => [`${each.step}\u0000${each.bot}`, each]));
+    let dropped = 0;
+    for (const [key, each] of kept) {
+      if (wanted.has(key)) continue;
+      sql.exec("DELETE FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, each.step, each.bot);
+      queue?.dropDoc?.(each.bot, where, `${LIFECYCLE_THREAD}${each.step}`);
+      queue?.states?.settle?.(each.bot, where);
+      dropped += 1;
+    }
+    let added = 0;
+    for (const [key, each] of wanted) {
+      const held = kept.get(key);
+      const due = parseDue(each.step.due);
+      const dueAt = Number.isFinite(due) ? due : null;
+      const roles = [...each.roles].join(",");
+      const via = [...each.via].join(",");
+      const thread = `${LIFECYCLE_THREAD}${each.step.id}`;
+      // The queue's row is the bot's ask: added once, and again only when its due time moved or it left the queue.
+      const queued = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(each.bot), noteId, thread)).length > 0;
+      if (held === undefined || !queued || (held.due ?? null) !== dueAt) {
+        queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: "lifecycle", at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
+        added += 1;
+      }
+      const since = held === undefined ? sinceOf(steps, each.step, at) : Number(held.since);
+      sql.exec(
+        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due",
+        noteId,
+        each.step.id,
+        each.bot,
+        project.path,
+        project.project,
+        each.step.step.slice(0, 120),
+        roles,
+        via,
+        dueAt,
+        since,
+      );
+    }
+    sql.exec("DELETE FROM ws_lifecycle_unknown WHERE note_id = ?", noteId);
+    for (const { step, name } of unknown.slice(0, 20)) {
+      sql.exec("INSERT OR IGNORE INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, ?, ?, ?, ?)", noteId, step.id, name.slice(0, 80), project.path, step.step.slice(0, 120));
+    }
+    sql.exec(
+      "INSERT INTO ws_lifecycle_files (note_id, path, etag, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, at = excluded.at",
+      noteId,
+      project.path,
+      typeof row?.etag === "string" ? row.etag : null,
+      at,
+    );
+    if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
+    return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
+  }
+
+  return {
+    saved,
+    /**
+     * Lifecycle sheets whose newest save this object has not read (never read, or the row's etag moved since), that
+     * `sees` lets the reader open: paths, at most `limit`. A sheet whose row is gone takes its rows with it.
+     */
+    stale(sees = () => true, limit = STALE_PER_SWEEP) {
+      if (!enabled()) return [];
+      let files = [];
+      try {
+        files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
+      } catch {
+        return [];
+      }
+      const seen = new Map(all(sql.exec("SELECT note_id, etag FROM ws_lifecycle_files")).map((each) => [each.note_id, each.etag ?? null]));
+      const out = [];
+      for (const file of files) {
+        if (out.length >= limit) break;
+        if (typeof file.note_id !== "string" || (seen.has(file.note_id) && seen.get(file.note_id) === (file.etag ?? null))) continue;
+        if (projectOfLifecycle(file.path, roots()) === null || !sees(file.path)) continue;
+        out.push(file.path);
+      }
+      return out;
+    },
+    /** A check-in's items, each lifecycle row given what its line says: project, step, roles, for whom, since. */
+    describe(bot, items) {
+      const name = mailJoinName(bot ?? "");
+      return items.map((item) => {
+        if (item?.kind !== "doc" || typeof item.thread !== "string" || !item.thread.startsWith(LIFECYCLE_THREAD)) return item;
+        const noteId = rows.byPath?.(item.note)?.noteId ?? null;
+        const step = item.thread.slice(LIFECYCLE_THREAD.length);
+        // Its own row, else the one it was handed over from (`botHandover.js`).
+        const held = noteId === null ? undefined : all(sql.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? ORDER BY bot = ? DESC LIMIT 1", noteId, step, name))[0];
+        if (held === undefined) return item;
+        return { ...item, lifecycle: { project: held.project, step: held.step, stepName: held.step_name, roles: String(held.roles).split(",").filter(Boolean), via: String(held.via).split(",").filter(Boolean), since: Number(held.since) } };
+      });
+    },
+    /** Names open steps wait on that reach no inbox, in sheets `sees` lets the reader open: `[{path, step, stepName, name}]`. */
+    unknown(sees = () => true) {
+      if (!enabled()) return [];
+      return all(sql.exec("SELECT * FROM ws_lifecycle_unknown ORDER BY path, step LIMIT 200"))
+        .filter((each) => rows.byNoteId?.(each.note_id)?.path === each.path && sees(each.path))
+        .map((each) => ({ path: each.path, step: each.step, stepName: each.step_name, name: each.name }));
+    },
+  };
+}
+
+/** The words orient and the Status line use for a name with no inbox. */
+export const noInboxWords = (name) => `Step waits on ${name}, who has no inbox`;

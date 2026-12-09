@@ -47,6 +47,39 @@ export function objectFirstBots(options) {
         return null;
       }
     },
+    /** Lifecycle sheets this reader may open whose saves the object has not read (`lifecycleAsks.js`): paths, or []. */
+    async lifecycleStale() {
+      if (typeof client.lifecycle?.stale !== "function") return [];
+      try {
+        const answer = await client.lifecycle.stale({ ...judged });
+        return answer?.served === true && Array.isArray(answer.paths) ? answer.paths.filter((path) => typeof path === "string") : [];
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return [];
+      }
+    },
+    /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`. */
+    async lifecycleUnknown() {
+      if (typeof client.lifecycle?.unknown !== "function") return [];
+      try {
+        const answer = await client.lifecycle.unknown({ ...judged });
+        return answer?.served === true && Array.isArray(answer.unknown) ? answer.unknown : [];
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return [];
+      }
+    },
+    /** One lifecycle sheet's text handed over: `{watched, open, added, dropped, unknown}`, or null where unserved. */
+    async lifecycleSaved(path, text) {
+      if (typeof client.lifecycle?.saved !== "function") return null;
+      try {
+        const answer = await client.lifecycle.saved({ ...judged, path, text });
+        return answer?.served === true ? answer : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     /** A won't-reply close: `{closed}` items left the bot's queue, or null where unserved. */
     async close(bot, path, { where = null, reason = null } = {}) {
       if (typeof client.botsClose !== "function") return null;
