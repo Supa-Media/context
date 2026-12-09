@@ -120,16 +120,37 @@ function starterIdOf(path) {
   return STARTERS.find((starter) => starter.path === path)?.id ?? null;
 }
 
+/** A note's text split at its front matter: the block (with its closing line) and the body after it. */
+function splitFrontMatter(text) {
+  const normal = String(text).replace(/\r\n?/g, "\n");
+  if (!normal.startsWith("---\n")) return { head: "", body: normal };
+  const end = normal.indexOf("\n---", 4);
+  if (end === -1) return { head: "", body: normal };
+  const close = normal.indexOf("\n", end + 4);
+  const cut = close === -1 ? normal.length : close + 1;
+  return { head: normal.slice(0, cut), body: normal.slice(cut) };
+}
+
+/** Line ends and trailing blank space are the store's, not the person's: an editor may drop them. */
+const plainBody = (value) => value.replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
+
 /**
- * Whether `text` is a Tex starter still exactly as it was laid down: the starter front matter, its first line and
- * the one empty item. Only such a note is ever filled, so a fill never touches a word the person wrote.
+ * Whether `text` is a Tex starter still as it was laid down: `starter: tex` in its front matter, and a body that is
+ * still the first line and the one empty item. The store may add front matter of its own (the note's dates), which
+ * is not the person's edit; any change to the body is. Only such a note is ever filled, so a fill never touches a
+ * word the person wrote.
  */
 function isUntouchedTexStarter(id, text) {
   if ((id !== "work" && id !== "people") || typeof text !== "string") return false;
-  // Line ends and trailing blank space are the store's, not the person's: an editor may save "\r\n" or drop the
-  // last newline. Every visible character must still be the one laid down.
-  const plain = (value) => value.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
-  return plain(text) === plain(renderStarter(id, "tex"));
+  if (starterKindOf(text.replace(/\r\n?/g, "\n")) !== "tex") return false;
+  return plainBody(splitFrontMatter(text).body) === plainBody(splitFrontMatter(renderStarter(id, "tex")).body);
+}
+
+/** `current` (an untouched Tex starter) filled with `items`: its own front matter kept, the body rewritten. */
+function filledStarter(id, current, items) {
+  const { head } = splitFrontMatter(current);
+  const { body } = splitFrontMatter(renderStarter(id, "tex", items));
+  return `${head || frontMatter("tex")}${body}`;
 }
 
 /**
@@ -182,4 +203,5 @@ module.exports = {
   starterKindOf,
   starterIdOf,
   isUntouchedTexStarter,
+  filledStarter,
 };

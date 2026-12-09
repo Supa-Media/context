@@ -13,8 +13,8 @@
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import {
   STARTERS,
+  filledStarter,
   isUntouchedTexStarter,
-  renderStarter,
   starterFillFromAbout,
 } from "../../../../packages/shared/src/starterNotes.cjs";
 import { ABOUT_ME_PATH } from "../../../../packages/shared/src/texContract/aboutNoteLimits.cjs";
@@ -52,7 +52,7 @@ export async function fillTexStarters(store, aboutText) {
       if (!isUntouchedTexStarter(starter.id, now.text)) continue;
       untouched++;
       if (items.length === 0) continue;
-      const text = renderStarter(starter.id, "tex", items);
+      const text = filledStarter(starter.id, now.text, items);
       if (now.collab) {
         await replaceNoteText(store, starter.path, { expectedEtag: now.etag, onlyCurrent: true, text });
       } else {

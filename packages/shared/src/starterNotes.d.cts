@@ -19,3 +19,4 @@ export declare function starterKindOf(text: string | null | undefined): StarterK
 export declare function starterIdOf(path: string): StarterId | null;
 export declare function isUntouchedTexStarter(id: StarterId, text: string): boolean;
 export declare function starterFillFromAbout(aboutText: string | null | undefined): { work: string[]; people: string[] };
+export declare function filledStarter(id: StarterId, current: string, items: readonly string[]): string;

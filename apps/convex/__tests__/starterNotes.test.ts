@@ -15,6 +15,7 @@ import {
   FIRST_LINE,
   STARTER_FLAG,
   STARTERS,
+  filledStarter,
   isUntouchedTexStarter,
   renderStarter,
   starterFiles,
@@ -83,6 +84,16 @@ describe("the words", () => {
     const body = renderStarter("work", "tex", ["Bake sale on Saturday", "- [x] ## Training\nfor the 10k", ""]);
     expect(body).toContain("- [ ] Bake sale on Saturday\n- [ ] Training for the 10k\n");
     expect(body.split("\n").filter((line) => line.startsWith("- [ ]"))).toHaveLength(2);
+  });
+
+  test("the store's own front matter and line ends are not an edit; a filled starter keeps them", () => {
+    const stored = "---\r\nstarter: tex\r\ncreated: 2026-12-09\r\nmodified: 2026-12-09\r\n---\r\nThe people you have mentioned to Tex.\r\n\r\n-\r\n";
+    expect(isUntouchedTexStarter("people", stored)).toBe(true);
+    expect(isUntouchedTexStarter("people", stored.replace("-\r\n", "- Kim\r\n"))).toBe(false);
+    expect(isUntouchedTexStarter("people", stored.replace("starter: tex", "starter: web"))).toBe(false);
+    expect(filledStarter("people", stored, ["Ada"])).toBe(
+      "---\nstarter: tex\ncreated: 2026-12-09\nmodified: 2026-12-09\n---\nThe people you have mentioned to Tex.\n\n- Ada\n",
+    );
   });
 
   test("only an untouched Tex starter counts as fillable", () => {
