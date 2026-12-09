@@ -192,7 +192,9 @@ function withPreviewLinks(text, signed) {
         continue;
       }
       const next = out[at + plain.length];
-      if (next !== undefined && !/[\s)\]>.,;:!?'"]/.test(next)) {
+      // A "?" that opens a query (a link already signed under another name) is part of the address: never signed again.
+      const query = next === "?" && /[A-Za-z0-9%_=&-]/.test(out[at + plain.length + 1] ?? "");
+      if (query || (next !== undefined && !/[\s)\]>.,;:!?'"]/.test(next))) {
         from = at + plain.length;
         continue;
       }
