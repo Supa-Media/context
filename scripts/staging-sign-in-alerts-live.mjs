@@ -213,7 +213,9 @@ export async function run(env = process.env, { log = console.log } = {}) {
     const context = await browser.newContext({ ...playwright.devices[profile] });
     for (const attempt of ["first", "second"]) {
       const page = await context.newPage();
-      const reported = page.waitForResponse((r) => r.url().endsWith("/sign-in/device") && r.request().method() === "POST", { timeout: 120_000 });
+      // Settled to null at once, so a step that throws first (a code that never came) is the error the run prints,
+      // not this wait's "page closed" rejection when the browser shuts.
+      const reported = page.waitForResponse((r) => r.url().endsWith("/sign-in/device") && r.request().method() === "POST", { timeout: 120_000 }).catch(() => null);
       await page.goto(`${origin}/login`, { waitUntil: "networkidle", timeout: 60_000 });
       await page.getByText("Sign in with your phone instead").click();
       await page.getByLabel("Phone number").fill(phone.slice(2));
@@ -223,7 +225,7 @@ export async function run(env = process.env, { log = console.log } = {}) {
       // One hidden input behind the six boxes (`CodeBoxes.tsx`): focus it and type, as a phone's keyboard would.
       await page.getByTestId("login-phone-code").focus();
       await page.keyboard.type(code);
-      const answer = await reported.catch(() => null);
+      const answer = await reported;
       const body = answer === null ? null : await answer.json().catch(() => null);
       const cookie = (await context.cookies(`${origin}/sign-in/device`)).some((c) => c.name === "__Secure-context-device" && c.httpOnly);
       log(`${attempt} phone sign-in: device report ${answer === null ? "never sent" : `HTTP ${answer.status()} recorded=${body?.recorded === true}`}, httpOnly device cookie ${cookie ? "kept" : "missing"}`);
