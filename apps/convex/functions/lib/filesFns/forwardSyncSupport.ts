@@ -82,6 +82,8 @@ export type ForwardSyncJob =
       recentImport?: boolean;
       /** Older days this pass rebuilds for the window repair (`gmailDayRepair.ts`). */
       repairDays?: string[];
+      /** Collect new messages' typed facts for Tex's look-ahead (`lib/texMailArrived.ts`). */
+      mailArrived?: true;
     }
   | {
       kind: "run";

@@ -2,7 +2,10 @@ import { gmailMessageToEvent, dateKeyOf } from "./parsing.js";
 import { buildDayQuery, listAllMessageIds, getMessageOrNull, listAllHistory, GmailHistoryExpiredError } from "./api.js";
 import { syncOneDay } from "./render.js";
 import { openContactLookup } from "../contactLookup.js";
+import mailArrivedModule from "../../../../../packages/shared/src/texContract/mailArrived.cjs";
 import { cachesDay, readDayCache, serializeDayCache, writeDayCache } from "./messageCache.js";
+
+const { arrivalOf } = mailArrivedModule;
 
 /* -------------------------------------------------------------------------- */
 /* Orchestration: backfill and incremental sync                               */
@@ -211,10 +214,14 @@ export async function runBackfill(options) {
  * day also carries the exact Gmail `query` it was listed with and how many
  * attachments the byte budget left metadata-only (`attachmentsCapped`).
  *
+ * With `arrivals: true` it also answers `arrivals`, each new message's typed facts for Tex's look-ahead
+ * (`packages/shared/src/texContract/mailArrived.cjs`, `arrivalOf`).
+ *
  * @returns {Promise<{gapDetected: boolean, daysTouched: string[], bytesWritten: number,
  *                     quotaExceeded: boolean, historyId?: string, truncated: boolean,
  *                     days: Array<{date: string, messageCount: number, path: string | null, flat: boolean, named: boolean,
- *                                  query: string, attachmentsCapped: number}>}>}
+ *                                  query: string, attachmentsCapped: number}>,
+ *                     arrivals?: Array<import("../../../../../packages/shared/src/texContract/mailArrived.cjs").MailArrival>}>}
  */
 export async function runIncrementalSync(options) {
   let history;
@@ -343,5 +350,16 @@ export async function runIncrementalSync(options) {
     historyId: resumeFrom,
     truncated: history.truncated,
     days,
+    // Only when asked (Tex's look-ahead, behind `tex.mail-arrived`): each message history named, as the typed facts
+    // `texContract/mailArrived.cjs` reads off the resource this pass already fetched. No extra Gmail call here.
+    ...(options.arrivals === true ? { arrivals: arrivalsOf(history.messageIds, known, options.address) } : {}),
   };
+}
+
+/** The new messages a pass fetched, as `arrivalOf` reads them, oldest first; drafts, spam and trash left out. */
+function arrivalsOf(ids, known, address) {
+  return [...ids]
+    .map((id) => arrivalOf(known.get(id) ?? null, address))
+    .filter((arrival) => arrival !== null)
+    .sort((a, b) => a.internalDate - b.internalDate);
 }

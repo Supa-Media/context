@@ -104,6 +104,7 @@ import { passDaysValidator, passNoteOf } from "./lib/googleSync/passNote";
 import * as forwardSyncJob from "./lib/googleSync/forwardSyncJob";
 import { pushedFirst } from "./lib/googleSync/drain";
 import { tellTexOfMail } from "./lib/texCheckIn";
+import { mailArrivedValidator, signalMailArrived } from "./lib/texMailArrived";
 
 /** Connections one sweep may start, bounded like every other sweep here. */
 const SWEEP_BATCH = 50;
@@ -344,6 +345,8 @@ export const recordGoogleForwardSyncPass = internalMutation({
     calendarLastFullSyncDate: v.optional(v.string()),
     daysTouched: v.optional(v.number()),
     bytesWritten: v.optional(v.number()),
+    /** New messages' typed facts for Tex's look-ahead, only when the job asked for them (`lib/texMailArrived.ts`). */
+    arrived: v.optional(v.array(mailArrivedValidator)),
     /** Gmail expired the cursor. Forward-only: it is re-baselined and the gap is recorded, not backfilled. */
     gapDetected: v.optional(v.boolean()),
     /**
@@ -650,6 +653,10 @@ export const recordGoogleForwardSyncPass = internalMutation({
     // Mail that landed may bring the owner's next check-in forward: Tex decides (`lib/texCheckIn.ts`).
     if (product === "gmail" && args.baseline !== true && args.recentImport === undefined && (args.daysTouched ?? 0) > 0) {
       await tellTexOfMail(ctx, { workspaceId: connection.workspaceId });
+    }
+    // Each new message, as typed facts, for Tex's look-ahead; asked again here, so a flag turned off mid-pass sends nothing.
+    if (product === "gmail" && args.baseline !== true && args.recentImport === undefined && (args.arrived?.length ?? 0) > 0) {
+      await signalMailArrived(ctx, connection.workspaceId, args.arrived!);
     }
 
     /*

@@ -297,6 +297,13 @@ export async function getMessageHeaders({ fetchImpl, accessToken, id, delaysMs }
   }, delaysMs ? { delaysMs } : {});
 }
 
+/** One thread's messages with their labels and dates, no headers and no body: who started it (Tex's look-ahead). */
+export async function getThreadLabels({ fetchImpl, accessToken, id, delaysMs = LIVE_RETRY_MS }) {
+  return gmailFetch(fetchImpl, accessToken, `/gmail/v1/users/me/threads/${encodeURIComponent(id)}`, {
+    format: "minimal",
+  }, { delaysMs });
+}
+
 /** The headers a reply in the same thread needs: its Message-ID, References and Subject. */
 export async function getReplyHeaders({ fetchImpl, accessToken, id, delaysMs = LIVE_RETRY_MS }) {
   return gmailFetch(fetchImpl, accessToken, `/gmail/v1/users/me/messages/${encodeURIComponent(id)}`, {
