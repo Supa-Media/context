@@ -49,7 +49,7 @@ export function addsDatesAt(path) {
   return !/\.[a-z]+\.[^.]+$/i.test(name);
 }
 
-const FRONT = /^(﻿?)---(\r?\n)([\s\S]*?)(\r?\n)?---[ \t]*(\r?\n|$)/;
+const FRONT = /^(\uFEFF?)---(\r?\n)([\s\S]*?)(\r?\n)?---[ \t]*(\r?\n|$)/;
 const KEY_LINE = /^([^:#\s][^:]*?)\s*:/;
 
 /** The note with every top-level date key's whole line taken out, and a front matter left empty taken out too. */
@@ -119,7 +119,7 @@ export function addDateKeys(path, text, { previous = null, modifiedAt, createdAt
     const head = `${match[1]}---${end}${body === "" ? "" : body + end}${lines}${end}---`;
     return head + match[5] + text.slice(match[0].length);
   }
-  const bom = text.startsWith("﻿") ? "﻿" : "";
+  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
   const end = /\r\n/.test(text) ? "\r\n" : "\n";
   return `${bom}---${end}${added.map(([key, value]) => `${key}: ${value}`).join(end)}${end}---${end}${text.slice(bom.length)}`;
 }
