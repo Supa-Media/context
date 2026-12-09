@@ -124,7 +124,8 @@ test("where a lifecycle goes: beside a project folder's front note, never the ar
   assert.equal(lifecyclePathFor("projects/backlog/park/overview.md"), "projects/backlog/park/lifecycle.csv");
   assert.equal(lifecyclePathFor("archive/projects/old/about.md"), null);
   assert.equal(lifecyclePathFor("projects/_templates/brief/about.md"), null);
-  assert.equal(lifecyclePathFor("projects/quick.md"), null);
+  assert.equal(lifecyclePathFor("projects/quick.md"), "projects/quick.lifecycle.csv", "a single note's own copy, beside it");
+  assert.equal(lifecyclePathFor("archive/projects/quick.md"), null);
   assert.equal(lifecyclePathFor("projects/web/notes.md"), null);
   assert.deepEqual(templateCandidates("projects/web/oven"), ["projects/web/lifecycle.csv", "projects/lifecycle.csv", "lifecycle.csv"]);
 });
@@ -225,11 +226,20 @@ test("two concurrent saves write one lifecycle", async () => {
   assert.equal(rowsOf(second.objects.get("projects/pair/lifecycle.csv").text)[0].owner, owner, "the copy is the winning save's");
 });
 
-test("archive/ and _templates/ get none, and neither does a single-note project", async () => {
+test("a single-note project gets its own copy beside it, and the folder's template is left alone", async () => {
+  const { store, objects, overrides } = memoryStore();
+  objects.set("projects/lifecycle.csv", { etag: "t1", text: TEMPLATE });
+  const result = await write(store, overrides, "projects/quick.md", "---\nstatus: to do\n---\n# Quick\n");
+  assert.match(textOf(result), /lifecycle: projects\/quick\.lifecycle\.csv written/);
+  assert.equal(rowsOf(objects.get("projects/quick.lifecycle.csv").text)[0].state, "active");
+  assert.equal(objects.get("projects/lifecycle.csv").etag, "t1");
+});
+
+test("archive/ and _templates/ get none", async () => {
   const { store, objects, overrides } = memoryStore();
   objects.set("projects/lifecycle.csv", { etag: "t1", text: TEMPLATE });
   objects.set("archive/projects/lifecycle.csv", { etag: "t2", text: TEMPLATE });
-  for (const path of ["archive/projects/old/about.md", "projects/_templates/brief/about.md", "projects/quick.md"]) {
+  for (const path of ["archive/projects/old/about.md", "projects/_templates/brief/about.md", "archive/projects/quick.md"]) {
     const result = await write(store, overrides, path, "---\nstatus: to do\nid:\n---\n# Note\n");
     assert.equal(result.isError, undefined, textOf(result));
     assert.doesNotMatch(textOf(result), /lifecycle:/, path);
@@ -283,11 +293,11 @@ test("the owner's backfill counts first, then writes each project folder that ha
   objects.set("archive/projects/old/about.md", { etag: "d", text: "---\nid: SUPA-4\n---\n# Old\n" });
 
   const counted = await toolProjectIds(store, "private", { lifecycles: true, dry_run: true }, RULES, overrides);
-  assert.match(textOf(counted), /^3 project folders: 1 already have a lifecycle\.csv, 2 would get one\. Nothing was written\.$/);
+  assert.match(textOf(counted), /^3 projects: 1 already have a lifecycle\.csv, 2 would get one\. Nothing was written\.$/);
   assert.equal(objects.has("projects/one/lifecycle.csv"), false);
 
   const done = await toolProjectIds(store, "private", { lifecycles: true }, RULES, overrides);
-  assert.match(textOf(done), /^Wrote 2 lifecycle\.csvs; 1 already had one, 0 skipped, of 3\. Every project folder has one now\.$/);
+  assert.match(textOf(done), /^Wrote 2 lifecycle\.csvs; 1 already had one, 0 skipped, of 3\. Every project has one now\.$/);
   assert.equal(rowsOf(objects.get("projects/one/lifecycle.csv").text)[0].owner, "Bo");
   assert.equal(rowsOf(objects.get("projects/two/lifecycle.csv").text)[0].owner, "project owner", "no owner to fill: left for the owner");
   assert.equal(objects.get("projects/had/lifecycle.csv").etag, "h1");

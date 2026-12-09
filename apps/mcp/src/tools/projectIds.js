@@ -84,7 +84,7 @@ export async function toolProjectIds(store, scope, args = {}, rules, overrides) 
   return toolText(`${done} Every project has an id now.${dupes}`);
 }
 
-/** The lifecycle pass: every project folder with no `lifecycle.csv` given the copy, or counted with `dryRun`. */
+/** The lifecycle pass: every project with no `lifecycle.csv` of its own given the copy, or counted with `dryRun`. */
 async function fillLifecycles(store, rules, overrides, dryRun) {
   let page;
   try {
@@ -96,10 +96,10 @@ async function fillLifecycles(store, rules, overrides, dryRun) {
     return toolError("Not run: this context's notes have not moved into its workspace object yet, so its projects cannot be listed here.");
   }
   if (dryRun) {
-    return toolText(`${plural(page.total, "project folder")}: ${page.had} already have a lifecycle.csv, ${page.left} would get one. Nothing was written.`);
+    return toolText(`${plural(page.total, "project")}: ${page.had} already have a lifecycle.csv, ${page.left} would get one. Nothing was written.`);
   }
   const done = `Wrote ${plural(page.written, "lifecycle.csv")}; ${page.had} already had one, ${page.skipped} skipped, of ${page.total}.`;
   if (page.left > 0) return toolText(`${done} ${page.left} still to do: call project_ids { lifecycles: true } again.`);
   if (page.skipped > 0) return toolText(`${done} A skipped project has no lifecycle.csv above it to copy, or would be seen more widely than its note.`);
-  return toolText(`${done} Every project folder has one now.`);
+  return toolText(`${done} Every project has one now.`);
 }

@@ -16,7 +16,8 @@
  *  - names a missing owner, priority (P0 to P4) or builder in its answer, and orient's health names every such project.
  *
  * Never under `archive/` or a `_` folder (`_templates/`): `projectPlace` refuses `_` folders and this refuses the archive.
- * A single-note project (`projects/x.md`) has no folder to hold one; the app reads the nearest one for it.
+ * A single-note project (`projects/x.md`) gets its own copy beside it as `projects/x.lifecycle.csv`, so the folder's
+ * shared `projects/lifecycle.csv` stays the template (the app reads the same path, context#513).
  *
  * The copy never widens anything. It is seen as the front note is: its folder's tier where that is the note's, or pinned
  * private as a private note in a team folder is. It is copied only from a template the writer may see that is no
@@ -57,13 +58,16 @@ function said(store, event, fields = {}) {
 const archived = (path) => path.toLowerCase().startsWith("archive/");
 
 /**
- * Where the lifecycle of the project whose front note is `path` goes, or null: a front note of a project folder or
- * sub-project folder in a projects folder, never under `archive/` or a `_` folder, never a single-note project.
+ * Where the lifecycle of the project whose note is `path` goes, or null: beside a project folder's or sub-project
+ * folder's front note, or beside a single-note project as `<name>.lifecycle.csv`; never under `archive/` or a `_` folder.
  */
 export function lifecyclePathFor(path, roots = DEFAULT_PROJECT_ROOTS) {
   if (typeof path !== "string" || archived(path)) return null;
   const place = projectPlace(path, roots);
-  if (place === null || place.kind === "note") return null;
+  if (place === null) return null;
+  // A single-note project's own copy sits beside it as `projects/x.lifecycle.csv`, never on the folder's shared
+  // `projects/lifecycle.csv` (Steve Jobs, t_r6vo, matching the app's `lifecyclePathOf`, context#513).
+  if (place.kind === "note") return `${path.replace(/\.[^./]+$/, "")}.${LIFECYCLE_FILE}`;
   return `${place.folder}/${LIFECYCLE_FILE}`;
 }
 
@@ -168,7 +172,10 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
     }
     const shown = pin ? "private" : inherited;
     let template = null;
-    for (const candidate of templateCandidates(target.slice(0, target.lastIndexOf("/")))) {
+    // Above the copy: a folder's own file is the copy, so its search starts one folder up; a single note's starts beside it.
+    const dir = target.slice(0, target.lastIndexOf("/"));
+    const above = target.endsWith(`/${LIFECYCLE_FILE}`) ? templateCandidates(dir) : [`${dir}/${LIFECYCLE_FILE}`, ...templateCandidates(dir)];
+    for (const candidate of above) {
       // Only one the writer may see, and no narrower than the copy, so no template's words reach anyone new.
       if (!canSee(candidate, scope, rules, overrides)) continue;
       if (shown === "team" && visibilityOf(candidate, rules) !== "team") continue;

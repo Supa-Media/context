@@ -156,8 +156,10 @@ the first step if there is no `brief`. A "project owner" cell gets the
 project's owner. The file is written with one conditional create
 (`onlyIf: {absent: true}`), so a file that is already there is never
 overwritten, and neither is one a concurrent save made first. A project
-under `archive/` or a `_` folder gets no copy, and neither does a
-single-note project.
+under `archive/` or a `_` folder gets no copy. A single-note project
+(`projects/x.md`) gets its own copy beside it as `projects/x.lifecycle.csv`,
+so the folder's shared `projects/lifecycle.csv` stays the template; the app
+reads the same path (Steve Jobs, 2026-12-09, aligning with context#513).
 
 The copy is never seen more widely than the front note. It takes its
 folder's tier when that tier is the note's. When the note is a private note
