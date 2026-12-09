@@ -11,6 +11,8 @@ import { lastChangeOf } from "../../activity/lastChange";
 import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
 import { Properties } from "./Properties";
+import { StarterLine } from "./StarterLine";
+import { onlyStarterMark } from "./starterLine";
 import { changeProperty } from "./propertyEdit";
 import { NoteRoutineBar, type NoteEdit } from "../../routines/RoutineBar";
 import { ContactHeader } from "../../communications/ContactHeader";
@@ -249,8 +251,12 @@ export function noteDocument(view: NoteView) {
             {...(onOpenNote === undefined ? {} : { onOpen: onOpenNote })}
           />
         ) : null}
-        <Reveal open={!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && (frontmatter !== "" || adding)}>
-        {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && (frontmatter !== "" || adding) ? (
+        {/* A starter note's plain line (SUPA-205), see `starterLine.ts`. */}
+        {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet ? (
+          <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
+        ) : null}
+        <Reveal open={!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding)}>
+        {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet && ((frontmatter !== "" && !onlyStarterMark(frontmatter)) || adding) ? (
           <Properties
             frontmatter={frontmatter}
             addAsked={addAsked}
