@@ -38,45 +38,56 @@ test.beforeEach(async ({ page }) => {
   expect(await rows(page).count()).toBeGreaterThanOrEqual(3);
 });
 
-test("⌘/ctrl-clicking two rows picks both, and right-clicking one offers the plural menu", async ({
-  page,
-}) => {
-  await rows(page).nth(0).click({ modifiers: ["ControlOrMeta"] });
-  await rows(page).nth(1).click({ modifiers: ["ControlOrMeta"] });
-  await rows(page).nth(1).click({ button: "right" });
-
-  await expect(page.getByText("Move 2 items to trash")).toBeVisible();
-  await expect(page.getByText("Move 2 items to…")).toBeVisible();
-});
-
 /** The row drawing exactly this name. */
 function row(page: Page, name: string): Locator {
   return rows(page).filter({ has: page.getByText(name, { exact: true }) });
 }
 
+/*
+  The demo tree's top level is the five main folders (inbox, projects, areas,
+  resources, archive), and a main folder cannot be archived or trashed: one in
+  a selection takes "Move N items to trash" off the whole menu
+  (`builtInLocks` in `menuBuiltIn.ts`). So the trash item is read from a pick of
+  plain notes, the ones inside the open `projects` folder.
+*/
+
+test("⌘/ctrl-clicking two rows picks both, and right-clicking one offers the plural menu", async ({
+  page,
+}) => {
+  await row(page, "context-lc").click({ modifiers: ["ControlOrMeta"] });
+  await row(page, "dc-chapter").click({ modifiers: ["ControlOrMeta"] });
+  await row(page, "dc-chapter").click({ button: "right" });
+
+  await expect(page.getByText("Move 2 items to trash")).toBeVisible();
+  await expect(page.getByText("Move 2 items to…")).toBeVisible();
+});
+
 test("shift-click picks the range between, and starts no text selection", async ({ page }) => {
-  // Three closed folders side by side at the root, so nothing in the range is
-  // inside anything else in it — a note inside a picked folder travels with
-  // the folder and is not counted twice (`topmost`).
-  await row(page, "areas").click({ modifiers: ["ControlOrMeta"] });
-  await row(page, "archive").click({ modifiers: ["Shift"] });
+  // Three notes side by side in the open `projects` folder, so nothing in the
+  // range is inside anything else in it.
+  await row(page, "context-lc").click({ modifiers: ["ControlOrMeta"] });
+  await row(page, "summer-sing-2026-rider").click({ modifiers: ["Shift"] });
 
   expect(await textSelected(page)).toBe("");
 
-  await row(page, "resources").click({ button: "right" });
+  await row(page, "dc-chapter").click({ button: "right" });
   await expect(page.getByText("Move 3 items to trash")).toBeVisible();
 });
 
 test("a note inside a picked folder travels with it rather than counting twice", async ({
   page,
 }) => {
-  // `projects` is open and holds the open note. Picking the folder and the
-  // note is one move: the folder.
+  // `projects` is open and holds `context-lc`. Picking the folder, that note
+  // and `activity` is two moves: the folder (the note goes with it) and
+  // `activity`. `projects` is a main folder, so no trash item is offered.
   await row(page, "projects").click({ modifiers: ["ControlOrMeta"] });
-  await row(page, "inbox").click({ modifiers: ["ControlOrMeta"] });
-  await row(page, "inbox").click({ button: "right" });
+  await row(page, "context-lc").click({ modifiers: ["ControlOrMeta"] });
+  await row(page, "activity").click({ modifiers: ["ControlOrMeta"] });
+  await row(page, "activity").click({ button: "right" });
 
-  await expect(page.getByText("Move 2 items to trash")).toBeVisible();
+  await expect(page.getByText("Move 2 items to…")).toBeVisible();
+  await expect(page.getByText("Move 3 items to…")).toHaveCount(0);
+  await expect(page.getByText("Move 2 items to trash")).toHaveCount(0);
 });
 
 test("Escape puts the pick down", async ({ page }) => {
