@@ -130,6 +130,11 @@ USAGE_WORKSPACE = "supa"
 # turns it off. Self-hosting: leave it out unless you run the usage source.
 CONTEXT_BUG_ROUTING = "on"
 
+# One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
+# areas reach their person card's delegate. "on" for everyone, or a list of
+# handles for those people only. Seyi's only until Sayo's yes; left out, off.
+CONTEXT_DELEGATE_SEAT = "@seyi"
+
 # Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
 # wakes its handlers, Tex by default or the bots its playbook names, by row id
 # only (src/workspaceStore/formRows.js). On in production since 2026-12-07
