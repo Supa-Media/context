@@ -99,19 +99,27 @@ export async function writeSetupNotes(client, { workspaceId, notes }) {
 }
 
 /**
- * Makes the setup folders `team`, as production's pin holds them (its `ai` folder is team by default). Per-note `team`
- * exceptions alone wrote the notes, yet every preview setup read still missed (#443, 2026-12-09), so the preview's pin
- * now matches production's folder rule as well. A folder with no notes yet (ai/agents) is skipped.
+ * Shares the setup folders and every note in them with all Context users (`team` plus the `accounts` grant), as
+ * production's pin holds them. In the pinned workspace a plain `team` is still written as members only
+ * (`nodesAccess.ts` `positionOf`) on a preview, and a texting persona is no member there, so the door's lookup found no
+ * note (#443, 2026-12-09: step "absent"). A preview's accounts are its fictional personas. A folder with no notes
+ * yet (ai/agents) is skipped.
  */
 export async function setSetupFolders(client, { workspaceId, log = () => {} }) {
+  const listed = await client.action(ref('functions/files:notePaths'), { workspaceId });
+  const paths = [...(listed?.paths ?? []), ...(listed?.pathChunks ?? []).flat()].filter((path) => isSetupPath(path));
   for (const path of SETUP_FOLDERS) {
     try {
-      await client.action(ref('functions/files:setDirectoryVisibility'), { workspaceId, path, visibility: 'team' });
-      log(`context-lc: ${path}/ is team.`);
+      await client.action(ref('functions/files:setDirectoryVisibility'), { workspaceId, path, visibility: 'team', accounts: true });
+      log(`context-lc: ${path}/ is shared with all Context users.`);
     } catch (error) {
       log(`context-lc: ${path}/ left as it is (${error?.data?.code ?? 'refused'}).`);
     }
   }
+  for (const path of paths) {
+    await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, visibility: 'team', accounts: true });
+  }
+  log(`context-lc: ${paths.length} setup notes shared with all Context users.`);
 }
 
 /** Whether the pin already holds Tex's setup. */

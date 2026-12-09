@@ -272,18 +272,21 @@ test("hasSetup reads the texting-assistant setup and rethrows anything but a mis
   await assert.rejects(hasSetup(fakeFixtureClient({ "functions/files:readNote": () => { throw convexError("STORAGE_UNAVAILABLE"); } }), "pin"));
 });
 
-test("the setup folders are made team as production's are, and a folder with no notes is skipped without failing", async () => {
+test("the setup folders and notes are shared with all Context users as production's are; nothing else, and an empty folder is skipped", async () => {
   const folders = [];
+  const notes = [];
   const client = fakeFixtureClient({
+    "functions/files:notePaths": () => ({ kind: "notePaths", paths: ["ai/production/texting-assistant.md", "people/fixture-person.md"], pathChunks: [["ai/production/skills/onboarding.md"]] }),
     "functions/files:setDirectoryVisibility": (args) => {
       if (args.path === "ai/agents") throw convexError("FILE_NOT_FOUND");
-      folders.push([args.workspaceId, args.path, args.visibility]);
+      folders.push([args.path, args.visibility, args.accounts]);
       return null;
     },
+    "functions/files:setNoteVisibility": (args) => (notes.push([args.path, args.visibility, args.accounts]), null),
   });
   const lines = [];
   await setSetupFolders(client, { workspaceId: "pin", log: (line) => lines.push(line) });
-  assert.deepEqual(folders, [["pin", "ai/production", "team"]]);
-  assert.deepEqual(client.calls, ["functions/files:setDirectoryVisibility", "functions/files:setDirectoryVisibility"]);
+  assert.deepEqual(folders, [["ai/production", "team", true]]);
+  assert.deepEqual(notes, [["ai/production/texting-assistant.md", "team", true], ["ai/production/skills/onboarding.md", "team", true]], "a note outside the setup is never touched");
   assert.match(lines[1], /ai\/agents\/ left as it is \(FILE_NOT_FOUND\)/);
 });
