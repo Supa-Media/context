@@ -10,6 +10,7 @@ import { resetObservabilityUser } from "../features/observability/client";
 import { RootShellTitleBand } from "../features/app/ShellTitleBandView";
 import { holdSplash, releaseSplash } from "../features/app/splash";
 import { shouldHandleCodeHere } from "../features/auth/handleCode";
+import { useSignInDevice } from "../features/auth/useSignInDevice";
 // Kept before the first link push replaces the URL: where this browser first came from (`firstTouch.ts`).
 import "../features/auth/firstTouch";
 import { ensureFontsLoaded } from "../features/design/fonts";
@@ -119,6 +120,7 @@ function AppGround() {
   const colors = useColors();
   const scheme = useScheme();
   useAccountAppearanceSync();
+  useSignInDevice(); // which device this session signed in from (sign-in alerts, SUPA-5)
   // The note editor's spelling settings and added words, from the account.
   useSpellingSync();
 

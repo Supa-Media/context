@@ -124,6 +124,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The hook is a capture-only OAuth client, and that is the whole design
 - A workspace's name can be given back, and only its owner can give it
 - [Email guards the big changes; a phone alone never takes an account](./identity-and-access/account-safety.md)
+- [A sign-in alert fires only for a new device, by a server-issued id](./identity-and-access/sign-in-devices.md)
 - The covered-context set is a reach, not an identity
 - One person, several sign-in emails, and accounts are never joined
 - A shared workspace opened to an email domain
