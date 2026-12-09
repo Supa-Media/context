@@ -32,12 +32,7 @@ jobs:
       - name: Count
         run: |
           set -euo pipefail
-          # stderr is dropped: `convex run` prints the function's own log lines there.
-          counts=$(npx convex run functions/invitations:texInviteBaseline 2>/dev/null)
-          echo "$counts"
-          echo "### Tex invite baseline" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          echo "$counts" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          # stderr is dropped: `convex run` prints the function's own log lines there. The counts go to the log and summary.
+          npx convex run functions/invitations:texInviteBaseline 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
