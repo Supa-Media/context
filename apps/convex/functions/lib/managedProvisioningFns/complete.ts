@@ -12,6 +12,7 @@ import { recordAudit } from "../audit";
 import { R2_CREDENTIAL_SETTLE_MS } from "../cloudflare";
 import { managedBucketBound } from "../managedEncryptionFns/rollout";
 import { PARA_FOLDERS } from "../scaffold";
+import { startersFor } from "../workspaces/starters";
 import { schedulePromotion, type SealedTemporaryCredential } from "./temporaryKey";
 
 /**
@@ -57,6 +58,11 @@ export async function completeManagedProvisioningHandler(
     */
     const workspace = await ctx.db.get(args.workspaceId);
     const laysOut = workspace?.kind === "personal";
+    /*
+      This layout is the one a new personal workspace actually gets, web and Tex sign-ups alike, so the starter
+      notes are decided here too, for the person who made it (SUPA-205). `applyStructure` is refused after it.
+    */
+    const starters = laysOut && workspace !== null ? await startersFor(ctx, workspace.createdBy, workspace) : null;
     if (laysOut) {
       await ctx.db.patch(args.workspaceId, { structureTemplate: "para", updatedAt: Date.now() });
     }
@@ -71,7 +77,14 @@ export async function completeManagedProvisioningHandler(
       encryptedSecretAccessKey: args.encryptedSecretAccessKey,
       verificationRetryUntil: Date.now() + R2_CREDENTIAL_SETTLE_MS,
       ...(args.temporary === undefined ? {} : { temporary: args.temporary }),
-      ...(laysOut ? { firstStructure: { template: "para" as const, folders: [], kind: "personal" as const } } : {}),
+      ...(laysOut ? {
+            firstStructure: {
+              template: "para" as const,
+              folders: [],
+              kind: "personal" as const,
+              ...(starters === null ? {} : { starters }),
+            },
+          } : {}),
     });
     await recordAudit(ctx, {
       workspaceId: args.workspaceId,
