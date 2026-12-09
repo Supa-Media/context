@@ -9,7 +9,8 @@
  * Dropping the `isDoneStatus` check from `finishedNoteText` failed "the note gets status finished and the day, and a
  * Done word is kept" and "a Done status is never overwritten". Dropping the archive check from
  * `projectNotesFor` failed "which note a sheet finishes" and "a project under archive/ is never touched". Leaving the
- * wrapper out of `finishingStore` (returning the store) failed "an agent's rows edit that closes the last step".
+ * wrapper out of `finishingStore` (returning the store) failed "an agent's rows edit that closes the last step". Dropping
+ * the `canSee` check failed "a member's sheet never reaches a project note held back from them".
  */
 
 import assert from "node:assert/strict";
@@ -20,6 +21,7 @@ import { noteProperties } from "../src/lists/properties.js";
 import { finishedDay, finishedNoteText, isDoneStatus, lifecycleFinished, projectNotesFor } from "../src/projects/lifecycleFinish.js";
 import { finishProjectFor, finishingStore } from "../src/projects/lifecycleFinishStore.js";
 import { toolWriteSheetRows } from "../src/tools/notes/sheetRows.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 
 const HEAD = "id,step,type,owner,approvers,state,by,at,link,approved,note";
 const sheet = (...states) => [HEAD, ...states.map((state, index) => `s${index + 1},Step ${index + 1},blocking,Ana,,${state},,,,,`), ""].join("\n");
@@ -144,4 +146,20 @@ test("a project whose front note is missing is skipped, and the sheet's save nev
   assert.deepEqual(await finishProjectFor(store, "projects/ghost/lifecycle.csv", sheet("done"), { now: NOW }), { kept: "no_note" });
   const broken = { ...collabStore({ "projects/alpha/about.md": ABOUT }), get: async () => { throw new Error("down"); } };
   assert.deepEqual(await finishProjectFor(broken, "projects/alpha/lifecycle.csv", sheet("done"), { now: NOW }), { kept: "error" });
+});
+
+test("a member's sheet never reaches a project note held back from them", async () => {
+  const files = { "projects/alpha/about.md": ABOUT, "projects/secret/about.md": ABOUT };
+  const ruled = () =>
+    withPrivacyAuthority(collabStore(files), {
+      rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, { prefix: "projects/secret", visibility: "private" }], notes: [] },
+    });
+  const held = ruled();
+  assert.deepEqual(await finishProjectFor(held, "projects/secret/lifecycle.csv", sheet("done"), { scope: "team", now: NOW }), { kept: "no_note" });
+  assert.equal(await text(held, "projects/secret/about.md"), ABOUT, "a private note is not written for a team caller");
+  const seen = ruled();
+  assert.deepEqual(await finishProjectFor(seen, "projects/alpha/lifecycle.csv", sheet("done"), { scope: "team", now: NOW }), { finished: "projects/alpha/about.md" });
+  // The owner (private scope) sees both.
+  const owner = ruled();
+  assert.deepEqual(await finishProjectFor(owner, "projects/secret/lifecycle.csv", sheet("done"), { scope: "private", now: NOW }), { finished: "projects/secret/about.md" });
 });

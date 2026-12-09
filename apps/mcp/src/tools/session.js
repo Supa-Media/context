@@ -686,7 +686,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Each sheet the call saves is handed to the workspace's object for form wakes, marked when Tex wrote it as its own
   // edit (`forms/wakeFeed.js`); the store itself when wakes are off.
   // A lifecycle sheet it saves with no step left open also marks its project finished (`projects/lifecycleFinish.js`).
-  const writingStore = finishingStore(formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name }));
+  const writingStore = finishingStore(formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name }), { scope: target.scope });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for this one tool (`tools/dispatch.js`).
   const dispatchOptions = ["data_sync", "manage_members", "manage_username"].includes(params?.name) ? { ...options, session: target } : options;
