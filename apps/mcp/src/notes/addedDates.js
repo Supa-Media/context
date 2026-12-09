@@ -79,7 +79,7 @@ export function missingDateKeys(path, text) {
 }
 
 /** The first non-empty value of `role` in `text`, as written, or null. */
-function valueOf(text, role) {
+export function valueOf(text, role) {
   return dateKeysOf(text).find((key) => key.role === role && !key.empty)?.value ?? null;
 }
 
@@ -89,9 +89,9 @@ function valueOf(text, role) {
  *
  * @param {string} path the note's path
  * @param {string} text the note as it is about to be (or was just) saved, its existing date keys already stamped
- * @param {{previous: string|null, modifiedAt: number, createdAt: number|null, timeZone?: string|null, workspaceStyle?: string|null}} when
+ * @param {{previous: string|null, modifiedAt: number, createdAt: number|null, createdValue?: string|null, timeZone?: string|null, workspaceStyle?: string|null}} when
  */
-export function addDateKeys(path, text, { previous = null, modifiedAt, createdAt = null, timeZone = null, workspaceStyle = null } = {}) {
+export function addDateKeys(path, text, { previous = null, modifiedAt, createdAt = null, createdValue = null, timeZone = null, workspaceStyle = null } = {}) {
   if (!missingDateKeys(path, text)) return text;
   const keys = dateKeysOf(text);
   const roles = new Set(keys.map((key) => key.role));
@@ -101,7 +101,8 @@ export function addDateKeys(path, text, { previous = null, modifiedAt, createdAt
   const style = own ?? styleNamed(workspaceStyle);
   const added = [];
   if (!roles.has("created")) {
-    const kept = typeof previous === "string" ? valueOf(previous, "created") : null;
+    // `createdValue`: a date as the note already writes it, copied as written (the backfill's fallback, `dateStamp.js`).
+    const kept = typeof previous === "string" ? valueOf(previous, "created") : typeof createdValue === "string" ? createdValue : null;
     if (kept !== null) added.push(["created", kept]);
     else if (Number.isFinite(createdAt)) added.push(["created", formatDate(createdAt, timeZone, style)]);
   }

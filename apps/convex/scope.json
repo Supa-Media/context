@@ -341,7 +341,7 @@
     "functions/ingestion.ts": ["getIngestionSettings","updateIngestionSettings"],
     "functions/ingestionGateway.ts": ["openIngestionBinding","purgeExpiredIngestionTickets","recordIngestion","resolveForIngestion","spendIngestionTicket","ticketInbox"],
     "functions/invitationEmail.ts": ["claimInvitationEmail","sendInvitationEmail"],
-    "functions/invitations.ts": ["acceptInvitation","declineInvitation","inviteMember","listInvitations","listMyInvitations","purgeExpiredInvitations","revokeInvitation"],
+    "functions/invitations.ts": ["acceptInvitation","declineInvitation","inviteMember","listInvitations","listMyInvitations","purgeExpiredInvitations","revokeInvitation","texInviteBaseline"],
     "functions/jev.ts": ["gate","recordUsage"],
     "functions/jobPaths.ts": ["carry"],
     "functions/labGroupSession.ts": ["open"],
