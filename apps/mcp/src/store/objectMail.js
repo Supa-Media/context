@@ -88,6 +88,21 @@ export function objectFirstMail(options) {
         return null;
       }
     },
+    /**
+     * A send's key (`workspaceStore/mailSendKeys.js`): with no `at`, the send kept for it, `{at, answer}` or null when
+     * none; with `at` (and `answer` once it landed), keeps the send and answers true. Null where unserved.
+     */
+    async key(path, { sender, key, at, answer }) {
+      if (typeof client.mail.key !== "function") return null;
+      try {
+        const answered = served(await client.mail.key({ path, sender, key, ...(at === undefined ? {} : { at }), ...(typeof answer === "string" ? { answer } : {}), ...judged }));
+        if (answered === null || answered.found === false) return null;
+        return at === undefined ? { sent: answered.sent ?? null } : { kept: answered.kept === true };
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "key", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     async wait(path, { from, to, since, seconds }) {
       try {
         return served(await client.mail.wait({ path, from, to, since, timeoutMs: Math.round(seconds * 1000), ...judged }));
