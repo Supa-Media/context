@@ -80,6 +80,8 @@ export interface FixtureParams {
   screen?: string | string[];
   /** `screen=heard`: `0` draws the handle screen without the "How did you hear about us?" row. */
   heard?: string | string[];
+  /** `first-run-fork`: `asked` draws the old storage question. */
+  fork?: string | string[];
   /** No `screen`: `1` draws the open note as moved to the trash. */
   trashed?: string | string[];
   /**
