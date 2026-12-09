@@ -29,7 +29,7 @@
  * the rule the front page follows.
  */
 
-import { canSee } from "../privacy/engine.js";
+import { canSee, overrideFor } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { loadPrivacyState } from "../privacy/state.js";
 
@@ -116,7 +116,7 @@ export async function readPinnedNote({ contexts, openPinned, here }, path, shape
  */
 export async function readPinnedSetupNote(store, session, path, shape) {
   if (typeof store.openPinnedSetup === "function") {
-    const { read, step } = await readThroughSetupDoor(store.openPinnedSetup, path, shape);
+    const { read, step, judged = null } = await readThroughSetupDoor(store.openPinnedSetup, path, shape);
     if (read !== null) return read;
     // Which step came back empty, and for which setup note: "absent" is a note the pin does not hold (as for a skill
     // name the setup never had), every other step is the door failing (t_t3le, 2026-12-09: previews missed every
@@ -128,6 +128,7 @@ export async function readPinnedSetupNote(store, session, path, shape) {
         client: session?.actorClientId ?? null,
         step,
         path: SETUP_LOG_PATH.test(String(path)) ? path : null,
+        ...(judged !== null && SETUP_LOG_PATH.test(String(path)) ? { judged } : {}),
       }),
     );
   }
@@ -152,7 +153,14 @@ async function readThroughSetupDoor(openPinned, path, shape) {
   try {
     const privacy = await loadPrivacyState(opened.store);
     if (privacy.error) return { read: null, step: "rules" };
-    if (!canSee(path, opened.session.scope, privacy.rules, privacy.overrides)) return { read: null, step: "hidden" };
+    if (!canSee(path, opened.session.scope, privacy.rules, privacy.overrides)) {
+      // What the door judged by, for this setup note: the narrowed folder rules (setup folders only) and the note's own
+      // exception, if any. Rules and paths, never a note's words.
+      const folders = (privacy.rules || []).map((rule) => `${rule.prefix}=${rule.vis}`).slice(0, 12);
+      const own = overrideFor(privacy.overrides, path) ?? null;
+      const notes = typeof privacy.overrides?.size === "number" ? privacy.overrides.size : null;
+      return { read: null, step: "hidden", judged: { scope: opened.session.scope ?? null, folders, own, notes } };
+    }
     const object = await getWithLegacyFallback(opened.store, path);
     if (!object) return { read: null, step: "absent" };
     const read = shape(await object.text());
