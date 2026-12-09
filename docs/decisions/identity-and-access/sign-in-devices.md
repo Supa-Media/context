@@ -24,8 +24,9 @@ conditions Billy signed off on Dec 4, 2026:
   new-device alert, the safe way to fail.
 - **90 days.** A device not signed in from for 90 days is forgotten, and so is
   every device on sign out everywhere, "This wasn't me" and account deletion.
-- **Observe before alerts.** `SIGN_IN_DEVICES` (Convex env) is `off` by default
-  and in production; `observe` records ids silently and mails every phone
+- **Observe before alerts.** `SIGN_IN_DEVICES` (Convex env) is `off` by default;
+  production deploys it as `observe` from `deploy-convex.yml` unless the
+  GitHub variable says otherwise (Steve Jobs, 2026-12-09); `observe` records ids silently and mails every phone
   sign-in as before; `alerts` lets a known device stay silent. A phone sign-in
   waits two minutes for its session to report a known device; a new device,
   or a session that never reports, is mailed. Alerts go on only with Seyi's and
