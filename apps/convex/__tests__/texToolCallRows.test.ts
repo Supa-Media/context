@@ -5,9 +5,7 @@ import { toolCallRowsOf } from "../functions/lib/adminFns/texToolCallRows";
 import type { UsageExport } from "../functions/usagePeople";
 import { createUser, createWorkspace, seedGrant, setupTest } from "./fixtures.helpers";
 // The gateway's own code, as its hourly run writes the sheet and the Areas page reads the metric.
-// @ts-expect-error a plain JS module of the gateway's, no types
 import { TOOL_SHEETS, toolCallRows } from "../../mcp/src/data/sync/usageToolCalls.js";
-// @ts-expect-error a plain JS module of the gateway's, no types
 import { evaluate } from "../../mcp/src/data/formula/index.js";
 
 /**
