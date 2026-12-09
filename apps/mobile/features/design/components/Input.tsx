@@ -16,14 +16,14 @@ import { FocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
 /**
- * Editable counterparts to `Field` — same eyebrow label, same near-black well,
- * but you can type in them.
+ * Editable counterparts to `Field` — same eyebrow label, but you can type in
+ * them.
  *
- * The mockup has no forms in it (it is a console screenshot, not a signup
- * flow), so the shape here is the one the sign-in screen already established:
- * uppercase eyebrow label, a `--well` input with a `--line-strong` hairline
- * that turns accent-blue on focus. Nothing new is invented; the tokens are the
- * same ones every other surface uses.
+ * Sayo's pick (Dec 8): a line to write on, no box or fill. The label above,
+ * help below. Rest is a `--line-strong` bottom hairline; focus is a thicker
+ * accent line; an error is a crit line with the fix in `critText` below.
+ * Nothing new is invented; the tokens are the same ones every other surface
+ * uses.
  */
 
 export interface TextFieldProps extends TextInputProps {
@@ -148,6 +148,7 @@ export function TextField({
           leading ? styles.withLeading : null,
           focused && styles.inputFocused,
           error !== undefined && styles.inputError,
+          props.editable === false && styles.inputDisabled,
           props.style,
           fieldFont,
         ]}
@@ -478,10 +479,18 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   optional: { color: colors.heroDim, textTransform: "lowercase" },
   box: { position: "relative" },
+  /*
+    A line to write on: no fill, no box, no corner. The only drawn edge is a
+    bottom hairline. Focus thickens that line and turns it accent; an error
+    turns it crit. The text starts at the line's start, so horizontal padding
+    is 0 unless a leading glyph takes the first 30pt (`withLeading`).
+  */
   input: {
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.well,
+    borderRadius: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.lineStrong,
+    backgroundColor: "transparent",
+    paddingHorizontal: 0,
     paddingVertical: 0,
     fontFamily: fonts.body,
     color: colors.text,
@@ -498,9 +507,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     lines take that height as their least and pad the first line down to
     where a single line's words sit.
   */
-  sm: { borderRadius: radii.md, paddingHorizontal: 8, fontSize: t.ui },
-  md: { borderRadius: radii.md, paddingHorizontal: 10, fontSize: t.ui },
-  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: t.lede },
+  sm: { fontSize: t.ui },
+  md: { fontSize: t.ui },
+  lg: { fontSize: t.lede },
   smOne: { height: INPUT_HEIGHT.sm },
   mdOne: { height: INPUT_HEIGHT.md },
   lgOne: { height: INPUT_HEIGHT.lg },
@@ -517,8 +526,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     zIndex: 1,
   },
   withLeading: { paddingLeft: 30 },
-  inputFocused: { borderColor: colors.accent },
-  inputError: { borderColor: colors.critBorder },
+  // 2pt, not 1: the focused line is the one thing that changes. No existing
+  // token names a focus-line width, so it is a literal here, as `borderWidth`
+  // is elsewhere in this file.
+  inputFocused: { borderBottomWidth: 2, borderBottomColor: colors.accent },
+  inputError: { borderBottomColor: colors.crit },
+  inputDisabled: { opacity: 0.45 },
   note: { marginTop: 6 },
 
   groupHint: { marginTop: 6 },
