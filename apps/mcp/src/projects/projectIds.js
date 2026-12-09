@@ -23,6 +23,8 @@ import { isEncryptedNote } from "../encryption.js";
 import { factJobs } from "../tree/facts.js";
 import { replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { announceCommittedToPresence } from "../live/presence.js";
+import { newProjectLines, withOwner, projectFieldsApply, writeLifecycleBeside } from "./lifecycleOnCreate.js";
+import { effectiveVisibility } from "../privacy/engine.js";
 import {
   formatProjectId,
   frontNoteCandidates,
@@ -170,7 +172,7 @@ export async function projectIdForWrite(store, path, content, storedBody) {
  * merge on the saved version. `committed` is `{text, etag}`; `before` the note's text before the save (null for a new
  * note). Runs behind the answer (`store.defer`); returns the work's promise for a host without one, and tests.
  */
-export function stampProjectIdAfterSave(store, path, committed, before) {
+export function stampProjectIdAfterSave(store, path, committed, before, access = null) {
   if (typeof committed?.text !== "string" || typeof committed.etag !== "string" || isEncryptedNote(committed.text)) return null;
   const kept = typeof before === "string" && !isEncryptedNote(before) ? projectIdIn(before) : null;
   const now = projectIdIn(committed.text);
@@ -187,11 +189,15 @@ export function stampProjectIdAfterSave(store, path, committed, before) {
       const n = kept === null ? await nextProjectNumber(store) : null;
       const id = kept ?? (n === null ? null : formatProjectId(prefixOf(store), n));
       if (id === null) return "no_number";
-      const text = withId(current.text, id);
-      if (text === null) return "skipped";
+      const numbered = withId(current.text, id);
+      if (numbered === null) return "skipped";
+      // A new project (`lifecycleOnCreate.js`): a blank owner is the person saving, in the same merge.
+      const fresh = kept === null && projectFieldsApply(path);
+      const text = fresh ? withOwner(numbered, store?.actor?.name) : numbered;
       const result = await replaceNoteText(store, path, { expectedEtag: current.etag, onlyCurrent: true, text });
       await announceCommittedToPresence(store, path, result);
       said(store, "project_id_given", { by: kept === null ? "app" : "app_kept", ...(n === null ? {} : { n }) });
+      if (fresh && access !== null) await newProjectLines(store, path, { ...access, content: text });
       return "stamped";
     } catch (error) {
       // A later save landed first: it gets the id on its own save.
@@ -215,7 +221,7 @@ export function stampProjectIdAfterSave(store, path, committed, before) {
  *
  * @returns {Promise<{served: boolean, total: number, had: number, numbered: number, skipped: number, left: number, duplicates: number, first: string|null, last: string|null}>}
  */
-export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FILL_BUDGET_MS, now = Date.now } = {}) {
+export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FILL_BUDGET_MS, now = Date.now, access = null } = {}) {
   const empty = { served: false, total: 0, had: 0, numbered: 0, skipped: 0, left: 0, duplicates: 0, first: null, last: null };
   if (typeof store?.objectFacts !== "function") return empty;
   const roots = await projectRootsOf(store);
@@ -256,6 +262,11 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
       const saved = await replaceNoteText(store, project.path, { expectedEtag: current.etag, onlyCurrent: true, text });
       await announceCommittedToPresence(store, project.path, saved);
       result.numbered += 1;
+      // Its lifecycle too, where the owner's pass can judge access (`lifecycleOnCreate.js`): the id-giving save's copy.
+      if (access !== null && Array.isArray(access.rules)) {
+        const tier = effectiveVisibility(project.path, access.rules, access.overrides);
+        await writeLifecycleBeside(store, project.path, { ...access, tier, roots }).catch(() => null);
+      }
       result.first ??= id;
       result.last = id;
     } catch {
