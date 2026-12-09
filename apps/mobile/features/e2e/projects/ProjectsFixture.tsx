@@ -67,12 +67,19 @@ function mockFolder(): MockFolder | undefined {
   return (globalThis as { __PROJECTS_MOCK__?: MockFolder }).__PROJECTS_MOCK__;
 }
 
+/** What the gateway would list with `noinbox=1`: Grace approves Harbor's brief and the newsletter's QA, and has no card. */
+const NO_INBOX = [
+  { path: `${PROJECTS}/harbor/lifecycle.csv`, step: "brief", name: "Grace" },
+  { path: `${PROJECTS}/newsletter/lifecycle.csv`, step: "qa", name: "Grace" },
+] as const;
+
 export function ProjectsFixture({
   member = false,
   slowBodies = 0,
   redesign = false,
   comments = false,
   lifecycle = false,
+  noInbox = false,
   view,
   open,
 }: {
@@ -83,6 +90,8 @@ export function ProjectsFixture({
   comments?: boolean;
   /** `lifecycle=1`: each project's lifecycle.csv as the panel's Status section, read and approved in memory as Ada. */
   lifecycle?: boolean;
+  /** `noinbox=1`, with `lifecycle=1`: Grace reaches no inbox, as the gateway would say (SUPA-201). */
+  noInbox?: boolean;
   view?: FolderPageView;
   /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
   open?: string;
@@ -183,9 +192,10 @@ export function ProjectsFixture({
               },
             },
             me: member ? [] : ["Ada", "@ada"],
+            ...(noInbox ? { noInbox: async (path: string) => NO_INBOX.filter((row) => row.path === path) } : {}),
           }
         : undefined,
-    [lifecycle, member, store],
+    [lifecycle, noInbox, member, store],
   );
   const page = useMemo<FolderPageHost>(
     () => ({
