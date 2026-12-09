@@ -3,7 +3,7 @@
  */
 
 /**
- * THE UNDO IS A LINE, NOT A CARD (Sayo's pick, Dec 8, 2026).
+ * THE UNDO IS A LINE, NOT A CARD (the owner's pick, Dec 8, 2026).
  *
  * "Undo message: a quiet line of text with Undo as an underlined word. No
  * floating box." The guide asks for an action that stays eight seconds, where
