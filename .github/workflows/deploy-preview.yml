@@ -70,6 +70,7 @@ jobs:
       router: ${{ steps.plan.outputs.router }}
       app: ${{ steps.plan.outputs.app }}
       recreate: ${{ steps.exists.outputs.recreate }}
+      refresh_setup: ${{ steps.pr.outputs.refresh_setup }}
     env:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -97,7 +98,7 @@ jobs:
             echo "::error::The build did not name a commit." >&2
             exit 1
           fi
-          read -r pr head < <(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f "head=$OWNER:$BRANCH" -f state=open --jq '.[0] | "\(.number // "") \(.head.sha // "")"' || true)
+          read -r pr head refresh < <(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f "head=$OWNER:$BRANCH" -f state=open --jq '.[0] | "\(.number // "") \(.head.sha // "") \([.labels[]?.name] | index("refresh-tex-setup") != null)"' || true)
           if [ -z "${pr:-}" ]; then
             echo "No open pull request for branch $BRANCH; no preview." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "has_pr=false" >> "$GITHUB_OUTPUT"
@@ -121,6 +122,7 @@ jobs:
           fi
           echo "has_pr=true" >> "$GITHUB_OUTPUT"
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          [ "${refresh:-}" = "true" ] && echo "refresh_setup=true" >> "$GITHUB_OUTPUT"
           echo "PR=$pr" >> "$GITHUB_ENV"
           git fetch --no-tags --quiet origin "$HEAD_SHA"
 
@@ -686,8 +688,10 @@ jobs:
       # folders from production as its benchmark runner and keeps them as a one-day artifact, which this downloads
       # with TEX_DISPATCH_TOKEN (Actions read and write on tex) and the seed writes as team notes, nothing else of
       # production. A preview without it still works, so a failure here warns and does not fail the deploy.
+      # The label `refresh-tex-setup` on the pull request copies it again on every deploy, so a pin that already has a
+      # setup takes production's current words (a changed note is rewritten, an unchanged one left).
       - name: Give the preview's pin Tex's setup
-        if: ${{ env.PREVIEW_PR_CLOSED != 'true' && env.PREVIEW_SETUP_MISSING == '1' }}
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' && (env.PREVIEW_SETUP_MISSING == '1' || needs.resolve.outputs.refresh_setup == 'true') }}
         continue-on-error: true
         timeout-minutes: 30
         env:
