@@ -25,13 +25,12 @@ export const TEXT_TEX_FLAG = "onboarding.text-tex";
 export const FIRST_TEXT = "Hi Tex, I just signed up";
 
 /**
- * Every word on the screen, as `handoff-copy.md` has it. One place, so an edit
- * of Sayo's is a change to this object and nothing else.
+ * Every word on the screen, as `handoff-copy.md` has it, less the line under
+ * the heading (cut Dec 9 to declutter; Sayo left the words to Urkel). One
+ * place, so an edit of Sayo's is a change to this object and nothing else.
  */
 export const TEXT_TEX_COPY = {
   heading: "You're in. Now say hi to Tex.",
-  bodyTap: "Tex lives in your texts. Send one message to start.",
-  bodyScan: "Text Tex from your phone to start.",
   button: "Text Tex",
   fromPhone: "Text from your phone instead",
   underQr: "Scan to text Tex",

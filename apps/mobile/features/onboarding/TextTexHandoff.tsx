@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { Linking, Platform, View } from "react-native";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 import { Path, Rect, Svg } from "react-native-svg";
 import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
-import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
-import { useColors, useThemedStyles } from "../design/theme";
+import { TextLink } from "../design/components/TextLink";
+import { useThemedStyles, type Colors } from "../design/theme";
+import { space } from "../design/tokens";
 import { lightColors } from "../design/tokens/colors";
 import { makeGmailStyles } from "../auth/gmailFirst/gmailStyles";
 import { TEXT_TEX_COPY as COPY, deviceOf, shownNumber, type TextTexDevice } from "./textTex";
@@ -21,6 +22,13 @@ export function currentTextTexDevice(): TextTexDevice {
  * The web "Text Tex" handoff (`textTex.ts`): one tap opens Messages with the
  * first text typed on a phone or a Mac, and a QR and the number where Messages
  * can't open. "Skip for now" carries on to the console, so nobody is trapped.
+ *
+ * Kept to one action (Sayo, Dec 9: "simple but effective ... Screens can feel
+ * cluttered"; UI/UX guide section 3): one solid full-width button with no
+ * icon, and the ways out as links under it rather than boxes. Where Messages
+ * can't open, the QR is the one action and there is no button. No line under
+ * the heading: the button (or "Scan to text Tex") already says what to do
+ * (Billy, t_cr3p, 9:53 AM ET Dec 9: Sayo left the words to Urkel too).
  */
 export function TextTexHandoff({
   device,
@@ -38,8 +46,8 @@ export function TextTexHandoff({
   /** A fixture's Mac shot with the QR already open. */
   qrOpenAtStart?: boolean;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeGmailStyles);
+  const own = useThemedStyles(makeStyles);
   // A Mac without Messages set up asks for the phone's way in: the QR, under the button.
   const [qrOpen, setQrOpen] = useState(qrOpenAtStart);
   const scan = device === "other" || (device === "mac" && qrOpen);
@@ -58,24 +66,29 @@ export function TextTexHandoff({
           <Text role="heading" aria-level={1} style={styles.pitch}>
             {COPY.heading}
           </Text>
-          <Text style={styles.body}>{tap ? COPY.bodyTap : COPY.bodyScan}</Text>
           {tap ? (
             <View style={styles.primaryRow}>
               <Button
                 label={COPY.button}
-                variant="accent"
-                leading={<Icon name="chat" size={18} color={colors.ink} />}
+                kind="primary"
+                size="lg"
+                style={own.wide}
                 onPress={() => void Linking.openURL(href)}
                 testID="text-tex-open"
               />
             </View>
           ) : null}
           {scan ? <TexQr qr={qr} number={number} /> : null}
-          <View style={styles.primaryRow}>
+          <View style={own.links}>
             {device === "mac" && !qrOpen ? (
-              <Button label={COPY.fromPhone} kind="quiet" onPress={() => setQrOpen(true)} testID="text-tex-from-phone" />
+              <TextLink
+                label={COPY.fromPhone}
+                onPress={() => setQrOpen(true)}
+                style={own.link}
+                testID="text-tex-from-phone"
+              />
             ) : null}
-            <Button label={COPY.skip} kind="quiet" onPress={onSkip} testID="text-tex-skip" />
+            <TextLink label={COPY.skip} onPress={onSkip} style={own.link} testID="text-tex-skip" />
           </View>
         </View>
       </CenteredScroll>
@@ -84,26 +97,40 @@ export function TextTexHandoff({
 }
 
 function TexQr({ qr, number }: { qr: string; number: string }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeGmailStyles);
+  const own = useThemedStyles(makeStyles);
   const { size, d } = useMemo(() => qrPath(qr), [qr]);
   const quiet = 2;
   return (
-    <View style={[styles.primaryRow, { alignItems: "center" }]} testID="text-tex-qr">
-      <Svg width={184} height={184} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} accessibilityLabel={COPY.underQr}>
+    <View style={own.qr} testID="text-tex-qr">
+      <Svg width={160} height={160} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} accessibilityLabel={COPY.underQr}>
         {/* Ink on paper from the light palette in either theme: a scanner reads dark on light, and an inverted code fails on many phones. */}
         <Rect x={-quiet} y={-quiet} width={size + quiet * 2} height={size + quiet * 2} fill={lightColors.ground} />
         <Path d={d} fill={lightColors.text} />
       </Svg>
-      <Text variant="foot" style={styles.foot}>
+      <Text variant="foot" style={own.caption}>
         {COPY.underQr}
       </Text>
-      <Text variant="foot" style={[styles.foot, { color: colors.text2 }]}>
-        {COPY.underNumber}
-      </Text>
-      <Text style={styles.strong} selectable testID="text-tex-number">
-        {shownNumber(number)}
+      <Text style={own.numberLine}>
+        <Text style={own.muted}>{COPY.underNumber} </Text>
+        <Text style={own.number} selectable testID="text-tex-number">
+          {shownNumber(number)}
+        </Text>
       </Text>
     </View>
   );
 }
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    // The ways out sit on one line under the action, left with the column; they wrap on a narrow phone.
+    // Full column width, as on the sign-in pages: one block, one thing to press.
+    wide: { alignSelf: "stretch" },
+    links: { marginTop: space.x3, flexDirection: "row", flexWrap: "wrap", columnGap: space.x6 },
+    // A 44 touch target around the words (guide section 3).
+    link: { minHeight: 44, paddingVertical: 12 },
+    qr: { marginTop: space.x6, alignItems: "flex-start" },
+    caption: { marginTop: space.x3, color: colors.text2 },
+    numberLine: { marginTop: space.x1 },
+    muted: { color: colors.text2 },
+    number: { fontWeight: "600", color: colors.text },
+  });
