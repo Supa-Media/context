@@ -572,6 +572,8 @@ export function BrowseDocument({
           which context it is in.
         */
         activity={data.activity}
+        // Name the bucket only where the owner brought one (SUPA-199 copy call).
+        ownBucket={data.storage != null && data.storage.managed !== true}
         // A person signs with their handle; a visitor comments locally, like they edit.
         commenter={commenterFor(data.viewer?.name, data.visitor !== undefined)}
         // An owner may delete anyone's comments; everyone else only their own.

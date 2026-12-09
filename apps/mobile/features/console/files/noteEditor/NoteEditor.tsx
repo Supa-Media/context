@@ -130,6 +130,7 @@ export function NoteEditor({
   onSignInToComment,
   texInNote = null,
   local = false,
+  ownBucket = false,
   folderLists,
   people,
   onTitleCaret,
@@ -483,7 +484,7 @@ export function NoteEditor({
 
   // The line at the foot of the document, and whether anything belongs down
   // there at all — see `noteFoot`, which carries the whole rule.
-  const { durability, canDiscard, explains, manualSave } = noteFoot({ state, presence, editable, compact, button, local });
+  const { durability, canDiscard, explains, manualSave } = noteFoot({ state, presence, editable, compact, button, local, ownBucket });
 
   const view: NoteView = {
     commenter: commenter ?? null,
