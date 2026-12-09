@@ -170,6 +170,13 @@ export function workspaceClient(env, workspaceId) {
       failed: async (body) => await ask("ws.bugs.failed", body),
       holder: async (body) => await ask("ws.bugs.holder", body),
     },
+    // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): the sheets whose saves the object has not read, and
+    // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
+    lifecycle: {
+      stale: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+      saved: async ({ path, text, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, scope, groups, audience, ...(userId ? { userId } : {}) }),
+      unknown: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.unknown", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+    },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {
       saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),

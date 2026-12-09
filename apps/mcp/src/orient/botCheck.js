@@ -21,6 +21,7 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
+import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
@@ -57,6 +58,7 @@ function itemLine(item, now = Date.now()) {
 
 function baseItemLine(item, now = Date.now()) {
   if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc" && item.lifecycle) return lifecycleLine(item, now);
   if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
@@ -125,6 +127,32 @@ function docLine(item, now) {
   const how = thread === null ? "tick or remove the line when it is done, or close it" : "reply in that thread, or resolve it";
   return `- ask from a doc (${where})${dueWords(item.due, now)}: ${item.note}
   ${how}`;
+}
+
+/** How long since `since`, as "3h" or "2d 4h". */
+export function waitedWords(since, now = Date.now()) {
+  if (typeof since !== "number" || !Number.isFinite(since) || since > now) return "just now";
+  const hours = Math.floor((now - since) / 3600000);
+  if (hours < 1) return `${Math.max(1, Math.floor((now - since) / 60000))}m`;
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d${hours % 24 ? ` ${hours % 24}h` : ""}`;
+}
+
+/**
+ * A lifecycle step that waits on this bot (`workspaceStore/lifecycleAsks.js`): the project, the step, the role (owner,
+ * approve), for whom when it is a person's, how long it has waited, its due time and the sheet. It stays until the sheet
+ * says the step moved: closing or replying never clears it.
+ */
+function lifecycleLine(item, now) {
+  const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
+  const role = roles.map((each) => (each === "approve" ? "approve" : "owner")).join(" and ");
+  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their delegate)` : "";
+  const how = roles.includes("owner")
+    ? "do the step, then set its state to done (by, at, link) in the sheet"
+    : via.length > 0
+      ? `ask ${via.join(" and ")}; only with their own words, add their name to its approved column`
+      : "approve by adding your name to its approved column";
+  return `- lifecycle step ${quoted(stepName)} (${step}) of ${project}: ${role}${forWhom}, waiting ${waitedWords(since, now)}${dueWords(item.due, now)}: ${item.note}
+  ${how}; this stays until the sheet moves the step`;
 }
 
 /**
@@ -226,6 +254,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     if (typeof full === "function") return await full();
     return toolText(`Only ${bot}'s own connection checks it in, so this records nothing. ${everything} lists its holder.`);
   }
+  // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
+  await sweepLifecycles(store);
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
