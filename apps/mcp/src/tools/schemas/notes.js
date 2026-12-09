@@ -282,6 +282,11 @@ export function noteWriteToolDefinitions() {
                 type: "string",
                 description: "alone, with reason and where: the bot (by name) whose work this note shows went wrong. Same rules as kudos.",
               },
+              key: {
+                type: "string",
+                description:
+                  "send, optional: a key you pick once for this send (such as your tool call's id) and pass again if you retry it. A repeat with the same key appends nothing and answers as the first send did. 1 to 200 letters, digits, dots, colons, dashes or underscores; kept for a day.",
+              },
               used: {
                 type: "number",
                 description:

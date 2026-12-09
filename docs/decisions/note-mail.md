@@ -488,3 +488,14 @@ before it was stored while its sender read "sent to everyone".
 
 Tested by `apps/mcp/test/mailNamedReaders.test.mjs` and `botLogins.test.mjs` ("a several-bot send that names no bot,
 and an ask to nobody, are sent and told the dry run").
+
+## A send's key makes its retry safe (SUPA-177, Steve Jobs, 2026-12-08)
+
+A mail send can commit its line and then lose its answer when the isolate is killed; a retry appended the line again.
+A send may now carry `mail.key`, picked once by its sender (Tex passes its tool call's id) and passed again on its
+retry. The workspace object keeps each key per note and sender (`workspaceStore/mailSendKeys.js`), for the note's last
+200 sends or 24 hours, whichever is fewer: the line's time before the note is saved, and the send's answer after. A
+repeat with a kept answer gets it back and appends nothing; a repeat whose first call died after the save finds that
+line in the note by its time and sender, so the note stays the one source of truth. A send with no key behaves as
+before. Where a note is not in its workspace object yet, the key cannot be kept and the answer says so. The app keeps
+its send-once stopgap text (context#328) until Sayo's UI freeze lifts. Test: `apps/mcp/test/mailSendKey.test.mjs`.

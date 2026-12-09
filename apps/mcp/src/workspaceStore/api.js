@@ -260,6 +260,8 @@ export function workspaceClient(env, workspaceId) {
       // Who a line reaches, and what one bot owes (`workspaceStore/mailReaders.js`, agent mail v2 changes 1 and 3).
       readers: async (fields) => await ask("ws.mail.readers", fields),
       waiting: async (fields) => await ask("ws.mail.waiting", fields),
+      // A send's key, so a retry appends nothing (`workspaceStore/mailSendKeys.js`, SUPA-177).
+      key: async (fields) => await ask("ws.mail.key", fields),
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),
