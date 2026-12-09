@@ -26,8 +26,8 @@
  *   POST /read    `{ url }` → `{ page }`: title, visible text and links, for
  *                 the texting assistant. A plain request when the site sends
  *                 Markdown or readable HTML (./fetchText.ts); when the site
- *                 refuses this Worker, the same through Browserbase's Fetch
- *                 API (./browserbaseFetch.ts); else a warm browser (./read.ts)
+ *                 refuses this Worker, a Browser Use browser inside its caps
+ *                 (./browserUseRead.ts); else a warm browser (./read.ts)
  *   POST /browse  `{ session?, steps, waitMs? }` → `{ session, ran, page }`: one
  *                 browser the texting assistant drives across calls in one
  *                 question (./browse.ts). Its session id is held by the
@@ -66,9 +66,9 @@ import puppeteer from "@cloudflare/puppeteer";
 import { DurableObject } from "cloudflare:workers";
 import { IdleTimer, type LeaseAnswer } from "./idle";
 import { fetchRead } from "./fetchText";
-import { BROWSERBASE_FETCH_TIMEOUT_MS, browserbaseFetch } from "./browserbaseFetch";
+import { readOnBrowserUse } from "./browserUseRead";
 import { parseReadRequest, read } from "./read";
-import { browserbaseConfigured, type BrowserbaseEnv } from "./browserbase";
+import type { BrowserbaseEnv } from "./browserbase";
 import { browseOnBrowserbase } from "./browserbaseRoute";
 import { browseOnBrowserUse, releaseOwnedBrowserUse, type BrowserUseEnv } from "./browserUseRoute";
 import { acceptBrowseLog, blockSummary } from "./browserUseLedger";
@@ -206,19 +206,20 @@ async function readPage(env: Env, url: string): Promise<Response> {
   const started = Date.now();
   // The person's address and the page's text stay out of the log.
   const log = (via: string) => console.log(JSON.stringify({ event: "site_shots_read", via, ms: Date.now() - started }));
-  // A failed read by codes only: where the ladder stopped, whether the plain fetch was turned away, whether Browserbase was tried.
+  // A failed read by codes only: where the ladder stopped, whether the plain fetch was turned away, how Browser Use went.
   const failed = (stage: "launch" | "browser") =>
-    console.log(JSON.stringify({ event: "site_shots_read_failed", stage, refused: fast.refused, browserbase: tried, ms: Date.now() - started }));
+    console.log(JSON.stringify({ event: "site_shots_read_failed", stage, refused: fast.refused, browserUse, ms: Date.now() - started }));
   const fast = await fetchRead(url);
   if (fast.page !== null) {
     log(fast.page.via);
     return json({ page: fast.page });
   }
-  const tried = fast.refused && browserbaseConfigured(env);
-  if (tried) {
-    const again = await fetchRead(url, browserbaseFetch(env), BROWSERBASE_FETCH_TIMEOUT_MS);
+  let browserUse: string | null = null;
+  if (fast.refused) {
+    const again = await readOnBrowserUse(env, url);
+    browserUse = again.outcome;
     if (again.page !== null) {
-      log(`browserbase_${again.page.via}`);
+      log("browser_use");
       return json({ page: again.page });
     }
   }
