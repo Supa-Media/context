@@ -117,6 +117,7 @@ test/workspaceSetup.test.mjs
 test/workspaceInvite.test.mjs
 test/workspaceMembers.test.mjs
 test/manageUsername.test.mjs
+test/workspaceGroups.test.mjs
 test/workspaceJoin.test.mjs
 test/dreamNow.test.mjs
 test/attention.test.mjs
@@ -253,6 +254,7 @@ test/textingObjects.test.mjs
 test/textsHear.test.mjs
 test/textsSession.test.mjs
 test/workspaceMembers.test.mjs
+test/workspaceGroups.test.mjs
 test/workspaceMembersAccess.test.mjs
 test/accessTopics.test.mjs
 test/accessMirror.test.mjs
@@ -336,6 +338,7 @@ test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
 test/rowVersions.test.mjs
+test/treeFilesCache.test.mjs
 test/noteMailObject.test.mjs
 test/runWait.test.mjs
 test/capabilities.test.mjs

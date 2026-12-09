@@ -119,3 +119,10 @@ describe("the Status section", () => {
     expect(box.querySelector('[data-testid="lifecycle-no-inbox"]')).toBeNull();
   });
 });
+
+describe("a parked step names nobody missed", () => {
+  test("no no-inbox line for a parked step's names", () => {
+    const steps = parseLifecycle(["id,step,type,owner,approvers,state,link", "brief,Write the brief,blocking,Grace,Lin,parked,Dec 14 review"].join("\n"));
+    expect(noInboxLines(steps, [{ step: "brief", name: "Grace" }])).toEqual([]);
+  });
+});

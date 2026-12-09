@@ -19,7 +19,9 @@ import assert from "node:assert/strict";
 import searchConfig from "../src/search/config/searchConfig.cjs";
 import { DEFAULT_RANKING, FUSE_RANKING, rankingOf } from "../src/search/ranking.js";
 import { DEFAULT_SEARCH_SETTINGS } from "../src/search/settings.js";
-import { findNotes } from "../src/tools/search.js";
+import { findNotes, searchStepPhase } from "../src/tools/search.js";
+import { laySavePhase } from "../src/mcp/phase.js";
+import { mcpEntry } from "../src/mcp/mcpEntryPoint.js";
 import { SEARCH_NODES } from "../src/search/config/nodes.js";
 import { forgetRerankScores } from "../src/search/rerank.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -138,6 +140,28 @@ test("searched across workspaces, the run goes left to right through every step,
   assert.deepEqual(found.searched, ["@me", "@ops"]);
   assert.ok(found.hits.some((hit) => hit.key.startsWith("@ops/")));
   assert.ok(found.hits.length >= 4);
+});
+
+/*
+ * Each step's time reaches the MCP entry point as `phase:search_<step>`, so the production timings (`mcp_entry`)
+ * split a slow search by step. Sabotage: drop the `phaseSpent` call in `findNotes` and this fails.
+ */
+test("every step a search ran is timed in the MCP entry point as phase:search_<step>", async () => {
+  const mcp = mcpEntry({});
+  const store = laySavePhase(setup(), mcp);
+  const runs = [];
+  const found = await findNotes(store, "private", [], new Map(), "renewal", "", { log: (row) => runs.push(row) });
+  assert.ok(found.hits.length >= 4, "the answer is the same with the timer laid");
+  const timed = mcp.points.map((point) => point.name).filter((name) => name.startsWith("phase:search_"));
+  assert.deepEqual([...new Set(timed)].sort(), [...new Set(runs.map((r) => `phase:${searchStepPhase(r.node)}`))].sort());
+  assert.ok(timed.includes("phase:search_rerank_words") && timed.includes("phase:search_rerank") && timed.includes("phase:search_snippets"));
+  assert.ok(mcp.points.every((point) => Number.isFinite(point.ms) && point.ms >= 0));
+});
+
+test("a search step's phase name is its id in snake case after search_", () => {
+  assert.equal(searchStepPhase("rerankWords"), "search_rerank_words");
+  assert.equal(searchStepPhase("meaning"), "search_meaning");
+  for (const n of SEARCH_CONFIG.nodes) assert.match(searchStepPhase(n.id), /^[a-z_]{1,40}$/, `${n.id} is a valid phase name`);
 });
 
 test("a folder keeps a search here: every step but the merge across workspaces", async () => {

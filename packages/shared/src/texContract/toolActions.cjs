@@ -160,7 +160,7 @@ const ACTIONS = {
     },
     members: {
       tool: "manage_members",
-      summary: "A shared workspace's members, for its owner: op list (emails: true only when asked), set_role (who, role editor or member), remove (who; read back, then confirm after the owner's yes) or cancel_invite (who); co-owners stay in the app.",
+      summary: "A shared workspace's members, for its owner: op list (emails: true only when asked), set_role (who, role editor or member), remove (who; read back, then confirm after the owner's yes) or cancel_invite (who); its people groups: groups, make_group (group), group_add or group_remove (group, who; a name that fits more than one member is asked about, never guessed), delete_group (group; read back, then confirm); co-owners stay in the app.",
       take: plain,
     },
     username: {

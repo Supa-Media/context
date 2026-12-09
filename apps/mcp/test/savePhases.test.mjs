@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { toolWriteNote } from "../src/tools/notes/write.js";
-import { laySavePhase, phase, phaseTimer, phaseTook } from "../src/mcp/phase.js";
+import { laySavePhase, phase, phaseSpent, phaseTimer, phaseTook } from "../src/mcp/phase.js";
 import { mcpEntry } from "../src/mcp/mcpEntryPoint.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -154,4 +154,14 @@ test("phaseTook records nothing for a bad name, a time that is not a number, or 
   phaseTook({}, "collab_replace", 3);
   phaseTook(undefined, "collab_replace", 3);
   assert.deepEqual(mcp.points, []);
+});
+
+test("phaseSpent records a phase its caller timed as phase:<name>, and nothing for a bad one or a store with no timer", () => {
+  const mcp = mcpEntry({});
+  const store = laySavePhase({}, mcp);
+  phaseSpent(store, "search_rerank", 120);
+  for (const [name, ms] of [["search_rerankWords", 3], ["search_rerank", Number.NaN], ["search_rerank", -1], ["search_rerank", "5"]]) phaseSpent(store, name, ms);
+  phaseSpent({}, "search_rerank", 3);
+  phaseSpent(undefined, "search_rerank", 3);
+  assert.deepEqual(mcp.points.map((point) => [point.name, point.ms, point.state]), [["phase:search_rerank", 120, "ok"]]);
 });

@@ -228,6 +228,10 @@ async function giveJobHandler(ctx: ActionCtx, body: Record<string, unknown>): Pr
 }
 
 const MEMBER_OPS = new Set(["list", "set_role", "remove", "cancel_invite"]);
+/** The people-group ops on the same route (`lib/workspaces/groupOps.ts`): `group` names the group, or its label to make. */
+const GROUP_OPS = new Set(["groups", "make_group", "group_add", "group_remove", "delete_group"]);
+/** The longest group name or label the route forwards; `buildGroupName` applies the real rule. */
+const MAX_GROUP_FIELD = 120;
 
 /**
  * `/gateway/workspaces/members` — a shared workspace's members, managed by its
@@ -238,6 +242,7 @@ const MEMBER_OPS = new Set(["list", "set_role", "remove", "cancel_invite"]);
  */
 export async function gatewayWorkspacesMembersHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const op = stringField(body, "op");
+  if (op !== null && GROUP_OPS.has(op)) return await groupsHandler(ctx, body, op);
   if (op === null || !MEMBER_OPS.has(op)) return json({ members: null });
   const who = stringField(body, "who");
   const role = body.role;
@@ -265,6 +270,41 @@ export async function gatewayWorkspacesMembersHandler(ctx: ActionCtx, body: Reco
       op: op as "set_role" | "remove" | "cancel_invite",
       who: (who as string).trim(),
       ...(role === undefined ? {} : { role }),
+    });
+    return json({ members: { ok: true, ...done } });
+  } catch (error) {
+    return json({ members: refusal(toConvexError(error)) });
+  }
+}
+
+/** The group ops of `/gateway/workspaces/members`, cleared the same way: a shared workspace, by its owner. */
+async function groupsHandler(ctx: ActionCtx, body: Record<string, unknown>, op: string): Promise<Response> {
+  const group = stringField(body, "group");
+  const who = stringField(body, "who");
+  if (op !== "groups" && (group === null || group.trim() === "" || group.length > MAX_GROUP_FIELD)) return json({ members: null });
+  if ((op === "group_add" || op === "group_remove") && (who === null || who.trim() === "" || who.length > MAX_INVITEE_FIELD)) {
+    return json({ members: null });
+  }
+  const cleared = await clear(ctx, body);
+  if (cleared === null) return json({ members: null });
+  const { entry } = cleared;
+  if (entry.kind !== "shared") {
+    return json({ members: { ok: false, message: "People groups are for shared workspaces, where there is more than one person to group." } });
+  }
+  if (entry.role !== "owner") return json({ members: { ok: false, message: "Only an owner of this workspace can see or change its groups." } });
+  const workspaceId = entry.workspaceId as Id<"workspaces">;
+  try {
+    if (op === "groups") {
+      const listed = await ctx.runQuery(internal.functions.gatewayMembers.list, { actorUserId: cleared.actorUserId, workspaceId, what: "groups" });
+      return json({ members: { ok: true, ...listed } });
+    }
+    const done = await ctx.runMutation(internal.functions.gatewayMembers.change, {
+      actorUserId: cleared.actorUserId,
+      actorClientId: cleared.clientId,
+      workspaceId,
+      op: op as "make_group" | "group_add" | "group_remove" | "delete_group",
+      group: (group as string).trim(),
+      ...(who === null || op === "make_group" || op === "delete_group" ? {} : { who: who.trim() }),
     });
     return json({ members: { ok: true, ...done } });
   } catch (error) {

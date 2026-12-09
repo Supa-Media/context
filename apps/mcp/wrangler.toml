@@ -142,6 +142,11 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # out, off. @supa first, its object the one that overloads at the bots' peak.
 CONTEXT_BATCH_READS = "@supa"
 
+# Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
+# backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
+# off. @supa first (Steve Jobs, 2026-12-09).
+CONTEXT_NOTE_DATES = "@supa"
+
 # Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
 # wakes its handlers, Tex by default or the bots its playbook names, by row id
 # only (src/workspaceStore/formRows.js). On in production since 2026-12-07
@@ -563,6 +568,8 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
+# Date keys on every note (src/notes/addedDates.js): @supa first, as in production.
+CONTEXT_NOTE_DATES = "@supa"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
 # `SIMULATOR`, never set in production.
 SIMULATOR = "on"

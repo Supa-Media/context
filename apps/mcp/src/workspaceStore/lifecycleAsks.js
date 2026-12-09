@@ -30,6 +30,11 @@
  *   - every step's line carries an unblock note: what it waits on, since when, and the one action that unblocks it,
  *     from the step's `done when` and `prompt` (`describe`, `orient/botCheck.js`);
  *   - a `blocked` step asks only its owner, never its approvers (`saved`).
+ *
+ * **Parked steps** (Steve Jobs, t_hjjd, 2026-12-09): a step whose state is `parked` is on hold on purpose, its reason in
+ * the `link` column. It asks nobody, so it never pins, and it holds the steps after it: while it is the first open step,
+ * nothing in the sheet is open (`currentSteps`). Its row goes when the sheet is saved parked, and the steps come back
+ * when it is set to anything else. A parked step is not closed: it does not count toward done.
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -77,6 +82,8 @@ function addNoteColumns(sql) {
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const closed = (step) => step.state === "done" || step.state === "skipped";
+/** On hold on purpose (`parked`): asks nobody and holds the steps after it. */
+const parked = (step) => step.state === "parked";
 /** "Seyi", "@seyi", "seyi" and "Bug Basher (until a QA bot exists)" as one plain name. */
 export const plainName = (words) => String(words ?? "").trim().replace(/\s*\([^)]*\)\s*$/, "").replace(/^@+/, "").replace(/\s+/g, " ").trim();
 const sameName = (a, b) => plainName(a) !== "" && plainName(a).toLowerCase() === plainName(b).toLowerCase();
@@ -114,7 +121,7 @@ export function lifecycleSteps(text) {
       // An approval carries its time and thread after the name ("Urkel (9:08 PM ET, t_xjp3)"); an older copy says
       // "X approved" in `link`.
       approved: approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(plainName(who))}\\s+approved`, "i").test(link)),
-      state: ["waiting", "active", "done", "skipped", "blocked"].includes(state) ? state : "waiting",
+      state: ["waiting", "active", "done", "skipped", "blocked", "parked"].includes(state) ? state : "waiting",
       due: col(cells, "due"),
       at: col(cells, "at"),
       doneWhen: col(cells, "done when"),
@@ -163,14 +170,17 @@ export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, 
 }
 const quotedStep = (name) => `"${String(name ?? "")}"`;
 
-/** The steps open now (`lifecycle.ts` `currentSteps`): the first not closed, and its verification neighbours. */
+/**
+ * The steps open now (`lifecycle.ts` `currentSteps`): the first not closed, and its verification neighbours. A parked
+ * step holds everything after it: none when the first open step is parked, and a verification run stops at one.
+ */
 export function currentSteps(steps) {
   const first = steps.findIndex((step) => !closed(step));
-  if (first < 0) return [];
+  if (first < 0 || parked(steps[first])) return [];
   if (steps[first].type !== "verification") return [steps[first]];
   const run = [];
   for (const step of steps.slice(first)) {
-    if (step.type !== "verification") break;
+    if (step.type !== "verification" || parked(step)) break;
     if (!closed(step)) run.push(step);
   }
   return run;
