@@ -57,6 +57,6 @@ describe("staff accounts", () => {
     const body = await t.query(internal.functions.usagePeople.exportRows, { since: 0 });
     expect(body.staffPeople).toEqual([staff]);
     expect(body.testPeople).toEqual([]);
-    expect(body.signups.map((row) => row.userId)).toContain(staff);
+    expect(body.signups.map((row: { userId: string }) => row.userId)).toContain(staff);
   });
 });
