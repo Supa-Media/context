@@ -1,4 +1,5 @@
-import { StyleSheet, type StyleProp, type TextStyle } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, type StyleProp, type TextStyle } from "react-native";
 import { pointerType as t } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
@@ -14,6 +15,12 @@ import { Text } from "./Text";
  * something to press — the "floating Skip for now" of the onboarding review.
  * A link says what it is on sight, and sits on the same baseline as the button
  * beside it.
+ *
+ * `tone="quiet"` is the way out on a one-question page (sign-in, the Text Tex
+ * handoff): grey words with no underline until hover or keyboard focus, as in
+ * the sign-in sketch Sayo picked (Dec 8, "looks lovely"; Dec 9 via Billy,
+ * t_cr3p: "quiet grey links with no underline until hover"). It is pressable
+ * at 44 tall.
  */
 export function TextLink({
   label,
@@ -22,6 +29,7 @@ export function TextLink({
   accessibilityLabel,
   style,
   testID,
+  tone = "accent",
 }: {
   label: string;
   onPress: () => void;
@@ -29,8 +37,31 @@ export function TextLink({
   accessibilityLabel?: string;
   style?: StyleProp<TextStyle>;
   testID?: string;
+  tone?: "accent" | "quiet";
 }) {
   const styles = useThemedStyles(makeStyles);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  if (tone === "quiet") {
+    return (
+      <Pressable
+        role="link"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityState={{ disabled }}
+        aria-disabled={disabled}
+        disabled={disabled}
+        onPress={onPress}
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={({ pressed }) => [styles.quietBox, pressed && styles.pressed, disabled && styles.disabled]}
+        testID={testID}
+      >
+        <Text style={[styles.quiet, (hovered || focused) && styles.quietHover, style]}>{label}</Text>
+      </Pressable>
+    );
+  }
   return (
     <Text
       role="link"
@@ -55,5 +86,9 @@ const makeStyles = (colors: Colors) =>
       textDecorationLine: "underline",
       paddingVertical: 8,
     },
+    quietBox: { minHeight: 44, justifyContent: "center", alignSelf: "center" },
+    quiet: { fontSize: t.ui, fontWeight: "500", color: colors.muted },
+    quietHover: { color: colors.text2 },
+    pressed: { opacity: 0.82 },
     disabled: { opacity: 0.5 },
   });
