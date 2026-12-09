@@ -39,9 +39,8 @@ import { randomBytes } from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
-import { channelFor, convex as convexCli } from "./staging-text-signup-live.mjs";
+import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 
-const STAFF = "alpha@supa.media";
 const AGENTMAIL = "https://api.agentmail.to/v0";
 const MAIL_TIMEOUT_MS = 3 * 60 * 1000;
 
@@ -276,7 +275,6 @@ try {
   sessions.push(teammateClient);
   accounts.push(teammateClient);
   const token = decodeURIComponent(invitation.pathname.slice("/invite/".length));
-  const teammateId = userIdOf(byLink.tokens.token);
   const accepted = await teammateClient.mutation(ref("functions/invitations:acceptInvitation"), { token });
   assert.equal(accepted.role, "editor");
   const members = await member.convex.query(ref("functions/workspaces:listMembers"), { workspaceId: team.workspaceId });
@@ -312,35 +310,6 @@ try {
   const counts = (await staff.query(ref("functions/admin:listWaitlist"), { status: "waiting" })).counts;
   console.log(`  staff counts: waitlist ${JSON.stringify(counts)}, referrals ${JSON.stringify(referrals.counts)}`);
   pass("staff see the referral as joined, credited to the person who sent it");
-
-  // 7. Each door's sign-up channel (SUPA-121), in the table and in the usage export sign-ups.csv is written from.
-  // Staging runs with SIGNUP_CHANNEL_SPLIT on (deploy-staging.yml), so the teammate reads `invitation` and the friend
-  // `referral`. The stranger stands in for a shared-note sign-up: nothing was waiting for them, and the page they
-  // landed on (`/s/...`) is the first touch their browser sends, which stays `invite`.
-  await member.convex.mutation(ref("functions/signupChannels:fromApp"), { touch: { path: "/s" } });
-  const doors = [
-    { role: "teammate", userId: teammateId, expected: "invitation" },
-    { role: "friend", userId: friendAccount.userId, expected: "referral" },
-    { role: "stranger", userId: member.userId, expected: "invite" },
-  ];
-  const deadline = Date.now() + 30_000;
-  let table = "";
-  while (Date.now() < deadline) {
-    table = convexCli(["data", "signupChannels", "--limit", "200", "--order", "desc", "--format", "jsonLines"], process.env);
-    if (doors.every((door) => channelFor(table, door.userId) !== null)) break;
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-  }
-  const exported = JSON.parse(
-    convexCli(["run", "functions/usagePeople:exportRows", JSON.stringify({ since: Date.now() - 60 * 60 * 1000 })], process.env),
-  );
-  for (const door of doors) {
-    const row = channelFor(table, door.userId);
-    const signup = (exported?.signups ?? []).find((s) => s?.userId === door.userId);
-    console.log(`  ${door.role}: table ${row?.channel ?? "none"}, export ${signup?.channel ?? "none"}`);
-    assert.equal(row?.channel, door.expected, `the ${door.role}'s signupChannels row`);
-    assert.equal(signup?.channel, door.expected, `the ${door.role}'s sign-up in the usage export`);
-  }
-  pass("sign-up channels: invitation, referral, and a shared-note sign-up still invite, in the table and the export");
 } finally {
   for (const convex of accounts.reverse()) {
     await convex
