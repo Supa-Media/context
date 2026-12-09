@@ -182,7 +182,10 @@ export function currentSteps(steps) {
  */
 export function waitsOn(step, { ownerOnlyWhenBlocked = false } = {}) {
   const out = [];
-  if (plainName(step.owner) !== "") out.push({ name: plainName(step.owner), role: "owner" });
+  // A step may name several owners, separated by ";" as approvers are ("Steve Jobs (scope); Urkel (screens)").
+  for (const who of namesIn(step.owner)) {
+    if (plainName(who) !== "") out.push({ name: plainName(who), role: "owner" });
+  }
   if (ownerOnlyWhenBlocked && step.state === "blocked") return out;
   for (const who of step.approvers) {
     if (step.approved.includes(who) || plainName(who) === "") continue;

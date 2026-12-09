@@ -217,7 +217,7 @@ minutes it can be in good standing".
   `workspaceStore/lifecycleAsks.js`). Each open step of a project's
   `lifecycle.csv` (the app's rule: the first step not done or skipped, with its
   neighbouring verification steps) is a `doc` ask, thread key
-  `lifecycle:<step id>`, for its owner and each approver not yet in its
+  `lifecycle:<step id>`, for each of its owners (several are separated by `;`, as approvers are) and each approver not yet in its
   `approved` column. A bot's name reaches its card; a person (handle, `name:`
   or `aka:` on their person card) reaches their `delegate:`, and the line says
   "for" them. A name that reaches nobody is listed in `orient { about:

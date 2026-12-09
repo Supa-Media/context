@@ -11,7 +11,7 @@
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
@@ -95,6 +95,8 @@ test("the app's rules: which sheet is a project's, which steps are open, who the
   assert.equal(projectOfLifecycle("projects/_templates/x/lifecycle.csv"), null);
   const steps = lifecycleSteps(sheet("brief,Write the brief,blocking,Steve Jobs,,,done,,,,", "ux,UX review,verification,Steve Jobs,Urkel,,waiting,,,,", "qa,QA,verification,Steve Jobs,Workhorse,,active,,,,", "live,Live,blocking,Steve Jobs,,,waiting,,,,"));
   assert.deepEqual(currentSteps(steps).map((step) => step.id), ["ux", "qa"], "neighbouring verification steps run side by side");
+  const [shared] = lifecycleSteps(sheet("brief,Write the brief,blocking,Steve Jobs (scope); Urkel (screens),Workhorse,,active,,,,"));
+  assert.deepEqual(waitsOn(shared), [{ name: "Steve Jobs", role: "owner" }, { name: "Urkel", role: "owner" }, { name: "Workhorse", role: "approve" }], "several owners split on ';' as approvers do");
 });
 
 test("an approver's row is added for an open step and leaves when they approve; the owner's when the step is done", { skip }, () => {
