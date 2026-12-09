@@ -29,7 +29,7 @@ conditions Billy signed off on Dec 4, 2026:
   sign-in as before; `alerts` lets a known device stay silent. A phone sign-in
   waits two minutes for its session to report a known device; a new device,
   or a session that never reports, is mailed. Alerts go on only with Seyi's and
-  Sayo's yes. A preview defaults to `alerts`, to prove the path.
+  Sayo's yes. A preview and staging default to `alerts`, to prove the path (staging for QA on a staff phone, Bug Basher, 2026-12-09).
 
 The record lives in Convex because it is sign-in state, read in the same
 transaction as the alert ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)).
