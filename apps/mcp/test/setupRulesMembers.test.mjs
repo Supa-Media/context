@@ -3,7 +3,8 @@
 // tokens, so the setup read, a member reading at `team` with no names, sees them as `team` (t_t3le, 2026-12-09: every
 // preview setup read missed with step "hidden").
 //
-// Sabotage: drop `asMember` in `setupRules.js` → the first test fails; count any grantee kind in `membersTokensOf` →
+// Sabotage: drop `asMember` in `setupRules.js` → the first test fails; drop the `setupRead` branch in `serve.js`
+// `judgeFor` → the lookup test fails; count any grantee kind in `membersTokensOf` →
 // the ATTACK test fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
