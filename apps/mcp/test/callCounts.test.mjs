@@ -261,11 +261,14 @@ test("the door's early exits are counted exactly as before: only after the ticke
   assert.equal(CALL_COUNTS.points[0].doubles[1], 3);
 });
 
-test("an object that throws is still counted once, and the throw reaches the caller as before", async () => {
+// Since 2026-12-09 an object that throws is a 503 the caller's client throws on, not an unhandled Worker error.
+test("an object that throws is still counted once, and the caller gets a failed call", async () => {
   const { handleWorkspaceStoreDoor } = await import("../src/workspaceStore/door.js");
   const { env, CALL_COUNTS } = doorEnv(() => { throw new Error("object gone"); });
-  await assert.rejects(handleWorkspaceStoreDoor(doorRequest("get", "ab"), env, ticket), /object gone/);
-  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "get", "file:readMany"], doubles: [1, 2, 0] }]);
+  const response = await handleWorkspaceStoreDoor(doorRequest("get", "ab"), env, ticket);
+  assert.equal(response.status, 503);
+  const answered = (await response.text()).length;
+  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "get", "file:readMany"], doubles: [1, 2, answered] }]);
 });
 
 test("a dataset that throws never fails or changes a door call", async () => {
@@ -361,4 +364,31 @@ test("a note read and an AI client's MCP tokens are points by account id, app or
   countPersonUse({ CALL_COUNTS }, { userId: "user_a1" }, "write", "note");
   assert.equal(CALL_COUNTS.points.length, before);
   assert.ok(!JSON.stringify(CALL_COUNTS.points).includes("plan"));
+});
+
+// Gateway object overload (2026-12-09): an object that does not answer (overloaded, reset by a deploy) escaped the
+// door as the Worker's "unhandled Error". Sabotage: drop the `try` around the object step → this test fails (throws).
+test("the door answers 503 when the object does not answer, logs which kind, and still counts the call", async () => {
+  const { handleWorkspaceStoreDoor, objectFailureKind } = await import("../src/workspaceStore/door.js");
+  const { env, CALL_COUNTS } = doorEnv(() => {
+    throw new Error("Durable Object is overloaded. Requests queued for too long.");
+  });
+  const logged = [];
+  const log = console.log;
+  console.log = (line) => logged.push(line);
+  let response;
+  try {
+    response = await handleWorkspaceStoreDoor(doorRequest("ws.rows.files", "{}"), env, ticket);
+  } finally {
+    console.log = log;
+  }
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("retry-after"), "5");
+  assert.deepEqual(await response.json(), { error: "workspace_store_unavailable" });
+  const line = logged.map((text) => { try { return JSON.parse(text); } catch { return null; } }).find((entry) => entry?.event === "door_object_failed");
+  assert.deepEqual(line, { event: "door_object_failed", workspaceId: "w1", op: "ws.rows.files", kind: "overloaded" });
+  assert.equal(CALL_COUNTS.points.length, 1);
+  assert.equal(objectFailureKind(new Error("Durable Object reset because its code was updated.")), "reset");
+  assert.equal(objectFailureKind(new Error("notes/secret plan.md exploded")), "other");
+  assert.equal(objectFailureKind("nope"), "other");
 });
