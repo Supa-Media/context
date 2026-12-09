@@ -252,9 +252,11 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (root === null || typeof rows?.filesUnder !== "function") return [];
       const mail = mailJoinName(bot);
       if (mail === "") return [];
-      return ownedProjects(
+      const listed = rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root));
+      // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
+      const owned = ownedProjects(
         {
-          projects: () => rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root)).slice(0, MAX_PROJECTS),
+          projects: () => listed.slice(0, MAX_PROJECTS),
           propsAt,
           textOf,
           // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
@@ -265,6 +267,8 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
         sees,
         at,
       );
+      console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
+      return owned;
     },
     /** Read the projects now: alerts and escalations due are sent. */
     run(at = now()) {
