@@ -142,6 +142,11 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # out, off. @supa first, its object the one that overloads at the bots' peak.
 CONTEXT_BATCH_READS = "@supa"
 
+# Note dates (context#586; src/notes/addedDates.js): every plain note gets created and modified on save, a rewrite
+# keeps them, and fill_dates backfills from version history. "on" for every workspace, or a list of workspace names;
+# left out, off. @supa first (Steve Jobs, t_5wbk), then wider after its QA.
+CONTEXT_NOTE_DATES = "@supa"
+
 # Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
 # wakes its handlers, Tex by default or the bots its playbook names, by row id
 # only (src/workspaceStore/formRows.js). On in production since 2026-12-07
