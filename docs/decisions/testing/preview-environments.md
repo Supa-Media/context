@@ -356,3 +356,11 @@ preview. It must never point anything at a production or staging origin, or
 use a production deploy key, a production identifier or a `context.lc` host. A
 preview that fails a guard is reported as failed, and is not worked around by
 removing the guard.
+
+Making the folders `team` did not open them to Tex's setup read (2026-12-09). In the pinned workspace,
+`team` is still written as the old Members position (base `private` plus the built-in `members` grant) until its
+pin readers read as guests (`nodesAccess.ts` `positionOf`), and a preview never runs that move. The setup read is
+a member reading at `team` with no names, so it could not hold that grant's token. The object's narrowing
+(`apps/mcp/src/workspaceStore/setupRules.js`) now writes a setup row granted to the members as `team`, which is what
+it is to any member. A row granted to anyone else, and every row outside `ai/production` and `ai/agents`, is
+unchanged (`setupRulesMembers.test.mjs`). This pull request's own preview is its proof: a fresh pin seeded with the setup, read by a session scenario with no `tex_setup_door_missed`.

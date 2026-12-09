@@ -152,6 +152,7 @@ test/searchPrivateHits.test.mjs
 test/searchEvidence.test.mjs
 test/searchPriors.test.mjs
 test/searchSharedWords.test.mjs
+test/searchRerankScale.test.mjs
 test/searchSettings.test.mjs
 test/searchCodeLike.test.mjs
 test/tokens.test.mjs
@@ -266,6 +267,7 @@ test/objectManifest.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
+test/setupRulesMembers.test.mjs
 test/sessionOpen.test.mjs
 test/bindingRefreshBehind.test.mjs
 test/texPage.test.mjs
