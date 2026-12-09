@@ -2,7 +2,7 @@ export interface BotApp {
   readonly label: string;
   readonly reach: "webhook" | "mail";
   readonly why: string;
-  /** false: its webhook lands in its own chat, so it keeps no relay routine and no 5-minute job. */
+  /** false: its webhook lands in its own chat, so it keeps no relay routine and no 15-minute job. */
   readonly relay: boolean;
   /** How it gets its own picture as a file: "grok" (a shared folder, with a lock) or "ask" (from its person). */
   readonly picture: "grok" | "ask";

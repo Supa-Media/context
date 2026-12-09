@@ -391,7 +391,7 @@ test("a check with nothing new answers in one short line", async () => {
   const asked = [];
   const store = orientStore(async (bot) => (asked.push(bot), { items: [] }));
   const out = text(await toolOrient(store, "team", RULES, {}, { for: "Grok Bot", check: true }));
-  assert.equal(out, "Nothing new. Check again in 5 minutes.");
+  assert.equal(out, "Nothing new. Check again in 15 minutes.");
   // Checked in by its bound mail name, never the words it was called by (bots grouped by owner, 2026-11-28).
   assert.deepEqual(asked, ["grok-bot"]);
   // The full holder answer is never built.
@@ -425,7 +425,7 @@ test("a first check-in, or the first after six hours, is answered with the full 
   const answer = async (previousAt) => text(await botCheckAnswer(orientStore(async () => ({ items: [], previousAt })), "Grok Bot", full, now));
   assert.equal(await answer(null), "FULL");
   assert.equal(await answer(now - FULL_AFTER_MS - 1), "FULL");
-  assert.equal(await answer(now - 5 * 60 * 1000), "Nothing new. Check again in 5 minutes.");
+  assert.equal(await answer(now - 5 * 60 * 1000), "Nothing new. Check again in 15 minutes.");
 });
 
 // Dev, 2026-11-27: Muse ran its 5-minute job and still read "Not checking yet": an app connected before check existed
@@ -440,7 +440,7 @@ test("a bot orienting for itself checks in, even without check; anyone else reco
   assert.deepEqual(asked, ["muse"]);
   // A flag sent as text is still a check.
   const out = text(await toolOrient(store, "team", RULES, {}, { for: "Muse", check: "true" }));
-  assert.equal(out, "Nothing new. Check again in 5 minutes.");
+  assert.equal(out, "Nothing new. Check again in 15 minutes.");
 });
 
 // Dev, 2026-11-28: Muse checked in every 5 minutes and never saw mail written in its own bots/muse/mail/ folder. The
@@ -470,8 +470,8 @@ test("only the bot's own connection checks it in: an unbound one records nothing
   assert.equal(text(await botCheckAnswer(store, "Grok Bot", full, now, async () => { throw new Error("down"); })), "FULL");
   assert.deepEqual(asked, [], "no check-in recorded for a connection that is not that bot");
   // The bound one records it, by name or by its mail name.
-  assert.equal(text(await botCheckAnswer(store, "Grok Bot", full, now, async () => [{ bot: "grok-bot", name: "Grok Bot" }])), "Nothing new. Check again in 5 minutes.");
-  assert.equal(text(await botCheckAnswer(store, "grok-bot", full, now, async () => [{ bot: "grok-bot", name: "" }])), "Nothing new. Check again in 5 minutes.");
+  assert.equal(text(await botCheckAnswer(store, "Grok Bot", full, now, async () => [{ bot: "grok-bot", name: "Grok Bot" }])), "Nothing new. Check again in 15 minutes.");
+  assert.equal(text(await botCheckAnswer(store, "grok-bot", full, now, async () => [{ bot: "grok-bot", name: "" }])), "Nothing new. Check again in 15 minutes.");
   assert.deepEqual(asked, ["grok-bot", "grok-bot"]);
 });
 
@@ -481,7 +481,7 @@ test("a check-in is recorded under the bound bot's mail name, so Wren's Muse nev
   const asked = [];
   const store = orientStore(async (bot) => (asked.push(bot), { items: [], previousAt: Date.now() - 60_000 }));
   const wrens = async () => [{ bot: "muse-wren", name: "Muse" }];
-  assert.equal(text(await botCheckAnswer(store, "Muse", null, Date.now(), wrens)), "Nothing new. Check again in 5 minutes.");
+  assert.equal(text(await botCheckAnswer(store, "Muse", null, Date.now(), wrens)), "Nothing new. Check again in 15 minutes.");
   assert.equal(await recordCheckIn(store, "Muse", wrens), true);
   assert.deepEqual(asked, ["muse-wren", "muse-wren"]);
 });

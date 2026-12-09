@@ -285,8 +285,8 @@ test("setup_bot binds, mails the check and answers with every step left, filled 
   const picture = answer.indexOf('path: "bots/grok-bot/about.md"');
   assert.ok(relay > 0 && routine > relay && as > routine && picture > as, answer);
   // A webhook call may wait until the person writes in the bot's chat (Dev, 2026-11-27: "fix these PLEASE"), so a
-  // webhook bot makes the 5-minute check-in too, and is never told to switch to a webhook it already has.
-  const checkIn = answer.indexOf('runs every 5 minutes');
+  // webhook bot makes the 15-minute check-in too, and is never told to switch to a webhook it already has.
+  const checkIn = answer.indexOf('runs every 15 minutes');
   assert.ok(checkIn > relay && checkIn < routine, answer);
   assert.match(answer, /orient \{ context: "@supa", for: "Grok Bot", check: true \}/);
   assert.doesNotMatch(answer, /switch you to a webhook/);
@@ -306,8 +306,8 @@ test("setup_bot leaves out the relay routine for a bot that checks its own mail,
   // It checks its own mail, so it answers the check from its chat, and no test routine is sent.
   assert.match(said(result), /Answer Context's setup check now/);
   assert.equal(mailer.calls.filter((call) => call.action === "test").length, 0);
-  // Its guide is the check-in job: one cheap call every 5 minutes (`botApps.cjs`).
-  assert.match(said(result), /runs every 5 minutes .* orient \{ for: "Grok Bot", check: true \}/);
+  // Its guide is the check-in job: one cheap call every 15 minutes (`botApps.cjs`).
+  assert.match(said(result), /runs every 15 minutes .* orient \{ for: "Grok Bot", check: true \}/);
   // No workspace name known: no context: argument is made up.
   assert.doesNotMatch(said(result), /context: "/);
   const theirs = await world({ role: "editor", name: "@tess" });
@@ -324,13 +324,13 @@ test("a card with no reach is set up its app's way: Grok by webhook, Muse and In
   // it might be a little tough, so we should store skills or guides in the connect_bot action".
   const grok = await world({ role: "editor", name: "@nora" }, CARD.replace("reach: webhook\n", ""));
   const grokSaid = said(await toolSetArea(grok.store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Grok Bot" }));
-  // Grok gets the relay routine and the test routine; since 2026-11-27 it keeps the 5-minute check-in as well.
+  // Grok gets the relay routine and the test routine; since 2026-11-27 it keeps the 15-minute check-in as well.
   assert.match(grokSaid, /webhook fires/);
   assert.match(grokSaid, /check: true/);
   assert.equal(grok.calls.filter((call) => call.action === "test").length, 1);
   const muse = await world({ role: "editor", name: "@nora" }, CARD.replace("reach: webhook\n", "").replace("bot: grok", "bot: muse"));
   const museSaid = said(await toolSetArea(muse.store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Grok Bot" }));
-  assert.match(museSaid, /Make a job in Muse that runs every 5 minutes/);
+  assert.match(museSaid, /Make a job in Muse that runs every 15 minutes/);
   assert.match(museSaid, /If Muse can't run a job on a schedule, tell your person/);
   assert.equal(muse.calls.filter((call) => call.action === "test").length, 0);
   // A card that says its reach keeps it, whatever its app prefers.
@@ -357,7 +357,7 @@ test("a Poke bot is set up with no relay routine and no timer, and its test arri
   assert.equal(calls.filter((call) => call.action === "test").length, 1, answer);
   assert.match(answer, /arrives in this chat as a message from Context/);
   assert.doesNotMatch(answer, /webhook fires/);
-  assert.doesNotMatch(answer, /every 5 minutes/);
+  assert.doesNotMatch(answer, /every 15 minutes/);
 });
 
 test("a Poke webhook that answers 401 is told it needs the person's Poke API key, saved in the app", async () => {

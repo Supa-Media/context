@@ -7,8 +7,9 @@
  * - **Runtime**: `loop` (it wakes itself on a schedule and checks its mail; cloud agents count as loop, since they
  *   can't take a webhook), `webhook` (Context calls it), or `runner` (the local Context runner on its person's
  *   computer). A card's `runtime:` wins; with none, a bot reached by webhook is `webhook` and any other is `loop`.
- * - **Cadence**: how often it checks, the card's `checks_every:` in minutes (`15`, `15 min`, `1 h`); 5 with none, the
- *   check-in every setup prompt has asked for since 2026-11-27.
+ * - **Cadence**: how often it checks, the card's `checks_every:` in minutes (`15`, `15 min`, `1 h`); 15 with none, the
+ *   bots' check-in SLO (Dev2, 2026-12-08: a 5-minute check-in used up too much of a bot's usage, so a bot checking
+ *   every 15 minutes read offline; 5 had been the default since 2026-11-27).
  * - **Owner** is the card's `belongs_to:` (`botFolders.cjs` `cardOwner`); **backup** is its `backup:`, a bot of the
  *   same owner only: a backup naming another person's bot is shown as refused, never used (the doc's privacy rule:
  *   nothing crosses principals).
@@ -23,7 +24,7 @@ const { cardOwner, findBotCard } = require("./botFolders.cjs");
 
 const RUNTIMES = Object.freeze(["loop", "webhook", "runner"]);
 /** Minutes between checks a card with no `checks_every:` is taken to keep. */
-const DEFAULT_CHECK_MINUTES = 5;
+const DEFAULT_CHECK_MINUTES = 15;
 /** Checks a bot may miss before it reads offline. */
 const MISSED_FOR_OFFLINE = 3;
 const MINUTE = 60_000;
@@ -42,7 +43,7 @@ function botRuntime(props, reach) {
 }
 
 /**
- * A card's `checks_every:` in minutes: `15`, `15 min`, `15m`, `1 h`, `hourly`. The default (5) for none or for words
+ * A card's `checks_every:` in minutes: `15`, `15 min`, `15m`, `1 h`, `hourly`. The default (15) for none or for words
  * that aren't a time, so a typo never reads as "never checks".
  */
 function checkMinutes(props) {
@@ -62,7 +63,7 @@ function isPaused(props) {
   return paused === "true" || paused === "yes" || word(props?.status).toLowerCase() === "paused";
 }
 
-/** `5 min`, `1 h`, `90 min`. */
+/** `15 min`, `1 h`, `90 min`. */
 function cadenceWords(minutes) {
   return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
 }

@@ -27,15 +27,15 @@ test("runtime: the card's word, else webhook for a webhook bot and loop for any 
   assert.equal(botRuntime({ runtime: "nonsense" }, "mail"), "loop");
 });
 
-test("cadence: checks_every in minutes or hours, 5 with none or words that aren't a time", () => {
-  assert.equal(checkMinutes({}), 5);
+test("cadence: checks_every in minutes or hours, 15 with none or words that aren't a time", () => {
+  assert.equal(checkMinutes({}), 15);
   assert.equal(checkMinutes({ checks_every: 15 }), 15);
   assert.equal(checkMinutes({ checks_every: "15 min" }), 15);
   assert.equal(checkMinutes({ checks_every: "15m" }), 15);
   assert.equal(checkMinutes({ checks_every: "1 h" }), 60);
   assert.equal(checkMinutes({ checks_every: "hourly" }), 60);
-  assert.equal(checkMinutes({ checks_every: "often" }), 5);
-  assert.equal(checkMinutes({ checks_every: "0" }), 5);
+  assert.equal(checkMinutes({ checks_every: "often" }), 15);
+  assert.equal(checkMinutes({ checks_every: "0" }), 15);
   assert.equal(checkMinutes({ checks_every: "100 h" }), 24 * 60);
   assert.equal(wakeWords("loop", 15), "Checks its mail every 15 min");
   assert.equal(wakeWords("webhook", 5), "Context calls its webhook");
@@ -44,8 +44,10 @@ test("cadence: checks_every in minutes or hours, 5 with none or words that aren'
 
 test("three missed checks is offline, two is not; never checked is never", () => {
   assert.deepEqual(presenceOf({ props: {}, checkedAt: NOW - 4 * MIN, now: NOW }), { state: "online", missed: 0, lastAt: NOW - 4 * MIN });
-  assert.equal(presenceOf({ props: {}, checkedAt: NOW - 14 * MIN, now: NOW }).state, "online");
-  assert.deepEqual(presenceOf({ props: {}, checkedAt: NOW - 15 * MIN, now: NOW }), { state: "offline", missed: 3, lastAt: NOW - 15 * MIN });
+  // The default cadence is the bots' 15-minute check-in SLO (Dev2, 2026-12-08), so a card with none reads offline at 45.
+  assert.equal(presenceOf({ props: {}, checkedAt: NOW - 44 * MIN, now: NOW }).state, "online");
+  assert.deepEqual(presenceOf({ props: {}, checkedAt: NOW - 45 * MIN, now: NOW }), { state: "offline", missed: 3, lastAt: NOW - 45 * MIN });
+  assert.equal(presenceOf({ props: { checks_every: 5 }, checkedAt: NOW - 15 * MIN, now: NOW }).state, "offline");
   assert.equal(presenceOf({ props: { checks_every: 15 }, checkedAt: NOW - 44 * MIN, now: NOW }).state, "online");
   assert.equal(presenceOf({ props: { checks_every: 15 }, checkedAt: NOW - 45 * MIN, now: NOW }).state, "offline");
   assert.equal(presenceOf({ props: {}, checkedAt: null, now: NOW }).state, "never");

@@ -143,7 +143,7 @@ function setupAnswer({ holder, bot, card, checkPath, failed, webhook, workspace,
   const ctx = contextArg(workspace);
   const done = [];
   const steps = [];
-  // A webhook bot keeps the 5-minute check-in too, since a webhook call may wait until its person writes in its chat
+  // A webhook bot keeps the 15-minute check-in too, since a webhook call may wait until its person writes in its chat
   // (Grok, 2026-11-27); a bot with no webhook checks in by its app's guide (`botApps.cjs`). An app whose webhook is its
   // own chat (Poke) keeps neither: Context's call is a message in that chat.
   const relayed = webhook && relays(kind);

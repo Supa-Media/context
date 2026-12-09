@@ -2,7 +2,7 @@
  * A bot's setup, on its own page and panel rather than on each area it holds (Dev, 2026-11-27: "the setup options
  * should be in the bot page"): how it reaches Context, its webhook (host, header, who set it, Send a test, Replace, or
  * set by hand; `PanelBotHook.tsx`) and the one setup prompt. It reaches Context one of two ways, its card's `reach`:
- * a webhook Context calls, or checking in every 5 minutes (`reach: mail`), where `orient { check: true }` answers only
+ * a webhook Context calls, or checking in every 15 minutes (`reach: mail`), where `orient { check: true }` answers only
  * whether anything is new (Dev, 2026-11-27: "design it in a lightweight way where the MCP can just return wether it
  * has anything new in its inbox or not"). A saved webhook wins over the card.
  *
@@ -47,7 +47,7 @@ export interface BotSetupProps {
 type Way = "webhook" | "check";
 const WAYS: readonly { id: Way; label: string }[] = [
   { id: "webhook", label: "Webhook" },
-  { id: "check", label: "Checks in every 5 min" },
+  { id: "check", label: "Checks in every 15 min" },
 ];
 
 export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPath, chooseMany }: BotSetupProps) {
@@ -71,7 +71,7 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
   const failing = health?.bad === true;
   // Drawn open while it isn't working, or before a webhook bot has one; a check-in bot that checks in keeps its Copy.
   const promptOpen = mayChange && (failing || (row === null && way === "webhook"));
-  const again = way === "check" ? (health?.state === "stopped checking" || health?.state === "not answering" ? `Paste it into ${bot.name} again. It sets its 5-minute check-in up again, on a timer that outlasts its chat.` : `Paste it into ${bot.name}. It connects Context and checks in every 5 minutes.`) : row === null ? `Paste it into ${bot.name}. It connects Context, asks you to sign in, and saves its webhook.` : `Paste it into ${bot.name}. It saves its webhook again and sends a test.`;
+  const again = way === "check" ? (health?.state === "stopped checking" || health?.state === "not answering" ? `Paste it into ${bot.name} again. It sets its 15-minute check-in up again, on a timer that outlasts its chat.` : `Paste it into ${bot.name}. It connects Context and checks in every 15 minutes.`) : row === null ? `Paste it into ${bot.name}. It connects Context, asks you to sign in, and saves its webhook.` : `Paste it into ${bot.name}. It saves its webhook again and sends a test.`;
 
   const saved = row !== null && row !== undefined;
   // Numbered steps tied to its health (`setupSteps.ts`), and a line once the bot this panel first saw failing is

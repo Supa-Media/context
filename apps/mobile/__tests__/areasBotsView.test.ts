@@ -282,7 +282,7 @@ describe("The bots folder", () => {
     expect(strip(one("bot-panel-card").textContent)).toBe("Webhook · No backup");
   });
 
-  test("its person picks how it reaches Context: a webhook, or checking in every 5 minutes", async () => {
+  test("its person picks how it reaches Context: a webhook, or checking in every 15 minutes", async () => {
     // Dev, 2026-11-27: "as long as the agent is pinging every 5 minutes it can be in good standing".
     windowOf(1440);
     const writes: Write[] = [];
@@ -374,7 +374,7 @@ describe("The bots folder", () => {
     await settle();
     expect(one("area-panel-add-bot-app-grok").getAttribute("aria-checked")).toBe("true");
     await press(one("area-panel-add-bot-app-muse"));
-    expect(strip(one("area-panel-add-bot-why").textContent)).toContain("Muse checks in every 5 minutes");
+    expect(strip(one("area-panel-add-bot-why").textContent)).toContain("Muse checks in every 15 minutes");
     await typeInto(one("area-panel-add-bot-name"), "Muse Bot");
     await press(one("area-panel-add-bot-save"));
     await settle();

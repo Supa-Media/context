@@ -64,6 +64,6 @@ test("the object reads runtime, cadence and presence from the card", () => {
   };
   const [tally, pager, sleepy] = readersOf(store, { row: { path: "areas/x/mail/nora.md" } }, ["tally", "pager", "sleepy"], NOW).readers;
   assert.deepEqual([tally.runtime, tally.checksEvery, tally.presence], ["loop", 15, "offline"], "50 min is three missed 15-minute checks");
-  assert.deepEqual([pager.runtime, pager.checksEvery, pager.presence], ["webhook", 5, "online"]);
+  assert.deepEqual([pager.runtime, pager.checksEvery, pager.presence], ["webhook", 15, "online"], "no checks_every: the 15-minute default");
   assert.equal(sleepy.presence, "paused");
 });
