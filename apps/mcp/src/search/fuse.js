@@ -131,18 +131,8 @@ export function fuseEverywhere(lists, most = EVERYWHERE_HITS, { extraNotes = DEF
   const medianRank = median(byMeaning.map((_, rank) => rank));
   // The reranker's scores (`search/rerank.js`, when its step ran): one model read every workspace's first rows, so
   // like meaning's they rank together; a row it did not read adds nothing.
-  // With `rerankScale` 1 each workspace's rows are placed only against their own workspace's: one model's scores for
-  // notes from different workspaces are not one scale to trust (search quality, hard-28), so between workspaces the
-  // words, meaning and title evidence decide.
   const byRerank = eligible.filter(({ hit }) => typeof hit.rerankScore === "number").sort((a, b) => b.hit.rerankScore - a.hit.rerankScore);
-  const rerankRank = new Map();
-  const placed = new Map();
-  for (const entry of byRerank) {
-    const scope = ranking.rerankScale === 1 ? entry.list : -1;
-    const rank = placed.get(scope) ?? 0;
-    rerankRank.set(entry, rank);
-    placed.set(scope, rank + 1);
-  }
+  const rerankRank = new Map(byRerank.map((entry, rank) => [entry, rank]));
   const scored = eligible.map((entry) => {
     const { hit } = entry;
     const counted = typeof hit.wordRank === "number" && !(hit.loose && anyWhole);
