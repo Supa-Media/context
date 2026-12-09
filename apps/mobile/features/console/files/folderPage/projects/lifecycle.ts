@@ -34,6 +34,8 @@ export interface LifecycleStep {
   readonly approved: readonly string[];
   /** Why the step was skipped or what blocks it, from the `note` column (or, in an older copy, the `link`). */
   readonly note: string;
+  /** When the step is due, as the `due` column writes it in Eastern time ("2026-12-09 6:00 PM ET"); empty for none. */
+  readonly due: string;
 }
 
 export const LIFECYCLE_FILE = "lifecycle.csv";
@@ -98,6 +100,7 @@ export function parseLifecycle(text: string): LifecycleStep[] {
         at: col(cells, "at"),
         link,
         note: col(cells, "note"),
+        due: col(cells, "due"),
         approved: approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(who)}\\s+approved`, "i").test(link)),
       },
     ];
@@ -173,6 +176,64 @@ export function blockingLine(steps: readonly LifecycleStep[]): { kind: "blocked"
   if (head.owner === "") return { kind: "waiting", words: `${head.step} has no owner` };
   if (open.length > 1) return { kind: "moving", words: `${open.map((step) => `${step.step} with ${step.owner === "" ? "no owner" : step.owner}`).join(" and ")}, side by side` };
   return { kind: "moving", words: `${head.step} with ${head.owner}` };
+}
+
+/**
+ * When a `due` cell falls, in milliseconds: "2026-12-09 6:00 PM ET" at that minute in New York; a bare day
+ * ("2026-12-09") at the end of that day. Null when the cell is empty or not a time the panel can read.
+ */
+export function dueMs(due: string): number | null {
+  const found = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}):(\d{2})\s*([AP]M))?/i.exec(due.trim());
+  if (found === null) return null;
+  const [year, month, day] = [Number(found[1]), Number(found[2]), Number(found[3])];
+  let hour = 23;
+  let minute = 59;
+  if (found[4] !== undefined) {
+    hour = (Number(found[4]) % 12) + (found[6]!.toUpperCase() === "PM" ? 12 : 0);
+    minute = Number(found[5]);
+  }
+  // The wall time read as UTC, then moved by New York's offset at that moment (EST or EDT).
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute);
+  return asUtc - newYorkOffsetMs(asUtc);
+}
+
+/** New York's offset from UTC at `ms`, in milliseconds (-5 h in winter, -4 h in summer). */
+function newYorkOffsetMs(ms: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(ms));
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? "0");
+  return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute")) - ms;
+}
+
+/**
+ * What a step line says about its due time (Steve Jobs, 2026-12-09, the UI/UX guide section 7): "due 6:00 PM ET Dec 9"
+ * while there is time, "overdue" once an open step passes it, and nothing for a done or skipped step or one with no
+ * date.
+ */
+export function dueWords(step: LifecycleStep, now: number): { words: string; overdue: boolean } | null {
+  if (step.state === "done" || step.state === "skipped" || step.due === "") return null;
+  const at = dueMs(step.due);
+  if (at === null) return { words: `due ${step.due}`, overdue: false };
+  if (now > at) return { words: "overdue", overdue: true };
+  const found = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}:\d{2}\s*[AP]M))?/i.exec(step.due.trim())!;
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(found[2]) - 1] ?? "";
+  const day = `${month} ${Number(found[3])}`;
+  return { words: found[4] === undefined ? `due ${day}` : `due ${found[4].toUpperCase().replace(/\s+/, " ")} ET ${day}`, overdue: false };
+}
+
+/**
+ * How an open step reads on the step track (call 1, Sayo, 2026-12-08: the step track): its name, and what it needs
+ * when it needs something, with the tone of its pencil mark. "Write the brief: waiting on Ada and Grace" (amber),
+ * "Code complete: blocked, no quote" (red), "UX review" (green, moving).
+ */
+export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blocked"; words: string } {
+  if (step.state === "blocked") {
+    const why = reasonOf(step);
+    return { tone: "blocked", words: `${step.step}: blocked${why === "" ? "" : `, ${why}`}` };
+  }
+  const owed = waitingOn(step);
+  if (owed.length > 0) return { tone: "waiting", words: `${step.step}: waiting on ${joinNames(owed)}` };
+  if (step.owner === "") return { tone: "waiting", words: `${step.step}: no owner` };
+  return { tone: "ok", words: step.step };
 }
 
 /** Why a skipped or blocked step is so: its `note`, else (an older copy, or an agent's hand edit) its `link`. */
