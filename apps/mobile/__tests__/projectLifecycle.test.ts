@@ -137,3 +137,30 @@ describe("project lifecycle", () => {
     expect(blockStep(text, "brief", "")).toBeNull();
   });
 });
+
+describe("a parked step stays parked (Bug Basher's QA on #589, t_64ug)", () => {
+  const HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link,approved";
+  const SHEET = [HEAD, "brief,Write the brief,blocking,Ada,Lin,,all,,active,,,,", "code,Code complete,blocking,Ada,,,merged,,parked,Ada,,Dec 14 backlog review,", "live,Live,blocking,Ada,,,deployed,,waiting,,,,"].join("\n");
+  const stateOf = (text: string, id: string) => parseLifecycle(text).find((step) => step.id === id)?.state;
+
+  test("approving the step before it leaves it parked, and the steps after it waiting", () => {
+    const next = approveStep(SHEET, "brief", "Lin", "2026-12-09 2:10 PM ET")!;
+    expect(stateOf(next, "brief")).toBe("done");
+    expect(stateOf(next, "code")).toBe("parked");
+    expect(stateOf(next, "live")).toBe("waiting");
+  });
+
+  test("skipping the step before it leaves it parked, and nothing after it opens", () => {
+    const next = skipStep(SHEET, "brief", "Ada", "not needed", "2026-12-09 2:10 PM ET")!;
+    expect(stateOf(next, "code")).toBe("parked");
+    expect(stateOf(next, "live")).toBe("waiting");
+    expect(currentSteps(parseLifecycle(next)).map((step) => step.id)).toEqual(["code"]);
+  });
+
+  test("a parked step can't be skipped, blocked or approved from the panel", () => {
+    const parked = skipStep(SHEET, "brief", "Ada", "x", "t")!;
+    expect(skipStep(parked, "code", "Ada", "why", "t")).toBeNull();
+    expect(blockStep(parked, "code", "why")).toBeNull();
+    expect(approveStep(parked, "code", "Ada", "t")).toBeNull();
+  });
+});

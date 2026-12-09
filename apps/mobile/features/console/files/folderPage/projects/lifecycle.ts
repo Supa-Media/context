@@ -310,14 +310,14 @@ export function approveStep(text: string, stepId: string, approver: string, at: 
 /**
  * The file with an open step skipped (SUPA-191, the Dec 7 mock in projects/project-lifecycle): its state is
  * `skipped`, `by` and `at` say who and when, and `note` says why, which is required. The step or steps that open
- * next become active. Null when the step is not open, is blocked, or no reason is given.
+ * next become active. Null when the step is not open, is blocked or parked, or no reason is given.
  */
 export function skipStep(text: string, stepId: string, by: string, reason: string, at: string): string | null {
   const why = oneLine(reason);
   const sheet = sheetOf(text, ["by", "at", "note"]);
   if (sheet === null || why === "") return null;
   const step = sheet.open(stepId);
-  if (step === null || step.state === "blocked") return null;
+  if (step === null || step.state === "blocked" || step.state === "parked") return null;
   sheet.set(stepId, "state", "skipped");
   sheet.set(stepId, "by", by);
   sheet.set(stepId, "at", at);
@@ -336,7 +336,7 @@ export function blockStep(text: string, stepId: string, reason: string): string 
   const sheet = sheetOf(text, ["note"]);
   if (sheet === null || why === "") return null;
   const step = sheet.open(stepId);
-  if (step === null || step.state === "blocked") return null;
+  if (step === null || step.state === "blocked" || step.state === "parked") return null;
   sheet.set(stepId, "state", "blocked");
   sheet.set(stepId, "note", why);
   return sheet.text();
@@ -399,7 +399,7 @@ function sheetOf(text: string, columns: readonly string[]) {
       const at = head.indexOf(column);
       if (row !== undefined && at >= 0) row[at] = value;
     },
-    /** The step or steps open now become active where they were waiting. */
+    /** The step or steps open now become active where they were waiting; a parked step stays parked and holds the rest. */
     openNext: () => {
       const at = head.indexOf("state");
       for (const open of currentSteps(steps())) {
