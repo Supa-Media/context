@@ -88,11 +88,27 @@ export function texLiveEmail(env: Record<string, string | undefined> = process.e
   if (STATIC_PASSWORD_ACCOUNTS.includes(configured)) return TEX_LIVE_FALLBACK_EMAIL;
   return configured;
 }
+/**
+ * The second staging test account, the inviter (SUPA-202, Tex Live suite=invite): it owns one shared workspace and
+ * invites the staging test account to it, so staging can test Tex asking about an invitation end to end. Asked by
+ * Grok Bot for Bug Basher's QA, 2026-12-09. Same rules as `TEX_LIVE_EMAIL`: deployment config
+ * (`TEX_LIVE_INVITER_EMAIL`), a staff-set password kept in 1Password, held to its own workspaces as a reserved
+ * reviewer, no Google connection. Unset, malformed, a review account's address or the staging account's own, it is a
+ * reserved address that receives no mail and that nobody holds.
+ */
+export const TEX_LIVE_INVITER_FALLBACK_EMAIL = "tex-live-inviter@context.invalid";
+
+export function texLiveInviterEmail(env: Record<string, string | undefined> = process.env): string {
+  const configured = env.TEX_LIVE_INVITER_EMAIL?.trim().toLowerCase() ?? "";
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(configured)) return TEX_LIVE_INVITER_FALLBACK_EMAIL;
+  if (STATIC_PASSWORD_ACCOUNTS.includes(configured) || configured === texLiveEmail(env)) return TEX_LIVE_INVITER_FALLBACK_EMAIL;
+  return configured;
+}
 export const REVIEWER_PASSWORD_PROVIDER_ID = "reviewer-password";
 
 /** The accounts a staff-set password may open, read at call time. Every other address is refused before anything is read. */
 export function passwordAccounts(): ReadonlyArray<string> {
-  return [...STATIC_PASSWORD_ACCOUNTS, texLiveEmail()];
+  return [...STATIC_PASSWORD_ACCOUNTS, texLiveEmail(), texLiveInviterEmail()];
 }
 
 export const REVIEWER_PASSWORD_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
