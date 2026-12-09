@@ -127,7 +127,14 @@ async function freshWorkspace(role, touchPath) {
     if (!ready) await pause(2000);
   }
   assert.ok(ready, `the ${role}'s storage did not become ready (binding ${binding?.status ?? "none"}, premium ${premium})`);
-  await convex.mutation(ref("functions/workspaces:applyStructure"), { workspaceId, template: "para" });
+  // As /welcome does: a bucket we made is laid out by provisioning itself (STRUCTURE_ALREADY_APPLIED), else asked here.
+  await convex.mutation(ref("functions/workspaces:applyStructure"), { workspaceId, template: "para" }).then(
+    () => console.log(`      the ${role}'s layout was asked for by applyStructure`),
+    (error) => {
+      if (error?.data?.code !== "STRUCTURE_ALREADY_APPLIED") throw error;
+      console.log(`      the ${role}'s layout was written by managed provisioning (STRUCTURE_ALREADY_APPLIED)`);
+    },
+  );
   let index = null;
   for (let i = 0; i < 60 && index === null; i++) {
     index = await read(convex, workspaceId, "index.md");
