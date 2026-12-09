@@ -91,8 +91,8 @@ describe("the flag", () => {
     const staging = {
       APP_ENV: "staging",
       APP_ORIGIN: "https://staging.context.lc",
-      STAGING_CONVEX_DEPLOYMENT: "fixture-staging-123",
-      CONVEX_CLOUD_URL: "https://fixture-staging-123.convex.cloud",
+      STAGING_CONVEX_DEPLOYMENT: "example-deployment",
+      CONVEX_CLOUD_URL: "https://example-deployment.convex.cloud",
     };
     expect(deviceMode(staging)).toBe("alerts");
     expect(deviceMode({ ...staging, SIGN_IN_DEVICES: "off" })).toBe("off");
