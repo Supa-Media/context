@@ -9,6 +9,8 @@
 // - Dropping the `seats() !== true` check in `botDirectory.js` `seatOf` fails "with the seat off, an area reads its own
 //   delegate line, as before".
 // - Dropping the `speakersOf(store).includes(owner)` pass in `seatChangeRefusal` fails "@ana may change her own seat".
+// - Reading the first `delegate:` line by regex instead of the facts parser fails "a repeated delegate line or odd
+//   spacing can't slip another member's change past the guard" (Bug Basher's find, Dec 9).
 // - Returning null from `seatChangeRefusal` always fails "another member can't move @ana's seat with a plain write".
 // - Dropping the owner check in `toolSetSeat` fails "a seat is only ever your own bot".
 import assert from "node:assert/strict";
@@ -183,6 +185,16 @@ test("another member can't move @ana's seat with a plain write", async () => {
   // The rest of her card stays anyone's to edit.
   const other = await write(store, "areas/people/ana.md", `${before}\nLikes tea.\n`);
   assert.equal(other.isError, undefined, said(other));
+});
+
+test("a repeated delegate line or odd spacing can't slip another member's change past the guard", async () => {
+  const { store, text } = await world({ as: "@ben" });
+  const before = await text("areas/people/ana.md");
+  for (const changed of [before.replace("delegate: Quill", "delegate: Quill\ndelegate: Rex"), before.replace("delegate: Quill", "delegate : Rex"), before.replace("delegate: Quill", "dead_letter: Rex\ndelegate: Quill")]) {
+    const refused = await write(store, "areas/people/ana.md", changed);
+    assert.equal(refused.isError, true, changed);
+  }
+  assert.equal(await text("areas/people/ana.md"), before);
 });
 
 test("@ana may change her own seat with a plain write", async () => {
