@@ -28,7 +28,7 @@ import { accessCall, applyAccess } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
-import { serveCollabRead } from "./collabRead.js";
+import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { withOpen } from "./sessionOpen.js";
@@ -571,6 +571,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.collab.read":
         // A note's Markdown and its editing history's text in one call (`collabRead.js`); `{served: false}` sends it back.
         return Response.json(await serveCollabRead(store, fields));
+      case "ws.collab.readMany":
+        // Up to fifty of those reads in one call (`collabRead.js`), for `/files/read-many`.
+        return Response.json(await serveCollabReadMany(store, fields));
       case "ws.create":
         // A new note's bytes and row in one call (`createNote.js`); `{served: false}` sends it back.
         return Response.json(await serveCreateNote(store, fields));

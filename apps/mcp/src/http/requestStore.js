@@ -17,6 +17,7 @@ import { searchSettingsFor } from "../search/settings.js";
 import { benchSearchConfigFor } from "../search/config/benchDraft.js";
 import { attachImageUploads } from "../notes/imageUploads.js";
 import { dataSyncStubFor } from "../data/sync/aboutStatus.js";
+import { batchReadsOn } from "./batchReads.js";
 import { texRecentTurns } from "../texStore/texViews.js";
 import { DESK_LEDGER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 
@@ -31,6 +32,8 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   // The workspace's sync object, asked for a data source's sync line on a read (`data/sync/aboutStatus.js`): the
   // same way, a function of the binding and never the binding itself.
   store.dataSyncStub = dataSyncStubFor(env);
+  // Whether this workspace's object reads go in as few calls as they can (`http/batchReads.js`): request-scoped too.
+  store.batchReads = batchReadsOn(env, session);
   // A bench run's draft search config (`search/config/benchDraft.js`): only ever set in a bench environment.
   const benchConfig = benchSearchConfigFor(env);
   if (benchConfig) store.searchConfig = benchConfig;

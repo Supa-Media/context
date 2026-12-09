@@ -444,6 +444,37 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   }
 
   /**
+   * Up to fifty notes read by path in one call to the workspace object (`workspaceStore/collabRead.js`
+   * `serveCollabReadMany`), for `/files/read-many`, reached through every layer above as it is: each path's answer as `readInObject` gives it (the answer, `{miss:
+   * true}`, or `null` for the long way), plus `{deferred: true}` for a path past `budget`. `null` when the object did
+   * not serve the call, and the caller reads path by path as before.
+   */
+  if (typeof client.collab?.readMany === "function") {
+    wrapped.readManyInObject = async ({ paths, start = false, budget = null }) => {
+      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      const answer = await client.collab.readMany({ paths, ...(start === true ? { start: true } : {}), ...(Number.isFinite(budget) ? { budget } : {}) });
+      if (answer?.served !== true || !Array.isArray(answer.answers)) {
+        log("workspace_object_read_many_not_served", { workspaceId, reason: typeof answer?.reason === "string" ? answer.reason : null });
+        return null;
+      }
+      const results = new Map();
+      for (const one of answer.answers) {
+        if (typeof one?.path !== "string") continue;
+        await copyHandedBack(one);
+        const markdown = one.markdown;
+        if (one.served === true && typeof markdown?.etag === "string" && typeof markdown.text === "string") results.set(one.path, one);
+        else if (one.reason === "absent") results.set(one.path, { miss: true });
+        else if (one.reason === "deferred") results.set(one.path, { deferred: true });
+        else {
+          if (one.reason !== "elsewhere") log("workspace_object_read_not_served", { workspaceId, reason: typeof one.reason === "string" ? one.reason : null });
+          results.set(one.path, null);
+        }
+      }
+      return results;
+    };
+  }
+
+  /**
    * A note's Markdown as its row's lookup carried it (`workspaceStore/lookupBody.js`), shaped as `get` answers it from
    * the object, for the id layer's edit (`idLayout.js` `oneWrite`). Only where `get` would read that key from the
    * object (home `object`); else `null`, and the id layer reads it with `get`.

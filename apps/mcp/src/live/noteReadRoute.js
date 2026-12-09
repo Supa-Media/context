@@ -121,6 +121,15 @@ export async function readOneInObject({ view, session, privacy, path, start = fa
   } catch {
     return { outcome: "unavailable" };
   }
+  return objectReadOutcome({ answer, privacy, path, plain });
+}
+
+/**
+ * What one answer from the object (`readInObject`, or one path of `readManyInObject`) means for the reader, who has
+ * already been judged: `read`, `not_served` or `unavailable`, as `readOneInObject` answers.
+ */
+export function objectReadOutcome({ answer, privacy, path, plain = false }) {
+  const { rules, overrides } = privacy;
   // Not this object's to answer (a Tex note, a row that moved on the way): the control plane reads it, as before.
   // A row gone since the lookup above is `{miss: true}` (`store/workspaceRouting.js`), with no Markdown to read.
   if (answer === null || answer === undefined || answer.miss === true) return { outcome: "not_served" };
