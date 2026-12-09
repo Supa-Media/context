@@ -97,4 +97,6 @@ test("a miss says which step came back empty and which setup note it was, never 
       ["open", "ai/production/texting-assistant.md"],
     ],
   );
+  assert.deepEqual(misses[1].judged, { scope: "team", folders: ["ai=private"], own: null, notes: 0 }, "a hidden read says what it was judged by");
+  assert.equal(misses[0].judged, undefined);
 });
