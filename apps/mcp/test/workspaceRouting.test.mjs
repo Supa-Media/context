@@ -8,6 +8,7 @@ import { texObjects } from "../src/texStore/objects.js";
 import { texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
 import { PRUNE_LISTED, PRUNE_PER_SAVE, REMIRROR_MAX_BYTES, REMIRROR_PER_SAVE, namedRevisions, withWorkspaceRouting } from "../src/store/workspaceRouting.js";
+import { SWEEP_STATE_MAX_BYTES, forgetSweepCursors } from "../src/store/revisionSweep.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 
@@ -331,8 +332,10 @@ test("object: one save prunes a bounded few older versions, from one bounded lis
   listed.length = 0;
   heads = 0;
   await routed.put(stateKey, JSON.stringify({ revision: "r-049" }));
-  assert.equal(listed.length, 1, "one listing per save");
-  assert.equal(listed[0].limit, PRUNE_LISTED);
+  const pruneListings = listed.filter((options) => options.prefix === `.context/collaboration/v1/revisions/${DOC}/`);
+  assert.equal(pruneListings.length, 1, "one listing per save");
+  assert.equal(pruneListings[0].limit, PRUNE_LISTED);
+  assert.ok(listed.every((options) => options.limit <= PRUNE_LISTED), "the sweep lists a bounded page too");
   assert.ok(heads <= PRUNE_PER_SAVE * 2, `bucket checks ${heads}`);
   assert.equal(await left(), 50 - PRUNE_PER_SAVE);
   await routed.put(stateKey, JSON.stringify({ revision: "r-049" }));
@@ -356,4 +359,62 @@ test("object: a version the bucket lacks is copied there by the next saves, a fe
   for (const revision of lost) assert.equal(await (await bucket.get(revisionKey(revision))).text(), `v ${revision}`, "every version reaches the bucket, exactly");
   await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
   assert.equal((await object.list({ prefix: `.context/collaboration/v1/revisions/${DOC}/` })).objects.length, 0, "then pruned from the object");
+});
+
+// A document saved once and never again kept its older versions in the object for good, since only its own save pruned
+// them (SUPA-174). Every save now sweeps one other document, round the workspace, under the same caps and checks.
+const OTHER = "d-0199a000-0000-7000-8000-0000000000aa";
+const otherRevision = (revision) => `.context/collaboration/v1/revisions/${OTHER}/${revision}.json`;
+const otherState = `.context/collaboration/v1/documents/${OTHER}.json`;
+const otherLeft = async (object) => (await object.list({ prefix: `.context/collaboration/v1/revisions/${OTHER}/` })).objects.map((o) => o.key);
+
+test("object: a document nobody saves again is pruned by saves of other documents", { skip }, async () => {
+  forgetSweepCursors();
+  const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
+  for (const revision of ["r-1", "r-2", "r-3"]) await routed.put(otherRevision(revision), `v ${revision}`, { onlyIf: { absent: true } });
+  await object.put(otherState, JSON.stringify({ revision: "r-3" }));
+  for (let i = 0; i < 3; i += 1) await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.deepEqual(await otherLeft(object), [otherRevision("r-3")], "only the named version stays in the object");
+  for (const revision of ["r-1", "r-2", "r-3"]) assert.equal(await (await bucket.get(otherRevision(revision))).text(), `v ${revision}`, "the bucket keeps every version");
+});
+
+test("object: the sweep copies a version the bucket lacks before anything of it is pruned", { skip }, async () => {
+  forgetSweepCursors();
+  const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
+  await object.put(otherRevision("r-lost"), "lost copy");
+  await object.put(otherState, JSON.stringify({ revision: "r-current" }));
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.equal(await (await bucket.get(otherRevision("r-lost"))).text(), "lost copy");
+});
+
+test("object: the sweep leaves a document with no state, or a large state, as it is", { skip }, async () => {
+  forgetSweepCursors();
+  const logs = [];
+  const bucket = sqlStore();
+  const object = sqlStore();
+  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { home: "object", backfilledAt: 1 }, now: () => Date.now() + 11 * 60 * 1000, log: (event) => logs.push(event) });
+  await routed.put(otherRevision("r-1"), "v r-1", { onlyIf: { absent: true } });
+  for (let i = 0; i < 3; i += 1) await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.deepEqual(await otherLeft(object), [otherRevision("r-1")], "no state: nothing is guessed at");
+  await object.put(otherState, `${JSON.stringify({ revision: "r-9" })}${" ".repeat(SWEEP_STATE_MAX_BYTES)}`);
+  const got = object.get.bind(object);
+  let stateReads = 0;
+  object.get = async (key, ...rest) => { if (key === otherState) stateReads += 1; return await got(key, ...rest); };
+  for (let i = 0; i < 3; i += 1) await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.equal(stateReads, 0, "a large state is never read inside a request");
+  assert.deepEqual(await otherLeft(object), [otherRevision("r-1")]);
+  assert.ok(logs.includes("workspace_revision_sweep_skipped"));
+});
+
+test("dual: the sweep never runs (the bucket is still the truth)", { skip }, async () => {
+  forgetSweepCursors();
+  const bucket = sqlStore();
+  const object = sqlStore();
+  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { home: "dual" }, now: () => Date.now() + 11 * 60 * 1000 });
+  await object.put(otherRevision("r-1"), "v r-1");
+  await bucket.put(otherRevision("r-1"), "v r-1");
+  await object.put(otherState, JSON.stringify({ revision: "r-3" }));
+  for (let i = 0; i < 3; i += 1) await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.deepEqual(await otherLeft(object), [otherRevision("r-1")]);
 });
