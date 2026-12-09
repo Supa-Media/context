@@ -1,6 +1,8 @@
 /**
  * A project's Status section in the side panel (Seyi, 2026-12-07; doc projects/project-lifecycle/about.md
- * in @supa), on for everyone: one line that says what holds the project up, with
+ * in @supa), on for everyone. Drawn to the UI/UX guide (projects/context-ui-ux-guide, sections 2 and 7): no pill,
+ * badge, tinted box or coloured dot; a status is plain words with its pencil mark (`StatusWords`), and an open
+ * step says when it is due, or "overdue". One line that says what holds the project up, with
  * Approve on it for a waiting approver and the open step's file to open in a new tab, then every step of
  * its `lifecycle.csv` as a line in the panel's own grammar (26pt over a hairline, `meta` words, a 13pt
  * mark): done steps say who and when, the open step says who has it, later steps are dimmed. A step opens
@@ -9,15 +11,13 @@
  */
 
 import { Pressable, StyleSheet, View } from "react-native";
-import { Circle, Svg } from "react-native-svg";
 import { Button } from "../../../../design/components/Button";
-import { Icon } from "../../../../design/components/Icon";
-import { Pill } from "../../../../design/components/Pill";
+import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
-import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { space } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMemo, useState } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import {
@@ -25,6 +25,7 @@ import {
   blockingLine,
   blockStep,
   currentSteps,
+  dueWords,
   lifecycleAt,
   lifecycleCandidates,
   parseLifecycle,
@@ -49,8 +50,6 @@ export interface ProjectLifecycleHost {
   /** The viewer's names and handles, to match the `approvers` column; empty for a reader who may not approve. */
   readonly me: readonly string[];
 }
-
-const MARK = 13;
 
 /** "2026-12-07 10:40 AM ET" as the panel says a time: "10:40 AM Dec 7". */
 export function shortAt(at: string): string {
@@ -193,6 +192,7 @@ export function LifecycleStatus({
   onSkip,
   onBlock,
   onUnblock,
+  now,
 }: {
   steps: readonly LifecycleStep[];
   me?: readonly string[];
@@ -210,9 +210,11 @@ export function LifecycleStatus({
   onSkip?: StepActions["onSkip"];
   onBlock?: StepActions["onBlock"];
   onUnblock?: StepActions["onUnblock"];
+  /** The time due dates are read against; now, by default (a test pins it). */
+  now?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
+  const clock = now ?? Date.now();
   const [opened, setOpened] = useState<string | null | undefined>(undefined);
   if (listed.length === 0) return null;
   const notStarted = from !== null;
@@ -233,24 +235,18 @@ export function LifecycleStatus({
         {onEdit === undefined ? null : <TextLink label="Edit lifecycle" onPress={onEdit} testID="lifecycle-edit" />}
       </View>
       {blocker === null ? (
-        <View style={[styles.blocker, styles.blockerDone]} testID="lifecycle-blocker">
-          <Icon name="check" size={11} color={colors.ok} />
-          <Text variant="meta" style={styles.blockerWords}>
+        <View style={styles.blocker} testID="lifecycle-blocker">
+          <StatusWords tone="done" variant="rowTitle" textStyle={styles.sentence}>
             Every step is done
-          </Text>
+          </StatusWords>
         </View>
       ) : (
-        <View style={[styles.blocker, styles.blockerStack, blocker.kind === "blocked" ? styles.blockerStop : blocker.kind === "moving" ? styles.blockerMoving : null]} testID={`lifecycle-blocker-${blocker.kind}`}>
-          {/* The phone's layout at every width (A-P19, Steve Jobs, 2026-12-07): the words and Open on one line, Approve under them. */}
+        <View style={styles.blocker} testID={`lifecycle-blocker-${blocker.kind}`}>
+          {/* The words and Open on one line, Approve under them, at every width (A-P19, Steve Jobs, 2026-12-07). */}
           <View style={styles.blockerLine}>
-            {blocker.kind === "moving" ? (
-              <View style={[styles.pip, { backgroundColor: colors.accent }]} />
-            ) : (
-              <Icon name="pause" size={10} color={blocker.kind === "blocked" ? colors.crit : colors.warn} />
-            )}
-            <Text variant="meta" style={styles.blockerWords}>
+            <StatusWords tone={notStarted ? "done" : TONE[blocker.kind]} variant="rowTitle" textStyle={styles.sentence} style={styles.blockerWords} testID="lifecycle-blocker-words">
               {blocker.words}
-            </Text>
+            </StatusWords>
             {file === null ? null : <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />}
           </View>
           {mine === null || head === undefined ? null : (
@@ -284,7 +280,7 @@ export function LifecycleStatus({
             onToggle={() => setOpened(expanded ? null : step.id)}
             onOpen={onOpen}
             phone={phone}
-            colors={colors}
+            now={clock}
             actions={open.has(step.id) ? actions : null}
           />
         );
@@ -301,7 +297,7 @@ function StepLine({
   onToggle,
   onOpen,
   phone,
-  colors,
+  now,
   actions,
 }: {
   step: LifecycleStep;
@@ -311,7 +307,7 @@ function StepLine({
   onToggle: () => void;
   onOpen: (path: string) => void;
   phone: boolean;
-  colors: Colors;
+  now: number;
   /** The open step's Skip, Blocked and Unblock, for a reader who may change the file; else null. */
   actions: StepActions | null;
 }) {
@@ -319,21 +315,38 @@ function StepLine({
   const closed = step.state === "done" || step.state === "skipped";
   const later = !closed && !current;
   const who = step.state === "done" ? step.by : current ? whoHasIt(step) : "";
+  const due = dueWords(step, now);
   return (
     <View style={styles.step} testID={`lifecycle-step-${step.id}`}>
       <Pressable onPress={onToggle} role="button" accessibilityState={{ expanded }} style={[styles.line, phone && styles.lineTap]}>
-        <StepMark step={step} current={current} colors={colors} />
-        <Text variant="meta" numberOfLines={1} style={[styles.words, later && styles.later, step.state === "skipped" && styles.later]}>
-          {step.step}
+        {step.state === "blocked" ? (
+          <StatusWords tone="blocked" numberOfLines={1} style={styles.blockedName} testID={`lifecycle-step-${step.id}-blocked`}>
+            {step.step}
+          </StatusWords>
+        ) : null}
+        <Text
+          variant="meta"
+          numberOfLines={1}
+          accessibilityLabel={`${step.step}, ${STATE_WORD[step.state === "waiting" && current ? "active" : step.state]}`}
+          style={[styles.words, current && styles.open, later && styles.later, step.state === "skipped" && styles.later, step.state === "done" && styles.done]}
+        >
+          {step.state === "blocked" ? "" : step.step}
           {who === "" ? null : <Text variant="meta" style={styles.who}>{` · ${who}`}</Text>}
         </Text>
         {sideBySide && !closed ? (
-          <View style={styles.pill}>
-            <Pill flat testID="lifecycle-side-by-side">
-              side by side
-            </Pill>
-          </View>
+          <Text variant="meta" style={styles.when} testID="lifecycle-side-by-side">
+            side by side
+          </Text>
         ) : null}
+        {due === null ? null : due.overdue ? (
+          <StatusWords tone="waiting" textStyle={styles.overdue} testID={`lifecycle-step-${step.id}-overdue`}>
+            overdue
+          </StatusWords>
+        ) : (
+          <Text variant="meta" style={styles.when} testID={`lifecycle-step-${step.id}-due`}>
+            {due.words}
+          </Text>
+        )}
         {step.state === "done" && step.at !== "" ? (
           <Text variant="meta" style={styles.when}>
             {shortAt(step.at)}
@@ -442,48 +455,11 @@ function whoHasIt(step: LifecycleStep): string {
   return step.approvers.map((who) => (yes.includes(who) ? `${who} ✓` : who)).join(", ");
 }
 
-/** Done: a filled check. Open: the accent ring with its centre. Blocked: the pause mark. Later: a dotted ring. */
-function StepMark({ step, current, colors }: { step: LifecycleStep; current: boolean; colors: Colors }) {
-  const styles = useThemedStyles(makeStyles);
-  if (step.state === "done") {
-    return (
-      <View style={[styles.mark, { borderColor: colors.ok, backgroundColor: colors.ok }]} accessibilityLabel="Done">
-        <Icon name="check" size={9} color={colors.ground} />
-      </View>
-    );
-  }
-  if (step.state === "blocked") {
-    return (
-      <View style={[styles.mark, { borderColor: colors.crit }]} accessibilityLabel="Blocked">
-        <Icon name="pause" size={7} color={colors.crit} />
-      </View>
-    );
-  }
-  if (step.state === "skipped") {
-    return (
-      <View style={[styles.mark, { borderColor: colors.lineStrong }]} accessibilityLabel="Skipped">
-        <View style={[styles.dash, { backgroundColor: colors.chromeMuted }]} />
-      </View>
-    );
-  }
-  if (current) {
-    return (
-      <View style={styles.box} accessibilityLabel="Open">
-        <Svg width={MARK} height={MARK} viewBox={`0 0 ${MARK} ${MARK}`}>
-          <Circle cx={MARK / 2} cy={MARK / 2} r={(MARK - 1.5) / 2} stroke={colors.accent} strokeWidth={1.5} fill="none" />
-          <Circle cx={MARK / 2} cy={MARK / 2} r={2.5} fill={colors.accent} />
-        </Svg>
-      </View>
-    );
-  }
-  return (
-    <View style={styles.box} accessibilityLabel="Not yet">
-      <Svg width={MARK} height={MARK} viewBox={`0 0 ${MARK} ${MARK}`}>
-        <Circle cx={MARK / 2} cy={MARK / 2} r={(MARK - 1) / 2} stroke={colors.lineStrong} strokeWidth={1} strokeDasharray="1.5 2" fill="none" />
-      </Svg>
-    </View>
-  );
-}
+/** How the panel's top line marks each kind (the guide, section 7): moving is on track, green; waiting amber; blocked red. */
+const TONE: Record<"blocked" | "waiting" | "moving", StatusTone> = { blocked: "blocked", waiting: "waiting", moving: "ok" };
+
+/** The state a screen reader hears after a step's name, now that no mark draws it. */
+const STATE_WORD: Record<LifecycleStep["state"], string> = { waiting: "not yet", active: "open", done: "done", skipped: "skipped", blocked: "blocked" };
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
@@ -492,40 +468,26 @@ const makeStyles = (colors: Colors) =>
     head: { flexShrink: 1 },
     problem: { color: colors.critText, paddingBottom: space.x1 },
     step: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-    details: { gap: space.x1, paddingLeft: 21, paddingBottom: space.x2 },
+    details: { gap: space.x1, paddingBottom: space.x2 },
     detail: { color: colors.text2 },
-    blocker: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x2,
-      paddingHorizontal: space.x2,
-      paddingVertical: space.x1,
-      marginBottom: space.x1,
-      borderRadius: radii.sm,
-      flexWrap: "wrap",
-      rowGap: space.x1,
-      backgroundColor: colors.warnWash,
-    },
-    blockerStop: { backgroundColor: colors.critWash },
-    blockerDone: { backgroundColor: colors.okWash },
-    blockerMoving: { backgroundColor: colors.accentDim },
-    pip: { width: 7, height: 7, borderRadius: radii.pill },
-    // The waiting box stacks: its line (mark, words, Open), then Approve under it, at every width.
-    blockerStack: { flexDirection: "column", alignItems: "stretch", flexWrap: "nowrap" },
+    // The top line is plain words with their pencil mark: no tinted box (no status pills, Sayo, 2026-12-08).
+    blocker: { flexDirection: "column", alignItems: "stretch", gap: space.x1, paddingVertical: space.x1, marginBottom: space.x1 },
     blockerLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     blockerAct: { flexDirection: "row" },
+    // The sentence at the interface size, a little lighter than a title (the guide, call 1 mock).
+    sentence: { fontWeight: "500" },
     // The words take the line, and Open keeps its place at the line's end.
-    blockerWords: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, color: colors.text },
+    blockerWords: { flexShrink: 1, minWidth: 0 },
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     lineTap: { minHeight: 44 },
-    pill: { alignSelf: "center" },
     words: { flex: 1, minWidth: 0, color: colors.text },
+    open: { fontWeight: "600" },
+    done: { color: colors.chromeMuted, textDecorationLine: "line-through", textDecorationColor: colors.lineStrong },
+    blockedName: { flexShrink: 1, minWidth: 0 },
+    overdue: { color: colors.warnText },
     who: { color: colors.text2 },
     later: { color: colors.chromeMuted },
     when: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
-    box: { width: MARK, height: MARK, flexShrink: 0 },
-    mark: { width: MARK, height: MARK, borderRadius: radii.pill, borderWidth: 1.5, alignItems: "center", justifyContent: "center", flexShrink: 0 },
-    dash: { width: 5, height: 1.5 },
     acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingTop: space.x1 },
     ask: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingTop: space.x1 },
     askField: { flex: 1, minWidth: 0 },
