@@ -289,7 +289,7 @@ test("through the object: a bound bot's read marks its mail read, and a close le
     assert.deepEqual(events(), ["asked", "read"]);
     assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 1, unread: 0 }], "read, still unreplied");
     const closed = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path: "areas/ops/mail/ada.md", where: "https://github.example.test/pr/1" });
-    assert.deepEqual(closed, { served: true, closed: 1 });
+    assert.deepEqual(closed, { served: true, closed: 1, pinned: [] });
     assert.deepEqual(events(), ["asked", "read", "closed"]);
     const check = await w.call("ws.bots.check", { ...TEAM, bot: "Grok Bot" });
     assert.deepEqual(check.items, []);

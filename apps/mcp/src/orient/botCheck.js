@@ -151,7 +151,15 @@ function lifecycleLine(item, now) {
     : via.length > 0
       ? `ask ${via.join(" and ")}; only with their own words, add their name to its approved column`
       : "approve by adding your name to its approved column";
-  return `- lifecycle step ${quoted(stepName)} (${step}) of ${project}: ${role}${forWhom}, waiting ${waitedWords(since, now)}${dueWords(item.due, now)}: ${item.note}
+  const head = `- lifecycle step ${quoted(stepName)} (${step}) of ${project}: ${role}${forWhom}, waiting ${waitedWords(since, now)}${dueWords(item.due, now)}: ${item.note}`;
+  const { unblock } = item.lifecycle;
+  if (item.lifecycle.pinned === true && unblock) {
+    // Pinned (`CONTEXT_LIFECYCLE_PINNED`): what it waits on, since when, and the one action that unblocks it.
+    const done = unblock.doneWhen ? ` Done when: ${unblock.doneWhen.replace(/[.\s]+$/, "")}.` : "";
+    return `${head}
+  PINNED. Waiting ${waitedWords(since, now)} (since ${easternLabel(since) || "it opened"}) on ${unblock.waitsOn}. To unblock: ${unblock.action}.${done} It can't be closed or dismissed: only the sheet moving the step, or an approval, clears it`;
+  }
+  return `${head}
   ${how}; this stays until the sheet moves the step`;
 }
 

@@ -231,6 +231,17 @@ minutes it can be in good standing".
   which is also how every step already open got its rows at launch. Kept:
   paths, step ids, step names, names and due times. `CONTEXT_LIFECYCLE_INBOX =
   "off"` turns it off.
+- **Pinned unblock asks** (phase 2, Seyi's ask via Grok Bot, 2026-12-08; plan
+  @supa `projects/lifecycle-inbox-tasks/pinned-unblock-plan.md`), behind
+  `CONTEXT_LIFECYCLE_PINNED = "on"`, off by default; turning it on is Grok
+  Bot's yes for Seyi. A won't-reply close (`close: true`) where a step's row
+  waits is refused, naming the step and what clears it: only the sheet moving
+  the step to done, or an approval in its approved column. Every step's line
+  carries an unblock note: what it waits on, since when, and the one action
+  that unblocks it, from the step's `done when` and `prompt` (kept cut to 240
+  characters). A `blocked` step asks only its owner, never its approvers
+  (Urkel, t_3li1). A sheet read under the other setting is read again by the
+  check-in sweep, so flipping the flag reaches every sheet without a save.
 - **The cheap call.** `orient { for: "<bot>", check: true }` records the
   check-in (`ws_bot_checks`, by mail name) and never builds the full holder
   answer. Nothing waiting: `Nothing new. Check again in 5 minutes.` Something

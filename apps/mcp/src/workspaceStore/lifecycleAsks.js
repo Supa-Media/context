@@ -19,8 +19,17 @@
  * The sheet's bytes live in the files bucket, which this object cannot read, so the gateway hands each saved sheet over
  * (`saved`): the hand-over every sheet save already makes for form wakes (`ws.form.saved`, from a tool and from the
  * app), and a check-in's sweep of the sheets whose saves this object has not read yet (`stale`,
- * `orient/lifecycleSweep.js`). Nothing is kept of a sheet but paths, step ids and names, the step's name and its due
- * time. `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off.
+ * `orient/lifecycleSweep.js`). Nothing is kept of a sheet but paths, step ids and names, the step's name, its due
+ * time and, for the unblock note, its owner, `done when` and `prompt` (each cut short). `CONTEXT_LIFECYCLE_INBOX = "off"`
+ * turns it off.
+ *
+ * **Pinned unblock asks** (phase 2, @supa `projects/lifecycle-inbox-tasks/pinned-unblock-plan.md`, Seyi's ask via Grok
+ * Bot, 2026-12-08), behind `CONTEXT_LIFECYCLE_PINNED = "on"` (off by default):
+ *   - a won't-reply close of a note where a step's row waits is refused, naming the step and what clears it
+ *     (`pinnedIn`, `tools/notes/mailClose.js`);
+ *   - every step's line carries an unblock note: what it waits on, since when, and the one action that unblocks it,
+ *     from the step's `done when` and `prompt` (`describe`, `orient/botCheck.js`);
+ *   - a `blocked` step asks only its owner, never its approvers (`saved`).
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -50,6 +59,21 @@ const SCHEMA = [
   // A name an open step waits on that reaches no inbox.
   "CREATE TABLE IF NOT EXISTS ws_lifecycle_unknown (note_id TEXT NOT NULL, step TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, step_name TEXT NOT NULL, PRIMARY KEY (note_id, step, name))",
 ];
+/** The unblock note's columns on `ws_lifecycle_asks`, added to a table made before them. */
+const NOTE_COLUMNS = ["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "done_when TEXT NOT NULL DEFAULT ''", "prompt TEXT NOT NULL DEFAULT ''"];
+/** The longest `done when` or `prompt` kept for the unblock note. */
+export const NOTE_WORDS = 240;
+
+function addNoteColumns(sql) {
+  const have = new Set(all(sql.exec("PRAGMA table_info(ws_lifecycle_asks)")).map((column) => column.name));
+  for (const column of NOTE_COLUMNS) {
+    if (!have.has(column.split(" ")[0])) sql.exec(`ALTER TABLE ws_lifecycle_asks ADD COLUMN ${column}`);
+  }
+  // The rules a sheet was last read under ("pinned" or ""): a sheet read under the other is read again by the sweep,
+  // so turning the flag on or off reaches every sheet without waiting for its next save.
+  const files = new Set(all(sql.exec("PRAGMA table_info(ws_lifecycle_files)")).map((column) => column.name));
+  if (!files.has("mode")) sql.exec("ALTER TABLE ws_lifecycle_files ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
+}
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const closed = (step) => step.state === "done" || step.state === "skipped";
@@ -93,11 +117,51 @@ export function lifecycleSteps(text) {
       state: ["waiting", "active", "done", "skipped", "blocked"].includes(state) ? state : "waiting",
       due: col(cells, "due"),
       at: col(cells, "at"),
+      doneWhen: col(cells, "done when"),
+      prompt: col(cells, "prompt"),
     });
     if (steps.length >= MAX_STEPS) break;
   }
   return steps;
 }
+
+/** Words from a sheet's cell as one short line: spaces folded, cut at `max` on a word with an ellipsis. */
+export function shortWords(words, max = NOTE_WORDS) {
+  const flat = String(words ?? "").replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, "")}…`;
+}
+
+/**
+ * A pinned step's unblock note (`describe`): `{waitsOn, action, doneWhen, blocked}`. What it waits on is the owner
+ * doing the step, or for an approver their approval; the one unblocking action comes from the step's `prompt` (what
+ * to do) and its `done when` (what moving it takes), with the sheet edit that clears it.
+ */
+export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, roles = [], via = []) {
+  const ownerName = plainName(owner) || "its owner";
+  const blocked = state === "blocked";
+  const approver = !roles.includes("owner") && roles.includes("approve");
+  const who = via.length > 0 ? via.join(" and ") : null;
+  if (approver) {
+    return {
+      waitsOn: `${who ?? "your"}${who ? "'s" : ""} approval of ${quotedStep(stepName)}`,
+      action: who ? `get ${who}'s yes in their own words, then add their name to its approved column` : "approve it by adding your name to its approved column",
+      doneWhen: shortWords(doneWhen),
+      blocked,
+    };
+  }
+  const todo = shortWords(prompt);
+  const clear = `set ${step} to done in the sheet with by, at and the link`;
+  return {
+    waitsOn: `${ownerName} to ${blocked ? "unblock" : "do"} ${quotedStep(stepName)}`,
+    action: todo === "" ? clear : `${todo.replace(/[.\s]+$/, "")}; then ${clear}`,
+    doneWhen: shortWords(doneWhen),
+    blocked,
+  };
+}
+const quotedStep = (name) => `"${String(name ?? "")}"`;
 
 /** The steps open now (`lifecycle.ts` `currentSteps`): the first not closed, and its verification neighbours. */
 export function currentSteps(steps) {
@@ -112,10 +176,14 @@ export function currentSteps(steps) {
   return run;
 }
 
-/** Who an open step waits on: `[{name, role}]`, the owner, then each approver not yet approved. */
-export function waitsOn(step) {
+/**
+ * Who an open step waits on: `[{name, role}]`, the owner, then each approver not yet approved. With `ownerOnlyWhenBlocked`
+ * a `blocked` step waits on its owner alone: nobody approves work that is not moving (Urkel, t_3li1).
+ */
+export function waitsOn(step, { ownerOnlyWhenBlocked = false } = {}) {
   const out = [];
   if (plainName(step.owner) !== "") out.push({ name: plainName(step.owner), role: "owner" });
+  if (ownerOnlyWhenBlocked && step.state === "blocked") return out;
   for (const who of step.approvers) {
     if (step.approved.includes(who) || plainName(who) === "") continue;
     out.push({ name: plainName(who), role: "approve" });
@@ -153,8 +221,11 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
  *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, now = Date.now }) {
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
+  addNoteColumns(sql);
+  const pinnedOn = () => enabled() && pinned() === true;
+  const modeNow = () => (pinnedOn() ? "pinned" : "");
 
   const roots = () => {
     const root = projectsRoot();
@@ -220,7 +291,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     const wanted = new Map();
     const unknown = [];
     for (const step of currentSteps(steps)) {
-      for (const { name, role } of waitsOn(step)) {
+      for (const { name, role } of waitsOn(step, { ownerOnlyWhenBlocked: pinnedOn() })) {
         const reached = inboxOf(name);
         if (reached === null) {
           unknown.push({ step, name });
@@ -260,7 +331,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       }
       const since = held === undefined ? sinceOf(steps, each.step, at) : Number(held.since);
       sql.exec(
-        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due",
+        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt",
         noteId,
         each.step.id,
         each.bot,
@@ -271,6 +342,10 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         via,
         dueAt,
         since,
+        plainName(each.step.owner).slice(0, 80),
+        each.step.state,
+        shortWords(each.step.doneWhen),
+        shortWords(each.step.prompt),
       );
     }
     sql.exec("DELETE FROM ws_lifecycle_unknown WHERE note_id = ?", noteId);
@@ -278,11 +353,12 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       sql.exec("INSERT OR IGNORE INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, ?, ?, ?, ?)", noteId, step.id, name.slice(0, 80), project.path, step.step.slice(0, 120));
     }
     sql.exec(
-      "INSERT INTO ws_lifecycle_files (note_id, path, etag, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, at = excluded.at",
+      "INSERT INTO ws_lifecycle_files (note_id, path, etag, at, mode) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, at = excluded.at, mode = excluded.mode",
       noteId,
       project.path,
       typeof row?.etag === "string" ? row.etag : null,
       at,
+      modeNow(),
     );
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
@@ -291,7 +367,8 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
   return {
     saved,
     /**
-     * Lifecycle sheets whose newest save this object has not read (never read, or the row's etag moved since), that
+     * Lifecycle sheets whose newest save this object has not read (never read, the row's etag moved since, or read under
+     * the other pinned rules), that
      * `sees` lets the reader open: paths, at most `limit`. A sheet whose row is gone takes its rows with it.
      */
     stale(sees = () => true, limit = STALE_PER_SWEEP) {
@@ -302,11 +379,13 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       } catch {
         return [];
       }
-      const seen = new Map(all(sql.exec("SELECT note_id, etag FROM ws_lifecycle_files")).map((each) => [each.note_id, each.etag ?? null]));
+      const seen = new Map(all(sql.exec("SELECT note_id, etag, mode FROM ws_lifecycle_files")).map((each) => [each.note_id, each]));
+      const mode = modeNow();
       const out = [];
       for (const file of files) {
         if (out.length >= limit) break;
-        if (typeof file.note_id !== "string" || (seen.has(file.note_id) && seen.get(file.note_id) === (file.etag ?? null))) continue;
+        const held = typeof file.note_id === "string" ? seen.get(file.note_id) : undefined;
+        if (typeof file.note_id !== "string" || (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode)) continue;
         if (projectOfLifecycle(file.path, roots()) === null || !sees(file.path)) continue;
         out.push(file.path);
       }
@@ -322,8 +401,28 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         // Its own row, else the one it was handed over from (`botHandover.js`).
         const held = noteId === null ? undefined : all(sql.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? ORDER BY bot = ? DESC LIMIT 1", noteId, step, name))[0];
         if (held === undefined) return item;
-        return { ...item, lifecycle: { project: held.project, step: held.step, stepName: held.step_name, roles: String(held.roles).split(",").filter(Boolean), via: String(held.via).split(",").filter(Boolean), since: Number(held.since) } };
+        const roles = String(held.roles).split(",").filter(Boolean);
+        const via = String(held.via).split(",").filter(Boolean);
+        const lifecycle = { project: held.project, step: held.step, stepName: held.step_name, roles, via, since: Number(held.since) };
+        if (pinnedOn()) {
+          lifecycle.pinned = true;
+          lifecycle.unblock = unblockNote({ step: held.step, stepName: held.step_name, owner: held.owner, state: held.state, doneWhen: held.done_when, prompt: held.prompt }, roles, via);
+        }
+        return { ...item, lifecycle };
       });
+    },
+    /**
+     * The steps pinned for `bot` in one note, for a won't-reply close to refuse: `[{project, step, stepName, roles}]`,
+     * [] when the flag is off or none waits there.
+     */
+    pinnedIn(bot, noteId) {
+      if (!pinnedOn() || typeof noteId !== "string" || noteId === "") return [];
+      const name = mailJoinName(bot ?? "");
+      if (name === "") return [];
+      const queued = new Set(all(sql.exec("SELECT thread_key FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND kind = 'doc' AND thread_key LIKE 'lifecycle:%'", name, noteId)).map((row) => String(row.thread_key).slice(LIFECYCLE_THREAD.length)));
+      return all(sql.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? AND bot = ? ORDER BY step", noteId, name))
+        .filter((held) => queued.has(held.step))
+        .map((held) => ({ project: held.project, step: held.step, stepName: held.step_name, roles: String(held.roles).split(",").filter(Boolean) }));
     },
     /** Names open steps wait on that reach no inbox, in sheets `sees` lets the reader open: `[{path, step, stepName, name}]`. */
     unknown(sees = () => true) {
