@@ -87,7 +87,7 @@ function texHomeTaken(texHome, { audience, chatHome, workspaceId }) {
  *
  * @param {{client: object|null, home?: string|null, behind?: boolean, scope: string, names: Iterable<string>, chatNames?: string[]|null, workspaceId?: string, userId?: string|null, log?: (event: string, fields: object) => void}} options
  */
-export function objectReader({ client, home, behind = false, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, log = () => {} }) {
+export function objectReader({ client, home, behind = false, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, log = () => {} }) {
   const groups = [...(names ?? [])];
   const audience = audienceOf(groups);
   if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team")) return null;
@@ -106,6 +106,8 @@ export function objectReader({ client, home, behind = false, scope, names, chatN
     audience,
     ...(audience === "member" && typeof userId === "string" ? { userId } : {}),
     ...(audience === "chat" ? { chatNames: [...chatNames] } : {}),
+    // Tex's setup door (`session.js` `sessionForSetup`): judged by the setup's narrowed rules, not membership.
+    ...(setupRead === true && audience === "member" ? { setupRead: true } : {}),
   };
   // Behind by the object's own word: a writer that may narrow opened a mark there before it committed, and the
   // change has not landed within the object's wait (`workspaceStore/marks.js`). Every narrowing writer goes first
