@@ -79,6 +79,17 @@ describe("reading the note out of a URL", () => {
     expect(noteFromQuery("1-projects/plan.md")).toBe("1-projects/plan.md");
   });
 
+  /**
+   * A folder typed or pasted with a trailing slash, `?note=projects/`, is the folder itself. Kept as "projects/",
+   * the page drew the folder, then blanked about eleven seconds later when the listing refreshed, and a row's press
+   * opened no panel (preview pr512, 2026-12-09).
+   */
+  test("a folder with a trailing slash opens the folder", () => {
+    expect(noteFromQuery("projects/")).toBe("projects");
+    expect(noteFromQuery("areas/bots//")).toBe("areas/bots");
+    expect(noteFromQuery("projects/plan.md")).toBe("projects/plan.md");
+  });
+
   test("a repeated parameter does not become a crash", () => {
     expect(noteFromQuery(["a.md", "b.md"])).toBe("a.md");
     expect(noteFromQuery(undefined)).toBeNull();
@@ -96,6 +107,7 @@ describe("reading the note out of a URL", () => {
     ["a\\\\b.md", "a backslash"],
     ["", "empty"],
     ["   ", "whitespace"],
+    ["/", "a lone slash"],
   ])("%s opens nothing (%s)", (value) => {
     expect(noteFromQuery(value)).toBeNull();
   });

@@ -283,7 +283,7 @@ export function anchorFromQuery(value: string | string[] | undefined): string | 
  * It deliberately does **not** check that the path ends in `.md`. A folder is a
  * legitimate thing to link to and to come back to — `select` opens one — and
  * `useFileBrowser` already decides note-or-folder from the listing and the
- * extension together.
+ * extension together. A trailing slash is dropped: `projects/` is `projects`.
  */
 export function safeNotePath(raw: string): string | null {
   const trimmed = raw.trim();
@@ -292,7 +292,7 @@ export function safeNotePath(raw: string): string | null {
   if (trimmed.split("/").some((segment) => segment === "." || segment === "..")) return null;
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
-  return trimmed;
+  return trimmed.replace(/\/+$/, "") || null;
 }
 
 /* -------------------------------------------------------------------------- */
