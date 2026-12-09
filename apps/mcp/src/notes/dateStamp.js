@@ -18,7 +18,7 @@
 
 import { readDocument as readCollaborationDocument, eligible as collaborationEligible, noteFirstSavedAt } from "@context/collaboration";
 import { contentChanged, dateKeysOf, hasDateKeys, stampDates } from "./dateProperties.js";
-import { addDateKeys, contentChangedBesideDates, missingDateKeys, valueOf } from "./addedDates.js";
+import { addDateKeys, contentChangedBesideDates, createdNotAfterModified, missingDateKeys, valueOf } from "./addedDates.js";
 import { replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { announceCommittedToPresence } from "../live/presence.js";
 
@@ -251,16 +251,20 @@ export async function fillDatesPage(store, { after = null, budgetMs = FILL_BUDGE
           workspaceStyle,
         });
         if (adding(store, gap.path, text)) {
-          // With no first-save time anywhere (an old note whose row and history keep none: Bug Basher's QA, t_4s40), the
-          // earliest time known of it stands in: its own modified value or its last save. Never later than either.
-          // A modified value the note writes is copied as written, so a day stays that day in every zone.
+          // created is the earliest time known of the note: its first save where the row or history keeps one, its own
+          // modified value, or its last save. Never later than modified: a history whose only time is a stamp this pass
+          // made earlier said "created today" for a note last changed in September (Bug Basher's QA, t_4s40).
+          // A modified value the note writes is copied as written when it wins, so a day stays that day in every zone.
           const ownModified = valueOf(text, "modified");
           const ownAt = Date.parse(ownModified ?? "");
           const first = await firstSaved(store, gap.path, Number.isFinite(gap.created) ? gap.created : null);
-          const ownFirst = first === null && Number.isFinite(ownAt) && !(Number.isFinite(modifiedAt) && modifiedAt < ownAt);
-          const createdAt = first ?? (ownFirst ? ownAt : Number.isFinite(modifiedAt) ? modifiedAt : null);
+          const known = [first, ownAt, modifiedAt].filter(Number.isFinite);
+          const createdAt = known.length === 0 ? null : Math.min(...known);
+          const ownFirst = Number.isFinite(ownAt) && ownAt === createdAt;
           text = addDateKeys(gap.path, text, { previous: null, modifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : createdAt, createdAt, createdValue: ownFirst ? ownModified : null, timeZone, workspaceStyle });
         }
+        // A created later than the note's own modified (written by the first @supa pass) takes modified's value.
+        if (store.addDates === true) text = createdNotAfterModified(gap.path, text);
         if (text === current.text) continue;
         const result = await replaceNoteText(store, gap.path, { expectedEtag: current.etag, onlyCurrent: true, text });
         await announceCommittedToPresence(store, gap.path, result);
