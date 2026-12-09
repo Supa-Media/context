@@ -11,9 +11,12 @@
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
+import { delegateOfPrincipal } from "./principals.js";
 
 const { PEOPLE_FOLDER, botsHome, isBotCardPath, legacyBotsFolder } = areaRoutines;
 const { botCardsOf, cardByMailName, findBotCard, mailNameFor } = botFolders;
+const { seatOn } = mailRoles;
 
 /** How long one read of the cards answers for: a burst of mail lines reads them once. */
 const MEMO_MS = 2_000;
@@ -23,9 +26,12 @@ const MAX_CARDS = 500;
 const isBot = (properties) => (typeof properties?.bot === "string" && properties.bot.trim() !== "") || properties?.kind === "agent";
 
 /**
- * @param {{rows: any, facts: any, areasRoot: () => string | null, now?: () => number}} deps
+ * `seats` is the `CONTEXT_DELEGATE_SEAT` setting ("on", or a list of handles; `mailRoles.cjs` `seatOn`): for a person
+ * it leaves off, `seatOf` answers null and their areas read their own delegate lines, as before.
+ *
+ * @param {{rows: any, facts: any, areasRoot: () => string | null, seats?: () => string | undefined, now?: () => number}} deps
  */
-export function botDirectory({ rows, facts, areasRoot, now = Date.now }) {
+export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, now = Date.now }) {
   let memo = null;
 
   function cards() {
@@ -56,7 +62,7 @@ export function botDirectory({ rows, facts, areasRoot, now = Date.now }) {
     return found;
   }
 
-  return {
+  const directory = {
     cards,
     /** The mail name an area's holder line (`Muse`, `Muse (@shyoh)`) reaches. */
     mailOf: (holder) => mailNameFor(cards(), holder),
@@ -67,9 +73,18 @@ export function botDirectory({ rows, facts, areasRoot, now = Date.now }) {
     },
     /** The card whose bot signs `mail`, or null. */
     cardOfMail: (mail) => cardByMailName(cards(), mail),
+    /**
+     * The person's delegate seat as a mail name: their person card's `delegate:`, only when that bot is theirs
+     * (`principals.js`), and only while the seat is on. Null otherwise. One seat per person (SUPA-194).
+     */
+    seatOf(handle) {
+      if (!seatOn(seats(), handle)) return null;
+      return delegateOfPrincipal({ bots: directory, facts, areasRoot }, handle);
+    },
     /** Forget the memo (the tree changed). */
     forget() {
       memo = null;
     },
   };
+  return directory;
 }

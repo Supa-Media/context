@@ -26,6 +26,7 @@ import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads
 import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
 import { botMailRulesText } from "./botMailRules.js";
+import { seatNames } from "../tools/notes/personSeat.js";
 
 const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
 
@@ -56,15 +57,18 @@ function titleOf(folder) {
   return words === "" ? name : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The seat an `about.md` front matter says. */
-function seatOf(properties) {
+/**
+ * The seat an `about.md` front matter says. `seats` (`personSeat.js` `seatNames`) is each person owner's delegate
+ * seat, which wins over the area's own delegate line while the seat is on (SUPA-194).
+ */
+function seatOf(properties, seats = null) {
   const props = properties ?? {};
   const metricLine = text(props.metric);
   const metrics = metricLine !== "" ? [text(props.target) ? `${metricLine} · target ${text(props.target)}` : metricLine] : list(props.metrics);
   return {
     owner: text(props.owner) || null,
     // The one bot (or Tex) acting for a person owner here (the owner, 2026-11-25); a bot-owned area has none.
-    delegate: isPerson(text(props.owner)) ? text(props.delegate) || text(props.helper) || null : null,
+    delegate: isPerson(text(props.owner)) ? seats?.get(text(props.owner).toLowerCase()) || text(props.delegate) || text(props.helper) || null : null,
     modes: knownModes(Array.isArray(props.modes) ? props.modes : list(props.modes).flatMap((line) => line.split(","))),
     metric: metrics[0] ?? null,
     approvals: list(props.approvals),
@@ -182,7 +186,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
   }
   const visibleAbove = above.filter((path) => entries.some(({ key }) => key === path));
   const props = await propsOf(store, [`${area}/about.md`, ...visibleAbove]);
-  const seat = seatOf(props.get(`${area}/about.md`)?.properties);
+  const seat = seatOf(props.get(`${area}/about.md`)?.properties, await seatNames(store, [text(props.get(`${area}/about.md`)?.properties?.owner)]));
   let inheritedFrom = null;
   if (seat.owner === null) {
     for (const path of visibleAbove) {
@@ -279,12 +283,13 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder) {
   const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md"));
   const props = await propsOf(store, abouts);
   const held = [];
+  const seats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)));
   // Which areas each bot holds, for "Other bots here".
   const byBot = new Map();
   for (const path of abouts.sort()) {
     const properties = props.get(path)?.properties;
     if (!properties || !SEAT_KEYS.some((key) => properties[key] !== undefined)) continue;
-    const seat = seatOf(properties);
+    const seat = seatOf(properties, seats);
     const area = path.slice(0, -"/about.md".length);
     const bot = botOfSeat(properties);
     if (bot !== null) byBot.set(bot.toLowerCase(), [...(byBot.get(bot.toLowerCase()) ?? []), area]);
@@ -338,8 +343,9 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
     if (abouts.length === 0) return "";
     const props = await propsOf(store, abouts);
     const seats = [];
+    const personSeats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)));
     for (const path of abouts) {
-      const seat = seatOf(props.get(path)?.properties);
+      const seat = seatOf(props.get(path)?.properties, personSeats);
       if (seat.owner === null) continue;
       const area = path.slice(0, -"/about.md".length);
       const holders = `owner ${seat.owner}${seat.delegate ? `, delegate ${seat.delegate} (ask ${seat.delegate} first)` : ""}`;

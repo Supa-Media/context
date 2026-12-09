@@ -57,17 +57,38 @@ function roleArea(areasRoot, role) {
  * (`@handle`), that person's one delegate (`delegate:`, else the older `helper:`). Tex never holds an area by mail.
  * Mirrors the area branch of `botOfArea` in `apps/mcp/src/workspaceStore/botMail.js`, which calls this.
  *
+ * With `seatOf` (`(@handle) => mail name | null`, given only where the delegate seat is on), a person owner's seat is
+ * read first: one delegate per person, set on their person card (`projects/delegate-seat`, Seyi 2026-12-08).
+ *
  * Why: a role must reach the same bot an area's own mail reaches; two copies of the rule would drift apart (`agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md``).
  */
-function holderOfArea(properties) {
+function holderOfArea(properties, seatOf = null) {
   const owner = word(properties?.owner);
   if (owner === null) return null;
+  // A person's one delegate seat (their person card's `delegate:`, `projects/delegate-seat`, SUPA-194) wins over the
+  // area's own line, which is still read until it is migrated away.
+  const seat = owner.startsWith("@") && typeof seatOf === "function" ? word(seatOf(owner)) : null;
+  if (seat !== null && !seat.startsWith("@") && seat.toLowerCase() !== "tex") return seat;
   const bot = owner.startsWith("@") ? word(properties?.delegate) ?? word(properties?.helper) : owner;
   if (bot === null || bot.startsWith("@") || bot.toLowerCase() === "tex") return null;
   return bot;
 }
 
+/**
+ * Whether a person's delegate seat is on (`CONTEXT_DELEGATE_SEAT`, `projects/delegate-seat`): "on" for everyone, or a
+ * list of handles (`@seyi, @kim`) for those people only, so one person's areas can move to the seat before another's
+ * yes is in. Anything else is off.
+ */
+function seatOn(setting, handle) {
+  const said = typeof setting === "string" ? setting.trim().toLowerCase() : "";
+  if (said === "on") return true;
+  const who = typeof handle === "string" ? handle.trim().toLowerCase().replace(/^@*/, "@") : "";
+  if (said === "" || who === "@") return false;
+  return said.split(/[\s,]+/).filter(Boolean).map((each) => each.replace(/^@*/, "@")).includes(who);
+}
+
 module.exports = {
+  seatOn,
   DAY_ONE_ROLES,
   ROLE_NAMES,
   roleOf,

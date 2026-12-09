@@ -46,6 +46,7 @@ import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
+import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
@@ -457,6 +458,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   content = attached.content;
   const clash = await botPictureClash(store, scope, rules, overrides, path, content, storedBody);
   if (clash) return toolError(clash.refusal);
+  // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).
+  const seatRefused = await seatChangeRefusal(store, path, content, storedBody);
+  if (seatRefused) return toolError(seatRefused);
   if (attached.images.length) await storeNoteImages(store, attached.images);
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),

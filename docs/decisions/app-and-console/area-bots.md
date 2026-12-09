@@ -475,3 +475,28 @@ unchanged. What a simplification would cost: waking on any line (a note to
 everyone ends every hold), or a cursor over the queue rather than the log
 (what the queue dropped is never replayed). Tests:
 `apps/mcp/test/botCursor.test.mjs`.
+
+## One delegate seat per person (reverses one delegate per area)
+
+Seyi, 2026-12-08 8:56 PM ET ("anything for a human should be in the delegates
+inbox... a real human person to just have a delegate seat"), brief signed off
+by Steve Jobs, Seyi and Urkel (`projects/delegate-seat`, SUPA-194). A person
+has **one delegate seat**: their person card's `delegate:`
+(`<areas>/people/<handle>.md`), with `dead_letter:` beside it for missed asks.
+Every area that person owns is reached through the seat, so this reverses
+"one delegate per area" above. Behind `CONTEXT_DELEGATE_SEAT` (off unless
+`on`); with it off nothing changes.
+
+- **One rule.** `mailRoles.cjs` `holderOfArea(properties, seatOf)` reads a
+  person owner's seat first, then the area's old `delegate:` line, which is
+  still read until it is migrated away. The workspace object's
+  `botDirectory.seatOf` (area mail, routines, hand-overs, bug routes), mail to
+  a role (`mailRoleTo.js`) and orient's area lines all call it.
+- **Only your own bot, only by you.** The seat names a bot whose card is that
+  person's (`principals.js` `ownedBot`). `manage area { seat, dead_letter }`
+  sets the connection's own person's card and takes no area. A write that
+  changes `delegate:` or `dead_letter:` on someone else's person card is
+  refused (`tools/notes/personSeat.js` `seatChangeRefusal`).
+- **No new area delegates.** `manage area { delegate: "<bot>" }` is refused
+  with the fix; `delegate: null` still takes an old line away.
+- Tests: `apps/mcp/test/delegateSeat.test.mjs`.

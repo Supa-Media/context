@@ -136,7 +136,7 @@ export function bugRoutes(sql, deps) {
     for (const area of chainOf(start, root())) {
       const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
       if (!about || about.sealed) continue;
-      const holder = botOfArea(about.props);
+      const holder = botOfArea(about.props, bots);
       const found = holder === null ? null : holderAt(area, holder, not);
       if (found !== null) return found;
     }

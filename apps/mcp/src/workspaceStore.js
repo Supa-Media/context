@@ -247,6 +247,8 @@ export class WorkspaceStore {
       facts: store.facts,
       tell: tellBot,
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
+      // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
+      seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
       arm: () => this.tex().arm(),
     });
     store.areaRoutines = routines;
