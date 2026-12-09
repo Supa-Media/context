@@ -44,6 +44,7 @@ import {
   type NoInbox,
 } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
+import { finishProjectAfter } from "./lifecycleFinish";
 
 /** What the panel is handed to draw and change a project's lifecycle (`FolderPageHost.lifecycle`). */
 export interface ProjectLifecycleHost {
@@ -118,6 +119,8 @@ export function ProjectLifecycle({
       }
       await host.io.write(own, next, now.etag);
       remember(next);
+      // No step left open: the project shows as finished on its own (`lifecycleFinish.ts`).
+      await finishProjectAfter(host.io, project, kind, next);
       return true;
     } catch (error) {
       setProblem(`${failed}: ${error instanceof Error ? error.message : "the file did not save"}`);
@@ -144,6 +147,7 @@ export function ProjectLifecycle({
       }
       await host.io.write(own, copy);
       remember(copy);
+      await finishProjectAfter(host.io, project, kind, copy);
     } catch (error) {
       setProblem(`Couldn't start the lifecycle: ${error instanceof Error ? error.message : "the file did not save"}`);
     }

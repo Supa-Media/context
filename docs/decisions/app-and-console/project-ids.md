@@ -182,3 +182,29 @@ create lets a racing save replace a person's own lifecycle
 "an existing lifecycle.csv is never overwritten"). Copying from any template
 lets a private template's words reach a team project ("the copy never
 widens").
+
+## A finished lifecycle finishes its project (2026-12-09)
+
+Seyi, 2026-12-09 (via Grok Bot; Hermes's spec in @supa
+`areas/operations/notes/auto-done-sync-spec.md`): a project whose live step is
+done must show as Done on the Projects page, on its own. When every step of a
+project's own `lifecycle.csv` is `done` or `skipped`, its front note gets
+`status: finished` and `finished: <day in Eastern time>`
+(`apps/mcp/src/projects/lifecycleFinish.js`). A `parked`, `blocked`, `waiting`
+or `active` step is open. The rule runs wherever a step closes: the app's
+Approve, Skip and Start lifecycle (`projects/lifecycleFinish.ts` beside the
+panel), and every sheet a tool call saves through the gateway, a `write` or a
+`rows` edit (`projects/lifecycleFinishStore.js`, around the call's store in
+`tools/session.js`). The note is saved on the version read, through its
+editing history.
+
+It never archives the note, never touches a project under `archive/` or a `_`
+folder or the folder's template sheet, and never overwrites a status already
+in the Done group (`done`, `finished`, `shipped`, `complete`, `cancelled`,
+`live`, …), its date included, so a second completion writes nothing.
+
+What a "simplification" would cost: counting `parked` as closed finishes a
+project that is only on hold (`lifecycleFinish.test.mjs`, "a parked, blocked,
+waiting or active step is open"); dropping the Done-group check rewrites a
+shipped project's word and date on every save ("a Done status is never
+overwritten").
