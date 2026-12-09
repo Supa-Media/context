@@ -94,6 +94,9 @@ describe("starterLineWords", () => {
     expect(onlyStarterMark("---\nstarter: web\n---")).toBe(true);
     expect(onlyStarterMark("---\nstarter: web\nupdated: 2026-12-09\n---")).toBe(false);
     expect(onlyStarterMark("")).toBe(false);
+    // The note store stamps created/modified on every saved note (#607); a starter with only those is still only a starter.
+    expect(onlyStarterMark("---\r\nstarter: tex\r\ncreated: 2026-12-09\r\nmodified: 2026-12-09\r\n---\r\n")).toBe(true);
+    expect(onlyStarterMark("---\ncreated: 2026-12-09\nmodified: 2026-12-09\n---")).toBe(false);
     expect(
       withoutVisibility([
         { key: "starter", value: "web" },
@@ -111,6 +114,12 @@ describe("the note reader", () => {
       expect(find("note-properties")).toBeNull();
     });
   }
+
+  test("a starter as the store saves it (created and modified stamped) still opens with no Properties row", () => {
+    const find = mount(`---\nstarter: web\ncreated: 2026-12-09\nmodified: 2026-12-09\n---${BODY}`);
+    expect(find("note-starter-line")?.textContent).toBe("Starter note");
+    expect(find("note-properties")).toBeNull();
+  });
 
   test("a Tex starter note with another field keeps its Properties row, counting only that field", () => {
     const find = mount(`---\nstarter: tex\nupdated: 2026-12-09\n---${BODY}`);

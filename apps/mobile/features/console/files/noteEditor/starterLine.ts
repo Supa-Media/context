@@ -43,10 +43,20 @@ export function starterLineWords(frontmatter: string, path: string | null = null
  *
  * The Properties row opens on "1 property" for a note with one field; on a
  * starter note that row would be the first thing a new person meets, about a
- * key they never wrote. So a note whose only field is `starter:` shows the line
+ * key they never wrote. So a note whose only fields are `starter:` (and the
+ * store's dates) shows the line
  * and no Properties row. The key stays in the file, untouched.
  */
 export function onlyStarterMark(frontmatter: string): boolean {
   const rows = properties(frontmatter);
-  return rows.length > 0 && rows.every((row) => row.key === STARTER_KEY);
+  return rows.some((row) => row.key === STARTER_KEY) && rows.every((row) => STARTER_ONLY_KEYS.has(row.key));
 }
+
+/**
+ * The keys a starter note may carry and still open as only a starter: the mark
+ * itself, and the `created:` / `modified:` dates the note store stamps on every
+ * note it saves (#607). Those dates are the store's bookkeeping, not something
+ * the person wrote, so they do not bring back a "3 properties" row on a note
+ * nobody has touched.
+ */
+const STARTER_ONLY_KEYS = new Set([STARTER_KEY, "created", "modified"]);
