@@ -32,6 +32,7 @@ import { reachOf } from "@context/shared/src/botApps.cjs";
 import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFields";
 import { HealthDot, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
 import { KEY_WIDTH, Row } from "./panelFields";
+import { InlineBotPicker, MORE_AGENTS, PaletteBotPicker, pickerOption, tidyMenuItems, type PickerInputs } from "./BotPickerOptions";
 import { MODES, MODE_TIPS, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
@@ -129,7 +130,11 @@ export function PanelOwnerRows({
           ...bots.map((bot, at) => ({ id: bot, label: label(bot), detail: botDetail(cardFor(bot, "agent"), label), checked: same(delegate, bot), ...(at === 0 ? { separatorBefore: true } : {}) })),
           ...plain.map((agent, at) => ({ id: agent, label: label(agent), detail: "Agent", checked: same(delegate, agent), ...(at === 0 ? { separatorBefore: true } : {}) })),
         ];
+  const pickerInput: PickerInputs = { owner: owner ?? "", bots, plain, cardFor, label, faceOf, ...(tools.ownedAreas === undefined ? {} : { ownedAreas: tools.ownedAreas }) };
+  const option = menu?.which === "delegate" ? pickerOption : "today";
+  const menuItems = option === "c" ? tidyMenuItems(pickerInput, delegate) : ownerItems;
   const choose = (id: string) => {
+    if (id === MORE_AGENTS) return;
     const which = menu?.which;
     setMenu(null);
     if (id === ADD_BOT) return setAddingBot(true);
@@ -171,7 +176,8 @@ export function PanelOwnerRows({
               </Text>
             </DropValue>
           </Row>
-          {delegate === null ? null : (
+          {option === "a" ? <InlineBotPicker input={pickerInput} chosen={delegate} onChoose={choose} onClose={() => setMenu(null)} /> : null}
+          {delegate === null || option === "a" ? null : (
             <Text variant="treeMeta" style={[styles.muted, styles.under]}>{`Acts for ${label(owner)} here, with this area's modes and rules.`}</Text>
           )}
         </>
@@ -221,11 +227,12 @@ export function PanelOwnerRows({
       {owner === null || (ownerIsAgent && card?.bot !== "") ? null : (
         <Text variant="treeMeta" style={[styles.muted, styles.hint]}>{`How to reach ${label(owner)} is one card, shown on every area they hold.`}</Text>
       )}
-      {menu === null ? null : (
+      {menu !== null && option === "b" ? <PaletteBotPicker input={pickerInput} onChoose={choose} onClose={() => setMenu(null)} /> : null}
+      {menu === null || option === "a" || option === "b" ? null : (
         <Menu<string>
-          items={ownerItems}
+          items={menuItems}
           {...(menu.anchor === null ? {} : { anchor: menu.anchor })}
-          title={menu.which === "owner" ? "Owner" : "Delegate"}
+          title={menu.which === "owner" ? "Owner" : option === "c" ? `Delegate for ${seat.name.charAt(0).toUpperCase()}${seat.name.slice(1)}` : "Delegate"}
           onSelect={choose}
           onDismiss={() => setMenu(null)}
         />
