@@ -55,3 +55,11 @@ test("the check runs on a preview only: staging Tex sets nobody up since 2026-12
   }
   await assert.rejects(run({ APP_ENV: "preview", PREVIEW_NAME: "staging", CONVEX_DEPLOY_KEY: "fake" }, { log: () => {} }), /PREVIEW_NAME must be pr<N>/);
 });
+
+// Sabotage (Bug Basher, 2026-12-09, reverted): `exportProblem` ignoring the userId match fails this test.
+test("the usage export must leave the run's test user out", async () => {
+  const { exportProblem } = await import("./staging-text-signup-live.mjs");
+  assert.equal(exportProblem({ signups: [{ userId: "u2", channel: "tex" }] }, "u1"), null);
+  assert.match(exportProblem({ signups: [{ userId: "u1", channel: "tex" }] }, "u1"), /test user's sign-up is in the usage export/);
+  assert.match(exportProblem({}, "u1"), /no sign-ups list/);
+});

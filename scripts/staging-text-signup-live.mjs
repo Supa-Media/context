@@ -21,8 +21,9 @@
  * 3. Reads the preview's tables with the preview deploy key (`convex data`): the number's
  *    `phoneLinks` row names the new account, and that account's
  *    `signupChannels` row must exist with channel `tex`. Then the usage export
- *    (`usagePeople.exportRows`) must carry that sign-up with the same channel:
- *    that export is what `sign-ups.csv` is written from (a preview names no
+ *    (`usagePeople.exportRows`) must leave that sign-up out: a 555-01XX number is
+ *    a test user (docs/decisions/app-and-console/test-users.md), and that export
+ *    is what `sign-ups.csv` is written from (a preview names no
  *    usage workspace, so it has no sheet of its own).
  *
  * Preview only (`targetFor`). Prints step names, timings, the channel and
@@ -85,6 +86,13 @@ function parseLines(text) {
     }
   }
   return rows;
+}
+
+/** Why the usage export fails the check for test user `userId`, or null: it must hold sign-ups and leave this one out. */
+export function exportProblem(exported, userId) {
+  if (!Array.isArray(exported?.signups)) return "export: the usage export has no sign-ups list.";
+  if (exported.signups.some((s) => s?.userId === userId)) return "export: a test user's sign-up is in the usage export; sign-ups.csv would count it.";
+  return null;
 }
 
 export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -197,11 +205,12 @@ export async function run(env = process.env, { log = console.log } = {}) {
   if (row.channel !== "tex") throw new StepError(`channel: expected tex, got ${row.channel}.`);
   const since = Date.now() - 60 * 60 * 1000;
   const exported = JSON.parse(convex(["run", "functions/usagePeople:exportRows", JSON.stringify({ since }), "--preview-name", preview], env));
-  const signup = (exported?.signups ?? []).find((s) => s?.userId === link.userId);
-  if (signup === undefined) throw new StepError("export: the sign-up is not in the usage export.");
-  log(`export: sign-up row present, channel ${signup.channel ?? "none"}, ref ${signup.ref ?? "none"}`);
-  if (signup.channel !== "tex") throw new StepError(`export: expected channel tex, got ${signup.channel ?? "none"}.`);
-  log("PASS  a never-seen number texted Tex, was set up, and its sign-up landed with channel tex");
+  // A 555-01XX number makes a test user, which the usage export leaves out by design (Dev, 2026-12-07;
+  // docs/decisions/app-and-console/test-users.md): its sign-up must be absent, or the sheets would count fake people.
+  const problem = exportProblem(exported, link.userId);
+  if (problem !== null) throw new StepError(problem);
+  log("export: the test user's sign-up is left out of the usage export, as for every 555-01XX number");
+  log("PASS  a never-seen number texted Tex, was set up, its sign-up landed with channel tex, and the usage export left the test user out");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
