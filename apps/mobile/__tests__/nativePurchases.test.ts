@@ -87,7 +87,7 @@ test("native shared-workspace creation can start storage we run", () => {
     act(() => (host.querySelector('[data-testid="choose-ours"]') as HTMLElement).click());
     expect(startFree).toHaveBeenCalledTimes(1);
     act(() => root.render(createElement(WorkspaceStorageStepBody, { ...props, managed: { ...managed, mode: "settling", startedFree: true } })));
-    expect(host.textContent).toContain("Creating your bucket");
+    expect(host.textContent).toContain("Almost ready");
     expect(host.textContent).not.toContain("Payment received");
   } finally {
     act(() => root.unmount());

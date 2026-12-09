@@ -119,6 +119,13 @@ export interface ManagedOffer {
    */
   ours: { onChoose: () => void } | null;
   /**
+   * Whether the billing status has answered (or failed) yet. Until it has,
+   * `ours` is null for want of an answer rather than because there is no free
+   * start, and the first run waits instead of asking (`forkStage`). Left out,
+   * as test fixtures do, it counts as answered.
+   */
+  answered?: boolean;
+  /**
    * Whether this deployment sells (`isSelling`). Only then are the priced
    * card and the confirm screen behind it drawn; while Context is free they
    * stay dormant.
@@ -361,6 +368,7 @@ export function useManagedOffer(options: {
     startFree,
     startingFree,
     ours,
+    answered: raw !== undefined,
     selling,
   };
 }
