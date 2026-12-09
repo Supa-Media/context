@@ -40,10 +40,15 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
-  { date: "2026-12-06", newTool: true, text: "Where a workspace holds proposals, your change to a project's priority, owner, status or area waits for a person: the write answers \"proposed, waiting for a person\" with an id, and the note is unchanged until they approve in the Context app. fetch \"proposals:\" lists yours; write action withdraw (args { id }) takes one back. Only a person approves: give them the note's link." },
+  { date: "2026-12-09", text: "manage action members also manages a shared workspace's people groups, for its owner: op groups lists them, make_group (group), group_add and group_remove (group, who), and delete_group (group), which is read back first and runs only with its confirm code. An add answers how many folders or notes the person can now open through the group, and a name that fits more than one member is asked about, never guessed." },
+  { date: "2026-12-09", text: "A person has one delegate seat where it is on (CONTEXT_DELEGATE_SEAT): manage area { seat, dead_letter } (no area) names the one bot of yours that every area you own reaches, and the one that takes your missed asks, on your person card. Mail to your areas, mail to a role and orient's area lines read the seat before an area's own delegate line; manage area { delegate } then refuses a new line (null still takes one away), and only you may change your seat." },
+  { date: "2026-12-09", text: "Every new project starts with a lifecycle: the save that gives a project its id also writes lifecycle.csv beside its front note (a copy of the nearest one above it, brief step active; never over a file already there, a single-note project's beside it as x.lifecycle.csv; never under archive/ or _templates/), fills a blank owner: with the writer, and says when priority (P0 to P4) or builder is missing; orient about health lists such projects. manage project_ids { lifecycles: true, dry_run? } (owner only) writes the copy for every project made before." },
+  { date: "2026-12-08", newTool: true, text: "manage action username (args { new, dry_run? }) changes the person's own username from their own chat with Tex, never a group chat. It waits for their yes, which names the old name, the new one and the changes left; twice in a lifetime, and the old name stays theirs and keeps working. A taken or reserved name, or a third change, is refused in words." },
+  { date: "2026-12-08", text: "The id is what makes a project: a note (or a folder's front note) whose front matter holds id: SUPA-12 is a project wherever it sits, and fetch \"SUPA-12\", the Projects List and rows: projects lists read only that. Leave an id: line blank in any note and the save fills it; manage project_ids { path } does the same for one note. A copied id is replaced with a new one. The project panel lists its pull requests from data/github/pull-requests.csv's project column." },
+  { date: "2026-12-08", text: "Agent proposals are gone: a change to a project's priority, owner, status or area lands at once again, the agent_proposals tool, fetch \"proposals:\" and write action withdraw no longer exist. A project's priority is p0 to p4 (p0 the most urgent), never a rank number." },
+  { date: "2026-12-07", newTool: true, text: "Every project now has a stable id in its note's front matter (id: SUPA-12: the workspace's name and a number that never changes). Context gives a new project its id when its note is saved and keeps it through every rewrite, move and archive; fetch \"SUPA-12\" reads that project. manage action project_ids (owner only; args { dry_run? }) numbers every project made before, oldest first, writing only the id line." },
   { date: "2026-12-06", text: "orient's bot check-in (for, check: true) takes wait (seconds, at most 120: held until something new is owed, a long-poll) and cursor (the one its last answer ended with: adds what reached the bot since and left its queue, answered, closed or dropped)." },
   { date: "2026-12-06", newTool: true, text: "manage action members (a shared workspace's owner; args { op: \"list\" | \"set_role\" | \"remove\" | \"cancel_invite\", who, role, emails, confirm }; a remove is read back first and runs only with the confirm code) lists who is in it and who is invited, makes someone an editor or a member, removes them, or takes an invitation back. Co-owners and handing a workspace over stay in the Context app." },
-
   {
     date: "2026-12-05",
     text:
@@ -641,7 +646,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "6c3ac6ff";
+export const TOOL_SHAPE = "30fcc38a";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

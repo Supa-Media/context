@@ -118,8 +118,9 @@ describe("images through the file browser", () => {
   beforeEach(() => {
     calls.length = 0;
     actions[name("listFiles")] = async () => ROOT;
-    actions[name("readNote")] = async () => ({
-      path: NOTE,
+    // Each note answers at the name asked for: a read answering another name is a link forwarded to a moved note.
+    actions[name("readNote")] = async (args: never) => ({
+      path: (args as { path: string }).path,
       text: `# Note\n\n![[${KEY}|320]]\n`,
       etag: "e1",
       readOnly: false,
@@ -252,8 +253,8 @@ describe("a note that closes while the upload is in flight", () => {
   beforeEach(() => {
     calls.length = 0;
     actions[name("listFiles")] = async () => ROOT;
-    actions[name("readNote")] = async () => ({
-      path: NOTE,
+    actions[name("readNote")] = async (args: never) => ({
+      path: (args as { path: string }).path,
       text: "# Note\n",
       etag: "e1",
       readOnly: false,

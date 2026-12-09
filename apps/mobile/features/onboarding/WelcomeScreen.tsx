@@ -13,8 +13,10 @@ import { useOnboarding } from "./useOnboarding";
 import { NameStep } from "./steps/NameStep";
 import { StorageStep } from "./steps/StorageStep";
 import { ForkStep } from "./redesign/ForkStep";
+import { ManagedSettling } from "./steps/ManagedSettling";
 import { DryRunStep } from "./redesign/DryRunStep";
 import { ResumeNotice } from "./ResumeNotice";
+import { WelcomeEnd } from "./WelcomeEnd";
 import { markResumeAsked } from "./resume";
 import { useMessages } from "../messages/MessagesProvider";
 import { useMessageSlot } from "../messages/useInAppMessage";
@@ -113,13 +115,26 @@ export function WelcomeScreen() {
   if (controller.finished) {
     if (next !== null) return <Redirect href={next} />;
     const slug = controller.claimed?.slug;
-    return <Redirect href={slug === undefined ? "/console" : browseHref(slug)} />;
+    const done = slug === undefined ? "/console" : browseHref(slug);
+    /*
+      A fresh run on the web ends in a first text to Tex when its flag is on
+      (`textTex.ts`, `onboarding.text-tex`); a resumed run goes straight back.
+    */
+    if (!resuming) return <WelcomeEnd next={next} done={done} />;
+    return <Redirect href={done} />;
   }
+
+  /*
+    No storage question (SUPA-199 step 2): while the fork answers itself, the
+    page is the setting-up screen the free start leads to anyway, with its
+    title, so nothing flashes a question that is not being asked.
+  */
+  const quietFork = controller.step === "fork" && controller.forkStage !== "ask";
 
   return (
     <WelcomeChrome
-      step={controller.step}
-      shape={controller.shape}
+      step={quietFork ? "storage" : controller.step}
+      shape={quietFork ? { route: "managed" } : controller.shape}
       slug={controller.claimed?.slug ?? null}
       notice={
         fromLogin && (controller.step === "fork" || controller.step === "storage") ? (
@@ -206,6 +221,16 @@ function StepBody({ controller }: { controller: ReturnType<typeof useOnboarding>
     case "name":
       return <NameStep controller={controller} />;
     case "fork":
+      if (controller.forkStage !== "ask") {
+        return (
+          <ManagedSettling
+            state={{ paid: false, free: true, storageReady: false, slow: false }}
+            contextName={controller.claimed === null ? "your workspace" : `@${controller.claimed.slug}`}
+            onUseOwnStorage={controller.pickOwn}
+            onRetry={controller.pickManaged}
+          />
+        );
+      }
       return (
         <ForkStep
           offer={controller.forkOffer}

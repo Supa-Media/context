@@ -42,9 +42,16 @@ describe("the HTML sanitizer reports what it removes", () => {
   });
 
   test("an unknown element is named and its text is said to be kept", () => {
-    expect(html("<form><p>x</p></form>")).toEqual([
-      { what: "<form>", why: "not an element a site can use; the text inside it is kept", at: 0 },
+    expect(html("<marquee><p>x</p></marquee>")).toEqual([
+      { what: "<marquee>", why: "not an element a site can use; the text inside it is kept", at: 0 },
     ]);
+  });
+
+  test("a form that is not a Context form, and a field outside one, say how to draw a form", () => {
+    const found = html('<form><p>x</p></form><input name="name">');
+    expect(found.map((removal) => removal.what)).toEqual(["<form>", "<input>"]);
+    expect(found[0]!.why).toMatch(/data-context-form/);
+    expect(found[1]!.why).toMatch(/only inside <form data-context-form/);
   });
 
   test("attributes: an event handler, a refused link, a remote and a missing picture", () => {

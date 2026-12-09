@@ -32,7 +32,7 @@ import { reachOf } from "@context/shared/src/botApps.cjs";
 import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFields";
 import { HealthDot, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
 import { KEY_WIDTH, Row } from "./panelFields";
-import { MODES, MODE_TIPS, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, MODE_TIPS, fileKind, ownersBotsFirst, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -126,7 +126,7 @@ export function PanelOwnerRows({
           // Bots and Tex only: a person is never a delegate (the owner, 2026-11-25).
           { id: NOBODY, label: "Nobody", checked: delegate === null },
           { id: "Tex", label: "Tex", checked: same(delegate, "Tex") },
-          ...bots.map((bot, at) => ({ id: bot, label: label(bot), detail: botDetail(cardFor(bot, "agent"), label), checked: same(delegate, bot), ...(at === 0 ? { separatorBefore: true } : {}) })),
+          ...ownersBotsFirst(bots, owner, (bot) => cardFor(bot, "agent").belongsTo).map((bot, at) => ({ id: bot, label: label(bot), detail: botDetail(cardFor(bot, "agent"), label), checked: same(delegate, bot), ...(at === 0 ? { separatorBefore: true } : {}) })),
           ...plain.map((agent, at) => ({ id: agent, label: label(agent), detail: "Agent", checked: same(delegate, agent), ...(at === 0 ? { separatorBefore: true } : {}) })),
         ];
   const choose = (id: string) => {

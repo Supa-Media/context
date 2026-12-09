@@ -1,0 +1,182 @@
+/**
+ * One delegate seat per person (`projects/delegate-seat`, SUPA-194; asked by Seyi 2026-12-08 8:56 PM ET): a person's
+ * person card (`<areas>/people/<handle>.md`) says, with `delegate:`, the one bot of theirs that acts for them, and
+ * with `dead_letter:` the bot that takes their missed asks. Every area that person owns is reached through that seat,
+ * so areas stop carrying `delegate:` lines of their own. This reverses the 2026-11-25 "one delegate per area" decision
+ * (`docs/decisions/app-and-console/area-bots.md`).
+ *
+ * Behind `CONTEXT_DELEGATE_SEAT`: "on" for everyone, or a list of handles (`@seyi`) for those people only, so one
+ * person's areas move before another's yes is in (`mailRoles.cjs` `seatOn`). Off, nothing here changes anything.
+ *
+ *   - `manage area { seat, dead_letter }` sets the connection's own person's seat; never anyone else's.
+ *   - `manage area { delegate }` naming a bot is refused with the fix (`delegateRefusal`); `delegate: null` still
+ *     clears an old area line, which is how the lines are migrated away.
+ *   - A write that changes `delegate:` or `dead_letter:` on someone else's person card is refused (`seatChangeRefusal`).
+ *   - Mail to a role reads the seat first (`seatOfPerson`), as the workspace object does for area mail
+ *     (`workspaceStore/botDirectory.js` `seatOf`).
+ *
+ * The seat only ever names the person's own bot (`principals.js` `ownedBot`): a card anyone may edit must never send
+ * one person's asks to another person's bot.
+ */
+
+import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
+import { factProps } from "../../tree/facts.js";
+import { noteProperties } from "../../lists/properties.js";
+import { toolError, toolText } from "../results.js";
+import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
+
+const { cardMailName, cardName, cardOwner } = botFolders;
+const { seatOn } = mailRoles;
+
+/** The fields of a person card that make up the seat. */
+export const SEAT_FIELDS = Object.freeze(["delegate", "dead_letter"]);
+
+/** Whether the delegate seat is on for this person (`@handle`), or, with no handle, for anyone at all. */
+export const seatsOn = (store, handle) => {
+  const setting = store?.env?.CONTEXT_DELEGATE_SEAT;
+  if (handle === undefined) return typeof setting === "string" && setting.trim() !== "" && setting.trim().toLowerCase() !== "off";
+  return seatOn(setting, handle);
+};
+
+const bareHandle = (handle) => {
+  const bare = String(handle ?? "").trim().replace(/^@+/, "").toLowerCase();
+  return /^[a-z0-9][a-z0-9._-]{0,63}$/.test(bare) ? bare : null;
+};
+
+/** `<areas>/people/<handle>.md` for a person handle, or null. */
+export function personCardPath(root, handle) {
+  const bare = bareHandle(handle);
+  return bare === null || typeof root !== "string" || root === "" ? null : `${root.replace(/\/+$/, "")}/people/${bare}.md`;
+}
+
+/** The handle whose person card `path` is (`areas/people/seyi.md` → `@seyi`), or null for any other note. */
+export function personCardHandle(root, path) {
+  const prefix = `${String(root ?? "").replace(/\/+$/, "")}/people/`;
+  if (typeof path !== "string" || !path.toLowerCase().startsWith(prefix.toLowerCase())) return null;
+  const rest = path.slice(prefix.length);
+  const match = /^([a-z0-9][a-z0-9._-]{0,63})\.md$/i.exec(rest);
+  return match === null ? null : `@${match[1].toLowerCase()}`;
+}
+
+/**
+ * A text's front matter value for `field`, read by the same parser the facts layer reads it with (`tree/props.js`), so a
+ * repeated key or odd spacing is seen here as the routing sees it (Bug Basher, Dec 9: a second `delegate:` line won,
+ * the last one, while a first-line regex saw no change). "" when absent; a list is compared as its JSON.
+ */
+function frontValue(text, field) {
+  const value = noteProperties(typeof text === "string" ? text : "")[field];
+  if (value === undefined || value === null) return "";
+  return typeof value === "string" ? value.trim() : JSON.stringify(value);
+}
+
+/** Whether a front matter `kind:` says person, read from the text being written or the one it replaces. */
+const isPersonText = (text) => frontValue(text, "kind").toLowerCase() === "person";
+
+/**
+ * The refusal for a write that changes another person's seat, or null. Only `delegate:` and `dead_letter:` on a
+ * person card (`kind: person`) are guarded, and only while the seat is on: the person themself, by their handle now
+ * or a former one, may change their own.
+ */
+export async function seatChangeRefusal(store, path, content, storedBody) {
+  if (!seatsOn(store) || typeof path !== "string" || !/\/people\/[^/]+\.md$/i.test(path)) return null;
+  const owner = personCardHandle(await areasRootOf(store), path);
+  if (owner === null || !seatsOn(store, owner)) return null;
+  if (!isPersonText(content) && !isPersonText(storedBody)) return null;
+  const changed = SEAT_FIELDS.filter((field) => frontValue(content, field) !== frontValue(storedBody ?? "", field));
+  if (changed.length === 0) return null;
+  if (speakersOf(store).includes(owner)) return null;
+  return `refused: ${changed.join(" and ")} on ${path} is ${owner}'s delegate seat, and only ${owner} may change it. Leave ${changed.length === 1 ? "that line" : "those lines"} as ${changed.length === 1 ? "it is" : "they are"}, then try again. Nothing was written.`;
+}
+
+/**
+ * The seat's mail name for a person, as mail to a role reads it: their person card's `delegate:`, when it names a bot
+ * whose card is that person's own. Null when the seat is off, or nobody is named.
+ */
+export async function seatOfPerson(store, handle) {
+  if (!seatsOn(store, handle)) return null;
+  const root = await areasRootOf(store);
+  const path = personCardPath(root, handle);
+  if (path === null) return null;
+  const properties = (await factProps(store, [path]))?.get(path)?.props?.properties ?? null;
+  if (properties === null || properties.kind !== "person") return null;
+  const named = typeof properties.delegate === "string" ? properties.delegate.trim() : "";
+  if (named === "" || named.startsWith("@") || named.toLowerCase() === "tex") return null;
+  const owner = `@${bareHandle(handle)}`;
+  const found = await lookUpBot(store, named, { owner });
+  if (!found.card || found.ambiguous || cardOwner(found.card).toLowerCase() !== owner) return null;
+  const mail = cardMailName(found.card);
+  return typeof mail === "string" && mail !== "" && mail !== "tex" ? { mail, name: cardName(found.card) } : null;
+}
+
+/**
+ * Each person owner's seat, by handle (`@ana` → "Rex"), for orient's area lines: one read per person, however many
+ * areas they own. Empty while the seat is off.
+ */
+export async function seatNames(store, owners) {
+  const seats = new Map();
+  if (!seatsOn(store)) return seats;
+  for (const owner of new Set(owners.filter((each) => typeof each === "string" && each.trim().startsWith("@")).map((each) => each.trim().toLowerCase()))) {
+    const seat = await seatOfPerson(store, owner).catch(() => null);
+    if (seat !== null) seats.set(owner, seat.name);
+  }
+  return seats;
+}
+
+/**
+ * The refusal for `manage area { delegate: "<bot>" }` on an area a person owns whose seat is on, naming the fix. Null
+ * otherwise: a bot-owned area is refused elsewhere, and `delegate: null` still takes an old line away.
+ */
+export function delegateRefusal(store, delegate, owner) {
+  if (delegate === undefined || delegate === null || delegate === "") return null;
+  if (typeof owner !== "string" || !owner.trim().startsWith("@") || !seatsOn(store, owner.trim())) return null;
+  return toolError(
+    `refused: a person's delegate is their seat now, one bot for every area they own. Set yours with manage area { seat: "${String(delegate).trim()}" } (no area), ` +
+      "or pass delegate: null to take an old area line away, then try again.",
+  );
+}
+
+/**
+ * `manage area { seat, dead_letter }`: the connection's own person's delegate seat and missed-asks bot, on their
+ * person card. Each names one of their own bots; null takes it away. `change` is `setArea.js`'s front matter writer.
+ */
+export async function toolSetSeat(store, scope, rules, overrides, args, change) {
+  const me = speakerOf(store).toLowerCase();
+  if (bareHandle(me) === null) return toolError("refused: this connection acts for no person, so it has no delegate seat to set.");
+  if (!seatsOn(store, me)) return toolError(`refused: the delegate seat is not on for ${me} yet. Set an area's delegate with manage area { area, delegate } for now.`);
+  if (args.area !== undefined && args.area !== null && args.area !== "") {
+    return toolError("invalid: a delegate seat is the person's, for every area they own, so it takes no area. Leave area out, then try again.");
+  }
+  const root = await areasRootOf(store);
+  const path = personCardPath(root, me);
+  const changes = [];
+  const shown = [];
+  for (const [field, said] of [["delegate", args.seat], ["dead_letter", args.dead_letter]]) {
+    if (said === undefined) continue;
+    const label = field === "delegate" ? "seat" : "dead_letter";
+    if (said === null || said === "") {
+      changes.push([field, null]);
+      shown.push(`${label}: none`);
+      continue;
+    }
+    if (typeof said !== "string" || said.includes("\n")) return toolError(`invalid: ${label} is one bot's name on one line, or null. Pass it that way, then try again.`);
+    const name = said.trim();
+    if (name.startsWith("@")) return toolError(`refused: a person is never a delegate seat. Pass one of your own bots as ${label}, then try again.`);
+    if (name.toLowerCase() === "tex") return toolError(`refused: Tex is never a delegate seat. Pass one of your own bots as ${label}, then try again.`);
+    const found = await lookUpBot(store, name, { owner: me });
+    if (found.ambiguous || !found.card) return toolError(`refused: you have no bot called ${name}. Pass one of your own bots, as the bots page lists them, as ${label}, then try again.`);
+    if (cardOwner(found.card).toLowerCase() !== me) {
+      return toolError(`refused: ${cardName(found.card)} is ${cardOwner(found.card)}'s bot, and a seat is only ever your own bot. Pass one of yours as ${label}, then try again.`);
+    }
+    changes.push([field, cardName(found.card)]);
+    shown.push(`${label}: ${cardName(found.card)} (mail ${cardMailName(found.card)})`);
+  }
+  if (changes.length === 0) return toolError("invalid: pass seat, dead_letter or both: each one of your own bots, or null.");
+  const opened = await factProps(store, [path]);
+  const kind = opened?.get(path)?.props?.properties?.kind;
+  if (kind !== undefined && kind !== "person") return toolError(`refused: ${path} is not a person card (kind: ${kind}). Fix that note's front matter, then try again.`);
+  if (kind === undefined) changes.unshift(["kind", "person"]);
+  const wrote = await change(store, scope, rules, overrides, path, changes, { create: true });
+  if (wrote.error) return toolError(wrote.error);
+  return toolText(`${me}'s delegate seat (${path}): ${wrote.unchanged ? "already so" : "set"}. ${shown.join(" · ")}. Every area ${me} owns now reaches it.`);
+}

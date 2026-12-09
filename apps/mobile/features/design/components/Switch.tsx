@@ -4,6 +4,20 @@ import { radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
 
+/** The drawn track: a small ink switch, 30 wide by 18 high. */
+export const SWITCH_WIDTH = 30;
+export const SWITCH_HEIGHT = 18;
+/** The knob is 14 with a 2px inset on every side: 18 − 2 × 2 = 14 high, and the travel is the 26 inside the inset less the knob. */
+export const SWITCH_KNOB = 14;
+/** The press target: 44 × 44, reached with `hitSlop` so the drawn part keeps its size. */
+export const SWITCH_HIT = 44;
+const SWITCH_HIT_SLOP = {
+  top: (SWITCH_HIT - SWITCH_HEIGHT) / 2,
+  bottom: (SWITCH_HIT - SWITCH_HEIGHT) / 2,
+  left: (SWITCH_HIT - SWITCH_WIDTH) / 2,
+  right: (SWITCH_HIT - SWITCH_WIDTH) / 2,
+};
+
 /**
  * A switch: one thing, on or off, changed in place.
  *
@@ -16,24 +30,21 @@ import { FocusRing } from "./FocusRing";
  * is — the plugin's name is the label, and the switch is the answer. Drawing
  * that as a checkbox card would put the question twice on one row.
  *
- * ## The colours, and the one rule about them
+ * ## The colours
  *
- * On is `accent` — the single hue the palette spends on "here, active, yours" —
- * and never a status tone. A switch that turned `ok` green when the thing was
- * healthy would be a status light somebody can press, and the two really do
- * come apart: a plugin that crash-looped is off without anybody having turned
- * it off. The control says what you set; a pill beside it says what happened.
- *
- * Off is `surface3`, the same raised fill a selected row uses, so an off switch
- * is a shape on the card rather than an outline — this palette carries
- * separation in surface value and keeps its one hairline for dividing rows.
+ * A small ink switch, not a coloured one. On is the page's ink (`text`) filled
+ * with a paper (`ground`) knob; off is an outline in `lineStrong` with a `muted`
+ * knob. The accent and the status tones are not used: a switch that turned
+ * green when the thing was healthy would be a status light somebody can press,
+ * and the two really do come apart. The control says what you set; a pill
+ * beside it says what happened.
  *
  * ## Geometry
  *
- * 40×24 with a 20px knob and a 2px inset: the knob's travel is the padding, so
- * there is no offset constant to keep in step with the width. `hitSlop` takes
- * the press target past the 44px minimum without the drawn control having to
- * grow into a phone-sized part — the same trick the icon buttons use.
+ * 30×18 with a 14px knob and a 2px inset (a 1px outline plus 1px of padding):
+ * the knob's travel is the padding, so there is no offset constant to keep in
+ * step with the width. `hitSlop` takes the press target to 44×44 without the
+ * drawn control having to grow — the same trick the icon buttons use.
  */
 export function Switch({
   value,
@@ -73,7 +84,7 @@ export function Switch({
       aria-checked={value}
       accessibilityLabel={label}
       disabled={disabled}
-      hitSlop={10}
+      hitSlop={SWITCH_HIT_SLOP}
       onPress={() => onValueChange(!value)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -98,35 +109,31 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
+  /* A 1px outline and 1px of padding make the knob's inset 2px from the outer edge. Off has no fill: the track is the outline. */
   track: {
-    width: 40,
-    height: 24,
+    width: SWITCH_WIDTH,
+    height: SWITCH_HEIGHT,
     borderRadius: radii.pill,
-    padding: 2,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    padding: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
-    backgroundColor: colors.surface3,
   },
   trackOn: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.text,
+    borderColor: colors.text,
     justifyContent: "flex-end",
   },
   knob: {
-    width: 20,
-    height: 20,
+    width: SWITCH_KNOB,
+    height: SWITCH_KNOB,
     borderRadius: radii.pill,
     backgroundColor: colors.muted,
   },
-  /*
-    `ink` is the ground colour in either palette — near-black on Graphite,
-    near-white on Paper — which is exactly what a knob sitting on an accent
-    fill needs, since the accent is light on the dark ground and dark on the
-    light one. Naming the ground rather than a literal is what keeps this
-    correct in both.
-  */
   knobOn: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.ground,
   },
   disabled: {
     opacity: 0.5,

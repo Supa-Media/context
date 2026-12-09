@@ -41,6 +41,7 @@ import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
 import { deliveredKind } from "../mail/kinds.js";
 import { isArchivedPath } from "../mail/archive.js";
+import { newJoins, owedTo } from "./mailRedeliver.js";
 
 const { parseMail, SILENT_KINDS } = mail;
 const { mailJoinName } = areaBots;
@@ -104,8 +105,11 @@ export function helperOfNote(path) {
   return match === null || !isNotePath(path) ? null : match[1];
 }
 
-/** The bot an area's `about.md` props say answers its mail: a bot owner, else a person owner's delegate; or null. */
-export function botOfArea(propsJson) {
+/**
+ * The bot an area's `about.md` props say answers its mail: a bot owner, else a person owner's delegate seat (when
+ * `bots.seatOf` answers, `botDirectory.js`), else the area's own delegate line; or null.
+ */
+export function botOfArea(propsJson, bots = null) {
   let properties;
   try {
     properties = JSON.parse(propsJson ?? "null")?.properties ?? {};
@@ -119,7 +123,7 @@ export function botOfArea(propsJson) {
     return holder.startsWith("@") || holder.toLowerCase() === "tex" ? null : holder;
   }
   // The area's holder: one rule, shared with mail to a role (`mailRoles.cjs`, agent mail v2 change 8).
-  return holderOfArea(properties);
+  return holderOfArea(properties, bots?.seatOf ?? null);
 }
 
 /**
@@ -148,12 +152,12 @@ export function cardFolderBot(area, propsJson) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: {bot: string, area: string, note: string, from: string}) => void, defer?: (work: () => void) => void}} deps
  */
-export function botMailWatch(sql, { rows, objects, facts, tell, routines = null, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function botMailWatch(sql, { rows, objects, facts, tell, routines = null, seats = () => undefined, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   // The seat each sender writes from, so a reply reaches whoever holds the asking seat now (`mailRoute.js`).
   // The bot cards, so a holder line reaches the mail name its card says (`botDirectory.js`).
-  const bots = routines?.bots ?? botDirectory({ rows, facts, areasRoot: findAreasRoot, now });
-  const route = mailRoute(sql, { rows, facts, areasRoot: findAreasRoot, holderOf: botOfArea, mailOf: bots.mailOf, isBotMail: (name) => bots.cardOfMail(name) !== null });
+  const bots = routines?.bots ?? botDirectory({ rows, facts, areasRoot: findAreasRoot, seats, now });
+  const route = mailRoute(sql, { rows, facts, areasRoot: findAreasRoot, holderOf: (props) => botOfArea(props, bots), mailOf: bots.mailOf, isBotMail: (name) => bots.cardOfMail(name) !== null });
   // An ask that links a task note closes when that note is saved finished (`askUntil.js`).
   const until = askUntil(sql, { facts, inbox: () => routines?.inbox ?? null, now });
   const pending = new Map(); // noteId → whether only a fresh line may be told (its row landed, its bytes did not change)
@@ -167,7 +171,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const area = routines?.areaOfRoutine?.(path) ?? null;
     if (area === null) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
-    const holder = botOfArea(about?.props);
+    const holder = botOfArea(about?.props, bots);
     if (holder === null || about?.sealed) return;
     routines.recordMail(noteId, area, holder, path);
   }
@@ -183,7 +187,10 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const object = objects.get(`notes/${noteId}.md`);
     if (!object?.body) return;
     const text = new TextDecoder().decode(object.body);
-    const lines = parseMail(text).events.filter((event) => event.kind === "mail");
+    const events = parseMail(text).events;
+    // A bot that just joined is handed the asks it was named in here before (`mailRedeliver.js`, Hermes t_yrxi).
+    redeliver(noteId, row, area, events);
+    const lines = events.filter((event) => event.kind === "mail");
     const newest = lines[lines.length - 1];
     // The thread the line is in and its opener's topic, for the bot's webhook (`projects/mail-threading`, draft 3 §1).
     const threadOf = (line) => ({ thread: line.thread, ...(() => {
@@ -206,7 +213,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     if (fresh.length === 0) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
     if (about?.sealed) return;
-    const holder = botOfArea(about?.props);
+    const holder = botOfArea(about?.props, bots);
     const folderBot = holder === null ? null : cardFolderBot(area, about?.props);
     // A helper's note wakes only the bot whose own folder it is in, never an area's bot.
     if (folderBot === null && helperOfNote(row.path) !== null) return;
@@ -225,6 +232,22 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
       routines?.inbox?.states?.track({ bot: message.bot, noteId, note: row.path, thread: message.thread ?? null }, message, reply);
     };
     for (const line of fresh) noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake });
+  }
+
+  /** Each new join by a bot with a card: the lines still owed to it here go in its queue, as asks sent now. */
+  function redeliver(noteId, row, area, events) {
+    for (const { event, index } of newJoins(sql, noteId, events, now())) {
+      const name = event.from;
+      if (bots.cardOfMail(name) === null) continue;
+      for (const line of owedTo(events, name, index)) {
+        routines?.inbox?.add({ bot: name, noteId, note: row.path, kind: "mail", area, from: line.from, at: now(), ask: true, addressed: "one", thread: line.thread, text: line.text });
+        try {
+          Promise.resolve(tell({ bot: name, area, note: row.path, from: line.from, thread: line.thread })).catch(() => null);
+        } catch {
+          // A wake that fails leaves the ask in the queue for the bot's check-in.
+        }
+      }
+    }
   }
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */

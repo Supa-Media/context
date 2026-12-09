@@ -40,7 +40,11 @@ rules and the text in one place that answers both in one call.
   an offline edit's merge (`replace.js`), so it is read from the bucket, never
   copied in, and saving a document's state drops the object's copies of the
   ones it no longer names after ten minutes (a save writes its version before
-  the state that names it). Every version is still written to the bucket, so
+  the state that names it). Each save also sweeps one other document, in key
+  order round the workspace, the same way, so a document nobody saves again
+  is pruned too (SUPA-174, `store/revisionSweep.js`; a state over 2 MB is not
+  read inside a request and is left). Nothing leaves the object until the
+  bucket holds it. Every version is still written to the bucket, so
   an export or a purge lists the bucket's. Reversing it puts a busy
   workspace over the 10 GB object limit. Tests: `apps/mcp/test/workspaceRouting.test.mjs`.
 - **Not in it**: pictures and other files (`files/**`) go to a files bucket of

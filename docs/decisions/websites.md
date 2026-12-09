@@ -691,7 +691,7 @@ the row or its count goes, or an unclosed block swallows the note again.
 
 _Decided by the owner, 2026-10-02._ `layout.html.md`, named layouts,
 `*.css.md` and HTML pages, sanitized twice and never run on context.lc:
-[websites/code-notes.md](./websites/code-notes.md).
+[websites/code-notes.md](./websites/code-notes.md); forms in them, [site-forms](./websites/site-forms.md); the address's query, [url-params](./websites/url-params.md).
 
 ## Every website is also at `<handle>.ctxlc.site`
 

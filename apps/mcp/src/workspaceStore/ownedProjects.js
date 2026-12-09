@@ -1,0 +1,87 @@
+/**
+ * The projects a bot owns or builds that are not finished, for its check-in (Seyi, 2026-12-09 8:21 AM ET, t_pqsp: "I
+ * feel like I already asked for this but literally its not getting done"). Owned work shows in every mail check, even
+ * one with no mail, so a bot never loses a project because nobody wrote to it.
+ *
+ *   - **Which projects.** `<projects>/<name>/about.md`, one level down, as the stall watch reads them
+ *     (`projectStalls.js`), whose `owner:` or `builder:` names the bot (its name or its mail name; a list or several
+ *     names split on commas, `and`, `with`, and words in brackets such as "co-owner Bug Basher" count too).
+ *   - **Not finished.** Any status outside the Done group (`lists/statuses.js` `KNOWN_WORDS.done`: done, finished,
+ *     shipped, cancelled, archived…), so a paused or backlog project still shows, marked so. No status shows as none.
+ *   - **Next due.** The earliest of the `due:` front matter line, the first dated timeline step after the project's
+ *     last update (`projectSteps.js` `nextStepAfter`), and its soonest due open lifecycle step (`lifecycle.csv`, as
+ *     the lifecycle watch keeps it), each read in Eastern Time; overdue when it has passed.
+ *   - **Privacy.** Only notes the reader may already open (`sees`); paths, statuses, priorities, the next step's name
+ *     and times only, never a note's body.
+ */
+
+import { KNOWN_WORDS, foldStatus } from "../lists/statuses.js";
+import { PROJECT_ZONE, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
+
+/** Projects one check-in lists at most. */
+export const MAX_OWNED = 40;
+
+const DONE = new Set(KNOWN_WORDS.done);
+
+/** Whether a project's status says it is finished: a Done word, or a status that starts with one ("done Dec 8"). */
+export function isFinished(status) {
+  const folded = foldStatus(typeof status === "string" ? status : Array.isArray(status) ? status.join(" ") : "");
+  if (folded === "") return false;
+  if (DONE.has(folded)) return true;
+  const first = folded.split(/[\s,;:(-]+/)[0];
+  return DONE.has(first);
+}
+
+/** Every name a project's `owner:` or `builder:` value holds: `"Steve Jobs (co-owner Bug Basher)"` → both. */
+export function namesIn(value) {
+  const text = Array.isArray(value) ? value.filter((each) => typeof each === "string").join(", ") : typeof value === "string" ? value : "";
+  return text
+    .replace(/[()[\]]/g, ",")
+    .split(/,|;|\/|\band\b|\bwith\b|\bco-owner\b|\bco-builder\b/i)
+    .map((each) => each.replace(/^\s*@?/, "").trim())
+    .filter((each) => each !== "");
+}
+
+const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)).trim();
+
+/**
+ * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
+ *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
+ *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
+ * @param {string} bot the bot's mail name
+ * @param {(path: string) => boolean} sees this reader's clearance
+ * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null}>}
+ */
+export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
+  const found = [];
+  for (const row of projects()) {
+    if (!sees(row.path)) continue;
+    const props = propsAt(row.path);
+    if (props === null || isFinished(props.status)) continue;
+    const owns = namesIn(props.owner).some((name) => isBot(name, bot));
+    const builds = namesIn(props.builder).some((name) => isBot(name, bot));
+    if (!owns && !builds) continue;
+    const role = owns && builds ? "owner and builder" : owns ? "owner" : "builder";
+    let due = parseDue(said(props.due), PROJECT_ZONE);
+    let step = null;
+    const text = textOf(row.noteId);
+    if (text !== null) {
+      const next = nextStepAfter(projectSteps(text), updatedAt(row, props));
+      if (next !== null && (due === null || next.due < due)) {
+        due = next.due;
+        step = next.step || null;
+      }
+    }
+    const open = lifecycleDue(row.path);
+    if (open !== null && (due === null || open.due < due)) {
+      due = open.due;
+      step = open.step;
+    }
+    const priority = said(props.priority);
+    found.push({ path: row.path, status: said(props.status), priority: priority === "" ? null : priority, role, due, step });
+  }
+  // Soonest due first, then the ones with no date, each by priority (P0 first) and path.
+  const rank = (item) => (item.priority !== null && /^p\d$/i.test(item.priority) ? Number(item.priority.slice(1)) : 9);
+  found.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return found.slice(0, MAX_OWNED);
+}

@@ -246,6 +246,17 @@ beforeEach(() => {
   mockHints.length = 0;
 });
 
+/** The editor inside a frame whose `setScrolledAway` the test can watch; with none, the frame's own default. */
+function frameAround(setScrolledAway: ((away: boolean) => void) | undefined, editor: ReturnType<typeof createElement>) {
+  if (setScrolledAway === undefined) return editor;
+  const { FrameContext } = require("../features/app/appFrame/context") as typeof import("../features/app/appFrame/context");
+  const Probe = () => {
+    const frame = (require("../features/app/appFrame/context") as typeof import("../features/app/appFrame/context")).useFrame();
+    return createElement(FrameContext.Provider, { value: { ...frame, setScrolledAway } }, editor);
+  };
+  return createElement(Probe);
+}
+
 /**
  * A phone, mounted for real.
  *
@@ -256,7 +267,8 @@ beforeEach(() => {
  */
 function mountEditor(
   width: number,
-  { state = stateFor(), canEdit = true, presence, notePaths }: {
+  { state = stateFor(), canEdit = true, presence, notePaths, setScrolledAway }: {
+    setScrolledAway?: (away: boolean) => void;
     state?: EditorState;
     canEdit?: boolean;
     notePaths?: readonly string[];
@@ -290,7 +302,7 @@ function mountEditor(
 
   act(() => {
     root.render(
-      createElement(NoteEditor, {
+      frameAround(setScrolledAway, createElement(NoteEditor, {
         state,
         canEdit,
         presence,
@@ -300,7 +312,7 @@ function mountEditor(
         onDiscard: jest.fn() as () => void,
         onUseTheirs: jest.fn() as () => void,
         onKeepMine: jest.fn() as () => void,
-      }),
+      })),
     );
   });
 
@@ -333,9 +345,10 @@ function mountEditor(
      * exercised is the handler the component actually attached rather than a
      * callback this file invented for itself.
      */
-    scroll: () => {
+    scroll: (to?: number) => {
       const scroller = find("note-scroll");
       if (scroller === null) throw new Error("the note has no scroller");
+      if (to !== undefined) scroller.scrollTop = to;
       act(() => {
         scroller.dispatchEvent(new Event("scroll"));
       });
@@ -842,6 +855,26 @@ describe("every key says what it is", () => {
     for (const key of keys) {
       expect(key.getAttribute("aria-label")).not.toBe("");
       expect(key.getAttribute("aria-label")).not.toBeNull();
+    }
+  });
+});
+
+describe("the bottom bar while reading on (N-P1)", () => {
+  test("scrolling on down a note on a phone puts the bar away, and back up brings it back", () => {
+    const calls: boolean[] = [];
+    const app = mountEditor(390, { setScrolledAway: (away) => calls.push(away) });
+    calls.length = 0;
+    // react-native-web drops a scroll event within 16ms of the last (`scrollEventThrottle`), so time moves on.
+    let now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      app.scroll(400);
+      expect(calls.at(-1)).toBe(true);
+      now += 100;
+      app.scroll(300);
+      expect(calls.at(-1)).toBe(false);
+    } finally {
+      clock.mockRestore();
     }
   });
 });

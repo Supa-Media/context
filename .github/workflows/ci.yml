@@ -216,6 +216,8 @@ jobs:
           - 'apps/mcp/src/controlPlane.js'
           - 'apps/mcp/src/controlPlane/**'
           - 'apps/mcp/src/crypto/**'
+          - 'apps/mcp/src/data/formula/**'
+          - 'apps/mcp/src/data/sync/usageToolCalls.js'
           - 'apps/mcp/src/encryption.js'
           - 'apps/mcp/src/encryption/**'
           - 'apps/mcp/src/forms.js'
@@ -240,6 +242,7 @@ jobs:
           - 'apps/mcp/src/plugins/**'
           - 'apps/mcp/src/presence.js'
           - 'apps/mcp/src/privacy/**'
+          - 'apps/mcp/src/projects/**'
           - 'apps/mcp/src/search/**'
           - 'apps/mcp/src/session.js'
           - 'apps/mcp/src/sessionPayload.js'
@@ -782,6 +785,8 @@ jobs:
             apps/mcp/src/controlPlane.js
             apps/mcp/src/controlPlane/**
             apps/mcp/src/crypto/**
+            apps/mcp/src/data/formula/**
+            apps/mcp/src/data/sync/usageToolCalls.js
             apps/mcp/src/encryption.js
             apps/mcp/src/encryption/**
             apps/mcp/src/forms.js
@@ -806,6 +811,7 @@ jobs:
             apps/mcp/src/plugins/**
             apps/mcp/src/presence.js
             apps/mcp/src/privacy/**
+            apps/mcp/src/projects/**
             apps/mcp/src/scan/**
             apps/mcp/src/search/**
             apps/mcp/src/session.js

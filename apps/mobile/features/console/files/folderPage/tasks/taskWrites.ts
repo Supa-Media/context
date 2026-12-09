@@ -73,6 +73,11 @@ export interface NewTask {
   readonly tags?: readonly string[];
   /** `YYYY-MM-DD`. */
   readonly due?: string | null;
+  /**
+   * A project, added where the rows are projects: written with an `id:` line left blank, which the save fills from
+   * the workspace's counter. The id is what makes it a project (`projectIds.ts`).
+   */
+  readonly project?: boolean;
 }
 
 type Changes = readonly (readonly [string, PropertyWriteValue])[];
@@ -166,7 +171,7 @@ export function newTaskText(task: NewTask): { text: string } | { problem: string
   if (title === "") return { problem: "Give the task a name." };
   const status = task.status.trim();
   if (status === "") return { problem: "A task needs a status." };
-  if (task.priority != null && !PRIORITIES.includes(task.priority)) return { problem: "That priority isn’t one of Urgent, High, Medium or Low." };
+  if (task.priority != null && !PRIORITIES.includes(task.priority)) return { problem: "That priority isn’t one of P0, P1, P2, P3 or P4." };
   if (task.due != null && parseIsoDay(task.due) === null) return { problem: "That due date isn’t a day." };
   const owners = dedupe(task.owners ?? []);
   const tags = dedupe(task.tags ?? []);
@@ -182,6 +187,8 @@ export function newTaskText(task: NewTask): { text: string } | { problem: string
     if ("error" in changed) return { problem: `That can’t be saved: ${changed.error}.` };
     text = changed.text;
   }
+  // The blank line asks the save for the next id; `setNoteProperty` takes no empty value, so it goes in by hand.
+  if (task.project === true) text = text.replace(/^---\n/, "---\nid:\n");
   return { text };
 }
 

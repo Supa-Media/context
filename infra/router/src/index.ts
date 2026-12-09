@@ -20,6 +20,7 @@ import { notFoundResponse, publicPageResponse } from "./publicPages";
 import { labRedirectResponse } from "./labRedirect";
 import { textsSimulatorResponse } from "./textsSimulator";
 import { devSignInResponse } from "./devSignIn";
+import { signInDeviceResponse } from "./signInDevice";
 import { messagesCardResponse } from "./messagesCards";
 import { pictureResponse } from "./messagesPicture";
 import { threadsResponse } from "./messagesThreads";
@@ -75,6 +76,8 @@ async function platformResponse(request: Request, url: URL, env: Env, ctx: Execu
     if (simulator !== null) return await simulator;
     const devSignIn = devSignInResponse(request, url, env); // previews and staging only
     if (devSignIn !== null) return await devSignIn;
+    const device = signInDeviceResponse(request, url, env); // the signed-in device's id, in an httpOnly cookie
+    if (device !== null) return await device;
     const threads = await threadsResponse(request, url, env); // a chat's live view of its jobs
     if (threads !== null) return threads;
     const picture = await pictureResponse(request, url, env); // a drawn card's picture, for its opened card

@@ -15,6 +15,18 @@ import { goHome, tap, tapFolderOnHome, waitForNote } from "./helpers";
  * `placeholderData/ada.ts`.
  */
 
+/*
+  WebKit refuses an opaque-origin frame's own script under any enforcing
+  `'self'` on plain HTTP and runs it on HTTPS, so over the plain fixture server
+  the diagram frame never draws in WebKit (`cspDiagramFrame.spec.ts` keeps that
+  as an asserted control). Production is HTTPS, and the browser workflow runs
+  this file there with `E2E_HTTPS=1`; the nightly full suite is plain HTTP.
+*/
+test.skip(
+  ({ browserName }) => browserName === "webkit" && process.env.E2E_HTTPS !== "1",
+  "WebKit draws the diagram frame only over HTTPS: run with E2E_HTTPS=1",
+);
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/e2e-fixture");
   await page.getByTestId("note-scroll").waitFor();

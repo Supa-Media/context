@@ -45,11 +45,12 @@ import { FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_PANEL_WIDTH, RANKED_WIDTH, RankedList } from "./projects/RankedList";
 import { reposOf } from "./projects/prState";
 import { columnDropFor } from "./projects/dropPlans";
-import { viewerHandle } from "./projects/rankMoves";
-import { useAgentProposals } from "./projects/useAgentProposals";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
+import { projectListItems } from "./projects/projectIds";
+import { useOutsideProjects } from "./projects/useOutsideProjects";
+import { useSheetIndex } from "./projects/sheetPrs";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
@@ -62,7 +63,7 @@ import { estimateOf } from "./taskProps";
 import { AREA_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasView } from "./areas/AreasView";
 import { areaTree } from "./areas/seat";
-import { areasFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
+import { archiveFolderNow, areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";
 import { useAreaChoices } from "./areas/useAreaChoices";
 import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
@@ -217,8 +218,21 @@ export function FolderPage({
     () => (described === null || folder === "" ? null : summarizeFolder(folder, described)),
     [described, folder],
   );
-  const { items, skipped } = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
-  // The List draws the listing in the tree's order: with the redesign on, it is told the ranks to put first.
+  // The id is what makes a project: the Projects List's rows are the folder's id'd projects and those kept anywhere else.
+  const projectsList = redesign && projectsRoot !== "" && folder === projectsRoot;
+  const outsideProjects = useOutsideProjects(host?.source, projectsList);
+  // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
+  const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
+  const listed = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
+  const skipped = listed.skipped;
+  const items = useMemo(
+    () =>
+      projectsList
+        ? projectListItems(folder, listed.items, backlogFolderOf(listed.items, folder)?.path ?? null, outsideProjects, archiveFolderNow())
+        : listed.items,
+    [projectsList, folder, listed.items, outsideProjects],
+  );
+  // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);
   useEffect(() => {
@@ -270,8 +284,6 @@ export function FolderPage({
   const siblingsInUse = useMemo(() => ownersInUse(siblings), [siblings]);
   // The viewer's own words are asked about only where a List can say "Mine": a projects folder.
   const me = isProjectsFolder(folder) ? host?.me : undefined;
-  // Who a rank write is stamped as (`ranked-by`): the viewer's handle, as the page holds it.
-  const viewer = viewerHandle(me);
   const ownerWords = useMemo(() => [...inUse, ...siblingsInUse, ...(me ?? [])], [inUse, siblingsInUse, me]);
   const resolved = useOwnerLabels(host?.source.resolveOwners, ownerWords);
   // The bots folder beside the Areas folder, and each bot's folder in it, is drawn as the bots (`areas/useBotsFolder.ts`).
@@ -365,14 +377,12 @@ export function FolderPage({
   // A project's own page offers the areas it can serve.
   // The Projects List's rows show the areas too, so the page reads them as a project's page does.
   const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage || drawsRedesign);
-  // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
+  // The folder's projects with the Backlog folder left out: the Board, Lanes and panel write these.
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
-  // Agents' pending changes on the Projects List (Steve Jobs, 2026-12-05; on for everyone, 2026-12-07).
-  const agentProposals = useAgentProposals(host?.workspaceId ?? null, folder, drawsRedesign);
   // The Projects folder's own `repos:` line: where the team's short "context#371" is read and opened (`reposOf`).
   const folderRepos = useMemo(() => reposOf(summary?.properties), [summary?.properties]);
   const projectWrites = drawsRedesign
-    ? { items: projectItems, viewer, repos: folderRepos, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
+    ? { items: projectItems, repos: folderRepos, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
     : null;
 
   if (host === undefined) {
@@ -465,16 +475,15 @@ export function FolderPage({
   // A lane's head draws its owner's face (a bot's own picture, a person's initials), as a card's owner does.
   const laneLead =
     view === "lanes" ? (lane: FolderGroup) => <OwnerFace face={faceFor({ faceOf, owners }, lane.value === "" ? undefined : lane.value)} /> : null;
-  // With the redesign on, a drop on a column's header or cards re-ranks, or changes the status (the Board) or the
+  // With the redesign on, a drop on a column's header or into an empty column changes the status (the Board) or the
   // owner (Lanes) (`projects/dropPlans.ts`).
   const boardSpotDrop =
     !drawsRedesign || actions.onChoose === null
       ? undefined
       : columnDropFor(view === "lanes" ? "owner" : "status", projectItems, {
-          performMany: tasks.controls?.performMany ?? null,
           write: tasks.choose,
           say: (message) => host.tasks?.say(message),
-        }, { by: viewer, now });
+        });
   // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
   // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
   // project's main note and stays a row (the owner, 2026-11-17).
@@ -646,7 +655,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} flush={rankedWide !== null} style={styles.contents}>
+      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} flush={rankedWide !== null || (boardLike && drawsRedesign)} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
         ) : seats ? (
@@ -695,22 +704,20 @@ export function FolderPage({
                     filter={projectLook.look.filter}
                     onState={projectLook.choose}
                     now={now}
-                    viewer={viewer}
                     owners={owners}
                     faceOf={faceOf}
                     canWrite={tasks.choose !== null}
-                    performMany={tasks.controls?.performMany ?? null}
                     write={tasks.choose}
                     onOpen={openItem}
                     pageWidth={pageWidth}
+                    sheet={prSheet}
                     statusWords={GROUPS.flatMap((group) => list[group])}
                     doneWords={list.done.map((word) => word.toLowerCase())}
                     openPath={panel.path}
-                    proposals={agentProposals.view}
                     say={(message) => host.tasks?.say(message)}
                     repos={folderRepos}
+                    {...(host.lifecycle === undefined || host.source === undefined ? {} : { lifecycleSource: host.source })}
                   />
-                  {agentProposals.link}
                   </View>
                 </View>
               ) : (

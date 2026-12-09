@@ -4,6 +4,7 @@ import type { EdgeInsets } from "react-native-safe-area-context";
 import { layout } from "../../design/tokens";
 import type { FrameState, Regions } from "../frame";
 import { asideUnfolded } from "./useFrameController";
+import { CARD_LEFT } from "./noteCardStyles";
 
 /** The folded right panel's width, in points: one column of tab buttons (`AsideStrip`). */
 /**
@@ -110,6 +111,7 @@ export function frameBody({
       */}
       <View
         style={[styles.editor, !compact && styles.editorCard]}
+        testID="frame-note-card"
         {...(regions.scrim ? INERT : null)}
         importantForAccessibility={regions.scrim ? "no-hide-descendants" : "auto"}
       >
@@ -233,8 +235,13 @@ export function frameBody({
         reach.
 
         `left` is arithmetic on tokens rather than a measurement, so it is
-        correct on the first frame. Measuring the rail would put the panel
-        at zero for a frame and slide it into place, which reads as a bug.
+        correct on the first frame. Measuring would put the panel at zero
+        for a frame and slide it into place, which reads as a bug. The sum
+        is what stands left of the note with the tree folded: the closed
+        seam, then the note card's inset. It used to add the rail's 7pt
+        seam as well, which outlived the rail and left the peek 1pt over
+        the card's gutter instead of on its edge (the nightly WebKit
+        `panels.spec.ts` caught it).
       */}
       {regions.explorer === "peek" ? (
         <Pressable
@@ -242,7 +249,7 @@ export function frameBody({
             styles.explorerPeek,
             styles.panelRounded,
             {
-              left: layout.seamWidth + layout.seamClosedWidth,
+              left: layout.seamClosedWidth + CARD_LEFT,
               width: state.explorerWidth,
             },
           ]}

@@ -61,6 +61,33 @@ export const emailProofTables = {
     .index("by_expiresAt", ["expiresAt"]),
 
   /**
+   * A device this person signed in from, by a server-issued id (sign-in
+   * alerts step 2, SUPA-5; `lib/signInDevices.ts`). The id itself is never
+   * stored: only its SHA-256, which nothing returns. The label is a coarse
+   * "Chrome on Mac", for Account › Signed in. Kept 90 days from the last
+   * sign-in on it, and forgotten on "sign out everywhere", "This wasn't me"
+   * and account deletion. Written only while `SIGN_IN_DEVICES` is not off.
+   */
+  signInDevices: defineTable({
+    userId: v.id("users"),
+    hashedDevice: v.string(),
+    label: v.string(),
+    /** When this device first signed in to this account (within its 90 days). */
+    firstSeenAt: v.number(),
+    lastSeenAt: v.number(),
+    /** The session its latest sign-in made, for Account › Signed in and the new-device check. */
+    sessionId: v.id("authSessions"),
+    /** The session that first signed in from it: for that one session it was a new device. */
+    firstSessionId: v.id("authSessions"),
+    expiresAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_device", ["userId", "hashedDevice"])
+    .index("by_device", ["hashedDevice"])
+    .index("by_session", ["sessionId"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  /**
    * Phone sign-in paused by "This wasn't me". While a row exists, the phone
    * signs nobody in and the texting assistant does not answer it; signing in
    * by email and confirming with an emailed code lifts it.

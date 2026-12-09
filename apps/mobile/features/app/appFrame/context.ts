@@ -203,6 +203,12 @@ export interface FrameApi {
   accessoryOpen: boolean;
   setAccessoryOpen: (open: boolean) => void;
   /**
+   * The reader has scrolled on down a note, so the bottom toolbar is put away
+   * until they scroll back up (`scrollAway.ts`, phone audit N-P1).
+   */
+  scrolledAway: boolean;
+  setScrolledAway: (away: boolean) => void;
+  /**
    * Where the file tree puts its tools while the title bar has a row over it,
    * or `null` when it has none and the tree keeps its header in the column.
    * See `columnTools.ts`.
@@ -250,6 +256,8 @@ export function useFrame(): FrameApi {
       chromeGap: floatingGapFor(0),
       accessoryOpen: false,
       setAccessoryOpen: noop,
+      scrolledAway: false,
+      setScrolledAway: noop,
       columnTools: null,
     }
   );

@@ -11,7 +11,7 @@
  *
  * The answer is the shape `files.readNote` answers (`OpenNote` in the app). What this route does not serve answers
  * 409 `not_object`, and the app asks the control plane as before: a workspace whose notes are not in its object yet,
- * a file that is not a Markdown note, a Tex note (in Tex's store), and a name with no note this reader may open.
+ * a file that is not a Markdown note (a sheet is served to a peek alone), a Tex note (in Tex's store), and a name with no note this reader may open.
  * That last one is the same answer whether the note is missing or held back, and the control plane then judges it
  * as it always has, following a renamed note's old address to where it went.
  *
@@ -29,6 +29,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { countPersonOpen } from "../search/opens.js";
 import { countPersonMailRead } from "../mail/reads.js";
 import { personalNameFor } from "../context/identity.js";
+import { isSheetPath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 export const NOTE_READ_PATH = "/files/read";
 
@@ -65,15 +66,18 @@ export async function handleNoteRead(request, store, session) {
   const peek = body.peek === true;
   const path = typeof body.path === "string" && body.path.length <= MAX_PATH && !body.path.includes("\0") ? normalizePath(body.path) : null;
   if (!path || isPlumbing(path)) return json({ error: "invalid_path" }, 400);
-  // Pictures, PDFs and the rest, and the old access file, stay with the control plane's read.
-  if (!path.endsWith(".md") || path.toLowerCase() === PRIVACY_KEY) return notServed();
+  // Pictures, PDFs and the rest, and the old access file, stay with the control plane's read. A sheet (`.csv`) is
+  // served only to a peek, its text as stored: what a Projects panel reads its pull requests from
+  // (`data/github/pull-requests.csv`, SUPA-182 part 4). Opening a sheet to edit it still goes to the control plane.
+  const sheetPeek = peek && isSheetPath(path);
+  if ((!path.endsWith(".md") && !sheetPeek) || path.toLowerCase() === PRIVACY_KEY) return notServed();
 
   const view = objectReadView(store);
   if (view === null) return notServed();
 
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return json({ error: "unavailable" }, 503);
-  const read = await readOneInObject({ view, session, privacy, path, start: !peek });
+  const read = await readOneInObject({ view, session, privacy, path, start: !peek, plain: sheetPeek });
   if (read.outcome === "not_served") return notServed();
   if (read.outcome === "unavailable") return json({ error: "unavailable" }, 503);
   // One open by this person, for search to rank by (`search/opens.js`).
@@ -117,6 +121,15 @@ export async function readOneInObject({ view, session, privacy, path, start = fa
   } catch {
     return { outcome: "unavailable" };
   }
+  return objectReadOutcome({ answer, privacy, path, plain });
+}
+
+/**
+ * What one answer from the object (`readInObject`, or one path of `readManyInObject`) means for the reader, who has
+ * already been judged: `read`, `not_served` or `unavailable`, as `readOneInObject` answers.
+ */
+export function objectReadOutcome({ answer, privacy, path, plain = false }) {
+  const { rules, overrides } = privacy;
   // Not this object's to answer (a Tex note, a row that moved on the way): the control plane reads it, as before.
   // A row gone since the lookup above is `{miss: true}` (`store/workspaceRouting.js`), with no Markdown to read.
   if (answer === null || answer === undefined || answer.miss === true) return { outcome: "not_served" };

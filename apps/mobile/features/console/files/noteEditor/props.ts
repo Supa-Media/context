@@ -104,6 +104,13 @@ export interface NoteEditorProps {
    * the note then says so rather than "Saved in your bucket" — see `noteFoot`.
    */
   local?: boolean;
+  /**
+   * The workspace keeps its notes in a bucket its owner brought. Only then
+   * does the foot say "Saved in your bucket"; on storage Context runs it says
+   * "Saved" (Steve Jobs's copy call, SUPA-199): a new person never chose a
+   * bucket, so naming one is a developer word on their first screen.
+   */
+  ownBucket?: boolean;
   /** Where a folder list block reads its notes. Absent: lists stay as source. */
   folderLists?: FolderListSource;
   /** The workspace's people, by name: what a sheet's person cells offer. Absent: whoever is in the note now. */

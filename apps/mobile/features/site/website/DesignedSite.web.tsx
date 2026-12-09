@@ -23,11 +23,45 @@ import { emojiPictures } from "../../share/emojiPictures";
 import { publishedImages } from "../../share/publishedImages";
 import { PREFETCH_LIMIT } from "../siteAnswers";
 import { designedPageHtml, sitePathOf } from "./designHtml";
+import { loadTurnstile, SITE_KEY } from "../../share/HumanCheck.web";
+import { wireSiteForms, type SiteFormCheck, type SiteFormSubmit } from "./siteForms";
+import { applySiteParams } from "./siteParams";
 import { adoptSiteSheet, canAdoptSheets } from "./siteSheet";
 
 export const designedSiteAvailable = true;
 
 const FONT_LINK = "data-context-site-font";
+
+/** Cloudflare Turnstile in a site form's slot, with the action the server accepts (`HumanCheck.web.tsx`). */
+const turnstileCheck: SiteFormCheck = (slot, onToken) => {
+  if (SITE_KEY === "") return null;
+  let widgetId: string | null = null;
+  let cancelled = false;
+  void loadTurnstile().then((turnstile) => {
+    if (cancelled) return;
+    if (turnstile === null) {
+      slot.textContent = "The check in front of this form could not run. Reload the page and try again.";
+      return;
+    }
+    widgetId = turnstile.render(slot, {
+      sitekey: SITE_KEY,
+      action: "collect",
+      callback: (token) => onToken(token),
+      "expired-callback": () => onToken(null),
+      // Cloudflare refuses a host the widget does not list (a custom domain, say): said in the slot, never a silent dead button.
+      "error-callback": () => {
+        onToken(null);
+        slot.textContent = "The check in front of this form could not run here. Reload the page, or open the form's link instead.";
+      },
+      theme: "auto",
+    });
+  });
+  return () => {
+    cancelled = true;
+    const turnstile = (window as unknown as { turnstile?: { remove: (id: string) => void } }).turnstile;
+    if (widgetId !== null && turnstile !== undefined) turnstile.remove(widgetId);
+  };
+};
 
 export function DesignedSite({
   view,
@@ -35,12 +69,18 @@ export function DesignedSite({
   navigate,
   hrefFor,
   prefetch,
+  submitForm,
+  checkForm = turnstileCheck,
 }: {
   view: Extract<ResolvedWebsitePage, { kind: "page" }>;
   design: WebsiteDesign;
   navigate: (routePath: string) => void;
   hrefFor: (routePath: string) => string;
   prefetch?: (routePath: string) => void;
+  /** `submitThroughLink`, for a page with a Context form on it (`siteForms.ts`). */
+  submitForm?: SiteFormSubmit;
+  /** The human check in front of a site form; Turnstile unless a test hands one in. */
+  checkForm?: SiteFormCheck;
 }) {
   const container = useRef<HTMLDivElement | null>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -130,6 +170,20 @@ export function DesignedSite({
       root.removeEventListener("focusin", onIntent);
     };
   }, [html, hrefFor, navigate, prefetch, view.routePath]);
+
+  // The address's query picks what shows and fills fields, before forms are wired (`siteParams.ts`).
+  useEffect(() => {
+    const root = container.current;
+    if (root === null) return;
+    return applySiteParams(root, window.location.search);
+  }, [html]);
+
+  // A form the site drew is sent through its collect link, never by the browser (`siteForms.ts`).
+  useEffect(() => {
+    const root = container.current;
+    if (root === null) return;
+    return wireSiteForms(root, { submit: submitForm, check: checkForm });
+  }, [html, submitForm, checkForm]);
 
   // A new page opens at its top, as a page load would.
   useEffect(() => {

@@ -90,6 +90,8 @@ const { INBOX_FOLDER } =
   require("../features/meetings/destination") as typeof import("../features/meetings/destination");
 const { memoryStore } =
   require("../features/offline/memory") as typeof import("../features/offline/memory");
+const { MEETING_REFUSAL_TITLE } =
+  require("../features/meetings/components/MeetingRefusal") as typeof import("../features/meetings/components/MeetingRefusal");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 type Store = ReturnType<typeof memoryStore>;
@@ -314,6 +316,7 @@ describe("a press that cannot record says so", () => {
     await settle();
 
     expect(shown("meeting-refusal")).toBe(true);
+    expect(text()).toContain(MEETING_REFUSAL_TITLE);
     expect(text()).toContain(NOT_READY_REFUSAL);
     expect(meetings.getSnapshot().records).toHaveLength(0);
     mounted.unmount();

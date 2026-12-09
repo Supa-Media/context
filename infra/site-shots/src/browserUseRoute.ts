@@ -28,7 +28,7 @@ import { invisibleCaptcha, captchaKind, settleCaptcha } from "./captcha";
 import { pastGooglePasskey } from "./googleChallenge";
 import { HOLD_MS, IDLE_MS, touchIdle } from "./idle";
 import { LEASE_MS, RUN_LEASE_MS, claimLease, holderOf, releaseLease } from "./lease";
-import { OWNER_TAG, PROFILE_ID } from "./browserbase";
+import { OWNER_TAG, PROFILE_ID } from "./owner";
 import { proxyConnectFailure } from "./pageLoad";
 import { capRefusal, effectiveCaps, hostFromSteps, type BrowseOutcome, type BlockReason } from "./browserUsePolicy";
 import { PROFILE_GONE, VENDOR_REASONS, browserUseConfigured, createBrowser, creditBalanceUsd, disableBrowserProxy, sessionSpend, stopBrowser, type BrowserUseKey, type BrowserUseSession } from "./browserUse";
@@ -170,6 +170,15 @@ function hadCleared(session: OwnedSession | null): boolean {
   if (!session) return false;
   if (typeof session.cleared === "boolean") return session.cleared;
   return session.outcome === "ok";
+}
+
+/**
+ * Whether the owner has a Browser Use browser the person's view would show,
+ * from the ledger alone: no vendor call, no connect, no release, no touch.
+ */
+export async function browserUseRunning(env: BrowserUseEnv, owner: string): Promise<boolean> {
+  const session = await ledgerStub(env)?.recall(owner).catch(() => null);
+  return !!session && !session.charged && hadCleared(session);
 }
 
 /**

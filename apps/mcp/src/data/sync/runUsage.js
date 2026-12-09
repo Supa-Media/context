@@ -2,7 +2,7 @@
  * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
  * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
  * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
- * gateway config"), in nine sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
+ * gateway config"), in eleven sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
  * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
  * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset, and
  * Tex onboarding's events and each recent sign-up's life rung (`onboarding.csv`, `rungs.csv`).
@@ -13,7 +13,7 @@
  * 2. **That the person who armed it is still an owner**, by the workspace object's own members.
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
- * 4. **That its nine sheets are owners only**, by both of the workspace's renderings (member and guest): each must
+ * 4. **That its eleven sheets are owners only**, by both of the workspace's renderings (member and guest): each must
  *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
  *    path is checked before anything is read, and only then is it skipped.
@@ -30,9 +30,11 @@ import { usagePersonId, usagePersonKeyOf } from "../../usage/person.js";
 import { frontMatterFields } from "./about.js";
 import { mergeSynced } from "./keep.js";
 import { routeBugReports } from "./bugRouting.js";
+import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
 import { sourceFolderOf } from "./run.js";
 import { ownerReader } from "./runApp.js";
+import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
 
 const LATER = "it will try again within the hour";
@@ -40,13 +42,47 @@ const DAY_MS = 86_400_000;
 /** A run reads back this far once its sheets have rows, and this far the first time (the export keeps 30 days of texts). */
 const SINCE_MS = 2 * DAY_MS;
 const FIRST_SINCE_MS = 30 * DAY_MS;
+
+/**
+ * Where a run whose sheets have rows reads back from: two days, or further when the sync missed some, so rows a run
+ * never wrote come back (2026-12-04 to 12-08 a held-back sheet stopped every run, and a later run reading two days
+ * left the rest lost). Further means the earliest of: the last good sync (`syncedAt`), activity.csv's newest day
+ * (`activityDays`, its `day` values), and the day before the latest run of days it has no rows for between days it
+ * has, which still finds a gap once a good run has written past it. Never more than 30 days (what the export
+ * keeps); `cut` splits a long read.
+ */
+export function usageReadsSince({ now, syncedAt = null, activityDays = [] }) {
+  const floor = now - FIRST_SINCE_MS;
+  let since = now - SINCE_MS;
+  if (Number.isFinite(syncedAt)) since = Math.min(since, syncedAt - 60 * 60 * 1000);
+  const days = new Set(activityDays.map((day) => String(day ?? "").slice(0, 10)).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)));
+  if (days.size > 0) {
+    const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
+    const sorted = [...days].sort();
+    // From its newest day: a run that wrote nothing since then left the days after it.
+    since = Math.min(since, Date.parse(`${sorted.at(-1)}T00:00:00Z`));
+    const first = Math.max(Date.parse(`${sorted[0]}T00:00:00Z`), Date.parse(`${dayOf(floor)}T00:00:00Z`));
+    // The latest day with no rows, from the first the plain read reaches backwards, then back to the first day of its run.
+    // Only a gap with rows on both sides counts: a sheet that simply starts later has none.
+    let missing = null;
+    for (let at = Date.parse(`${dayOf(now - SINCE_MS)}T00:00:00Z`); at >= first; at -= DAY_MS) {
+      if (!days.has(dayOf(at))) missing = at;
+      else if (missing !== null) {
+        // From the day before it too: the last run before the gap may have written only part of that day.
+        since = Math.min(since, missing - DAY_MS);
+        break;
+      }
+    }
+  }
+  return Math.max(since, floor);
+}
 /** What "returning" looks back over: active today and active on another day in the 7 before. */
 const RETURNING_DAYS = 7;
 /** The capability catalog's entries, as `CAPABILITIES` in `apps/convex/functions/lib/texOnboarding.ts` says them (a test holds the two equal). */
 export const ONBOARDING_CAPABILITIES = Object.freeze(["habit", "calendar", "email", "checkins", "connectors", "logins", "knows_context"]);
 
 /**
- * The nine sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
+ * The eleven sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
  * added after the source was armed, so a deployment whose owners have not made it yet still runs the others: a missing
  * one is skipped (its path is still checked owners only), and the run says so.
  */
@@ -65,7 +101,11 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "called", type: "number" },
       { name: "active", type: "number" },
       { name: "returning", type: "number" },
+      // 1 for a staff, test or synthetic account (`apps/convex/functions/lib/staffAccounts.ts`; Sayo through Billy,
+      // 2026-12-08, SUPA-188), worked out again every run for every row, so Active humans (non-staff) leaves them out.
+      { name: "staff", type: "number" },
     ],
+    added: ["staff"],
   },
   signups: {
     file: "sign-ups.csv",
@@ -100,7 +140,10 @@ export const USAGE_SHEETS = Object.freeze({
     file: "calls.csv",
     key: "id",
     date: "at",
-    keepDays: 14,
+    // 8 days: its metrics read the last 7 (Request errors), and a day more covers a reading taken between runs. At 14
+    // it passed the 50,000-row cap a sheet may hold on 2026-12-04, and every sheet after it stopped with it (Tex
+    // Worker, 2026-12-08). The cap holds a sheet back whole rather than cut short, so its window is what keeps it under.
+    keepDays: 8,
     columns: [
       { name: "id", type: "text" },
       { name: "at", type: "date" },
@@ -173,7 +216,8 @@ export const USAGE_SHEETS = Object.freeze({
     ],
   },
   // One row per person who signed up: their life rung (a-d) now, a day and a week after sign-up (empty until that
-  // day has passed), and 1 or 0 for each capability catalog entry they have (B2a). Rewritten every run from facts.
+  // day has passed), 1 or 0 for each capability catalog entry they have (B2a), and the day they last texted Tex 1:1
+  // (empty if never), so a metric note can count who has left (A6) at its own threshold. Rewritten every run from facts.
   rungs: {
     file: "rungs.csv",
     key: "person",
@@ -188,7 +232,9 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "day1", type: "text" },
       { name: "day7", type: "text" },
       ...ONBOARDING_CAPABILITIES.map((name) => ({ name, type: "number" })),
+      { name: "last_text", type: "date" },
     ],
+    added: ["last_text"],
   },
   bugs: {
     file: "bug-reports.csv",
@@ -212,13 +258,15 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "answered", type: "date" },
     ],
   },
+  // Tex's tool calls and their daily snapshot, the Tool failures area's live reading (`usageToolCalls.js`).
+  ...TOOL_SHEETS,
 });
 
 /**
  * The channels a sign-up can name, as `SIGNUP_CHANNELS` in `packages/shared/src/signupChannel.ts` says them (a test
  * holds the two lists equal). Anything else an export carries is not written.
  */
-export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "direct", "other", "tex", "agent"]);
+export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "invitation", "referral", "guest_pass", "direct", "other", "tex", "agent"]);
 /** The ways a bug report comes in, as the control plane's receipts say them. */
 const BUG_CHANNELS = new Set(["app", "tex", "tex-group", "agent"]);
 /** The app's platforms and vital kinds (`apps/convex/functions/appVitals.ts`). */
@@ -277,7 +325,7 @@ export async function ownersOnly(client, paths) {
  * already says: a flag once set stays set, and a sign-up's day-1 mark is never taken back when its days age out.
  * Pure but for the MAC.
  */
-/** The person ids of the export's test users; none when it names none. */
+/** The person ids of the export's test users (or its staff, `staffPeople`); none when it names none. */
 export async function testPersonIds(key, testPeople) {
   const ids = new Set();
   for (const userId of Array.isArray(testPeople) ? testPeople : []) {
@@ -288,7 +336,7 @@ export async function testPersonIds(key, testPeople) {
   return ids;
 }
 
-export async function usageRows(exported, { key, held, now }) {
+export async function usageRows(exported, { key, held, now, staff = new Set() }) {
   const macs = new Map();
   const mac = async (userId) => {
     if (!macs.has(userId)) macs.set(userId, await usagePersonId(key, userId));
@@ -335,6 +383,7 @@ export async function usageRows(exported, { key, held, now }) {
     const at = Date.parse(`${entry.day}T00:00:00Z`);
     const before = entry.active === "1" ? activeDays.get(entry.person) : [];
     entry.returning = before.some((other) => other < at && other >= at - RETURNING_DAYS * DAY_MS) ? "1" : "0";
+    entry.staff = staff.has(entry.person) ? "1" : "0";
   }
 
   // Sign-ups: one row per person, active on their sign-up day or the day after.
@@ -429,7 +478,7 @@ export async function usageRows(exported, { key, held, now }) {
     if (person === null) continue;
     const has = new Set(Array.isArray(row.has) ? row.has : []);
     const checkpoint = (value) => (LIFE_RUNGS.has(value) ? value : "");
-    rungs.push({ person, day: dayOf(row.joined), rung: row.now, day1: checkpoint(row.day1), day7: checkpoint(row.day7), ...Object.fromEntries(ONBOARDING_CAPABILITIES.map((name) => [name, has.has(name) ? "1" : "0"])) });
+    rungs.push({ person, day: dayOf(row.joined), rung: row.now, day1: checkpoint(row.day1), day7: checkpoint(row.day7), ...Object.fromEntries(ONBOARDING_CAPABILITIES.map((name) => [name, has.has(name) ? "1" : "0"])), last_text: Number.isFinite(row.lastText) ? dayOf(row.lastText) : "" });
   }
 
   return { activity: [...days.values()], signups, replies, calls, app, bugs, connectors, onboarding, rungs };
@@ -441,6 +490,10 @@ export async function usageRows(exported, { key, held, now }) {
  * `usageExport` and `personKey` stand in for it and the MAC key in the suite.
  */
 export async function runUsageSource(deps) {
+  return await alertWhenStuck(deps, await runUsageOnce(deps));
+}
+
+async function runUsageOnce(deps) {
   const { client, workspaceId, source, env } = deps;
   const now = typeof deps.now === "function" ? deps.now() : Date.now();
 
@@ -504,9 +557,12 @@ export async function runUsageSource(deps) {
 
   let exported;
   try {
-    const since = now - (first ? FIRST_SINCE_MS : SINCE_MS);
-    const bugsSince = now - (firstBugs ? FIRST_SINCE_MS : SINCE_MS);
-    exported = typeof deps.usageExport === "function" ? await deps.usageExport(since, bugsSince) : await createControlPlane(env).usageExport(since, bugsSince);
+    const reach = usageReadsSince({ now, syncedAt: source.synced?.at ?? null, activityDays: read.activity.sheet.rows.map((row) => row?.day) });
+    const since = first ? now - FIRST_SINCE_MS : reach;
+    const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
+    // Tex's tool calls are asked for only once their sheet is there, from its newest row.
+    const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
+    exported = typeof deps.usageExport === "function" ? await deps.usageExport(since, bugsSince, toolsSince) : await createControlPlane(env).usageExport(since, bugsSince, toolsSince);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
   }
@@ -519,14 +575,24 @@ export async function runUsageSource(deps) {
   if (testPeople.size > 0) {
     for (const name of present) read[name] = { ...read[name], sheet: { ...read[name].sheet, rows: read[name].sheet.rows.filter(notTest) } };
   }
-  const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now });
+  // Staff (SUPA-188): kept, but every activity row of theirs is marked, so a count can leave them out.
+  const staff = await testPersonIds(key, exported.staffPeople);
+  const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now, staff });
+  rows.toolCalls = toolCallRows(exported.toolCalls);
+  rows.toolDays = present.includes("toolCalls") ? toolDayRows(read.toolCalls.sheet.rows, rows.toolCalls, now) : [];
   if (testPeople.size > 0) for (const name of Object.keys(rows)) rows[name] = rows[name].filter(notTest);
   let total = 0;
+  // A sheet that would pass the cap is held back and named; the others are still written, so one sheet's size never
+  // stops bug-reports.csv and the routing that reads it (2026-12-04 to 12-08: calls.csv held every sheet back).
+  const refused = [];
   for (const name of present) {
     const spec = USAGE_SHEETS[name];
     const { sheet, text, current } = read[name];
     const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [], fillColumns: spec.fill ?? [] });
-    if (!merged.ok) return failed(`Nothing more was written: ${merged.refused}.`);
+    if (!merged.ok) {
+      refused.push(merged.refused);
+      continue;
+    }
     total += merged.rows;
     if (merged.text === text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
@@ -540,6 +606,7 @@ export async function runUsageSource(deps) {
       // routeBugReports does not throw; this keeps the sync's own answer whatever it does.
     }
   }
+  if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
   if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
   const said = [];

@@ -398,6 +398,12 @@ export function useFrameController({
     (open: boolean) => setAccessoryOpenState((current) => (current === open ? current : open)),
     [],
   );
+  /* See `FrameApi.scrolledAway`: the note's scroller sets it, the toolbar here is what it puts away. */
+  const [scrolledAway, setScrolledAwayState] = useState(false);
+  const setScrolledAway = useCallback(
+    (away: boolean) => setScrolledAwayState((current) => (current === away ? current : away)),
+    [],
+  );
 
   /**
    * Whether the bottom toolbar is put away, and the two reasons it is.
@@ -425,7 +431,7 @@ export function useFrameController({
    * toggle on the sliver of note, and a tap through the scrim each brought the
    * bar straight back.
    */
-  const toolbarHidden = accessoryOpen || regions.scrim;
+  const toolbarHidden = accessoryOpen || regions.scrim || scrolledAway;
 
   /*
     Tell anything mounted *above* this frame how much floating chrome is lying
@@ -508,6 +514,8 @@ export function useFrameController({
       chromeGap,
       accessoryOpen,
       setAccessoryOpen,
+      scrolledAway,
+      setScrolledAway,
       columnTools,
     }),
     [
@@ -530,6 +538,8 @@ export function useFrameController({
       chromeGap,
       accessoryOpen,
       setAccessoryOpen,
+      scrolledAway,
+      setScrolledAway,
       columnTools,
     ],
   );

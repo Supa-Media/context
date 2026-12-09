@@ -28,6 +28,7 @@ import {
   CONNECT_PRODUCTS,
   lifeRung,
   capabilitiesAt,
+  hasLeft,
   LIFE_RUNGS,
   MAX_FACT_VALUE,
   ONBOARDING_STEPS,
@@ -141,13 +142,27 @@ async function eventsOf(ctx: QueryCtx, userId: Id<"users">): Promise<Doc<"texOnb
 
 const isRoutinePath = (path: string): boolean => path.startsWith("tex/routines/") || path.startsWith("routines/");
 
+/** The most recent turns read for their last 1:1 text: app turns in between are skipped, past this it reads as none. */
+const MAX_TURNS_FOR_LAST_TEXT = 50;
+
+/** When they last texted Tex 1:1 in their personal workspace (`agentTurns`, client texts, kind one), or null. */
+async function lastTextOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<number | null> {
+  const turns = await ctx.db
+    .query("agentTurns")
+    .withIndex("by_workspace_at", (q) => q.eq("workspaceId", workspaceId))
+    .order("desc")
+    .take(MAX_TURNS_FOR_LAST_TEXT);
+  return turns.find((turn) => turn.client === "texts" && turn.kind === "one")?.at ?? null;
+}
+
 /** One person's facts, with their times. Null for an account that is gone. */
 export async function factsOf(ctx: QueryCtx, userId: Id<"users">): Promise<PersonFacts | null> {
   const user = await ctx.db.get(userId);
   if (user === null) return null;
   const workspace = await personalWorkspaceOf(ctx, userId);
-  const facts: PersonFacts = { joined: Math.round(user._creationTime), handle: workspace === null ? null : Math.round(workspace._creationTime), gmail: [], calendar: [], connectors: [], routines: [], steps: [], facts: [] };
+  const facts: PersonFacts = { joined: Math.round(user._creationTime), handle: workspace === null ? null : Math.round(workspace._creationTime), gmail: [], calendar: [], connectors: [], routines: [], steps: [], facts: [], lastText: null };
   if (workspace !== null) {
+    facts.lastText = await lastTextOf(ctx, workspace._id);
     const google = await ctx.db
       .query("googleConnections")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
@@ -181,9 +196,9 @@ export async function factsOf(ctx: QueryCtx, userId: Id<"users">): Promise<Perso
 }
 
 /** A person's rung now and at each checkpoint after sign-up that has passed (else null), and their catalog marks. */
-export function rungsOf(facts: PersonFacts, now: number): { now: LifeRung | null; day1: LifeRung | null; day7: LifeRung | null; has: Record<Capability, boolean> } {
+export function rungsOf(facts: PersonFacts, now: number): { now: LifeRung | null; day1: LifeRung | null; day7: LifeRung | null; has: Record<Capability, boolean>; left: boolean } {
   const at = (days: number) => (facts.joined + days * DAY_MS <= now ? lifeRung(facts, facts.joined + days * DAY_MS) : null);
-  return { now: lifeRung(facts, now), day1: at(RUNG_CHECKPOINTS.day1), day7: at(RUNG_CHECKPOINTS.day7), has: capabilitiesAt(facts, now) };
+  return { now: lifeRung(facts, now), day1: at(RUNG_CHECKPOINTS.day1), day7: at(RUNG_CHECKPOINTS.day7), has: capabilitiesAt(facts, now), left: hasLeft(facts, now) };
 }
 
 /** Accounts made since `since`, newest first, at most `MAX_RUNG_PEOPLE`, and whether there were more. */
@@ -217,6 +232,8 @@ export interface Funnel {
   has: Counts;
   /** People with a second Gmail. */
   secondGmail: number;
+  /** People who have left: no 1:1 text to Tex in `LEFT_AFTER_DAYS` days (`hasLeft`). */
+  left: number;
 }
 
 /**
@@ -240,6 +257,7 @@ export const funnel = internalQuery({
       rungs: { now: zeros(LIFE_RUNGS), day1: zeros(LIFE_RUNGS), day7: zeros(LIFE_RUNGS) },
       has: zeros(CAPABILITIES),
       secondGmail: 0,
+      left: 0,
     };
     for (const user of users) {
       const channel = await ctx.db.query("signupChannels").withIndex("by_user", (q) => q.eq("userId", user._id)).first();
@@ -260,6 +278,7 @@ export const funnel = internalQuery({
       if (rungs.day1 !== null) out.rungs.day1[rungs.day1] += 1;
       if (rungs.day7 !== null) out.rungs.day7[rungs.day7] += 1;
       for (const name of CAPABILITIES) if (rungs.has[name]) out.has[name] += 1;
+      if (rungs.left) out.left += 1;
     }
     return out;
   },
@@ -269,7 +288,7 @@ export interface OnboardingExport {
   /** Events since `since`, oldest first: whose account (MAC'd by the gateway before anything is written) and codes. */
   events: { at: number; userId: string; kind: string; name: string; outcome?: string; cause?: string; value?: number }[];
   /** One per person who signed up in the last `rungDays`: their rung now, at each passed checkpoint, and what they have. */
-  rungs: { userId: string; joined: number; now: LifeRung; day1: LifeRung | null; day7: LifeRung | null; has: Capability[] }[];
+  rungs: { userId: string; joined: number; now: LifeRung; day1: LifeRung | null; day7: LifeRung | null; has: Capability[]; lastText: number | null }[];
   cut: boolean;
 }
 
@@ -297,7 +316,7 @@ export async function exportOnboarding(ctx: QueryCtx, since: number, rungSince: 
     if (facts === null) continue;
     const found = rungsOf(facts, now);
     if (found.now === null) continue;
-    rungs.push({ userId: user._id as string, joined: facts.joined, now: found.now, day1: found.day1, day7: found.day7, has: CAPABILITIES.filter((name) => found.has[name]) });
+    rungs.push({ userId: user._id as string, joined: facts.joined, now: found.now, day1: found.day1, day7: found.day7, has: CAPABILITIES.filter((name) => found.has[name]), lastText: facts.lastText });
   }
   return { events, rungs, cut };
 }

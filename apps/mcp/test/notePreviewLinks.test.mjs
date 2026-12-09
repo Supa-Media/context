@@ -26,3 +26,12 @@ test("a link already signed is never signed again", () => {
 test("the start of a longer address is left alone", () => {
   assert.equal(withPreviewLinks(`${PLAIN}x`, signed), `${PLAIN}x`);
 });
+
+test("a link that already carries another key is never signed a second time", () => {
+  // 2026-12-09, staging check 3 (run 48356207296): a job's page link went out as `…?t=The%20iPhone…&k=…?t=IPhone…&k=…`.
+  // The text already held the page's link signed under one title, and this turn's signer made a twin under another, so
+  // the old rule (a "?" ends the link) signed it again. A "?" that opens a query is part of the address.
+  const other = `${PLAIN}?t=Overview&k=AAAAAAAAAAAAAAAAAAAAAA`;
+  assert.equal(withPreviewLinks(`Here: ${other}`, signed), `Here: ${other}`);
+  assert.equal(withPreviewLinks(`Is it ${PLAIN}? Yes`, signed), `Is it ${SIGNED}? Yes`, "a question mark after the link still ends it");
+});

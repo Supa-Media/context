@@ -1,0 +1,42 @@
+# 5. Phone and desktop
+
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+
+**Rule: one design at two densities. Under 880 wide is the phone layout, on any device: the touch type scale, 44 targets, menus that open from their button, and the phone shell. Nothing is cut or overlaps at 390.** **Sayo's picks (Dec 8):** the paper look on the phone too (R15); wide tables become stacked rows with labels and a thin divider, no card boxes (call 3); menus open from the button you tapped. **Call 9, picked A (Sayo, 11:46 PM ET Dec 8):** a short question is a small centred card; a form is a full page with Back. No bottom sheets.
+
+## What changes under 880
+
+```csv
+Thing,Desktop,Phone
+Colours,"Paper (light) and graphite (dark)","The same paper and graphite (R15: Sayo, Dec 8; Seyi, 7:49 AM ET Dec 9). This replaces the Oct 15 rule of Apple's system white, black and greys (phoneColors.ts), which the code still uses until it is rolled out"
+Type,"Pointer scale: ui 13, title 30","Touch scale: ui 16, lede and body 17, title 28, page titles 34"
+Targets,"Pointer; row height 36","44 everywhere (hard floor 24); row height 48"
+Navigation,"Explorer, path, right rail","Bottom bar of five keys (Back, Browse, Search, New, Recent); Browse opens the tree as a full page"
+Note actions,"Menus and the toolbar","Top right: read/edit and •••; ••• opens its menu from the button (today it opens a sheet)"
+Account,"Account button bottom left","Avatar top left; its menu opens from it"
+Dialogs and long forms,"Centred card, 460, corner 16","Phone: a centred card for a short question, a full page with Back for a form (call 9 A)"
+Menus and pickers,Popover at the pointer,"Opens from the button you tapped (Sayo, Dec 8), sized for 44 rows"
+Side panel,"Beside the page","Opens full screen, with a back key"
+Board and wide rows,"Fit the page","Scroll sideways with the shared edge (call 4); columns 264"
+Fields,"Pointer sizes","16 or more, so focusing never zooms the page"
+Gutters,32,16
+Hover,"Shows extra controls and names","Does not exist: anything hover shows has another way in"
+```
+
+## Rules
+
+- **Design phone and desktop together.** A mock has both; a PR shows both, light and dark. The shots are 390 for phone and 1440 for desktop, plus 1160 when a side panel is involved.
+- **One line or an ellipsis, never a cut.** A row that does not fit drops its least important part first (a handle becomes its face, a status keeps its mark on fewer words: "Waiting on Lin" becomes "Waiting"), then ends in an ellipsis. A word is never cut at the screen edge.
+- **Long press has two signals** (the menu opens and the platform's haptic fires); never hide the only way to do something behind it.
+- **Safe areas:** nothing interactive in the top notch or under the home indicator; anything pinned to the bottom adds the bottom inset.
+- **Phone-only screens do not exist.** The phone is a layout of the same pages, so a visitor and a member get the same pieces.
+
+## Call 3 and the phone shell
+
+**Call 3, picked by Sayo (Dec 8):** each row stacks its labels and values, separated by a thin divider, with no card boxes. Nothing scrolls sideways.
+
+## Call 9: dialogs and long forms on a phone (picked: A)
+
+Sayo, Dec 5: "i hate the way modals pop up from the bottom on mobile. there has to be a cleaner way to do this". Menus are settled (they open from their button). Still open: a short question (Delete this?) and a long form (Invite people). Try each with the buttons in the mock.
+
+**Picked A (Sayo, Dec 8):** a short question is a centred card (it is about this moment, so it stays over the page), and anything with fields is a full page with Back (room for the keyboard, and Back is where people already look). B is simpler but makes a two-word question feel like a trip. C is today's sheet, shown for comparison.

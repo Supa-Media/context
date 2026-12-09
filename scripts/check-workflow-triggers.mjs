@@ -217,10 +217,10 @@ const DEPLOY_COMMANDS = [
   // a file wearing the deploy name while this checker said it deployed nothing —
   // which is the exemption-in-disguise the NAME rule exists to refuse.
   /\belectron-builder\b/,
-  // `shopify app deploy` releases the public app's configuration (compliance
-  // webhooks, scopes, redirect URLs) from deploy-shopify-app.yml. Unmatched,
-  // that file would wear the deploy name while this checker said it deployed
-  // nothing.
+  // `shopify app deploy` releases a Shopify app's configuration (compliance
+  // webhooks, scopes, redirect URLs). deploy-shopify-app.yml did, until it was
+  // removed with the archived Shopify connector work (2026-12-09); the pattern
+  // stays so a workflow that runs it again cannot claim to deploy nothing.
   /\bshopify\s+app\s+deploy\b/,
   /\buses:\s*\S*deploy[^\s]*\.ya?ml/,
   // Dispatching one is deploying: deploy-production-start.yml (2026-11-02).

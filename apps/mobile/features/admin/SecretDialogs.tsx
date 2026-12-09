@@ -23,18 +23,10 @@
  */
 
 import { useState, type ReactNode } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
+import { Dialog, DialogActions } from "../design/components/Dialog";
 import {
   Button,
   Text,
@@ -70,10 +62,11 @@ export function messageFor(
 // -- the shell ------------------------------------------------------------
 
 /**
- * A centred card pinned from the top on a pointer, a sheet from the bottom
- * edge on a phone — the share dialog's frame, for the same reasons: a centred
- * card moves every time a line is added, and the field being typed in jumps
- * with it.
+ * The shared `Dialog` with a line under its title, fields, and its actions:
+ * a centred card on a pointer, a sheet from the bottom edge on a phone. It
+ * used to be a hand-built card of its own (Urkel's dialog sweep, Dec 6, 2026,
+ * audit item A-H2); the name stays because the encryption dialog uses it too.
+ * Pass the actions Quiet then Primary: `DialogActions` sizes and places them.
  */
 export function DialogShell({
   title,
@@ -82,63 +75,25 @@ export function DialogShell({
   actions,
   onClose,
   alert = false,
-  width = 480,
   testID,
 }: {
-  title: ReactNode;
+  title: string;
   sub: ReactNode;
   children?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
   alert?: boolean;
-  width?: number;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const compact = useCompact();
-  const view = useWindowDimensions();
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
-      <KeyboardAvoidingView
-        style={styles.fill}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <Pressable
-          style={[
-            styles.scrim,
-            compact ? styles.scrimSheet : { paddingTop: Math.round(view.height * 0.12) },
-          ]}
-          accessibilityLabel="Close"
-          onPress={onClose}
-        >
-          <Pressable
-            role={alert ? "alertdialog" : "dialog"}
-            aria-modal
-            onPress={() => {}}
-            style={[styles.card, { maxWidth: width }, compact && styles.sheet]}
-            testID={testID}
-          >
-            {compact ? <View style={styles.handle} aria-hidden /> : null}
-            <ScrollView
-              style={{ maxHeight: Math.round(view.height * (compact ? 0.8 : 0.72)) }}
-              contentContainerStyle={[styles.body, compact && styles.bodyCompact]}
-              keyboardShouldPersistTaps="handled"
-            >
-              <Text
-                role="heading"
-                aria-level={2}
-                style={[styles.title, compact && styles.titleCompact]}
-              >
-                {title}
-              </Text>
-              <View style={styles.sub}>{sub}</View>
-              {children ? <View style={styles.fields}>{children}</View> : null}
-              <View style={[styles.actions, compact && styles.actionsCompact]}>{actions}</View>
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+    <Dialog title={title} onClose={onClose} alert={alert} testID={testID}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <View>{sub}</View>
+        {children ? <View style={styles.fields}>{children}</View> : null}
+      </ScrollView>
+      <DialogActions>{actions}</DialogActions>
+    </Dialog>
   );
 }
 
@@ -169,7 +124,6 @@ export function SetSecretDialog({
   onSaved: (result: { name: string; fingerprint: string }) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const compact = useCompact();
   const setSecret = useAction(api.functions.admin.setSecret);
   const [name, setName] = useState(initialName);
   const [value, setValue] = useState("");
@@ -206,35 +160,26 @@ export function SetSecretDialog({
 
   const disabled = busy || name.trim().length === 0 || value.length === 0;
   const primaryLabel = busy ? "Saving…" : replacing ? "Replace credential" : "Set credential";
-  const buttonStyle = compact ? styles.actionCompact : undefined;
-  const cancel = (
-    <Button key="cancel" label="Cancel" variant="dialog" onPress={onClose} style={buttonStyle} />
-  );
-  const primary = (
-    <Button
-      key="save"
-      label={primaryLabel}
-      variant="dialogPrimary"
-      disabled={disabled}
-      onPress={save}
-      style={buttonStyle}
-      testID="admin-secret-save"
-    />
-  );
-
   return (
     <DialogShell
-      title={
-        replacing ? (
-          <>
-            Replace <Name>{initialName}</Name>
-          </>
-        ) : (
-          "Set a credential"
-        )
+      title={replacing ? "Replace credential" : "Set a credential"}
+      sub={
+        <>
+          {replacing ? <Name>{initialName}</Name> : null}
+          <Text variant="paneSub">Written once. There is no way to read it back from here.</Text>
+        </>
       }
-      sub={<Text variant="paneSub">Written once. There is no way to read it back from here.</Text>}
-      actions={compact ? [primary, cancel] : [cancel, primary]}
+      actions={[
+        <Button key="cancel" label="Cancel" variant="dialog" onPress={onClose} />,
+        <Button
+          key="save"
+          label={primaryLabel}
+          variant="dialogPrimary"
+          disabled={disabled}
+          onPress={save}
+          testID="admin-secret-save"
+        />,
+      ]}
       onClose={onClose}
       testID="admin-secret-dialog"
     >
@@ -335,33 +280,13 @@ export function DeleteSecretDialog({
     }
   }
 
-  const buttonStyle = compact ? styles.actionCompact : undefined;
-  const cancel = (
-    <Button key="cancel" label="Cancel" variant="dialog" onPress={onClose} style={buttonStyle} />
-  );
-  const destroy = (
-    <Button
-      key="delete"
-      label={busy ? "Deleting…" : "Delete credential"}
-      variant="dialogDanger"
-      disabled={busy}
-      onPress={confirm}
-      style={buttonStyle}
-      testID="admin-secret-confirm-delete"
-    />
-  );
-
   return (
     <DialogShell
       alert
-      width={420}
-      title={
-        <>
-          Delete <Name>{name}</Name>?
-        </>
-      }
+      title="Delete credential?"
       sub={
         <>
+          <Name>{name}</Name>
           <Text variant="check" style={[styles.consequence, compact && styles.consequenceCompact]}>
             The value is gone for good — it cannot be shown or recovered.
             {known ? (
@@ -384,7 +309,17 @@ export function DeleteSecretDialog({
           ) : null}
         </>
       }
-      actions={compact ? [destroy, cancel] : [cancel, destroy]}
+      actions={[
+        <Button key="cancel" label="Cancel" variant="dialog" onPress={onClose} />,
+        <Button
+          key="delete"
+          label={busy ? "Deleting…" : "Delete credential"}
+          variant="dialogDanger"
+          disabled={busy}
+          onPress={confirm}
+          testID="admin-secret-confirm-delete"
+        />,
+      ]}
       onClose={onClose}
       testID="admin-secret-delete-dialog"
     />
@@ -397,58 +332,9 @@ function lowerFirst(sentence: string): string {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    fill: { flex: 1 },
-    scrim: {
-      flex: 1,
-      backgroundColor: colors.scrim,
-      alignItems: "center",
-      justifyContent: "flex-start",
-      paddingHorizontal: space.x4,
-    },
-    scrimSheet: { justifyContent: "flex-end", paddingTop: 0, paddingHorizontal: 0 },
-    card: {
-      width: "100%",
-      borderRadius: radii.console,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
-      boxShadow: "0 30px 70px -24px rgba(26,23,20,.40)",
-    },
-    sheet: {
-      maxWidth: undefined,
-      borderRadius: 0,
-      borderTopLeftRadius: radii.sheet,
-      borderTopRightRadius: radii.sheet,
-      borderWidth: 0,
-      paddingTop: space.x3,
-    },
-    handle: {
-      width: 36,
-      height: 5,
-      alignSelf: "center",
-      borderRadius: radii.pill,
-      backgroundColor: colors.lineStrong,
-    },
-    body: { padding: space.x6 },
-    bodyCompact: { paddingHorizontal: space.x4, paddingTop: 14, paddingBottom: 34 },
-    title: {
-      fontSize: pointerType.h3,
-      lineHeight: leading(pointerType.h3, 1.35),
-      fontWeight: "600",
-      letterSpacing: -0.4,
-      color: colors.text,
-    },
-    titleCompact: { fontSize: touchType.h3, lineHeight: leading(touchType.h3, 1.35) },
-    sub: { marginTop: space.x1 },
-    fields: { gap: space.x4, marginTop: space.x5 },
-    actions: {
-      flexDirection: "row",
-      justifyContent: "flex-end",
-      gap: space.x2,
-      marginTop: space.x6,
-    },
-    actionsCompact: { flexDirection: "column", alignItems: "stretch", gap: space.x3 },
-    actionCompact: { alignSelf: "stretch", paddingVertical: 13, borderRadius: 14 },
+    scroll: { flexGrow: 0, flexShrink: 1 },
+    body: { gap: space.x1 },
+    fields: { gap: space.x4, marginTop: space.x4 },
     name: {
       fontFamily: fonts.mono,
       fontWeight: "500",

@@ -51,8 +51,8 @@ export async function fetchPage(url: string, fetchImpl: FetchLike = workerFetch)
 
 /**
  * Statuses a site answers a request it takes for a bot with. From here that
- * is a Cloudflare address; through Browserbase's Fetch API
- * (`./browserbaseFetch.ts`) it is a residential one, which often gets the page.
+ * is a Cloudflare address; a Browser Use browser (`./browserUseRead.ts`)
+ * comes from a residential one, which often gets the page.
  */
 const REFUSED = new Set([403, 429, 503, 999]);
 

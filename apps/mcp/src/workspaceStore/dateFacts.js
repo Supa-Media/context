@@ -5,14 +5,16 @@
  * and the date format the workspace's notes already use, by name only (`linter`, `iso`, …), never a value.
  *
  * Two asks, both judged by the reader's `sees` like every facts ask (`serve.js` `answerFacts`):
- *  - `{ask: "dates", path}` → `{dates: {created, saved, style}}`. A note the reader may not see answers what a note
+ *  - `{ask: "dates", path, clocksOnly?}` → `{dates: {created, saved, style}}`; `clocksOnly` skips the format. A note the reader may not see answers what a note
  *    that is not there does: no clocks, and the format alone (a new note's first save copies it too).
  *  - `{ask: "dateGaps", after?, limit?}` → `{gaps: [{path, created, saved}], next, style}`: the notes that have a date
  *    key with an empty value, in path order, for the one backfill pass (`fill_dates`). `next` is where the following
- *    page starts, null at the end.
+ *    page starts, null at the end. With `missing: true` (`CONTEXT_NOTE_DATES`, `notes/addedDates.js`), also every plain
+ *    note with no `created` or no `modified` key at all, which the pass adds.
  */
 
 import { commonStyle, roleOfKey } from "../notes/dateProperties.js";
+import { addsDatesAt } from "../notes/addedDates.js";
 import { TIME_ZONE_TTL_MS } from "../controlPlane/timeZone.js";
 
 /** Notes one gaps page names. */
@@ -93,8 +95,13 @@ export function dateFactAsks({ sql, key, notes, current, catchUp, parsed, stale,
   }
 
   return {
-    dates({ path }, sees) {
+    dates({ path, clocksOnly = false }, sees) {
       if (typeof path !== "string" || path === "" || path.length > PATH_LENGTH) return { served: true, dates: { created: null, saved: null, style: null } };
+      // A read's header lines (`notes/addedDates.js` `dateHeaderLines`): the note's clocks alone, no format scan.
+      if (clocksOnly === true) {
+        const own = sees(path) ? clocks(path) : null;
+        return { served: true, dates: { created: own?.created ?? null, saved: own?.saved ?? null, style: null } };
+      }
       // Facts already built: the format is read from them. Catching up every stale note, and deleting orphan facts,
       // scanned the whole tree on every save (production, 2026-11-17: `obj:ws.facts` median 237 ms). A workspace
       // whose facts have never been built still catches up once, so the format is learned.
@@ -117,7 +124,7 @@ export function dateFactAsks({ sql, key, notes, current, catchUp, parsed, stale,
       return { served: true };
     },
 
-    dateGaps({ after = null, limit = DATE_GAPS_PAGE }, sees) {
+    dateGaps({ after = null, limit = DATE_GAPS_PAGE, missing = false }, sees) {
       const start = typeof after === "string" && after.length <= PATH_LENGTH ? after : "";
       const size = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, DATE_GAPS_PAGE) : DATE_GAPS_PAGE;
       const byPath = current();
@@ -134,7 +141,9 @@ export function dateFactAsks({ sql, key, notes, current, catchUp, parsed, stale,
         if (stale(note)) read(note);
         if (!parsed(note) || !sees(path)) continue;
         const row = all(sql.exec("SELECT props FROM ws_facts WHERE key = ?", note.key))[0];
-        if (!datesIn(row?.props).some(({ value }) => isEmpty(value))) continue;
+        const dates = datesIn(row?.props);
+        const lacking = missing === true && addsDatesAt(path) && !["created", "modified"].every((role) => dates.some((date) => date.role === role));
+        if (!lacking && !dates.some(({ value }) => isEmpty(value))) continue;
         gaps.push({ path, ...clocks(path) });
       }
       return { served: true, gaps, next, style: styleFor(sees) };

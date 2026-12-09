@@ -209,3 +209,46 @@ test("without capPrefix the trim is as before, so Context's own client is unchan
   assert.ok(!plain.body.system[0].text.startsWith(persona), "the default keeps each text's end, as on main");
   assert.ok(capped.body.system[0].text.startsWith(persona), "opted in, the cap keeps the setup's start");
 });
+
+/**
+ * A Tex 1:1 text in a heavy chat (production, Dec 7-9 2026, round-1 cache misses): the system prompt and tools are at
+ * `PREFIX_CAP`, the week's history is one long message, and the chat's stretch follows it as short messages. The week's
+ * history is the message across the reserve's edge, so it keeps its newest part (step c), and each new text took the
+ * reserve's share it had kept: the clip moved by about one text a text, so the history's first message, and the cache
+ * after it, was written again on 25 of 34 texts within the hour in the two chats that hit it.
+ */
+function heavyChatText(texts) {
+  const lines = (tokens, tag) => Array.from({ length: Math.ceil((tokens * 2.68) / 80) }, (_, i) => `${tag} ${i} `.padEnd(79, "x")).join("\n");
+  const history = [{ role: "user", content: [{ type: "text", text: lines(25_000, "week") }] }];
+  for (let k = 0; k < texts; k += 1) {
+    history.push({ role: "user", content: [{ type: "text", text: lines(300, `ask${k}`) }] });
+    history.push({ role: "assistant", content: [{ type: "text", text: lines(900, `answer${k}`) }] });
+  }
+  const ask = { role: "user", content: [{ type: "text", text: lines(2_500 + (texts % 3) * 400, `now${texts}`) }] };
+  return {
+    body: { model: "claude-haiku-5-5", system: [{ type: "text", text: lines(40_000, "stable") }, { type: "text", text: lines(18_000, "context") }], tools: [{ name: "fetch", description: lines(16_000, "tools"), input_schema: { type: "object" } }], messages: [...history, ask] },
+    turnFrom: history.length,
+  };
+}
+
+const firstHistory = (texts, options) => {
+  const { body, turnFrom } = heavyChatText(texts);
+  const fit = fitHaikuBody(body, { turnFrom, capPrefix: true, ...options });
+  assert.ok(fit.after <= HAIKU_INPUT_BUDGET);
+  return fit.body.messages[0].content[0].text;
+};
+
+test("a heavy chat's week history keeps the same cut from text to text with stepClip, so its cache is read", () => {
+  const firsts = [8, 9, 10, 11, 12, 13].map((texts) => firstHistory(texts, { stepClip: true }));
+  assert.ok(firsts.every((text) => text.startsWith(`${EARLIER}\n`)), "the week's history is clipped, not stubbed");
+  // Each kept part starts on a whole line.
+  for (const text of firsts) assert.match(text.slice(EARLIER.length + 1), /^week \d+ /);
+  const moved = firsts.slice(1).filter((text, i) => text !== firsts[i]).length;
+  assert.equal(moved, 0, `the clip moved on ${moved} of 5 texts`);
+});
+
+test("without stepClip the week history's clip moves with the stretch, as before (Context's own client unchanged)", () => {
+  const firsts = [8, 9, 10].map((texts) => firstHistory(texts, {}));
+  assert.notEqual(firsts[0], firsts[1]);
+  assert.notEqual(firsts[1], firsts[2]);
+});

@@ -144,6 +144,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       members: (request) => controlPlane.workspaceMembers(session.accessToken, session.workspaceId, request),
       // The person's own invitations, and their answer to one (`tools/workspaces.js` `toolJoinWorkspace`).
       invitations: (request) => controlPlane.workspaceInvitations(session.accessToken, session.workspaceId, request),
+      // The person's own username, previewed or changed from their own chat with Tex (`tools/username.js`).
+      username: (request) => controlPlane.accountUsername(session.accessToken, request),
     },
     enumerable: false,
     writable: false,

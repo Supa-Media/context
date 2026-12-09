@@ -23,9 +23,10 @@ import { join } from "node:path";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
+import { STAGING_STAFF } from "./staging-staff.mjs";
 
 const ENDPOINT = "https://mcp-staging.context.lc/mcp";
-const PERSONA = "alpha@supa.media";
+const PERSONA = STAGING_STAFF;
 const deployment = process.env.STAGING_CONVEX_DEPLOYMENT;
 assert.equal(process.env.APP_ENV, "staging", "APP_ENV must be staging");
 assert.ok(deployment && /^[a-z0-9-]+$/.test(deployment), "STAGING_CONVEX_DEPLOYMENT is required");

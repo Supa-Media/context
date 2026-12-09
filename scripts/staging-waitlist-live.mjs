@@ -39,8 +39,8 @@ import { randomBytes } from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
+import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 
-const STAFF = "alpha@supa.media";
 const AGENTMAIL = "https://api.agentmail.to/v0";
 const MAIL_TIMEOUT_MS = 3 * 60 * 1000;
 

@@ -72,3 +72,50 @@ write afterwards hands it a stale etag; adding missing keys writes into notes
 that never asked. `test/dateProperties.test.mjs`,
 `test/datePropertiesWrite.test.mjs`, `test/objectDateFacts.test.mjs` and
 `test/dateStamp.test.mjs` fail if any of these is reversed.
+
+## Every note carries created and modified, behind a flag (2026-12-09)
+
+Sayo asked (via Billy, t_8iuz; built for Steve Jobs, t_t5rr) that every note
+carry created and modified dates as properties, written by Context on the save
+and not by an agent, with the notes written before backfilled, so Tex can read
+them and filter by them. This reverses "a missing key is never added" where the
+deployment's `CONTEXT_NOTE_DATES` covers the workspace: `on` for every
+workspace, or a list of workspace names (`@supa,@alice`). Unset, it is off, and
+everything above holds unchanged. Previews have it on.
+
+With it on, a plain note (`name.md`; not a `.page.md`, `.html.md` or any other
+`name.kind.md`, not the root `activity.md`, not an encrypted or empty note, not under `tex/`) that has no
+key of a role gets `created:` and `modified:` at the end of its front matter,
+or in a new front matter block. A key of either role in any spelling counts, so
+a note with `date created` gets no `created`. Values follow the rules above:
+the note's own format, else the workspace's, else ISO 8601 with the owner's
+offset. The same three moments add them: an agent's `write_note` in the same
+save, a person's typing after the pause, and `fill_dates`.
+
+An agent that rewrites a whole note without its date lines gets them back as
+they were: `created` always, and `modified` while nothing but date lines
+changed (`contentChangedBesideDates`). Dropping the lines is not an edit.
+
+The backfill (`fill_dates`, owner only) asks the object for notes missing a key
+too (`dateGaps` with `missing: true`). `created` is the earlier of the row's
+first-save clock and the note's oldest saved version (`noteVersions`), since a
+row moved into the object later carries the move's time; `modified` is its
+last save. Where neither keeps a time (old notes on @supa whose first version
+says "time not kept": Bug Basher's QA, t_4s40), `created` is the earliest time
+known of the note, its own `modified` value or its last save, so every filled
+note has both keys and `created` is never after `modified`.
+
+With it on, `read_note`'s header also carries `created:` and `modified:` in
+ISO 8601 UTC beside `etag`, `path` and `visibility` (Tex Worker, t_l1kn: Tex's
+`newerNote` setting reads them). `created` is the note's own `created` value
+where it reads as a date and is earlier than the row's first-save clock, else
+that clock; `modified` is the note's own `modified` value where it reads as a
+date, else the last save. The row's clock is only the fallback because it also
+moves when Context writes the dates themselves: after the first @supa backfill
+(2026-12-09) every filled note's row said "modified today". The object answers them with a
+`dates` ask that skips the format scan (`clocksOnly`).
+
+Where it lives: `apps/mcp/src/notes/addedDates.js` (the flag and the rules),
+with the moments in `notes/dateStamp.js`. `test/addedDates.test.mjs` fails if
+the flag stops gating it, a rewrite loses its dates, or the backfill stops
+reading version history.

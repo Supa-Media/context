@@ -113,10 +113,21 @@ export const SCENARIOS = Object.freeze({
     "One thing: I don't sell to cafes anymore, so please don't keep that.",
   ],
   gmail: ["I run a small bakery, and this week I want help chasing two unpaid invoices.", "Yes, let's connect my Gmail."],
+  // The whole first session: the about-you, a typed yes to Gmail, then on past it, to where Tex offers the list of
+  // things to try (`curated_list`). A preview has no real Google, so Gmail stays offered; the list must still come.
+  session: [
+    "I run a small bakery, and this week I want help chasing two unpaid invoices.",
+    "Yes, let's connect my Gmail.",
+    "I'll connect it tonight. What else can you do for me?",
+    "Sounds good. What should I try first?",
+  ],
 });
 
 /** The scenarios that must end with Gmail connected by code's one link (`setupVerdict` `expectGmail`). */
-export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail"]));
+export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail", "session"]));
+
+/** The scenarios that must reach the list of things to try (`setupVerdict` `expectCurated`). */
+export const EXPECTS_CURATED = Object.freeze(new Set(["session"]));
 
 /** What a person texts when Tex asked about Gmail in words and no link came. Fiction, nobody's words. */
 export const GMAIL_YES = "Yes, let's connect my Gmail.";
@@ -182,6 +193,26 @@ export function linkKindsOf(texts) {
  * Tex's that carried a link (`linkKindsOf`), and `code:signin` / `code:picture` for what code sent. Says which turn
  * a link in Tex's own words followed.
  */
+/**
+ * The typed-yes path (Dec 1 gap, tex#357): where in the thread the person typed their yes to Gmail, and how many
+ * sign-in links went before and after it. Null when they never typed it. Counts only, never words.
+ */
+export function typedYes(messages) {
+  const at = messages.findIndex(({ dir, text }) => dir !== "in" && String(text).trim() === GMAIL_YES);
+  if (at < 0) return null;
+  const links = (part) => part.filter(({ dir, text }) => dir === "in" && SIGN_IN.test(String(text).trim())).length;
+  return { before: links(messages.slice(0, at)), after: links(messages.slice(at + 1)) };
+}
+
+/**
+ * The typed-yes pass bar (Bug Basher, option (a), 10:14 AM ET Dec 9, SUPA-109 QA): Gmail offered sends the link (tex
+ * docs/decisions/texting-assistant/onboarding.md), so exactly one sign-in link in all, with Tex's offer or after the
+ * yes, never none and never two.
+ */
+export function typedYesProblems({ before, after }) {
+  return before + after === 1 ? [] : [`typed yes: ${before + after} sign-in links in all (expected exactly 1, with the offer or after the yes)`];
+}
+
 export function threadShape(messages) {
   return messages
     .map(({ dir, text }) => {
@@ -193,6 +224,23 @@ export function threadShape(messages) {
       return kinds.length > 0 ? `tex+${kinds.join("+")}` : "tex";
     })
     .join(" ");
+}
+
+/** A URL's path with its host dropped, any segment that could be a code or an id as `:id`, and any query as `?…`. */
+function maskedPath(url) {
+  return url.pathname.split("/").map((part) => (/\d/.test(part) || part.length > 16 ? ":id" : part)).join("/") + (url.search ? "?…" : "");
+}
+
+/** `text` with every link in it masked (`maskedPath`), so a printed text never carries a host, a code or a state. */
+export function maskedLinks(text) {
+  return String(text).replace(/https?:\/\/\S+/g, (raw) => {
+    const trail = raw.match(/[).,!?]+$/)?.[0] ?? "";
+    try {
+      return `[link ${maskedPath(new URL(raw.slice(0, raw.length - trail.length)))}]${trail}`;
+    } catch {
+      return "[link]";
+    }
+  });
 }
 
 /**
@@ -211,7 +259,7 @@ export function connectPathsOf(texts) {
         continue;
       }
       if (!/connect|gmail|google/i.test(url.pathname)) continue;
-      paths.push(url.pathname.split("/").map((part) => (/\d/.test(part) || part.length > 16 ? ":id" : part)).join("/") + (url.search ? "?…" : ""));
+      paths.push(maskedPath(url));
     }
   }
   return paths;
@@ -221,7 +269,7 @@ export function connectPathsOf(texts) {
  * The verdict on one scenario: `{ problems, marks, links }`. `texts`: Tex's texts in the thread (strings). `steps`:
  * `stepsFor`. Problems are what code got wrong; marks are what Tex chose, reported only.
  */
-export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false }) {
+export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false, expectCurated = false }) {
   const problems = [];
   if (!steps.some((s) => s.name === "about_you" && s.outcome === "offered")) {
     problems.push("ready: the notes-ready turn did not start the about-you (is TEX_NAME_FIRST_SETUP on and the change deployed?)");
@@ -240,6 +288,9 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
     const own = ownWords(texts).filter((text) => /https?:\/\//.test(text)).length;
     if (own > 0) problems.push(`gmail: ${own} of Tex's own texts carried a link (expected none)`);
   }
+  if (expectCurated && !steps.some((s) => s.name === "curated_list" && s.outcome === "offered")) {
+    problems.push("curated: Tex never offered the list of things to try (no curated_list offered mark)");
+  }
   if (saidYes && withLink.length === 0) problems.push("link: they said yes to Gmail and no sign-in link went (Tex asked without marking gmail offered)");
   // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
   // did not come from the setup step's mark shows here and not in `links`.
@@ -247,8 +298,27 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
   return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(ownWords(texts)), connectPaths: connectPathsOf(ownWords(texts)) };
 }
 
+/** The fictional numbers a synthetic run uses: +1, an area code, then 555-0100 to 555-0199. */
+const SYNTHETIC_PHONE = /^\+1[2-9][0-9]{2}55501[0-9]{2}$/;
+
+/**
+ * Tex's own texts in a synthetic run, one line each, for copying a scenario's words out verbatim (Billy's curated-list
+ * check, t_3skj): only with `PRINT_TEX_TEXTS=1`, which is off by default, so a run stays word-free. Refused for any
+ * number but a fictional 555-01XX one, so a real person's thread is never printed. Tex's texts only, never the
+ * person's; a sign-in link's text is withheld, and every other link is masked (`maskedLinks`): no host, id, code or
+ * query, since Actions logs here are public.
+ */
+export function texTextLines(env, name, phone, texts) {
+  const flag = (env.PRINT_TEX_TEXTS ?? "").trim();
+  if (flag === "" || flag === "0") return [];
+  if (flag !== "1") throw new StepError("PRINT_TEX_TEXTS must be 1 or left out.");
+  if (!SYNTHETIC_PHONE.test(String(phone))) throw new StepError("PRINT_TEX_TEXTS prints only a synthetic run's thread (a fictional 555-01XX number).");
+  return texts.map((text, at) => `${name}: tex ${at + 1}: ${SIGN_IN.test(text) ? "(a sign-in link, withheld)" : maskedLinks(text)}`);
+}
+
 async function runScenario(env, { origin, preview }, name, log) {
   const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
+  texTextLines(env, name, phone, []);
   const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));
   if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError(`${name}: number already linked; run again for a fresh one.`);
   admitOnPreview(env, preview, phone);
@@ -296,11 +366,20 @@ async function runScenario(env, { origin, preview }, name, log) {
     await idle();
     saidYes = true;
   }
-  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name) });
-  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
+  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name), expectCurated: EXPECTS_CURATED.has(name) });
+  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); extra yes sent after a Gmail ask with no link: ${saidYes ? "yes" : "no"}`);
   const read = await chat.thread();
   const shape = read === null ? "unread" : threadShape(read.messages);
+  // A typed yes to Gmail, as a scenario's own text or the yes above: exactly one sign-in link, and only after it.
+  const yes = read === null ? null : typedYes(read.messages);
+  if (yes !== null) {
+    log(`${name}: typed yes to Gmail: yes; sign-in links before it: ${yes.before}, after it: ${yes.after}`);
+    verdict.problems.push(...typedYesProblems(yes));
+  } else if (EXPECTS_GMAIL.has(name)) {
+    verdict.problems.push("typed yes: the scenario's yes to Gmail is not in the thread");
+  }
   log(`${name}: thread ${shape}`);
+  for (const line of texTextLines(env, name, phone, await texRead())) log(line);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;
 }

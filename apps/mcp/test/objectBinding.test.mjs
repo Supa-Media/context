@@ -604,3 +604,59 @@ test("a sheet handed to an object that cannot watch it logs a code and nothing o
     assert.ok(!/volunteers|Zanzibar|r-0000|ws_one|m1/.test(line), "a code, never the sheet, its rows or the workspace");
   }
 });
+
+/**
+ * SUPA-180: a kept copy past FRESH_MS is served and refreshed behind the response. With `BINDING_REFRESH_SPACING=on`
+ * two such opens in a row ask the control plane once, and after a failed refresh not again within the backoff; off,
+ * each asks, as before. Who may read is still the object's answer on both: both opens are served from it.
+ * Sabotage: calling `later(refreshBehind(...))` without `mayRefresh` in `sessionStore.js` fails the "on" half.
+ */
+test("stale opens through the session store: the refresh is spaced per workspace when switched on", { skip }, async () => {
+  const { storeForSession } = await import("../src/session.js");
+  const { forgetRefreshes } = await import("../src/store/bindingRefresh.js");
+  for (const spacing of ["off", "on"]) {
+    forgetRefreshes();
+    const w = await world();
+    w.env.BINDING_REFRESH_SPACING = spacing;
+    for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
+    w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
+    // Kept once, then aged past FRESH_MS in the object's own row.
+    await open(w);
+    const object = w.ns.get(w.ns.idFromName(`workspace:${w.workspaceId}`));
+    const age = () => {
+      const row = object.store.binding.get();
+      object.store.binding.put({ sealed: row.sealed, at: Date.now() - FRESH_MS - 1000, epoch: row.epoch });
+    };
+    const asked = w.calls.binding;
+    let failing = spacing === "on";
+    const answer = w.controlPlane.getStorageBinding;
+    w.controlPlane.getStorageBinding = async (...args) => {
+      if (failing) {
+        w.calls.binding += 1;
+        throw new Error("timed out");
+      }
+      return answer(...args);
+    };
+    const openStale = async () => {
+      age();
+      const deferred = [];
+      const store = await storeForSession(w.session, w.env, w.controlPlane);
+      store.backupBehind.defer = (work) => deferred.push(work);
+      assert.equal(store.bindingFrom.source, "object");
+      assert.equal(store.bindingFrom.reason, "stale_served");
+      await Promise.all(deferred);
+    };
+    await openStale();
+    await openStale();
+    if (spacing === "off") {
+      assert.equal(w.calls.binding - asked, 2, "off: every stale open asks the control plane");
+    } else {
+      assert.equal(w.calls.binding - asked, 1, "on: the second stale open does not ask again");
+      // A refresh that would now succeed still waits: the slot is held (the backoff itself is in bindingRefresh.test.mjs).
+      failing = false;
+      await openStale();
+      assert.equal(w.calls.binding - asked, 1);
+    }
+  }
+  forgetRefreshes();
+});

@@ -9,7 +9,6 @@ import { BrowseLedger } from "./browserUseLedger";
 import { browseOnBrowserUse, type Drive, type DriveResult } from "./browserUseRoute";
 import { VENDOR_REASONS, browserUseAllowed, createBrowser, estimatedSessionUsd, sessionSpend } from "./browserUse";
 import { BROWSER_USE_CEILING, browseLogRow, capRefusal, effectiveCaps, nyPeriod, summarizeBrowseLog, type BrowseLogRow } from "./browserUsePolicy";
-import { documentForbidden, digestLogs } from "./sessionLogs";
 
 import { OWNER, SESSION, driveOk, driveThrows, fakeIdle, kv, ledgerEnv, page, vendor } from "./browserUseTestKit";
 
@@ -442,21 +441,5 @@ describe("the block log", () => {
     expect(failed?.fallback).toEqual({ ran: true, outcome: "steps_failed", step: "click" });
     const noisy = browseLogRow({ kind: "job", provider: "browserbase", host: "wwws.airfrance.com", outcome: "site_blocked", reason: "403", durationMs: 1, fallback: { ran: true, outcome: "steps_failed", step: "the password" } });
     expect(noisy?.fallback).toEqual({ ran: true, outcome: "steps_failed" });
-  });
-});
-
-describe("documentForbidden", () => {
-  it("is a 403 on the document host only", () => {
-    const entries = [
-      { method: "Page.frameNavigated", request: { params: { frame: { url: "https://wwws.airfrance.com/check-in" } } } },
-      { method: "Network.responseReceived", request: { params: { response: { url: "https://wwws.airfrance.com/check-in", status: 403 } } } },
-      { method: "Network.responseReceived", request: { params: { response: { url: "https://cdn.example/app.js", status: 403 } } } },
-    ];
-    expect(documentForbidden(digestLogs(entries))).toEqual({ reason: "403", host: "wwws.airfrance.com" });
-    const thirdParty = [
-      { method: "Page.frameNavigated", request: { params: { frame: { url: "https://shop.example/" } } } },
-      { method: "Network.responseReceived", request: { params: { response: { url: "https://cdn.example/app.js", status: 403 } } } },
-    ];
-    expect(documentForbidden(digestLogs(thirdParty))).toBeNull();
   });
 });

@@ -426,3 +426,21 @@ export function evaluateNow(ast, ctx) {
   if (mode.mode !== "now") return { value: null, status: "error", note: "it reads sheets with dates, so it is worked out from them and never kept" };
   return { ...inWindow(run.ast, { ...run.env, whole: true }), now: true };
 }
+
+/**
+ * A metric note's `hold: last`: a current period with no rows reads as the newest earlier period in `periods` that has
+ * a value, marked `held: true` with that period's `from`, so a daily score written once a day still reads between its
+ * runs instead of going blank at midnight (Workhorse, 2026-12-09: Architecture score read nothing from 00:00 UTC until
+ * the 8 AM ET scoring run). Only no data is held: an error, a hidden sheet or a real value is never replaced, and
+ * nothing older than the periods read is reached.
+ */
+export function held(latest, periods) {
+  if (latest?.status !== "no_data" || !Array.isArray(periods)) return latest;
+  for (let at = periods.length - 1; at >= 0; at -= 1) {
+    const period = periods[at];
+    if (period?.status === "ok" && typeof period.value === "number" && Number.isFinite(period.value)) {
+      return { value: period.value, status: "ok", held: true, from: period.from };
+    }
+  }
+  return latest;
+}

@@ -281,11 +281,11 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
     week: "2026-11-23",
     routines: [],
     usage: [],
-    // Finance checks every 15 min and last checked 40 min ago: two missed, still online. Ledger keeps the default 5 min
-    // and last checked 16 min ago: three missed, offline. Pipeline is paused, so a stale check doesn't make it offline.
+    // Finance checks every 15 min and last checked 40 min ago: two missed, still online. Ledger keeps the default 15 min
+    // and last checked 46 min ago: three missed, offline. Pipeline is paused, so a stale check doesn't make it offline.
     checks: [
       { bot: "finance", at: now - 40 * 60_000 },
-      { bot: "ledger", at: now - 16 * 60_000 },
+      { bot: "ledger", at: now - 46 * 60_000 },
       { bot: "pipeline", at: now - 5 * 24 * 60 * 60_000 },
     ],
     inbox: [],
@@ -301,7 +301,7 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
   };
   const out = text(await toolOrient(withState, "team", RULES, OVERRIDES, { about: "roster" }));
   assert.match(out, /- Finance \(@nora's\)[^\n]*; loop, checks every 15 min, backup Ledger — online, last check-in /);
-  assert.match(out, /- Ledger \(@nora's\)[^\n]*; loop, checks every 5 min, backup Pipeline refused \(not @nora's bot\) — offline \(missed 3 checks\), last check-in /);
+  assert.match(out, /- Ledger \(@nora's\)[^\n]*; loop, checks every 15 min, backup Pipeline refused \(not @nora's bot\) — offline \(missed 3 checks\), last check-in /);
   assert.match(out, /- Pipeline \(@kim's\)[^\n]*; webhook, woken by its webhook — paused, last check-in /);
   assert.doesNotMatch(out, /^- Pipeline[^\n]*offline/m);
 });

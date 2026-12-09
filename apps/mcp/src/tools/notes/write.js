@@ -6,12 +6,7 @@
 
 import { shrinkRefusal } from "../partialEtag.js";
 import { withActivityHint } from "../../live/activityHint.js";
-import {
-  announceCommittedToPresence,
-  announceWriteToPresence,
-  isConsoleActor,
-  presenceActor,
-} from "../../live/presence.js";
+import { announceCommittedToPresence, announceWriteToPresence, isConsoleActor, presenceActor } from "../../live/presence.js";
 import { writerActor } from "../../live/activityBot.js";
 import {
   byteSize,
@@ -21,10 +16,7 @@ import {
   restoreOpeningDelimiter,
 } from "../../notes/format.js";
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
-import {
-  eligible as collaborationEligible,
-  supported as collaborationSupported,
-} from "@context/collaboration";
+import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
@@ -54,6 +46,7 @@ import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
+import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
@@ -62,8 +55,8 @@ import { aboutMeTooLong } from "../../../../../packages/shared/src/texContract/a
 import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared/src/texContract/aboutLines.cjs";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
-import { holdProjectFields, sameAsStored } from "../../proposals/gate.js";
-import { heldEtagCurrent, proposedOnly, recordHeld } from "../../proposals/held.js";
+import { projectIdForWrite } from "../../projects/projectIds.js";
+import { newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
 const SHARE_REQUESTS = new Set(["members", "anyone", "collect"]);
@@ -425,22 +418,22 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     const stampedTooLong = aboutMeTooLong(path, content);
     if (stampedTooLong) return toolError(stampedTooLong);
   }
-  // An agent's change to a project's rank, owner, status or area waits for a person: those fields are put back before
-  // the dates are stamped, so a save that changed nothing else stores nothing (`proposals/gate.js`).
-  const holding = storedBody === null || sheet ? { content, held: [] } : await phase(store, "write_proposals", () => holdProjectFields(store, path, storedBody, content));
-  if (holding.refusal) return toolError(holding.refusal);
-  content = holding.content;
-  const heldFrom = { mailbox: args?.mailbox ?? null, as: options.as ?? null };
   // Date properties the note asked for (`date created:`, `date modified:`) are filled in this same save, so the etag
   // handed back covers them and the change log gets one entry (`notes/dateStamp.js`).
   if (!sheet && !(storedBody !== null && isEncryptedNote(storedBody))) {
     content = await phase(store, "write_dates", () => datedForWrite(store, path, content, storedBody, Date.now(), stampAsked));
   }
-  // The etag is checked as every tool checks one (`notes/version.js`): a note with editing history hands out its
-  // document's `c2.` version, never the stored object's, so a raw comparison sent every held edit on to be written.
-  if (holding.held.length > 0 && sameAsStored(storedBody, content) && (await heldEtagCurrent(store, path, existing, storedBody, expectedEtag))) {
-    return toolText(proposedOnly(path, await recordHeld(store, path, holding.held, heldFrom)));
-  }
+  // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
+  const beforeId = content;
+  if (!sheet) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
+  // The save that gave a project its id fills a blank owner with the writer, and writes its lifecycle once stored
+  // (`projects/lifecycleOnCreate.js`).
+  const newProject = sheet
+    ? null
+    : await phase(store, "write_project_fields", () =>
+        newProjectFields(store, path, { before: storedBody, asked: beforeId, content, as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null }),
+      );
+  if (newProject?.newProject) content = newProject.content;
   // A link anyone can open is never minted over an encrypted note
   // (`docs/decisions/encryption.md`, "Sharing"). Refused here, before the
   // implied publish above widens the note for a link that would then be
@@ -465,6 +458,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   content = attached.content;
   const clash = await botPictureClash(store, scope, rules, overrides, path, content, storedBody);
   if (clash) return toolError(clash.refusal);
+  // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).
+  const seatRefused = await seatChangeRefusal(store, path, content, storedBody);
+  if (seatRefused) return toolError(seatRefused);
   if (attached.images.length) await storeNoteImages(store, attached.images);
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),
@@ -652,12 +648,13 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     ...forms.occupied.map((detail) => `form not collecting yet: ${detail}`),
   ];
   const shareLines = await phase(store, "write_share", () => shareWrittenNote(store, path, args));
+  const projectLines = newProject?.newProject
+    ? await phase(store, "write_lifecycle", () => newProjectLines(store, path, { scope, rules, overrides, tier: desiredVisibility, content: body, sealed: sealedHome }))
+    : [];
   // Said after the write, never instead of it: a status outside its folder's list is advice.
   const statusLine = isDrawingPath(path)
     ? null
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
-  // Kept once the rest of the save is stored, so a refused save leaves no proposal behind.
-  const heldLines = await recordHeld(store, path, holding.held, heldFrom);
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
@@ -680,8 +677,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         : "") +
       (formLines.length ? `\n${formLines.join("\n")}` : "") +
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
+      (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
-      (heldLines.length ? `\n${heldLines.join("\n")}` : "") +
       repairedLine(repaired.fixed)
   ), { created: !existing });
 }

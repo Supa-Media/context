@@ -10,7 +10,7 @@
  * exists (`docs/decisions/data-and-metrics.md`).
  */
 
-import { evaluate, formatValue, series as seriesOf } from "../../../../../mcp/src/data/formula/index.js";
+import { evaluate, formatValue, held, series as seriesOf } from "../../../../../mcp/src/data/formula/index.js";
 import { leadingNumber, meetsTarget, targetNumber } from "../folderPage/areas/readings";
 import type { MetricNote, FormulaTree } from "./metrics";
 import type { SourceKind } from "./sources";
@@ -79,12 +79,12 @@ export function workOut(metric: MetricNote, rowsOf: RowsOf, now: number, periods
   }
   const ctx = { rowsOf, every: metric.every, now, ...(metric.on ? { on: metric.on } : {}), ...(kept === null ? {} : { kept }) };
   const evaluated = evaluate(metric.parsed.ast, ctx) as { value: number | null; status: string; note?: string; now?: boolean };
-  const latest = classify(evaluated);
   const list = (seriesOf(metric.parsed.ast, ctx, periods) as (Period & { status: string })[]).map((each) => ({
     from: each.from,
     to: each.to,
     ...classify(each),
   }));
+  const latest = metric.hold ? classify(held(classify(evaluated), list) as Value) : classify(evaluated);
   return { latest, now: evaluated.now === true, periods: list, shown: shownValue(latest, metric.format) };
 }
 

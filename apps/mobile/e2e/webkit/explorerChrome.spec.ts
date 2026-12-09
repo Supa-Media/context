@@ -89,20 +89,33 @@ test("the pointer entering the column leaves the header exactly as it was", asyn
 });
 
 /**
- * The row over the tree is exactly the column's width, and the first tab
- * starts at its edge, which is where the note starts: no notch of page beside
- * the tab (owner, 2026-09-28). The tab keeps its rounded top-left corner.
+ * The row over the tree is exactly the column's width (owner, 2026-09-28), and
+ * the open notes sit in the top of the note card, which is inset from the tree
+ * (Dev2, 2026-11-20, the in-app Tex mock; `noteCardStyles.ts`): the tab row and
+ * the page under it start at the same x, `CARD_LEFT` (8) past the column, and
+ * the first tab starts inside that card by its padding (`space.x2`, 8). It used
+ * to claim the first tab started at the column's edge, which was the design
+ * before the card and failed every night from then on. The tab keeps its
+ * rounded top-left corner: the inner 6 of the owner's radius family (Dec 4,
+ * 2026, Radius A: 6, 10, 16), no longer the 8 it was before that.
  */
-test("the first tab starts where the note does, and keeps its rounded corner", async ({ page }) => {
+test("the first tab starts inside the note card, and keeps its rounded corner", async ({ page }) => {
   const column = await page.getByTestId("explorer").boundingBox();
   const head = await page.getByTestId("frame-column-head").boundingBox();
+  const cardTop = await page.getByTestId("frame-note-card-top").boundingBox();
+  const card = await page.getByTestId("frame-note-card").boundingBox();
   const strip = await page.getByTestId("tab-strip").boundingBox();
-  if (column === null || head === null || strip === null) throw new Error("no box");
+  if (column === null || head === null || cardTop === null || card === null || strip === null) {
+    throw new Error("no box");
+  }
   expect(Math.round(head.width)).toBe(Math.round(column.width));
-  expect(Math.round(strip.x)).toBe(Math.round(column.x + column.width));
+  // One card: its top (the tabs) and its body (the note) share a left edge.
+  expect(Math.round(cardTop.x)).toBe(Math.round(card.x));
+  expect(Math.round(card.x)).toBe(Math.round(column.x + column.width + 8));
+  expect(Math.round(strip.x)).toBe(Math.round(card.x + 8));
   const radius = await page.evaluate(() => {
     const tab = document.querySelector('[data-testid^="tab-1-projects/"]');
     return tab === null ? null : getComputedStyle(tab).borderTopLeftRadius;
   });
-  expect(radius).toBe("8px");
+  expect(radius).toBe("6px");
 });

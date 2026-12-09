@@ -8,7 +8,7 @@
  *   Not set up / webhook       → it saves its webhook and sends a test; green once the test is answered.
  *   Webhook failing            → it saves its webhook again and sends a test; green once the test is answered.
  *   Not answering              → it reconnects, finds the routines waiting for it, and answers them; green once it has.
- *   Not set up / Not checking / Stopped checking, checking in → it sets its 5-minute check-in up; green at its first.
+ *   Not set up / Not checking / Stopped checking, checking in → it sets its 15-minute check-in up; green at its first.
  *
  * A healthy bot, or one waiting for its first call (Not tried yet), has no steps.
  */
@@ -37,8 +37,8 @@ export function setupSteps(name: string, app: string | null, health: BotHealth |
     return { title: `Get ${name} answering again`, paste: `${where} It reconnects to Context and finds what is waiting for it.`, green: `The status above turns green once it answers ${waiting(health as BotHealth)}.` };
   }
   if (way === "check") {
-    if (state === "not set up" || state === "not checking") return { title: `Set up ${name}`, paste: `${where} It connects to Context, asks you to sign in, and sets up its check-in every 5 minutes.`, green: "The status above turns green at its first check-in, within 5 minutes." };
-    if (state === "stopped checking") return { title: `Get ${name} checking in again`, paste: `${where} It sets its 5-minute check-in up again, on a timer that outlasts its chat.`, green: "The status above turns green at its next check-in, within 5 minutes." };
+    if (state === "not set up" || state === "not checking") return { title: `Set up ${name}`, paste: `${where} It connects to Context, asks you to sign in, and sets up its check-in every 15 minutes.`, green: "The status above turns green at its first check-in, within 15 minutes." };
+    if (state === "stopped checking") return { title: `Get ${name} checking in again`, paste: `${where} It sets its 15-minute check-in up again, on a timer that outlasts its chat.`, green: "The status above turns green at its next check-in, within 15 minutes." };
     return null;
   }
   if (state === "not set up") return { title: `Set up ${name}`, paste: `${where} It connects to Context, asks you to sign in and saves its webhook, and Context sends it a test.`, green: "The status above turns green once the test is answered." };

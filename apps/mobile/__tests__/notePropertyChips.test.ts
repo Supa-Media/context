@@ -150,7 +150,7 @@ describe("a new note", () => {
     await app.press(app.chip("note-chip-add-priority"));
     await app.press(app.anywhere("menu-item-set:priority:p1"));
     expect(app.latest()).toBe(`---\npriority: p1\n---\n\n${draft}`);
-    expect(app.chip("note-chip-priority")!.textContent).toContain("High");
+    expect(app.chip("note-chip-priority")!.textContent).toContain("P1");
   });
 
   test("Other property… opens the Properties card on its Add row", async () => {
@@ -167,7 +167,7 @@ describe("a note with properties", () => {
   test("shows each as a solid chip, in words", async () => {
     const app = mount({ draft: TASK });
     expect(app.chip("note-chip-status")!.textContent).toContain("to do");
-    expect(app.chip("note-chip-priority")!.textContent).toContain("Urgent");
+    expect(app.chip("note-chip-priority")!.textContent).toContain("P0");
   });
 
   test("a written-in note keeps its faint chips out of sight until pointed at", async () => {

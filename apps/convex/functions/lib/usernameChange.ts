@@ -83,6 +83,59 @@ async function refreshCopies(ctx: MutationCtx, workspaceId: Id<"workspaces">, no
   }
 }
 
+/** Why a change to `raw` would be refused, as `{ code, message }`, or null when it would go through. */
+export type UsernameRefusal = { code: string; message: string } & Record<string, string>;
+
+type Checked =
+  | { ok: false; refusal: UsernameRefusal }
+  | { ok: true; workspace: Doc<"workspaces">; wanted: string; ownFormer: boolean };
+
+const refusalOf = (error: ConvexError<Record<string, string>>): UsernameRefusal => ({ code: "", message: "", ...error.data });
+
+/**
+ * Every check `changeUsername` makes before it writes, read only: the personal workspace, the name's shape, an
+ * unchanged name, the two-change limit, and availability (a former name of their own is always theirs).
+ */
+async function checkChange(ctx: QueryCtx, userId: Id<"users">, raw: string): Promise<Checked> {
+  const workspace = await ownPersonalWorkspace(ctx, userId);
+  if (workspace === null) {
+    return { ok: false, refusal: { code: "NO_PERSONAL_WORKSPACE", message: "Only a person with a workspace of their own has a username." } };
+  }
+  const validation = validateName(raw);
+  if (!validation.ok) return { ok: false, refusal: refusalOf(nameRejectionError(validation.normalized, validation.reason)) };
+  const wanted = validation.normalized;
+  if (wanted === workspace.slug) return { ok: false, refusal: { code: "USERNAME_UNCHANGED", message: "That is already your username." } };
+  if ((workspace.slugChanges ?? 0) >= MAX_USERNAME_CHANGES) {
+    return {
+      ok: false,
+      refusal: { code: "USERNAME_CHANGES_USED", message: `A username can be changed ${MAX_USERNAME_CHANGES} times, and yours has been.` },
+    };
+  }
+  // One of their own former names comes back without a new claim: its row still points here.
+  const held = await findName(ctx, wanted);
+  const ownFormer = held !== null && held.kind === "workspace" && held.workspaceId === workspace._id;
+  if (!ownFormer) {
+    const availability = await checkAvailability(ctx, wanted);
+    if (!availability.available) return { ok: false, refusal: refusalOf(nameRejectionError(availability.normalized, availability.reason)) };
+  }
+  return { ok: true, workspace, wanted, ownFormer };
+}
+
+/**
+ * What a change to `raw` would do, changing nothing: the state now, the name it would become, and the refusal it
+ * would meet, if any. The gateway asks this before it holds a change by text for the person's yes
+ * (`apps/mcp/src/tools/username.js`), so a yes is never asked for a change that would be refused.
+ */
+export async function previewUsernameChange(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  raw: string,
+): Promise<{ state: UsernameState | null; wanted: string | null; refusal: UsernameRefusal | null }> {
+  const state = await usernameState(ctx, userId);
+  const checked = await checkChange(ctx, userId, raw);
+  return checked.ok ? { state, wanted: checked.wanted, refusal: null } : { state, wanted: null, refusal: checked.refusal };
+}
+
 /**
  * Change the signed-in person's username to `raw`, or throw. Answers the state after the change.
  *
@@ -96,26 +149,12 @@ export async function changeUsername(
   raw: string,
   actorClientId?: string,
 ): Promise<UsernameState> {
-  const workspace = await ownPersonalWorkspace(ctx, userId);
-  if (workspace === null) throw refused("NO_PERSONAL_WORKSPACE", "Only a person with a workspace of their own has a username.");
-  const validation = validateName(raw);
-  if (!validation.ok) throw nameRejectionError(validation.normalized, validation.reason);
-  const wanted = validation.normalized;
+  const checked = await checkChange(ctx, userId, raw);
+  if (!checked.ok) throw new ConvexError(checked.refusal);
+  const { workspace, wanted, ownFormer } = checked;
   const current = workspace.slug;
-  if (wanted === current) throw refused("USERNAME_UNCHANGED", "That is already your username.");
   const changes = workspace.slugChanges ?? 0;
-  if (changes >= MAX_USERNAME_CHANGES) {
-    throw refused("USERNAME_CHANGES_USED", `A username can be changed ${MAX_USERNAME_CHANGES} times, and yours has been.`);
-  }
-
-  // One of their own former names comes back without a new claim: its row still points here.
-  const held = await findName(ctx, wanted);
-  const ownFormer = held !== null && held.kind === "workspace" && held.workspaceId === workspace._id;
-  if (!ownFormer) {
-    const availability = await checkAvailability(ctx, wanted);
-    if (!availability.available) throw nameRejectionError(availability.normalized, availability.reason);
-    await claimName(ctx, wanted, userId, { kind: "workspace", workspaceId: workspace._id });
-  }
+  if (!ownFormer) await claimName(ctx, wanted, userId, { kind: "workspace", workspaceId: workspace._id });
 
   // The current name's row stays, so it keeps resolving here and nobody else can take it.
   const oldRow = await findName(ctx, current);

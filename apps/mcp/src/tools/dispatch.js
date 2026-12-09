@@ -4,7 +4,6 @@
  * of every tool the gateway dispatches, so keep each one a string literal.
  */
 
-import { toolAgentProposals } from "../proposals/tool.js";
 import { toolWriteSheetRows } from "./notes/sheetRows.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { historyWriteRefusal } from "../../../../packages/shared/src/texContract/chatHistoryPath.cjs";
@@ -32,9 +31,11 @@ import { toolDreamNow } from "./dreamNow.js";
 import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
 import { toolFillDates } from "./fillDates.js";
+import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
 import { toolDataSync } from "./dataSync.js";
 import { toolManageMembers } from "./members.js";
+import { toolManageUsername } from "./username.js";
 import { toolSetArea } from "./notes/setArea.js";
 import { toolRedactNote } from "./notes/redact.js";
 import { toolPairDevice } from "./pairDevice.js";
@@ -324,8 +325,6 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolReadActivity(store, scope, rules, overrides, args);
     case "list_comments":
       return toolListComments(store, args);
-    case "agent_proposals":
-      return toolAgentProposals(store, args);
     case "migrate_storage_layout":
       if (toolExistenceMasked(name, scope)) return toolError(`unknown tool: ${name}`);
       return toolMigrateStorageLayout(store, scope, args);
@@ -386,6 +385,9 @@ async function runTool(name, args, store, scope, options = {}) {
     case "manage_members":
       // The routed caller's session, for this turn's egress ledger (`tools/session.js`), as `data_sync` gets it.
       return toolManageMembers(store, args, options.session);
+    case "manage_username":
+      // The routed caller's session too: its client, its ledger and whether this is an approved replay.
+      return toolManageUsername(store, args, options.session);
     case "dream_now":
       return toolDreamNow(store, scope);
     case "run_model":
@@ -394,6 +396,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolTexDev(store, args);
     case "fill_dates":
       return toolFillDates(store, scope, args);
+    case "project_ids":
+      return toolProjectIds(store, scope, args, rules, overrides);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
     case "data_sync":

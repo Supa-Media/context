@@ -37,7 +37,7 @@ with Download as folders, and every agent reads it with `fetch`
   column `source/dataset.column`, and `count(distinct …)`, which counts each
   filled value once (people active, not their rows; added 2026-11-25 for the
   Context usage source), and `latest`, the value from the newest row in the
-  window by the row's time column (`on`, a metric note's `on:` front matter, read the same by the app and by orient since 2026-12-01 so a pull request metric can count by `merged`; a metric note's `empty:` is what a period with no rows reads as, "no reports" rather than "no data", read the same way since 2026-12-01; else the first date column; a tie
+  window by the row's time column (`on`, a metric note's `on:` front matter, read the same by the app and by orient since 2026-12-01 so a pull request metric can count by `merged`; a metric note's `empty:` is what a period with no rows reads as, "no reports" rather than "no data", read the same way since 2026-12-01; a metric note's `hold: last` makes a current period with no rows read as the newest earlier period shown that has a value, said as held from that day, so a score written once a day does not go blank between runs (Workhorse, 2026-12-09, for Architecture score; only no data is held, never an error, a hidden sheet or a real value); else the first date column; a tie
   goes to the later row), so a reading that drops shows the day it drops
   (added 2026-11-29 for Agent parity, approved by Billy for product; `where`
   narrows it like the others, and no row is no data), with per-row `+ − × ÷` inside
@@ -248,8 +248,30 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   every job that names an environment, so a nightly benchmark that borrows
   the production environment's secrets reads there as a failed deploy. `deployed` is when the
   first production release that started at or after the merge finished: a
-  successful run of the deploy workflow, or a deployment still marked
-  success, filled in by a later run when the deploy comes after. A
+  successful run of the top-level release workflow (Deploy to Production,
+  `RELEASE_WORKFLOW_NAMES`, matched as a name prefix since a `run-name` such
+  as Tex's "Deploy to Production (fast lane)" extends it), or a deployment still marked success that such
+  a run made (a component it calls runs inside its run), or that no Actions
+  run made (`deploys.csv`'s `run`, read from the
+  deployment status's log link, says which run or `none`), filled in by a
+  later run when the deploy comes after. A deployment made by any other
+  run is no release: about 29 Tex workflows (replay, nightly, AI gates,
+  benchmarks, Lab) run in the production environment for its secrets, and
+  Tex pull requests read live about 10 minutes after merge (Tex Worker,
+  2026-12-08). Other production deploy workflows still count as deploys
+  but release nothing alone: Tex's "Deploy Tex Lab Runner (production)" is
+  dispatched from main to update its runner only (Tex Worker, 2026-12-08).
+  A release run's head and its job deployments are only main's head when it
+  was dispatched, which can be ahead of what it shipped (Tex ships an older
+  target while a behavior change waits on staging, or a fast-lane tree
+  cherry-picked onto production, tex#678). So a release run can make a
+  deployment of its own, task `release`, ref the target, payload
+  `{"picks": [main shas]}` for a tree: Context reads only that deployment
+  for that run, shipping the target's history in order or exactly the picks
+  (`deploys.csv` `task` and `picks`; Tex Worker, 2026-12-08). Context's
+  read-only App reads no commits, so this is how a release names a tree's
+  pull requests. A time no release read accounts for is emptied once the
+  releases reach back to its merge. A
   deployment alone is not enough: GitHub marks every older production
   deployment `inactive`, stamped when it was superseded, so matching only
   `success` gave every pull request the one live deployment and open to live

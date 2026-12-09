@@ -1,0 +1,55 @@
+# 4. Layout and panels
+
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+
+**Rule: one window, drawn from the same five parts everywhere: the explorer on the left, the page in the middle, an optional side panel, the right rail, and the status bar. A new screen is a page or a side panel inside it, never a new frame.** **Call 4 picked** (Sayo, Dec 8): rows that run past the screen edge scroll, with a fade (A). **Account menu picked** (Sayo, Dec 8): trimmed, with a blue highlight.
+
+## The window
+
+```csv
+Part,Size (layout.ts),Rule
+Explorer (file tree),"260 wide, drag 200 to 460","Folds away; the page takes its room. Not on a phone."
+Page,"Centred column; note text 50em; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
+Side panel,"340 wide, drag 300 to 520","Opens beside the page and pushes it; never floats over it on desktop"
+Right rail,56,"Apps above the divider open a full page (Search, Map, Agent Mail); apps below open the side panel (Calendar, Tex, Vault, a bot). One list: railApps.ts"
+Status bar,26,"Saved, synced, who is here; never an action that matters"
+Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (section 5), whatever the device"
+```
+
+## Pages
+
+- A page has one head: the title (Libron, title size), an optional one-line description, then the view switch (List / Board / Lanes) on the same line on desktop.
+- Content starts 32 under the title. Groups are separated by 24, rows by their own padding. Nothing stretches to the window's full width except boards and wide tables, which scroll inside their own box.
+- A folder page and a note page share the head. A page never has its own back button on desktop; the explorer and the path do that.
+- Lists fit beside a side panel (#431). A board beside a panel scrolls sideways and cuts at a column edge, never through a card (A-H21).
+
+## Side panels
+
+- A thing opened from a list (a project, a task, a person) opens in the side panel, with Expand (to a full page), New tab and Close at its top.
+- The panel's head is the thing's title in the interface face (it is something you operate, not something you read), then its fields as label and value rows.
+- One panel at a time. Opening another replaces it. Closing returns the page to full width with the same scroll position.
+
+## Settings
+
+Every settings page looks like the settings home (Sayo, Dec 4): one 600 column, the outline back button labelled with the parent, a title and a one-line description, sentence-case group headings, flat rows with an icon, words and one control on the right. No cards, no sidebar. Full rules: layout-and-panel-rules.
+
+## See it: the window
+
+Press a row to open its side panel; close it from the panel. On Mobile the window becomes the phone page.
+
+## The account menu (picked by Sayo, Dec 8)
+
+The menu under your picture, top left. **Picked: the trimmed menu with a blue highlight.** One sheet that opens from the picture you tapped (on a phone too), no boxes inside it, regular weight words.
+
+- **Top:** your workspaces (your own once, marked "yours"), Shared with me, New workspace.
+- **A thin line, then quieter rows:** Settings, Invite friends (3 left), Send feedback, Sign out. Sign out is not red.
+- **Where you are:** the current workspace has a blue highlighter swipe behind its name instead of a checkmark (#C3CDFA light, #2E45BF dark). It swipes on when you switch (280 ms, section 6).
+- **Moved out:** Tex (already in the right rail), Meetings and Trash. Steve's call (Dec 9): Meetings goes in the right rail, and Trash is the last row of the file list.
+- **Confirmed by Sayo (11:46 PM ET Dec 8):** the same blue highlight marks the open note in the file list ("where you are"); filters keep the pencil loop and view switches the plain underline. No pale purple rings or dots on workspace pictures: a workspace with something new shows its name in bold instead.
+- Still to check: the dark yellow note highlighter looked brown in the review drawings; Urkel checks the app's own dark yellow before it ships.
+
+## Call 4: rows wider than the screen
+
+Chip rows, board columns, tab rows and history filters run past a phone's edge today and cut words mid-letter with nothing to say there is more (A-H8, A-H15, A-H17). One shared answer for all of them:
+
+**A, picked:** it works the same for chips, board columns and tabs, keeps every row one line tall, and the fade says "there is more" without a control. B makes rows jump in height and cannot work for board columns. C hides choices behind a press.

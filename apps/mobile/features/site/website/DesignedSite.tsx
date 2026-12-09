@@ -14,6 +14,7 @@ export function DesignedSite(_props: {
   navigate: (routePath: string) => void;
   hrefFor: (routePath: string) => string;
   prefetch?: (routePath: string) => void;
+  submitForm?: unknown;
 }) {
   return null;
 }

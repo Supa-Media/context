@@ -70,7 +70,7 @@ jobs:
           calls="(blob2 = '$CALL' OR blob2 LIKE '$CALL:%')"
           if [ "${EXACT:-false}" = "true" ]; then calls="blob2 = '$CALL'"; fi
           by=""
-          limit=60
+          limit=100
           case "${SPLIT:-none}" in none) ;; client) by=", blob5 AS part"; limit=150 ;; place) by=", blob6 AS part"; limit=200 ;; *) echo "split must be none, client or place" >&2; exit 1 ;; esac
           query="SELECT blob3 AS step, blob4 AS state$by, SUM(_sample_interval) AS n,
             quantileWeighted(0.5)(double1, _sample_interval) AS p50_ms,

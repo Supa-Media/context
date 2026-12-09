@@ -150,15 +150,15 @@ describe("the setup prompt", () => {
     expect(one.indexOf("header_from_shell")).toBeLessThan(one.indexOf("setup_bot"));
   });
   // Dev, 2026-11-27: "fix these PLEASE" — a Grok bot's webhook wakes queued until Dev wrote in its chat, so a webhook
-  // bot checks in every 5 minutes as well, and its step says so before setup_bot.
-  test("a webhook bot also makes its 5-minute check-in, before setup_bot", () => {
+  // bot checks in every 15 minutes as well, and its step says so before setup_bot.
+  test("a webhook bot also makes its 15-minute check-in, before setup_bot", () => {
     const one = steps(prompt());
-    expect(one).toMatch(/4\. Also make a job in Grok[^\n]*every 5 minutes[^\n]*orient \{ context: "@supa", for: "Pipeline", check: true \}/);
+    expect(one).toMatch(/4\. Also make a job in Grok[^\n]*every 15 minutes[^\n]*orient \{ context: "@supa", for: "Pipeline", check: true \}/);
     expect(one.indexOf("check: true")).toBeLessThan(one.indexOf("setup_bot"));
   });
-  test("a check-in bot makes its 5-minute job as its own step, before setup_bot", () => {
+  test("a check-in bot makes its 15-minute job as its own step, before setup_bot", () => {
     const muse = steps(setupPrompt({ bot: "Muse", kind: "muse", whose: "@nora", workspace: "@supa", areas: [] }));
-    expect(muse).toMatch(/2\. Make a job in Muse that runs every 5 minutes[^\n]*orient \{ context: "@supa", for: "Muse", check: true \}/);
+    expect(muse).toMatch(/2\. Make a job in Muse that runs every 15 minutes[^\n]*orient \{ context: "@supa", for: "Muse", check: true \}/);
     expect(muse.indexOf("check: true")).toBeLessThan(muse.indexOf("setup_bot"));
     expect(muse).not.toContain("webhook: {");
   });
@@ -173,21 +173,21 @@ describe("the setup prompt", () => {
 // it holds, and a check-in bot's says the check-in even when it holds none.
 describe("what a bot keeps in memory", () => {
   const muse = botMemory({ bot: "Muse", kind: "muse", whose: "@nora", workspace: "@supa" });
-  test("a check-in bot keeps its 5-minute check-in, and is never told of a webhook", () => {
+  test("a check-in bot keeps its 15-minute check-in, and is never told of a webhook", () => {
     expect(muse).toContain('orient { context: "@supa", for: "Muse", check: true }');
     expect(muse).toContain("on a timer that survives");
-    expect(muse).toContain("your 5-minute check-in lists the ones waiting for you");
-    expect(muse).toContain("your 5-minute check-in is the one schedule you keep");
+    expect(muse).toContain("your 15-minute check-in lists the ones waiting for you");
+    expect(muse).toContain("your 15-minute check-in is the one schedule you keep");
     expect(muse).not.toContain("webhook");
   });
-  test("a webhook bot keeps its relay and its 5-minute check-in", () => {
+  test("a webhook bot keeps its relay and its 15-minute check-in", () => {
     const grok = botMemory({ bot: "Pipeline", kind: "grok", whose: "@nora", workspace: "supa" });
     expect(grok).toContain("reaches your webhook");
     expect(grok).toContain("Your webhook routine only relays");
     expect(grok).toContain('orient { context: "@supa", for: "Pipeline", check: true }');
     expect(grok).toContain("Keep it even though you have a webhook");
-    expect(grok).toContain("your 5-minute check-in lists the ones waiting for you");
-    expect(grok).toContain("your 5-minute check-in is the one schedule you keep, beside your webhook's relay routine");
+    expect(grok).toContain("your 15-minute check-in lists the ones waiting for you");
+    expect(grok).toContain("your 15-minute check-in is the one schedule you keep, beside your webhook's relay routine");
   });
   test("every bot answers every routine that waits, not only the newest", () => {
     for (const kept of [muse, botMemory({ bot: "Pipeline", kind: "grok", whose: "@nora", workspace: "supa" })]) {
@@ -234,9 +234,9 @@ describe("a Poke bot's setup", () => {
     expect(steps).toContain("Never ask me for the key in this chat");
     expect(steps).not.toContain("header_from_shell");
   });
-  test("makes no relay routine and no 5-minute job, now or in its memory", () => {
+  test("makes no relay routine and no 15-minute job, now or in its memory", () => {
     expect(poke).not.toContain("Never write to Context, reply, or send anything from this run.");
-    expect(poke).not.toContain("every 5 minutes");
+    expect(poke).not.toContain("every 15 minutes");
     expect(poke).not.toContain("check: true");
     expect(kept).toContain("You keep no timer for Context");
     expect(kept).toContain("you keep no schedule for Context");

@@ -21,6 +21,7 @@
  * in tables of their own, answered to a call that names the person.
  */
 
+import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
@@ -57,6 +58,7 @@ import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch } from "./workspaceStore/docAsks.js";
+import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
@@ -157,6 +159,8 @@ export class WorkspaceStore {
       facts: workspaceFacts(sql, objects),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
       forwarding: workspaceForwarding(sql),
+      // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
+      treeFiles: treeFilesCache({ env: this.env }),
       // A word index over that text, so a search is one call here (`workspaceStore/searchIndex.js`).
       search: workspaceSearch(sql, { rows, objects }),
       // Its own meaning index (`workspaceStore/meaningIndex.js`), built with the model this Worker is bound to.
@@ -246,6 +250,8 @@ export class WorkspaceStore {
       facts: store.facts,
       tell: tellBot,
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
+      // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
+      seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
       arm: () => this.tex().arm(),
     });
     store.areaRoutines = routines;
@@ -318,6 +324,19 @@ export class WorkspaceStore {
     store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots });
     store.docAsks = docAsks;
+    // Lifecycle steps in the inboxes of whoever they wait on (`workspaceStore/lifecycleAsks.js`), read from each sheet
+    // the gateway hands over; `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off. `CONTEXT_LIFECYCLE_PINNED = "on"` pins them:
+    // no won't-reply close, an unblock note on each, and a blocked step asks only its owner (off by default).
+    store.lifecycleAsks = lifecycleAsksWatch(sql, {
+      rows,
+      facts: store.facts,
+      inbox: () => routines.inbox,
+      bots: () => routines.bots,
+      areasRoot: areasRootNow,
+      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
+      enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
+      pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
+    });
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     this.store.onTreeChange = (change) => {

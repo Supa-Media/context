@@ -16,8 +16,11 @@ import { forwardPath, readForwarding } from "../../forwarding.js";
 import { listVisibleNoteKeys } from "../../notes/visibleKeys.js";
 import { isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { isSheetPath } from "../../sheets/csv.js";
+import { holdsFormAnswers } from "../../forms/render.js";
+import { dateHeaderLines } from "../../notes/addedDates.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { normalizePath } from "../../notes/paths.js";
+import { projectPathForId } from "../../projects/projectIds.js";
 import { probeWithLegacyFallback } from "../../notes/storage.js";
 import { splitMessageAnchor } from "../../search/commsIndex.js";
 import { withSyncLine } from "../../data/sync/aboutStatus.js";
@@ -49,8 +52,11 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   // link covers — so the anchor is dropped here, exactly as the console's
   // `noteFromQuery` drops it. Without this the one key search prints for a
   // message is the one key `read_note` answers "not found" for.
-  const requested = splitMessageAnchor(named).path;
-  if (!requested) return toolError("invalid path");
+  const asked = splitMessageAnchor(named).path;
+  if (!asked) return toolError("invalid path");
+  // A project's stable id (`SUPA-12`, under any prefix the workspace has had) reads that project's note
+  // (`projects/projectIds.js`); the object names only projects this caller may see, so a hidden one reads as missing.
+  const requested = (await projectPathForId(store, asked)) ?? asked;
   // The person's own chat with Tex, from its ledger, whether or not its history row was made (`historyRead.js`).
   if (ownHistoryRead(store, requested, scope, rules, overrides)) return await toolReadOwnHistory(store, rules, overrides, history);
   /*
@@ -224,8 +230,13 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   const mockLines = await mockEmbedLines(view, { text: actualText, notePath: path, scope, rules, overrides });
   // Each CSV the note embeds, as its first rows or as a gap where this reader may not open it (`notes/tableEmbeds.js`).
   const tables = isSheetPath(path) ? "" : await tableEmbedLines({ store, view, fromPath: path, text: actualText, scope, rules, overrides });
+  // A form's `.md` answers are strangers' words: the line marks the turn untrusted (`privacy/egress.js`), as a sheet's
+  // rows do by their path. It sits in the header, so an outline, a section or a range of lines carries it too.
+  const answersTrust = holdsFormAnswers(actualText) ? "\ntrust: untrusted" : "";
+  // When the note was first saved and last changed, for an agent telling new notes from old (`notes/addedDates.js`).
+  const dateLines = opened.encrypted ? "" : await dateHeaderLines(store, path, actualText);
   return withOpened(toolText(
-    `etag: ${collaboration?.etag ?? obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}${marker}${collaborationMarker}` +
+    `etag: ${collaboration?.etag ?? obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}${dateLines}${answersTrust}${marker}${collaborationMarker}` +
       // Said out loud rather than served silently: a caller that arrived on a
       // stale address is holding one somewhere, and the next write must use
       // the path it is being given rather than the one it asked for.

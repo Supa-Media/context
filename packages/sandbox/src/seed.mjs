@@ -13,6 +13,12 @@
  *   in it (`tex/groups/`, sealed): without a binding, every group chat turn on
  *   a preview fails opening its store (`binding_null`), Lab test chats
  *   included.
+ *   The one exception is Tex's own setup, `ai/production/` and `ai/agents/` (staff-only, no person's content):
+ *   every Tex turn reads it there through its setup door, and a pin without it ran every preview turn on Tex's
+ *   built-in words with `tex_setup_door_missed` (t_t3le, 2026-12-08). Supa-Media/tex's Preview setup workflow
+ *   reads it from production as the benchmark runner and hands it over as a file, `TEX_SETUP_FILE`, which is
+ *   written here as `team` notes (`writeSetupNotes`). Without the file the pin gets no notes, as before, and
+ *   `PREVIEW_SETUP_MISSING=1` goes to `GITHUB_ENV` so the deploy can fetch it.
  * - Managed storage is switched on with `billing:setEntitlements`, and the
  *   test upgrade with `billing:activateTestPremium`, as staging does. Neither
  *   needs a payment or a Stripe key. The second accepts an isolated preview
@@ -23,6 +29,8 @@
  * printed, and neither is the deploy key.
  */
 import { spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
@@ -35,6 +43,88 @@ export const SKIPPED_SLUGS = ['context-lc'];
 export function seedPlan(slug) {
   return { storage: true, notes: !SKIPPED_SLUGS.includes(slug) };
 }
+/** Tex's setup folders in the pin (`apps/convex/functions/lib/texSetupRead.ts` `SETUP_FOLDERS`): the only notes a preview's pin gets. */
+export const SETUP_FOLDERS = ['ai/production', 'ai/agents'];
+/** The note whose presence says a preview's pin has Tex's setup. */
+export const SETUP_MARKER = 'ai/production/texting-assistant.md';
+const SETUP_MAX_BYTES = 2 * 1024 * 1024;
+const { isNotePath } = createRequire(import.meta.url)('../../shared/src/texShared/fileKinds.cjs');
+
+/** A note path inside Tex's setup folders: plain segments, a `.md` note, never `..`. */
+export function isSetupPath(path) {
+  if (typeof path !== 'string' || !isNotePath(path) || path.length > 300) return false;
+  if (path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) return false;
+  return SETUP_FOLDERS.some((folder) => path.startsWith(`${folder}/`));
+}
+
+/**
+ * The setup notes in the Preview setup workflow's file (`{ notes: [{ path, text }] }`), or a refusal: a path outside
+ * the setup folders, a note that is not text, too much, or no texting-assistant setup.
+ */
+export function parseSetupFile(raw) {
+  const parsed = JSON.parse(raw);
+  const notes = Array.isArray(parsed?.notes) ? parsed.notes : null;
+  if (!notes) throw new Error('The setup file holds no notes list.');
+  let bytes = 0;
+  for (const note of notes) {
+    if (!isSetupPath(note?.path)) throw new Error('The setup file names a path outside ai/production/ and ai/agents/.');
+    if (typeof note.text !== 'string') throw new Error(`The setup file's ${note.path} is not text.`);
+    bytes += Buffer.byteLength(note.text);
+  }
+  if (bytes > SETUP_MAX_BYTES) throw new Error('The setup file is larger than a setup.');
+  if (!notes.some((note) => note.path === SETUP_MARKER)) throw new Error(`The setup file has no ${SETUP_MARKER}.`);
+  return notes.map(({ path, text }) => ({ path, text }));
+}
+
+/**
+ * Writes Tex's setup into a preview's pin: each note created, or replaced when its text differs, then made `team`,
+ * its visibility in production. Returns how many were written and how many were already the same.
+ */
+export async function writeSetupNotes(client, { workspaceId, notes }) {
+  let written = 0;
+  let same = 0;
+  for (const { path, text } of notes) {
+    let existing;
+    try { existing = await client.action(ref('functions/files:readNote'), { workspaceId, path }); }
+    catch (error) { if (error?.data?.code !== 'FILE_NOT_FOUND') throw error; }
+    if (existing && existing.text === text) {
+      same++;
+    } else {
+      await client.action(ref('functions/files:writeNote'), { workspaceId, path, text, ...(existing ? { expectedEtag: existing.etag } : {}) });
+      written++;
+    }
+    await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, visibility: 'team' });
+  }
+  return { written, same };
+}
+
+/**
+ * Makes the setup folders `team`, as production's pin holds them (its `ai` folder is team by default). Per-note `team`
+ * exceptions alone wrote the notes, yet every preview setup read still missed (#443, 2026-12-09), so the preview's pin
+ * now matches production's folder rule as well. A folder with no notes yet (ai/agents) is skipped.
+ */
+export async function setSetupFolders(client, { workspaceId, log = () => {} }) {
+  for (const path of SETUP_FOLDERS) {
+    try {
+      await client.action(ref('functions/files:setDirectoryVisibility'), { workspaceId, path, visibility: 'team' });
+      log(`context-lc: ${path}/ is team.`);
+    } catch (error) {
+      log(`context-lc: ${path}/ left as it is (${error?.data?.code ?? 'refused'}).`);
+    }
+  }
+}
+
+/** Whether the pin already holds Tex's setup. */
+export async function hasSetup(client, workspaceId) {
+  try {
+    await client.action(ref('functions/files:readNote'), { workspaceId, path: SETUP_MARKER });
+    return true;
+  } catch (error) {
+    if (error?.data?.code === 'FILE_NOT_FOUND') return false;
+    throw error;
+  }
+}
+
 const CLI = fileURLToPath(new URL('../../../node_modules/convex/bin/main.js', import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const ref = (name) => makeFunctionReference(name);
@@ -285,7 +375,11 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
   }
 
   let noteCount = 0;
+  // With Tex's setup file the deploy has already seeded everything else: only the pin is visited, so the second pass
+  // fits the deploy job's 15 minutes (the full second pass was cut off there on #443, 2026-12-09).
+  const setupOnly = Boolean(env.TEX_SETUP_FILE);
   for (const [slug, entry] of bySlug) {
+    if (setupOnly && seedPlan(slug).notes) continue;
     const fixture = stagingNotes[slug];
     const writer = writerFor(entry.memberships);
     if (!writer) {
@@ -343,6 +437,19 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
     // The production mirror: storage only, so group chat homes can be made in it. No scaffold, no notes.
     if (!seedPlan(slug).notes) {
       log(`${slug}: storage ready; its notes are production's and are not seeded into a preview.`);
+      // Tex's setup alone, from the file the Preview setup workflow made (see the top of this file).
+      if (env.TEX_SETUP_FILE) {
+        const notes = parseSetupFile(readFileSync(env.TEX_SETUP_FILE, 'utf8'));
+        const { written, same } = await writeSetupNotes(client, { workspaceId, notes });
+        log(`${slug}: Tex's setup: ${written} notes written, ${same} already current (${notes.length} in ai/production and ai/agents).`);
+        await setSetupFolders(client, { workspaceId, log });
+      } else if (await hasSetup(client, workspaceId)) {
+        log(`${slug}: Tex's setup is there.`);
+        await setSetupFolders(client, { workspaceId, log });
+      } else {
+        log(`${slug}: Tex's setup is missing; the deploy fetches it from Supa-Media/tex.`);
+        if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, 'PREVIEW_SETUP_MISSING=1\n');
+      }
       continue;
     }
     if (!index && writer.role === 'owner') {
@@ -369,6 +476,12 @@ export async function seedPreview(env = process.env, { log = console.log } = {})
       noteCount++;
     }
     log(`${slug}: storage ready, ${Object.keys(fixture).length} fixture notes written.`);
+  }
+
+  if (setupOnly) {
+    for (const client of Object.values(clients)) await client.action(ref('auth:signOut'), {});
+    log("PASS: Tex's setup written to the pin.");
+    return { notes: 0 };
   }
 
   // One read proves the seed landed: alpha's own front page.

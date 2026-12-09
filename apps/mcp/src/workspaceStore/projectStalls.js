@@ -23,8 +23,11 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
+import { ownedProjects } from "./ownedProjects.js";
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
+const { mailJoinName } = areaBots;
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const SCHEMA = [
@@ -122,6 +125,21 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     const saved = Number(all(sql.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", row.noteId ?? ""))[0]?.at ?? 0);
     const said = parseDue(typeof props?.updated === "string" ? props.updated : "", PROJECT_ZONE) ?? 0;
     return Math.max(saved, Number(row.uploaded ?? 0), Number(row.at ?? 0), said);
+  }
+
+  /**
+   * The soonest due open lifecycle step of the project whose front note is `aboutPath`: `{due, step}` or null. Read from
+   * the steps the lifecycle watch keeps for the bots they wait on (`lifecycleAsks.js`), which only holds current steps.
+   */
+  function lifecycleDue(aboutPath) {
+    try {
+      const sheet = `${aboutPath.slice(0, aboutPath.lastIndexOf("/"))}/lifecycle.csv`;
+      const row = all(sql.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", sheet))[0];
+      return row && Number.isFinite(Number(row.due)) ? { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null } : null;
+    } catch {
+      // No lifecycle watch in this object yet: no lifecycle dues.
+      return null;
+    }
   }
 
   /** One alert, as an inbox item on the project note and a wake. */
@@ -240,6 +258,34 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       return next === null ? rescan : Math.min(Number(next), rescan);
     },
     drain,
+    /**
+     * The unfinished projects `bot` (its mail name) owns or builds, in notes `sees` lets the reader open, for its
+     * check-in (`ownedProjects.js`): `[{path, status, priority, role, due, step}]`.
+     */
+    owned(bot, sees, at = now()) {
+      const root = projectsRoot();
+      if (root === null || typeof rows?.filesUnder !== "function") return [];
+      const mail = mailJoinName(bot);
+      if (mail === "") return [];
+      const listed = rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root));
+      // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
+      const owned = ownedProjects(
+        {
+          projects: () => listed.slice(0, MAX_PROJECTS),
+          propsAt,
+          textOf,
+          // A name is the bot when its card's mail name is the bot's, or, with no card, when the name folds to it.
+          isBot: (name) => (botMail(name) ?? mailJoinName(name)) === mail,
+          updatedAt,
+          lifecycleDue,
+        },
+        mail,
+        sees,
+        at,
+      );
+      console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
+      return owned;
+    },
     /** Read the projects now: alerts and escalations due are sent. */
     run(at = now()) {
       return scan(at);

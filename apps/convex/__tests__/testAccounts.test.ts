@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
-import { isFictionalPhone } from "../functions/lib/testAccounts";
+import { isFictionalPhone, isTestAccount, testUserIds } from "../functions/lib/testAccounts";
 import { newPhoneAccount } from "../functions/phoneSignIn";
 import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 
@@ -10,8 +10,11 @@ import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from 
  * Test users (`functions/lib/testAccounts.ts`; Dev, 2026-12-07: "just mark them as test users or something and get
  * them out of my dashboards, and out of my emails").
  *
- * Sabotage record (2026-12-07; each applied, the named test seen failing, reverted):
- * 1. `newPhoneAccount` not marking a fictional number: "an account made with a fictional number is marked" fails.
+ * Since 2026-12-08 nothing is stored: a test user is an account whose own number is fictional, because Convex keeps
+ * sign-in only (`docs/decisions/storage-and-credentials/convex-auth-only.md`).
+ *
+ * Sabotage record (2026-12-07, re-run 2026-12-08; each applied, the named test seen failing, reverted):
+ * 1. `isTestUser` answering false: "an account with a fictional number is a test user" fails.
  * 2. The census reading only `archivedUserIds`: "Growth and Usage leave test users out" fails on the account count.
  * 3. `usageReportHandler` not skipping test workspaces: the same test fails on the active workspaces.
  * 4. `accountsPageHandler` writing `test: false`: "the People list says which accounts are test users" fails.
@@ -29,7 +32,7 @@ async function phoneAccount(t: TestConvex, phone: string): Promise<Id<"users">> 
   return await t.run(async (ctx) => await newPhoneAccount(ctx, phone));
 }
 
-const marks = async (t: TestConvex) => await t.run(async (ctx) => await ctx.db.query("testAccounts").collect());
+const testUsers = async (t: TestConvex) => await t.run(async (ctx) => [...(await testUserIds(ctx))]);
 
 describe("test users", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -41,23 +44,15 @@ describe("test users", () => {
     }
   });
 
-  test("an account made with a fictional number is marked; one made with a real number is not", async () => {
+  test("an account with a fictional number is a test user; one with a real number is not", async () => {
     const t = setupTest();
     const fake = await phoneAccount(t, "+12125550177");
-    await phoneAccount(t, "+12125551234");
-    expect((await marks(t)).map((row) => [row.userId, row.why])).toEqual([[fake, "fictional_phone"]]);
-  });
-
-  test("the backfill marks the accounts made before, once, and nobody else", async () => {
-    const t = setupTest();
-    const [fake, real] = await t.run(async (ctx) => [
-      await ctx.db.insert("users", { phone: "+13055550142", phoneVerificationTime: 1 } as never),
-      await ctx.db.insert("users", { phone: "+13055551234", phoneVerificationTime: 1 } as never),
-    ]);
-    expect(await t.mutation(internal.functions.testAccounts.backfill, {})).toEqual({ marked: 1, read: 2, done: true });
-    expect(await t.mutation(internal.functions.testAccounts.backfill, {})).toEqual({ marked: 0, read: 2, done: true });
-    expect((await marks(t)).map((row) => row.userId)).toEqual([fake]);
-    expect((await marks(t)).map((row) => row.userId)).not.toContain(real);
+    const real = await phoneAccount(t, "+12125551234");
+    // Made before 2026-12-07 without a mark, and still one: the number alone decides.
+    const older = await t.run(async (ctx) => await ctx.db.insert("users", { phone: "+13055550142", phoneVerificationTime: 1 } as never));
+    expect((await testUsers(t)).sort()).toEqual([fake, older].sort());
+    expect(await t.run(async (ctx) => await isTestAccount(ctx.db, real))).toBe(false);
+    expect(await t.run(async (ctx) => await isTestAccount(ctx.db, fake))).toBe(true);
   });
 
   test("the People list says which accounts are test users", async () => {

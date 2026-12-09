@@ -118,8 +118,26 @@ export const csvEmbedStyles = `
 }
 .cm-lp-csv-table td:first-child { font-weight: 600; }
 .cm-lp-csv-scrolled .cm-lp-csv-table th:first-child,
-.cm-lp-csv-scrolled .cm-lp-csv-table td:first-child {
+.cm-lp-csv-scrolled .cm-lp-csv-table td:first-child,
+.cm-lp-csv-more::after {
   box-shadow: 6px 0 8px -6px rgba(0, 0, 0, 0.18);
+}
+/*
+  The right edge casts that same shadow while columns are still hidden past it (widget.ts \`hiddenPastRight\`), so a
+  phone reader can tell the table goes on (Design/UI defect N-H2): a box just outside the edge, mirrored, so its
+  shadow falls back over the last column shown. The grid clips the box and keeps the shadow.
+*/
+.cm-lp-csv-grid { position: relative; }
+.cm-lp-csv-more::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -40px;
+  width: 40px;
+  transform: scaleX(-1);
+  z-index: 2;
+  pointer-events: none;
 }
 .cm-lp-csv-fade td { color: var(--lp-soft); }
 .cm-lp-csv-cap {

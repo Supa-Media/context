@@ -23,7 +23,7 @@ export function fakeIdle(): IdleNamespace {
     getAlarm: async () => null,
     setAlarm: async () => undefined,
   };
-  const timer = new IdleTimer(storage, {}, (async () => Response.json([])) as typeof fetch);
+  const timer = new IdleTimer(storage);
   return {
     idFromName: (name) => ({ name }) as unknown as DurableObjectId,
     get: () => ({

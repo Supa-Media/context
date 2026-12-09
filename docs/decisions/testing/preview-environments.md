@@ -184,6 +184,23 @@ persona and phone identifiers and no secrets.
 workspaces through public functions. Note bodies are not written by the seed
 function, because they live in each workspace's object.
 
+The `context-lc` pin gets storage and none of production's notes, with one
+exception since 2026-12-09: Tex's own setup, `ai/production/` and `ai/agents/`.
+Every Tex turn reads it there through its setup door, and a pin without it ran
+every preview turn on Tex's built-in words, logging `tex_setup_door_missed`
+(t_t3le: no onboarding skill, so a preview could not judge Tex's words against
+production). When the seed finds no `ai/production/texting-assistant.md` in the
+pin, the deploy dispatches Supa-Media/tex's `preview-setup.yml` at tex's main,
+which reads only those two folders from production as its benchmark runner and
+keeps them as a one-day artifact; the seed then writes them as `team` notes
+and makes both folders `team`, as production's `ai` folder is (per-note `team`
+alone still missed on every setup read, #443). That second pass visits only the
+pin, so it fits the deploy job's 15 minutes.
+The file is refused if it names any other path. Nothing else of production, and
+nothing of any person, reaches a preview this way, and no production secret is
+added to the preview environment. A failed copy warns and the preview deploys
+without the setup, as before.
+
 `packages/sandbox/src/smoke.mjs` runs two checks and prints their timings. It sends
 one simulated text from +1 212 555 0101 through the texting assistant's
 simulator and waits up to 90 seconds for a reply. Then it signs alpha in and

@@ -110,3 +110,42 @@ export async function serveCollabRead(store, fields) {
     throw error;
   }
 }
+
+/** Most paths one `ws.collab.readMany` call reads: `/files/read-many`'s own cap (`live/noteReadManyRoute.js`). */
+export const READ_MANY_IN_OBJECT = 50;
+
+/**
+ * `ws.collab.readMany`: up to fifty reads, each exactly `serveCollabRead` with `byPath`, in one call to this object
+ * (`/files/read-many`, gateway object overload, 2026-12-09). A batch used to be one call here per note, and at the
+ * bots' peak those calls queued past what one object takes ("Durable Object is overloaded"). Here the object's own
+ * SQLite answers them one after another inside one turn.
+ *
+ * `fields` is `{paths, start?, budget?}`. Once the answers hold `budget` characters of words (Markdown and history
+ * text together), every later path answers `{served: false, reason: "deferred"}` without being read, so one answer
+ * stays bounded; the first read always goes out. The answer is `{served: true, answers: [{path, ...one read's
+ * answer}]}` in the order asked, or `{served: false, reason}` for a call this object does not take.
+ */
+export async function serveCollabReadMany(store, fields) {
+  const paths = fields?.paths;
+  if (!Array.isArray(paths) || paths.length === 0 || paths.length > READ_MANY_IN_OBJECT || paths.some((path) => typeof path !== "string")) {
+    return { served: false, reason: "bad_call" };
+  }
+  const budget = Number.isFinite(fields.budget) && fields.budget > 0 ? fields.budget : Infinity;
+  const start = fields.start === true;
+  const answers = [];
+  let words = 0;
+  let read = 0;
+  for (const path of paths) {
+    if (read > 0 && words >= budget) {
+      answers.push({ path, served: false, reason: "deferred" });
+      continue;
+    }
+    const answer = await serveCollabRead(store, { path, byPath: true, ...(start ? { start: true } : {}) });
+    if (answer?.served === true && answer.markdown) {
+      read += 1;
+      words += (answer.markdown.text?.length ?? 0) + (answer.collaboration?.text?.length ?? 0);
+    }
+    answers.push({ path, ...answer });
+  }
+  return { served: true, answers };
+}

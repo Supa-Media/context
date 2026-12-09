@@ -37,16 +37,16 @@ const note = (path: string, properties: ListNote["properties"] = {}, updatedAt =
 const list = defaultStatusList() as StatusList;
 
 describe("a task's own properties", () => {
-  test("priority is p0 to p3, in any case, and anything else is none", () => {
+  test("priority is p0 to p4, in any case, and anything else is none", () => {
     expect(priorityOf({ priority: "p0" })).toBe(0);
     expect(priorityOf({ priority: " P2 " })).toBe(2);
     expect(priorityOf({ priority: "high" })).toBeNull();
-    expect(priorityOf({ priority: "p4" })).toBeNull();
+    expect(priorityOf({ priority: "p5" })).toBeNull();
     expect(priorityOf({})).toBeNull();
   });
 
   test("is said in words, never as p0", () => {
-    expect([0, 1, 2, 3, null].map((p) => priorityWord(p as 0 | null))).toEqual(["Urgent", "High", "Medium", "Low", "No priority"]);
+    expect([0, 1, 2, 3, 4, null].map((p) => priorityWord(p as 0 | null))).toEqual(["P0", "P1", "P2", "P3", "P4", "No priority"]);
   });
 
   test("owner may name one or several, and nobody twice", () => {

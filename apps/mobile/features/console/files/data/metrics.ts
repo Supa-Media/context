@@ -52,6 +52,8 @@ export interface MetricNote {
    * that happened is said as such rather than as missing data (Muse, 2026-12-01).
    */
   readonly empty: string;
+  /** `hold: last`: a current period with no rows reads as the newest earlier period with a value (the engine's `held`). */
+  readonly hold: boolean;
   readonly parsed: ParsedFormula;
 }
 
@@ -76,6 +78,7 @@ export function metricOf(note: ListNote): MetricNote {
     format: textOf(note.properties.format),
     on: textOf(note.properties.on),
     empty: textOf(note.properties.empty).slice(0, 40),
+    hold: textOf(note.properties.hold).toLowerCase() === "last",
     parsed: parse(formula),
   };
 }

@@ -41,7 +41,7 @@ import { decorationsFor, markdownLanguage } from "../features/console/files/live
 import { imageRows } from "../features/console/files/imageBlock";
 import { listHost, type ListHostContext } from "../features/console/files/listBlock/model";
 import { CSV_EMBED_ROWS, csvEmbedHeight, csvEmbedRows } from "../features/console/files/csvEmbed/model";
-import { CsvEmbedWidget } from "../features/console/files/csvEmbed/widget";
+import { CsvEmbedWidget, hiddenPastRight } from "../features/console/files/csvEmbed/widget";
 import { TableTipWidget } from "../features/console/files/csvEmbed/tip";
 import { TableGridWidget } from "../features/console/files/livePreview/tableWidget";
 
@@ -138,6 +138,19 @@ describe("which lines are drawn as a table", () => {
   test("an embed that climbs out of the workspace is drawn as a gap, not read", () => {
     const [row] = csvEmbedRows(stateFor("![[../../x.csv]]\n\nx"));
     expect(row.path).toBeNull();
+  });
+});
+
+describe("the right edge of a table wider than the column (N-H2)", () => {
+  test("casts its shadow while columns are still out of sight, and not once the reader has reached the last one", () => {
+    // A 12-column lifecycle.csv in a 340px phone column: 2112px of table.
+    expect(hiddenPastRight(0, 340, 2112)).toBe(true);
+    expect(hiddenPastRight(2112 - 340, 340, 2112)).toBe(false);
+    // A pixel of rounding is not a column, and a table that fits casts nothing.
+    expect(hiddenPastRight(1771, 340, 2112)).toBe(false);
+    expect(hiddenPastRight(0, 340, 340)).toBe(false);
+    // Not yet laid out: nothing to say.
+    expect(hiddenPastRight(0, 0, 0)).toBe(false);
   });
 });
 

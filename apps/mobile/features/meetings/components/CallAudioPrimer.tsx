@@ -1,8 +1,8 @@
-import { Linking, Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
-import { radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { MAC_APP_URL, browserName } from "../capture";
 
@@ -20,9 +20,12 @@ import { MAC_APP_URL, browserName } from "../capture";
  * user activation, and this button is one; the original Record press is spent
  * on opening this card.
  *
- * "Nobody on a call? Record the room" starts this one meeting without the
- * picker. It is not a setting: the next meeting asks again, and the call's
+ * "Record the room" (the quiet button, for nobody on a call) starts this one
+ * meeting without the picker. It is not a setting: the next meeting asks again, and the call's
  * audio stays on by default (Dev2, 2026-10-01; kept as an option on board m2).
+ *
+ * It is the shared `Dialog` (Urkel's dialog sweep, Dec 6, 2026): centred on a
+ * computer, a sheet on a phone. It used to sit low on the right of the window.
  */
 export function CallAudioPrimer({
   onContinue,
@@ -34,99 +37,64 @@ export function CallAudioPrimer({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const wide = width >= 720;
   const browser = browserName();
   const asker = browser === "This browser" ? "Your browser" : browser;
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
-      <Pressable
-        style={[styles.scrim, wide && styles.scrimWide]}
-        accessibilityLabel="Not now"
-        onPress={onClose}
-      >
-        <Pressable
-          style={[styles.card, wide ? styles.cardWide : styles.cardNarrow]}
-          onPress={() => {}}
-          accessibilityLabel="Record both sides of the call"
-          testID="meeting-call-audio-primer"
-        >
-          <Text variant="rowTitle" style={styles.title}>
-            Record both sides of the call
+    <Dialog
+      title="Record both sides of the call"
+      onClose={onClose}
+      closable
+      testID="meeting-call-audio-primer"
+    >
+      <Text variant="rowSub" style={styles.body}>
+        {`${asker} will ask to share your screen. That's how a browser hears a call in your headphones.`}
+      </Text>
+      <View style={styles.steps}>
+        <Text variant="rowSub" style={styles.body}>
+          {"Pick "}
+          <Text variant="rowSub" style={styles.strong}>
+            Entire screen
           </Text>
-          <Text variant="rowSub" style={styles.body}>
-            {`${asker} will ask to share your screen. That's how a browser hears a call in your headphones.`}
+          {", then turn on "}
+          <Text variant="rowSub" style={styles.strong}>
+            Also share system audio
           </Text>
-          <View style={styles.steps}>
-            <Text variant="rowSub" style={styles.body}>
-              {"Pick "}
-              <Text variant="rowSub" style={styles.strong}>
-                Entire screen
-              </Text>
-              {", then turn on "}
-              <Text variant="rowSub" style={styles.strong}>
-                Also share system audio
-              </Text>
-              .
-            </Text>
-          </View>
-          <Text variant="rowSub" style={styles.muted}>
-            Only the sound is used. Your screen is never recorded.
-          </Text>
-          <View style={styles.actions}>
-            <Button
-              label="Continue"
-              variant="dialogPrimary"
-              onPress={onContinue}
-              testID="meeting-call-audio-primer-continue"
-            />
-            <TextLink
-              label="Nobody on a call? Record the room"
-              onPress={onRoom}
-              testID="meeting-call-audio-primer-room"
-            />
-          </View>
-          <Text variant="foot" style={styles.muted}>
-            {"No prompt at all in the "}
-            <TextLink
-              label="Mac app"
-              onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})}
-              testID="meeting-call-audio-primer-mac-app"
-            />
-            .
-          </Text>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          .
+        </Text>
+      </View>
+      <Text variant="rowSub" style={styles.muted}>
+        Only the sound is used. Your screen is never recorded.
+      </Text>
+      <Text variant="foot" style={styles.muted}>
+        {"No prompt at all in the "}
+        <TextLink
+          label="Mac app"
+          onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})}
+          testID="meeting-call-audio-primer-mac-app"
+        />
+        .
+      </Text>
+      <DialogActions>
+        <Button
+          label="Record the room"
+          variant="dialog"
+          onPress={onRoom}
+          testID="meeting-call-audio-primer-room"
+        />
+        <Button
+          label="Continue"
+          variant="dialogPrimary"
+          onPress={onContinue}
+          testID="meeting-call-audio-primer-continue"
+        />
+      </DialogActions>
+    </Dialog>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: {
-      flex: 1,
-      backgroundColor: "rgba(3,3,4,.55)",
-      justifyContent: "flex-end",
-    },
-    // On a computer it sits low on the right, where meetings are started from.
-    scrimWide: { alignItems: "flex-end", padding: 32 },
-    card: {
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface2,
-      paddingTop: 22,
-      paddingHorizontal: 22,
-      gap: 10,
-    },
-    cardWide: { width: 440, maxWidth: "100%", borderRadius: radii.sheet, paddingBottom: 18 },
-    cardNarrow: {
-      borderTopLeftRadius: radii.sheet,
-      borderTopRightRadius: radii.sheet,
-      borderBottomWidth: 0,
-      paddingBottom: 34,
-    },
-    title: { color: colors.text },
     body: { color: colors.text2 },
     strong: { color: colors.text, fontWeight: "700" },
     steps: {
@@ -136,5 +104,4 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 10,
     },
     muted: { color: colors.muted },
-    actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 16, marginTop: 4 },
   });

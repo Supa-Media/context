@@ -98,10 +98,6 @@ const NOT_SYNCED = new Map([
     "Context's public Shopify app, which store owners approve as a data source with one click. The owner makes it in a Shopify Partner account and sets both as repository secrets directly, like GH_DATA_*; it is never in the vault. Only deploy-mcp.yml reads them, and the gateway answers 501 for one-click Shopify without them.",
   ]),
   [
-    "SHOPIFY_CLI_PARTNERS_TOKEN",
-    "A Dev Dashboard service-account app CLI token (named context-ci, scoped to the Context Shopify app). Set as a repository secret directly; it is never in the vault. Only deploy-shopify-app.yml reads it, and maps it to SHOPIFY_SERVICE_ACCOUNT_TOKEN, which is the name current Shopify CLI docs require for a service-account token. Do not also set SHOPIFY_CLI_PARTNERS_TOKEN in that job's environment, or the CLI refuses the run.",
-  ],
-  [
     "METRICS_PUSH_KEY",
     "A sheet key (`ctxs_…`) for the workspace's CI metrics sheet, made in the app on that sheet by a person and shown once (docs/decisions/app-and-console/sheet-sources.md: a key is never typed into or shown by a model). It can only add rows to that one sheet, so it is pasted into the repository's secrets directly rather than kept in the vault. scripts/metric-rows.mjs sends nothing without it.",
   ],

@@ -36,6 +36,10 @@ bot's own mailbox, with a due date, a nudge and an escalation, and it never drop
 - **Answered.** Any reply or close in the ask's thread (by the holder or anyone but `bug-routing`) answers it, and the
   next run sets `answered` on the report's row, only where the cell is empty. A row someone marked answered closes
   the ask's thread.
+- **Written through the mailbox's history** (2026-12-08). Each line is read and saved through the mailbox note's
+  editing history in the workspace object, as every mail send is. Lines put under the note as bytes alone were
+  indexed for orient but missing from the note's mail, a reply naming them was refused, and the next save through the
+  history dropped them (t_og5u, t_ig9b, t_9dtw). A workspace whose notes are not in its object yet is written as before.
 - **Scope.** Only in the workspace the usage source runs in (one workspace, named in gateway config, whose sheets are
   owners only), and only to bots whose cards are in that workspace. Nothing is read or sent across workspaces, and no
   access is widened: the ask names a path the holder already reaches or does not.

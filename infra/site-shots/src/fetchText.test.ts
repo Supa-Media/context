@@ -52,7 +52,7 @@ describe("fetchPage", () => {
     expect(await fetchPage("https://example.com/down", impl)).toBeNull();
   });
 
-  it("says when the site turned the request away, so Browserbase's Fetch API is worth a try", async () => {
+  it("says when the site turned the request away, so a Browser Use browser is worth a try", async () => {
     const challenged = new Headers({ "content-type": "text/html", "cf-mitigated": "challenge" });
     const { impl } = fakeFetch({
       "https://shop.example/403": { status: 403, type: "text/html", body: "Access denied" },

@@ -282,8 +282,8 @@ export function useTaskActions({
   const firstToDo = makeItTaskStatus(list);
   const existing = useCallback(() => [...latest.current.notes.map((note) => note.path), ...latest.current.rows.map((row) => row.path)], []);
   const addTask = useCallback(
-    (status: string, task: QuickAddTask) => perform(planNewTask({ ...task, status, folder }, existing()), { quiet: true }),
-    [perform, folder, existing],
+    (status: string, task: QuickAddTask) => perform(planNewTask({ ...task, status, folder, project: projectsHere }, existing()), { quiet: true }),
+    [perform, folder, existing, projectsHere],
   );
   const addSubtask = useCallback(
     (under: string, task: QuickAddTask) => {

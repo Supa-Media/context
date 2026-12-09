@@ -3,8 +3,9 @@
 // can-read, mute and unsubscribe filters. Fake values only.
 //
 // Sabotage: drop the `maker` line in `commentRecipients.js` → "a pin on an inline mock reaches its maker" and "a pin on
-// an attached artifact" fail; skip `sees` for the maker → "a maker who can't open the note" fails; make `remap` keep
-// makers by number → "a mock added above another" fails; take the maker from an argument in `mockMaker.js` →
+// an attached artifact" fail; skip `sees` for the maker → "a maker who can't open the note" fails; pair edited versions
+// by place instead of likeness → "an edited mock saved beside a new one" or "a replaced mock" fails; look a pin's maker
+// up by its number → "a mock added above another" fails; take the maker from an argument in `mockMaker.js` →
 // "the signer, never an argument" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -32,6 +33,9 @@ const CARDS = new Map([
   ["steve-jobs", { slug: "steve-jobs", path: "bots/nora/steve-jobs/about.md", props: { holder: "Steve Jobs", bot: "steve-jobs" } }],
 ]);
 const MOCK = "# Redesign\n\n```html-preview\n<p>mock</p>\n```\n";
+const H = mockPins.mockHash("<p>mock</p>");
+/** A note's text with these mocks, in order. */
+const mocks = (...bodies) => `# Redesign\n\n${bodies.map((body) => `\`\`\`html-preview\n${body}\n\`\`\`\n`).join("\n")}`;
 
 /** A note store, its watch, its makers and items; `opens` says which people may open the notes. */
 function world({ opens = ["@nora", "@kim"], owner = "steve-jobs" } = {}) {
@@ -75,7 +79,7 @@ const pin = (text, { embed = "inline:1", author = "@nora", body = "Drag to rank?
 
 test("a pin on an inline mock reaches its maker after the note's owner, and shows for its writer", { skip }, () => {
   const { save, inbox, makers, told } = world();
-  makers.remap("n1", [{ from: null }], "urkel");
+  makers.versions("n1", [{ hash: H, from: null }], "urkel");
   save("n1", "projects/redesign/research.md", pin(MOCK));
   // The owner (Steve Jobs) and the maker (Urkel) each hold one item; no mention, so no webhook.
   assert.deepEqual(inbox("steve-jobs").map(({ reason, text }) => ({ reason, text })), [{ reason: "owner", text: "Drag to rank?" }]);
@@ -103,12 +107,12 @@ test("a mock with no maker recorded falls back to the note's owner alone", { ski
 
 test("a maker who can't open the note is never told, and a muted or unsubscribed maker hears only a mention", { skip }, () => {
   const lost = world({ opens: ["@nora"] });
-  lost.makers.remap("n1", [{ from: null }], "@kim");
+  lost.makers.versions("n1", [{ hash: H, from: null }], "@kim");
   lost.save("n1", "projects/redesign/research.md", pin(MOCK));
   assert.deepEqual(lost.inbox("@kim"), [], "@kim made the mock but may not open the note now");
 
   const quiet = world({ owner: null });
-  quiet.makers.remap("n1", [{ from: null }], "urkel");
+  quiet.makers.versions("n1", [{ hash: H, from: null }], "urkel");
   quiet.pings.follow("urkel", "n1", { mode: "unsubscribe" });
   quiet.save("n1", "projects/redesign/research.md", pin(MOCK));
   assert.deepEqual(quiet.inbox("urkel"), [], "unsubscribed from the note");
@@ -116,7 +120,7 @@ test("a maker who can't open the note is never told, and a muted or unsubscribed
 
 test("a new pinned thread that tags someone still reaches the maker, as it reaches the owner", { skip }, () => {
   const { save, inbox, makers } = world({ owner: null });
-  makers.remap("n1", [{ from: null }], "urkel");
+  makers.versions("n1", [{ hash: H, from: null }], "urkel");
   const first = pin(MOCK, { body: "@steve-jobs is this right?" });
   save("n1", "projects/redesign/research.md", first);
   // A new thread reaches the maker even when it tags someone, as it reaches the owner.
@@ -124,20 +128,64 @@ test("a new pinned thread that tags someone still reaches the maker, as it reach
   assert.equal(inbox("steve-jobs")[0].reason, "mention");
 });
 
-test("a mock added above another does not take its maker; a removed one drops its own", { skip }, () => {
+// Workhorse's review of context#438, (1): A made X; B saved X with one character changed and a new mock Y in one save.
+test("an edited mock saved beside a new one keeps its maker; only the new one is the editor's", { skip }, () => {
+  const { save, inbox, makers } = world({ owner: null });
+  const x = "<section><h1>Ranks</h1><p>Drag to reorder the projects.</p></section>";
+  makers.versions("n1", fenceChanges(null, mocks(x)), "urkel");
+  const edited = x.replace("reorder", "re-order");
+  const after = mocks(edited, "<p>filters</p>");
+  makers.versions("n1", fenceChanges(mocks(x), after), "steve-jobs");
+  save("n1", "projects/redesign/research.md", pin(after, { html: edited, body: "On X" }));
+  assert.deepEqual(inbox("urkel").map(({ text }) => text), ["On X"]);
+  assert.deepEqual(inbox("steve-jobs"), []);
+  save("n2", "projects/redesign/other.md", pin(after, { embed: "inline:2", html: "<p>filters</p>", body: "On Y" }));
+  assert.equal(makers.of("n2", `html:${mockPins.mockHash("<p>filters</p>")}`), null, "makers are per note");
+});
+
+// (2): A made X; B replaced it with a different mock Z, and the count stayed the same.
+test("a replaced mock is its new signer's", { skip }, () => {
+  const { save, inbox, makers } = world({ owner: null });
+  makers.versions("n1", fenceChanges(null, MOCK), "urkel");
+  const z = "<main><table><tr><td>Owner</td><td>Updated</td></tr></table></main>";
+  makers.versions("n1", fenceChanges(MOCK, mocks(z)), "steve-jobs");
+  save("n1", "projects/redesign/research.md", pin(mocks(z), { html: z, body: "On Z" }));
+  assert.deepEqual(inbox("steve-jobs").map(({ text }) => text), ["On Z"]);
+  assert.deepEqual(inbox("urkel"), []);
+});
+
+// (3): A made X and C pinned it as inline:1; B then added Y above X. The pin still says inline:1, and is X's.
+test("a mock added above another: an old pin still reaches its own mock's maker", { skip }, () => {
+  const { save, inbox, makers } = world({ owner: null, opens: ["@nora", "@kim", "@lee"] });
+  makers.versions("n1", fenceChanges(null, MOCK), "urkel");
+  const pinned = pin(MOCK, { body: "On X" });
+  save("n1", "projects/redesign/research.md", pinned);
+  const thread = mockPins.parsePins(pinned)[0].thread.id;
+  const above = pinned.replace("```html-preview\n<p>mock</p>", "```html-preview\n<p>new</p>\n```\n\n```html-preview\n<p>mock</p>");
+  makers.versions("n1", fenceChanges(pinned, above), "steve-jobs");
+  // An untagged reply on the old pin: Urkel made X, and holds its item already; Steve Jobs made Y and hears nothing.
+  const replied = comments.applyChanges(above, comments.appendEvent(above, { thread, kind: "comment", author: "@kim", body: "and?", at: iso(NOW - 30_000) }).changes);
+  save("n1", "projects/redesign/research.md", replied);
+  assert.deepEqual(inbox("steve-jobs"), []);
+  assert.equal(inbox("urkel")[0].text, "and?");
+  // A new pin on X, now inline:2, finds Urkel too.
+  const second = pin(replied, { embed: "inline:2", body: "Again on X" });
+  save("n1", "projects/redesign/research.md", second);
+  assert.equal(inbox("urkel").length, 2);
+  assert.deepEqual(inbox("steve-jobs"), []);
+});
+
+test("an unchanged mock records nothing; an edit keeps its maker; a bad signer is never kept", { skip }, () => {
   const { makers } = world();
-  makers.remap("n1", [{ from: null }], "urkel");
-  const one = MOCK;
-  const two = "# Redesign\n\n```html-preview\n<p>new</p>\n```\n\n```html-preview\n<p>mock</p>\n```\n";
-  makers.remap("n1", fenceChanges(one, two), "steve-jobs");
-  assert.equal(makers.of("n1", "inline:1"), "steve-jobs");
-  assert.equal(makers.of("n1", "inline:2"), "urkel");
-  makers.remap("n1", fenceChanges(two, one), "@nora");
-  assert.equal(makers.of("n1", "inline:1"), "urkel");
-  assert.equal(makers.of("n1", "inline:2"), null);
-  assert.equal(fenceChanges(one, one.replace("mock", "edited")), null, "an edited mock keeps its number and maker");
-  assert.equal(makers.remap("n1", [{ from: null }], "bad: name"), true);
-  assert.equal(makers.of("n1", "inline:1"), null, "a name that is no signer is never kept");
+  assert.equal(fenceChanges(MOCK, MOCK + "\nMore words.\n"), null);
+  makers.versions("n1", fenceChanges(null, MOCK), "urkel");
+  const edited = MOCK.replace("mock", "mock!");
+  assert.deepEqual(fenceChanges(MOCK, edited), [{ hash: mockPins.mockHash("<p>mock!</p>"), from: H }]);
+  makers.versions("n1", fenceChanges(MOCK, edited), "steve-jobs");
+  assert.equal(makers.of("n1", `html:${mockPins.mockHash("<p>mock!</p>")}`), "urkel");
+  assert.equal(makers.of("n1", `html:${H}`), "urkel", "a pin on the older version still finds it");
+  makers.versions("n2", [{ hash: H, from: null }], "bad: name");
+  assert.equal(makers.of("n2", `html:${H}`), null);
 });
 
 test("the maker is the save's signer, never an argument", async () => {
@@ -146,14 +194,16 @@ test("the maker is the save's signer, never an argument", async () => {
   // A person's own connection, bound as no bot.
   const person = { actor: { name: "@Nora" }, objectComments };
   await recordMockMaker(person, { path: "projects/a.md", before: "# A\n", after: MOCK, created: false, as: "urkel" });
-  assert.deepEqual(sent.at(-1), { path: "projects/a.md", author: "@nora", fences: [{ from: null }] }, "`as` names no bot this connection is bound as, so it is the person");
+  assert.deepEqual(sent.at(-1), { path: "projects/a.md", author: "@nora", fences: [{ hash: H, from: null }] }, "`as` names no bot this connection is bound as, so it is the person");
   // A bot's helper signs as its bot.
   await recordMockMaker({ actor: { name: "@nora", helper: { mail: "urkel" } }, objectComments }, { path: "projects/b.html", before: null, after: "<p>x</p>", created: true });
   assert.deepEqual(sent.at(-1), { path: "projects/b.html", author: "urkel" });
-  // Nothing added or removed: no call.
+  // No mock's HTML changed: no call. An edited mock: its new version is told with the version it edits.
   const before = sent.length;
-  await recordMockMaker(person, { path: "projects/a.md", before: MOCK, after: MOCK.replace("mock", "v2"), created: false });
+  await recordMockMaker(person, { path: "projects/a.md", before: MOCK, after: `${MOCK}\nWords.\n`, created: false });
   assert.equal(sent.length, before);
+  await recordMockMaker(person, { path: "projects/a.md", before: MOCK, after: MOCK.replace("mock", "mock 2"), created: false });
+  assert.deepEqual(sent.at(-1).fences, [{ hash: mockPins.mockHash("<p>mock 2</p>"), from: H }]);
   // Tex and a connection with no person record nobody.
   assert.equal(await saveSigner({ actor: { client: "Tex", name: "@nora" } }, "projects/a.md"), null);
   assert.equal(await saveSigner({ actor: { name: "Cursor" } }, "projects/a.md"), null);
@@ -183,12 +233,12 @@ test("the workspace object keeps a maker only for a note the caller may open", {
   await call("ws.create", { workspaceId: "ws_fake", path: "projects/plan.md", noteId: id(1), key: `notes/${id(1)}.md`, text: MOCK, tier: "team", at: 5 });
   await call("ws.create", { workspaceId: "ws_fake", path: "private/mine.md", noteId: id(2), key: `notes/${id(2)}.md`, text: MOCK, tier: "private", at: 6 });
   const team = { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member" };
-  const kept = await call("ws.comments.maker", { ...team, path: "projects/plan.md", author: "urkel", fences: [{ from: null }] });
+  const kept = await call("ws.comments.maker", { ...team, path: "projects/plan.md", author: "urkel", fences: [{ hash: H, from: null }] });
   assert.deepEqual(kept, { served: true, found: true, ok: true });
-  assert.equal(store.mockMakers.of(id(1), "inline:1"), "urkel");
-  const hidden = await call("ws.comments.maker", { ...team, path: "private/mine.md", author: "urkel", fences: [{ from: null }] });
+  assert.equal(store.mockMakers.of(id(1), `html:${H}`), "urkel");
+  const hidden = await call("ws.comments.maker", { ...team, path: "private/mine.md", author: "urkel", fences: [{ hash: H, from: null }] });
   assert.equal(hidden.found, false);
-  assert.equal(store.mockMakers.of(id(2), "inline:1"), null);
+  assert.equal(store.mockMakers.of(id(2), `html:${H}`), null);
   // Without fences it is a `.html` note's maker, and a Markdown note is not one.
   const notFile = await call("ws.comments.maker", { ...team, path: "projects/plan.md", author: "urkel" });
   assert.equal(notFile.ok, false);

@@ -6,11 +6,13 @@
  * 2. `setupVerdict` allowing a link in Tex's words: "a link in Tex's own words fails" fails.
  * 3. `setupVerdict` ignoring `saidYes`: "a yes to Gmail that brings no link fails, and one that brings it passes" fails.
  * 4. `stepsFor` keeping other accounts' rows: "steps are this account's, oldest first" fails.
+ * 5. `typedYes` counting links on both sides as after: "the typed yes: one link after it ..." fails.
+ * 6. `typedYesProblems` passing none: "the typed-yes bar ..." fails.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCENARIOS, admitOnPreview, admittedRow, connectPathsOf, linkKindsOf, previewChatTarget, scenariosFor, setupVerdict, stepsFor, targetFor, threadShape } from "./staging-about-you-live.mjs";
+import { SCENARIOS, texTextLines, admitOnPreview, admittedRow, connectPathsOf, linkKindsOf, previewChatTarget, scenariosFor, setupVerdict, stepsFor, targetFor, threadShape, typedYes, typedYesProblems, GMAIL_YES } from "./staging-about-you-live.mjs";
 
 const LINK = "https://staging.example/signin/abcdefABCDEF0123";
 const ready = { name: "about_you", outcome: "offered", at: 1 };
@@ -56,8 +58,8 @@ test("a link in Tex's own words fails, and so does a link nobody offered or a se
   assert.match(setupVerdict({ texts: [LINK, LINK], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }] }).problems.join(), /2 sign-in links/);
 });
 
-test("scenarios are the five kinds, all by default, and an unknown one is refused", () => {
-  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline", "gmail"]);
+test("scenarios are the six kinds, all by default, and an unknown one is refused", () => {
+  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline", "gmail", "session"]);
   assert.deepEqual(scenariosFor("all"), Object.keys(SCENARIOS));
   assert.deepEqual(scenariosFor("skip"), ["skip"]);
   assert.throws(() => scenariosFor("everything"), /scenario/);
@@ -94,6 +96,9 @@ test("the gmail scenario needs the mark, exactly one sign-in link from code and 
   const offered = { name: "gmail", outcome: "offered", at: 2 };
   assert.deepEqual(setupVerdict({ texts: ["Got it. Sending the Gmail link now.", LINK], steps: [ready, offered], expectGmail: true }).problems, []);
   assert.match(setupVerdict({ texts: ["Connect here https://app.example/connect/gmail"], steps: [ready], expectGmail: true }).problems.join(), /never marked.*0 sign-in links.*own texts carried a link/);
+  const curated = { name: "curated_list", outcome: "offered", at: 3 };
+  assert.match(setupVerdict({ texts: ["Sending the Gmail link now.", LINK], steps: [ready, offered], expectGmail: true, expectCurated: true }).problems.join(), /never offered the list/);
+  assert.deepEqual(setupVerdict({ texts: ["Sending the Gmail link now.", LINK], steps: [ready, offered, curated], expectGmail: true, expectCurated: true }).problems, []);
   assert.match(setupVerdict({ texts: ["Also https://app.example/connect/gmail", LINK], steps: [ready, offered], expectGmail: true }).problems.join(), /own texts carried a link/);
   assert.ok(Object.hasOwn(SCENARIOS, "gmail"));
 });
@@ -155,4 +160,56 @@ test("a preview run admits its fictional number on that preview before it texts,
   assert.deepEqual(Object.keys(admittedRow("+12125550142", 5)).sort(), ["admittedAt", "joinedAt", "phone", "source", "status"]);
   assert.equal(admittedRow("+12125550142", 5).status, "admitted");
   assert.throws(() => admittedRow("+14155550000"));
+});
+
+// Billy's curated-list check (t_3skj): Tex's texts can be printed for a synthetic run, and only then.
+// Sabotage, confirmed: dropping the 555-01XX test fails "a real number is refused"; returning lines with the flag
+// left out fails "off by default".
+test("Tex's texts print only with PRINT_TEX_TEXTS=1, off by default, and only for a fictional number", () => {
+  const texts = ["Here are three picks:\n1. Lark\n2. Fern", "https://staging.context.lc/signin/abc"];
+  assert.deepEqual(texTextLines({}, "session", "+12025550142", texts), [], "off by default");
+  assert.deepEqual(texTextLines({ PRINT_TEX_TEXTS: "0" }, "session", "+12025550142", texts), []);
+  assert.deepEqual(texTextLines({ PRINT_TEX_TEXTS: "1" }, "session", "+12025550142", texts), [
+    "session: tex 1: Here are three picks:\n1. Lark\n2. Fern",
+    "session: tex 2: (a sign-in link, withheld)",
+  ]);
+  assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "1" }, "session", "+12025550199x", texts), /synthetic/);
+  assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "1" }, "session", "+12025551234", texts), /synthetic/, "a real number is refused");
+  assert.throws(() => texTextLines({ PRINT_TEX_TEXTS: "yes" }, "session", "+12025550142", texts), /must be 1/);
+});
+
+// Bug Basher on #487: the repository is public, so Actions logs are; a printed text must never carry a link's state.
+// Sabotage, confirmed: printing `String(text)` in place of `maskedLinks(text)` fails here.
+test("a printed text masks every link: no host, id, code or query", () => {
+  const [line] = texTextLines({ PRINT_TEX_TEXTS: "1" }, "s", "+12025550142", ["Connect: https://staging.context.lc/connect/gmail?state=abc123. Or https://accounts.google.com/o/oauth2/v2/auth?code=zz9"]);
+  assert.equal(line, "s: tex 1: Connect: [link /connect/gmail?…]. Or [link /o/:id/:id/auth?…]");
+  assert.doesNotMatch(line, /abc123|zz9|state=|code=|context\.lc|google\.com/);
+});
+
+// #490: a never-seen number signs up only on a preview (staging answers the staff persona alone since tex#445), so the
+// preview workflow takes the print input too. Sabotage, confirmed: dropping its PRINT_TEX_TEXTS line fails here.
+test("both about-you workflows pass print_tex_texts through as PRINT_TEX_TEXTS, off by default", () => {
+  for (const name of ["about-you-preview.yml", "about-you-staging.yml"]) {
+    const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+    assert.match(text, /print_tex_texts:\n(?:\s+\w+:.*\n)*?\s+default: false\n/, `${name} offers the input, off`);
+    assert.match(text, /PRINT_TEX_TEXTS: \$\{\{ inputs\.print_tex_texts && '1' \|\| '' \}\}/, `${name} passes it`);
+    assert.match(text, /options: \[[^\]]*\bsession\b[^\]]*\]/, `${name} offers the session scenario`);
+  }
+});
+
+test("the typed yes: one link after it passes; a link before it, or none after, shows; no yes is null", () => {
+  const you = (text) => ({ dir: "out", text });
+  const tex = (text) => ({ dir: "in", text });
+  const about = you("I run a small bakery.");
+  assert.deepEqual(typedYes([about, tex("Want to connect Gmail?"), you(GMAIL_YES), tex("Here it is."), tex(LINK)]), { before: 0, after: 1 });
+  assert.deepEqual(typedYes([about, tex(LINK), tex("Connect Gmail?"), you(GMAIL_YES), tex("Done.")]), { before: 1, after: 0 });
+  assert.equal(typedYes([about, tex("Connect Gmail?")]), null);
+  assert.ok(SCENARIOS.gmail.includes(GMAIL_YES) && SCENARIOS.session.includes(GMAIL_YES), "the Gmail scenarios type the yes");
+});
+
+test("the typed-yes bar (option (a)): one link with the offer or after the yes passes; none or two fails", () => {
+  assert.deepEqual(typedYesProblems({ before: 0, after: 1 }), []);
+  assert.deepEqual(typedYesProblems({ before: 1, after: 0 }), []);
+  assert.equal(typedYesProblems({ before: 0, after: 0 }).length, 1);
+  assert.equal(typedYesProblems({ before: 1, after: 1 }).length, 1);
 });

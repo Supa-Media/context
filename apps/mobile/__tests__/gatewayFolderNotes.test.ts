@@ -110,13 +110,17 @@ describe("a page's front notes and description through the gateway", () => {
     expect(await ask([page([], { missing: ["p/a/about.md"] })])).toBeNull();
   });
 
-  test("a description is a peek, never an open, and only of a Markdown note", async () => {
+  test("a description is a peek, never an open, and only of a Markdown note or a sheet", async () => {
     const sent: { url: string; init: RequestInit }[] = [];
     const read = { kind: "file", path: "p/a/about.md", text: "# A\n", etag: "raw", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false };
     expect(await peekNoteThroughGateway({ url: "https://gateway.test/files/read", token, path: "p/a/about.md", fetchImpl: fakeFetch([{ status: 200, body: read }], sent) })).toEqual({ text: "# A\n", encrypted: false });
     expect(JSON.parse(String(sent[0].init.body))).toEqual({ path: "p/a/about.md", peek: true });
-    expect(await peekNoteThroughGateway({ url: "https://gateway.test/files/read", token, path: "p/a/metrics.csv", fetchImpl: fakeFetch([], sent) })).toBeNull();
-    expect(sent).toHaveLength(1);
+    // A sheet is peeked too (the Projects panel's pull requests, SUPA-182); a picture is never asked.
+    const sheet = { ...read, path: "data/github/pull-requests.csv", text: "repo,number,project\n" };
+    expect(await peekNoteThroughGateway({ url: "https://gateway.test/files/read", token, path: "data/github/pull-requests.csv", fetchImpl: fakeFetch([{ status: 200, body: sheet }], sent) })).toEqual({ text: "repo,number,project\n", encrypted: false });
+    expect(JSON.parse(String(sent[1].init.body))).toEqual({ path: "data/github/pull-requests.csv", peek: true });
+    expect(await peekNoteThroughGateway({ url: "https://gateway.test/files/read", token, path: "p/a/logo.png", fetchImpl: fakeFetch([], sent) })).toBeNull();
+    expect(sent).toHaveLength(2);
     expect(await peekNoteThroughGateway({ url: "https://gateway.test/files/read", token, path: "p/a/about.md", fetchImpl: fakeFetch([{ status: 503, body: { error: "unavailable" } }]) })).toBeNull();
   });
 });

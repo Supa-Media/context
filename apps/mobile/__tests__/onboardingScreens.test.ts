@@ -118,6 +118,7 @@ function controller(overrides: Partial<OnboardingController>): OnboardingControl
     claimed: null,
     finished: false,
     forkOffer: null,
+    forkStage: "ask",
     pickManaged: () => {},
     pickOwn: () => {},
     startingFree: false,

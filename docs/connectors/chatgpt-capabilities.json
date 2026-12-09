@@ -57,7 +57,6 @@
     "vote_form",
     "create_form",
     "save_context",
-    "withdraw_proposal",
     "report_problem",
     "move_note",
     "move_notes",
@@ -80,9 +79,11 @@
     "connect_app",
     "run_context_reflection",
     "fill_dates",
+    "project_ids",
     "mail_archive",
     "data_sync",
     "manage_members",
+    "manage_username",
     "pair_device",
     "tex_line",
     "set_area",
@@ -211,12 +212,6 @@
       ]
     },
     {
-      "capability": "write.withdraw",
-      "tools": [
-        "withdraw_proposal"
-      ]
-    },
-    {
       "capability": "manage.move",
       "tools": [
         "move_note"
@@ -325,6 +320,12 @@
       ]
     },
     {
+      "capability": "manage.username",
+      "tools": [
+        "manage_username"
+      ]
+    },
+    {
       "capability": "manage.join",
       "tools": [
         "join_workspace"
@@ -375,6 +376,12 @@
       "capability": "manage.fill_dates",
       "tools": [
         "fill_dates"
+      ]
+    },
+    {
+      "capability": "manage.project_ids",
+      "tools": [
+        "project_ids"
       ]
     },
     {

@@ -126,7 +126,8 @@ export function workspaceStub(env, workspaceId) {
  *   read in the object (`workspaceStore/mailOps.js`)
  * - `collab.read({path, key, noteId, start?})` → `{served: true, markdown, collaboration|error, writes, deletes}` or
  *   `{served: false}`: a note's Markdown and its editing history's text, for a read (`collabRead.js`); `start: true`
- *   starts the history of a note nothing has edited together yet
+ *   starts the history of a note nothing has edited together yet; `collab.readMany({paths, start?, budget?})` →
+ *   `{served: true, answers: [{path, ...}]}`: up to fifty of those reads by path in one call
  * - `open(userId)` → `{home, backfilledAt, encryption, accessHome, member, rules, binding: {sealed, at}|null, epoch}`:
  *   what a request's store is built from, in one call; `open(userId, {setupRead: true})`, Tex's setup read: the member
  *   rules narrowed to the setup's folders (`setupRules.js`) and the binding, `setupRead: true` when it could answer;
@@ -165,7 +166,18 @@ export function workspaceClient(env, workspaceId) {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
-    bugs: { route: async (body) => await ask("ws.bugs.route", body), failed: async (body) => await ask("ws.bugs.failed", body) },
+    bugs: {
+      route: async (body) => await ask("ws.bugs.route", body),
+      failed: async (body) => await ask("ws.bugs.failed", body),
+      holder: async (body) => await ask("ws.bugs.holder", body),
+    },
+    // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): the sheets whose saves the object has not read, and
+    // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
+    lifecycle: {
+      stale: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+      saved: async ({ path, text, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, scope, groups, audience, ...(userId ? { userId } : {}) }),
+      unknown: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.unknown", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+    },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {
       saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
@@ -211,6 +223,8 @@ export function workspaceClient(env, workspaceId) {
       commit: async (fields) => await ask("ws.collab.commit", fields),
       // A note's Markdown and its editing history's text, for a read (`workspaceStore/collabRead.js`).
       read: async (fields) => await ask("ws.collab.read", fields),
+      // Up to fifty of those reads, by path, in one call (`collabRead.js` `serveCollabReadMany`).
+      readMany: async (fields) => await ask("ws.collab.readMany", fields),
       create: async (fields) => await ask("ws.create", fields),
     },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
@@ -249,6 +263,8 @@ export function workspaceClient(env, workspaceId) {
       // Who a line reaches, and what one bot owes (`workspaceStore/mailReaders.js`, agent mail v2 changes 1 and 3).
       readers: async (fields) => await ask("ws.mail.readers", fields),
       waiting: async (fields) => await ask("ws.mail.waiting", fields),
+      // A send's key, so a retry appends nothing (`workspaceStore/mailSendKeys.js`, SUPA-177).
+      key: async (fields) => await ask("ws.mail.key", fields),
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),

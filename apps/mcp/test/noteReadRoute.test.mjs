@@ -33,6 +33,8 @@ import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
+import { batchReadsOn } from "../src/http/batchReads.js";
+import { serveCollabReadMany } from "../src/workspaceStore/collabRead.js";
 import { handleNoteReadMany, NOTE_READ_MANY_PATH, READ_MANY_BYTES, READ_MANY_IN_FLIGHT, READ_MANY_PATHS, READ_MANY_PER_MINUTE, readManyInFlight, resetBatchCounts, takeBatch } from "../src/live/noteReadManyRoute.js";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
@@ -129,9 +131,10 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ notesHome = "object" } = {}) {
+async function world({ notesHome = "object", batchReads = null } = {}) {
   const ns = namespace();
   const env = {
+    ...(batchReads ? { CONTEXT_BATCH_READS: batchReads } : {}),
     WORKSPACE_STORE: ns,
     GATEWAY_SECRET: SECRET,
     CONTROL_PLANE_URL: "https://control.invalid",
@@ -215,6 +218,48 @@ test("a peek for a folder page's description reads the words and starts nothing"
   assert.match((await (await open(w, "todo.md")).json()).etag, /^c2\./);
   const odd = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "todo.md", peek: "yes" });
   assert.equal(odd.status, 400);
+});
+
+// SUPA-182 part 4: the Projects panel reads its pull requests from a sheet, and every app read of a sheet went to the
+// control plane, whose failure the panel showed as "None linked". A peek at a sheet is served here, as stored.
+// Sabotage, confirmed: `sheetPeek` forced false fails here (the peek answers 409); `peek &&` dropped from it fails
+// here too (an open of a sheet is answered).
+test("a peek at a sheet reads its text in the object; an open of one, or a held-back one, is the control plane's", { skip }, async () => {
+  const w = await world();
+  const sheetId = "0199a000-0000-7000-8000-000000000004";
+  const heldId = "0199a000-0000-7000-8000-000000000005";
+  w.object.store.rows.put([
+    { id: "f-prs", path: "areas/prs.csv", kind: "file", at: 5, storageKey: `notes/${sheetId}.md`, noteId: sheetId, etag: "e-prs" },
+    { id: "f-held", path: "areas/held.csv", kind: "file", at: 6, storageKey: `notes/${heldId}.md`, noteId: heldId, etag: "e-held" },
+  ]);
+  await w.object.store.objects.put(`notes/${sheetId}.md`, "repo,number,project\nacme/shop,7,SUPA-182\n");
+  await w.object.store.objects.put(`notes/${heldId}.md`, "repo,number,project\nacme/shop,9,SUPA-9\n");
+  w.ns.ops.length = 0;
+  const peeked = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/prs.csv", peek: true });
+  const body = await peeked.json();
+  assert.equal(peeked.status, 200, JSON.stringify(body));
+  assert.equal(body.text, "repo,number,project\nacme/shop,7,SUPA-182\n");
+  assert.equal(body.documentId, undefined, "no editing history was started for a look");
+  // Opening a sheet to edit it is still the control plane's.
+  const opened = await open(w, "areas/prs.csv");
+  assert.deepEqual([opened.status, await opened.json()], [409, { error: "not_object" }]);
+  // A member is held back from a private sheet exactly as from a missing one, and its words are never asked for.
+  RULES.notes.push({ path: "areas/held.csv", visibility: "private" });
+  try {
+    w.object.store.rows.putRules(RULES);
+    await workspaceClient(w.env, PWID).rules.put(RULES, "member");
+    w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "member", groups: [], at: 1 }]);
+    await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "member", groups: [], at: 1 }]);
+    w.ns.ops.length = 0;
+    const held = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/held.csv", peek: true });
+    const missing = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/nobody.csv", peek: true });
+    const heldBody = await held.json();
+    assert.deepEqual([held.status, heldBody], [409, { error: "not_object" }]);
+    assert.deepEqual([missing.status, await missing.json()], [held.status, heldBody], "held back and missing answer alike");
+    assert.ok(!w.ns.ops.includes("ws.collab.read"), "the object was asked for a sheet's words this reader may not have");
+  } finally {
+    RULES.notes.pop();
+  }
 });
 
 test("the bare address (no workspace in it) opens the same note", { skip }, async () => {
@@ -579,4 +624,100 @@ test("one isolate builds at most two batches at once; the rest wait their turn a
   assert.deepEqual(answers.map((a) => a.status), [200, 200, 200, 200]);
   assert.ok(most <= READ_MANY_IN_FLIGHT, `${most} batches were read at once`);
   assert.deepEqual(readManyInFlight(), { running: 0, waiting: 0 });
+});
+
+// Gateway object overload (2026-12-09, `projects/gateway-do-overload`): with `CONTEXT_BATCH_READS` on for the
+// workspace, a batch is one lookup and one read in its object, whatever its size, and answers exactly as path by path.
+test("with batched reads on, a batch is one lookup and one read in the object, and answers as path by path", { skip }, async () => {
+  const paths = ["todo.md", "areas/daniel-2.md", "areas/nobody.md", "areas/photo.png"];
+  const plainAnswer = async (w) => {
+    resetBatchCounts();
+    w.ns.ops.length = 0;
+    const response = await readMany(w, { paths });
+    assert.equal(response.status, 200);
+    return { body: await response.json(), ops: [...w.ns.ops] };
+  };
+  const before = await plainAnswer(await world());
+  const after = await plainAnswer(await world({ batchReads: `@${SLUG}` }));
+  assert.deepEqual(after.body, before.body, "the same answer either way");
+  assert.ok(before.ops.filter((op) => op === "ws.collab.read").length >= 2, before.ops.join(", "));
+  assert.equal(after.ops.filter((op) => op === "ws.collab.read").length, 0, after.ops.join(", "));
+  assert.equal(after.ops.filter((op) => op === "ws.collab.readMany").length, 1, after.ops.join(", "));
+  const lookups = (ops) => ops.filter((op) => /lookup/i.test(op)).length;
+  assert.ok(lookups(after.ops) <= 1, `one lookup for the batch: ${after.ops.join(", ")}`);
+  assert.ok(after.ops.length < before.ops.length, `${after.ops.length} calls, path by path ${before.ops.length}`);
+  // Already edited together: the history's text and version, as path by path.
+  const w = await world({ batchReads: "on" });
+  await open(w, "todo.md");
+  resetBatchCounts();
+  const again = (await (await readMany(w, { paths: ["todo.md"] })).json()).results[0].note;
+  assert.match(again.etag, /^c2\./);
+  assert.equal(typeof again.rawEtag, "string");
+});
+
+test("with batched reads on, a held-back note answers and costs as a missing one, and its words are never read", { skip }, async () => {
+  const w = await world({ batchReads: `@${SLUG}` });
+  w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "member", groups: [], at: 1 }]);
+  await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "member", groups: [], at: 1 }]);
+  const opsFor = async (batch) => {
+    resetBatchCounts();
+    w.ns.ops.length = 0;
+    const body = await (await readMany(w, { paths: batch })).json();
+    return { body, ops: [...w.ns.ops] };
+  };
+  const mixed = await opsFor(["todo.md", "areas/secret.md"]);
+  assert.deepEqual(mixed.body.results.map((r) => [r.path, r.outcome]), [["todo.md", "read"], ["areas/secret.md", "not_served"]]);
+  assert.ok(!JSON.stringify(mixed.body).includes("Not for members"));
+  const hidden = await opsFor(["todo.md", "areas/secret.md"]);
+  const missing = await opsFor(["todo.md", "areas/nobody.md"]);
+  assert.deepEqual(hidden.ops, missing.ops, "a held-back note costs what a missing one costs");
+  const alone = await opsFor(["areas/secret.md"]);
+  assert.ok(!alone.ops.includes("ws.collab.readMany"), `the held-back note's words were asked for: ${alone.ops.join(", ")}`);
+});
+
+test("the object's batch read stops at its byte budget, always reading the first note, and refuses what it does not take", { skip }, async () => {
+  const w = await world();
+  const store = w.object.store;
+  const answer = await serveCollabReadMany(store, { paths: ["todo.md", "areas/daniel-2.md", "areas/nobody.md"], budget: 1 });
+  assert.equal(answer.served, true);
+  assert.deepEqual(answer.answers.map((a) => [a.path, a.served, a.reason ?? null]), [["todo.md", true, null], ["areas/daniel-2.md", false, "deferred"], ["areas/nobody.md", false, "deferred"]]);
+  const whole = await serveCollabReadMany(store, { paths: ["todo.md", "areas/nobody.md"] });
+  assert.deepEqual(whole.answers.map((a) => [a.path, a.served, a.reason ?? null]), [["todo.md", true, null], ["areas/nobody.md", false, "absent"]]);
+  for (const fields of [{}, { paths: [] }, { paths: [1] }, { paths: Array.from({ length: 51 }, (_, i) => `n${i}.md`) }]) {
+    assert.deepEqual(await serveCollabReadMany(store, fields), { served: false, reason: "bad_call" });
+  }
+});
+
+test("batched reads are off unless the deployment names the workspace or says on", () => {
+  const alice = { workspaceSlug: "alice" };
+  assert.equal(batchReadsOn({}, alice), false);
+  assert.equal(batchReadsOn({ CONTEXT_BATCH_READS: "off" }, alice), false);
+  assert.equal(batchReadsOn({ CONTEXT_BATCH_READS: "@supa" }, alice), false);
+  assert.equal(batchReadsOn({ CONTEXT_BATCH_READS: "@supa, @alice" }, alice), true);
+  assert.equal(batchReadsOn({ CONTEXT_BATCH_READS: "on" }, alice), true);
+  assert.equal(batchReadsOn({ CONTEXT_BATCH_READS: "@alice" }, {}), false);
+});
+
+// Sabotage, confirmed (applied, run, failing, reverted): `canSee` dropped from `readBatchInOneCall` → this fails. The
+// whole-worker case above still passes then, because the object's own lookup holds the note back too.
+test("with batched reads on, the gateway judges each reader itself; an engine error is that note's, a plain read its Markdown", async () => {
+  const asked = [];
+  const store = handlerStore(null);
+  store.batchReads = true;
+  const view = store.oneRead(store);
+  const one = { served: true, markdown: { etag: "raw", size: 3, text: "old" }, error: { code: "DEPENDENCY_PENDING", message: "waiting" } };
+  store.oneRead = () => ({ ...view, readInObject: async () => assert.fail("path by path"), readManyInObject: async ({ paths }) => { asked.push(...paths); return new Map(paths.map((path) => [path, one])); } });
+  resetBatchCounts();
+  const body = await (await handleNoteReadMany(manyRequest({ paths: [PLAN, "2-areas/private.md"] }), store, TEAM)).json();
+  assert.deepEqual(body.results.map((r) => [r.path, r.outcome, r.code ?? null]), [[PLAN, "error", "STORAGE_UNSAFE"], ["2-areas/private.md", "not_served", null]]);
+  assert.deepEqual(asked, [PLAN], "the object was asked for a note this reader may not see");
+  const plain = await (await handleNoteReadMany(manyRequest({ paths: [PLAN], plain: true }), store, TEAM)).json();
+  assert.deepEqual([plain.results[0].outcome, plain.results[0].note.text], ["read", "old"]);
+  // An object that does not take the batch: path by path, as before.
+  const fallback = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null });
+  fallback.batchReads = true;
+  const fallbackView = fallback.oneRead(fallback);
+  fallback.oneRead = () => ({ ...fallbackView, readManyInObject: async () => null });
+  const read = await (await handleNoteReadMany(manyRequest({ paths: [PLAN] }), fallback, TEAM)).json();
+  assert.deepEqual(read.results.map((r) => r.outcome), ["read"]);
 });

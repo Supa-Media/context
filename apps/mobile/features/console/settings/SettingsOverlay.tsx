@@ -53,6 +53,7 @@ export function SettingsOverlay({
   onDismiss,
   returned = null,
   startOnList = false,
+  changeUsername = false,
 }: {
   data: ConsoleData;
   section: SettingsSectionKey;
@@ -63,6 +64,8 @@ export function SettingsOverlay({
    * upsell, the beta notice). A wide window draws both anyway and ignores it.
    */
   startOnList?: boolean;
+  /** Open Profile's username row on its new-username box (`?change=username`, a link Tex texts). */
+  changeUsername?: boolean;
   /**
    * What a return from Stripe said, carried from the route to the one panel
    * that reads it. Settings is addressed by query parameter, so the answer is
@@ -187,6 +190,7 @@ export function SettingsOverlay({
     <AccountSection
       section={active}
       data={data}
+      changeUsername={changeUsername}
       onSignOut={onSignOut}
       onSignOutEverywhere={onSignOutEverywhere}
       onOpenInvitation={onOpenInvitation}

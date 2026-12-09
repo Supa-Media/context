@@ -81,19 +81,5 @@ export function activityToolDefinitions() {
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    {
-      name: "agent_proposals",
-      title: "Your proposals",
-      description:
-        "Your changes to a project's rank, owner, status or area that wait for a person (fetch proposals:), each with " +
-        "its id and whether it was approved, declined or is still waiting. Pass withdraw: <id> to take one back. Only a " +
-        "person approves, in the Context app; give them the note's link.",
-      inputSchema: {
-        type: "object",
-        properties: { withdraw: { type: "string", description: "A proposal's id, to take it back." } },
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    },
   ];
 }

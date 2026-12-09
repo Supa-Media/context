@@ -8,9 +8,12 @@
 # turn sends Gmail first, when a sign-in link is in Tex's own words, or when the
 # Gmail link does not go exactly once, by code, after Tex offers it. Which steps
 # Tex marked is reported, never failed. It logs scenario names, step codes,
-# counts and timings only.
+# counts and timings only, unless print_tex_texts is on: then it also prints
+# Tex's texts in each fictional number's thread (t_3skj, the curated list).
 #
-# Manual, from main only, staging only.
+# Manual, from main only, staging only. Since tex#445 (2026-12-05) staging Tex
+# answers only the staff test persona, so a never-seen number is not set up
+# here and every scenario fails at sign-up: run about-you-preview.yml instead.
 name: About-you setup live (staging)
 
 on:
@@ -21,7 +24,12 @@ on:
         required: false
         default: "all"
         type: choice
-        options: [all, typed, voice, skip, decline, gmail]
+        options: [all, typed, voice, skip, decline, gmail, session]
+      print_tex_texts:
+        description: "Print Tex's texts word for word (fictional numbers only; off keeps the run word-free)."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -41,6 +49,7 @@ jobs:
       APP_ENV: staging
       STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
       SCENARIO: ${{ inputs.scenario }}
+      PRINT_TEX_TEXTS: ${{ inputs.print_tex_texts && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

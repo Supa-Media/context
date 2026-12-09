@@ -31,6 +31,7 @@ export const MACHINE_RUN_REFUSED_TOOLS = new Set([
   "revoke_link",
   "invite_member",
   "manage_members",
+  "manage_username",
   "create_workspace",
   "vault_add_link",
   "vault_share_link",

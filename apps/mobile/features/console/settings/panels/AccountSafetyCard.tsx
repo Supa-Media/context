@@ -73,7 +73,7 @@ export function AccountSafetyCard({
           sessions.map((session, index) => (
             <Row key={session.id} divided={index > 0}>
               <Grow>
-                <Text variant="rowTitle">{session.current ? "This device" : "Another device"}</Text>
+                <Text variant="rowTitle">{sessionTitle(session)}</Text>
                 <Text variant="rowSub">{signedInWhen(session.signedInAt)}</Text>
               </Grow>
               {session.current ? null : (
@@ -154,3 +154,9 @@ const makeStyles = (_colors: Colors) =>
     sub: { marginBottom: space.x3 },
     error: { marginTop: space.x2 },
   });
+
+/** "This device · Chrome on Mac": the label the device reported, never its id (sign-in alerts, SUPA-5). */
+export function sessionTitle(session: { current: boolean; label?: string }): string {
+  const which = session.current ? "This device" : "Another device";
+  return session.label ? `${which} · ${session.label}` : which;
+}

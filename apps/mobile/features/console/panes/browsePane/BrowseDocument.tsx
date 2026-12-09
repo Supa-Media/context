@@ -161,7 +161,7 @@ export function BrowseDocument({
   // A folder row's arrow opens it in place from the tree's own listings (`files/NestedRows.tsx`).
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
-  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // project comments, on for everyone; `projects.lifecycle`, staff
+  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // project comments and lifecycle, on for everyone
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
@@ -572,6 +572,8 @@ export function BrowseDocument({
           which context it is in.
         */
         activity={data.activity}
+        // Name the bucket only where the owner brought one (SUPA-199 copy call).
+        ownBucket={data.storage != null && data.storage.managed !== true}
         // A person signs with their handle; a visitor comments locally, like they edit.
         commenter={commenterFor(data.viewer?.name, data.visitor !== undefined)}
         // An owner may delete anyone's comments; everyone else only their own.

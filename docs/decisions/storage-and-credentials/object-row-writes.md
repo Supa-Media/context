@@ -345,3 +345,16 @@ Why a cache is safe: a username or group name is released only when its account 
 entry points at someone who no longer exists and grants nobody. Entries are kept an hour (`HANDLE_TTL_MS`), so a name
 re-claimed by someone new is resolved afresh within it, and a group resolves only within its own workspace. The
 tests are `accessHandles.test.mjs`, `objectAddGrantees.test.mjs` and `apps/convex/__tests__/gatewayHandles.test.ts`.
+
+## Stopping the copy (`files.tree-copy-stopped`, 2026-12-09)
+
+Step 5 of the off-Convex plan: Convex stops copying a workspace's tree and access rows from its object, and keeps
+the tables. Behind `files.tree-copy-stopped` (off), checked in every mirror op (`objectRowsMirror` and
+`objectAccessMirror`, `functions/lib/nodes/treeCopyStop.ts`), which then answers `{ applied: false, reason: "stopped" }`
+and the gateway drops the change as it drops any refused one. The copy stops only for a workspace whose **every**
+member has the flag (at most 25 members), because a member without it may still be judged from Convex's rows; a
+workspace with no members keeps its copy. The audit lines the records carry (tree moves, visibility, a grantee's
+take-away) are still written: the audit trail stays in the control plane. Turning the flag off resumes the writes but
+does not replay what was skipped. It goes on for staff only once trash, Shared with me, share cards, granted notes and
+visibility are all on for staff (Steve Jobs, 2026-12-05), and for everyone only once the server readers of `nodes`
+and `nodeAccess` are moved. The test is `apps/convex/__tests__/treeCopyStop.test.ts`.

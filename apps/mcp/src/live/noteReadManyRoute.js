@@ -23,12 +23,12 @@
  * 429; and one log line of counts, never a path, a name or a word.
  */
 
-import { isPlumbing, PRIVACY_KEY } from "../privacy/engine.js";
+import { canSee, isPlumbing, PRIVACY_KEY } from "../privacy/engine.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
-import { objectReadView, readOneInObject } from "./noteReadRoute.js";
+import { objectReadOutcome, objectReadView, readOneInObject } from "./noteReadRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
 
@@ -139,6 +139,13 @@ async function readBatch(store, session, paths, plain) {
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return json({ error: "unavailable" }, 503);
 
+  // One lookup and one read for the whole batch, where this request's workspace reads that way (`store.batchReads`,
+  // `http/batchReads.js`). Else, or where the object would not take the batch, path by path as before.
+  if (store.batchReads === true && typeof view.readManyInObject === "function") {
+    const answered = await readBatchInOneCall(view, session, privacy, paths, plain);
+    if (answered !== null) return answerBatch(answered, paths, plain, true);
+  }
+
   const readOne = async (path) => {
     // Pictures, PDFs and the rest, and the old access file, stay with the control plane's read.
     if (!isNotePath(path) || path.toLowerCase() === PRIVACY_KEY) return { path, outcome: "not_served" };
@@ -174,8 +181,79 @@ async function readBatch(store, session, paths, plain) {
       answered.push(result);
     }
   }
+  return answerBatch(answered, paths, plain, false);
+}
+
+/** The batch's answer, and its one log line: counts only, never a path, a name, a word or an id. */
+function answerBatch(answered, paths, plain, batched) {
   const count = (outcome) => answered.filter((result) => result.outcome === outcome).length;
-  // Counts only: never a path, a name, a word or an id.
-  console.log(JSON.stringify({ event: "files_read_many", asked: paths.length, read: count("read"), not_served: count("not_served"), deferred: count("deferred"), errors: count("error"), plain }));
+  console.log(JSON.stringify({ event: "files_read_many", asked: paths.length, read: count("read"), not_served: count("not_served"), deferred: count("deferred"), errors: count("error"), plain, batched }));
   return json({ results: answered });
+}
+
+/**
+ * The batch in two calls to the workspace object, whatever its size (gateway object overload, 2026-12-09): every
+ * path's row in one lookup (`prime`), then every note this reader may read in one read (`readManyInObject`). Path by
+ * path it was a lookup and a read per note, and at the bots' peak those calls queued past what @supa's one object
+ * takes ("Durable Object is overloaded").
+ *
+ * Judged as `readOneInObject` judges one path: `canSee` over the held rules first, and every note path looked up
+ * whether or not it may be read, in the same one lookup, so a held-back note costs what a missing one costs and its
+ * words are never asked for. The object stops at the same byte budget, so one answer stays bounded; the gateway's
+ * own budget below is still the one the answer keeps. `null` when the object did not take the batch.
+ */
+async function readBatchInOneCall(view, session, privacy, paths, plain) {
+  const served = (path) => isNotePath(path) && path.toLowerCase() !== PRIVACY_KEY;
+  const notes = paths.filter(served);
+  if (typeof view.prime === "function") await view.prime(notes).catch(() => {});
+  const judged = await Promise.all(
+    notes.map(async (path) => {
+      const seen = canSee(path, session.scope, privacy.rules, privacy.overrides, session.grantedGroups);
+      const row = await view.noteAt(path).catch(() => null);
+      return seen && row !== null ? path : null;
+    }),
+  );
+  const toRead = judged.filter((path) => path !== null);
+  let answers = new Map();
+  if (toRead.length > 0) {
+    try {
+      answers = await view.readManyInObject({ paths: toRead, budget: READ_MANY_BYTES });
+    } catch {
+      answers = new Map(toRead.map((path) => [path, { error: true }]));
+    }
+    if (answers === null) return null;
+  }
+  const answered = [];
+  let bytes = 0;
+  let sent = 0;
+  for (const path of paths) {
+    if (!toRead.includes(path)) {
+      answered.push({ path, outcome: "not_served" });
+      continue;
+    }
+    const answer = answers.get(path) ?? null;
+    if (answer?.deferred === true || (sent > 0 && bytes >= READ_MANY_BYTES)) {
+      answered.push({ path, outcome: "deferred" });
+      continue;
+    }
+    const read = answer?.error === true && !answer.markdown ? { outcome: "unavailable" } : objectReadOutcome({ answer, privacy, path, plain });
+    if (read.outcome === "unavailable") {
+      answered.push({ path, outcome: "error", code: "STORAGE_UNSAFE", message: STORAGE_UNSAFE });
+      continue;
+    }
+    if (read.outcome !== "read") {
+      answered.push({ path, outcome: "not_served" });
+      continue;
+    }
+    const size = read.note.text.length;
+    if (sent > 0 && bytes + size > READ_MANY_BYTES) {
+      answered.push({ path, outcome: "deferred" });
+      bytes = READ_MANY_BYTES;
+      continue;
+    }
+    bytes += size;
+    sent += 1;
+    answered.push({ path, outcome: "read", note: read.note });
+  }
+  return answered;
 }

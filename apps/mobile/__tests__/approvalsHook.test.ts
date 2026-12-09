@@ -50,6 +50,11 @@
  *     → **fails**: `nothing listed while one workspace could not be read is a failure, not an empty list`.
  * 13. Pinned context passed through to the listing (google-review, 2026-11-19).
  *     → **fails**: `a context reached through the pin, not a membership, is never asked, so nothing waiting is the empty state`.
+ * 14. No wake retry: a listing's first failed request shown at once, so
+ *     "I could not reach your context" showed after the tab woke (Seyi, 2026-12-09).
+ *     → **fails**: `a listing that gets no answer on waking is asked once more, with a fresh grant, before anything shows`.
+ * 15. The wake retry applied to decisions too, so an approve could be sent twice.
+ *     → **fails**: `a decision that gets no answer is never sent again`.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -81,6 +86,7 @@ jest.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => "session-alpha"
 import { RELIST_MS, useApprovals, type ApprovalsView } from "../features/approvals/useApprovals";
 import { GONE_SENTENCE, UNREACHABLE_SENTENCE } from "../features/approvals/gateway";
 import { approvalsScope } from "../features/approvals/scope";
+import { WAKE_RETRY_PAUSE_MS } from "../features/app/wakeRetry";
 
 const MCP = "https://mcp.context.test/@nora/mcp";
 const APPROVALS = "https://mcp.context.test/approvals";
@@ -132,6 +138,14 @@ const roots: Array<() => void> = [];
 afterEach(() => {
   while (roots.length > 0) roots.pop()?.();
 });
+
+/** Past the one wake retry's pause (`WAKE_RETRY_PAUSE_MS`). */
+async function flushPastRetry() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, WAKE_RETRY_PAUSE_MS + 50));
+  });
+  await flush();
+}
 
 async function flush() {
   for (let i = 0; i < 8; i += 1) {
@@ -213,12 +227,54 @@ describe("listing", () => {
   });
 
   test("a network failure is a sentence, not a crash", async () => {
-    mockAnswers = ["throw"];
+    mockAnswers = ["throw", "throw"];
     const h = harness({ workspaceId: "ws_1", endpoint: MCP, enabled: true });
-    await flush();
+    await flushPastRetry();
 
+    expect(mockFetchCalls).toHaveLength(2);
     expect(h.view().phase).toBe("failed");
     expect(h.view().error).toBe(UNREACHABLE_SENTENCE);
+  });
+
+  /**
+   * A tab that slept wakes with a first request that fails on the network or
+   * on a grant that expired meanwhile (Seyi, 2026-12-09). That one
+   * failure is not shown: the listing is asked again, with a freshly minted grant.
+   */
+  test("a listing that gets no answer on waking is asked once more, with a fresh grant, before anything shows", async () => {
+    mockAnswers = ["throw", { status: 200, body: { approvals: [RECORD("a")] } }];
+    const h = harness({ workspaceId: "ws_1", endpoint: MCP, enabled: true });
+    await flush();
+    expect(h.view().error).toBeNull();
+    expect(h.view().phase).not.toBe("failed");
+
+    await flushPastRetry();
+    expect(mockFetchCalls.map((call) => call.auth)).toEqual(["Bearer grant-1", "Bearer grant-2"]);
+    expect(h.view().phase).toBe("listed");
+    expect(h.view().error).toBeNull();
+    expect(h.view().items.map((item) => item.id)).toEqual(["a"]);
+  });
+
+  test("while the page is hidden the retry waits for somebody to come back", async () => {
+    const visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      mockAnswers = ["throw", { status: 200, body: { approvals: [RECORD("a")] } }];
+      const h = harness({ workspaceId: "ws_1", endpoint: MCP, enabled: true });
+      await flushPastRetry();
+      expect(mockFetchCalls).toHaveLength(1);
+      expect(h.view().error).toBeNull();
+
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("visibilitychange"));
+      });
+      await flush();
+      expect(h.view().phase).toBe("listed");
+      expect(h.view().items.map((item) => item.id)).toEqual(["a"]);
+    } finally {
+      visibility.mockRestore();
+    }
   });
 
   test("a body that is not the documented shape fails the listing", async () => {
@@ -267,6 +323,19 @@ describe("deciding", () => {
     expect(post).toMatchObject({ url: APPROVALS, method: "POST", body: { id: "a", action: "approve" } });
     expect(h.view().items.map((item) => item.id)).toEqual(["b"]);
     expect(h.view().notice).toEqual({ tone: "ok", text: "Approved. It ran as asked." });
+  });
+
+  test("a decision that gets no answer is never sent again", async () => {
+    mockAnswers = [{ status: 200, body: { approvals: [RECORD("a")] } }, "throw", { status: 200, body: { status: "approved", summary: "share a", ok: true } }];
+    const h = harness({ workspaceId: "ws_1", endpoint: MCP, enabled: true });
+    await flush();
+
+    await act(async () => h.view().decide("a", "approve"));
+    await flushPastRetry();
+
+    expect(mockFetchCalls.filter((call) => call.method === "POST")).toHaveLength(1);
+    expect(h.view().items.map((item) => item.id)).toEqual(["a"]);
+    expect(h.view().notice).toEqual({ tone: "warn", text: UNREACHABLE_SENTENCE });
   });
 
   test("a denial comes off the list and says nothing ran", async () => {
@@ -405,9 +474,9 @@ describe("every workspace", () => {
   });
 
   test("one workspace that cannot be read leaves the others' approvals showing", async () => {
-    mockAnswers = ["throw", { status: 200, body: { approvals: [RECORD("a")] } }];
+    mockAnswers = ["throw", { status: 200, body: { approvals: [RECORD("a")] } }, "throw"];
     const h = harness({ workspaceId: "ws_supa", workspaceIds: ["ws_personal"], endpoint: MCP, enabled: true });
-    await flush();
+    await flushPastRetry();
 
     expect(h.view().phase).toBe("listed");
     expect(h.view().items.map((item) => item.id)).toEqual(["a"]);

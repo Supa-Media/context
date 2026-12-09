@@ -93,17 +93,46 @@ export function workspaceToolDefinitions() {
         "again with confirm only after the owner confirms in the same chat, and their connected AI clients lose it at " +
         "once. op \"cancel_invite\" takes a pending invitation back (who, as it was sent). who is their @handle or " +
         "email address. Co-owners and handing the workspace over stay in the Context app, because they ask the owner's " +
-        "email code. Refused from a group chat, and a change is refused on a turn that read something untrusted.",
+        "email code. People groups (what a folder or note rule names, like @crew-leads): op \"groups\" lists them and who " +
+        "each names; \"make_group\" (group: a label like leads); \"group_add\" and \"group_remove\" (group, who: someone " +
+        "already in the workspace; say back who, which group and what they can now open); \"delete_group\" (group) first " +
+        "answers a line to say back and a confirm code, like remove. who is exact: if the owner's name for someone fits more " +
+        "than one member, ask which one, never guess. Refused from a group chat, and a change is refused on a turn that " +
+        "read something untrusted.",
       inputSchema: {
         type: "object",
         properties: {
-          op: { type: "string", enum: ["list", "set_role", "remove", "cancel_invite"], description: "What to do." },
+          op: {
+            type: "string",
+            enum: ["list", "set_role", "remove", "cancel_invite", "groups", "make_group", "group_add", "group_remove", "delete_group"],
+            description: "What to do.",
+          },
+          group: { type: "string", maxLength: 120, description: "For a group op: the group's name (@crew-leads) or label (leads)." },
           who: { type: "string", maxLength: 320, description: "Their @handle or email address; for cancel_invite, who the invitation went to." },
           role: { type: "string", enum: ["editor", "member"], description: "For set_role: the role they get." },
           emails: { type: "boolean", description: "For list: include email addresses, only when the owner asked for them." },
-          confirm: { type: "string", maxLength: 10, description: "For remove: the code the first remove answered, after the owner confirmed." },
+          confirm: { type: "string", maxLength: 10, description: "For remove or delete_group: the code the first call answered, after the owner confirmed." },
         },
         required: ["op"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    {
+      name: "manage_username",
+      title: "Change their username",
+      description:
+        "Change the person's own username, from their own chat with Tex only (never a group chat). new is the name they " +
+        "want, without the @. It waits for their yes first: the ask names the old name, the new one and the changes left. " +
+        "Twice in a lifetime; the old name stays theirs and keeps working. dry_run: true checks it and changes nothing. " +
+        "A taken or reserved name, or a third change, is refused in words.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          new: { type: "string", maxLength: 80, description: "The username they want, e.g. ada-l." },
+          dry_run: { type: "boolean", description: "Check the name and say what would change, changing nothing." },
+        },
+        required: ["new"],
         additionalProperties: false,
       },
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
@@ -131,7 +160,7 @@ export function workspaceToolDefinitions() {
         "The workspaces the person has been invited to and can still answer, by @handle, name and role, and their " +
         "answer to one. With no workspace, lists them. With workspace and answer join, makes them a member; with " +
         "answer decline, says no, and the invitation is gone. Answer only with the person's own yes or no: " +
-        "offer it as \"You've been invited to @handle. Want to join it?\", never naming who invited them or who is in it.",
+        "offer it as \"You've been invited to @handle. Want to join it?\" (with who invited them when the list names them), never who else is in it.",
       inputSchema: {
         type: "object",
         properties: {

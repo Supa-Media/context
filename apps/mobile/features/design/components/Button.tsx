@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { leading, pointerType as t, radii } from "../tokens";
-import { useThemedStyles, type Colors } from "../theme";
+import { useScheme, useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
 import { Text, type TextVariant } from "./Text";
 
@@ -14,8 +14,9 @@ export { PressRow } from "./PressRow";
  *
  * - `size`: `sm` 28 for toolbars and rows, `md` 36 for dialogs and forms (the
  *   default), `lg` 44 for a phone and full-width actions. The corner follows
- *   Input: `radii.md` (6) at 28 and 36, `radii.control` (10) at 44.
- * - `kind`: `primary` is the one default action, in the inverse fill (`white`
+ *   Input: 10 at every size since the owner's 2026-12-08 pick (was 6 at 28 and 36).
+ * - `kind`: `primary` is the one default action: Tex blue on paper, the cream
+ *   inverse fill on the dark board (the owner, 2026-12-08). Was the inverse fill (`white`
  *   fill, `ink` label) because `accent` is reserved for "here, active, yours";
  *   `quiet` is everything else, `.mini`'s materials; `icon` is a square that is
  *   borderless until hover, and takes its glyph from `icon`.
@@ -88,7 +89,8 @@ const heroLabel: Record<HeroVariant, TextVariant> = {
 
 const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 44 };
 const GLYPH: Record<ButtonSize, number> = { sm: 14, md: 16, lg: 18 };
-const radiusOf = (size: ButtonSize) => (size === "lg" ? radii.control : radii.md);
+/** One corner for every size: 10 (the owner, 2026-12-08, 11:33 PM ET: "a regular solid button, 10 corners"). */
+const radiusOf = (_size: ButtonSize) => radii.control;
 
 /**
  * The size a group of buttons is drawn at, and whether each fills an equal
@@ -156,6 +158,8 @@ function SizedButton({
     size ?? group?.size ?? (shape.dialog === true ? dialogSize : null) ?? shape.size ?? "md";
   const { kind } = shape;
   const danger = shape.tone === "danger";
+  // The main action is Tex blue on paper, and cream on the dark board (the owner, 2026-12-08). No one token is both.
+  const light = useScheme() !== "dark";
   const glyphColor = hovered ? styles.iconHover.color : styles.iconRest.color;
 
   return (
@@ -175,6 +179,7 @@ function SizedButton({
         styles[drawn],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
         styles[kind],
+        kind === "primary" && light && styles.primaryLight,
         danger && styles.danger,
         hovered && kind === "quiet" && styles.quietHover,
         hovered && kind === "primary" && styles.primaryHover,
@@ -223,11 +228,13 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   lgLabel: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4) },
 
   primary: { borderColor: colors.white, backgroundColor: colors.white },
+  primaryLight: { borderColor: colors.accent, backgroundColor: colors.accent },
   danger: { borderColor: colors.crit, backgroundColor: colors.crit },
   primaryLabel: { color: colors.ink },
   primaryHover: { opacity: 0.9 },
 
-  quiet: { borderColor: colors.lineStrong, backgroundColor: colors.surface3 },
+  // Every other action: the same button as a 1px outline, no fill (the owner, 2026-12-08).
+  quiet: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
   /** A theme colour, so the edge brightens on paper as well as on graphite. */
   quietHover: { borderColor: colors.muted },
 

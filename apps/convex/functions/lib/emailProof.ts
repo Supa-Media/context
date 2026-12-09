@@ -6,6 +6,7 @@ import { attachedEmailsOf } from "./signInEmails";
 import { isIsolatedStaging } from "./otpBypass";
 import { isIsolatedPreview } from "./previewDeployment";
 import { STAGING_PERSONAS } from "./issuedSignInCodes";
+import { forgetDevices } from "./signInDevices";
 
 /**
  * Your phone opens Context; your email guards it (Dev2, 2026-10-12).
@@ -168,6 +169,9 @@ export async function signOutSessions(
     await signOutSession(ctx, session._id);
     count += 1;
   }
+  // Signing out everywhere forgets every device but the one kept, so the next
+  // sign-in from any of them is a new device (sign-in alerts, SUPA-5).
+  await forgetDevices(ctx, userId, keep);
   return count;
 }
 
@@ -238,6 +242,7 @@ export async function deleteEmailProofRowsOf(ctx: MutationCtx, userId: Id<"users
     "emailProofCodes",
     "emailProofs",
     "signInAlerts",
+    "signInDevices",
     "phoneSignInPauses",
     "emailRecoveries",
     "emailRecoveryCodes",

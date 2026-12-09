@@ -12,7 +12,8 @@ import { describe as group, expect, test } from "@jest/globals";
 import { EditorState } from "@codemirror/state";
 import { parseMail } from "@context/shared/src/mail.cjs";
 import { comments } from "../features/console/files/comments/extension";
-import { mailOpen, mailParsed, noteMail, sendTransaction, setMailOpen } from "../features/console/files/mail/extension";
+import { mailOpen, mailParsed, noteMail, sendTransaction, setMailOpen, startsOpen } from "../features/console/files/mail/extension";
+import { PHONE_READER_MAX } from "../features/console/files/mockFrame/device";
 import { foldedSummary, recipients, timeLabel } from "../features/console/files/mail/model";
 
 const NOTE = [
@@ -105,5 +106,49 @@ group("the editor", () => {
 
   test("a note with no mail has no mail section", () => {
     expect(stateFor("# Plain\n").field(mailParsed).block).toBeNull();
+  });
+});
+
+group("a note that is only its mail opens on a phone (N-P2)", () => {
+  const MAIL_ONLY = ["# Mail with Steve", "", ...NOTE.split("\n").slice(4)].join("\n");
+  const block = (doc: string) => parseMail(doc).block;
+
+  test("on a phone, a mail-only note opens with its log showing", () => {
+    expect(startsOpen(MAIL_ONLY, block(MAIL_ONLY), 390)).toBe(true);
+    expect(startsOpen(MAIL_ONLY, block(MAIL_ONLY), PHONE_READER_MAX)).toBe(true);
+    const fronted = "---\nkind: mail\n---\n" + MAIL_ONLY;
+    expect(startsOpen(fronted, block(fronted), 390)).toBe(true);
+  });
+
+  test("a note with words of its own keeps the folded line, on a phone too", () => {
+    expect(startsOpen(NOTE, block(NOTE), 390)).toBe(false);
+  });
+
+  test("wider than a phone, or with no width known, it stays folded", () => {
+    expect(startsOpen(MAIL_ONLY, block(MAIL_ONLY), PHONE_READER_MAX + 1)).toBe(false);
+    expect(startsOpen(MAIL_ONLY, block(MAIL_ONLY), 1440)).toBe(false);
+    expect(startsOpen(MAIL_ONLY, block(MAIL_ONLY), undefined)).toBe(false);
+  });
+
+  test("no mail block, nothing to open", () => {
+    expect(startsOpen("# Just a title\n", null, 390)).toBe(false);
+  });
+
+  test("an editor handed its note after it was made opens the log when it arrives", () => {
+    const scope = globalThis as { window?: unknown };
+    const had = scope.window;
+    scope.window = { innerWidth: 390 };
+    try {
+      const empty = stateFor("");
+      expect(empty.field(mailOpen)).toBe(false);
+      const loaded = empty.update({ changes: { from: 0, insert: MAIL_ONLY } }).state;
+      expect(loaded.field(mailOpen)).toBe(true);
+      // Somebody folds it; new mail arriving keeps it folded.
+      const folded = loaded.update({ effects: setMailOpen.of(false) }).state;
+      const more = folded.update({ changes: { from: folded.doc.length, insert: "\n" } }).state;
+      expect(more.field(mailOpen)).toBe(false);
+    } finally {
+      scope.window = had;
+    }
   });
 });

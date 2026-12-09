@@ -68,11 +68,12 @@ describe("the side panel", () => {
     expect(strip(one("task-panel-crumb").textContent)).toContain("Café opening");
     expect(strip(one("task-panel-title").textContent)).toBe("Get the kitchen ready");
     expect(value("status")).toContain("in progress");
-    expect(value("priority")).toContain("High");
+    expect(value("priority")).toContain("P1");
     expect(value("owners")).toMatch(/@tess.*@nora/);
     expect(value("tags")).toMatch(/Kitchen.*Suppliers/);
     expect(value("due")).toContain("No due date");
-    expect(strip(panel().textContent)).not.toMatch(/\bp[0-3]\b|frontmatter|markdown/i);
+    expect(strip(panel().textContent)).not.toMatch(/\bp[0-4]\b/);
+    expect(strip(panel().textContent)).not.toMatch(/frontmatter|markdown/i);
     // The card it came from is marked while it is open.
     expect(card("Get the kitchen ready").getAttribute("aria-current")).toBe("true");
   });
@@ -121,7 +122,7 @@ describe("the side panel", () => {
     const writes: Write[] = [];
     await openTask("Get the kitchen ready", writes);
     await press(one("task-panel-priority-button"));
-    expect(strip(one("menu-root").textContent)).toMatch(/Urgent.*High.*Medium.*Low.*No priority/);
+    expect(strip(one("menu-root").textContent)).toMatch(/P0.*P1.*P2.*P3.*P4.*No priority/);
     await press(one("menu-item-p0"));
     await press(one("task-panel-due-button"));
     await press(one("menu-item-today"));
@@ -209,7 +210,7 @@ describe("the side panel", () => {
 
   test("a member reads every value, with nothing that writes", async () => {
     await openTask("Get the kitchen ready", null);
-    expect(value("priority")).toContain("High");
+    expect(value("priority")).toContain("P1");
     expect(value("owners")).toMatch(/@tess.*@nora/);
     for (const control of ["task-panel-tick", "task-panel-add-subtask", "task-panel-add-note", "task-panel-priority-button", "task-panel-estimate-button", "task-panel-due-button", "task-panel-tag-remove", "task-panel-owner-remove", "task-panel-status-button"]) {
       expect(all(control)).toHaveLength(0);

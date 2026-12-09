@@ -145,6 +145,12 @@ export interface FolderListSource {
    * (a device's copy, a demo), and the page loads each folder above instead.
    */
   loadFront?(folders: readonly string[]): Promise<readonly ListNote[]>;
+  /**
+   * Every note the reader may see whose front matter holds a project id, wherever it sits, with its properties: the
+   * Projects List's rows from outside its folder (`folderPage/projects/projectIds.ts`). `null` where the server will
+   * not say; absent where there is no server, and the List draws its own folder alone.
+   */
+  loadProjects?(): Promise<readonly ListNote[] | null>;
   subscribe?(listener: () => void): () => void;
   /**
    * Ask for this folder's notes to be brought up to date on this device now,

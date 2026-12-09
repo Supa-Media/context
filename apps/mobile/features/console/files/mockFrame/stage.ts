@@ -58,7 +58,7 @@ export class DeviceStage {
     /** Told after the device changes, once the screen is laid out again. */
     private readonly onSwitch: (mode: MockMode) => void,
   ) {
-    const first = initialMode(device, fixedHeight);
+    const first = initialMode(device, fixedHeight, typeof window === "undefined" ? undefined : window.innerWidth);
     this.current = first === "plain" ? first : (chosen.get(key) ?? first);
     this.screen = document.createElement("div");
     this.screen.className = "cm-lp-mock-screen";

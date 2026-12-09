@@ -52,7 +52,10 @@ test("pressing it puts the list over the tree, in sentences", async ({ page }) =
   await page.getByTestId("explorer-activity").click();
   const list = page.getByTestId("explorer-activity-list");
   await expect(list).toBeVisible();
-  await expect(list).toContainText("@grace's Claude added 2 notes to areas");
+  // The person, never the app they came through (Seyi, 2026-12-03; `actorLabel`
+  // in `activityActors.cjs`): the entry came via Claude, and still reads "@grace".
+  await expect(list).toContainText("@grace added 2 notes to areas");
+  await expect(list).not.toContainText("Claude");
   await expect(list).toContainText("screenshots of the editor bugs from the call");
   // The meeting that landed yesterday, which is the row the whole feature was
   // asked for: "how does Shay even know that this meeting note is here?"

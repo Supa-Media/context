@@ -22,6 +22,7 @@ import {
 } from "./lib/emailProof";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { isIsolatedPreview } from "./lib/previewDeployment";
+import { deviceLabelsOf } from "./lib/signInDevices";
 
 /**
  * "Check it's you" (board k2): the session mails itself a code at one of the
@@ -189,12 +190,15 @@ export const confirmEmailProof = action({
 /** The devices signed in to this account: when each started, and which is this one. */
 export const mySessions = query({
   args: {},
-  returns: v.array(v.object({ id: v.id("authSessions"), signedInAt: v.number(), current: v.boolean() })),
+  returns: v.array(
+    v.object({ id: v.id("authSessions"), signedInAt: v.number(), current: v.boolean(), label: v.optional(v.string()) }),
+  ),
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) return [];
     const current = await liveSessionOf(ctx, userId);
     const now = Date.now();
+    const labels = await deviceLabelsOf(ctx, userId);
     const sessions = await ctx.db
       .query("authSessions")
       .withIndex("userId", (q) => q.eq("userId", userId))
@@ -202,7 +206,11 @@ export const mySessions = query({
     return sessions
       .filter((session) => session.expirationTime > now)
       .sort((a, b) => b._creationTime - a._creationTime)
-      .map((session) => ({ id: session._id, signedInAt: session._creationTime, current: session._id === current }));
+      .map((session) => {
+        // A coarse label like "Chrome on Mac" once the device reported itself; never its id (`lib/signInDevices.ts`).
+        const label = labels.get(session._id);
+        return { id: session._id, signedInAt: session._creationTime, current: session._id === current, ...(label ? { label } : {}) };
+      });
   },
 });
 

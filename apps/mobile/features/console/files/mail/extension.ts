@@ -22,6 +22,7 @@ import type { CommentsBlock } from "@context/shared/src/comments.cjs";
 import { commentHost } from "../comments/extension";
 import { avatar, button, el } from "../comments/dom";
 import { foldedSummary, recipients, timeLabel } from "./model";
+import { PHONE_READER_MAX } from "../mockFrame/device";
 
 export interface ParsedMail {
   block: CommentsBlock | null;
@@ -35,9 +36,30 @@ export const mailParsed = StateField.define<ParsedMail>({
 
 export const setMailOpen = StateEffect.define<boolean>();
 
+/**
+ * Whether the log starts open: only on a phone (the reader no wider than `PHONE_READER_MAX`), and only on a note
+ * that is nothing but its mail, a title at most. There the folded line sat over an empty page (phone audit
+ * 2026-12-08, N-P2); a note with words of its own keeps the one quiet line under them (board A, 2026-10-15).
+ */
+export function startsOpen(doc: string, block: CommentsBlock | null, readerWidth: number | undefined): boolean {
+  if (block === null || readerWidth === undefined || readerWidth <= 0 || readerWidth > PHONE_READER_MAX) return false;
+  const rest = (doc.slice(0, block.start) + doc.slice(block.end)).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+  return rest.split(/\r?\n/).every((line) => line.trim() === "" || /^#{1,6}\s/.test(line.trim()) || /^#{1,6}$/.test(line.trim()));
+}
+
+function readerWidth(): number | undefined {
+  return typeof window === "undefined" ? undefined : window.innerWidth;
+}
+
 export const mailOpen = StateField.define<boolean>({
-  create: () => false,
+  create: (state) =>
+    startsOpen(state.doc.toString(), parseMail(state.doc.toString()).block, readerWidth()),
   update(value, tr) {
+    // The editor is often made empty and handed its note after; the log's first arrival is when it starts open.
+    if (tr.docChanged && parseMail(tr.startState.doc.toString()).block === null) {
+      const doc = tr.state.doc.toString();
+      value = startsOpen(doc, parseMail(doc).block, readerWidth());
+    }
     for (const effect of tr.effects) if (effect.is(setMailOpen)) value = effect.value;
     return value;
   },

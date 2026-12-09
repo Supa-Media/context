@@ -267,20 +267,14 @@ describe("a new account", () => {
   });
 
   // Sabotage (2026-12-07): `aboutTestUser` answering false makes both of these fail with a mail sent.
-  test("a test user is mailed about to nobody: a fictional 555-01XX number, or a marked account (Dev, 2026-12-07)", async () => {
+  test("a test user is mailed about to nobody: an account with a fictional 555-01XX number (Dev, 2026-12-07)", async () => {
     const t = setupTest();
     await subscribedStaff(t);
     const fictional = await t.run(async (ctx) =>
       ctx.db.insert("users", { phone: "+12125550177", phoneVerificationTime: Date.now() } as never),
     );
     await t.action(internal.functions.signupAlerts.send, { alert: { kind: "account", userId: fictional } });
-    const marked = await t.run(async (ctx) => {
-      const userId = await ctx.db.insert("users", { phone: "+12125551234", phoneVerificationTime: Date.now() } as never);
-      await ctx.db.insert("testAccounts", { userId, why: "fictional_phone", markedAt: Date.now() });
-      return userId;
-    });
-    await t.action(internal.functions.signupAlerts.send, { alert: { kind: "account", userId: marked } });
-    await asUser(t, marked).mutation(api.functions.workspaces.createWorkspace, { slug: "maya", displayName: "Maya", kind: "personal" });
+    await asUser(t, fictional).mutation(api.functions.workspaces.createWorkspace, { slug: "maya", displayName: "Maya", kind: "personal" });
     await drainScheduled(t);
     expect(alertsTo(STAFF)).toHaveLength(0);
   });

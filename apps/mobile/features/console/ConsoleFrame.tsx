@@ -122,8 +122,8 @@ export function ConsoleFrame({
   /** The query the console acts on — `useConsoleParams` on a real route. */
   params: {
     openSettingsSection: ReturnType<typeof settingsFromQuery>;
-    /** `?settings=home`: Settings opened plainly, so it starts on the list. */
-    openSettingsHome?: boolean;
+    openSettingsHome?: boolean; // `?settings=home`: Settings opened plainly, so it starts on the list
+    changeUsername?: boolean; // `?change=username`: Profile opens on the new-username box
     checkoutReturn: CheckoutOutcome | null;
     connectAgent: SetupAgent | null;
     /** `?map=1`: the live map is open over Browse. */
@@ -607,7 +607,7 @@ export function ConsoleFrame({
 
         {/* An account's own surfaces, and a visitor has no account. */}
         {visitor === undefined
-          ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
+          ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
           : null}
 
         {visitor === undefined ? consoleAgentSetup({ connectAgent, data, router }) : null}

@@ -6,7 +6,7 @@ import type { Colors } from "../../design/theme";
 const NO_DRAG_REGION = { WebkitAppRegion: "no-drag" } as unknown as ViewStyle;
 
 /** The note card's insets from the tree, the window's top and the panel, as the mock draws them. */
-const CARD_LEFT = 8;
+export const CARD_LEFT = 8;
 const CARD_TOP = 4;
 const CARD_RIGHT = 6;
 

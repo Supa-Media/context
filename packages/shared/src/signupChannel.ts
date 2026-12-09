@@ -16,8 +16,15 @@
  * made before it shipped: those rows stay `unknown`, nothing is invented.
  */
 
-/** Every channel, in the order the classifier tries them. The gateway's `runUsage.js` holds the same list. */
-export const SIGNUP_CHANNELS = ["ai", "search", "social", "invite", "direct", "other", "tex", "agent"] as const;
+/**
+ * Every channel, in the order the classifier tries them. The gateway's `runUsage.js` holds the same list.
+ *
+ * `invitation`, `referral` and `guest_pass` split `invite` (SUPA-121, Sayo's yes 2026-12-09): a workspace
+ * invitation, a friend's referral, a guest pass from a Tex group chat. They are written only while the
+ * `SIGNUP_CHANNEL_SPLIT` switch is on (`apps/convex/functions/signupChannels.ts`); `invite` stays for every row
+ * written before, and for a sign-up through someone that cannot be told apart (a shared note link).
+ */
+export const SIGNUP_CHANNELS = ["ai", "search", "social", "invite", "invitation", "referral", "guest_pass", "direct", "other", "tex", "agent"] as const;
 
 export type SignupChannel = (typeof SIGNUP_CHANNELS)[number];
 
@@ -51,6 +58,8 @@ export const LANDING_SEGMENTS = [
 
 /** Landing on one of these is an invitation or a shared note: invite. */
 const INVITE_SEGMENTS = new Set(["/invite", "/s", "/note"]);
+/** With the split on, landing on `/invite/<token>` is a workspace invitation; `/s` and `/note` stay invite. */
+const INVITATION_SEGMENT = "/invite";
 /** The page a link Tex texted opens: tex. */
 const TEX_SEGMENTS = new Set(["/texts"]);
 /** The sign-in an AI client's OAuth sends somebody to: agent. */
@@ -164,10 +173,20 @@ export function refTokenOf(raw: unknown): string | undefined {
   return REF_TOKEN.test(token) ? token : undefined;
 }
 
+/** Which door brought an invited account in, as the server can prove it. */
+export type InvitedAs = "invitation" | "referral" | "guest_pass";
+
 /** What the server knows about an account on its own, whatever the browser said. */
 export type SignupFacts = {
   /** Made through an invitation or a referral the address held, or a guest pass from a Tex chat. */
   invited?: boolean;
+  /**
+   * Which of those it was. Read only with `split`: without it, every invited account is `invite`, as before.
+   * Absent with `split` on, an invited account stays `invite`, so nothing is mislabeled.
+   */
+  invitedAs?: InvitedAs;
+  /** The `SIGNUP_CHANNEL_SPLIT` switch: name `invitation`, `referral` or `guest_pass` instead of `invite`. */
+  split?: boolean;
   /** Made with no web page: by texting Tex (`tex`), or through an AI client (`agent`). */
   via?: "tex" | "agent";
 };
@@ -185,9 +204,9 @@ export function signupChannelOf(rawTouch: FirstTouch | undefined, facts: SignupF
     if (host !== undefined && (isGoogleSearch(host) || hostIs(host, SEARCH_HOSTS))) return "search";
     if ((host !== undefined && hostIs(host, SOCIAL_HOSTS)) || touch.medium === "social") return "social";
   }
-  if (facts.invited === true) return "invite";
+  if (facts.invited === true) return facts.split === true && facts.invitedAs !== undefined ? facts.invitedAs : "invite";
   if (touch === undefined) return facts.via ?? null;
-  if (touch.path !== undefined && INVITE_SEGMENTS.has(touch.path)) return "invite";
+  if (touch.path !== undefined && INVITE_SEGMENTS.has(touch.path)) return facts.split === true && touch.path === INVITATION_SEGMENT ? "invitation" : "invite";
   const nothingSaid = touch.referrer === undefined && touch.source === undefined && touch.medium === undefined && touch.ref === undefined;
   if (nothingSaid && touch.path !== undefined && TEX_SEGMENTS.has(touch.path)) return "tex";
   if (nothingSaid && touch.path !== undefined && AGENT_SEGMENTS.has(touch.path)) return "agent";

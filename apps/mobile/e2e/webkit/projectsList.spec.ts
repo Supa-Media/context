@@ -103,9 +103,9 @@ test("a member reads the side peek and cannot type in it", async ({ page }) => {
 });
 
 /**
- * The Projects redesign (`redesign=1`, the plan's steps 6 to 10 and 12): the ranked List,
+ * The Projects redesign (`redesign=1`, the plan's steps 6 to 10 and 12): the List grouped P0 to P4,
  * the Board, Lanes, and a project's panel. The fixture's folder is `redesignSeed` in
- * `features/e2e/projects/projectsStore.ts`: six ranked projects, four unranked, fake names only.
+ * `features/e2e/projects/projectsStore.ts`: seven projects with a priority, four with none, fake names only.
  */
 
 const REDESIGN = "/e2e-fixture?screen=projects&redesign=1";
@@ -115,22 +115,25 @@ async function openRedesign(page: Page, query = "") {
   await page.getByTestId("projects-ranked").waitFor();
 }
 
-test("the redesign's List is ranked: Ranked first with its seven, then Needs a rank", async ({ page }) => {
+test("the redesign's List is grouped P0 to P4, then No priority", async ({ page }) => {
   await openRedesign(page);
   const heads = page.getByTestId("projects-group-head");
-  await expect(heads.first()).toContainText("Ranked");
-  await expect(heads.first()).toContainText("7");
-  await expect(heads.nth(1)).toContainText("Needs a rank");
-  // A stalled project and a risk say so; a project changed today and one six days ago say when.
+  await expect(heads.first()).toContainText("P0 · 2");
+  await expect(heads.nth(4)).toContainText("P4 · 1");
+  await expect(heads.nth(5)).toContainText("No priority");
+  // A stalled project and a risk say so; a project changed six days ago says when: "6d" on the row,
+  // "Updated 6 days ago" to a screen reader (the column is short; the words are in its label).
   await expect(page.getByTestId("projects-health").filter({ hasText: "Stalled" })).toHaveCount(1);
   await expect(page.getByTestId("projects-health").filter({ hasText: "At risk" })).toHaveCount(1);
-  await expect(page.getByTestId("projects-updated").filter({ hasText: "6 days ago" })).toHaveCount(1);
+  const sixDays = page.getByTestId("projects-updated").filter({ hasText: /^6d$/ });
+  await expect(sixDays).toHaveCount(1);
+  await expect(sixDays).toHaveAttribute("aria-label", "Updated 6 days ago");
   // The owners are people and bots by their names, never a handle in lower case.
   await expect(page.getByTestId("projects-owner").filter({ hasText: "Lint Bot" })).toHaveCount(1);
-  await expect(page.getByTestId("projects-owner").filter({ hasText: "Mail Bot" })).toHaveCount(1);
-  // A bot's rank change from the last week says so, with an Undo.
-  await expect(page.getByTestId("projects-rank-mark").filter({ hasText: "Lint Bot changed rank" })).toHaveCount(1);
-  await expect(page.getByTestId("projects-undo-rank")).toHaveCount(1);
+  // Mail Bot owns two in the fixture: the newsletter and the till training.
+  await expect(page.getByTestId("projects-owner").filter({ hasText: "Mail Bot" })).toHaveCount(2);
+  // No proposal or rank lines under any row (Dev, 2026-12-08).
+  await expect(page.getByText(/proposes|changed rank/)).toHaveCount(0);
 });
 
 test("Lanes draws one column per owner, bots by name, nobody's last", async ({ page }) => {
@@ -150,8 +153,8 @@ test("a narrow page opens a row as the panel in place of the list, and Back retu
   await expect(page.getByTestId("projects-ranked")).toBeVisible();
 });
 
-test("open= opens a ranked project's panel at once, with its rank and percent", async ({ page }) => {
+test("open= opens a project's panel at once, with its priority and percent", async ({ page }) => {
   await page.goto(`${REDESIGN}&view=board&open=ledger`);
-  await expect(page.getByTestId("task-panel-rank")).toContainText("#2");
+  await expect(page.getByTestId("task-panel-priority-p0")).toBeVisible();
   await expect(page.getByTestId("task-panel-percent")).toContainText("40%");
 });

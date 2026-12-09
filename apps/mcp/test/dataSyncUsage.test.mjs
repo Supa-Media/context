@@ -27,94 +27,14 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
 import { forgetSentMarks, markPersonActive } from "../src/usage/mark.js";
 import { markCaller } from "../src/mcp/usage.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 
-const KEY = await deriveSearchQualityKey("r".repeat(64), "context-usage-person-v1");
-const DAY = 86_400_000;
-const USAGE_RULES = { ...RULES, etag: "m.u", folders: [...RULES.folders, { prefix: "data/usage", visibility: "private" }] };
-
-const EXPORT = {
-  activity: [
-    { day: "2026-11-24", person: "aaaaaaaaaaaaaaaa", wrote: true, called: false },
-    { day: "2026-11-25", person: "aaaaaaaaaaaaaaaa", wrote: false, called: true },
-  ],
-  texts: [
-    { at: NOW - 60_000, userId: "uBea", outcome: "answered" },
-    { at: NOW - 30_000, userId: "uBea", outcome: "failed" },
-  ],
-  signups: [{ at: NOW - 2 * 3_600_000, userId: "uBea" }],
-  calls: [{ at: NOW - 5000, tool: "orient", ms: 540, ok: true, client: "Claude", weight: 2 }],
-  connectors: [
-    { at: NOW - 4000, tool: "send", action: "email", ok: false, cause: "refused", client: "Claude", surface: "mcp", ms: 120, weight: 1 },
-    { at: NOW - 3000, tool: "send", action: "calendar", ok: true, cause: "held", client: "Tex", surface: "tex", ms: 300, weight: 3 },
-  ],
-  replies: [{ at: NOW - 59_000, kind: "one", seconds: 4.2 }],
-  bugs: [
-    { at: NOW - 90_000, userId: "uBea", channel: "tex", reference: "a".repeat(32) },
-    { at: NOW - 80_000, userId: "uBea", channel: "app", reference: "b".repeat(32) },
-  ],
-  onboarding: {
-    events: [
-      { at: NOW - 70_000, userId: "uBea", kind: "step", name: "about_you", outcome: "done" },
-      { at: NOW - 65_000, userId: "uBea", kind: "connect", name: "gmail", outcome: "failed", cause: "google_exchange_failed" },
-      { at: NOW - 64_000, userId: "uBea", kind: "fact", name: "real_asks", value: 2 },
-      // Not one of the codes: never written.
-      { at: NOW - 63_000, userId: "uBea", kind: "step", name: "Tell me about you", outcome: "done" },
-      { at: NOW - 62_000, userId: "uBea", kind: "note", name: "about_you", outcome: "done" },
-    ],
-    rungs: [{ userId: "uBea", joined: NOW - 2 * 3_600_000, now: "b", day1: null, day7: null, has: ["email", "nonsense"] }],
-    cut: false,
-  },
-  vitals: [
-    { at: NOW - 70_000, platform: "ios", kind: "start", ms: 1834, session: "0123456789abcdef" },
-    { at: NOW - 69_000, platform: "ios", kind: "session", ms: null, session: "0123456789abcdef" },
-  ],
-  cut: false,
-  timingsError: null,
-};
-
-/**
- * Alice's workspace with a usage source, its nine sheets owners only, and a sync object that reads `exported`.
- * `without` names sheets not made (the connector sheet is optional: a deployment that armed before it shipped).
- */
-async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXPORT, without = [] } = {}) {
-  const w = await world();
-  w.env.USAGE_WORKSPACE = named;
-  w.reads = [];
-  w.bugReads = [];
-  w.env.DATA_SYNC = w.data = dataNamespace({ env: w.env }, {
-    now: () => w.clock.now,
-    personKey: KEY,
-    usageExport: async (since, bugsSince) => {
-      w.reads.push(since);
-      w.bugReads.push(bugsSince);
-      return structuredClone(exported);
-    },
-    openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
-  });
-  const who = w.alice;
-  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27), onboarding: noteId(28), rungs: noteId(29) };
-  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv", onboarding: "onboarding.csv", rungs: "rungs.csv" };
-  const made = Object.entries(files).filter(([name]) => !without.includes(name));
-  who.object.store.rows.put([
-    { id: "d-usage", path: "data/usage", kind: "folder", at: 1 },
-    { id: "f-uabout", path: "data/usage/about.md", kind: "file", at: 2, storageKey: `notes/${ids.about}.md`, noteId: ids.about, etag: "e-ua" },
-    ...made.map(([name, file], i) => ({ id: `f-u${name}`, path: `data/usage/${file}`, kind: "file", at: 3 + i, storageKey: `files/${ids[name]}.csv`, noteId: ids[name], etag: `e-u${name}` })),
-  ]);
-  await who.object.store.objects.put(`notes/${ids.about}.md`, "---\nsource: usage\nname: Context usage\n---\n\nContext-wide activity.\n");
-  for (const [name] of made) await who.bucket.put(`files/${ids[name]}.csv`, "");
-  const client = workspaceClient(w.env, who.pwid);
-  await client.rules.put(rules, "member");
-  await client.rules.put(guestRules(rules), "guest");
-  who.object.store.rows.putRules(rules);
-  w.usage = { ids, sheet: async (name) => parseSheet((await (await who.bucket.get(`files/${ids[name]}.csv`))?.text()) ?? "") };
-  return w;
-}
+import { DAY, EXPORT, KEY, USAGE_RULES, usageWorld } from "./dataSyncUsageWorld.mjs";
 
 test("the deployment names its usage workspace by slug, with or without @", () => {
   assert.equal(usageWorkspaceOf({ USAGE_WORKSPACE: "@Supa" }), "supa");
@@ -134,8 +54,8 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   const bea = await usagePersonId(KEY, "uBea");
   const activity = await w.usage.sheet("activity");
   const byId = new Map(activity.rows.map((row) => [row.id, row]));
-  assert.deepEqual({ ...byId.get(`2026-11-25:${bea}`) }, { id: `2026-11-25:${bea}`, day: "2026-11-25", person: bea, texted: "1", wrote: "0", called: "0", active: "1", returning: "0" });
-  assert.deepEqual({ ...byId.get("2026-11-25:aaaaaaaaaaaaaaaa") }, { id: "2026-11-25:aaaaaaaaaaaaaaaa", day: "2026-11-25", person: "aaaaaaaaaaaaaaaa", texted: "0", wrote: "0", called: "1", active: "0", returning: "0" });
+  assert.deepEqual({ ...byId.get(`2026-11-25:${bea}`) }, { id: `2026-11-25:${bea}`, day: "2026-11-25", person: bea, texted: "1", wrote: "0", called: "0", active: "1", returning: "0", staff: "0" });
+  assert.deepEqual({ ...byId.get("2026-11-25:aaaaaaaaaaaaaaaa") }, { id: "2026-11-25:aaaaaaaaaaaaaaaa", day: "2026-11-25", person: "aaaaaaaaaaaaaaaa", texted: "0", wrote: "0", called: "1", active: "0", returning: "0", staff: "0" });
   const signups = await w.usage.sheet("signups");
   assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "" }]);
   const replies = await w.usage.sheet("replies");
@@ -167,7 +87,7 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   );
   const rungs = await w.usage.sheet("rungs");
   assert.deepEqual(rungs.rows.map((row) => ({ ...row })), [
-    { person: bea, day: "2026-11-25", rung: "b", day1: "", day7: "", habit: "0", calendar: "0", email: "1", checkins: "0", connectors: "0", logins: "0", knows_context: "0" },
+    { person: bea, day: "2026-11-25", rung: "b", day1: "", day7: "", habit: "0", calendar: "0", email: "1", checkins: "0", connectors: "0", logins: "0", knows_context: "0", last_text: "2026-11-25" },
   ]);
 
   // No account id reaches a sheet.
@@ -542,7 +462,7 @@ test("the gateway's channel list is the shared classifier's", () => {
   const shared = readFileSync(new URL("../../../packages/shared/src/signupChannel.ts", import.meta.url), "utf8");
   const listed = /export const SIGNUP_CHANNELS = \[([^\]]*)\]/.exec(shared)?.[1];
   assert.ok(listed, "SIGNUP_CHANNELS is still a literal list");
-  assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z]+)"/g)].map((m) => m[1]));
+  assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
 });
 
 test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is kept as its own column, beside the coarse channel", async () => {
@@ -603,7 +523,7 @@ test("the onboarding sheets' capability columns are the control plane's catalog"
   const source = readFileSync(new URL("../../convex/functions/lib/texOnboarding.ts", import.meta.url), "utf8");
   const listed = source.match(/export const CAPABILITIES = \[([^\]]*)\]/)?.[1] ?? "";
   assert.deepEqual([...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]), [...ONBOARDING_CAPABILITIES]);
-  assert.deepEqual(USAGE_SHEETS.rungs.columns.slice(5).map((column) => column.name), [...ONBOARDING_CAPABILITIES]);
+  assert.deepEqual(USAGE_SHEETS.rungs.columns.slice(5, 5 + ONBOARDING_CAPABILITIES.length).map((column) => column.name), [...ONBOARDING_CAPABILITIES]);
 });
 
 test("missing onboarding sheets are skipped and said so; the others still fill", { skip }, async () => {
@@ -613,4 +533,86 @@ test("missing onboarding sheets are skipped and said so; the others still fill",
   assert.match(armed.body.last.said, /onboarding\.csv is missing, so onboarding events weren't written\./);
   assert.match(armed.body.last.said, /rungs\.csv is missing, so rungs weren't written\./);
   assert.equal((await w.usage.sheet("calls")).rows.length, 1);
+});
+
+/** A calls.csv text of `count` rows, each `ageDays` old. */
+function callsSheet(count, ageDays) {
+  const at = new Date(NOW - ageDays * DAY).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const lines = ["id,at,tool,ms,ok,client,weight"];
+  for (let i = 0; i < count; i += 1) lines.push(`${NOW - ageDays * DAY}:orient:${i},${at},orient,${i},1,Claude,1`);
+  return `${lines.join("\n")}\n`;
+}
+
+test("a calls sheet past the 50,000-row cap is held back and named; bug-reports.csv still fills and its routing runs", { skip }, async () => {
+  // 2026-12-04 to 12-08: calls.csv passed the cap, and the run stopped at it, so bug-reports.csv (after it) and the
+  // routing of its asks wrote nothing for four days.
+  const w = await usageWorld();
+  w.env.CONTEXT_BUG_ROUTING = "on";
+  // The workspace object's plan, recorded: what reaches it is what the routing read from bug-reports.csv.
+  const planned = [];
+  for (const { store } of w.ns.objects.values()) {
+    store.bugRoutes = {
+      plan: (fields) => (planned.push(fields), { served: true, lines: [], answered: [] }),
+      failed: () => ({ ok: true }),
+    };
+  }
+  await w.alice.bucket.put(`files/${w.usage.ids.calls}.csv`, callsSheet(50_000, 1));
+  const logged = [];
+  const log = console.log;
+  console.log = (line, ...rest) => {
+    logged.push(String(line));
+    log(line, ...rest);
+  };
+  let armed;
+  try {
+    armed = await arm(w, w.alice, "data/usage/about.md");
+  } finally {
+    console.log = log;
+  }
+  assert.equal(armed.body.last.outcome, "failed", JSON.stringify(armed.body.last));
+  assert.match(armed.body.last.said, /The other sheets were written, but data\/usage\/calls\.csv would pass 50,000 rows, so nothing was written\./);
+  assert.equal((await w.usage.sheet("calls")).rows.length, 50_000, "the held-back sheet is left as it was, never cut short");
+  assert.deepEqual((await w.usage.sheet("bugs")).rows.map((row) => row.reference), ["a".repeat(32), "b".repeat(32)]);
+  assert.equal((await w.usage.sheet("rungs")).rows.length, 1, "a sheet after it is written too");
+  assert.deepEqual(planned.flatMap((fields) => fields.reports.map((report) => report.ref)), ["a".repeat(32), "b".repeat(32)], "the bug reports' routing still ran");
+  assert.ok(logged.some((line) => /"event":"bug_routing_done"/.test(line)), logged.join("\n"));
+});
+
+test("calls.csv keeps 8 days, so a sheet the old 14 days filled past the cap fits again", { skip }, async () => {
+  assert.equal(USAGE_SHEETS.calls.keepDays, 8);
+  const w = await usageWorld();
+  await w.alice.bucket.put(`files/${w.usage.ids.calls}.csv`, callsSheet(50_000, 10));
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body.last));
+  assert.deepEqual((await w.usage.sheet("calls")).rows.map((row) => row.tool), ["orient"], "rows older than 8 days age out; this run's row is kept");
+});
+
+/** An activity.csv text with one row on each of `days` (ISO dates). */
+const activitySheet = (days, names = USAGE_SHEETS.activity.columns.map((column) => column.name)) =>
+  [names.join(","), ...days.map((day) => names.map((name) => ({ id: `${day}:p`, day, person: "p" })[name] ?? "0").join(","))].join("\n") + "\n";
+
+test("a run reads back past two days when the sync missed some: from the last good sync, the newest row or a gap", () => {
+  const now = Date.parse("2026-12-08T15:00:00Z");
+  const [at, days] = [(iso) => Date.parse(iso), (...list) => list];
+  // Every day present: the plain two days.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08") }), now - 2 * DAY);
+  // The newest row 4 days old: from that day.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-03", "2026-12-04") }), at("2026-12-04T00:00:00Z"));
+  // A good run wrote past a gap (12-05 missing): from the day before it, so a part-written 12-04 is read whole.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-03", "2026-12-04", "2026-12-06", "2026-12-07", "2026-12-08") }), at("2026-12-04T00:00:00Z"));
+  // A sheet that starts later is not a gap.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-06", "2026-12-07", "2026-12-08") }), now - 2 * DAY);
+  // The last good sync, an hour's overlap.
+  assert.equal(usageReadsSince({ now, syncedAt: at("2026-12-04T23:37:00Z"), activityDays: days("2026-12-07", "2026-12-08") }), at("2026-12-04T22:37:00Z"));
+  // Never more than 30 days, nor a gap older than that.
+  assert.equal(usageReadsSince({ now, syncedAt: now - 90 * DAY }), now - 30 * DAY);
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-09-01", "2026-12-08") }), now - 2 * DAY);
+});
+
+test("a sheet whose newest row is 4 days old reads back to it, so the gap fills", { skip }, async () => {
+  const w = await usageWorld();
+  const day = (n) => new Date(NOW - n * DAY).toISOString().slice(0, 10);
+  await w.alice.bucket.put(`files/${w.usage.ids.activity}.csv`, activitySheet([day(5), day(4)]));
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  assert.equal(w.reads.at(-1), Date.parse(`${day(4)}T00:00:00Z`), "the read reaches the newest row's day, not two days");
 });

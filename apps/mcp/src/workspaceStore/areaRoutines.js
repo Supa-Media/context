@@ -30,6 +30,7 @@ import areaBotsLib from "../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { botOfArea, areaOfMailNote } from "./botMail.js";
+import { membersOf } from "./mailRedeliver.js";
 import { botInbox } from "./botInbox.js";
 import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
@@ -94,13 +95,13 @@ function propsOf(json) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: object) => void, findAreasRoot: () => string|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRoot, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRoot, seats = () => undefined, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addDeliveryColumns(sql);
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
   let directory = null;
-  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, rows, arm, now });
+  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, rows, arm, now, isMember: (row) => memberOfNote(row) });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
@@ -118,6 +119,21 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
     return object?.body ? new TextDecoder().decode(object.body) : null;
   };
   const propsAt = (path) => facts.props({ paths: [path] }, () => true).props?.[0] ?? null;
+  // Whether an ask's bot can see it at all: joined in the note's mail, or the holder of the area it is in (who reads
+  // that mail without joining). Unreadable note or area: yes, so a doubt never dead-letters an ask (Hermes t_yrxi).
+  function memberOfNote(row) {
+    const text = textOf(row.note_id);
+    if (text === null) return true;
+    const name = mailJoinName(row.bot ?? "");
+    // A person, or a name with no bot card, is no member of anything: only a bot is held to the note's mail.
+    if (!name || directory?.cardOfMail?.(name) == null) return true;
+    if (membersOf(parseMail(text).events).some((member) => mailJoinName(member) === name)) return true;
+    const area = typeof row.note === "string" ? areaOfMailNote(row.note) : null;
+    const about = area === null ? null : propsAt(`${area}/about.md`);
+    if (!about || about.sealed) return true;
+    const holder = botOfArea(about.props, directory);
+    return holder === null || mailJoinName(holder) === name;
+  }
 
   function markStale() {
     setMeta("stale", "1");
@@ -125,7 +141,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, now });
+  const bots = botDirectory({ rows, facts, areasRoot, seats, now });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -147,7 +163,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
   function budget(area, at = now()) {
     const about = propsAt(`${area}/about.md`);
     if (!about || about.sealed) return null;
-    const bot = botOfArea(about.props);
+    const bot = botOfArea(about.props, bots);
     if (bot === null) return null;
     // A bot's own folder (`bots/<bot>/`, its card the folder's about.md) is mail to the bot, not work in an area: no
     // area's share is spent there, so it is never held.

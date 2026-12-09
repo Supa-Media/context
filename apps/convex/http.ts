@@ -247,7 +247,7 @@ function emailWorkerRoute(
 function agentWorkerRoute(
   handler: (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>,
   // The body key this route reads its subject from (none: Tex's staging Worker never reaches it); `developerPhone`: a
-  stagingSubject: StagingSubject | null = null, doors: { developerPhone?: boolean; simulatedGroup?: boolean; simulatedGroupRow?: boolean } = {}, // developer's own phone may too; `simulatedGroup`: the simulator's fictional group (`/agent-texts/group`); `simulatedGroupRow`: decide's gate and usage for one already let in
+  stagingSubject: StagingSubject | null = null, doors: { developerPhone?: boolean; simulatedGroup?: boolean; simulatedGroupRow?: boolean; simulatedGroupHome?: boolean } = {}, // developer's own phone may too; `simulatedGroup`: the simulator's fictional group (`/agent-texts/group`); `simulatedGroupRow`: decide's gate and usage for one already let in; `simulatedGroupHome`: its home sign-in
 ) {
   return httpAction(async (ctx, request) => {
     const door = (await requestIsFromAgentWorker(request)) ? "production" : (await requestIsFromStagingAgentWorker(request)) ? "staging" : null;
@@ -959,7 +959,7 @@ http.route({ path: "/agent-texts/group", method: "POST", handler: agentTextsGrou
 http.route({ path: "/agent-texts/decide/gate", method: "POST", handler: agentWorkerRoute(textDecideMeter.agentTextsDecideGateHandler, null, { simulatedGroupRow: true }) });
 http.route({ path: "/agent-texts/decide/usage", method: "POST", handler: agentWorkerRoute(textDecideMeter.agentTextsDecideUsageHandler, null, { simulatedGroupRow: true }) });
 /* A group chat's own short sign-in, its home alone, for the judge in Tex's Worker (`lib/textGroupHomeSession.ts`). */
-http.route({ path: "/agent-texts/group/home-session", method: "POST", handler: agentWorkerRoute(agentTextGroups.agentTextsGroupHomeSessionHandler) });
+http.route({ path: "/agent-texts/group/home-session", method: "POST", handler: agentWorkerRoute(agentTextGroups.agentTextsGroupHomeSessionHandler, null, { simulatedGroupHome: true }) });
 http.route({ path: "/agent-texts/group/engagement", method: "POST", handler: agentWorkerRoute(textEngagement.agentTextsGroupEngagementHandler) });
 http.route({ path: "/agent-texts/style", method: "POST", handler: agentWorkerRoute(texStyleRoutes.agentTextsStyleHandler, "phone") });
 for (const [path, handler] of texStyleRoutes.AGENT_GROUP_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) }); // a group's style, and its name for its home (`textGroupNames.ts`)

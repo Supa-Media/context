@@ -247,7 +247,8 @@ describe("a project's own page", () => {
     const made = setStatus(tree, folder, "in progress")!;
     expect(made.path).toBe(front);
     expect(Object.keys(made.tree.notes).filter((path) => path.startsWith(`${folder}/`))).toHaveLength(2);
-    expect(made.tree.notes[front]).toMatch(/^---\nstatus: in progress\n---/);
+    // Right in the Projects folder, so it asks for an id too: the List draws only what holds one or asks (SUPA-182).
+    expect(made.tree.notes[front]).toMatch(/^---\nid:\nstatus: in progress\n---/);
   });
 
   test("the site's own front page is still named by its title", () => {

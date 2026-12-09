@@ -85,7 +85,7 @@ export const preview = internalMutation({
     }
 
     // A test user, as the staging sign-up scripts left on production (Dev, 2026-12-07): made by the product's own
-    // path, so it is marked (`lib/testAccounts.ts`) and the console's "Test users" filter has someone to show.
+    // path, with a fictional number, so it is one (`lib/testAccounts.ts`) and the console's "Test users" filter has someone to show.
     const tester = await ctx.db.query("users").withIndex("by_phone", (q) => q.eq("phone", PREVIEW_TEST_USER_PHONE)).first();
     if (tester === null) {
       const userId = await newPhoneAccount(ctx, PREVIEW_TEST_USER_PHONE, { adConversions: false });

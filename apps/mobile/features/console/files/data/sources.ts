@@ -37,9 +37,9 @@ const KIND_NAMES: Readonly<Record<SourceKind, string | null>> = {
  * The Context usage source's sheets (`apps/mcp/src/data/sync/runUsage.js`): Context-wide activity, kept up to date
  * every hour in the one workspace the deployment names, owners only, one row per bug report people sent, and one row
  * per sampled outbound connector call (its outcome, for the Call success metric), and Tex onboarding's events and
- * each recent sign-up's life rung.
+ * each recent sign-up's life rung, and Tex's tool calls with their daily snapshot (the Tool failures area's reading).
  */
-export const USAGE_SHEETS = ["activity", "sign-ups", "tex-replies", "calls", "connector-calls", "bug-reports", "onboarding", "rungs"] as const;
+export const USAGE_SHEETS = ["activity", "sign-ups", "tex-replies", "calls", "connector-calls", "bug-reports", "onboarding", "rungs", "tex-tool-calls", "tex-tool-calls-daily"] as const;
 /** The agent mail source's sheets (`apps/mcp/src/data/sync/runMail.js` `MAIL_SHEETS`). */
 export const MAIL_SHEETS = ["threads", "senders"] as const;
 

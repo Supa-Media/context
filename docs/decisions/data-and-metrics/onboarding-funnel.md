@@ -45,7 +45,14 @@ facts hold, in any order:
 
 The capability catalog's "has it" marks come from the same facts (Habit is three real asks, a metric threshold).
 Facts the control plane already keeps are read, not copied: the handle (the personal workspace), Google
-connections, other connectors and routines. Nothing here tells Tex what to do (Sayo's principle: inform Tex, don't
+connections, other connectors and routines.
+
+**Left (A6, 2026-12-09).** A person has left when their account is at least 14 days old and they have not texted
+Tex 1:1 in 14 days (a metric threshold, tune later; `LEFT_AFTER_DAYS`); never texting counts from sign-up. It is
+derived at the moment it is read, from their latest texted 1:1 turn (`agentTurns`, client texts, kind one, in their
+personal workspace), so nothing new is stored and a text brings them back. The Lab map counts it (`left`), and
+`rungs.csv` carries the day of that last text (`last_text`, empty if never) so a metric note can count it at its own
+threshold. Nothing here tells Tex what to do (Sayo's principle: inform Tex, don't
 decide for him).
 
 ## Where it is read
@@ -55,8 +62,8 @@ decide for him).
   catalog marks and second Gmails, over the people who signed up in the last N days (at most 90, and at most 300
   people, said as `cut`). Never a person.
 - **The usage source** (`usage-source.md`): `onboarding.csv` (one row per event: person MAC, kind, name, outcome,
-  cause, value; 400 days) and `rungs.csv` (one row per person who signed up: sign-up day, rung now, day 1, day 7, and
-  1 or 0 per catalog entry). Owners only and keyed by the person MAC, as every sheet there, so metric notes in
+  cause, value; 400 days) and `rungs.csv` (one row per person who signed up: sign-up day, rung now, day 1, day 7,
+  1 or 0 per catalog entry, and the day of their last 1:1 text, `last_text`, added to old sheets on the next run). Owners only and keyed by the person MAC, as every sheet there, so metric notes in
   `data/metrics/` can count them with `count(distinct …)`. Both are optional sheets: Sync now makes them.
 - **The person's own Tex** (`POST /gateway/tex-onboarding-state`, through `tex_connectors` `onboarding_state`;
   2026-12-01, capability ladder design B2a: "Tex is given each person's state each turn, as information"): their own

@@ -75,7 +75,7 @@ const NOTE = {
  * component goes unexercised. The default is a phone on purpose; the cases
  * that are about a pointer layout say so.
  */
-function mount(state: EditorState, width = 390) {
+function mount(state: EditorState, width = 390, ownBucket = true) {
   Object.defineProperty(document.documentElement, "clientWidth", {
     value: width,
     configurable: true,
@@ -101,6 +101,7 @@ function mount(state: EditorState, width = 390) {
           onDiscard: () => {},
           onUseTheirs: () => {},
           onKeepMine: () => {},
+          ownBucket,
         }),
       }),
     ),
@@ -119,8 +120,8 @@ function mount(state: EditorState, width = 390) {
   };
 }
 
-function textOf(state: EditorState, width = 390): string {
-  const editor = mount(state, width);
+function textOf(state: EditorState, width = 390, ownBucket = true): string {
+  const editor = mount(state, width, ownBucket);
   const rendered = editor.text;
   editor.unmount();
   return rendered;
@@ -135,6 +136,13 @@ describe("the one line in the editor that promises durability", () => {
     // The control. Without it, a fix that deleted the sentence entirely would
     // pass every other test in this file.
     expect(textOf(opened)).toContain("Saved in your bucket");
+  });
+
+  test("on storage Context runs, the resting line names no bucket", () => {
+    // SUPA-199 copy call: a new person never chose a bucket, so "Saved" says it.
+    const rendered = textOf(opened, 390, false);
+    expect(rendered).toContain("Saved");
+    expect(rendered).not.toContain("bucket");
   });
 
   test("a queued draft does not claim to be in the bucket", () => {

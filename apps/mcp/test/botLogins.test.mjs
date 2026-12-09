@@ -250,7 +250,7 @@ test("a several-bot send that names no bot, and an ask to nobody, are sent and t
   assert.match(said(unnamed), /mail dry run: from Wed Dec 9 this ask names no reader/);
   assert.doesNotMatch(said(unnamed), /several bots/, "as names the bot");
   assert.equal((await mailOf(text, "bots/grok-bot/mail/nora.md")).at(-1).mailKind, "ask", "the dry run sends it");
-  const named = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/nora.md", mail: { topic: "Status C", text: "Can you check?", kind: "ask", to: "reviewer", used: 0, as: "grok-bot" } });
+  const named = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/reviewer/mail/nora.md", mail: { topic: "Status C", text: "Can you check?", kind: "ask", to: "reviewer", used: 0, as: "grok-bot" } });
   assert.equal(named.isError, undefined, said(named));
   assert.doesNotMatch(said(named), /dry run/);
   assert.match(said(named), /mail told: reviewer/);
@@ -285,8 +285,8 @@ test("setup_bot binds, mails the check and answers with every step left, filled 
   const picture = answer.indexOf('path: "bots/grok-bot/about.md"');
   assert.ok(relay > 0 && routine > relay && as > routine && picture > as, answer);
   // A webhook call may wait until the person writes in the bot's chat (Dev, 2026-11-27: "fix these PLEASE"), so a
-  // webhook bot makes the 5-minute check-in too, and is never told to switch to a webhook it already has.
-  const checkIn = answer.indexOf('runs every 5 minutes');
+  // webhook bot makes the 15-minute check-in too, and is never told to switch to a webhook it already has.
+  const checkIn = answer.indexOf('runs every 15 minutes');
   assert.ok(checkIn > relay && checkIn < routine, answer);
   assert.match(answer, /orient \{ context: "@supa", for: "Grok Bot", check: true \}/);
   assert.doesNotMatch(answer, /switch you to a webhook/);
@@ -306,8 +306,8 @@ test("setup_bot leaves out the relay routine for a bot that checks its own mail,
   // It checks its own mail, so it answers the check from its chat, and no test routine is sent.
   assert.match(said(result), /Answer Context's setup check now/);
   assert.equal(mailer.calls.filter((call) => call.action === "test").length, 0);
-  // Its guide is the check-in job: one cheap call every 5 minutes (`botApps.cjs`).
-  assert.match(said(result), /runs every 5 minutes .* orient \{ for: "Grok Bot", check: true \}/);
+  // Its guide is the check-in job: one cheap call every 15 minutes (`botApps.cjs`).
+  assert.match(said(result), /runs every 15 minutes .* orient \{ for: "Grok Bot", check: true \}/);
   // No workspace name known: no context: argument is made up.
   assert.doesNotMatch(said(result), /context: "/);
   const theirs = await world({ role: "editor", name: "@tess" });
@@ -324,13 +324,13 @@ test("a card with no reach is set up its app's way: Grok by webhook, Muse and In
   // it might be a little tough, so we should store skills or guides in the connect_bot action".
   const grok = await world({ role: "editor", name: "@nora" }, CARD.replace("reach: webhook\n", ""));
   const grokSaid = said(await toolSetArea(grok.store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Grok Bot" }));
-  // Grok gets the relay routine and the test routine; since 2026-11-27 it keeps the 5-minute check-in as well.
+  // Grok gets the relay routine and the test routine; since 2026-11-27 it keeps the 15-minute check-in as well.
   assert.match(grokSaid, /webhook fires/);
   assert.match(grokSaid, /check: true/);
   assert.equal(grok.calls.filter((call) => call.action === "test").length, 1);
   const muse = await world({ role: "editor", name: "@nora" }, CARD.replace("reach: webhook\n", "").replace("bot: grok", "bot: muse"));
   const museSaid = said(await toolSetArea(muse.store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Grok Bot" }));
-  assert.match(museSaid, /Make a job in Muse that runs every 5 minutes/);
+  assert.match(museSaid, /Make a job in Muse that runs every 15 minutes/);
   assert.match(museSaid, /If Muse can't run a job on a schedule, tell your person/);
   assert.equal(muse.calls.filter((call) => call.action === "test").length, 0);
   // A card that says its reach keeps it, whatever its app prefers.
@@ -357,7 +357,7 @@ test("a Poke bot is set up with no relay routine and no timer, and its test arri
   assert.equal(calls.filter((call) => call.action === "test").length, 1, answer);
   assert.match(answer, /arrives in this chat as a message from Context/);
   assert.doesNotMatch(answer, /webhook fires/);
-  assert.doesNotMatch(answer, /every 5 minutes/);
+  assert.doesNotMatch(answer, /every 15 minutes/);
 });
 
 test("a Poke webhook that answers 401 is told it needs the person's Poke API key, saved in the app", async () => {
@@ -434,11 +434,36 @@ test("a named bot with a card may be asked in its own unjoined mail folder (Herm
   assert.equal(line.text, "Repro is in the thread.");
 });
 
-test("a named bot with a card may be asked in an area's mail though it never wrote there (Hermes, 2026-12-04)", async () => {
+// Hermes t_yrxi (2026-12-09) narrowed the 2026-12-04 rule: a named bot that is no member of another area's mail never
+// sees the line, so the send is refused and names the bot's own mail, where it is joined.
+test("a named bot with a card that is no member of another area's mail is refused, told its own mail (Hermes t_yrxi)", async () => {
   const { store, text } = await world({ role: "editor", name: "@nora" }, CARD, BUG_EXTRA);
   const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: OPS_NOTE, mail: { text: "Can you check the card?", to: "bug-basher", kind: "ask", used: 1 } });
-  assert.equal(sent.isError, undefined, said(sent));
-  assert.equal((await mailOf(text, OPS_NOTE)).at(-1).to, "bug-basher");
+  assert.equal(sent.isError, true, said(sent));
+  assert.match(said(sent), /^refused: "bug-basher" is not a member of this note's mail and this is not its own inbox/);
+  assert.match(said(sent), /bots\/nora\/bug-basher\/mail\//);
+  assert.doesNotMatch(await text(OPS_NOTE), /Can you check the card\?/);
+});
+
+// Hermes t_yrxi (2026-12-09): in its own inbox, its folder's mail or the mail of an area it holds, a bot that never
+// joined is joined for the sender, so the line lands where it reads. Sabotage: drop `autoJoin` in `mail.js` → these fail
+// on the joined line; answer false from `isOwnInbox` → they are refused.
+test("a named bot is joined for the sender in its own folder's mail and in an area it holds (Hermes t_yrxi)", async () => {
+  const QA_NOTE = "areas/qa/mail/nora.md";
+  const { store, text } = await world({ role: "editor", name: "@nora" }, CARD, { ...BUG_EXTRA, "areas/qa/about.md": "---\nowner: Bug Basher\n---\n\n# QA\n", [QA_NOTE]: "# Mail with QA\n" });
+  for (const path of [BUG_BOX, QA_NOTE]) {
+    const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { text: `Look at ${path}`, to: "bug-basher", kind: "ask", used: 1 } });
+    assert.equal(sent.isError, undefined, `${path}: ${said(sent)}`);
+    assert.match(said(sent), /mail: bug-basher was not a member of this note's mail; this is its own inbox, so it was joined here/);
+    const events = mail.parseMail(await text(path)).events;
+    assert.deepEqual(events.map(({ kind, from }) => `${kind}:${from}`).slice(-2), ["joined:bug-basher", `mail:${events.at(-1).from}`]);
+    assert.equal(events.at(-1).to, "bug-basher");
+    // Joined now: the next line is no join again.
+    const again = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { text: "And this?", to: "bug-basher", kind: "ask", topic: "Again", used: 1 } });
+    assert.equal(again.isError, undefined, said(again));
+    assert.doesNotMatch(said(again), /was not a member/);
+    assert.equal(mail.parseMail(await text(path)).events.filter((event) => event.kind === "joined").length, 1);
+  }
 });
 
 test("a bot that joined a mail folder's note and left it is refused until it comes back (2026-12-04)", async () => {

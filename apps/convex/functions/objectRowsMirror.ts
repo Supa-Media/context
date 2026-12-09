@@ -27,6 +27,7 @@ import { adoptKeyedRow, keyedPathOf, recordKeyedRow } from "./noteIdsKeyed";
 import { nodeByObjectId, OBJECT_ROW_ID } from "./lib/nodes/objectIds";
 import { mirrorTree, MIRROR_TREE_MAX } from "./lib/nodes/mirrorTree";
 import type { MutationCtx } from "../_generated/server";
+import { treeCopyStopped, TREE_COPY_STOPPED } from "./lib/nodes/treeCopyStop";
 
 export const mirrorRecordValidator = v.object({
   path: v.string(),
@@ -44,6 +45,7 @@ export const wrote = internalMutationMirrored({
   args: { workspaceId: v.id("workspaces"), objectAt: v.number(), record: mirrorRecordValidator },
   returns: v.union(v.object({ applied: v.literal(true) }), v.object({ applied: v.literal(false), reason: v.string() })),
   handler: async (ctx, { workspaceId, objectAt, record }): Promise<MirrorWroteAnswer> => {
+    if (await treeCopyStopped(ctx, workspaceId)) return TREE_COPY_STOPPED;
     if (record.keyed) {
       // A keyed write is the note's own time; without it the write has nothing to say when it happened.
       if (record.at === undefined) return { applied: false, reason: "bad_record" };
@@ -89,6 +91,7 @@ export const adopt = internalMutationMirrored({
   returns: v.union(v.object({ applied: v.literal(true) }), v.object({ applied: v.literal(false), reason: v.string() })),
   handler: async (ctx, { workspaceId, objectAt, record }): Promise<MirrorWroteAnswer> => {
     if (!OBJECT_ROW_ID.test(record.objectId)) return { applied: false, reason: "bad_record" };
+    if (await treeCopyStopped(ctx, workspaceId)) return TREE_COPY_STOPPED;
     const known = await nodeByObjectId(ctx.db, workspaceId, record.objectId);
     if (known !== null) {
       if (known.goneAt !== undefined || known.noteId !== record.noteId) return { applied: false, reason: "refused" };
@@ -129,7 +132,8 @@ export const tree = internalMutationMirrored({
     if (record.moves.length > MIRROR_TREE_MAX || record.folders.length > MIRROR_TREE_MAX || record.removed.length > MIRROR_TREE_MAX) {
       return { applied: false, reason: "bad_record" };
     }
-    const answer = await mirrorTree(ctx, { workspaceId, objectAt, record });
+    // A stopped copy still takes the audit line: the audit trail stays in the control plane (`treeCopyStop.ts`).
+    const answer = (await treeCopyStopped(ctx, workspaceId)) ? TREE_COPY_STOPPED : await mirrorTree(ctx, { workspaceId, objectAt, record });
     if (record.audit !== undefined) await auditTreeChange(ctx, workspaceId, record);
     return answer;
   },

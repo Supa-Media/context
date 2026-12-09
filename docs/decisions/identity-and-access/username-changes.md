@@ -44,7 +44,7 @@ name is refused exactly like a name nobody holds (`apps/mcp/test/usernameAliases
   test in `usernameChange.test.ts` and "a link under a former handle" in `apps/mobile/__tests__/teamLink.test.ts` fail.
 
 Shared workspaces cannot be renamed yet; the same code would serve them, owner only, if that is ever wanted.
-The texting assistant cannot change a username by text, and points the person to the app path instead.
+The texting assistant changes it by text since Dec 8, 2026, with a held yes (below); the app path stays the fallback.
 
 ## Proving it end to end on a preview
 
@@ -52,3 +52,24 @@ An agent signs in to a pull request's preview as a persona (Actions → Preview 
 Profile → Username → Change, and presses Send on "Check it's you". The same workflow with `step: email-code` hands it
 the waiting code ([preview-sandbox](../../preview-sandbox.md)). After the change, the new handle opens the
 workspace and the old one still does: through the app and through MCP with `context: "@old"`.
+
+## By text, from their own chat with Tex (Sayo, 2026-12-08)
+
+Sayo, through Billy, on Dec 8, 2026: "Username change by text: yes of course". This reverses the Dec 1 by-design
+call that kept the change app-only.
+
+- **The door.** `manage` action `username` (`apps/mcp/src/tools/username.js`, tool `manage_username`, args
+  `{ new, dry_run? }`). It always changes the caller's own username: the control plane takes the person off the
+  turn's own texting grant (`functions/accountName.ts` `textedOwner`, behind `/gateway/account/name`), never a group
+  chat's, and runs the app's own `changeUsername`. Same limit, same kept old name, same reserved list. No new Convex
+  table, function or route: the account-name door takes `check` (a preview) and `username` (the change).
+- **Held for a yes, checked by the gateway.** A change waits like a handle claim (`tools/irreversible.js`): the ask
+  names the old name, the new one and the changes left. A dry run is never held. A change the control plane would
+  refuse (taken, reserved, a third change, the same name) is never held: it is refused in words. The tool changes
+  nothing unless it runs as the replay of an approved hold (`session.egress.approved`), so a call that slips past the
+  gate changes nothing. The yes replaces the app's emailed code: the code proves the person is at the device; the
+  texted yes comes from the person's own line on their own grant.
+- **Refused:** group chats (in the tool and in `textedOwner`), machine runs, home-only chats, and any change on a turn
+  whose egress ledger is marked untrusted. Another client's grant is told to use the app.
+- Tests: `apps/convex/__tests__/accountName.test.ts` ("their username, by text") and
+  `apps/mcp/test/manageUsername.test.mjs`, each with its sabotage record.

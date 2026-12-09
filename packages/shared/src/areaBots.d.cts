@@ -32,7 +32,7 @@ export declare function areaPrompt(input: {
   actsFor?: string;
 }): string;
 export declare function delegatePrompt(input: { bot: string; kind?: string; whose?: string; workspace?: string; card?: string; reach?: ReachKind | string | null }): string;
-/** What every bot keeps in memory, the same whatever areas it holds; a check-in bot's keeps its 5-minute check-in. */
+/** What every bot keeps in memory, the same whatever areas it holds; a check-in bot's keeps its 15-minute check-in. */
 export declare function botMemory(input: { bot: string; kind?: string; whose?: string; workspace?: string; reach?: ReachKind | string | null }): string;
 
 export interface OwnedArea {

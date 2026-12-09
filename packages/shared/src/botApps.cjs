@@ -11,7 +11,7 @@
 
 /**
  * Every app a card's `bot:` may name, in the order they are offered. `relay: false` is an app whose webhook address
- * lands in the bot's own one chat (Poke's API), so it needs no relay routine and no 5-minute job; `address` and `key`
+ * lands in the bot's own one chat (Poke's API), so it needs no relay routine and no 15-minute job; `address` and `key`
  * are where its webhook is and the key its person makes for it, said in its setup (Poke, 2026-11-28: test_webhook
  * answered 401 because Context's signing key is not Poke's API key). `picture` is how it gets its own picture as a
  * file for its logo: Grok's lands in a shared folder, so Grok takes a lock (`botRelay.cjs` `pictureStep`).
@@ -29,8 +29,8 @@ const BOT_APPS = Object.freeze({
     keyGuide: "its person makes a Poke API key in Poke's Kitchen (poke.com/kitchen, API Keys, Add API Key; an old pk_ key from Settings, Advanced does not work at this address) and saves the webhook on the bot page in Context: address https://poke.com/api/v1/inbound/api-message, header Authorization: Bearer <that key>. The key never goes in a chat, and Poke checks it, not Context's signing key, so without it every call answers 401.",
     why: "Poke takes messages at its own API address and they land in its one chat, so Context wakes it there the moment mail or a routine comes in, with no routine and no timer to keep.",
   }),
-  muse: Object.freeze({ label: "Muse", reach: "mail", relay: true, picture: "ask", why: "Muse checks in every 5 minutes: a webhook is hard to keep running there." }),
-  instinct: Object.freeze({ label: "Instinct", reach: "mail", relay: true, picture: "ask", why: "Instinct checks in every 5 minutes: a webhook is hard to keep running there." }),
+  muse: Object.freeze({ label: "Muse", reach: "mail", relay: true, picture: "ask", why: "Muse checks in every 15 minutes: a webhook is hard to keep running there." }),
+  instinct: Object.freeze({ label: "Instinct", reach: "mail", relay: true, picture: "ask", why: "Instinct checks in every 15 minutes: a webhook is hard to keep running there." }),
   hermes: Object.freeze({ label: "Hermes bot", reach: "mail", relay: true, picture: "ask", why: "Hermes checks in on its own schedule: it runs routines and long jobs, so it reads its mail when one runs." }),
   claude: Object.freeze({ label: "Claude Project", reach: "mail", relay: true, picture: "ask", why: "A Claude Project checks in from a scheduled task in its pinned thread: Claude has no webhook to wake it." }),
   antigravity: Object.freeze({ label: "Antigravity thread", reach: "mail", relay: true, picture: "ask", why: "An Antigravity thread checks in on a schedule: it has no webhook to wake it." }),
@@ -59,7 +59,7 @@ function reachOf(reach, kind) {
   return appOf(kind)?.reach ?? "mail";
 }
 
-/** Whether a webhook bot needs the relay routine and its 5-minute job: false only for an app whose webhook is its chat. */
+/** Whether a webhook bot needs the relay routine and its 15-minute job: false only for an app whose webhook is its chat. */
 function relays(kind) {
   return appOf(kind)?.relay !== false;
 }
@@ -67,7 +67,7 @@ function relays(kind) {
 const quoted = (value) => JSON.stringify(String(value));
 
 /**
- * The check-in guide, as steps for `setup_bot`'s answer: a job every 5 minutes that only asks whether anything is
+ * The check-in guide, as steps for `setup_bot`'s answer: a job every 15 minutes that only asks whether anything is
  * new (`orient { for, check: true }`), and opens only what that lists.
  */
 function checkInSteps({ holder, kind, workspace }) {
@@ -75,7 +75,7 @@ function checkInSteps({ holder, kind, workspace }) {
   const ctx = typeof workspace === "string" && workspace.trim() !== "" ? `context: ${quoted(workspace.trim())}, ` : "";
   const check = `orient { ${ctx}for: ${quoted(holder)}, check: true }`;
   return [
-    `Make a job in ${app} that runs every 5 minutes on a schedule that keeps going after this chat ends, and whose only call is ${check}. Most runs answer "Nothing new", so the job costs almost nothing; your first check of a session answers with the full orient.`,
+    `Make a job in ${app} that runs every 15 minutes on a schedule that keeps going after this chat ends, and whose only call is ${check}. Most runs answer "Nothing new", so the job costs almost nothing; your first check of a session answers with the full orient.`,
     "When a check lists something, open only what it lists: fetch the note it names, or orient { area } for its whole area, then answer in the same note.",
     `If ${app} can't run a job on a schedule, tell your person: they can switch you to a webhook on your bot page.`,
   ];

@@ -5,11 +5,12 @@
 *Decided by Dev, 2026-12-07, about six accounts the staging sign-up scripts left on production: "its fine, just mark
 them as test users or something and get them out of my dashboards, and out of my emails". Not deleted.*
 
-- **A mark, not a deletion.** A test user is a `testAccounts` row (`apps/convex/functions/lib/testAccounts.ts`). The
-  account still signs in, texts and keeps its data; the row goes with the account.
-- **Who is one.** An account made with a fictional North American 555-01XX number, which no real person holds (the Tex
-  simulator's and the staging scripts' numbers), is marked the moment it is made (`newPhoneAccount`). Accounts made
-  before this are marked by the manual "Test accounts backfill" workflow.
+- **Not a deletion.** The account still signs in, texts and keeps its data.
+- **Who is one.** An account whose sign-in number is a fictional North American 555-01XX one, which no real person
+  holds (the Tex simulator's and the staging scripts' numbers). Nothing is stored for it: since 2026-12-08 the number on
+  the account decides (`isTestUser`, `apps/convex/functions/lib/testAccounts.ts`), because Convex keeps sign-in only
+  ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)). The `testAccounts` mark table of 2026-12-07 was
+  emptied on staging and production and deleted on 2026-12-08.
 - **Where it shows.** The console's People list leaves test users out of "Everyone" and shows them under its "Test
   users" status, as it does archived accounts. Growth and Usage leave them and the workspaces they made out of every
   figure. The usage sheets (Active humans, sign-ups and the rest) drop every row of theirs, the ones already written

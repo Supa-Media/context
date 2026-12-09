@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (seven now) must
+- **Owners only, checked every run.** Every sheet it writes (eleven now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -34,11 +34,56 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `tex-replies.csv` (one row per answered text with the seconds to its first
   bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
   (one row per sampled MCP tool call: tool, ms, ok, the client's product name
-  and Analytics Engine's sample weight; **14 days, not the plan's 30**: about
-  2,600 calls on a busy day would take 30 days past a sheet's 50,000 rows).
+  and Analytics Engine's sample weight; **8 days, not the plan's 30**: its
+  metrics read the last 7, and at 14 it passed a sheet's 50,000 rows on
+  2026-12-04; the cap holds a sheet back whole, never cut short, so the
+  window is what keeps it under; Tex Worker, 2026-12-08).
+- **Tex's tool calls, the Tool failures area's live reading** (Seyi, 2026-12-08: "wire up the metric to have a
+  realtime data source and not rely on you doing a routine"; shape agreed with Tex Worker, the area's owner, in
+  @supa t_15bm). `tex-tool-calls.csv` holds one row per tool call a turn logged (a held call left out) and one per
+  failure, counted from the same `agentTurns` and `mcpToolFailures` rows `tex_dev tool_stats` reads and split by its
+  rules (`apps/convex/functions/lib/adminFns/texToolCallRows.ts`): a call is `allowed` 1, a refusal tool_stats takes
+  off the allowed calls (not this turn, not held) is `allowed` -1, any other failure is `failed` 1. So over any
+  window `sum(failed) / sum(allowed)` is tool_stats' `allowedFailed / allowedCalls`, and the metric reads it over
+  `1 days`, a rolling 24 hours, beside `sum(allowed)` so a quiet night can't pass for a good one; a Convex test holds
+  the two equal (`__tests__/texToolCallRows.test.ts`). 8 days kept. Each run asks for them only once the sheet is
+  there, from two hours before its newest row, so an hourly run reads a few hours of turns, not days.
+  `tex-tool-calls-daily.csv` is the daily snapshot the sync writes itself: one row per whole UTC day (allowed calls,
+  allowed failures, their share), kept 400 days. Both sheets are optional and owners only, like the rest. A tool's
+  name and two counts per row: no argument, reason or person.
+- **One sheet past the cap holds back only itself** (2026-12-08): the run
+  still writes every sheet that fits, routes the bug reports, and answers
+  failed naming the sheet it held back. Before, the first refusal stopped the
+  run, and from 2026-12-04 to 12-08 `calls.csv` kept every sheet after it,
+  `bug-reports.csv` and its routing included, from being written.
+- **A run reads back over what the sync missed** (2026-12-08): two days
+  once the sheets have rows, or further, from the earliest of the last good
+  sync, `activity.csv`'s newest day, and the day before the latest run of
+  days it has no rows for (so a gap is still found after a good run has
+  written past it), never more than 30 days. Reading two days alone left the
+  rows of 2026-12-04 to 12-06 unwritten for good.
+- **A stuck sync tells a person** (2026-12-08): the second failed run in a
+  row mails the holder of `bug_area` (or the nearest holder above it) one
+  note through bug routing's mailbox (`src/data/sync/usageAlert.js`); a run
+  after that which still fails sends nothing more, and a good run starts the
+  count again. Off with bug routing. From 2026-12-04 to 12-08 the sync failed
+  every hour and only its page said so.
 - **Test users are left out** (Dev, 2026-12-07): the export names them only in `testPeople`, and the run drops every
   row of theirs from every sheet, older rows included
   ([test-users](../app-and-console/test-users.md)).
+- **Staff are marked, not dropped** (Sayo through Billy, 2026-12-08, SUPA-188: Active humans counted our own team
+  and test accounts). The export names every staff, test and synthetic account in `staffPeople`
+  (`apps/convex/functions/lib/staffAccounts.ts`): a verified `ADMIN_EMAILS` address (Tex's developers are among
+  them), a fictional 555-01XX sign-in or texting number, or the staging sign-up check's `signup<letters>` handle. The
+  run sets `staff` to 1 on every `activity.csv` row of theirs, older rows included, and 0 on the rest, every run, so
+  Active humans keeps counting everyone and Active humans (non-staff) reads `active = 1 and staff = 0`. Test users
+  are still dropped as above; the mark covers who is left.
+- **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
+  into an account: it reads the same two facts by account id instead, a person's own 1:1 texts (`agentTurnMarks`)
+  and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves `usagePeopleDaily`
+  marks as `wrote`), drops test users and marks staff with the same `staffUserIds`
+  (`apps/convex/functions/lib/adminFns/activePeople.ts`). Left out, its 7-day count is Active humans (non-staff).
+  Its window reaches back 30 days, as far as turn marks are kept.
 - **Where each fact comes from, and nothing new where something exists.**
   Texted: a person's own 1:1 texts, already `agentTurnMarks` in their personal
   workspace (a group's turn runs on its sponsor's grant, so it can't say who
@@ -150,8 +195,7 @@ owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs
   beside the other sheets, so it inherits every check above: the named
   workspace only, armed by an owner, owners only by both renderings,
   re-checked every run, and no sealed folder. Columns: `id`, `at`, `tool`,
-  `action`, `ok`, `cause`, `client`, `surface`, `weight`; 14 days, as
-  `calls.csv` keeps.
+  `action`, `ok`, `cause`, `client`, `surface`, `weight`; 14 days.
 - **Which calls.** Every `send` action but `notify`, by its v2 name or its
   legacy tool name (the catalog in `apps/mcp/src/mcp/connectorCalls.js`); not
   fetch, write, search or orient. From an AI client (`surface` mcp) and from

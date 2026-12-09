@@ -5,7 +5,6 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Dot } from "../../../../design/components/Dot";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
@@ -18,6 +17,8 @@ import { ProgressMeter } from "../ProgressMeter";
 import { percentOf, ownersOf } from "../taskProps";
 import { daysAgo, daysBetween, healthOf, shortAgo, STALE_DAYS } from "./projectFilters";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
+import { sheetPrsOf, withLinePrs } from "./sheetPrs";
+import { isProjectId } from "./projectIds";
 
 /** The table's columns after the name, as the mock lays them out: health, owner, done, updated, links. */
 export const COLUMNS = { health: 116, owner: 128, done: 128, updated: 44, links: 52 } as const;
@@ -38,11 +39,14 @@ export function RankedTrail({
   done,
   faceOf,
   owners,
+  sheet,
 }: {
   item: FolderItem;
   now: number;
   density: ListDensity;
   repos: readonly string[] | undefined;
+  /** The pull requests sheet's index by project id (`sheetPrs.ts`): counted before the `prs:` line, as the panel lists them. */
+  sheet?: ReadonlyMap<string, readonly PrWritten[]>;
   onLinks: (refs: PrWritten[], x: number, y: number) => void;
   done: boolean;
   faceOf: ((owner: string) => Face) | undefined;
@@ -56,7 +60,10 @@ export function RankedTrail({
   const stale = !done && item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
   const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
   const narrow = density === "narrow";
-  const refs = useMemo(() => prRefsOf(item.properties, repos), [item.properties, repos]);
+  const refs = useMemo(
+    () => withLinePrs(sheet === undefined ? [] : sheetPrsOf(sheet, isProjectId(item.properties.id) ? String(item.properties.id) : null), prRefsOf(item.properties, repos)),
+    [sheet, item.properties, repos],
+  );
   const meter =
     percent === null ? (
       <Text variant="meta" style={done ? styles.muted : styles.warn} accessibilityLabel="No percent">
@@ -93,13 +100,11 @@ export function RankedTrail({
     // Beside an open panel in a laptop window: the name keeps the room, health is a dot where it needs a look, the owner a face.
     return (
       <View style={[styles.trail, styles.trailMid]} testID="projects-trail">
-        <View style={styles.dotCell}>
-          {done || health.tone === "ok" ? null : (
-            <View accessibilityLabel={health.label} testID="projects-health">
-              <Dot tone={health.tone} />
-            </View>
-          )}
-        </View>
+        {done || health.tone === "ok" ? null : (
+          <Pill tone={health.tone} numberOfLines={1} testID="projects-health" style={styles.healthWords}>
+            {health.label}
+          </Pill>
+        )}
         <OwnerFace face={face} size={18} />
         <View style={styles.phoneDone} testID="projects-percent">
           {meter}
@@ -175,7 +180,7 @@ const makeStyles = (colors: Colors) =>
     /** The mid row's narrower cells: "3d" and "12 PRs" at their own widths. */
     updatedCellMid: { width: 36 },
     linksCellMid: { width: 48 },
-    dotCell: { width: 8, alignItems: "center" },
+    healthWords: { flexShrink: 1, minWidth: 0 },
     trailMid: { gap: space.x2 },
     linkHover: { color: colors.text, textDecorationLine: "underline" },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },

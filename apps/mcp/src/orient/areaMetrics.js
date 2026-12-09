@@ -9,7 +9,7 @@
  * visible too, or the metric is "not found", whatever it is called.
  */
 
-import { evaluate, formatValue, parseFormula, plainReading, series } from "../data/formula/index.js";
+import { evaluate, formatValue, held, parseFormula, plainReading, series } from "../data/formula/index.js";
 import { linkedSheets } from "../data/sheetLinks.js";
 import { canSee } from "../privacy/engine.js";
 import { dateMs, parseSheet } from "../sheets/csv.js";
@@ -117,6 +117,8 @@ export async function workMetric(store, scope, rules, overrides, note, dataFolde
   const on = word(note.properties.on);
   // `empty:` is what a period with no rows reads as, a count of nothing rather than missing data.
   const empty = word(note.properties.empty).slice(0, 40);
+  // `hold: last`: a current period with no rows reads as the newest earlier one that has a value (`held`).
+  const hold = word(note.properties.hold).toLowerCase() === "last";
   const parsed = parseFormula(formula);
   if (!parsed.ok) return { parsed, every, format, empty, latest: null, series: [], newest: null };
 
@@ -150,7 +152,9 @@ export async function workMetric(store, scope, rules, overrides, note, dataFolde
     const last = lastRowAt(sheet);
     if (last !== null && (newest === null || last > newest)) newest = last;
   }
-  return { parsed, every, format, empty, latest: evaluate(parsed.ast, ctx), series: series(parsed.ast, ctx, periods), newest };
+  const worked = series(parsed.ast, ctx, periods);
+  const latest = evaluate(parsed.ast, ctx);
+  return { parsed, every, format, empty, latest: hold ? held(latest, worked) : latest, series: worked, newest };
 }
 
 /**
@@ -158,7 +162,10 @@ export async function workMetric(store, scope, rules, overrides, note, dataFolde
  * "no reports", for a period with no rows) or "can't be worked out".
  */
 function said(result, format, empty = "") {
-  if (result.status === "ok" && typeof result.value === "number") return formatValue(result.value, format || undefined);
+  if (result.status === "ok" && typeof result.value === "number") {
+    const value = formatValue(result.value, format || undefined);
+    return result.held ? `${value} (held from ${String(result.from).slice(0, 10)}: no rows yet this period)` : value;
+  }
   if (result.status === "error" && String(result.note ?? "").startsWith("can't read ")) return "hidden";
   if (result.status === "no_data") return empty || "no data";
   return `can't be worked out${result.note ? ` (${result.note})` : ""}`;

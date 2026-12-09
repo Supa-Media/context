@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Pill, type PillTone } from "../features/design/components/Pill";
+import { statusMark } from "../features/design/components/StatusWords";
 import { INPUT_HEIGHT, TextField, type InputSize } from "../features/design/components/Input";
 import { radii } from "../features/design/tokens";
 
@@ -51,32 +52,33 @@ const byTestId = (id: string) => {
 const css = (node: HTMLElement) => getComputedStyle(node);
 const px = (n: number) => `${n}px`;
 
-describe("Pill", () => {
-  test.each<PillTone>(["ok", "warn", "crit", "neutral", "accent"])("%s is a capsule with a hairline", (tone) => {
-    mount(createElement(Pill, { tone, testID: "pill" , children: "Live" }));
+describe("Pill (no pills: the owner, 2026-12-08)", () => {
+  test.each<PillTone>(["ok", "warn", "crit", "neutral", "accent"])("%s draws as words, never a capsule", (tone) => {
+    mount(createElement(Pill, { tone, testID: "pill", children: "Live" }));
     const pill = byTestId("pill");
-    expect(css(pill).borderTopLeftRadius).toBe(px(radii.pill));
-    expect(css(pill).borderTopWidth).toBe("1px");
+    expect(css(pill).borderTopWidth).not.toBe("1px");
+    expect(css(pill).borderTopLeftRadius).not.toBe(px(radii.pill));
+    expect(["", "rgba(0, 0, 0, 0)", "transparent"]).toContain(css(pill).backgroundColor);
     expect(pill.textContent).toBe("Live");
   });
 
-  test("the accent tone is not the neutral one", () => {
-    mount(createElement(Pill, { tone: "accent", testID: "a" , children: "Yours" }));
-    mount(createElement(Pill, { tone: "neutral", testID: "n" , children: "Theirs" }));
-    expect(css(byTestId("a")).backgroundColor).not.toBe(css(byTestId("n")).backgroundColor);
+  test("dot no longer draws a pip", () => {
+    mount(createElement(Pill, { tone: "ok", dot: true, testID: "with", children: "Connected" }));
+    expect(byTestId("with").querySelectorAll("[aria-hidden='true']").length).toBe(0);
   });
 
-  test("dot draws one pip before the words, and none without it", () => {
-    mount(createElement(Pill, { tone: "ok", dot: true, testID: "with" , children: "Connected" }));
-    mount(createElement(Pill, { tone: "ok", testID: "without" , children: "Connected" }));
-    const pip = (id: string) => byTestId(id).querySelectorAll("[aria-hidden='true']").length;
-    expect(pip("with")).toBe(1);
-    expect(pip("without")).toBe(0);
+  test("each tone gets the owner's mark: underline on track and waiting, highlighter blocked, none otherwise", () => {
+    expect(statusMark("ok")).toBe("underline");
+    expect(statusMark("waiting")).toBe("underline");
+    expect(statusMark("blocked")).toBe("marker");
+    expect(statusMark("done")).toBeNull();
+    expect(statusMark("quiet")).toBeNull();
+    expect(statusMark("yours")).toBeNull();
   });
 
   test("a pill is only a button when it can be pressed", () => {
     let pressed = 0;
-    mount(createElement(Pill, { tone: "warn", testID: "still" , children: "12.4 s" }));
+    mount(createElement(Pill, { tone: "warn", testID: "still", children: "12.4 s" }));
     mount(
       createElement(Pill, {
         tone: "warn",
@@ -93,18 +95,16 @@ describe("Pill", () => {
     expect(button.getAttribute("aria-expanded")).toBe("false");
     act(() => button.click());
     expect(pressed).toBe(1);
-    // Pressable or not, the same box.
-    expect(css(button).borderTopLeftRadius).toBe(css(byTestId("still")).borderTopLeftRadius);
-    expect(css(button).paddingLeft).toBe(css(byTestId("still")).paddingLeft);
+    expect(css(button).borderTopWidth).not.toBe("1px");
   });
 });
 
 describe("TextField", () => {
   test.each<[InputSize, number, number]>([
-    ["sm", 28, radii.md],
-    ["md", 36, radii.md],
-    ["lg", 44, radii.control],
-  ])("size %s is %ipt tall with Button's %ipt corner", (size, height, radius) => {
+    ["sm", 28, radii.control],
+    ["md", 36, radii.control],
+    ["lg", 48, radii.control],
+  ])("size %s is %ipt tall with the %ipt corner (the owner, 2026-12-08)", (size, height, radius) => {
     mount(createElement(TextField, { label: "Name", size, testID: "field" }));
     const field = byTestId("field");
     expect(INPUT_HEIGHT[size]).toBe(height);
@@ -112,18 +112,20 @@ describe("TextField", () => {
     expect(css(field).borderTopLeftRadius).toBe(px(radius));
   });
 
-  test("on a phone md is drawn at 44, the height of a sheet's buttons", () => {
+  test("on a phone md is drawn as the 48 form field", () => {
     widthIs(390);
     mount(createElement(TextField, { label: "Passphrase", size: "md", testID: "md" }));
     mount(createElement(TextField, { label: "Filter", size: "sm", testID: "sm" }));
-    expect(css(byTestId("md")).height).toBe(px(44));
+    expect(css(byTestId("md")).height).toBe(px(48));
     expect(css(byTestId("md")).borderTopLeftRadius).toBe(px(radii.control));
     expect(css(byTestId("sm")).height).toBe(px(28));
   });
 
-  test("a field with no size is the 44 one forms already used", () => {
+  test("a field with no size is the 48 box every form uses, with no fill", () => {
     mount(createElement(TextField, { label: "Name", testID: "field" }));
-    expect(css(byTestId("field")).height).toBe(px(44));
+    expect(css(byTestId("field")).height).toBe(px(48));
+    expect(["rgba(0, 0, 0, 0)", "transparent"]).toContain(css(byTestId("field")).backgroundColor);
+    expect(css(byTestId("field")).borderTopWidth).toBe("1px");
   });
 
   test("a multiline field takes the height as its least and grows", () => {

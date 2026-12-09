@@ -95,7 +95,10 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
           // `contentOffset` and this is the one number a stray `NaN` would
           // turn into a jump to the top of somebody's note.
           const y = event.nativeEvent.contentOffset?.y;
-          if (typeof y === "number" && Number.isFinite(y)) offset.current = y;
+          if (typeof y === "number" && Number.isFinite(y)) {
+            offset.current = y;
+            view.onReadScroll?.(y);
+          }
         }}
         scrollEventThrottle={16}
         testID="note-scroll"
