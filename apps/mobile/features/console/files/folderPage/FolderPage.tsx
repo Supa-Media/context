@@ -716,6 +716,7 @@ export function FolderPage({
                     openPath={panel.path}
                     say={(message) => host.tasks?.say(message)}
                     repos={folderRepos}
+                    {...(host.lifecycle === undefined || host.source === undefined ? {} : { lifecycleSource: host.source })}
                   />
                   </View>
                 </View>

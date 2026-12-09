@@ -41,18 +41,56 @@ export function objectFirstBots(options) {
         // Asks it holds for others and its own asks needing a look (`workspaceStore/askStates.js`), when there are any.
         const held = Array.isArray(answer.asksHeld) && answer.asksHeld.length > 0 ? { held: answer.asksHeld } : {};
         const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent };
+        // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
+        const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...projects };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
       }
     },
-    /** A won't-reply close: `{closed}` items left the bot's queue, or null where unserved. */
+    /** Lifecycle sheets this reader may open whose saves the object has not read (`lifecycleAsks.js`): paths, or []. */
+    async lifecycleStale() {
+      if (typeof client.lifecycle?.stale !== "function") return [];
+      try {
+        const answer = await client.lifecycle.stale({ ...judged });
+        return answer?.served === true && Array.isArray(answer.paths) ? answer.paths.filter((path) => typeof path === "string") : [];
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return [];
+      }
+    },
+    /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`. */
+    async lifecycleUnknown() {
+      if (typeof client.lifecycle?.unknown !== "function") return [];
+      try {
+        const answer = await client.lifecycle.unknown({ ...judged });
+        return answer?.served === true && Array.isArray(answer.unknown) ? answer.unknown : [];
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return [];
+      }
+    },
+    /** One lifecycle sheet's text handed over: `{watched, open, added, dropped, unknown}`, or null where unserved. */
+    async lifecycleSaved(path, text) {
+      if (typeof client.lifecycle?.saved !== "function") return null;
+      try {
+        const answer = await client.lifecycle.saved({ ...judged, path, text });
+        return answer?.served === true ? answer : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /**
+     * A won't-reply close: `{closed, pinned}`, the items that left the bot's queue and the lifecycle steps pinned there
+     * that did not (`lifecycleAsks.js` `pinnedIn`), or null where unserved.
+     */
     async close(bot, path, { where = null, reason = null } = {}) {
       if (typeof client.botsClose !== "function") return null;
       try {
         const answer = await client.botsClose({ ...judged, bot, path, where, reason });
-        return answer?.served === true ? { closed: Number(answer.closed) || 0 } : null;
+        return answer?.served === true ? { closed: Number(answer.closed) || 0, pinned: Array.isArray(answer.pinned) ? answer.pinned : [] } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

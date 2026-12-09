@@ -173,7 +173,14 @@ const mailKindOf = (row) => (row.kind === "routine" ? "routine" : Number(row.ask
  * Whether a line in `thread` answers this row: a mail ask only in its own thread (change 2); a routine, a comment
  * item and a legacy row (one per note, kept before threads) by any line in the note, as before. No thread: any row.
  */
-const answeredIn = (thread) => (row) => thread === null || (row.kind !== "mail" && row.kind !== "board") || Number(row.legacy ?? 0) === 1 || row.thread_key === thread;
+const answeredIn = (thread) => (row) => !isLifecycleRow(row) && (thread === null || (row.kind !== "mail" && row.kind !== "board") || Number(row.legacy ?? 0) === 1 || row.thread_key === thread);
+
+/**
+ * A lifecycle step's row (`lifecycleAsks.js`): kept past the age and size limits, and never answered, closed or cleared
+ * by the bot's own lines or closes. Only a save of the project's `lifecycle.csv` that moves the step drops it.
+ */
+const LIFECYCLE_KEYS = "kind = 'doc' AND thread_key LIKE 'lifecycle:%'";
+export const isLifecycleRow = (row) => row?.kind === "doc" && typeof row.thread_key === "string" && row.thread_key.startsWith("lifecycle:");
 
 /**
  * `{add, clear, closeAsk, closeThread, close, read, clearRoutines, check, seen, lastCheck, checks, counts, events}` over
@@ -195,8 +202,8 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
   const drop = (row) => sql.exec("DELETE FROM ws_bot_asks WHERE rowid = ?", row.id);
 
   function prune(bot, at) {
-    sql.exec("DELETE FROM ws_bot_asks WHERE at < ?", at - BOT_INBOX_KEPT_MS);
-    sql.exec("DELETE FROM ws_bot_asks WHERE bot = ? AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC LIMIT ?)", bot, bot, MAX_PER_BOT);
+    sql.exec(`DELETE FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS);
+    sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT);
   }
 
   /** The item's path now, or null when its note is gone. */
@@ -312,9 +319,9 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       const name = mailJoinName(bot);
       if (name === "") return { closed: 0 };
       const key = keyOf(noteId, note);
-      const waiting = waitingIn(name, key);
+      const waiting = waitingIn(name, key).filter((row) => !isLifecycleRow(row));
       if (waiting.length === 0) return { closed: 0 };
-      sql.exec("DELETE FROM ws_bot_asks WHERE bot = ? AND note_key = ?", name, key);
+      sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND NOT (${LIFECYCLE_KEYS})`, name, key);
       for (const row of waiting) events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: mailKindOf(row), by: "bot", where, reason, at: now() });
       return { closed: waiting.length };
     },

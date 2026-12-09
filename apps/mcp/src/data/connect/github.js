@@ -190,10 +190,12 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
  * "" for one that shipped its target in order. Only full lowercase shas are kept; anything else in the payload is not.
  */
 export function picksOf(payload) {
+  // GitHub's GraphQL `payload` is the deployment's JSON as a string, and for a deployment made over REST with an object
+  // payload it can come back encoded twice (a JSON string holding the JSON), so a string is read at most twice.
   let parsed = payload;
-  if (typeof payload === "string") {
+  for (let depth = 0; depth < 2 && typeof parsed === "string"; depth += 1) {
     try {
-      parsed = JSON.parse(payload);
+      parsed = JSON.parse(parsed);
     } catch {
       return "";
     }

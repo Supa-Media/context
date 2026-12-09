@@ -51,7 +51,7 @@ export function LayingOutPage({
  * explain; here the names are enough.
  *
  * Every chip turns at once, and that is honest rather than lazy: the job writes
- * the folders and the privacy file in one run and reports back once, so there
+ * the folders and the first note (`index.md`) in one run and reports back once, so there
  * is no per-folder progress to show. Ticking them one by one would be a
  * progress bar about nothing.
  *
@@ -72,7 +72,7 @@ export function LayingOutFolders({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const rows = standard ? [...paraFolderLines().map(({ folder }) => folder), "privacy.md"] : [];
+  const rows = standard ? [...paraFolderLines().map(({ folder }) => folder), "index.md"] : [];
   return (
     <View style={styles.card} testID="browse-laying-out">
       <Text style={styles.headline} role="status">

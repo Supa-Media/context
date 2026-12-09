@@ -9,7 +9,7 @@
  */
 
 import { createControlPlane } from "../controlPlane.js";
-import { json } from "../http/responses.js";
+import { json, RETRY_AFTER } from "../http/responses.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
 import { workspaceStub } from "./api.js";
 import { mcpEntry } from "../mcp/mcpEntryPoint.js";
@@ -110,5 +110,23 @@ async function serveDoor(request, env, { controlPlane = null } = {}, door, meter
     }
     if (fields?.open !== undefined) return json({ error: "forbidden" }, 403);
   }
-  return await door.step("object", () => stub.fetch(new Request("https://workspace-store.internal/door", { method: "POST", headers: { [CALL]: call }, body })));
+  try {
+    return await door.step("object", () => stub.fetch(new Request("https://workspace-store.internal/door", { method: "POST", headers: { [CALL]: call }, body })));
+  } catch (error) {
+    // The object did not answer: queued past its limit at a busy hour ("Durable Object is overloaded"), reset under
+    // the call by a deploy, or thrown. Until 2026-12-09 that escaped as the Worker's own "unhandled Error" (about
+    // 2,000 a day, in the same hours as the overload). The control plane still sees a failed call (503, which its
+    // client throws on, as before); here it is one line saying which kind, by op, and never a path or a word.
+    console.log(JSON.stringify({ event: "door_object_failed", workspaceId: opened.workspaceId, op: door.call, kind: objectFailureKind(error) }));
+    return json({ error: "workspace_store_unavailable" }, 503, RETRY_AFTER);
+  }
+}
+
+/** Which way a workspace object's call failed, as a short code: never the error's own words, which may carry a path. */
+export function objectFailureKind(error) {
+  const message = typeof error?.message === "string" ? error.message : "";
+  if (/overloaded/i.test(message)) return "overloaded";
+  if (/reset|code was updated|broken/i.test(message)) return "reset";
+  if (/exceeded|memory|cpu/i.test(message)) return "limit";
+  return "other";
 }

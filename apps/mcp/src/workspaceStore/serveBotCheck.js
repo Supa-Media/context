@@ -47,7 +47,9 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   } catch {
     // A sweep never fails a check-in.
   }
-  const items = [...botCommentItems(store, bot, sees), ...inbox.check(bot, sees)];
+  const queued = inbox.check(bot, sees);
+  // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
+  const items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
   const cursor = cursors.cursor(name);
@@ -57,5 +59,13 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   const states = inbox.states;
   const holding = states?.heldBy(bot, sees) ?? [];
   const sent = states?.sentBy(bot, sees) ?? [];
-  return { served: true, previousAt, items, cursor, ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  // Every unfinished project it owns or builds, in every check-in, mail or none (`ownedProjects.js`, Seyi 2026-12-09).
+  let projects = [];
+  try {
+    projects = store.projectStalls?.owned?.(name, sees, now()) ?? [];
+  } catch (error) {
+    // A project list never fails a check-in; the failure is a code, never a path.
+    console.log(JSON.stringify({ event: "owned_projects_failed", reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
+  }
+  return { served: true, previousAt, items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }

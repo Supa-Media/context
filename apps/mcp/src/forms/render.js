@@ -9,6 +9,18 @@ export function responsesMarker(config) {
 
 export const MARKER_RE = /^<!--\s*context:form responses id=([a-z0-9-]+) layout=(table|sections)\s*-->$/;
 
+/**
+ * Whether a note holds a form's answers: its marker line, anywhere in the note. Every `.md` answers file starts with
+ * it, the ones written before forms took `.csv` answers included, and anyone who can open the form's link may have
+ * written the words under it, so a read of one is a read of strangers' words (`tools/notes/read.js`, forms cut B
+ * condition 3). A note that only quotes the marker is marked too: stricter, never looser.
+ */
+const ANSWERS_MARKER_LINE = /^<!--\s*context:form responses id=[a-z0-9-]+ layout=(?:table|sections)\s*-->$/m;
+
+export function holdsFormAnswers(text) {
+  return typeof text === "string" && ANSWERS_MARKER_LINE.test(text);
+}
+
 /** A brand-new, empty response file for this form. */
 export function emptyResponsesFile(config) {
   if (isCsvResponses(config)) return emptyCsvResponses(config);

@@ -213,3 +213,20 @@ test("a metric note's empty: is what a period with no rows reads as, and only th
   assert.match(out, /- Metric: Monthly cost · target under \$600\n  - Now \(this month\): no charges\n/);
   assert.doesNotMatch(out.split("- Metric: Monthly cost")[1].split("\n- ")[0], /no data/);
 });
+
+test("a metric note's hold: last reads the newest earlier period with a value when this one has no rows yet", async () => {
+  // Workhorse, 2026-12-09: Architecture score is scored once a day at 8 AM ET, so from 00:00 UTC until that run the
+  // day had no rows and the area read "no data" though yesterday's 98% stood.
+  const before = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const note = (hold) => `---\nmetric: Monthly cost\nformula: sum(costs/charges.usd)\nevery: day\nformat: $0.00\n${hold}---\n# Monthly cost\n`;
+  const charges = `date:date,usd:usd\n${before},120\n${before},30.5\n`;
+  const read = async (hold) => {
+    const { store } = await world({ ...NOTES, "data/metrics/monthly-cost.md": note(hold), "data/costs/charges.csv": charges });
+    return said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
+  };
+  assert.match(await read("hold: last\n"), new RegExp(`  - Now \\(this day\\): \\$150\\.50 \\(held from ${before}: no rows yet this period\\)\\n`));
+  assert.match(await read(""), /  - Now \(this day\): no data\n/);
+  // A period that has rows is never replaced by an older one.
+  const { store } = await world({ ...NOTES, "data/metrics/monthly-cost.md": note("hold: last\n"), "data/costs/charges.csv": `${charges}${today},7\n` });
+  assert.match(said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" })), /  - Now \(this day\): \$7\.00\n/);
+});

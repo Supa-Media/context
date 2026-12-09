@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { browseOnBrowserbase } from "./browserbaseRoute";
+import { BrowseLedger } from "./browserUseLedger";
+import { browseOnBrowserUse } from "./browserUseRoute";
+import { driveOk, kv, ledgerEnv, vendor } from "./browserUseTestKit";
 import { IdleTimer, type IdleNamespace, type IdleStorage } from "./idle";
 import { LEASE_MS, RUN_LEASE_MS, claimLease, holderOf } from "./lease";
 
-const ENV = { BROWSERBASE_API_KEY: "bb_test_key", BROWSERBASE_PROJECT_ID: "proj-test" };
 const OWNER = "a".repeat(64);
 const JOB = "job-pass-one-0001";
 const TURN = "chat-turn-two-0002";
@@ -24,7 +25,7 @@ function fakeStorage() {
 /** One real IdleTimer behind a namespace, as the Durable Object would be. */
 function oneObject(now: () => number) {
   const store = fakeStorage();
-  const timer = new IdleTimer(store.storage, ENV, (async () => Response.json([])) as typeof fetch, now);
+  const timer = new IdleTimer(store.storage, null, now);
   const namespace: IdleNamespace = {
     idFromName: (name) => ({ name }) as unknown as DurableObjectId,
     get: () => ({
@@ -34,17 +35,6 @@ function oneObject(now: () => number) {
     }),
   };
   return { timer, namespace, store };
-}
-
-/** Browserbase with no browser running and none it will start: the run stops at "no browser is free". */
-function fakeApi() {
-  const calls: string[] = [];
-  const fetcher = (async (input: RequestInfo | URL) => {
-    calls.push(String(input));
-    if (String(input).endsWith("/sessions?status=RUNNING")) return Response.json([]);
-    return new Response("", { status: 500 });
-  }) as typeof fetch;
-  return { calls, fetcher };
 }
 
 describe("the browser lease: one driver at a time", () => {
@@ -84,7 +74,7 @@ describe("the browser lease: one driver at a time", () => {
       order.push("unlock");
       return out;
     };
-    const timer = new IdleTimer(store.storage, ENV, fetch, () => 0, exclusive);
+    const timer = new IdleTimer(store.storage, null, () => 0, exclusive);
     await timer.claim(JOB, LEASE_MS);
     await timer.release(JOB);
     expect(order).toEqual(["lock", "unlock", "lock", "unlock"]);
@@ -108,14 +98,16 @@ describe("the browser lease: one driver at a time", () => {
 });
 
 describe("/browse with a holder", () => {
-  const browse = (env: Record<string, unknown>, holder: string | null, api = fakeApi(), path = "/browse") =>
-    browseOnBrowserbase(env as typeof ENV, path, { provider: "browserbase", owner: OWNER, steps: [{ do: "read" }], ...(holder ? { holder } : {}) }, api.fetcher);
+  /** A fresh ledger per test, so one test's kept browser is not the next one's. */
+  const envWith = (namespace: IdleNamespace) => ({ ...ledgerEnv(new BrowseLedger(kv())), BROWSER_IDLE: namespace });
+  const browse = (env: ReturnType<typeof envWith>, holder: string | null, api = vendor(), path = "/browse") =>
+    browseOnBrowserUse(env, path, { owner: OWNER, steps: [{ do: "read" }], ...(holder ? { holder } : {}) }, api.fetcher, driveOk);
 
   it("answers 409 busy and runs nothing while another holder drives the browser", async () => {
     const { namespace } = oneObject(() => 0);
-    const env = { ...ENV, BROWSER_IDLE: namespace };
+    const env = envWith(namespace);
     await browse(env, JOB);
-    const api = fakeApi();
+    const api = vendor();
     const response = await browse(env, TURN, api);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ busy: true });
@@ -125,7 +117,7 @@ describe("/browse with a holder", () => {
   it("keeps the browser ninety seconds past a step, then frees it", async () => {
     let now = 0;
     const { namespace, store } = oneObject(() => now);
-    const env = { ...ENV, BROWSER_IDLE: namespace };
+    const env = envWith(namespace);
     await browse(env, JOB);
     expect(store.data.get("lease")).toEqual({ holder: JOB, until: LEASE_MS });
     now += LEASE_MS + 1;
@@ -135,29 +127,29 @@ describe("/browse with a holder", () => {
   it("holds the browser for the run while a call is under way", async () => {
     const { namespace, store } = oneObject(() => 0);
     let during: unknown = null;
-    const api = fakeApi();
-    const watching = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const env = envWith(namespace);
+    await browseOnBrowserUse(env, "/browse", { owner: OWNER, steps: [{ do: "read" }], holder: JOB }, vendor().fetcher, async (...args) => {
       during = store.data.get("lease");
-      return await api.fetcher(input, init);
-    }) as typeof fetch;
-    await browseOnBrowserbase({ ...ENV, BROWSER_IDLE: namespace }, "/browse", { owner: OWNER, steps: [{ do: "read" }], holder: JOB }, watching);
+      void args;
+      return await driveOk();
+    });
     expect(during).toEqual({ holder: JOB, until: RUN_LEASE_MS });
   });
 
   it("lets the next holder in at once after /browse/release", async () => {
     const { namespace } = oneObject(() => 0);
-    const env = { ...ENV, BROWSER_IDLE: namespace };
+    const env = envWith(namespace);
     await browse(env, JOB);
-    const released = await browseOnBrowserbase(env, "/browse/release", { owner: OWNER, holder: JOB }, fakeApi().fetcher);
+    const released = await browseOnBrowserUse(env, "/browse/release", { owner: OWNER, holder: JOB }, vendor().fetcher, driveOk);
     expect(await released.json()).toEqual({ released: true });
     expect((await browse(env, TURN)).status).not.toBe(409);
   });
 
   it("runs a call with no holder as before, neither taking nor checking the lease", async () => {
     const { namespace, store } = oneObject(() => 0);
-    const env = { ...ENV, BROWSER_IDLE: namespace };
+    const env = envWith(namespace);
     await browse(env, JOB);
-    const api = fakeApi();
+    const api = vendor();
     expect((await browse(env, null, api)).status).not.toBe(409);
     expect(api.calls.length).toBeGreaterThan(0);
     expect(store.data.get("lease")).toMatchObject({ holder: JOB });
@@ -170,31 +162,10 @@ describe("/browse with a holder", () => {
     expect(RUN_LEASE_MS).toBeLessThanOrEqual(3 * 60_000);
   });
 
-  it("the next holder after one that disconnected drives the same running browser, never a fresh one", async () => {
-    let now = 0;
-    const { namespace } = oneObject(() => now);
-    const env = { ...ENV, BROWSER_IDLE: namespace };
-    const calls: Array<{ method: string; url: string }> = [];
-    const running = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ method: init?.method ?? "GET", url: String(input) });
-      if (String(input).endsWith("/sessions?status=RUNNING")) return Response.json([{ id: "theirs-still", connectUrl: "wss://c/theirs-still", userMetadata: { owner: OWNER } }]);
-      return Response.json({});
-    }) as typeof fetch;
-    // The first pass took the lease and was cut off; the browser it drove is still up.
-    await browseOnBrowserbase(env, "/browse", { owner: OWNER, steps: [{ do: "read" }], holder: JOB }, running);
-    now += LEASE_MS + 1;
-    calls.length = 0;
-    const response = await browseOnBrowserbase(env, "/browse", { owner: OWNER, steps: [{ do: "read" }], holder: TURN }, running);
-    expect(response.status).not.toBe(409);
-    expect(await response.json()).toMatchObject({ session: "theirs-still" });
-    // No new browser was asked for, and the running one was not let go.
-    expect(calls.filter((c) => c.method === "POST")).toEqual([]);
-  });
-
   it("logs the lease changing hands by owner tag and holder, and nothing else", async () => {
     let now = 0;
     const { namespace } = oneObject(() => now);
-    const env = { ...ENV, BROWSER_IDLE: namespace };
+    const env = envWith(namespace);
     const lines: Array<Record<string, unknown>> = [];
     const spy = vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(JSON.parse(line)));
     try {
@@ -202,7 +173,7 @@ describe("/browse with a holder", () => {
       await browse(env, TURN);
       now += LEASE_MS + 1;
       await browse(env, TURN);
-      await browseOnBrowserbase(env, "/browse/release", { owner: OWNER, holder: TURN }, fakeApi().fetcher);
+      await browseOnBrowserUse(env, "/browse/release", { owner: OWNER, holder: TURN }, vendor().fetcher, driveOk);
     } finally {
       spy.mockRestore();
     }

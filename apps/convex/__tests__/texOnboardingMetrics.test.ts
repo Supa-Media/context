@@ -16,6 +16,11 @@
  *   `labOnboardingHandler` skipping the developer check           1 failed ("counts for a developer only")
  *   `deletePersonalRows` leaving onboarding events                1 failed ("an account's events go with it")
  *   `countRealAsk` skipping the tool check                         1 failed ("a 1:1 text answered with a tool ...")
+ *
+ * ## Sabotage record (2026-12-09, "left")
+ *
+ *   `hasLeft` ignoring `lastText`                                  2 failed ("left: no 1:1 text ...", "the last 1:1 text ...")
+ *   `lastTextOf` counting a group turn                             1 failed ("the last 1:1 text ...")
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -24,7 +29,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost, seedGoogleConnection, setupTest, type TestConvex } from "./fixtures.helpers";
 import { ACCESS_A, ACCESS_B, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
-import { capabilitiesAt, causeOf, lifeRung, onboardingEventOf, type PersonFacts } from "../functions/lib/texOnboarding";
+import { capabilitiesAt, causeOf, hasLeft, LEFT_AFTER_DAYS, lifeRung, onboardingEventOf, type PersonFacts } from "../functions/lib/texOnboarding";
 import { factsOf, recordOnboarding, rungsOf } from "../functions/texOnboarding";
 import { deletePersonalRows } from "../functions/lib/account/personalRows";
 import type { UsageExport } from "../functions/usagePeople";
@@ -43,7 +48,18 @@ async function post(t: TestConvex, path: string, body: unknown, secret = AGENT_S
   return { status: response.status, body: response.status === 200 ? ((await response.json()) as Record<string, unknown>) : null };
 }
 
-const empty = (joined = T0): PersonFacts => ({ joined, handle: null, gmail: [], calendar: [], connectors: [], routines: [], steps: [], facts: [] });
+const empty = (joined = T0): PersonFacts => ({ joined, handle: null, gmail: [], calendar: [], connectors: [], routines: [], steps: [], facts: [], lastText: null });
+
+describe("left, from the last 1:1 text (A6)", () => {
+  const N = LEFT_AFTER_DAYS * DAY;
+  test("left: no 1:1 text in the threshold's days, counted from sign-up when they never texted; a text brings them back", () => {
+    expect(hasLeft(empty(), T0 + N - 1)).toBe(false);
+    expect(hasLeft(empty(), T0 + N)).toBe(true);
+    expect(hasLeft({ ...empty(), lastText: T0 + DAY }, T0 + N)).toBe(false);
+    expect(hasLeft({ ...empty(), lastText: T0 + DAY }, T0 + DAY + N)).toBe(true);
+    expect(rungsOf({ ...empty(), lastText: T0 + N }, T0 + N + 1).left).toBe(false);
+  });
+});
 
 describe("the life rung, from facts with times (B2a)", () => {
   test("low on the ladder: setup done, one Gmail, two things remembered, is (b), with Email and one ask short of Habit", () => {
@@ -212,6 +228,23 @@ describe("real asks are counted from Tex's turns", () => {
     const facts = await t.run((ctx) => factsOf(ctx, ada));
     expect(facts?.facts.filter((f) => f.name === "real_asks").map((f) => f.value)).toEqual([1, 2]);
   });
+
+  test("the last 1:1 text is their latest texted 1:1 turn; a group turn is not one, and none is null", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada", ADA);
+    expect((await t.run((ctx) => factsOf(ctx, ada)))?.lastText).toBeNull();
+    const { accessToken } = (await post(t, "/agent-texts/session", { phone: ADA })).body as { accessToken: string };
+    const turn = (kind: string) =>
+      gatewayPost(t, "/gateway/agent-turn", { accessToken, expectedWorkspaceId: null, provider: "builtin", model: "@cf/fake/model", outcome: "answered", kind, ms: 1, modelMs: 1, toolMs: 0, rounds: 1, inputTokens: 1, outputTokens: 1, trace: [{ kind: "model", ok: true, ms: 1 }] });
+    await turn("group");
+    expect((await t.run((ctx) => factsOf(ctx, ada)))?.lastText).toBeNull();
+    await turn("one");
+    const [row] = await t.run((ctx) => ctx.db.query("agentTurns").order("desc").take(1));
+    const facts = await t.run((ctx) => factsOf(ctx, ada));
+    expect(facts?.lastText).toBe(row.at);
+    expect(facts === null ? null : rungsOf(facts, row.at + LEFT_AFTER_DAYS * DAY).left).toBe(true);
+    expect(facts === null ? null : rungsOf(facts, row.at + LEFT_AFTER_DAYS * DAY - 1).left).toBe(false);
+  });
 });
 
 describe("the control plane records a Google connect's moments itself", () => {
@@ -268,6 +301,7 @@ describe("the Lab's onboarding map", () => {
     expect(answer.body?.status).toBe("ok");
     const funnel = answer.body?.funnel as Record<string, any>;
     expect(funnel.days).toBe(7);
+    expect(funnel.left).toBe(0);
     expect(funnel.steps.about_you.skipped).toBe(1);
     expect(funnel.connects.gmail.started).toBe(1);
     expect(Object.values(funnel.rungs.now as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(funnel.people);
@@ -284,7 +318,7 @@ describe("the usage export and the account's own rows", () => {
     await t.run((ctx) => recordOnboarding(ctx, ada, { kind: "step", name: "gmail", outcome: "skipped" }));
     const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since: Date.now() - DAY });
     expect(exported.onboarding.events.map((e) => [e.userId, e.kind, e.name, e.outcome])).toEqual([[ada, "step", "gmail", "skipped"]]);
-    expect(exported.onboarding.rungs).toEqual([expect.objectContaining({ userId: ada, now: "a", day1: null, day7: null, has: [] })]);
+    expect(exported.onboarding.rungs).toEqual([expect.objectContaining({ userId: ada, now: "a", day1: null, day7: null, has: [], lastText: null })]);
   });
 
   test("an account's events go with it", async () => {

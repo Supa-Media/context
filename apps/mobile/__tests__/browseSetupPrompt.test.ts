@@ -345,8 +345,8 @@ describe("a layout on its way is not a broken context", () => {
     // Where a note would be — in place of "Choose a note", not stretched
     // across the notice band above it.
     expect(container.textContent).not.toMatch(/Choose a note/);
-    // The standard folders and the privacy file, each still on its way.
-    for (const row of ["projects", "areas", "resources", "archive", "privacy.md"]) {
+    // The standard folders and the first note, each still on its way.
+    for (const row of ["projects", "areas", "resources", "archive", "index.md"]) {
       expect(find(container, `browse-laying-out-${row}`)).not.toBeNull();
     }
     expect(container.querySelector('[aria-label="written"]')).toBeNull();
@@ -395,7 +395,7 @@ describe("a layout on its way is not a broken context", () => {
       // card stays, ticked, and the warning stays away.
       render(emptyContextConsole({ scaffoldReason: "created", manifestUsable: false }));
       expect(find(container, "browse-laying-out")?.textContent).toMatch(/folders are ready/);
-      // Every row ticked — the folders and the privacy file alike.
+      // Every row ticked — the folders and the first note alike.
       const rows = container.querySelectorAll('[data-testid^="browse-laying-out-"]').length;
       expect(rows).toBeGreaterThan(1);
       expect(container.querySelectorAll('[aria-label="written"]')).toHaveLength(rows);

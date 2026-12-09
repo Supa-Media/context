@@ -55,7 +55,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { PluginsPanel } from "../features/console/settings/panels/PluginsPanel";
 import { ThemeProvider } from "../features/design/theme";
-import { darkColors } from "../features/design/tokens";
+import { darkPhoneColors } from "../features/design/tokens/phoneColors";
 import type { ManagedInstallsView } from "../features/console/plugins/managedInstalls";
 import type { GrantActions, GrantsView, PluginGrant } from "../features/console/plugins/grants";
 import type { BrowseView } from "../features/console/plugins/lifecycle";
@@ -274,7 +274,7 @@ describe("a choice is still a door", () => {
 });
 
 describe("the switch is the control, and the pill is the state", () => {
-  test("the switch is drawn in the accent, never in the healthy tone", () => {
+  test("the switch is drawn in ink, never in the accent or the healthy tone", () => {
     const container = panel({
       grants: { grants: [grant()], loading: false, egress: false, actions: CAN_GRANT },
       runtime: {
@@ -288,8 +288,10 @@ describe("the switch is the control, and the pill is the state", () => {
       `[data-testid='plugin-switch-${PLUGIN_ID}-track']`,
     ) as HTMLElement;
     const paint = window.getComputedStyle(track).backgroundColor;
-    expect(paint).toBe(rgb(darkColors.accent));
-    expect(paint).not.toBe(rgb(darkColors.ok));
+    // This panel is laid out at a phone's width, so the palette in force is the phone one.
+    expect(paint).toBe(rgb(darkPhoneColors.text));
+    expect(paint).not.toBe(rgb(darkPhoneColors.accent));
+    expect(paint).not.toBe(rgb(darkPhoneColors.ok));
   });
 
   /*

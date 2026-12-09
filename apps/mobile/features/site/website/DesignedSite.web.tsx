@@ -25,6 +25,7 @@ import { PREFETCH_LIMIT } from "../siteAnswers";
 import { designedPageHtml, sitePathOf } from "./designHtml";
 import { loadTurnstile, SITE_KEY } from "../../share/HumanCheck.web";
 import { wireSiteForms, type SiteFormCheck, type SiteFormSubmit } from "./siteForms";
+import { applySiteParams } from "./siteParams";
 import { adoptSiteSheet, canAdoptSheets } from "./siteSheet";
 
 export const designedSiteAvailable = true;
@@ -169,6 +170,13 @@ export function DesignedSite({
       root.removeEventListener("focusin", onIntent);
     };
   }, [html, hrefFor, navigate, prefetch, view.routePath]);
+
+  // The address's query picks what shows and fills fields, before forms are wired (`siteParams.ts`).
+  useEffect(() => {
+    const root = container.current;
+    if (root === null) return;
+    return applySiteParams(root, window.location.search);
+  }, [html]);
 
   // A form the site drew is sent through its collect link, never by the browser (`siteForms.ts`).
   useEffect(() => {

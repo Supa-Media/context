@@ -150,7 +150,7 @@ export function workspaceToolDefinitions() {
         "The workspaces the person has been invited to and can still answer, by @handle, name and role, and their " +
         "answer to one. With no workspace, lists them. With workspace and answer join, makes them a member; with " +
         "answer decline, says no, and the invitation is gone. Answer only with the person's own yes or no: " +
-        "offer it as \"You've been invited to @handle. Want to join it?\", never naming who invited them or who is in it.",
+        "offer it as \"You've been invited to @handle. Want to join it?\" (with who invited them when the list names them), never who else is in it.",
       inputSchema: {
         type: "object",
         properties: {

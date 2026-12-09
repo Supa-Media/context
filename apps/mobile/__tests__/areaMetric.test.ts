@@ -181,6 +181,19 @@ describe("an area's metric is a workspace metric by name", () => {
     expect(headlineOf(seatOf("areas/feedback", "areas", [note("areas/feedback/about.md", { metrics: ["2-day plain"] })]), bare)!.value).toBeNull();
   });
 
+  test("hold: last reads the newest earlier period with a value while this one has no rows, as the gateway does", () => {
+    // Workhorse, 2026-12-09: a score written once a day read nothing from 00:00 UTC until its morning run.
+    const [bare, kept] = metricsIn("data/metrics", [
+      note("data/metrics/kept.md", { metric: "Kept", formula: "sum(stripe/revenue.usd)", every: "day", hold: "last" }),
+      note("data/metrics/bare.md", { metric: "Bare", formula: "sum(stripe/revenue.usd)", every: "day" }),
+    ]);
+    const rows = sheetOfText("date:date,plan,usd:number\n2026-11-22,Team,61\n");
+    const held = workOut(kept!, () => rows, NOW);
+    expect([held.latest.status, held.latest.value, held.shown]).toEqual(["ok", 61, "61"]);
+    expect(held.periods.at(-1)?.status).toBe("no_data");
+    expect(workOut(bare!, () => rows, NOW).latest.status).toBe("no_data");
+  });
+
   test("a reader who cannot read the metric note gets the area's metrics.csv, or nothing", () => {
     const ws = workspace([], [], DATA_NOTES.filter((each) => !each.path.endsWith("revenue-per-ai-dollar.md")));
     expect(areaReading({ name: "Revenue per AI dollar", target: "over $5" }, ws, undefined)).toBeUndefined();

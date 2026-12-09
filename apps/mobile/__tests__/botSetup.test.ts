@@ -6,7 +6,7 @@
  * A BOT'S SETUP IS ON ITS OWN PAGE, ONE PROMPT FOR EVERY AREA IT WORKS IN.
  *
  * Dev, 2026-11-27: "the setup options should be in the bot page". Its setup prompt names each area it owns or acts in,
- * their modes and whom it acts for, and says how it reaches Context: a webhook, or checking in every 5 minutes.
+ * their modes and whom it acts for, and says how it reaches Context: a webhook, or checking in every 15 minutes.
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
@@ -105,7 +105,7 @@ describe("a bot's setup on its page", () => {
     await show(undefined);
     expect(one("bot-setup-way-check").getAttribute("aria-checked")).toBe("true");
     // Its app's way, and why (`botApps.cjs`).
-    expect(strip(one("bot-setup-why").textContent)).toContain("Muse checks in every 5 minutes");
+    expect(strip(one("bot-setup-why").textContent)).toContain("Muse checks in every 15 minutes");
     const text = await promptText();
     expect(text).toContain('for: "Pipeline"');
     expect(text).not.toContain("header_from_shell");
@@ -120,8 +120,8 @@ describe("the steps that set a bot up or bring it back", () => {
   test("a check-in bot that never checked in: copy, paste into its own chat in its app, green at its first check-in", async () => {
     await show(undefined);
     expect(strip(one("bot-setup-steps").textContent)).toContain("Set up Pipeline");
-    expect(strip(one("bot-setup-step-paste").textContent)).toBe("Paste it into Pipeline's own chat in Muse. It connects to Context, asks you to sign in, and sets up its check-in every 5 minutes.");
-    expect(strip(one("bot-setup-step-green").textContent)).toBe("The status above turns green at its first check-in, within 5 minutes.");
+    expect(strip(one("bot-setup-step-paste").textContent)).toBe("Paste it into Pipeline's own chat in Muse. It connects to Context, asks you to sign in, and sets up its check-in every 15 minutes.");
+    expect(strip(one("bot-setup-step-green").textContent)).toBe("The status above turns green at its first check-in, within 15 minutes.");
   });
 
   test("copying ticks step 1", async () => {
@@ -136,7 +136,7 @@ describe("the steps that set a bot up or bring it back", () => {
     // Dev, 2026-11-27: "no instructions on how to get it back in good standing?"
     await show(undefined, { checkedAt: Date.now() - 60 * 60 * 1000 });
     expect(strip(one("bot-setup-steps").textContent)).toContain("Get Pipeline checking in again");
-    expect(strip(one("bot-setup-step-paste").textContent)).toContain("It sets its 5-minute check-in up again");
+    expect(strip(one("bot-setup-step-paste").textContent)).toContain("It sets its 15-minute check-in up again");
     unmounts.pop()!();
     await show(undefined, { me: "@tess", checkedAt: Date.now() - 60 * 60 * 1000 });
     expect(strip(one("bot-setup-fix").textContent)).toBe("To fix it, @nora pastes its setup prompt into Pipeline again.");

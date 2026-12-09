@@ -22,6 +22,8 @@
  * - `ws.mail.filed {path, sender, client, outcome}` → `{served, recorded}` and `ws.mail.tally {prefixes?, since}` →
  *   `{served, rows}`: each line a bound bot sent to agent mail, filed or refused, and the tally per sender of those in
  *   some mail folders (`mailRefusals.js`; the dry run and the first-retry fix rate). No words are kept.
+ * - `ws.mail.key {path, sender, key, at?, answer?}` → `{served, found, sent?}` or `{served, kept}`: a send's key, so a
+ *   retry appends nothing (`mailSendKeys.js`). Without `at` it looks the key up; with `at` it keeps the send.
  *
  * All are judged as a read is (`judgeFor`): a reader who may not see the note gets `found: false`, the same as a
  * note that is not there. Served only in a workspace whose notes live here; elsewhere `{served: false}` and the
@@ -37,10 +39,11 @@ import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 import { isArchivedPath } from "../mail/archive.js";
 import { readersOf, waitingFor } from "./mailReaders.js";
+import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -179,6 +182,15 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     if (note === null) return { served: true, recorded: false };
     const ledger = (store.mailRefusals ??= mailRefusals(store.sql));
     return { served: true, recorded: ledger.record(note.row.id, { sender: fields.sender, client: fields.client ?? null, outcome: fields.outcome, unnamed: fields.unnamed === true, unbound: fields.unbound === true }) };
+  }
+  // A send's key: looked up before a send, kept around it (`mailSendKeys.js`, SUPA-177).
+  if (op === MAIL_OPS.KEY) {
+    if (typeof fields.key !== "string" || !SEND_KEY.test(fields.key)) throw new MailAskRefused("a send's key is 1 to 200 letters, digits, dots, colons, dashes or underscores");
+    if (typeof fields.sender !== "string" || fields.sender === "") throw new MailAskRefused("a send's key names its sender");
+    if (note === null) return { served: true, found: false };
+    const keys = (store.mailSendKeys ??= mailSendKeys(store.sql));
+    if (fields.at === undefined) return { served: true, found: true, sent: keys.get(note.row.id, fields.sender, fields.key) };
+    return { served: true, kept: keys.put(note.row.id, fields.sender, fields.key, { at: fields.at, answer: typeof fields.answer === "string" ? fields.answer : null }) };
   }
   if (op === MAIL_OPS.READ || op === MAIL_OPS.READS) {
     if (note === null) return op === MAIL_OPS.READ ? { served: true, recorded: false } : { served: true, found: false };

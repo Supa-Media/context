@@ -5,6 +5,7 @@ import {
   laysOutAfterDryRun,
   afterName,
   afterStorage,
+  forkStage,
   headerLabel,
   stepTitle,
   type StepKey,
@@ -167,5 +168,26 @@ describe("an empty bucket somebody brought", () => {
     expect(laysOutAfterDryRun("existing-context")).toBe(false);
     expect(laysOutAfterDryRun(undefined)).toBe(false);
     expect(laysOutAfterDryRun("created")).toBe(false);
+  });
+});
+
+/**
+ * SUPA-199 step 2: no storage question at sign-up. Where the free start is
+ * offered it is taken for the person; the cards are drawn only where nothing
+ * can be started, or a start failed and needs a way on.
+ */
+describe("forkStage", () => {
+  test("a free start is taken without asking", () => {
+    expect(forkStage({ kind: "free" }, true, undefined)).toBe("start");
+  });
+  test("an unanswered offer waits rather than drawing a one-card fork", () => {
+    expect(forkStage(null, false, undefined)).toBe("wait");
+  });
+  test("a deployment that can start nothing still asks", () => {
+    expect(forkStage(null, true, undefined)).toBe("ask");
+    expect(forkStage({ kind: "paid" }, true, undefined)).toBe("ask");
+  });
+  test("a failed free start asks, so the failure has a way on", () => {
+    expect(forkStage({ kind: "free" }, true, "That did not go through.")).toBe("ask");
   });
 });

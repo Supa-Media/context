@@ -11,11 +11,21 @@ import { appOrigin, sendAccountMail } from "./lib/accountMail";
 import {
   cancelPendingRecoveries,
   confirmedEmailsOf,
+  liveSessionOf,
   phoneSignInPaused,
   requireEmailProof,
   signOutSessions,
 } from "./lib/emailProof";
 import { TEXTS_CLIENT_ID } from "./textLinks";
+import {
+  cleanLabel,
+  DEVICE_ID,
+  deviceMode,
+  newDeviceId,
+  recordDevice,
+  REPORT_GRACE_MS,
+  signedInFromKnownDevices,
+} from "./lib/signInDevices";
 
 /**
  * Every sign-in by phone is told to every email on the account (board k3),
@@ -43,12 +53,78 @@ function newToken(): string {
  * never sent for a sign-in that did not happen.
  */
 export async function scheduleSignInAlert(ctx: MutationCtx, userId: Id<"users">, phone: string): Promise<void> {
-  await ctx.scheduler.runAfter(0, internal.functions.signInAlerts.sendAlert, {
-    userId,
-    phoneLast4: phone.slice(-4),
-    at: Date.now(),
-  });
+  const alert = { userId, phoneLast4: phone.slice(-4), at: Date.now() };
+  // With device alerts on, the sign-in's device gets REPORT_GRACE_MS to say
+  // it is one this account knows; a new device, or none, is mailed as before.
+  if (deviceMode() === "alerts") {
+    await ctx.scheduler.runAfter(REPORT_GRACE_MS, internal.functions.signInAlerts.alertUnlessKnownDevice, alert);
+    return;
+  }
+  await ctx.scheduler.runAfter(0, internal.functions.signInAlerts.sendAlert, alert);
 }
+
+/** The alert for a phone sign-in, unless every session it made came from a known device. */
+export const alertUnlessKnownDevice = internalMutation({
+  args: { userId: v.id("users"), phoneLast4: v.string(), at: v.number() },
+  returns: v.null(),
+  handler: async (ctx, alert) => {
+    if (await signedInFromKnownDevices(ctx, alert.userId, alert.at)) return null;
+    await ctx.scheduler.runAfter(0, internal.functions.signInAlerts.sendAlert, alert);
+    return null;
+  },
+});
+
+/**
+ * The signed-in session reports the device it signed in from (sign-in alerts
+ * step 2, `lib/signInDevices.ts`). `device` is the id this server issued it
+ * before, if it has one: the router passes the web's httpOnly cookie, the
+ * phone app its keychain copy. Answers the id to keep, which is a new one
+ * whenever the offered one is missing, malformed or was never issued here,
+ * and nothing at all while `SIGN_IN_DEVICES` is off.
+ */
+export const reportDevice = action({
+  args: { device: v.optional(v.string()), label: v.string() },
+  returns: v.object({ device: v.optional(v.string()) }),
+  handler: async (ctx, { device, label }): Promise<{ device?: string }> => {
+    if (deviceMode() === "off") return {};
+    const offered = device !== undefined && DEVICE_ID.test(device) ? device : null;
+    const minted = newDeviceId();
+    const used = await ctx.runMutation(internal.functions.signInAlerts.recordSignInDevice, {
+      offered: offered === null ? null : await hashToken(offered),
+      minted: await hashToken(minted),
+      label: cleanLabel(label),
+    });
+    if (used === null) return {};
+    return { device: used === "offered" ? offered! : minted };
+  },
+});
+
+export const recordSignInDevice = internalMutation({
+  args: { offered: v.union(v.string(), v.null()), minted: v.string(), label: v.string() },
+  returns: v.union(v.literal("offered"), v.literal("minted"), v.null()),
+  handler: async (ctx, args) => {
+    if (deviceMode() === "off") return null;
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return null;
+    const sessionId = await liveSessionOf(ctx, userId);
+    if (sessionId === null) return null;
+    return await recordDevice(ctx, { userId, sessionId, ...args });
+  },
+});
+
+/** Devices not signed in from for 90 days are forgotten. */
+export const purgeExpiredDevices = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const old = await ctx.db
+      .query("signInDevices")
+      .withIndex("by_expiresAt", (q) => q.lt("expiresAt", Date.now()))
+      .take(200);
+    for (const row of old) await ctx.db.delete(row._id);
+    return null;
+  },
+});
 
 export const storeAlert = internalMutation({
   args: { userId: v.id("users"), hashedToken: v.string(), phoneLast4: v.string(), at: v.number() },

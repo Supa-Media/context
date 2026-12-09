@@ -5,7 +5,6 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Dot } from "../../../../design/components/Dot";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
@@ -101,13 +100,11 @@ export function RankedTrail({
     // Beside an open panel in a laptop window: the name keeps the room, health is a dot where it needs a look, the owner a face.
     return (
       <View style={[styles.trail, styles.trailMid]} testID="projects-trail">
-        <View style={styles.dotCell}>
-          {done || health.tone === "ok" ? null : (
-            <View accessibilityLabel={health.label} testID="projects-health">
-              <Dot tone={health.tone} />
-            </View>
-          )}
-        </View>
+        {done || health.tone === "ok" ? null : (
+          <Pill tone={health.tone} numberOfLines={1} testID="projects-health" style={styles.healthWords}>
+            {health.label}
+          </Pill>
+        )}
         <OwnerFace face={face} size={18} />
         <View style={styles.phoneDone} testID="projects-percent">
           {meter}
@@ -183,7 +180,7 @@ const makeStyles = (colors: Colors) =>
     /** The mid row's narrower cells: "3d" and "12 PRs" at their own widths. */
     updatedCellMid: { width: 36 },
     linksCellMid: { width: 48 },
-    dotCell: { width: 8, alignItems: "center" },
+    healthWords: { flexShrink: 1, minWidth: 0 },
     trailMid: { gap: space.x2 },
     linkHover: { color: colors.text, textDecorationLine: "underline" },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },

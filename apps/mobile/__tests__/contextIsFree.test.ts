@@ -212,7 +212,7 @@ describe("choosing storage, while Context is free", () => {
         onRetry: () => {},
       }),
     );
-    expect(root.textContent).toContain("Creating your bucket");
+    expect(root.textContent).toContain("Almost ready");
     expect(root.textContent).not.toMatch(/Free|no card|Paid|payment/i);
   });
 });

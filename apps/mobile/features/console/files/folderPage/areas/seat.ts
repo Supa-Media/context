@@ -165,7 +165,7 @@ export interface Card {
   readonly worksIn?: readonly string[];
   /**
    * What a bot's card states for agent mail v2 (change 7, Seyi 2026-12-05; `@context/shared/src/botPresence.cjs`): how
-   * it runs (`runtime:` loop, webhook or runner, else from its reach), minutes between its checks (`checks_every:`, 5
+   * it runs (`runtime:` loop, webhook or runner, else from its reach), minutes between its checks (`checks_every:`, 15
    * with none), the same-owner bot that backs it up (`backup:`, a name as written), and whether it is paused.
    */
   readonly runtime?: BotRuntime;
@@ -587,4 +587,16 @@ export function reachLine(card: Card): string {
     if (card.vault !== "") out.push(`login in the vault: ${card.vault}`);
   }
   return out.join(" · ");
+}
+
+/**
+ * The bots a Delegate menu offers, the area owner's own first, each half in the order given. A delegate acts for the
+ * owner, so their bots are the likely pick, and in a workspace with many bots they are no longer below the fold (Sayo,
+ * 2026-12-08: "i can't even scroll to see my own bots").
+ */
+export function ownersBotsFirst(bots: readonly string[], owner: string | null, belongsTo: (bot: string) => string): string[] {
+  const key = (word: string) => word.trim().toLowerCase();
+  if (owner === null || key(owner) === "") return [...bots];
+  const theirs = bots.filter((bot) => key(belongsTo(bot)) === key(owner));
+  return [...theirs, ...bots.filter((bot) => !theirs.includes(bot))];
 }

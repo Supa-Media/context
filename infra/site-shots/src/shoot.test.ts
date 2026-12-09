@@ -201,7 +201,7 @@ describe("the entry module", () => {
       expect(response.status).toBe(503);
       const lines = logged.mock.calls.map(([line]) => String(line));
       const failed = lines.map((line) => JSON.parse(line)).find((line) => line.event === "site_shots_read_failed");
-      expect(failed).toMatchObject({ stage: "launch", refused: true, browserbase: false });
+      expect(failed).toMatchObject({ stage: "launch", refused: true, browserUse: "not_configured" });
       expect(lines.join("\n")).not.toContain("slow.example.com");
     } finally {
       vi.unstubAllGlobals();

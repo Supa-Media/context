@@ -138,3 +138,47 @@ left as written"); listing any label puts them on the List
 (`objectProjectIds.test.mjs`, "only the workspace's own labels make a
 project"); a List that never numbers goes empty for every workspace not
 backfilled (`projectListRoute.test.mjs`, "a workspace never numbered").
+
+## The id-giving save also starts the lifecycle (2026-12-09)
+
+Asked by Dev2 on 2026-12-08 ("new projects made should automatically always
+have a lifecycle tracker"), briefed in @supa `projects/lifecycle-on-create`
+(SUPA-191), approved by Seyi and Urkel. The save that hands a project its id
+is the one place every new project passes through: an agent's `write`, an app
+save, and the `project_ids` backfill. That save now also does three things
+(`apps/mcp/src/projects/lifecycleOnCreate.js`).
+
+First, it writes `lifecycle.csv` beside the front note. The file is a copy of
+the nearest `lifecycle.csv` above the project, usually the workspace's
+`projects/lifecycle.csv`. The copy has the `state`, `by`, `at`, `link` and
+`approved` columns, with every state reset. The `brief` step is `active`, or
+the first step if there is no `brief`. A "project owner" cell gets the
+project's owner. The file is written with one conditional create
+(`onlyIf: {absent: true}`), so a file that is already there is never
+overwritten, and neither is one a concurrent save made first. A project
+under `archive/` or a `_` folder gets no copy. A single-note project
+(`projects/x.md`) gets its own copy beside it as `projects/x.lifecycle.csv`,
+so the folder's shared `projects/lifecycle.csv` stays the template; the app
+reads the same path (Steve Jobs, 2026-12-09, aligning with context#513).
+
+The copy is never seen more widely than the front note. It takes its
+folder's tier when that tier is the note's. When the note is a private note
+in a team folder, the copy is pinned private before its bytes land. Its
+source must be a template the writer may see and no narrower than the copy.
+
+Second, the save fills a blank `owner:` with the writer, naming a bot as its
+bot.
+
+Third, the answer names a missing owner, priority (P0 to P4) or builder, and
+orient's `about: "health"` lists every project that leaves one out.
+
+`project_ids { lifecycles: true }` is the owner's one-time pass for projects
+made before (`dry_run` counts first). It never touches a file that is already
+there.
+
+What a "simplification" would cost: a plain put in place of the conditional
+create lets a racing save replace a person's own lifecycle
+(`lifecycleOnCreate.test.mjs`, "two concurrent saves write one lifecycle" and
+"an existing lifecycle.csv is never overwritten"). Copying from any template
+lets a private template's words reach a team project ("the copy never
+widens").

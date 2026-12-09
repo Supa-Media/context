@@ -26,7 +26,7 @@ export async function toolFillDates(store, scope, args = {}) {
     return toolError("Not run: this context's notes have not moved into its workspace object yet, so their history cannot be read here. Date properties still fill on every new save.");
   }
   const filled = `Filled date properties in ${page.filled} note${page.filled === 1 ? "" : "s"}`;
-  const looked = `${page.looked} had a date key with no value`;
+  const looked = store.addDates === true ? `${page.looked} had a date key empty or missing` : `${page.looked} had a date key with no value`;
   if (page.next !== null) return toolText(`${filled} (${looked} so far). More are left: call fill_dates again with args { after: ${JSON.stringify(page.next)} }.`);
   return toolText(`${filled}; ${looked}. That was every one.`);
 }

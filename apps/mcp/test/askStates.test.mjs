@@ -426,3 +426,58 @@ test("an ask handed to another bot carries its state, its clock starting for the
   assert.equal(w.row("ops-bot").sent_at, w.now());
   assert.equal(w.row("ops-bot").dead_at, null);
 });
+
+// Hermes t_yrxi (2026-12-09): a line to a bot that is no member of the note's mail is never seen there. Past the limit
+// it goes back to its sender as "recipient not a member", escalates to nobody, and comes back to life when the bot
+// joins: the join hands the bot the ask (`mailRedeliver.js`).
+// Sabotage: make `memberOfNote` in `areaRoutines.js` always answer true → the first test fails on the escalation; drop
+// `redeliver(...)` from `botMail.js` `check` → the second fails on the redelivered row.
+test("an ask to a bot that is no member of the note goes back to its sender, never escalated (Hermes t_yrxi)", { skip }, async () => {
+  const w = world();
+  // Kbot holds growth, not ops, and never joined ops' mail.
+  w.ask("m1", TO_WORKER, { from: "ada-bot", to: "kbot", text: "Can you look?", topic: "look" });
+  assert.ok(w.row("kbot"), "the ask is kept");
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  const row = w.row("kbot");
+  assert.equal(row.dead_reason, "not_member");
+  assert.equal(row.dead_owner, "ada-bot", "the sender owns it");
+  assert.equal(row.escalated_to, null, "escalated to nobody");
+  assert.notEqual(row.escalation_closed_at, null);
+  assert.deepEqual(w.states().heldBy("helper-bot", () => true), [], "never Kim's delegate");
+  const store = (bot) => ({
+    objectBots: { check: async () => ({ items: [], previousAt: w.now() - 60_000, held: w.states().heldBy(bot, () => true), sent: w.states().sentBy(bot, () => true) }) },
+  });
+  const sender = (await botCheckAnswer(store("ada-bot"), "Ada Bot", null, w.now(), async () => [{ bot: "ada-bot", name: "Ada Bot" }])).content[0].text;
+  assert.match(sender, new RegExp(`dead letter: recipient not a member of ${TO_WORKER}: your ask to kbot`));
+  assert.match(sender, new RegExp(`your ask to kbot: recipient not a member of ${TO_WORKER}`));
+  assert.doesNotMatch(sender, /never saw/);
+  assert.doesNotMatch(sender, /Can you look/);
+});
+
+test("the area's holder and a joined bot are members; a bot that joins later is handed what it was asked", { skip }, () => {
+  const w = world();
+  // Worker holds ops: it reads ops' mail without joining, so its unseen ask escalates as before.
+  w.ask("m1", TO_WORKER, { from: "ada-bot", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + 1000);
+  w.ask("m1", TO_WORKER, { from: "ada-bot", to: "kbot", text: "Can you look?", topic: "look" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + 1000);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot");
+  assert.equal(w.row("kbot").dead_reason, "not_member");
+  // Kbot joins: the ask is handed to it again, alive, and it is now a member.
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + 60_000);
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { kind: "joined", from: "kbot", app: "Kbot", at: new Date(w.now()).toISOString() }));
+  const back = w.sql.exec("SELECT * FROM ws_bot_asks WHERE bot = 'kbot'").toArray();
+  assert.equal(back.length, 1);
+  assert.equal(back[0].ask, 1);
+  assert.equal(w.row("kbot").dead_at, null, "alive again");
+  assert.ok(w.told.some((message) => message.bot === "kbot"), "and told");
+  w.at(Date.parse(START) + 2 * LOOP_LIMIT_MS + 120_000);
+  w.routines.run();
+  assert.notEqual(w.row("kbot")?.dead_reason, "not_member", "a member now");
+  // The join is handed out once: saving again hands nothing more.
+  const told = w.told.length;
+  w.save("m1", TO_WORKER, w.notes.get("m1").text);
+  assert.equal(w.told.length, told);
+});

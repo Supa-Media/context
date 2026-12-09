@@ -61,7 +61,7 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
     const about = `${seat}/about.md`;
     const found = facts.props({ paths: [about] }, () => true).props?.find((each) => each.path === about) ?? null;
     if (found === null || found.sealed) return null;
-    const holder = botOfArea(found.props);
+    const holder = botOfArea(found.props, bots);
     return holder === null ? null : bots.mailOf(holder);
   }
 

@@ -50,7 +50,7 @@ describe("each row is done because of a fact", () => {
       grants: [],
     });
     expect(view.done).toBe(3);
-    expect(view.rows[1]!.sub).toBe("Our bucket · @ada");
+    expect(view.rows[1]!.sub).toBe("Ready · @ada");
     expect(view.rows[2]!.sub).toMatch(/Five folders/);
     expect(view.rows[3]!.state).toBe("current");
     expect(view.complete).toBe(false);

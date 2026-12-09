@@ -75,7 +75,8 @@ test.describe("side by side, on a wide screen", () => {
     const row = page.getByTestId("folder-row").filter({ hasText: /beta.launch/i });
     await expect(row).toBeVisible({ timeout: 15_000 });
     await expect(claude).toContainText("Marked Beta launch as in progress", { timeout: 15_000 });
-    await expect(row.getByTestId("status-dot-in-progress")).toBeVisible();
+    // The Projects List counts it in its In progress lane; it was To do a step ago.
+    await expect(page.getByRole("button", { name: "1 in progress" })).toBeVisible();
     await expect(claude).toContainText("Moved Website into Archive", { timeout: 15_000 });
     // The tree names folders without their number: `4-archive` is "archive".
     await expect(tree).toContainText(/archive\s*website/);

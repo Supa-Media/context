@@ -193,6 +193,26 @@ export function linkKindsOf(texts) {
  * Tex's that carried a link (`linkKindsOf`), and `code:signin` / `code:picture` for what code sent. Says which turn
  * a link in Tex's own words followed.
  */
+/**
+ * The typed-yes path (Dec 1 gap, tex#357): where in the thread the person typed their yes to Gmail, and how many
+ * sign-in links went before and after it. Null when they never typed it. Counts only, never words.
+ */
+export function typedYes(messages) {
+  const at = messages.findIndex(({ dir, text }) => dir !== "in" && String(text).trim() === GMAIL_YES);
+  if (at < 0) return null;
+  const links = (part) => part.filter(({ dir, text }) => dir === "in" && SIGN_IN.test(String(text).trim())).length;
+  return { before: links(messages.slice(0, at)), after: links(messages.slice(at + 1)) };
+}
+
+/**
+ * The typed-yes pass bar (Bug Basher, option (a), 10:14 AM ET Dec 9, SUPA-109 QA): Gmail offered sends the link (tex
+ * docs/decisions/texting-assistant/onboarding.md), so exactly one sign-in link in all, with Tex's offer or after the
+ * yes, never none and never two.
+ */
+export function typedYesProblems({ before, after }) {
+  return before + after === 1 ? [] : [`typed yes: ${before + after} sign-in links in all (expected exactly 1, with the offer or after the yes)`];
+}
+
 export function threadShape(messages) {
   return messages
     .map(({ dir, text }) => {
@@ -347,9 +367,17 @@ async function runScenario(env, { origin, preview }, name, log) {
     saidYes = true;
   }
   const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name), expectCurated: EXPECTS_CURATED.has(name) });
-  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
+  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); extra yes sent after a Gmail ask with no link: ${saidYes ? "yes" : "no"}`);
   const read = await chat.thread();
   const shape = read === null ? "unread" : threadShape(read.messages);
+  // A typed yes to Gmail, as a scenario's own text or the yes above: exactly one sign-in link, and only after it.
+  const yes = read === null ? null : typedYes(read.messages);
+  if (yes !== null) {
+    log(`${name}: typed yes to Gmail: yes; sign-in links before it: ${yes.before}, after it: ${yes.after}`);
+    verdict.problems.push(...typedYesProblems(yes));
+  } else if (EXPECTS_GMAIL.has(name)) {
+    verdict.problems.push("typed yes: the scenario's yes to Gmail is not in the thread");
+  }
   log(`${name}: thread ${shape}`);
   for (const line of texTextLines(env, name, phone, await texRead())) log(line);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);

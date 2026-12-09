@@ -212,6 +212,36 @@ minutes it can be in good standing".
   comment's line. Kept: a hash of each ask, its bot, due time and thread; never
   the words. A comment that tags nobody reaches the note's owner, in a reply as
   well as a new thread, unless the owner muted the thread.
+- **Lifecycle steps are asks too** (@supa `projects/lifecycle-inbox-tasks`,
+  signed off by Steve Jobs, Seyi and Urkel, 2026-12-08;
+  `workspaceStore/lifecycleAsks.js`). Each open step of a project's
+  `lifecycle.csv` (the app's rule: the first step not done or skipped, with its
+  neighbouring verification steps) is a `doc` ask, thread key
+  `lifecycle:<step id>`, for each of its owners (several are separated by `;`, as approvers are) and each approver not yet in its
+  `approved` column. A bot's name reaches its card; a person (handle, `name:`
+  or `aka:` on their person card) reaches their `delegate:`, and the line says
+  "for" them. A name that reaches nobody is listed in `orient { about:
+  "health" }` as "Step waits on X, who has no inbox". These rows skip the
+  queue's 14-day and 50-ask limits and start-clean, and only a save of the
+  sheet that moves the step drops them: a bot's reply or close never does.
+  Escalation reads them as any ask, by the step's `due`. The sheet's bytes are
+  in the files bucket, which the object cannot read, so every sheet save hands
+  its text over (`ws.form.saved`), and a check-in first sweeps the sheets whose
+  newest save the object has not read (`ws.lifecycle.stale`, a few at a time),
+  which is also how every step already open got its rows at launch. Kept:
+  paths, step ids, step names, names and due times. `CONTEXT_LIFECYCLE_INBOX =
+  "off"` turns it off.
+- **Pinned unblock asks** (phase 2, Seyi's ask via Grok Bot, 2026-12-08; plan
+  @supa `projects/lifecycle-inbox-tasks/pinned-unblock-plan.md`), behind
+  `CONTEXT_LIFECYCLE_PINNED = "on"`, off by default and on in staging and
+  production since Seyi's yes (2026-12-09). A won't-reply close (`close: true`) where a step's row
+  waits is refused, naming the step and what clears it: only the sheet moving
+  the step to done, or an approval in its approved column. Every step's line
+  carries an unblock note: what it waits on, since when, and the one action
+  that unblocks it, from the step's `done when` and `prompt` (kept cut to 240
+  characters). A `blocked` step asks only its owner, never its approvers
+  (Urkel, t_3li1). A sheet read under the other setting is read again by the
+  check-in sweep, so flipping the flag reaches every sheet without a save.
 - **The cheap call.** `orient { for: "<bot>", check: true }` records the
   check-in (`ws_bot_checks`, by mail name) and never builds the full holder
   answer. Nothing waiting: `Nothing new. Check again in 5 minutes.` Something

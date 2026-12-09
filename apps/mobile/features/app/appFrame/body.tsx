@@ -111,6 +111,7 @@ export function frameBody({
       */}
       <View
         style={[styles.editor, !compact && styles.editorCard]}
+        testID="frame-note-card"
         {...(regions.scrim ? INERT : null)}
         importantForAccessibility={regions.scrim ? "no-hide-descendants" : "auto"}
       >

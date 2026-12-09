@@ -183,7 +183,7 @@ export const signInUser = internalMutation({
 export async function newPhoneAccount(
   ctx: MutationCtx,
   phone: string,
-  { adConversions = true, signup = {} }: { adConversions?: boolean; signup?: { via?: "tex"; invited?: boolean } } = {},
+  { adConversions = true, signup = {} }: { adConversions?: boolean; signup?: { via?: "tex"; invited?: boolean; invitedAs?: "guest_pass" } } = {},
 ): Promise<Id<"users">> {
   const now = Date.now();
   const userId = await ctx.db.insert("users", { phone, phoneVerificationTime: now, isActive: true, createdAt: now });

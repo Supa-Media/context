@@ -79,6 +79,7 @@ export {
   REF_TOKEN,
   type FirstTouch,
   type SignupChannel,
+  type InvitedAs,
   type SignupFacts,
 } from "./signupChannel";
 export {
@@ -188,6 +189,7 @@ export { SITES_DOMAIN, sitesDomainAddress, sitesSubdomainHandle } from "./sitesD
 export {
   buildWebsiteRouteStatuses,
   parseWebsitePage,
+  websiteFormPrivateProblems,
   websitePageTitle,
   type ParsedWebsitePage,
   type WebsitePageSource,

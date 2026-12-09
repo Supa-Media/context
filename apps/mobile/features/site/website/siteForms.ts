@@ -62,17 +62,30 @@ const call = <T>(method: (...args: never[]) => T, target: Element, ...args: unkn
 const attr = (element: Element, name: string) => call(Element.prototype.getAttribute, element, name);
 const all = (root: Element, selector: string) => [...call(Element.prototype.querySelectorAll, root, selector)] as HTMLElement[];
 
+const MESSAGE = "data-ctx-form-message";
+const CHECK = "data-ctx-form-check";
+
+/**
+ * Whether `control` belongs to the human check, not the site: Turnstile draws a
+ * hidden `cf-turnstile-response` input into the check's slot. Its value is the
+ * token, sent as `challenge`; as a field the server would refuse the form.
+ */
+function partOfCheck(control: HTMLElement, name: string): boolean {
+  return name.startsWith("cf-turnstile") || control.closest(`[${CHECK}]`) !== null;
+}
+
 /**
  * The answers in `form`, by field name. A ticked box is `yes` and an unticked
  * one `no`; boxes and lines that share a name are joined with ", ", so a group
  * of day boxes can fill one text field. The server checks each against the block.
+ * The human check's own inputs are never answers.
  */
 export function siteFormValues(form: HTMLFormElement): { field: string; value: string }[] {
   const found = new Map<string, string[]>();
   const add = (name: string, value: string) => found.set(name, [...(found.get(name) ?? []), value]);
   for (const control of all(form, "input[name], select[name], textarea[name]")) {
     const name = attr(control, "name") ?? "";
-    if (name === "" || (control as HTMLInputElement).disabled) continue;
+    if (name === "" || (control as HTMLInputElement).disabled || partOfCheck(control, name)) continue;
     const type = control.tagName === "INPUT" ? (attr(control, "type") ?? "text").toLowerCase() : "";
     if (type === "checkbox") {
       const own = attr(control, "value");
@@ -91,9 +104,6 @@ export function siteFormValues(form: HTMLFormElement): { field: string; value: s
   }
   return [...found].map(([field, values]) => ({ field, value: values.filter((value) => value !== "").join(", ") }));
 }
-
-const MESSAGE = "data-ctx-form-message";
-const CHECK = "data-ctx-form-check";
 
 function say(form: HTMLFormElement, text: string | null) {
   for (const old of all(form, `[${MESSAGE}]`)) old.remove();

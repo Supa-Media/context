@@ -86,7 +86,7 @@ export function secretGaps({
   for (const env of environments) {
     const hasSecret = heldIn(held, env);
     const hasVar = heldIn(heldVars, env);
-    for (const name of secretAllowlistFor(allowlist, env).required) {
+    for (const name of secretAllowlistFor(allowlist, env, { handSet: true }).required) {
       if (!hasSecret(name)) requiredMissing.push({ env, name });
     }
     for (const { name, required } of variablesFor(allowlist, env)) {

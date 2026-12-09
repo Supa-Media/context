@@ -8,10 +8,9 @@
   // address at all. The gateway (apps/mcp/wrangler.toml) reaches it through a
   // service binding, which is why it holds no secret of ours: there is nothing
   // to authenticate against when nobody else can call it. Its secrets are the
-  // vendors', optional: BROWSERBASE_API_KEY and BROWSERBASE_PROJECT_ID
-  // (src/browserbase.ts), and BROWSER_USE_API_KEY (src/browserUse.ts) for a
-  // site-block fallback the gateway asked for. Set by the deploy workflows
-  // after the deploy. This Worker never starts a Browser Use browser on its own.
+  // vendor's, optional: BROWSER_USE_API_KEY (src/browserUse.ts) for Tex's
+  // browser and a refused page read (src/browserUseRead.ts). Set by the deploy
+  // workflows after the deploy. Browserbase's were dropped on 2026-12-09.
   //
   // ── DEPLOY THIS BEFORE THE GATEWAY ────────────────────────────────────────
   //
@@ -40,7 +39,7 @@
     "binding": "BROWSER"
   },
   // One per person: their owner tag and an alarm that releases their
-  // Browserbase browser five minutes after its last use (src/idle.ts).
+  // Browser Use browser five minutes after its last use (src/idle.ts).
   "durable_objects": {
     "bindings": [
       { "name": "BROWSER_IDLE", "class_name": "BrowserIdle" },
@@ -54,11 +53,6 @@
   "observability": {
     "enabled": true
   },
-  // Where a Browserbase browser runs (src/browserbase.ts): near the people
-  // texting Tex, who are in the US so far. BROWSERBASE_STEALTH off: Verified is on
-  // Browserbase's Scale plan only, and ours refused it (403) on every browser start
-  // (docs/decisions/texting-assistant/computer.md, 2026-11-29).
-  "vars": { "BROWSERBASE_REGION": "us-east-1", "BROWSERBASE_STEALTH": "off" },
   "env": {
     "staging": {
       "name": "context-site-shots-staging",
@@ -69,8 +63,7 @@
           { "name": "BROWSER_IDLE", "class_name": "BrowserIdle" },
           { "name": "BROWSER_USE_LEDGER", "class_name": "BrowserUseLedger" }
         ]
-      },
-      "vars": { "BROWSERBASE_REGION": "us-east-1", "BROWSERBASE_STEALTH": "off" }
+      }
     }
   }
 }

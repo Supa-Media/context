@@ -28,7 +28,7 @@ import { accessCall, applyAccess } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
-import { serveCollabRead } from "./collabRead.js";
+import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { withOpen } from "./sessionOpen.js";
@@ -320,7 +320,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Its comment items in the note close with it (`commentPings.js`).
       const comments = noteId === null || !store.commentPings ? 0 : store.commentPings.answer(bot, noteId, null);
       const closed = store.areaRoutines.inbox.close(bot, { noteId, note: row.path }, { where, reason });
-      return Response.json({ served: true, ...closed, closed: closed.closed + comments });
+      // A pinned lifecycle step never closes; the gateway refuses naming it (`lifecycleAsks.js` `pinnedIn`).
+      // The sheet is a file (`files/<id>.csv`), so its id is the row's, not the storage key's.
+      const sheetId = noteId ?? rows.byPath?.(row.path)?.noteId ?? null;
+      const pinned = sheetId === null ? [] : (store.lifecycleAsks?.pinnedIn?.(bot, sheetId) ?? []);
+      return Response.json({ served: true, ...closed, closed: closed.closed + comments, pinned });
     }
     // A bot's kudos or critique for another bot (`botFeedback.js`): its evidence a note this reader may read, its giver
     // the bot the gateway found this connection bound as (`tools/notes/mailFeedback.js`), its recipient a bot card here.
@@ -339,6 +343,27 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !judge.sees({ path })) return Response.json({ served: true, outcome: null });
       return Response.json({ served: true, ...store.areaRoutines.runNow(path) });
+    }
+    // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): a sheet handed over, the sheets whose saves this
+    // object has not read, for a check-in's sweep (`orient/lifecycleSweep.js`), and the names with no inbox, for
+    // orient's health, each judged as a read is.
+    if (op === "ws.lifecycle.stale" || op === "ws.lifecycle.saved" || op === "ws.lifecycle.unknown") {
+      if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      const sees = (path) => judge.sees({ path });
+      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: store.lifecycleAsks.stale(sees) });
+      if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
+      const path = typeof fields.path === "string" ? fields.path : "";
+      if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
+      return Response.json({ served: true, ...store.lifecycleAsks.saved({ path, text: fields.text }) });
+    }
+    // A sheet's save is also a lifecycle's (`lifecycleAsks.js`), whatever the form watch makes of it; never fails it.
+    if (op === "ws.form.saved" && store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT) {
+      try {
+        store.lifecycleAsks.saved({ path: fields.path, text: fields.text });
+      } catch {
+        console.log(JSON.stringify({ event: "lifecycle_asks_failed" }));
+      }
     }
     // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
     if (op === "ws.form.saved" || op === "ws.form.own") {
@@ -546,6 +571,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.collab.read":
         // A note's Markdown and its editing history's text in one call (`collabRead.js`); `{served: false}` sends it back.
         return Response.json(await serveCollabRead(store, fields));
+      case "ws.collab.readMany":
+        // Up to fifty of those reads in one call (`collabRead.js`), for `/files/read-many`.
+        return Response.json(await serveCollabReadMany(store, fields));
       case "ws.create":
         // A new note's bytes and row in one call (`createNote.js`); `{served: false}` sends it back.
         return Response.json(await serveCreateNote(store, fields));

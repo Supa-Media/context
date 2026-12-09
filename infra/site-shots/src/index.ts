@@ -26,8 +26,8 @@
  *   POST /read    `{ url }` → `{ page }`: title, visible text and links, for
  *                 the texting assistant. A plain request when the site sends
  *                 Markdown or readable HTML (./fetchText.ts); when the site
- *                 refuses this Worker, the same through Browserbase's Fetch
- *                 API (./browserbaseFetch.ts); else a warm browser (./read.ts)
+ *                 refuses this Worker, a Browser Use browser inside its caps
+ *                 (./browserUseRead.ts); else a warm browser (./read.ts)
  *   POST /browse  `{ session?, steps, waitMs? }` → `{ session, ran, page }`: one
  *                 browser the texting assistant drives across calls in one
  *                 question (./browse.ts). Its session id is held by the
@@ -36,13 +36,13 @@
  *   POST /browse/close `{ session }` → closes that browser now.
  *   POST /browse/release `{ owner, holder }` → lets go of the browser's lease
  *                 (./lease.ts): one driver at a time per person's or chat's browser.
- *   POST /browse/hold `{ owner }` → keeps the person's Browserbase browser up
+ *   POST /browse/hold `{ owner }` → keeps the person's Browser Use browser up
  *                 fifteen minutes while Tex waits on them (./idle.ts HOLD_MS);
  *                 Cloudflare's browser closes with its question, so it holds nothing.
- *   Any of these with `provider: "browserbase"` drives the person's Browserbase
- *   browser instead (./browserbaseRoute.ts). `provider: "browser-use"` drives
- *   a Browser Use browser the gateway asked for after a site block
- *   (./browserUseRoute.ts); this Worker does not choose that on its own.
+ *   Any of these with `provider: "browser-use"` drives the person's Browser
+ *   Use browser (./browserUseRoute.ts); this Worker does not choose that on
+ *   its own. `provider: "browserbase"` is retired (2026-12-09): a browse is
+ *   told it is not configured, and a close or release has nothing to do.
  *   POST /browse/log and POST /browse/blocks are the site-block log; the
  *   blocks summary also carries `warnings`, this New York day's and month's
  *   Browser Use spend rows at 50% and 75% of the caps (warn-only).
@@ -66,13 +66,11 @@ import puppeteer from "@cloudflare/puppeteer";
 import { DurableObject } from "cloudflare:workers";
 import { IdleTimer, type LeaseAnswer } from "./idle";
 import { fetchRead } from "./fetchText";
-import { BROWSERBASE_FETCH_TIMEOUT_MS, browserbaseFetch } from "./browserbaseFetch";
+import { readOnBrowserUse } from "./browserUseRead";
 import { parseReadRequest, read } from "./read";
-import { browserbaseConfigured, type BrowserbaseEnv } from "./browserbase";
-import { browseOnBrowserbase } from "./browserbaseRoute";
 import { browseOnBrowserUse, releaseOwnedBrowserUse, type BrowserUseEnv } from "./browserUseRoute";
 import { acceptBrowseLog, blockSummary } from "./browserUseLedger";
-import { viewOnBrowserbase } from "./view";
+import { viewBrowser } from "./view";
 import { viewStatus } from "./viewStatus";
 import { BROWSE_GOTO_TIMEOUT_MS, parseBrowseRequest, runSteps, type BrowsePage } from "./browse";
 import { contentWaitOf, waitLog } from "./patience";
@@ -81,7 +79,7 @@ import { parseRenderRequest, render, type RenderBrowser } from "./render";
 import { appShot, parseAppShotRequest, type AppShotBrowser } from "./appShot";
 import { parseShootRequest, shoot, type BrowserLike, type PageLike } from "./shoot";
 
-interface Env extends BrowserbaseEnv, BrowserUseEnv {
+interface Env extends BrowserUseEnv {
   BROWSER: Parameters<typeof puppeteer.launch>[0];
 }
 
@@ -92,9 +90,12 @@ const json = (body: unknown, status = 200) =>
 export { BrowserUseLedger } from "./browserUseObject";
 
 export class BrowserIdle extends DurableObject<Env> {
-  private timer = new IdleTimer(this.ctx.storage, this.env, fetch, Date.now, (fn) => this.ctx.blockConcurrencyWhile(fn), async (owner) => {
-    await releaseOwnedBrowserUse(this.env, owner, fetch);
-  });
+  private timer = new IdleTimer(
+    this.ctx.storage,
+    async (owner) => await releaseOwnedBrowserUse(this.env, owner, fetch),
+    Date.now,
+    (fn) => this.ctx.blockConcurrencyWhile(fn),
+  );
   async touch(owner: string, ms?: number): Promise<void> {
     await this.timer.touch(owner, ms);
   }
@@ -121,7 +122,13 @@ export default {
     if (request.method === "POST" && (url.pathname === "/browse" || url.pathname === "/browse/close" || url.pathname === "/browse/hold" || url.pathname === "/browse/release")) {
       const body = await request.json().catch(() => null);
       const provider = (body as { provider?: unknown })?.provider;
-      if (provider === "browserbase") return await browseOnBrowserbase(env, url.pathname, body, fetch, (work) => ctx?.waitUntil(work));
+      // Browserbase is gone (2026-12-09). An older gateway that still names it is told so, as a Worker without its key
+      // always told it, and goes on to the next browser; a close or release has nothing to let go.
+      if (provider === "browserbase") {
+        if (url.pathname === "/browse/close") return json({ closed: true });
+        if (url.pathname === "/browse/release") return json({ released: false });
+        return json({ error: "browserbase is not configured" }, 501);
+      }
       // Only when the gateway names this provider. A site block alone does not.
       if (provider === "browser-use") return await browseOnBrowserUse(env, url.pathname, body, fetch);
       return await browse(env, url.pathname, body);
@@ -130,7 +137,7 @@ export default {
       return await viewStatus(env, await request.json().catch(() => null));
     }
     if (request.method === "POST" && (url.pathname === "/view/frame" || url.pathname === "/view/input")) {
-      return await viewOnBrowserbase(env, url.pathname, await request.json().catch(() => null));
+      return await viewBrowser(env, url.pathname, await request.json().catch(() => null));
     }
     if (request.method === "POST" && url.pathname === "/render") {
       const parsed = parseRenderRequest(await request.json().catch(() => null));
@@ -206,19 +213,20 @@ async function readPage(env: Env, url: string): Promise<Response> {
   const started = Date.now();
   // The person's address and the page's text stay out of the log.
   const log = (via: string) => console.log(JSON.stringify({ event: "site_shots_read", via, ms: Date.now() - started }));
-  // A failed read by codes only: where the ladder stopped, whether the plain fetch was turned away, whether Browserbase was tried.
+  // A failed read by codes only: where the ladder stopped, whether the plain fetch was turned away, how Browser Use went.
   const failed = (stage: "launch" | "browser") =>
-    console.log(JSON.stringify({ event: "site_shots_read_failed", stage, refused: fast.refused, browserbase: tried, ms: Date.now() - started }));
+    console.log(JSON.stringify({ event: "site_shots_read_failed", stage, refused: fast.refused, browserUse, ms: Date.now() - started }));
   const fast = await fetchRead(url);
   if (fast.page !== null) {
     log(fast.page.via);
     return json({ page: fast.page });
   }
-  const tried = fast.refused && browserbaseConfigured(env);
-  if (tried) {
-    const again = await fetchRead(url, browserbaseFetch(env), BROWSERBASE_FETCH_TIMEOUT_MS);
+  let browserUse: string | null = null;
+  if (fast.refused) {
+    const again = await readOnBrowserUse(env, url);
+    browserUse = again.outcome;
     if (again.page !== null) {
-      log(`browserbase_${again.page.via}`);
+      log("browser_use");
       return json({ page: again.page });
     }
   }

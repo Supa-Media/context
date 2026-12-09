@@ -1,0 +1,270 @@
+// Lifecycle steps in the bots' inboxes (`src/workspaceStore/lifecycleAsks.js`, @supa projects/lifecycle-inbox-tasks,
+// signed off 2026-12-08): each open step of a project's lifecycle.csv is an ask in the inbox of whoever it waits on,
+// until the sheet moves it. Fake values only.
+//
+// Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `delegateOfPrincipal`
+// branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
+// no inbox" fails; drop `NOT (${LIFECYCLE_KEYS})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
+// `!isLifecycleRow(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
+// Pinned (phase 2, `CONTEXT_LIFECYCLE_PINNED`): drop `ownerOnlyWhenBlocked: pinnedOn()` → "a blocked step asks only its
+// owner" fails; drop the `mode` check in `stale` → "turning the flag on re-reads" fails; return [] from `pinnedIn` →
+// "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
+import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
+import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
+import { pinnedWords } from "../src/tools/notes/mailClose.js";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  DatabaseSync = null;
+}
+const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
+const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durableSqlite;
+
+// Tue Dec 8 2026, 11:00 PM ET.
+const NOW = Date.parse("2026-12-09T04:00:00.000Z");
+const HEAD = "id,step,type,owner,approvers,due,state,by,at,link,approved";
+const SHEET = "projects/inbox-steps/lifecycle.csv";
+
+const CARDS = new Map([
+  ["workhorse", { slug: "workhorse", path: "bots/ada/workhorse/about.md", ownerFolder: "ada", props: { holder: "Workhorse" } }],
+  ["steve-jobs", { slug: "steve-jobs", path: "bots/ada/steve-jobs/about.md", ownerFolder: "ada", props: { holder: "Steve Jobs" } }],
+  ["urkel", { slug: "urkel", path: "bots/ada/urkel/about.md", ownerFolder: "ada", props: { holder: "Urkel" } }],
+  ["grok-bot", { slug: "grok-bot", path: "bots/ada/grok-bot/about.md", ownerFolder: "ada", props: { holder: "Grok Bot" } }],
+  ["billy", { slug: "billy", path: "bots/kim/billy/about.md", ownerFolder: "kim", props: { holder: "Billy" } }],
+]);
+const bots = {
+  cardOfMail: (mail) => CARDS.get(mail) ?? null,
+  cardOf: (name) => [...CARDS.values()].find((card) => card.props.holder.toLowerCase() === String(name).toLowerCase()) ?? null,
+};
+const PEOPLE = new Map([
+  ["areas/people/ada.md", { kind: "person", delegate: "Grok Bot" }],
+  ["areas/people/kim.md", { kind: "person", delegate: "Billy", aka: "Kimberly" }],
+]);
+
+function world({ pinned = false } = {}) {
+  const { sql } = durableSqlite();
+  let clock = NOW;
+  sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
+  const files = new Map();
+  const rows = {
+    byPath: (path) => {
+      const row = sql.exec("SELECT note_id, etag FROM ws_rows WHERE path = ? AND gone = 0", path).toArray()[0];
+      return row ? { noteId: row.note_id, path, etag: row.etag } : null;
+    },
+    byNoteId: (id) => {
+      const row = sql.exec("SELECT path FROM ws_rows WHERE note_id = ? AND gone = 0", id).toArray()[0];
+      return row ? { path: row.path } : null;
+    },
+    filesUnder: (prefix) => [...PEOPLE.keys()].filter((path) => path.startsWith(prefix)).map((path) => ({ path })),
+  };
+  const facts = {
+    props: ({ paths }) => ({ props: paths.filter((path) => PEOPLE.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: PEOPLE.get(path) }) })) }),
+  };
+  const now = () => clock;
+  const states = askStates(sql, { bots: () => bots, facts, areasRoot: () => "areas", rows, now });
+  const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
+  const flag = { pinned };
+  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, now });
+  let version = 0;
+  const save = (text, path = SHEET) => {
+    version += 1;
+    const held = rows.byPath(path);
+    if (held === null) sql.exec("INSERT INTO ws_rows (id, note_id, path, kind, etag) VALUES (?, ?, ?, 'file', ?)", `r-${path}`, `n-${files.size + 1}`, path, `e${version}`);
+    else sql.exec("UPDATE ws_rows SET etag = ? WHERE path = ?", `e${version}`, path);
+    files.set(path, text);
+    return watch.saved({ path, text });
+  };
+  return { sql, inbox, watch, save, files, rows, flag, tick: (ms) => (clock += ms) };
+}
+
+const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
+const keys = (items) => items.map((item) => item.thread).sort();
+
+test("the app's rules: which sheet is a project's, which steps are open, who they wait on", () => {
+  assert.deepEqual(projectOfLifecycle("projects/inbox-steps/lifecycle.csv"), { project: "inbox-steps", path: "projects/inbox-steps/lifecycle.csv" });
+  assert.deepEqual(projectOfLifecycle("projects/solo.lifecycle.csv"), { project: "solo", path: "projects/solo.lifecycle.csv" });
+  assert.equal(projectOfLifecycle("projects/lifecycle.csv"), null, "the folder's shared sheet is a template");
+  assert.equal(projectOfLifecycle("archive/projects/old/lifecycle.csv"), null);
+  assert.equal(projectOfLifecycle("projects/_templates/x/lifecycle.csv"), null);
+  const steps = lifecycleSteps(sheet("brief,Write the brief,blocking,Steve Jobs,,,done,,,,", "ux,UX review,verification,Steve Jobs,Urkel,,waiting,,,,", "qa,QA,verification,Steve Jobs,Workhorse,,active,,,,", "live,Live,blocking,Steve Jobs,,,waiting,,,,"));
+  assert.deepEqual(currentSteps(steps).map((step) => step.id), ["ux", "qa"], "neighbouring verification steps run side by side");
+  const [shared] = lifecycleSteps(sheet("brief,Write the brief,blocking,Steve Jobs (scope); Urkel (screens),Workhorse,,active,,,,"));
+  assert.deepEqual(waitsOn(shared), [{ name: "Steve Jobs", role: "owner" }, { name: "Urkel", role: "owner" }, { name: "Workhorse", role: "approve" }], "several owners split on ';' as approvers do");
+});
+
+test("an approver's row is added for an open step and leaves when they approve; the owner's when the step is done", { skip }, () => {
+  const { inbox, save } = world();
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel; Workhorse,2026-12-09 9:00 AM ET,active,,,,"));
+  const urkel = inbox.check("urkel");
+  assert.deepEqual(keys(urkel), ["lifecycle:brief"]);
+  assert.equal(urkel[0].kind, "doc");
+  assert.equal(urkel[0].due, Date.parse("2026-12-09T14:00:00.000Z"));
+  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:brief"]);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel; Workhorse,2026-12-09 9:00 AM ET,active,,,,Urkel (9:08 PM ET)"));
+  assert.equal(inbox.check("urkel").length, 0, "approved leaves the queue");
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"], "the other approver still owes it");
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel; Workhorse,,done,Steve Jobs,2026-12-08 10:50 PM ET,,Urkel; Workhorse", "code,Code complete,blocking,Workhorse,,2026-12-10 10:00 AM ET,active,,,,"));
+  assert.equal(inbox.check("steve-jobs").length, 0, "a done step leaves its owner's queue");
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"], "and the next step reaches its owner");
+});
+
+test("a person reaches their delegate seat, the line saying for whom", { skip }, async () => {
+  const { inbox, watch, save, tick } = world();
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,,,done,Steve Jobs,2026-12-08 9:00 PM ET,,", "assign,Work assigned,blocking,Steve Jobs,Ada; Kimberly,2026-12-09 10:00 AM ET,active,,,,"));
+  tick(2 * 60 * 60 * 1000);
+  const grok = watch.describe("grok-bot", inbox.check("grok-bot"));
+  assert.equal(grok.length, 1);
+  assert.deepEqual(grok[0].lifecycle.via, ["Ada"]);
+  assert.deepEqual(grok[0].lifecycle.roles, ["approve"]);
+  assert.equal(inbox.check("billy").length, 1, "a person named by their aka reaches their delegate too");
+  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 2 * 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
+  assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their delegate\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
+  assert.match(text, /only with their own words/);
+});
+
+test("a name with no inbox is flagged, never sent anywhere", { skip }, () => {
+  const { inbox, watch, save } = world();
+  save(sheet("brief,Write the brief,blocking,Stev Jobs,Urkel,,active,,,,"));
+  assert.deepEqual(watch.unknown(), [{ path: SHEET, step: "brief", stepName: "Write the brief", name: "Stev Jobs" }]);
+  assert.equal(noInboxWords("Stev Jobs"), "Step waits on Stev Jobs, who has no inbox");
+  assert.equal(inbox.check("urkel").length, 1);
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
+  assert.deepEqual(watch.unknown(), [], "a fixed name clears the flag");
+  assert.deepEqual(watch.unknown(() => false), [], "only in sheets the reader may open");
+});
+
+test("a stored no-inbox row is checked again on read: a pre-split owner cell and a name given a card since (SUPA-201)", { skip }, () => {
+  const { sql, watch, save } = world();
+  save(sheet("brief,Write the brief,blocking,Stev Jobs,Urkel,,active,,,,"));
+  const [{ note_id: noteId }] = sql.exec("SELECT note_id FROM ws_lifecycle_unknown").toArray();
+  // As #549 found them: one row holding the whole cell, from a save before owners were split on ";".
+  sql.exec("INSERT INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, 'brief', 'Steve Jobs; Urkel', ?, 'Write the brief')", noteId, SHEET);
+  sql.exec("INSERT INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, 'brief', 'Urkel; Nobody Here', ?, 'Write the brief')", noteId, SHEET);
+  assert.deepEqual(watch.unknown(), [
+    { path: SHEET, step: "brief", stepName: "Write the brief", name: "Stev Jobs" },
+    { path: SHEET, step: "brief", stepName: "Write the brief", name: "Nobody Here" },
+  ]);
+});
+
+test("a step's row survives 14 days and the 50-ask cap", { skip }, () => {
+  const { inbox, save, tick } = world();
+  save(sheet("brief,Write the brief,blocking,Workhorse,,,active,,,,"));
+  tick(BOT_INBOX_KEPT_MS + 24 * 60 * 60 * 1000);
+  for (let n = 0; n < MAX_PER_BOT + 5; n += 1) inbox.add({ bot: "workhorse", note: `areas/ops/mail/m${n}.md`, kind: "mail", at: NOW + BOT_INBOX_KEPT_MS + n, ask: true, addressed: "one", thread: `t_${n}` });
+  const items = inbox.check("workhorse");
+  assert.ok(items.some((item) => item.thread === "lifecycle:brief"), "kept past the age and size limits");
+  assert.equal(items.filter((item) => item.kind === "mail").length, MAX_PER_BOT);
+});
+
+test("a close or a reply does not clear a step's row; only the sheet does", { skip }, () => {
+  const { inbox, save, rows, tick } = world();
+  save(sheet("brief,Write the brief,blocking,Workhorse,,,active,,,,"));
+  const where = { noteId: rows.byPath(SHEET).noteId, note: SHEET };
+  tick(60_000);
+  inbox.close("workhorse", where, { reason: "won't do" });
+  inbox.clear("workhorse", where, NOW + 60_000);
+  inbox.closeAsk("workhorse", where, NOW + 60_000);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
+  save(sheet("brief,Write the brief,blocking,Workhorse,,,skipped,,,,"));
+  assert.equal(inbox.check("workhorse").length, 0);
+});
+
+test("launch: every open step gets its row, and a check-in's sweep hands over the sheets not read yet", { skip }, async () => {
+  const { sql, inbox, watch, files } = world();
+  sql.exec("INSERT INTO ws_rows (id, note_id, path, kind, etag) VALUES ('r1', 'n1', ?, 'file', 'e1')", SHEET);
+  sql.exec("INSERT INTO ws_rows (id, note_id, path, kind, etag) VALUES ('r2', 'n2', 'projects/lifecycle.csv', 'file', 'e1')");
+  files.set(SHEET, sheet("brief,Write the brief,blocking,Workhorse,,,active,,,,"));
+  assert.deepEqual(watch.stale(), [SHEET], "the template is no project's");
+  const store = {
+    get: async (path) => (files.has(path) ? { text: async () => files.get(path) } : null),
+    objectBots: { lifecycleStale: async () => watch.stale(), lifecycleSaved: async (path, text) => watch.saved({ path, text }) },
+  };
+  assert.equal(await sweepLifecycles(store), 1);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
+  assert.deepEqual(watch.stale(), [], "read once, until its etag moves");
+});
+
+// ---- pinned unblock asks (phase 2) ----
+const PHEAD = "id,step,type,owner,approvers,done when,prompt,due,state,by,at,link,approved";
+const psheet = (...lines) => [PHEAD, ...lines].join("\n") + "\n";
+const BLOCKED = '"brief","Write the brief","blocking","Workhorse","Ada; Urkel","The owner records a decision to resume.","Workhorse is waiting on Steve Jobs for a scope decision.","","blocked","","","",""';
+
+test("a blocked step asks only its owner when pinned, and its approvers when not", { skip }, async () => {
+  const off = world();
+  off.save(psheet(BLOCKED));
+  assert.equal(off.inbox.check("urkel").length, 1, "flag off: unchanged, approvers asked");
+  assert.equal(off.inbox.check("grok-bot").length, 1);
+  const { inbox, save, watch, flag, files } = world({ pinned: true });
+  save(psheet(BLOCKED));
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
+  assert.equal(inbox.check("urkel").length, 0, "never the approvers of a blocked step");
+  assert.equal(inbox.check("grok-bot").length, 0, "nor a person's delegate");
+  save(psheet(BLOCKED.replace('"blocked"', '"active"')));
+  assert.equal(inbox.check("urkel").length, 1, "an active step asks its approvers again");
+  // Turning the flag off (or on) reads every sheet again, without waiting for its next save.
+  assert.deepEqual(watch.stale(), []);
+  flag.pinned = false;
+  assert.deepEqual(watch.stale(), [SHEET]);
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.deepEqual(watch.stale(), []);
+});
+
+test("turning the flag on re-reads a sheet and drops a blocked step's approver rows", { skip }, () => {
+  const { inbox, save, watch, flag, files } = world();
+  save(psheet(BLOCKED));
+  assert.equal(inbox.check("urkel").length, 1);
+  flag.pinned = true;
+  assert.deepEqual(watch.stale(), [SHEET], "read under the old rules");
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.equal(inbox.check("urkel").length, 0);
+});
+
+test("the unblock note: what it waits on, since when, and the one action, from done when and prompt", { skip }, async () => {
+  const { inbox, watch, save, tick } = world({ pinned: true });
+  save(psheet('"code","Code complete","blocking","Workhorse","","every PR on the prs line is merged","Build behind an off flag.","","done","Workhorse","2026-12-08 10:00 PM ET","",""', '"qa","QA","verification","Bug Basher","Ada","Bug Basher ran basic checks on phone and desktop.","Run basic checks on the preview.","","active","","","",""'));
+  tick(60 * 60 * 1000);
+  const basher = watch.describe("bug-basher", inbox.check("bug-basher"));
+  assert.equal(basher.length, 0, "Bug Basher has no card here");
+  const grok = watch.describe("grok-bot", inbox.check("grok-bot"));
+  assert.equal(grok[0].lifecycle.pinned, true);
+  assert.deepEqual(grok[0].lifecycle.unblock, { waitsOn: 'Ada\'s approval of "QA"', action: "get Ada's yes in their own words, then add their name to its approved column", doneWhen: "Bug Basher ran basic checks on phone and desktop.", blocked: false });
+  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
+  assert.match(text, /PINNED\. Waiting 2h \(since Tue 10:00 PM ET\) on Ada's approval of "QA"\. To unblock: get Ada's yes/);
+  assert.match(text, /Done when: Bug Basher ran basic checks on phone and desktop\./);
+  assert.match(text, /can't be closed or dismissed/);
+  assert.deepEqual(unblockNote({ step: "qa", stepName: "QA", owner: "Bug Basher", state: "active", doneWhen: "checked", prompt: "Run basic checks on the preview." }, ["owner"]), { waitsOn: 'Bug Basher to do "QA"', action: "Run basic checks on the preview; then set qa to done in the sheet with by, at and the link", doneWhen: "checked", blocked: false });
+  assert.equal(unblockNote({ step: "brief", stepName: "Brief", owner: "Workhorse", state: "blocked", doneWhen: "", prompt: "" }, ["owner"]).waitsOn, 'Workhorse to unblock "Brief"');
+  assert.equal(shortWords("a ".repeat(200), 20).length <= 20, true);
+});
+
+test("flag off: no unblock note and nothing pinned", { skip }, () => {
+  const { inbox, watch, save, rows } = world();
+  save(psheet(BLOCKED.replace('"blocked"', '"active"')));
+  assert.equal(watch.describe("workhorse", inbox.check("workhorse"))[0].lifecycle.unblock, undefined);
+  assert.deepEqual(watch.pinnedIn("workhorse", rows.byPath(SHEET).noteId), []);
+});
+
+test("a close is refused: the step is named with what clears it, and its row stays", { skip }, () => {
+  const { inbox, watch, save, rows } = world({ pinned: true });
+  save(psheet(BLOCKED.replace('"blocked"', '"active"')));
+  const noteId = rows.byPath(SHEET).noteId;
+  assert.deepEqual(watch.pinnedIn("workhorse", noteId), [{ project: "inbox-steps", step: "brief", stepName: "Write the brief", roles: ["owner"] }]);
+  assert.deepEqual(watch.pinnedIn("urkel", noteId), [{ project: "inbox-steps", step: "brief", stepName: "Write the brief", roles: ["approve"] }]);
+  assert.deepEqual(watch.pinnedIn("steve-jobs", noteId), [], "nothing pinned for a bot it doesn't wait on");
+  inbox.close("workhorse", { noteId, note: SHEET }, { reason: "won't do" });
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
+  assert.equal(pinnedWords(watch.pinnedIn("workhorse", noteId), SHEET), `lifecycle step "Write the brief" (brief) of inbox-steps is pinned and can't be closed or dismissed. Only the step moving to done (by, at, link), or an approval in its approved column, in ${SHEET} clears it.`);
+  assert.match(pinnedWords(watch.pinnedIn("urkel", noteId), SHEET), /Only an approval in its approved column of projects\/inbox-steps\/lifecycle\.csv clears it/);
+  save(psheet(BLOCKED.replace('"blocked"', '"done"')));
+  assert.deepEqual(watch.pinnedIn("workhorse", noteId), [], "the step moving to done clears it");
+});

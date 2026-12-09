@@ -153,14 +153,16 @@ export function ManagedSettling({
         <Text variant="rowTitle" role="status">
           {state.slow
             ? "Still working"
-            : free ? "Creating your bucket" : state.stagingFreeStorage ? "Creating staging storage" : "Payment received"}
+            : free ? "Almost ready" : state.stagingFreeStorage ? "Creating staging storage" : "Payment received"}
         </Text>
       </View>
       <Text variant="rowSub" style={styles.lede}>
         {state.slow
           ? "Still creating and verifying your storage; this can take up to 2 minutes. " +
             "Keep this page open until we confirm it is ready."
-          : `Setting up storage for ${contextName}. Your workspace opens in a few seconds, and your folders appear there.`}
+          : free
+            ? `${contextName} opens in a few seconds, and your folders appear there.`
+            : `Setting up storage for ${contextName}. Your workspace opens in a few seconds, and your folders appear there.`}
       </Text>
 
       <Card style={styles.card}>
@@ -189,7 +191,8 @@ export function ManagedSettling({
         <View>
           <Notice style={styles.card} testID="managed-settling-slow">
             <Text variant="rowSub">
-              {uncharged ? "We are keeping this screen here until the bucket confirms that it is usable."
+              {free ? "We are keeping this screen here until your workspace is ready."
+                : uncharged ? "We are keeping this screen here until the bucket confirms that it is usable."
                 : "Your payment is safe and nothing has been lost; we are keeping this screen here until the bucket itself confirms that it is usable."}
             </Text>
           </Notice>

@@ -4,6 +4,7 @@
  */
 import { setRoutes } from "../state";
 import type { ConsolePage } from "../types";
+import { activePage } from "./Active.web";
 import { costsPage } from "./Costs.web";
 import { credentialsPage } from "./Credentials.web";
 import { flagsPage } from "./Flags.web";
@@ -36,6 +37,7 @@ export const SECTIONS: Array<[string | null, NavRow[]]> = [
     [
       { key: "growth", name: "Growth", icon: "growth", page: growthPage },
       { key: "usage", name: "Usage", icon: "usage", page: usagePage },
+      { key: "active", name: "Active people", icon: "wait", page: activePage },
     ],
   ],
   [

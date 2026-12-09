@@ -33,6 +33,6 @@ describe("a note's foot while its shared copy settles", () => {
 
   test("an edit kept on this device still says it will sync", () => {
     expect(foot("local", 2)).toBe("Saved on this device; syncing soon.");
-    expect(foot("saved", 0)).toBe("Saved in your bucket");
+    expect(foot("saved", 0)).toBe("Saved");
   });
 });

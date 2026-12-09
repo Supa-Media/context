@@ -16,8 +16,9 @@
  * for later, no zone is the routines' default, never UTC.
  */
 
-import { readDocument as readCollaborationDocument, eligible as collaborationEligible } from "@context/collaboration";
+import { readDocument as readCollaborationDocument, eligible as collaborationEligible, noteVersions } from "@context/collaboration";
 import { contentChanged, dateKeysOf, hasDateKeys, stampDates } from "./dateProperties.js";
+import { addDateKeys, contentChangedBesideDates, missingDateKeys } from "./addedDates.js";
 import { replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { announceCommittedToPresence } from "../live/presence.js";
 
@@ -89,6 +90,14 @@ export function stampsPath(path) {
   return typeof path === "string" && !/^tex(\/|$)/i.test(path);
 }
 
+/**
+ * Whether this save adds a missing `created` or `modified` key (`addedDates.js`): only where the deployment's
+ * `CONTEXT_NOTE_DATES` covers the workspace (`store.addDates`, `http/requestStore.js`).
+ */
+function adding(store, path, text) {
+  return store?.addDates === true && stampsPath(path) && missingDateKeys(path, text);
+}
+
 /** Whether stamping `text` after a save from `previous` could change anything: an empty key, or a content save. */
 export function stampWanted(previous, text) {
   const keys = dateKeysOf(text);
@@ -116,7 +125,7 @@ async function stampInputs(store, path) {
  * this content could never be stamped at `path`, so a save with no date property asks nothing ahead.
  */
 export function stampInputsAhead(store, path, content) {
-  if (typeof content !== "string" || !stampsPath(path) || !hasDateKeys(content)) return null;
+  if (typeof content !== "string" || !stampsPath(path) || (!hasDateKeys(content) && !adding(store, path, content))) return null;
   return stampInputs(store, path).catch(() => null);
 }
 
@@ -127,19 +136,20 @@ export function stampInputsAhead(store, path, content) {
  * for the same store and path, when the save began it; without it (or if it came to nothing) the inputs are asked now.
  */
 export async function datedForWrite(store, path, content, storedBody, now = Date.now(), ahead = null) {
-  if (typeof content !== "string" || !stampsPath(path) || !hasDateKeys(content) || !stampWanted(storedBody, content)) return content;
+  if (typeof content !== "string" || !stampsPath(path)) return content;
+  const add = adding(store, path, content);
+  if (!add && (!hasDateKeys(content) || !stampWanted(storedBody, content))) return content;
   // The zone kept beside the facts (`dateFacts.js` `rememberZone`) answers without the control plane. The first save
   // after it expires still asks, then leaves the answer there for the next one.
   const { dates, timeZone, asked } = (ahead === null ? null : await ahead) ?? (await stampInputs(store, path));
   if (asked && timeZone !== null) rememberZone(store, timeZone);
   const changed = contentChanged(storedBody, content);
-  return stampDates(content, {
-    previous: storedBody,
-    modifiedAt: changed ? now : (dates.saved ?? now),
-    createdAt: storedBody === null ? now : dates.created,
-    timeZone,
-    workspaceStyle: dates.style,
-  });
+  const createdAt = storedBody === null ? now : dates.created;
+  const stamped = stampDates(content, { previous: storedBody, modifiedAt: changed ? now : (dates.saved ?? now), createdAt, timeZone, workspaceStyle: dates.style });
+  if (!add) return stamped;
+  // An agent rewriting the whole note without its date lines gets them back as they were (`addedDates.js`).
+  const moved = contentChangedBesideDates(storedBody, content);
+  return addDateKeys(path, stamped, { previous: storedBody, modifiedAt: moved ? now : (dates.saved ?? now), createdAt, timeZone, workspaceStyle: dates.style });
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -150,7 +160,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * it landed. Runs behind the answer (`store.defer`); returns the work's promise for a host without one, and tests.
  */
 export function stampAfterQuiet(store, path, committed, before, savedAt, { quietMs = DATE_QUIET_MS } = {}) {
-  if (!stampsPath(path) || typeof committed?.text !== "string" || typeof committed.etag !== "string" || !stampWanted(before, committed.text)) return null;
+  if (!stampsPath(path) || typeof committed?.text !== "string" || typeof committed.etag !== "string") return null;
+  if (!stampWanted(before, committed.text) && !adding(store, path, committed.text)) return null;
   const work = (async () => {
     try {
       await pause(quietMs);
@@ -160,7 +171,11 @@ export function stampAfterQuiet(store, path, committed, before, savedAt, { quiet
       const dates = await noteDates(store, path);
       const timeZone = dates.zone ?? (await ownerZone(store));
       if (dates.zone === null && timeZone !== null) rememberZone(store, timeZone);
-      const text = stampDates(current.text, { previous: before, modifiedAt: savedAt, createdAt: dates.created, timeZone, workspaceStyle: dates.style });
+      let text = stampDates(current.text, { previous: before, modifiedAt: savedAt, createdAt: dates.created, timeZone, workspaceStyle: dates.style });
+      if (adding(store, path, text)) {
+        const moved = contentChangedBesideDates(before, current.text);
+        text = addDateKeys(path, text, { previous: before, modifiedAt: moved ? savedAt : (dates.saved ?? savedAt), createdAt: dates.created, timeZone, workspaceStyle: dates.style });
+      }
       if (text === current.text) return "unchanged";
       const result = await replaceNoteText(store, path, { expectedEtag: current.etag, onlyCurrent: true, text });
       await announceCommittedToPresence(store, path, result);
@@ -183,8 +198,27 @@ export function stampAfterQuiet(store, path, committed, before, savedAt, { quiet
 }
 
 /**
+ * When the note at `path` was first saved, as best its history says: the earlier of its row's `created` clock and its
+ * oldest saved version (`@context/collaboration` `noteVersions`). A row moved into the object later than the note was
+ * written carries the move's time; its versions can be older. Null when neither says.
+ */
+async function firstSaved(store, path, rowCreated) {
+  const times = Number.isFinite(rowCreated) ? [rowCreated] : [];
+  try {
+    const found = await noteVersions(store, path);
+    for (const version of found?.versions ?? []) if (Number.isFinite(version.at)) times.push(version.at);
+  } catch {
+    // No history to read: the row's clock alone.
+  }
+  return times.length === 0 ? null : Math.min(...times);
+}
+
+/**
  * One page of the backfill (`fill_dates`): every note the caller may see that has a date key with no value, filled
- * from its row's clocks (`dateGaps`). `{served: false}` where the workspace's notes are not in its object yet.
+ * from its row's clocks (`dateGaps`). Where `CONTEXT_NOTE_DATES` covers the workspace (`store.addDates`), also every
+ * plain note missing a `created` or `modified` key, which gets one: `created` from its version history
+ * (`firstSaved`), `modified` from its last save. `{served: false}` where the workspace's notes are not in its object
+ * yet.
  *
  * @returns {Promise<{served: boolean, filled: number, looked: number, next: string|null}>}
  */
@@ -196,7 +230,7 @@ export async function fillDatesPage(store, { after = null, budgetMs = FILL_BUDGE
   let filled = 0;
   let looked = 0;
   for (;;) {
-    const page = await store.objectFacts({ ask: "dateGaps", ...(cursor ? { after: cursor } : {}) });
+    const page = await store.objectFacts({ ask: "dateGaps", ...(cursor ? { after: cursor } : {}), ...(store.addDates === true ? { missing: true } : {}) });
     if (!page || !Array.isArray(page.gaps)) return { served: cursor !== after || looked > 0, filled, looked, next: cursor };
     for (const gap of page.gaps) {
       if (now() - started > budgetMs) return { served: true, filled, looked, next: cursor };
@@ -206,13 +240,19 @@ export async function fillDatesPage(store, { after = null, budgetMs = FILL_BUDGE
       try {
         const current = await readCollaborationDocument(store, gap.path);
         if (typeof current?.text !== "string" || !collaborationEligible(gap.path, current.text)) continue;
-        const text = stampDates(current.text, {
+        const modifiedAt = Number.isFinite(gap.saved) ? gap.saved : gap.created;
+        const workspaceStyle = typeof page.style === "string" ? page.style : null;
+        let text = stampDates(current.text, {
           previous: current.text,
-          modifiedAt: Number.isFinite(gap.saved) ? gap.saved : gap.created,
+          modifiedAt,
           createdAt: Number.isFinite(gap.created) ? gap.created : null,
           timeZone,
-          workspaceStyle: typeof page.style === "string" ? page.style : null,
+          workspaceStyle,
         });
+        if (adding(store, gap.path, text)) {
+          const createdAt = await firstSaved(store, gap.path, Number.isFinite(gap.created) ? gap.created : null);
+          text = addDateKeys(gap.path, text, { previous: null, modifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : createdAt, createdAt, timeZone, workspaceStyle });
+        }
         if (text === current.text) continue;
         const result = await replaceNoteText(store, gap.path, { expectedEtag: current.etag, onlyCurrent: true, text });
         await announceCommittedToPresence(store, gap.path, result);

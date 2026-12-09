@@ -21,6 +21,8 @@
  *  - render the rows for a member in `guestReach`: "only what the chat's group can see" fails (the team note opens);
  *  - drop `clearChatPhones` from `clearGuests`: "guest mode off ends a legacy pass" fails on the kept rows;
  *  - drop the delete loop in `syncChatPhones`: "someone who left the chat" fails.
+ *  - drop `invitedAs: "guest_pass"` from `enrol`'s `newPhoneAccount` call: "the new account's sign-up reads guest_pass"
+ *    fails (it reads `invite`);
  *  - drop the `guestBinder` check in `enrol`: "a chat whose guest mode its binder may no longer open" fails
  *    (an account is made and named on the folder under a role its binder no longer holds).
  */
@@ -182,6 +184,23 @@ describe("a guest in the chat with no account", () => {
     expect(await sessionUserIds(w)).toContain(account!._id);
     // The code is one use: the same code signs nobody in again.
     expect((await signIn(w, FRIEND, code)).tokens).toBeNull();
+  });
+
+  test("with the channel split on, the new account's sign-up reads guest_pass (SUPA-121)", async () => {
+    vi.stubEnv("SIGNUP_CHANNEL_SPLIT", "on");
+    try {
+      const w = await world();
+      await guestChat(w);
+      await codeFor(w, FRIEND);
+      const [account] = await accountsWith(w, FRIEND);
+      await drainScheduled(w.t);
+      const channels = await w.t.run(async (ctx) =>
+        (await ctx.db.query("signupChannels").withIndex("by_user", (q) => q.eq("userId", account!._id)).collect()).map((row) => row.channel),
+      );
+      expect(channels).toEqual(["guest_pass"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   test("the new account is not reported to an ad network as a sign-up", async () => {

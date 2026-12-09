@@ -37,6 +37,7 @@ import { r2Shaped } from "../texStore/wire.js";
 import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
+import { sweepOneDocument } from "./revisionSweep.js";
 
 /** A saved version larger than this is not copied back to the bucket inside a request (`remirror`). */
 export const REMIRROR_MAX_BYTES = 2 * 1024 * 1024;
@@ -193,6 +194,16 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     }
   };
 
+  /**
+   * A document's own save prunes it, then sweeps one other document (`revisionSweep.js`), in that key's queue: after
+   * the save's backup copy and its own prune, never beside them.
+   */
+  const pruneAndSweep = async (key, documentId, bytes) =>
+    await mirror("prune", key, async () => {
+      await pruneRevisions(documentId, bytes);
+      await sweepOneDocument({ workspaceId, object, savedId: documentId, prune: pruneRevisions, log });
+    });
+
   const wrapped = Object.create(Object.getPrototypeOf(store), Object.getOwnPropertyDescriptors(store));
   /*
    * Who the request is (`store.actor = actorFor(session)`, set by the route on the outermost store once the session is
@@ -252,7 +263,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       if (written !== null) {
         await mirror("put", key, () => routed.secondary.put(key, bytes, plainOptions(options)));
         const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
-        if (documentId !== null) await mirror("prune", key, () => pruneRevisions(documentId, bytes));
+        if (documentId !== null) await pruneAndSweep(key, documentId, bytes);
       }
       return written;
     };
@@ -349,7 +360,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     for (const write of handed) {
       await mirror("put", write.key, () => store.put(write.key, write.body));
       const documentId = documentStateId(write.key);
-      if (documentId !== null) await mirror("prune", write.key, () => pruneRevisions(documentId, write.body));
+      if (documentId !== null) await pruneAndSweep(write.key, documentId, write.body);
     }
     for (const removed of Array.isArray(answer?.deletes) ? answer.deletes : []) {
       if (typeof removed === "string") await mirror("delete", removed, () => store.delete(removed));
@@ -429,6 +440,37 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       // Why the read went the long way instead: a short code from the object, never the path.
       log("workspace_object_read_not_served", { workspaceId, reason: typeof answer?.reason === "string" ? answer.reason : null });
       return null;
+    };
+  }
+
+  /**
+   * Up to fifty notes read by path in one call to the workspace object (`workspaceStore/collabRead.js`
+   * `serveCollabReadMany`), for `/files/read-many`, reached through every layer above as it is: each path's answer as `readInObject` gives it (the answer, `{miss:
+   * true}`, or `null` for the long way), plus `{deferred: true}` for a path past `budget`. `null` when the object did
+   * not serve the call, and the caller reads path by path as before.
+   */
+  if (typeof client.collab?.readMany === "function") {
+    wrapped.readManyInObject = async ({ paths, start = false, budget = null }) => {
+      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      const answer = await client.collab.readMany({ paths, ...(start === true ? { start: true } : {}), ...(Number.isFinite(budget) ? { budget } : {}) });
+      if (answer?.served !== true || !Array.isArray(answer.answers)) {
+        log("workspace_object_read_many_not_served", { workspaceId, reason: typeof answer?.reason === "string" ? answer.reason : null });
+        return null;
+      }
+      const results = new Map();
+      for (const one of answer.answers) {
+        if (typeof one?.path !== "string") continue;
+        await copyHandedBack(one);
+        const markdown = one.markdown;
+        if (one.served === true && typeof markdown?.etag === "string" && typeof markdown.text === "string") results.set(one.path, one);
+        else if (one.reason === "absent") results.set(one.path, { miss: true });
+        else if (one.reason === "deferred") results.set(one.path, { deferred: true });
+        else {
+          if (one.reason !== "elsewhere") log("workspace_object_read_not_served", { workspaceId, reason: typeof one.reason === "string" ? one.reason : null });
+          results.set(one.path, null);
+        }
+      }
+      return results;
     };
   }
 

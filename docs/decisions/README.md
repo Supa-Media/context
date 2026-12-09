@@ -124,6 +124,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The hook is a capture-only OAuth client, and that is the whole design
 - A workspace's name can be given back, and only its owner can give it
 - [Email guards the big changes; a phone alone never takes an account](./identity-and-access/account-safety.md)
+- [A sign-in alert fires only for a new device, by a server-issued id](./identity-and-access/sign-in-devices.md)
 - The covered-context set is a reach, not an identity
 - One person, several sign-in emails, and accounts are never joined
 - A shared workspace opened to an email domain
@@ -351,6 +352,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A page's emoji travel with the page
 - [A website's design is code notes](./websites/code-notes.md)
 - [A site draws its own forms, and answers go through the form's collect link](./websites/site-forms.md)
+- [A site page reads its address's query, but never draws it as text](./websites/url-params.md)
 - [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)
@@ -420,6 +422,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The MCP endpoint is on a page of its own, and in every description](./app-and-console/crawler-surface.md#the-mcp-endpoint-is-on-a-page-of-its-own-and-in-every-description-2026-11-27) (2026-11-27)
 - [Staff see each account's last 30 days by name, as counts](./app-and-console/people-activity.md#staff-see-each-accounts-last-30-days-by-name-as-counts-2026-11-28) (2026-11-28)
 - [The Projects List is the approved mock's table](./app-and-console/projects-list.md#the-projects-list-is-the-approved-mocks-table-2026-12-06) (2026-12-06)
+- [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
+- [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [Above the right rail's rule, full-page apps; below it, side-panel apps](./app-and-console/rail-pages-and-panels.md#above-the-rails-rule-full-page-apps-below-it-side-panel-apps-2026-11-26) (2026-11-26)
 - [The vault is a tab on the right rail, and a phone's account sheet button, not a page of Settings](./app-and-console/vault-on-the-rail.md#the-vault-is-a-tab-on-the-right-rail-and-a-phones-account-sheet-button-not-a-page-of-settings-2026-11-23) (2026-11-23)

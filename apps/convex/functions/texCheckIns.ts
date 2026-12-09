@@ -14,6 +14,7 @@ export const texSignal = v.union(
   v.object({ signal: v.literal("mail"), userId: v.string(), timeZone: v.string() }),
   v.object({ signal: v.literal("attention"), userId: v.string(), urgency, timeZone: v.string() }),
   v.object({ signal: v.literal("dream"), userId: v.string(), timeZone: v.string() }),
+  v.object({ signal: v.literal("invite"), userId: v.string(), timeZone: v.string() }),
 );
 
 /** One signal to Tex's Worker; tried again a minute later, a few times, when it was not taken. Logs codes only. */

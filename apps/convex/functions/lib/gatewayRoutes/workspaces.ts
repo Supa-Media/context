@@ -370,8 +370,8 @@ export async function gatewayWorkspacesConnectGoogleHandler(
  *
  * Only through the person's own personal workspace, as its owner: an invitation
  * is theirs to answer, never a shared workspace's or a group chat's. The list
- * names workspaces by handle, name and role only, never the inviter or anybody
- * in them. A slug they hold no invitation to is `{ ok: false }` in one set of
+ * names workspaces by handle, name, role and who invited them (as the
+ * invitation email does; SUPA-202), never anybody else in them. A slug they hold no invitation to is `{ ok: false }` in one set of
  * words whether or not it exists.
  */
 export async function gatewayWorkspacesInvitationsHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {

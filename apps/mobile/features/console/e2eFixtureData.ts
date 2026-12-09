@@ -58,9 +58,10 @@ export function useE2EFixtureConsoleData(): ConsoleData {
       own header is about ("a fixture that cannot show the thing under review
       is reporting on itself").
 
-      Two entries rather than one, and one of them from a client, because the
-      row that has to read well is "@ada's Claude added 3 notes" and a fixture
-      that only draws a person's own edit is not showing it.
+      Two entries rather than one, and one of them from a client, because a
+      change that came through an AI client must still read as the person's
+      ("@grace added 2 notes", never "@grace's Claude": `actorLabel`), and a
+      fixture that only draws a person's own edit is not showing that.
     */
     activity: {
       entries: [

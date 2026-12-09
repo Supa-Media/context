@@ -21,11 +21,12 @@
  * Links (the pull requests the project's `prs:` line names).
  */
 
+import type { FolderListSource } from "../../listBlock/model";
+import { RowStep } from "./RowStep";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
-import { Dot } from "../../../../design/components/Dot";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
@@ -112,6 +113,8 @@ export interface RankedListProps {
   readonly say?: (message: string) => void;
   /** The Projects folder's `repos:` line (`reposOf`): the repositories the team's "context#371" short form is read in. */
   readonly repos?: readonly string[];
+  /** Where each project's lifecycle.csv is read, for the open step after its name (`RowStep`); none, no step words. */
+  readonly lifecycleSource?: FolderListSource;
   /** The pull requests sheet's index by project id (`sheetPrs.ts`), so a row counts what its panel lists. */
   readonly sheet?: ReadonlyMap<string, readonly PrWritten[]>;
 }
@@ -309,6 +312,7 @@ export function RankedList(props: RankedListProps) {
                   now={now}
                   density={density}
                   repos={repos}
+                  {...(props.lifecycleSource === undefined ? {} : { lifecycleSource: props.lifecycleSource })}
                   {...(props.sheet === undefined ? {} : { sheet: props.sheet })}
                   onLinks={(refs, x, y) => {
                     // One pull request opens on GitHub at once; several ask which (a project with none known opens the panel).
@@ -389,6 +393,7 @@ function RankedRow({
   now,
   density,
   repos,
+  lifecycleSource,
   sheet,
   onLinks,
   done,
@@ -404,6 +409,7 @@ function RankedRow({
   now: number;
   density: ListDensity;
   repos: readonly string[] | undefined;
+  lifecycleSource?: FolderListSource;
   sheet?: ReadonlyMap<string, readonly PrWritten[]>;
   /** "N PRs" pressed, at that point of the window. */
   onLinks: (refs: PrWritten[], x: number, y: number) => void;
@@ -422,13 +428,20 @@ function RankedRow({
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: () => onDrop(item.path) });
   const narrow = density === "narrow";
   const trail = <RankedTrail item={item} now={now} density={density} repos={repos} {...(sheet === undefined ? {} : { sheet })} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
-  // A phone row is the mock's priority, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
+  // A phone row is the mock's priority, name, face, bar and percent. No coloured attention dot in the ring's slot
+  // (the owner, 2026-12-08): the status word rides in the trail instead, and the slot stays empty so the name has room.
+  const glyph = !narrow ? undefined : null;
+  // On a phone the health word with its pencil mark takes the row's second line, so the name never gives way to it
+  // (guide section 5: a row drops its least important part first). On track says nothing.
   const health = healthOf(item, now);
-  const glyph = !narrow ? undefined : done || health.tone === "ok" ? null : (
-    <View accessibilityLabel={health.label} testID="projects-health">
-      <Dot tone={health.tone} />
-    </View>
-  );
+  const healthLine =
+    !narrow || done || health.tone === "ok" ? null : (
+      <View style={styles.healthLine}>
+        <Pill tone={health.tone} numberOfLines={1} testID="projects-health">
+          {health.label}
+        </Pill>
+      </View>
+    );
   // Its priority leads the row: "P0" in ink, the others muted, a dash for none (the design, 2026-12-08).
   const priority = priorityOf(item.properties);
   const lead = (
@@ -445,8 +458,10 @@ function RankedRow({
           trail={trail}
           title={projectName(item)}
           lead={lead}
+          {...(lifecycleSource === undefined || narrow ? {} : { titleAfter: <RowStep source={lifecycleSource} project={item.path} kind={item.kind} /> })}
           {...(narrow ? { glyph } : density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
         />
+        {healthLine}
       </View>
     </View>
   );
@@ -468,6 +483,8 @@ const makeStyles = (colors: Colors) =>
     /** An empty priority: its head alone, closer to the next. */
     groupQuiet: { marginBottom: space.x2 },
     rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    // Under the name: the priority's 28 and the row's gaps before it, less the words' own 4 of room for the mark.
+    healthLine: { paddingLeft: 56, marginTop: -space.x2, paddingBottom: space.x2 },
     rowOpen: { backgroundColor: colors.surface3 },
     priority: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     priorityTop: { color: colors.text, fontWeight: "600" },
@@ -477,7 +494,7 @@ const makeStyles = (colors: Colors) =>
     chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     chipWords: { color: colors.text2 },
-    chipWordsPicked: { color: colors.surface },
+    chipWordsPicked: { color: colors.text },
     captionNarrow: { alignItems: "center", marginBottom: 0 },
     captionLead: { flexShrink: 1 },
   });

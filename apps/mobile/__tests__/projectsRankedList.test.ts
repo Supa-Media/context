@@ -193,17 +193,17 @@ describe("the list by priority", () => {
     expect(testIds(container, "projects-percent").map((cell) => cell.textContent)).toEqual(["80%", "—", "—", "—", "—", "—"]);
   });
 
-  test("under 880 wide a row is the mock's one line: the face, a short bar and its percent, and a dot for a row that needs a look", async () => {
+  test("under 880 wide a row is the mock's one line: the face, a short bar and its percent, and the status word for a row that needs a look (no dot: the owner, 2026-12-08)", async () => {
     windowOf(800);
     const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 800 }));
     expect(container.textContent).not.toContain("@ada");
     expect(container.textContent).toContain("80%");
     expect(testIds(container, "projects-meter").length).toBeGreaterThan(0);
     expect(container.textContent).not.toContain("On track");
-    expect(container.querySelector('[aria-label="At risk"]')).not.toBeNull();
+    expect(container.textContent).toContain("At risk");
   });
 
-  test("on a phone the ring gives its slot to the health dot, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
+  test("on a phone the ring's slot stays empty and the health word takes the second line, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
     // Sabotage: drop FolderRow's `glyph` and the rings come back here, and this fails.
     projectsLook.redesign = true;
     windowOf(390);
@@ -235,7 +235,7 @@ describe("the list by priority", () => {
     expect(container.textContent).not.toContain("@ada");
     expect(container.textContent).not.toContain("On track");
     expect(testIds(container, "projects-updated").length).toBeGreaterThan(0);
-    expect(container.querySelector('[aria-label="At risk"]')).not.toBeNull();
+    expect(container.textContent).toContain("At risk");
   });
 
   test("wide, the owner and the percent are drawn", async () => {

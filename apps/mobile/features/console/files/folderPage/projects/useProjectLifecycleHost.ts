@@ -1,23 +1,51 @@
 /**
- * What a project's panel is handed to read and approve its lifecycle.csv (`LifecycleStatus.tsx`), for
+ * What a project's panel is handed to read and change its lifecycle.csv (`LifecycleStatus.tsx`), for
  * everyone (Dev2, 2026-12-07): the file read and saved as the app saves any note, and the viewer's own
- * names and handle to match an approver by. Undefined with no workspace open.
+ * names and handle to match an approver by, and the gateway's names with no inbox (SUPA-201,
+ * `lifecycleNoInbox.ts`) where the open workspace has a gateway to ask. Undefined with no workspace open.
  */
 
+import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo } from "react";
+import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
+import { useOptionalConsoleData } from "../../../ConsoleDataContext";
+import { MCP_ENDPOINT } from "../../../placeholderData";
+import { selectedContext } from "../../../types";
+import { useReadNote } from "../../useReadNote";
+import { useWriteNote } from "../../useWriteNote";
+import { askNoInbox, lifecycleUnknownUrl } from "./lifecycleNoInbox";
 import type { ProjectLifecycleHost } from "./LifecycleStatus";
-import { useProjectNoteIO } from "./useProjectNoteIO";
 
 export function useProjectLifecycleHost(
   workspaceId: string | null | undefined,
   visitor: boolean,
   members: readonly { isMe?: boolean; name?: string; handle?: string }[] | undefined,
 ): ProjectLifecycleHost | undefined {
-  const io = useProjectNoteIO(workspaceId ?? "");
+  const readNote = useReadNote();
+  const writeNote = useWriteNote();
+  const data = useOptionalConsoleData();
+  const mint = useConsoleGrant();
+  const current = data === null ? null : selectedContext(data);
+  // Only the session's own workspace is asked (the gateway refuses another), and never in a demo.
+  const url = current === null || data?.demo === true || current.id !== workspaceId ? null : lifecycleUnknownUrl(MCP_ENDPOINT, current.slug);
   return useMemo(() => {
     if (workspaceId == null) return undefined;
-    // A visitor approves nothing; a member answers to their name and their handle.
+    const id = workspaceId as Id<"workspaces">;
+    // A visitor changes nothing; a member answers to their name and their handle.
     const me = visitor ? [] : (members ?? []).filter((member) => member.isMe === true).flatMap((member) => [member.name ?? "", member.handle ?? ""]).filter((word) => word !== "");
-    return { io, me };
-  }, [workspaceId, io, visitor, members]);
+    return {
+      io: {
+        read: (path) => readNote({ workspaceId: id, path }),
+        // No etag is a new file: Start lifecycle writes the project's own copy where none was read.
+        write: (path, text, expectedEtag) => writeNote({ workspaceId: id, path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
+      },
+      me,
+      ...(url === null
+        ? {}
+        : {
+            noInbox: (path: string) =>
+              askNoInbox({ url, workspaceId, path, token: async (refresh) => (await mint({ workspaceId: id }, refresh)).accessToken }),
+          }),
+    };
+  }, [workspaceId, readNote, writeNote, visitor, members, url, mint]);
 }

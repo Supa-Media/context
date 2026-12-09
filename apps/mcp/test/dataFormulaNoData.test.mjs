@@ -66,3 +66,20 @@ test("a zero denominator from rows that are there is still an error", () => {
   assert.deepEqual(evaluate(ok("count(source/ds.reading) / sum(source/ds.usd)"), ctx), err);
   assert.deepEqual(evaluate(ok("1 / 0"), ctx), err);
 });
+
+test("hold: last carries only no data, from the newest earlier period with a value", async () => {
+  const { held } = await import("../src/data/formula/evaluate.js");
+  const periods = [
+    { from: "2026-12-06T00:00:00.000Z", value: 0.5, status: "ok" },
+    { from: "2026-12-07T00:00:00.000Z", value: null, status: "no_data" },
+    { from: "2026-12-08T00:00:00.000Z", value: 0.98, status: "ok" },
+    { from: "2026-12-09T00:00:00.000Z", value: null, status: "no_data" },
+  ];
+  assert.deepEqual(held({ value: null, status: "no_data" }, periods), { value: 0.98, status: "ok", held: true, from: "2026-12-08T00:00:00.000Z" });
+  const error = { value: null, status: "error", note: "can't read a/b" };
+  assert.equal(held(error, periods), error);
+  const real = { value: 0, status: "ok" };
+  assert.equal(held(real, periods), real);
+  const none = { value: null, status: "no_data" };
+  assert.equal(held(none, periods.filter((p) => p.status !== "ok")), none);
+});

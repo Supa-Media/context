@@ -212,6 +212,10 @@ test("a release deployment says what its run shipped: its target in order, or a 
   assert.deepEqual(live([{ ...tree, run: "8101" }], [run, { ...run, id: "8101", workflow: "Tex replay", deploy: "" }]), { 11: "2026-12-07T15:30:00Z", 12: "2026-12-07T15:30:00Z", 13: "2026-12-07T15:30:00Z", 14: "2026-12-07T15:30:00Z" });
   // The payload is read for full shas only.
   assert.equal(picksOf(JSON.stringify({ picks: [sha(12), "nope", sha(12).toUpperCase(), sha(14)] })), `${sha(12)} ${sha(14)}`);
+  // Tex's first tree release (Dec 9, 4:17 AM ET) read back with no picks: its payload came back encoded twice.
+  assert.equal(picksOf(JSON.stringify(JSON.stringify({ picks: [sha(12), sha(14)] }))), `${sha(12)} ${sha(14)}`, "a payload encoded twice is still read");
+  assert.equal(picksOf({ picks: [sha(12)] }), sha(12), "an object payload is read as it is");
+  assert.equal(picksOf(JSON.stringify(JSON.stringify(JSON.stringify({ picks: [sha(12)] })))), "", "three encodings deep is not a payload");
   assert.equal(picksOf("{not json"), "");
   assert.equal(picksOf(""), "");
   const node = (task, payload) => ({ databaseId: 9200, commitOid: "e".repeat(40), environment: "production", createdAt: "2026-12-07T15:25:00Z", task, payload, latestStatus: { state: "SUCCESS", createdAt: "2026-12-07T15:25:01Z", logUrl: "https://github.com/supa/app/actions/runs/8100" } });

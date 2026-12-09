@@ -33,6 +33,7 @@ import { areaPulse } from "./areaPulse.js";
 import { makeMailNote } from "./mailNoteMade.js";
 import { isSpeaker, lookUpBot, speakerOf } from "./botCards.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
+import { delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 
 const { BOT_KINDS, MODE_ORDER, botLabel, knownModes, mailJoinName } = areaBots;
@@ -168,8 +169,9 @@ export async function toolSetArea(store, scope, rules, overrides, args) {
   if (args?.end_helper !== undefined) return await toolEndHelper(store, scope, rules, overrides, args.end_helper);
   if (args?.setup_bot !== undefined) return await toolSetupBot(store, scope, rules, overrides, args.setup_bot);
   if (args?.bind_bot !== undefined && (args.area === undefined || args.area === null || args.area === "")) return await toolBindBot(store, scope, rules, overrides, args.bind_bot);
-  // A webhook is the bot's, not an area's, so saving or testing one alone needs no area (Dev, 2026-11-27: the setup
-  // prompt is only "connect, then setup_bot", whose answer hands the webhook step with no area to name).
+  // A person's one delegate seat, on their person card, for every area they own (`personSeat.js`, SUPA-194).
+  if (args?.seat !== undefined || args?.dead_letter !== undefined) return await toolSetSeat(store, scope, rules, overrides, args, change);
+  // A webhook is the bot's, so saving or testing one alone needs no area (Dev, 2026-11-27: "connect, then setup_bot").
   const hookOnly = (args?.webhook !== undefined || args?.test_webhook !== undefined) && Object.keys(args).every((key) => ["webhook", "test_webhook", "context", "area"].includes(key));
   const named = normalizePath(String(args?.area ?? "").replace(/\/about\.md$/i, "").replace(/\/+$/, ""));
   const jobs = named || hookOnly ? await factJobs(store) : null;
@@ -197,6 +199,8 @@ export async function toolSetArea(store, scope, rules, overrides, args) {
   const isPerson = (word) => typeof word === "string" && word.trim().startsWith("@");
   const isBot = (word) => typeof word === "string" && word.trim() !== "" && !isPerson(word);
   const owner = !ownerLine.skip ? ownerLine.value : (await factProps(store, [`${area}/about.md`]))?.get(`${area}/about.md`)?.props?.properties?.owner;
+  const seated = delegateRefusal(store, delegateLine.skip ? undefined : delegateLine.value, owner);
+  if (seated) return seated;
   if (!delegateLine.skip) {
     const to = delegateLine.value;
     if (isPerson(to)) {

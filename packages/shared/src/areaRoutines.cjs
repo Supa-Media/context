@@ -270,7 +270,7 @@ function weekOf(ms, timeZone = DEFAULT_ROUTINE_ZONE) {
 function mailOnlyText(reach = "webhook") {
   return (
     "Talk to other areas and other bots only in Context mail: to ask an area anything, write in its mail (<that area>/mail/<your name>.md), and its bot is told for you. " +
-    `Never use your own app's messages, tasks, memory or schedules to talk to another bot or to keep a recurring job (${reach === "direct" ? "you keep no schedule for Context: its calls reach this chat" : `your 5-minute check-in is the one schedule you keep${reach === "webhook" ? ", beside your webhook's relay routine" : ""}`}): bots here belong to different people and run in different apps, and anything that isn't in Context didn't happen.`
+    `Never use your own app's messages, tasks, memory or schedules to talk to another bot or to keep a recurring job (${reach === "direct" ? "you keep no schedule for Context: its calls reach this chat" : `your 15-minute check-in is the one schedule you keep${reach === "webhook" ? ", beside your webhook's relay routine" : ""}`}): bots here belong to different people and run in different apps, and anything that isn't in Context didn't happen.`
   );
 }
 
@@ -280,8 +280,8 @@ function routinesText(where, reach = "webhook") {
     reach === "direct"
       ? 'to this chat through your webhook as type "routine", naming the routine note); never set up a routine of your own for the jobs themselves'
       : reach === "webhook"
-      ? 'to your webhook as type "routine", naming the routine note, and your 5-minute check-in lists the ones waiting for you); never set up a routine of your own for the jobs themselves'
-      : "your 5-minute check-in lists the ones waiting for you). The check-in is the one timer you keep; never set up a routine of your own for the jobs themselves";
+      ? 'to your webhook as type "routine", naming the routine note, and your 15-minute check-in lists the ones waiting for you); never set up a routine of your own for the jobs themselves'
+      : "your 15-minute check-in lists the ones waiting for you). The check-in is the one timer you keep; never set up a routine of your own for the jobs themselves";
   return (
     `Your recurring jobs are the area's routines, notes in ${where}routines/<how often>/<name>.md. Context runs them on time and sends each one to you (${how}. ` +
     "Fetch the routine note: its run brief comes after it, with the area, its metric worked out now, its budget left and where heavy lifting goes, so a run needs no research. " +

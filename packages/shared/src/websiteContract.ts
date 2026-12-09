@@ -71,7 +71,8 @@ export type WebsiteRouteProblemCode =
   | WebsiteRouteDiagnosticCode
   | "invalid_metadata"
   | "devlog_promise"
-  | "code_note";
+  | "code_note"
+  | "form_private";
 
 export interface WebsiteRouteProblem {
   code: WebsiteRouteProblemCode;

@@ -87,7 +87,7 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   );
   const rungs = await w.usage.sheet("rungs");
   assert.deepEqual(rungs.rows.map((row) => ({ ...row })), [
-    { person: bea, day: "2026-11-25", rung: "b", day1: "", day7: "", habit: "0", calendar: "0", email: "1", checkins: "0", connectors: "0", logins: "0", knows_context: "0" },
+    { person: bea, day: "2026-11-25", rung: "b", day1: "", day7: "", habit: "0", calendar: "0", email: "1", checkins: "0", connectors: "0", logins: "0", knows_context: "0", last_text: "2026-11-25" },
   ]);
 
   // No account id reaches a sheet.
@@ -462,7 +462,7 @@ test("the gateway's channel list is the shared classifier's", () => {
   const shared = readFileSync(new URL("../../../packages/shared/src/signupChannel.ts", import.meta.url), "utf8");
   const listed = /export const SIGNUP_CHANNELS = \[([^\]]*)\]/.exec(shared)?.[1];
   assert.ok(listed, "SIGNUP_CHANNELS is still a literal list");
-  assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z]+)"/g)].map((m) => m[1]));
+  assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
 });
 
 test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is kept as its own column, beside the coarse channel", async () => {
@@ -523,7 +523,7 @@ test("the onboarding sheets' capability columns are the control plane's catalog"
   const source = readFileSync(new URL("../../convex/functions/lib/texOnboarding.ts", import.meta.url), "utf8");
   const listed = source.match(/export const CAPABILITIES = \[([^\]]*)\]/)?.[1] ?? "";
   assert.deepEqual([...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]), [...ONBOARDING_CAPABILITIES]);
-  assert.deepEqual(USAGE_SHEETS.rungs.columns.slice(5).map((column) => column.name), [...ONBOARDING_CAPABILITIES]);
+  assert.deepEqual(USAGE_SHEETS.rungs.columns.slice(5, 5 + ONBOARDING_CAPABILITIES.length).map((column) => column.name), [...ONBOARDING_CAPABILITIES]);
 });
 
 test("missing onboarding sheets are skipped and said so; the others still fill", { skip }, async () => {

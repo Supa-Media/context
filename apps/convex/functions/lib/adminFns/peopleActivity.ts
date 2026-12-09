@@ -20,6 +20,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { dayKey } from "../usage";
+import { activePeopleValidator } from "./activePeople";
 import { datasets, sql, type Fetcher, type Row, type TexStatsEnv } from "./texStats";
 
 export const ACTIVITY_DAYS = 30;
@@ -59,6 +60,8 @@ export const activityRowsValidator = v.object({
     }),
   ),
   truncated: v.boolean(),
+  /** Only when the Active people page asked (`activePeople.ts`); `people` is empty then. */
+  active: v.optional(activePeopleValidator),
 });
 export type ActivityRows = Infer<typeof activityRowsValidator>;
 
@@ -142,6 +145,8 @@ export const peopleActivityValidator = v.object({
   truncated: v.boolean(),
   /** Why notes and tokens could not be counted: not configured, or Cloudflare's answer. Null when they were. */
   notesError: v.union(v.string(), v.null()),
+  /** The Active people page's answer, when it asked with `window` (`activePeople.ts`); `people` is empty then. */
+  active: v.optional(activePeopleValidator),
 });
 export type PeopleActivity = Infer<typeof peopleActivityValidator>;
 

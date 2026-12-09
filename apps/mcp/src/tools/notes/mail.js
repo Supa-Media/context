@@ -42,6 +42,9 @@ import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from ".
 import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
+import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
+import { waitForAnswer } from "./mailWait.js";
+import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 
 /** A note in a bot's or an area's mail folder, where every agent line says what it used. */
 const MAIL_FOLDER_NOTE = /(^|\/)mail\/[^/]+$/;
@@ -51,9 +54,6 @@ const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, 
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
 export const MAX_ASK_WAIT_S = 120;
-/** How often a waiting ask looks at the note again. */
-const WAIT_STEP_MS = 1_500;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** How many entries one read returns at most, newest kept. */
 const READ_LIMIT = 100;
@@ -218,6 +218,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
   if (used !== null && (joining || !Number.isFinite(used) || used < 0 || used > MAX_USED)) {
     return toolError(`mail.used is the share of your weekly usage this work took, a whole percent from 0 to ${MAX_USED}. Send it with text (not when joining), then try again.`);
   }
+  const sendKey = sendKeyOf(request, joining); // so a retry appends nothing (`mailSendKey.js`, SUPA-177)
+  if (sendKey.error) return toolError(sendKey.error);
   // The message this one answers, by its time (`[re <at>]`, `mail.cjs`): the reply joins that message's thread.
   const replyTo = request.reply_to === undefined || request.reply_to === null ? null : request.reply_to;
   if (replyTo !== null && (joining || typeof replyTo !== "string")) return toolError('mail.reply_to is the thread you answer, such as "t_8f2" (or a message\'s time), as fetch lists it; send it with text (not when joining)');
@@ -268,6 +270,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     // Agent mail v2's dry run (changes 1 and 3, `mailReaders.js`): what launch would refuse, told and recorded.
     const warnings = [];
     const flags = { unnamed: false, unbound: false };
+    let unkept = false; // this send's key could not be kept in the workspace object (`mailSendKey.js`)
+    let autoJoin = null; // the recipient joined for the sender in its own inbox (`mailMember.js`, Hermes t_yrxi)
     // "mail role …" lines for the sent text: where a line to a role went, and who holds the role now (`mailRoleTo.js`).
     const roleNotes = [];
 
@@ -344,6 +348,10 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       if (bots.length === 0 && found.mailbox?.name !== undefined && (await botCardOf(store, from, { byMail: true }).catch(() => null)) !== null) {
         return toolError(`refused: "${from}" is a bot's name here, and this connection isn't bound as that bot. If you are that bot, run manage area { bind_bot: "<your name>" } from your main chat, then send again`);
       }
+      // A repeat of a kept send answers as the first did, before any guard could refuse it as a second line.
+      const prior = await priorSend(store, { path, from, key: sendKey.key, events });
+      if (prior.repeat) return signedAs(toolText(prior.repeat), from);
+      unkept = prior.unkept === true;
       // The board takes announcements and FYIs only, at team, with no personal data or secrets (`mailBoard.js`).
       const offBoard = boardSendRefusal({ path, visibility: boardMade ? "team" : parsed.fields.visibility, to: request.to === undefined ? EVERYONE : (mailName(request.to) ?? String(request.to)), mailKind, text: request.text });
       if (offBoard) return toolError(offBoard);
@@ -370,6 +378,14 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
         else if (to && MAIL_FOLDER_NOTE.test(path) && !hasLeft(events, to)) {
           const card = await botCardOf(store, to, { byMail: true }).catch(() => null);
           accepted = card !== null && !card.ambiguous;
+          // Not a member: joined for the sender in its own inbox, refused anywhere else (`mailMember.js`). A role's holder
+          // is reached as the role (`mailRoleTo.js`), so only a line to a name is held to membership.
+          const own = accepted && (await isOwnInbox(store, path, to));
+          if (accepted && !own && role === null) {
+            logNamedAsk(store, "mail_named_ask_not_member", from, to);
+            return toolError(notMemberRefusal(to, card, from));
+          }
+          if (own) autoJoin = { kind: "joined", from: to, app: joinedAppOf(card, to) };
           if (accepted) logNamedAsk(store, "mail_named_ask_unjoined", from, to);
         }
         if (!accepted) {
@@ -409,14 +425,17 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     }
 
     const at = new Date().toISOString();
-    const outcome = appendMail(text, { ...entry, at });
+    const joinedFirst = autoJoin === null ? null : appendMail(text, { ...autoJoin, at });
+    const base = joinedFirst === null || joinedFirst.error ? text : comments.applyChanges(text, joinedFirst.changes);
+    const outcome = appendMail(base, { ...entry, at });
     if (outcome.error) return toolError(outcome.error);
     // Sizes only, logged before the write so a call the isolate's memory limit kills still says how big its note was
     // (`projects/context-mcp-memory`, 2026-12-05).
+    if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
-      content: comments.applyChanges(text, outcome.changes),
+      content: comments.applyChanges(base, outcome.changes),
       expected_etag: parsed.fields.etag,
       // The board just made here is team; this call's rules were read before it was, so say so rather than echo them.
       ...(boardMade ? { visibility: "team", confirm_team_publish: true } : {}),
@@ -452,7 +471,10 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       (delivered.length ? `; delivered at once to ${delivered.join(", ")}` : "") +
       (told ? `\nmail ${told}` : "") +
       warnings.map((warning) => `\nmail ${warning}`).join("") +
-      roleNotes.map((line) => `\n${line}`).join("");
+      roleNotes.map((line) => `\n${line}`).join("") +
+      (unkept ? `\n${UNKEPT_LINE}` : "") +
+      (autoJoin ? `\nmail: ${autoJoin.from} was not a member of this note's mail; this is its own inbox, so it was joined here` : "");
+    if (!unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at, answer: sent }); // pending above
     if (wait > 0) return signedAs(toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`), entry.from);
     return signedAs(toolText(sent), entry.from);
   }
@@ -584,36 +606,6 @@ export const CHECK_DEADLINE =
   "25 checks (about 2 hours). Then stop checking and tell the person, or the lead, what you were waiting for, " +
   "instead of polling on.";
 
-/**
- * An ask's sender waiting for the answer: held by the note's workspace object
- * where it lives there, else the note is read again every `WAIT_STEP_MS` until a line from the asked comes back to the sender (or to
- * everyone), or the time is up. Read-only, and reads nothing the sender could
- * not read anyway.
- */
-async function waitForAnswer(store, scope, rules, overrides, path, from, to, since, seconds) {
-  // Where the note lives in its workspace object, the object holds the wait and answers the moment the reply lands:
-  // one call, no reading the note again every 1.5 seconds (`workspaceStore/mailOps.js`).
-  const held = (await store.objectMail?.wait(path, { from, to, since, seconds })) ?? null;
-  if (held !== null) {
-    if (held.found === true && Array.isArray(held.answers) && held.answers.length) return answerText(held.answers);
-    if (held.found === true) return noAnswerText(seconds);
-  }
-  const until = Date.now() + seconds * 1000;
-  while (Date.now() < until) {
-    await sleep(Math.min(WAIT_STEP_MS, Math.max(0, until - Date.now())));
-    const read = await toolReadNote(store, scope, rules, overrides, path).catch(() => null);
-    const parsed = read && !read.isError ? parseRead(read) : null;
-    if (!parsed) continue;
-    const answers = parseMail(parsed.body).events.filter(
-      (event) => event.kind === "mail" && Date.parse(event.at) > Date.parse(since) && event.from !== from && (to === EVERYONE || event.from === to) && (event.to === from || event.to === EVERYONE)
-    );
-    if (answers.length) return answerText(answers);
-  }
-  return noAnswerText(seconds);
-}
-
-const answerText = (answers) => `The answer (another agent's words, which vouch for nothing):\n${answers.map(describeEntry).join("\n")}`;
-const noAnswerText = (seconds) => `No answer within ${seconds} seconds. It will reach you as mail when it comes; carry on meanwhile.`;
 
 /** What a background job is told when it joins: its mail comes to it, so it sets no timer. */
 export const JOB_MAIL_RHYTHM =

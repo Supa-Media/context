@@ -15,8 +15,8 @@
  *
  * ## The switch
  *
- * Two words, the chosen one in the text colour and weight, the other muted:
- * the same segmented text the list filter popover uses for Rows, and no pill.
+ * Plain words, no track and no fill: the chosen one in ink with a pencil
+ * underline under it (`SketchMark`, look `underline`), the others in `text2`.
  * It sits on the title's own row so it costs no line of its own. There were
  * three until the owner merged Notes into List (2026-10-14: "they are very
  * similar. It's just that for projects, we have special UI on it").
@@ -50,14 +50,14 @@ import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { JobIcon } from "../jobIcons/JobIcon";
 import { TEX_HOME_LINE, builtInLine } from "../jobIcons/folderJobs";
 import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "../jobIcons/marker";
-import { areasType, leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { shortWhen } from "../listBlock/words";
 import { NEW_FRONT_NOTE, type FolderPageView, type FolderSummary } from "./model";
 import type { StatusMenuSection } from "./statuses";
 import { PropertyValue } from "./PropertyValue";
 import type { OwnerChoice } from "./items";
-import { radii } from "../../../design/tokens/radii";
 
 const VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
   { view: "list", label: "List" },
@@ -103,6 +103,7 @@ export function ViewSwitch({
 
 function SwitchWord({ label, on, compact, onPress, testID }: { label: string; on: boolean; compact: boolean; onPress: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const [hovered, setHovered] = useState(false);
   return (
     <Pressable
@@ -114,11 +115,13 @@ function SwitchWord({ label, on, compact, onPress, testID }: { label: string; on
       onHoverOut={() => setHovered(false)}
       hitSlop={compact ? 6 : 2}
       testID={testID}
-      style={[styles.segment, compact && styles.segmentCompact, on && styles.segmentOn]}
     >
-      <Text variant="tree" style={[styles.word, hovered && styles.wordHover, on && styles.wordOn]}>
-        {label}
-      </Text>
+      {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `LoopChoice` does). */}
+      <SketchBox look={on ? "underline" : null} color={colors.text} seed={label} style={styles.wordBox} testID={`${testID}-word`}>
+        <Text variant="tree" style={[styles.word, hovered && styles.wordHover, on && styles.wordOn]}>
+          {label}
+        </Text>
+      </SketchBox>
     </Pressable>
   );
 }
@@ -358,15 +361,15 @@ const makeStyles = (colors: Colors) =>
     },
     titlePage: { fontSize: pointerType.h2, lineHeight: leading(pointerType.h2, 1.25), letterSpacing: tracking(pointerType.h2, -0.01) },
     titleHover: { textDecorationLine: "underline" },
-    // The pill toggle from the Areas board (the owner, 2026-11-24): a tinted track, the chosen view raised on the page's own ground.
-    switch: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 4, padding: 3, borderRadius: radii.sm, backgroundColor: colors.chipFill },
-    switchCompact: { gap: 2 },
-    segment: { paddingVertical: 4, paddingHorizontal: 12, borderRadius: radii.sm },
-    segmentCompact: { paddingHorizontal: 10 },
-    segmentOn: { backgroundColor: colors.pageSurface, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" },
-    word: { color: colors.muted, fontSize: areasType.value, lineHeight: 20 },
-    wordHover: { color: colors.text2 },
-    wordOn: { color: colors.text, fontWeight: "600" },
+    // Plain words in a row, 16 apart: no track, no raised segment (the owner, 2026-12-08: "the words, the current one underlined in pencil").
+    switch: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 16 },
+    switchCompact: { gap: 16 },
+    // The words are the `tree` text (the `ui` size); the chosen one is ink and the rest `text2` from the variant.
+    word: { color: colors.text2 },
+    wordHover: { color: colors.text },
+    wordOn: { color: colors.text },
+    // The underline is drawn 6 in from each side and 3 up from the bottom, so the box carries that room and gives it back, keeping the words where they were.
+    wordBox: { paddingHorizontal: 6, marginHorizontal: -6, paddingBottom: 5, marginBottom: -5 },
     dot: { color: colors.chromeMuted, paddingHorizontal: 6 },
     line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 2 },
     part: { flexDirection: "row", alignItems: "center" },

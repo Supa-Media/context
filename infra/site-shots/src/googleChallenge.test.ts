@@ -6,7 +6,7 @@ import { PASSKEY_STEP_SOURCE } from "./passkeys";
 
 /**
  * Sabotage record (applied, suite run, named check observed failing, reverted):
- *   `pastGooglePasskey` call removed from ./browserbaseRoute.ts → "presses
+ *   `pastGooglePasskey` call removed from ./browserUseRoute.ts → "presses
  *     past Google's passkey step to the password way" (./browserbase.test.ts)
  *     fails.
  *   The "options" branch dropped from `pastGooglePasskey` → "presses \"Try

@@ -54,6 +54,8 @@ whose token is stored only as a hash. Pressing "This wasn't me" on that page
 signs every device out, unlinks texting, and pauses phone sign-in: the number
 cannot sign in, is texted nothing, and the assistant does not answer it until
 someone who passed an email code turns it back on (`functions/signInAlerts.ts`).
+With `SIGN_IN_DEVICES` at `alerts`, a known device is not mailed
+([sign-in devices](./sign-in-devices.md)).
 
 ### Lost every email: a new one waits seven days, and nothing shortens it
 

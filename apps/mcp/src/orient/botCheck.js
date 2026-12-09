@@ -21,6 +21,7 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
+import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
@@ -57,6 +58,7 @@ function itemLine(item, now = Date.now()) {
 
 function baseItemLine(item, now = Date.now()) {
   if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc" && item.lifecycle) return lifecycleLine(item, now);
   if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
@@ -82,6 +84,10 @@ function heldLine(item) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
+  if (item.kind === "dead_letter" && item.reason === "not_member") {
+    // Not "never saw": the bot could not see it, as it is not a member of the note's mail (Hermes t_yrxi, 2026-12-09).
+    return `- dead letter: recipient not a member of ${item.note}: your ask to ${item.bot}${at ? `, ${at}` : ""}${thread}. Send it in ${item.bot}'s own mail or have it join this note's mail, then close it here`;
+  }
   if (item.kind === "dead_letter") {
     const why = item.reason === "dropped" ? "dropped from its queue unanswered" : "still unseen after escalating";
     return `- dead letter: ${item.bot} never saw an ask${sender}${at ? `, ${at}` : ""} (${why}): ${item.note}${thread}`;
@@ -93,7 +99,7 @@ function heldLine(item) {
 /** An ask this bot sent that needs its eye (`askStates.js` `sentBy`): escalated (unseen, or past due), dead-lettered, or overdue. */
 function sentLine(item) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
-  const where = item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `${item.state === "sent" ? "unseen" : `${item.state}, past due`}, escalated to ${item.escalatedTo}` : item.state;
+  const where = item.dead === true && item.reason === "not_member" ? `recipient not a member of ${item.note}` : item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `${item.state === "sent" ? "unseen" : `${item.state}, past due`}, escalated to ${item.escalatedTo}` : item.state;
   const overdue = item.overdue === true && typeof item.dueAt === "number" ? `, overdue since ${easternLabel(item.dueAt)}` : "";
   return `- your ask to ${item.bot}: ${where}${overdue}: ${item.note}${thread}`;
 }
@@ -125,6 +131,62 @@ function docLine(item, now) {
   const how = thread === null ? "tick or remove the line when it is done, or close it" : "reply in that thread, or resolve it";
   return `- ask from a doc (${where})${dueWords(item.due, now)}: ${item.note}
   ${how}`;
+}
+
+/**
+ * The unfinished projects this bot owns or builds (`workspaceStore/ownedProjects.js`), shown in every check-in, with mail
+ * or without (Seyi, 2026-12-09, t_pqsp), so owned work never waits on somebody writing about it. Paths, statuses,
+ * priorities, a step's name and due times only.
+ */
+export function ownedLines(answer, now = Date.now()) {
+  const projects = Array.isArray(answer?.projects) ? answer.projects.filter((each) => each && typeof each.path === "string") : [];
+  if (projects.length === 0) return [];
+  const short = (words, max = 60) => (words.length > max ? `${words.slice(0, max - 1).trimEnd()}…` : words);
+  return [
+    `Your unfinished projects (${projects.length}), soonest due first: move each one and keep its status, next and percent current in its note.`,
+    ...projects.map((each) => {
+      const status = typeof each.status === "string" && each.status !== "" ? short(each.status, 30) : "no status";
+      const priority = typeof each.priority === "string" && each.priority !== "" ? `, ${short(each.priority, 10)}` : "";
+      const role = typeof each.role === "string" && each.role !== "" ? `, ${each.role}` : "";
+      const step = typeof each.step === "string" && each.step !== "" ? ` (${quoted(short(each.step))})` : "";
+      const due = typeof each.due === "number" && Number.isFinite(each.due) ? `${dueWords(each.due, now)}${step}` : ", no due date";
+      return `- ${each.path}: ${status}${priority}${role}${due}`;
+    }),
+  ];
+}
+
+/** How long since `since`, as "3h" or "2d 4h". */
+export function waitedWords(since, now = Date.now()) {
+  if (typeof since !== "number" || !Number.isFinite(since) || since > now) return "just now";
+  const hours = Math.floor((now - since) / 3600000);
+  if (hours < 1) return `${Math.max(1, Math.floor((now - since) / 60000))}m`;
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d${hours % 24 ? ` ${hours % 24}h` : ""}`;
+}
+
+/**
+ * A lifecycle step that waits on this bot (`workspaceStore/lifecycleAsks.js`): the project, the step, the role (owner,
+ * approve), for whom when it is a person's, how long it has waited, its due time and the sheet. It stays until the sheet
+ * says the step moved: closing or replying never clears it.
+ */
+function lifecycleLine(item, now) {
+  const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
+  const role = roles.map((each) => (each === "approve" ? "approve" : "owner")).join(" and ");
+  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their delegate)` : "";
+  const how = roles.includes("owner")
+    ? "do the step, then set its state to done (by, at, link) in the sheet"
+    : via.length > 0
+      ? `ask ${via.join(" and ")}; only with their own words, add their name to its approved column`
+      : "approve by adding your name to its approved column";
+  const head = `- lifecycle step ${quoted(stepName)} (${step}) of ${project}: ${role}${forWhom}, waiting ${waitedWords(since, now)}${dueWords(item.due, now)}: ${item.note}`;
+  const { unblock } = item.lifecycle;
+  if (item.lifecycle.pinned === true && unblock) {
+    // Pinned (`CONTEXT_LIFECYCLE_PINNED`): what it waits on, since when, and the one action that unblocks it.
+    const done = unblock.doneWhen ? ` Done when: ${unblock.doneWhen.replace(/[.\s]+$/, "")}.` : "";
+    return `${head}
+  PINNED. Waiting ${waitedWords(since, now)} (since ${easternLabel(since) || "it opened"}) on ${unblock.waitsOn}. To unblock: ${unblock.action}.${done} It can't be closed or dismissed: only the sheet moving the step, or an approval, clears it`;
+  }
+  return `${head}
+  ${how}; this stays until the sheet moves the step`;
 }
 
 /**
@@ -226,6 +288,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     if (typeof full === "function") return await full();
     return toolText(`Only ${bot}'s own connection checks it in, so this records nothing. ${everything} lists its holder.`);
   }
+  // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
+  await sweepLifecycles(store);
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
@@ -236,7 +300,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
-  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), cursor);
+  const owned = ownedLines(answer, now);
+  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
   // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
@@ -244,14 +309,15 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // Asks held for others and this bot's own asks needing a look (`askStates.js`).
   const states = askStateLines(answer);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
-    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 5 minutes.";
-    return toolText([nothing, ...(cursor ? [cursor] : [])].join("\n"));
+    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
+    return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
   }
   return toolText(
     [
       ...(items.length + handovers.length ? [`${items.length + handovers.length} new for ${bot}:`, ...handovers.map(handoverLine), ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
       ...missed,
       ...states,
+      ...owned,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
       ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,

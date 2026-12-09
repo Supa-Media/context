@@ -280,6 +280,12 @@ crons.interval(
 );
 
 crons.interval(
+  "sweep sign-in devices not seen for 90 days",
+  { hours: 1 },
+  internal.functions.signInAlerts.purgeExpiredDevices,
+);
+
+crons.interval(
   "add new emails whose seven days are up",
   { hours: 1 },
   internal.functions.emailRecovery.finishDue,

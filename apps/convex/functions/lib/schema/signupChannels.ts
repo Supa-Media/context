@@ -4,7 +4,9 @@ import { SIGNUP_CHANNELS } from "@context/shared";
 
 /**
  * The one channel each account signed up through (Dev2, 2026-11-28): `ai`,
- * `search`, `social`, `invite`, `direct`, `other`, `tex` or `agent`, worked out
+ * `search`, `social`, `invite`, `direct`, `other`, `tex` or `agent`, and with
+ * the `SIGNUP_CHANNEL_SPLIT` switch on `invitation`, `referral` or
+ * `guest_pass` in place of `invite` (SUPA-121), worked out
  * once by `signupChannelOf` (`@context/shared`) when the account was made, or
  * within the hour after from the first touch its browser sent
  * (`signupChannels.ts`). One row per account, rewritten only once, from

@@ -66,18 +66,12 @@ const FLAGS = Object.freeze({
     added: "2026-11-08",
     expires: "2027-02-06",
   },
-  "files.app-trash-list-in-objects": {
-    label: "Trash list in objects",
-    description: "The app's Trash page lists the trash from the workspace object through the gateway, not from Convex.",
-    added: "2026-11-29",
-    expires: "2027-02-26",
-    staff: true,
-  },
   "notes.app-visibility-in-objects": {
     label: "App visibility in objects",
     description: "The app changes a note's visibility through the gateway in the workspace object, not through Convex.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
   },
   "shares.shared-with-me-in-objects": {
     label: "Shared with me from objects",
@@ -91,18 +85,38 @@ const FLAGS = Object.freeze({
     description: "A share link finds its note, and the share dialog reads who has access, from the workspace object instead of Convex's tree copy.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
   },
   "shares.granted-in-objects": {
     label: "Granted notes judged in objects",
     description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
+  },
+  "files.tree-copy-stopped": {
+    label: "Tree copy stopped",
+    description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
+  },
+  "tex.invite-confirm": {
+    label: "Tex asks about workspace invites",
+    description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
   },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
     added: "2026-12-06",
     expires: "2027-01-05",
+  },
+  "onboarding.text-tex": {
+    label: "Text Tex after web sign-up",
+    description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",
+    added: "2026-12-09",
+    expires: "2027-02-07",
   },
 });
 

@@ -46,29 +46,44 @@ export const REDESIGN_BOTS = [
   { name: "Mail Bot", keys: ["mail bot"], src: null },
 ] as const;
 
-const LIFECYCLE_HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link,approved";
+const LIFECYCLE_HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link,approved,due";
 
-/** Harbor, owned by Ada, waits on Ada (the fixture's viewer) and Grace to approve the brief; Bo already approved. */
+/** Harbor, owned by Ada, waits on Ada (the fixture's viewer) and Grace to approve the brief; Bo already approved. Each step has a `due` (ET); the brief's has passed. */
 export const HARBOR_LIFECYCLE = [
   LIFECYCLE_HEAD,
-  '"brief","Write the brief",blocking,Ada,"Bo; Ada; Grace",projects/_templates/brief.md,the brief exists from the template and every approver approved,"Two pages at most. Decision first. Getting the approvals is the owner\'s job.",active,,,projects/harbor/kitchen-plan.md,Bo',
-  'fields,Estimate and fields,blocking,Ada,,,"estimate, priority and builder set",,waiting,,,,',
-  "assign,Work assigned,blocking,Ada,Lin,,a builder is named and Lin approved,,waiting,,,,",
-  "code,Code complete,blocking,Ada,,,every PR on the prs line is merged,Build behind an off flag.,waiting,,,,",
-  "ux,UX review,verification,Ada,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,,waiting,,,,",
-  "qa,QA,verification,Ada,Grace,,basic checks pass on the preview and Grace approved,,waiting,,,,",
-  "live,Live,blocking,Ada,,,deployed and a 1-hour read is clean,,waiting,,,,",
+  '"brief","Write the brief",blocking,Ada,"Bo; Ada; Grace",projects/_templates/brief.md,the brief exists from the template and every approver approved,"Two pages at most. Decision first. Getting the approvals is the owner\'s job.",active,,,projects/harbor/kitchen-plan.md,Bo,2026-12-08 6:00 PM ET',
+  'fields,Estimate and fields,blocking,Ada,,,"estimate, priority and builder set",,waiting,,,,,2026-12-10 12:00 PM ET',
+  "assign,Work assigned,blocking,Ada,Lin,,a builder is named and Lin approved,,waiting,,,,,2026-12-11",
+  "code,Code complete,blocking,Ada,,,every PR on the prs line is merged,Build behind an off flag.,waiting,,,,,2026-12-15 6:00 PM ET",
+  "ux,UX review,verification,Ada,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,,waiting,,,,,2026-12-16 6:00 PM ET",
+  "qa,QA,verification,Ada,Grace,,basic checks pass on the preview and Grace approved,,waiting,,,,,2026-12-16 6:00 PM ET",
+  "live,Live,blocking,Ada,,,deployed and a 1-hour read is clean,,waiting,,,,,2027-01-05",
 ].join("\n");
 
 /** The newsletter has UX review and QA side by side, its estimate skipped. */
 const NEWSLETTER_LIFECYCLE = [
   LIFECYCLE_HEAD,
-  '"brief","Write the brief",blocking,Mail Bot,"Ada; Bo",,the brief exists and every approver approved,,done,"approved by Ada and Bo",2026-11-21 2:15 PM ET,projects/newsletter/overview.md,"Ada; Bo"',
-  "fields,Estimate and fields,blocking,Mail Bot,,,estimate set,,skipped,Ada,2026-11-21 2:20 PM ET,a monthly letter needs no estimate,",
-  "code,Code complete,blocking,Mail Bot,,,every PR merged,,done,Mail Bot,2026-12-04 6:40 PM ET,,",
-  "ux,UX review,verification,Mail Bot,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,,active,,,,",
-  "qa,QA,verification,Mail Bot,Grace,,basic checks pass and Grace approved,,active,,,,",
-  "live,Live,blocking,Mail Bot,,,deployed,,waiting,,,,",
+  '"brief","Write the brief",blocking,Mail Bot,"Ada; Bo",,the brief exists and every approver approved,,done,"approved by Ada and Bo",2026-11-21 2:15 PM ET,projects/newsletter/overview.md,"Ada; Bo",2026-11-21 5:00 PM ET',
+  "fields,Estimate and fields,blocking,Mail Bot,,,estimate set,,skipped,Ada,2026-11-21 2:20 PM ET,a monthly letter needs no estimate,,",
+  "code,Code complete,blocking,Mail Bot,,,every PR merged,,done,Mail Bot,2026-12-04 6:40 PM ET,,,2026-12-04 6:00 PM ET",
+  "ux,UX review,verification,Mail Bot,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,,active,,,,,2027-01-12 6:00 PM ET",
+  "qa,QA,verification,Mail Bot,Grace,,basic checks pass and Grace approved,,active,,,,,2026-12-08 5:00 PM ET",
+  "live,Live,blocking,Mail Bot,,,deployed,,waiting,,,,,2027-01-15",
+].join("\n");
+
+/**
+ * The folder's own lifecycle.csv, the steps every project in it starts from (`lifecycle=1`, SUPA-191 fix 2): a
+ * project with no copy of its own (Courtyard, a single note; Website refresh, a folder) shows these as not started.
+ */
+export const FOLDER_LIFECYCLE = [
+  "id,step,type,owner,approvers,template,done when,prompt",
+  "brief,Write the brief,blocking,,Lin,projects/_templates/brief.md,the brief exists from the template and every approver approved,Two pages at most. Decision first.",
+  'fields,Estimate and fields,blocking,,,,"estimate, priority and builder set",',
+  "assign,Work assigned,blocking,,Lin,,a builder is named and Lin approved,",
+  "code,Code complete,blocking,,,,every PR on the prs line is merged,",
+  "ux,UX review,verification,,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,",
+  "qa,QA,verification,,Grace,,basic checks pass on the preview and Grace approved,",
+  "live,Live,blocking,,,,deployed and a 1-hour read is clean,",
 ].join("\n");
 
 /** The GitHub source's pull requests sheet, two of them labelled with Harbor's id. Fake titles only. */
@@ -214,6 +229,8 @@ export function projectsStore(options: {
   seed?: "busy" | "redesign";
   /** Draw the Harbor refit's comments block in its front note (`comments=1`, `harborComments`). */
   comments?: boolean;
+  /** Hold the folder's own lifecycle.csv (`lifecycle=1`, `FOLDER_LIFECYCLE`), for the projects with none of their own. */
+  lifecycle?: boolean;
 }): ProjectsStore {
   const seeded = seedFor(options.seed ?? "busy");
   const files = new Map((options.files ?? seeded.files).map(([path, text]) => [path, text] as [string, string]));
@@ -222,6 +239,7 @@ export function projectsStore(options: {
     const text = files.get(harbor);
     if (text !== undefined) files.set(harbor, `${text}${harborComments()}`);
   }
+  if (options.lifecycle === true && options.files === undefined) files.set(`${PROJECTS}/lifecycle.csv`, FOLDER_LIFECYCLE);
   numberProjects(files);
   const ages = options.files === undefined ? seeded.ages : (options.ages ?? {});
   const times = new Map<string, number>();

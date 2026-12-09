@@ -19,6 +19,14 @@
  *     stays a secret.
  *   - `onlyIn`: a name synced to some environments and not others. Every other
  *     name goes to every environment the vault item has a field for.
+ *   - `handSetIn`: a name the sync leaves alone in the environments it lists,
+ *     because GitHub holds a value set there by hand and the vault has no field
+ *     for it (2026-12-09: the preview copies of eight staging-copied keys, set
+ *     Nov 30 and unreadable since). Copying staging's vault field in instead
+ *     waits on the owner's yes, so until then the sync neither writes nor
+ *     prunes them there: left out of that environment's allowlist, the
+ *     framework reports them as "not in the allowlist (never touched)", even
+ *     under `--prune`. The Secret names check still requires GitHub to hold them.
  *
  * The framework script reads only `required` / `optional` (and `alwaysSet` /
  * `aliases`), so the workflow hands it `secret-allowlist <env>`'s output: the
@@ -75,6 +83,17 @@ export function allowlistProblems(cfg) {
       if (!ENVIRONMENTS.includes(env)) problems.push(`onlyIn.${name} names unknown environment ${env}`);
     }
   }
+  for (const [name, envs] of Object.entries(cfg.handSetIn ?? {})) {
+    if (!list(cfg.required).includes(name)) problems.push(`handSetIn names ${name}, which is not a required secret`);
+    if (!Array.isArray(envs) || envs.length === 0) {
+      problems.push(`handSetIn.${name} must list at least one environment`);
+      continue;
+    }
+    for (const env of envs) {
+      if (!ENVIRONMENTS.includes(env)) problems.push(`handSetIn.${name} names unknown environment ${env}`);
+      else if (!goesTo(cfg, env)(name)) problems.push(`handSetIn.${name} names ${env}, which onlyIn keeps it out of`);
+    }
+  }
   return problems;
 }
 
@@ -89,10 +108,18 @@ const goesTo = (cfg, env) => (name) => {
   return !only || only.includes(env);
 };
 
-/** The framework-shaped allowlist for one environment: secrets only. */
-export function secretAllowlistFor(cfg, env) {
+const handSet = (cfg, env) => (name) => Boolean(cfg.handSetIn?.[name]?.includes(env));
+
+/**
+ * The framework-shaped allowlist for one environment: secrets only. The sync
+ * leaves `handSetIn` names out; `{ handSet: true }` keeps them, for a check of
+ * what GitHub must hold.
+ */
+export function secretAllowlistFor(cfg, env, { handSet: withHandSet = false } = {}) {
   assertEnvironment(env);
-  const keep = goesTo(cfg, env);
+  const goes = goesTo(cfg, env);
+  const isHandSet = handSet(cfg, env);
+  const keep = (name) => goes(name) && (withHandSet || !isHandSet(name));
   const out = {
     required: list(cfg.required).filter(keep),
     optional: list(cfg.optional).filter(keep),

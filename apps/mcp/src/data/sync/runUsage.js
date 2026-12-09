@@ -216,7 +216,8 @@ export const USAGE_SHEETS = Object.freeze({
     ],
   },
   // One row per person who signed up: their life rung (a-d) now, a day and a week after sign-up (empty until that
-  // day has passed), and 1 or 0 for each capability catalog entry they have (B2a). Rewritten every run from facts.
+  // day has passed), 1 or 0 for each capability catalog entry they have (B2a), and the day they last texted Tex 1:1
+  // (empty if never), so a metric note can count who has left (A6) at its own threshold. Rewritten every run from facts.
   rungs: {
     file: "rungs.csv",
     key: "person",
@@ -231,7 +232,9 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "day1", type: "text" },
       { name: "day7", type: "text" },
       ...ONBOARDING_CAPABILITIES.map((name) => ({ name, type: "number" })),
+      { name: "last_text", type: "date" },
     ],
+    added: ["last_text"],
   },
   bugs: {
     file: "bug-reports.csv",
@@ -263,7 +266,7 @@ export const USAGE_SHEETS = Object.freeze({
  * The channels a sign-up can name, as `SIGNUP_CHANNELS` in `packages/shared/src/signupChannel.ts` says them (a test
  * holds the two lists equal). Anything else an export carries is not written.
  */
-export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "direct", "other", "tex", "agent"]);
+export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "invitation", "referral", "guest_pass", "direct", "other", "tex", "agent"]);
 /** The ways a bug report comes in, as the control plane's receipts say them. */
 const BUG_CHANNELS = new Set(["app", "tex", "tex-group", "agent"]);
 /** The app's platforms and vital kinds (`apps/convex/functions/appVitals.ts`). */
@@ -475,7 +478,7 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
     if (person === null) continue;
     const has = new Set(Array.isArray(row.has) ? row.has : []);
     const checkpoint = (value) => (LIFE_RUNGS.has(value) ? value : "");
-    rungs.push({ person, day: dayOf(row.joined), rung: row.now, day1: checkpoint(row.day1), day7: checkpoint(row.day7), ...Object.fromEntries(ONBOARDING_CAPABILITIES.map((name) => [name, has.has(name) ? "1" : "0"])) });
+    rungs.push({ person, day: dayOf(row.joined), rung: row.now, day1: checkpoint(row.day1), day7: checkpoint(row.day7), ...Object.fromEntries(ONBOARDING_CAPABILITIES.map((name) => [name, has.has(name) ? "1" : "0"])), last_text: Number.isFinite(row.lastText) ? dayOf(row.lastText) : "" });
   }
 
   return { activity: [...days.values()], signups, replies, calls, app, bugs, connectors, onboarding, rungs };

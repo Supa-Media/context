@@ -397,7 +397,7 @@ describe("cardOf", () => {
       email: "dev2@example.com",
       access: "",
       vault: "", bot: "", belongsTo: "", reach: "mail", avatar: "", avatarDark: "", worksIn: [],
-      runtime: "loop", checksEvery: 5, backup: "", paused: false,
+      runtime: "loop", checksEvery: 15, backup: "", paused: false,
       creates: false,
       path: "areas/people/dev2.md",
     });

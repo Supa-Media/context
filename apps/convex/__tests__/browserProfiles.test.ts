@@ -6,8 +6,10 @@ import { MAX_RELEASE_TRIES } from "../functions/browserProfiles";
 import { addMember, asUser, createUser, createWorkspace, drainScheduled, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
 /**
- * TEX'S SAVED BROWSER PROFILES (the owner, 2026-10-29): one Browserbase
- * Context per person's browser and per group chat's, made and released here.
+ * TEX'S SAVED BROWSER PROFILES (the owner, 2026-10-29): one profile per
+ * person's browser and per group chat's, made and released here. Browser Use
+ * since 2026-11-29; Browserbase makes none since 2026-12-09, and a row left
+ * from it is still released there.
  *
  * ## Sabotage record
  *
@@ -18,7 +20,7 @@ import { addMember, asUser, createUser, createWorkspace, drainScheduled, gateway
  *   `row.workspaceId === workspaceId` dropped from `liveProfile`
  *     → "one workspace's token never reaches another's profile" fails
  *   `releaseWorkspaceBrowserProfiles` call removed from the cascade
- *     → "deleting the account deletes the profile at Browserbase" fails
+ *     → "deleting the account deletes the profile at Browser Use" fails
  *   `keepProfile` keeping both rows
  *     → "two first asks at once leave one profile" fails
  */
@@ -97,8 +99,9 @@ async function grant(t: TestConvex, workspaceId: Id<"workspaces">, userId: Id<"u
   return accessToken;
 }
 
+/** Browser Use unless the ask names another provider. */
 async function profile(t: TestConvex, body: Record<string, unknown>) {
-  const response = await gatewayPost(t, "/gateway/browser-profile", body);
+  const response = await gatewayPost(t, "/gateway/browser-profile", { provider: "browser-use", ...body });
   expect(response.status).toBe(200);
   return (await response.json()) as Record<string, unknown>;
 }
@@ -116,10 +119,10 @@ describe("a person's browser profile", () => {
   test("is made once, then found again", async () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
-    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "ctx-00000001", created: true });
-    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "ctx-00000001", created: false });
+    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "bu-profile-0001", created: true });
+    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "bu-profile-0001", created: false });
     expect(made).toBe(1);
-    expect(calls[0]).toEqual({ method: "POST", url: "https://api.browserbase.com/v1/contexts" });
+    expect(calls[0]).toEqual({ method: "POST", url: "https://api.browser-use.com/api/v4/profiles" });
   });
 
   test("a person's browser is filed under their personal workspace only", async () => {
@@ -141,16 +144,16 @@ describe("a person's browser profile", () => {
     // Bob's own workspace with Ada's tag: a new profile is made and released, never Ada's handed over.
     expect(await profile(t, { accessToken: bob.accessToken, expectedWorkspaceId: bob.workspaceId, owner: OWNER })).toEqual({ profileId: null });
     await drainScheduled(t);
-    expect(deletes()).toEqual(["ctx-00000002"]);
-    expect((await rows(t)).map((r) => r.profileId)).toEqual(["ctx-00000001"]);
+    expect(deletes()).toEqual(["bu-profile-0002"]);
+    expect((await rows(t)).map((r) => r.profileId)).toEqual(["bu-profile-0001"]);
   });
 
-  test("makes nothing without a Browserbase key, so the browser runs on the jar", async () => {
-    vi.stubEnv("BROWSERBASE_API_KEY", "");
+  test("makes no new Browserbase profile, even with its key, so that browser runs on the jar", async () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
-    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: null });
+    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, provider: "browserbase" })).toEqual({ profileId: null });
     expect(calls).toEqual([]);
+    expect(await rows(t)).toEqual([]);
   });
 
   test("refuses a bad token and an owner that is not a tag", async () => {
@@ -161,18 +164,18 @@ describe("a person's browser profile", () => {
     expect(made).toBe(0);
   });
 
-  test("signing Tex out deletes the profile at Browserbase, and the next browser gets a new one", async () => {
+  test("signing Tex out deletes the profile at Browser Use, and the next browser gets a new one", async () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
     await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER });
     expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, forget: true })).toEqual({ forgotten: 1 });
     await drainScheduled(t);
-    expect(deletes()).toEqual(["ctx-00000001"]);
+    expect(deletes()).toEqual(["bu-profile-0001"]);
     expect(await rows(t)).toEqual([]);
-    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "ctx-00000002", created: true });
+    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "bu-profile-0002", created: true });
   });
 
-  test("a release Browserbase refuses is retried, and the row kept as the handle", async () => {
+  test("a release the vendor refuses is retried, and the row kept as the handle", async () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
     await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER });
@@ -192,13 +195,13 @@ describe("a person's browser profile", () => {
     expect(deletes().length).toBe(MAX_RELEASE_TRIES);
   });
 
-  test("deleting the account deletes the profile at Browserbase", async () => {
+  test("deleting the account deletes the profile at Browser Use", async () => {
     const t = setupTest();
     const { userId, workspaceId, accessToken } = await person(t);
     await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER });
     await asUser(t, userId).mutation(api.functions.account.deleteAccount, {});
     await drainScheduled(t);
-    expect(deletes()).toEqual(["ctx-00000001"]);
+    expect(deletes()).toEqual(["bu-profile-0001"]);
     expect(await rows(t)).toEqual([]);
   });
 
@@ -227,7 +230,7 @@ describe("a group chat's browser profile", () => {
   test("is filed under the chat's shared workspace, and a member may use it", async () => {
     const t = setupTest();
     const { team, accessToken } = await group(t);
-    expect(await profile(t, { accessToken, expectedWorkspaceId: team, owner: GROUP, chat: CHAT })).toEqual({ profileId: "ctx-00000001", created: true });
+    expect(await profile(t, { accessToken, expectedWorkspaceId: team, owner: GROUP, chat: CHAT })).toEqual({ profileId: "bu-profile-0001", created: true });
     expect(await profile(t, { accessToken, expectedWorkspaceId: team, owner: GROUP })).toEqual({ profileId: null });
   });
 
@@ -235,33 +238,36 @@ describe("a group chat's browser profile", () => {
     const t = setupTest();
     const { team, accessToken } = await group(t);
     await profile(t, { accessToken, expectedWorkspaceId: team, owner: GROUP, chat: CHAT });
-    expect(await profile(t, { accessToken, expectedWorkspaceId: team, owner: "d".repeat(64), chat: CHAT })).toEqual({ profileId: "ctx-00000002", created: true });
+    expect(await profile(t, { accessToken, expectedWorkspaceId: team, owner: "d".repeat(64), chat: CHAT })).toEqual({ profileId: "bu-profile-0002", created: true });
     await drainScheduled(t);
-    expect(deletes()).toEqual(["ctx-00000001"]);
+    expect(deletes()).toEqual(["bu-profile-0001"]);
   });
 
-  test("deleting the workspace deletes the chat's profile at Browserbase", async () => {
+  test("deleting the workspace deletes the chat's profile at Browser Use", async () => {
     const t = setupTest();
     const { owner, team, accessToken } = await group(t);
     await profile(t, { accessToken, expectedWorkspaceId: team, owner: GROUP, chat: CHAT });
     await asUser(t, owner).mutation(api.functions.account.deleteWorkspace, { workspaceId: team, confirmSlug: "northwind" });
     await drainScheduled(t);
-    expect(deletes()).toEqual(["ctx-00000001"]);
+    expect(deletes()).toEqual(["bu-profile-0001"]);
     expect(await rows(t)).toEqual([]);
   });
 });
 
-describe("a Browser Use profile", () => {
-  test("is its own profile beside the Browserbase one, made once and found again", async () => {
+describe("a Browserbase profile left from before 2026-12-09", () => {
+  /** A row filed while Browserbase made profiles: found, never made again, and released there. */
+  async function leftover(t: TestConvex, workspaceId: Id<"workspaces">, owner = OWNER, chat?: string) {
+    await t.run((ctx) =>
+      ctx.db.insert("browserProfiles", { workspaceId, owner, ...(chat ? { chat } : {}), provider: "browserbase", profileId: "ctx-00000009", status: "live", createdAt: Date.now() }),
+    );
+  }
+
+  test("is still found, and asks Browserbase for nothing", async () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
-    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "ctx-00000001", created: true });
-    const ask = { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, provider: "browser-use" };
-    expect(await profile(t, ask)).toEqual({ profileId: "bu-profile-0002", created: true });
-    expect(await profile(t, ask)).toEqual({ profileId: "bu-profile-0002", created: false });
-    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: "ctx-00000001", created: false });
-    const made = calls.filter((c) => c.method === "POST").map((c) => c.url);
-    expect(made).toEqual(["https://api.browserbase.com/v1/contexts", "https://api.browser-use.com/api/v4/profiles"]);
+    await leftover(t, workspaceId);
+    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, provider: "browserbase" })).toEqual({ profileId: "ctx-00000009", created: false });
+    expect(calls).toEqual([]);
   });
 
   test("refuses a provider it does not know", async () => {
@@ -275,31 +281,31 @@ describe("a Browser Use profile", () => {
     vi.stubEnv("BROWSER_USE_API_KEY", "");
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
-    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, provider: "browser-use" })).toEqual({ profileId: null });
+    expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER })).toEqual({ profileId: null });
     expect(calls).toEqual([]);
   });
 
   test("signing Tex out deletes both, each at its own vendor", async () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await person(t);
+    await leftover(t, workspaceId);
     await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER });
-    await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, provider: "browser-use" });
     expect(await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, forget: true })).toEqual({ forgotten: 2 });
     await drainScheduled(t);
     expect(calls.filter((c) => c.method === "DELETE").map((c) => c.url).sort()).toEqual([
-      "https://api.browser-use.com/api/v4/profiles/bu-profile-0002",
-      "https://api.browserbase.com/v1/contexts/ctx-00000001",
+      "https://api.browser-use.com/api/v4/profiles/bu-profile-0001",
+      "https://api.browserbase.com/v1/contexts/ctx-00000009",
     ]);
     expect(await rows(t)).toEqual([]);
   });
 
-  test("deleting the account deletes it at Browser Use", async () => {
+  test("deleting the account deletes it at Browserbase", async () => {
     const t = setupTest();
-    const { userId, workspaceId, accessToken } = await person(t);
-    await profile(t, { accessToken, expectedWorkspaceId: workspaceId, owner: OWNER, provider: "browser-use" });
+    const { userId, workspaceId } = await person(t);
+    await leftover(t, workspaceId);
     await asUser(t, userId).mutation(api.functions.account.deleteAccount, {});
     await drainScheduled(t);
-    expect(deletes()).toEqual(["bu-profile-0001"]);
+    expect(deletes()).toEqual(["ctx-00000009"]);
     expect(await rows(t)).toEqual([]);
   });
 
@@ -310,11 +316,11 @@ describe("a Browser Use profile", () => {
     const team = await createWorkspace(t, owner, "northwind", { kind: "shared" });
     await addMember(t, team, member, "member");
     const accessToken = await grant(t, team, member);
+    await leftover(t, team, GROUP, CHAT);
     await profile(t, { accessToken, expectedWorkspaceId: team, owner: GROUP, chat: CHAT });
-    await profile(t, { accessToken, expectedWorkspaceId: team, owner: GROUP, chat: CHAT, provider: "browser-use" });
-    await profile(t, { accessToken, expectedWorkspaceId: team, owner: "d".repeat(64), chat: CHAT, provider: "browser-use" });
+    await profile(t, { accessToken, expectedWorkspaceId: team, owner: "d".repeat(64), chat: CHAT });
     await drainScheduled(t);
-    expect(deletes()).toEqual(["bu-profile-0002"]);
-    expect((await rows(t)).map((r) => r.profileId).sort()).toEqual(["bu-profile-0003", "ctx-00000001"]);
+    expect(deletes()).toEqual(["bu-profile-0001"]);
+    expect((await rows(t)).map((r) => r.profileId).sort()).toEqual(["bu-profile-0002", "ctx-00000009"]);
   });
 });

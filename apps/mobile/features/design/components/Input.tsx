@@ -63,7 +63,11 @@ export interface TextFieldProps extends TextInputProps {
 export type InputSize = "sm" | "md" | "lg";
 
 /** Button's heights, so a field never sits a point off the button beside it. */
-export const INPUT_HEIGHT: Record<InputSize, number> = { sm: 28, md: 36, lg: 44 };
+/**
+ * The form field is a box 48 tall (the owner, 2026-12-08, 11:33 PM ET: "a box, 48 tall, 1px line, 10 corners, on
+ * sign-in and in every form"); `sm` and `md` stay for fields that sit in a toolbar row beside a 28 or 36 button.
+ */
+export const INPUT_HEIGHT: Record<InputSize, number> = { sm: 28, md: 36, lg: 48 };
 
 export function TextField({
   label,
@@ -481,7 +485,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: colors.lineStrong,
-    backgroundColor: colors.well,
+    // No well fill: a 1px edge on the page (the owner, 2026-12-08).
+    backgroundColor: "transparent",
     paddingVertical: 0,
     fontFamily: fonts.body,
     color: colors.text,
@@ -498,8 +503,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     lines take that height as their least and pad the first line down to
     where a single line's words sit.
   */
-  sm: { borderRadius: radii.md, paddingHorizontal: 8, fontSize: t.ui },
-  md: { borderRadius: radii.md, paddingHorizontal: 10, fontSize: t.ui },
+  sm: { borderRadius: radii.control, paddingHorizontal: 8, fontSize: t.ui },
+  md: { borderRadius: radii.control, paddingHorizontal: 10, fontSize: t.ui },
   lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: t.lede },
   smOne: { height: INPUT_HEIGHT.sm },
   mdOne: { height: INPUT_HEIGHT.md },
@@ -518,7 +523,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   withLeading: { paddingLeft: 30 },
   inputFocused: { borderColor: colors.accent },
-  inputError: { borderColor: colors.critBorder },
+  inputError: { borderColor: colors.crit },
   note: { marginTop: 6 },
 
   groupHint: { marginTop: 6 },

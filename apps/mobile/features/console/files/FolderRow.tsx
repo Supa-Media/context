@@ -57,6 +57,7 @@ export function FolderRow({
   trail,
   nameWidth,
   nameLines = 1,
+  titleAfter,
   title,
   lead,
   glyph,
@@ -110,6 +111,11 @@ export function FolderRow({
   nameLines?: 1 | 2;
   /** What to call the row in place of its file name: a ranked project's short name. Absent, the file name. */
   title?: string;
+  /**
+   * Words drawn right after the name on the same line, such as a project's open lifecycle step (`RowStep`); the name
+   * gives up its room first and the words keep theirs.
+   */
+  titleAfter?: ReactNode;
   /** What leads the row in the chevron's place: a project's priority, "P1" (Dev, 2026-12-08). */
   lead?: ReactNode;
   /** What stands in the icon's slot in place of the List's status mark: a phone's ranked project draws only its attention dot there (Mock Verifier, 2026-12-07). */
@@ -279,9 +285,19 @@ export function FolderRow({
         </View>
       )}
       {home === null ? (
-        <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
-          {label}
-        </Text>
+        titleAfter === undefined ? (
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+            {label}
+          </Text>
+        ) : (
+          // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
+          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }]}>
+            <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={nameLines}>
+              {label}
+            </Text>
+            {titleAfter}
+          </View>
+        )
       ) : (
         <View style={styles.homeText}>
           <View style={styles.homeTop}>
@@ -519,6 +535,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowNameDense: { fontWeight: "500" },
   /** A finished task, in the List: still there, quieter. */
   rowNameDone: { color: colors.chromeMuted },
+  // A name with words after it: the pair takes the row's room, the name shrinks first.
+  rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2 },
+  rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
 
   /**
    * The exception mark: a 7pt disc, not a word.

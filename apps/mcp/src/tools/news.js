@@ -40,6 +40,8 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-09", text: "A person has one delegate seat where it is on (CONTEXT_DELEGATE_SEAT): manage area { seat, dead_letter } (no area) names the one bot of yours that every area you own reaches, and the one that takes your missed asks, on your person card. Mail to your areas, mail to a role and orient's area lines read the seat before an area's own delegate line; manage area { delegate } then refuses a new line (null still takes one away), and only you may change your seat." },
+  { date: "2026-12-09", text: "Every new project starts with a lifecycle: the save that gives a project its id also writes lifecycle.csv beside its front note (a copy of the nearest one above it, brief step active; never over a file already there, a single-note project's beside it as x.lifecycle.csv; never under archive/ or _templates/), fills a blank owner: with the writer, and says when priority (P0 to P4) or builder is missing; orient about health lists such projects. manage project_ids { lifecycles: true, dry_run? } (owner only) writes the copy for every project made before." },
   { date: "2026-12-08", newTool: true, text: "manage action username (args { new, dry_run? }) changes the person's own username from their own chat with Tex, never a group chat. It waits for their yes, which names the old name, the new one and the changes left; twice in a lifetime, and the old name stays theirs and keeps working. A taken or reserved name, or a third change, is refused in words." },
   { date: "2026-12-08", text: "The id is what makes a project: a note (or a folder's front note) whose front matter holds id: SUPA-12 is a project wherever it sits, and fetch \"SUPA-12\", the Projects List and rows: projects lists read only that. Leave an id: line blank in any note and the save fills it; manage project_ids { path } does the same for one note. A copied id is replaced with a new one. The project panel lists its pull requests from data/github/pull-requests.csv's project column." },
   { date: "2026-12-08", text: "Agent proposals are gone: a change to a project's priority, owner, status or area lands at once again, the agent_proposals tool, fetch \"proposals:\" and write action withdraw no longer exist. A project's priority is p0 to p4 (p0 the most urgent), never a rank number." },
@@ -643,7 +645,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "5989d3f4";
+export const TOOL_SHAPE = "2826e697";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

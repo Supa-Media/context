@@ -156,6 +156,10 @@ jobs:
       # Content reports are mailed here too, subject marked [staging], so the
       # path can be checked before production (`functions/contentReports.ts`).
       REPORTS_EMAIL: context@supa.media
+      # Sign-up channel split (SUPA-121, `functions/signupChannels.ts`): on in
+      # staging, so invitation, referral and guest-pass sign-ups land under
+      # their own channel. Production's is set in deploy-convex.yml.
+      SIGNUP_CHANNEL_SPLIT: "on"
       # The CUJ account's address (`functions/lib/testAccount.ts`), a GitHub
       # variable: never written in this public repository.
       TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
@@ -279,8 +283,6 @@ jobs:
       GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
       GOOGLE_DATA_CLIENT_ID: ${{ secrets.GOOGLE_DATA_CLIENT_ID }}
       GOOGLE_DATA_CLIENT_SECRET: ${{ secrets.GOOGLE_DATA_CLIENT_SECRET }}
-      BROWSERBASE_API_KEY: ${{ secrets.BROWSERBASE_API_KEY }}
-      BROWSERBASE_PROJECT_ID: ${{ secrets.BROWSERBASE_PROJECT_ID }}
       BROWSER_USE_API_KEY: ${{ secrets.BROWSER_USE_API_KEY }}
       AI_GATEWAY_ACCOUNT_ID: ${{ secrets.AI_GATEWAY_ACCOUNT_ID }}
       AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
@@ -366,13 +368,6 @@ jobs:
               export AI_KEY_USE=prod
               node scripts/worker-secrets.mjs CONTROL_PLANE_URL GATEWAY_SECRET '?TRANSCRIBE_WORKER_SECRET' '?TRANSCRIBE_WORKER_URL' '!BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' \
                 | pnpm --dir apps/mcp exec wrangler secret bulk --env staging
-              # Tex's Browserbase browser lives in the screenshot Worker:
-              # both or neither, and with neither Tex drives Cloudflare's.
-              if [ -n "${BROWSERBASE_API_KEY:-}" ] && [ -n "${BROWSERBASE_PROJECT_ID:-}" ]; then
-                node scripts/worker-secrets.mjs BROWSERBASE_API_KEY BROWSERBASE_PROJECT_ID | pnpm --dir infra/site-shots exec wrangler secret bulk --env staging
-              else
-                echo "::notice::Browserbase is not configured in staging; Tex drives Cloudflare's browser."
-              fi
               # Optional. Staging turns the fallback on; without this key the fallback refuses.
               if [ -n "${BROWSER_USE_API_KEY:-}" ]; then
                 node scripts/worker-secrets.mjs BROWSER_USE_API_KEY | pnpm --dir infra/site-shots exec wrangler secret bulk --env staging

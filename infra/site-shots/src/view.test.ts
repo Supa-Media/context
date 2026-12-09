@@ -1,9 +1,9 @@
 /**
- * The person's view of Tex's browser (./view.ts), against a fake Browserbase
- * API and a fake CDP socket.
+ * The person's view of Tex's browser (./view.ts), against the Browser Use
+ * ledger, a fake vendor API and a fake CDP socket.
  *
  * Sabotage record (applied, run, named test seen failing, reverted):
- *  1. `findSession` matched by the first running session, not the owner tag
+ *  1. The ledger read by the first kept session, not the owner tag
  *     → "shows only the owner's browser, never someone else's" fails.
  *  2. `/view/frame` creating a session when none is running
  *     → "finds a browser and never starts one" fails.
@@ -23,9 +23,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrowseLedger } from "./browserUseLedger";
 import { browseOnBrowserUse, type DriveResult } from "./browserUseRoute";
-import { FRAME_SCALE, MAX_COORDINATE, MAX_SCROLL, MAX_VIEW_TEXT, parseViewAction, viewOnBrowserbase, windowSizes } from "./view";
+import { FRAME_SCALE, MAX_COORDINATE, MAX_SCROLL, MAX_VIEW_TEXT, parseViewAction, viewBrowser, windowSizes } from "./view";
 
-const ENV = { BROWSERBASE_API_KEY: "bb_test_key", BROWSERBASE_PROJECT_ID: "proj-test" };
 const OWNER = "a".repeat(64);
 const OTHER = "b".repeat(64);
 const SECRET_WORDS = "correct horse battery";
@@ -58,7 +57,8 @@ function fakeSocket(sent: Sent[]) {
   };
 }
 
-function fakeApi({ running = [] as Array<Record<string, unknown>> } = {}) {
+/** Browser Use's API and the CDP socket the view attaches to. */
+function fakeApi() {
   const calls: Array<{ method: string; url: string }> = [];
   const connected: string[] = [];
   const sent: Sent[] = [];
@@ -69,20 +69,17 @@ function fakeApi({ running = [] as Array<Record<string, unknown>> } = {}) {
       return Object.assign(new Response(null), { webSocket: fakeSocket(sent) });
     }
     calls.push({ method: init?.method ?? "GET", url });
-    if (url.endsWith("/sessions?status=RUNNING")) return Response.json(running);
-    return Response.json({ id: "new-1", connectUrl: "wss://connect.example/new-1" });
+    if (url.includes("/api/v4/browsers/")) return Response.json({ id: USE_SESSION, status: "stopped", browserCost: "0", proxyCost: "0" });
+    return Response.json({});
   }) as typeof fetch;
   return { calls, connected, sent, fetcher };
 }
 
-const MINE = { id: "mine", connectUrl: "wss://connect.example/mine", userMetadata: { owner: OWNER } };
-const THEIRS = { id: "theirs", connectUrl: "wss://connect.example/theirs", userMetadata: { owner: OTHER } };
 const USE_SESSION = "11111111-1111-1111-1111-111111111111";
 const USE_CDP = `wss://s1.cdp.browser-use.com/${USE_SESSION}`;
 
 function ledgerEnv(book: BrowseLedger) {
   return {
-    ...ENV,
     BROWSER_USE_API_KEY: "bu_test_key",
     BROWSER_USE_LEDGER: {
       idFromName: () => ({ toString: () => "browser-use" }) as unknown as DurableObjectId,
@@ -91,7 +88,7 @@ function ledgerEnv(book: BrowseLedger) {
   };
 }
 
-/** Browser Use's API, the CDP socket the view attaches to, and Browserbase's session list. */
+/** Browser Use's API and the CDP socket the view attaches to, for a browse that keeps its browser. */
 function viewVendor() {
   const calls: Array<{ method: string; url: string; body: unknown }> = [];
   const connected: string[] = [];
@@ -113,8 +110,7 @@ function viewVendor() {
       return Response.json({ id: USE_SESSION, status: "stopped", browserCost: "0.010000", proxyCost: "0.002000", proxyUsedMb: "2.5" });
     }
     if (method === "PATCH") return Response.json({ ok: true });
-    if (url.endsWith("/sessions?status=RUNNING")) return Response.json([MINE]);
-    return Response.json({ id: "new-1", connectUrl: "wss://connect.example/new-1" });
+    return new Response("missing", { status: 404 });
   }) as typeof fetch;
   return { calls, connected, fetcher };
 }
@@ -159,8 +155,15 @@ function ledgerKv() {
   };
 }
 
-async function call(path: string, body: unknown, api = fakeApi({ running: [THEIRS, MINE] }), env: Record<string, string> = ENV) {
-  const response = await viewOnBrowserbase(env, path, body, api.fetcher);
+/** A cleared Browser Use browser kept for `owner`, as the ledger holds it after a browse. */
+function kept(cdpUrl = USE_CDP) {
+  return { id: USE_SESSION, cdpUrl, host: "chatgpt.com", started: Date.now(), outcome: "ok" as const, cleared: true, charged: false };
+}
+
+async function call(path: string, body: unknown, owners: string[] = [OWNER], api = fakeApi()) {
+  const book = new BrowseLedger(ledgerKv());
+  for (const owner of owners) await book.remember(owner, kept(owner === OWNER ? USE_CDP : "wss://s9.cdp.browser-use.com/theirs"));
+  const response = await viewBrowser(ledgerEnv(book), path, body, api.fetcher);
   return { status: response.status, body: (await response.json()) as Record<string, unknown>, api };
 }
 
@@ -221,11 +224,12 @@ describe("parseViewAction", () => {
   });
 });
 
-describe("viewOnBrowserbase", () => {
-  it("answers not running when Browserbase is not configured, and asks nobody", async () => {
-    const result = await call("/view/frame", { owner: OWNER }, undefined, {});
+describe("viewBrowser", () => {
+  it("answers not running when nobody's browser is kept, and asks nobody", async () => {
+    const result = await call("/view/frame", { owner: OWNER }, []);
     expect(result.body).toEqual({ running: false });
     expect(result.api.calls).toEqual([]);
+    expect(result.api.connected).toEqual([]);
   });
 
   it("refuses an owner that is not a tag, before any call", async () => {
@@ -235,16 +239,16 @@ describe("viewOnBrowserbase", () => {
   });
 
   it("finds a browser and never starts one", async () => {
-    const result = await call("/view/frame", { owner: OWNER }, fakeApi({ running: [THEIRS] }));
+    const result = await call("/view/frame", { owner: OWNER }, [OTHER]);
     expect(result.body).toEqual({ running: false });
-    expect(result.api.calls.every((c) => c.method === "GET")).toBe(true);
+    expect(result.api.calls.filter((c) => c.method === "POST")).toEqual([]);
     expect(result.api.connected).toEqual([]);
   });
 
   it("shows only the owner's browser, never someone else's", async () => {
     const result = await call("/view/frame", { owner: OWNER });
     expect(result.status).toBe(200);
-    expect(result.api.connected).toEqual(["https://connect.example/mine"]);
+    expect(result.api.connected).toEqual([USE_CDP.replace(/^wss:/, "https:")]);
     expect(result.body).toEqual({
       running: true,
       url: "https://chatgpt.com/auth/login",
@@ -261,8 +265,8 @@ describe("viewOnBrowserbase", () => {
   it("never returns the session id or a connect address", async () => {
     const result = await call("/view/frame", { owner: OWNER });
     const text = JSON.stringify(result.body);
-    expect(text).not.toContain("mine");
-    expect(text).not.toContain("connect.example");
+    expect(text).not.toContain(USE_SESSION);
+    expect(text).not.toContain("cdp.browser-use.com");
   });
 
   it("taps at the page coordinate it was given", async () => {
@@ -325,61 +329,20 @@ describe("viewOnBrowserbase", () => {
   });
 
   it("does nothing to someone else's browser when the owner has none", async () => {
-    const result = await call("/view/input", { owner: OWNER, action: { kind: "type", text: "hi" } }, fakeApi({ running: [THEIRS] }));
+    const result = await call("/view/input", { owner: OWNER, action: { kind: "type", text: "hi" } }, [OTHER]);
     expect(result.body).toEqual({ running: false });
     expect(result.api.sent).toEqual([]);
   });
 
-  it("keeps the live view on Browserbase when the Browser Use fallback did not clear", async () => {
+  it("shows nothing for a trial that never cleared, and stops it", async () => {
     const book = new BrowseLedger(ledgerKv());
-    await book.remember(OWNER, {
-      id: USE_SESSION,
-      cdpUrl: "wss://s1.cdp.browser-use.com/browser-use",
-      host: "wwws.airfrance.com",
-      started: Date.now(),
-      outcome: "error",
-      charged: false,
-    });
-    const api = fakeApi({ running: [MINE] });
-    const env = {
-      ...ENV,
-      BROWSER_USE_API_KEY: "bu_test_key",
-      BROWSER_USE_LEDGER: {
-        idFromName: () => ({ toString: () => "browser-use" }) as unknown as DurableObjectId,
-        get: () => book,
-      },
-    };
-    const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
-    expect(response.status).toBe(200);
-    expect(api.connected).toEqual(["https://connect.example/mine"]);
-    expect(api.connected.join(" ")).not.toContain("s1.cdp.browser-use.com");
+    await book.remember(OWNER, { ...kept(), outcome: "error", cleared: false });
+    const api = fakeApi();
+    const response = await viewBrowser(ledgerEnv(book), "/view/frame", { owner: OWNER }, api.fetcher);
+    expect(await response.json()).toEqual({ running: false });
+    expect(api.connected).toEqual([]);
     expect(await book.recall(OWNER)).toBeNull();
     expect(api.calls.some((entry) => entry.method === "PATCH" && entry.url.includes(USE_SESSION))).toBe(true);
-  });
-
-  it("shows a Browser Use browser the question moved to", async () => {
-    const book = new BrowseLedger(ledgerKv());
-    await book.remember(OWNER, {
-      id: USE_SESSION,
-      cdpUrl: "wss://s1.cdp.browser-use.com/browser-use",
-      host: "wwws.airfrance.com",
-      started: Date.now(),
-      outcome: "ok",
-      charged: false,
-    });
-    const api = fakeApi({ running: [MINE] });
-    const env = {
-      ...ENV,
-      BROWSER_USE_API_KEY: "bu_test_key",
-      BROWSER_USE_LEDGER: {
-        idFromName: () => ({ toString: () => "browser-use" }) as unknown as DurableObjectId,
-        get: () => book,
-      },
-    };
-    const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
-    expect(response.status).toBe(200);
-    expect(api.connected).toEqual(["https://s1.cdp.browser-use.com/browser-use"]);
-    expect(await book.recall(OWNER)).not.toBeNull();
   });
 
   it("keeps a cleared Browser Use browser when a later step fails", async () => {
@@ -390,7 +353,7 @@ describe("viewOnBrowserbase", () => {
     await browseKept(env, api.fetcher, clearedRun);
     await browseKept(env, api.fetcher, { ...clearedRun, ran: [{ do: "click", ok: false, reason: "nothing there" }] });
     expect((await book.recall(OWNER))?.outcome).toBe("error");
-    const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
+    const response = await viewBrowser(env, "/view/frame", { owner: OWNER }, api.fetcher);
     expect(stops(api.calls)).toEqual([]);
     expect(await book.recall(OWNER)).toMatchObject({ id: USE_SESSION, outcome: "error", cleared: true });
     expect(response.status).toBe(200);
@@ -407,7 +370,7 @@ describe("viewOnBrowserbase", () => {
     await browseKept(env, api.fetcher, clearedRun);
     await browseKept(env, api.fetcher, { ...clearedRun, captcha: "unsolved" });
     expect(await book.recall(OWNER)).toMatchObject({ outcome: "site_blocked", reason: "captcha" });
-    const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
+    const response = await viewBrowser(env, "/view/frame", { owner: OWNER }, api.fetcher);
     expect(stops(api.calls)).toEqual([]);
     expect(await book.recall(OWNER)).toMatchObject({ id: USE_SESSION, outcome: "site_blocked", cleared: true });
     expect(response.status).toBe(200);
@@ -420,11 +383,11 @@ describe("viewOnBrowserbase", () => {
     const env = ledgerEnv(book);
     await browseKept(env, api.fetcher, { ...clearedRun, ran: [{ do: "click", ok: false, reason: "nothing there" }] });
     expect(await book.recall(OWNER)).toMatchObject({ outcome: "error", cleared: false });
-    const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
-    expect(response.status).toBe(200);
+    const response = await viewBrowser(env, "/view/frame", { owner: OWNER }, api.fetcher);
+    expect(await response.json()).toEqual({ running: false });
     expect(stops(api.calls)).toHaveLength(1);
     expect(await book.recall(OWNER)).toBeNull();
-    expect(api.connected).toEqual(["https://connect.example/mine"]);
+    expect(api.connected).toEqual([]);
   });
 
   it("keeps a session that cleared before this flag when a later step fails", async () => {
@@ -442,7 +405,7 @@ describe("viewOnBrowserbase", () => {
     await browseKept(env, api.fetcher, { ...clearedRun, ran: [{ do: "click", ok: false, reason: "nothing there" }] });
     expect(api.calls.some((entry) => entry.method === "POST" && entry.url.endsWith("/api/v4/browsers"))).toBe(false);
     expect((await book.recall(OWNER))?.outcome).toBe("error");
-    const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
+    const response = await viewBrowser(env, "/view/frame", { owner: OWNER }, api.fetcher);
     expect(stops(api.calls)).toEqual([]);
     expect(await book.recall(OWNER)).toMatchObject({ id: USE_SESSION, outcome: "error", cleared: true });
     expect(response.status).toBe(200);

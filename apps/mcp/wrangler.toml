@@ -129,6 +129,18 @@ USAGE_WORKSPACE = "supa"
 # production since its tests and Bug Basher's gate were green; anything but "on"
 # turns it off. Self-hosting: leave it out unless you run the usage source.
 CONTEXT_BUG_ROUTING = "on"
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
+CONTEXT_LIFECYCLE_PINNED = "on"
+
+# One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
+# areas reach their person card's delegate. "on" for everyone, or a list of
+# handles for those people only. Seyi's only until Sayo's yes; left out, off.
+CONTEXT_DELEGATE_SEAT = "@seyi"
+
+# Batched object reads (projects/gateway-do-overload, SUPA-203; src/http/batchReads.js): a /files/read-many batch
+# is one lookup and one read in its workspace object. "on" for every workspace, or a list of workspace names; left
+# out, off. @supa first, its object the one that overloads at the bots' peak.
+CONTEXT_BATCH_READS = "@supa"
 
 # Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
 # wakes its handlers, Tex by default or the bots its playbook names, by row id
@@ -141,6 +153,10 @@ CONTEXT_FORMS_WAKE = "on"
 # production since 2026-12-07, after a day on staging and the last of its cut B
 # conditions (no secret field names, #454). Anything but "on" turns it off.
 CONTEXT_FORMS_SITE_SWITCH = "on"
+
+# SUPA-180 "Client disconnected": the binding refresh behind a stale serve is spaced, one per workspace a minute per
+# isolate and five minutes after a failure (src/store/bindingRefresh.js). Anything but "on" refreshes on every stale serve.
+BINDING_REFRESH_SPACING = "on"
 
 # Store operations one search may spend (index sync + conditional write +
 # snippet reads). Set ONLY on a worker verifiably on the paid plan: the code's
@@ -571,6 +587,12 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
 CONTEXT_BUG_ROUTING = "on"
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
+CONTEXT_LIFECYCLE_PINNED = "on"
+# SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
+BINDING_REFRESH_SPACING = "on"
+# One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
+CONTEXT_DELEGATE_SEAT = "@seyi"
 
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
@@ -709,6 +731,16 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`): on in previews so they can be tried; off in staging
+# and production until Grok Bot says yes for Seyi.
+CONTEXT_LIFECYCLE_PINNED = "on"
+# Batched object reads (`src/http/batchReads.js`): `/files/read-many` as one lookup and one read. On in previews so
+# they can be tried; off in staging and production until it is turned on for @supa first.
+CONTEXT_BATCH_READS = "on"
+# Date keys on every note (`src/notes/addedDates.js`): a save adds a missing `created` and `modified`, and
+# `fill_dates` backfills them from version history. On in previews so it can be tried; off in staging and production
+# until it is turned on for @supa first (`on`, or a list of workspace names).
+CONTEXT_NOTE_DATES = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`src/workspaceStore/formRows.js`), as in
 # production.
 CONTEXT_FORMS_WAKE = "on"
@@ -718,6 +750,8 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
 CONTEXT_BUG_ROUTING = "on"
+# One delegate seat per person (SUPA-194): on for everyone in previews, where the people are stand-ins.
+CONTEXT_DELEGATE_SEAT = "on"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"

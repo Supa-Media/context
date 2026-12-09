@@ -46,6 +46,7 @@ import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
+import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
@@ -55,6 +56,7 @@ import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
+import { newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
 const SHARE_REQUESTS = new Set(["members", "anyone", "collect"]);
@@ -422,7 +424,16 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     content = await phase(store, "write_dates", () => datedForWrite(store, path, content, storedBody, Date.now(), stampAsked));
   }
   // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
+  const beforeId = content;
   if (!sheet) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
+  // The save that gave a project its id fills a blank owner with the writer, and writes its lifecycle once stored
+  // (`projects/lifecycleOnCreate.js`).
+  const newProject = sheet
+    ? null
+    : await phase(store, "write_project_fields", () =>
+        newProjectFields(store, path, { before: storedBody, asked: beforeId, content, as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null }),
+      );
+  if (newProject?.newProject) content = newProject.content;
   // A link anyone can open is never minted over an encrypted note
   // (`docs/decisions/encryption.md`, "Sharing"). Refused here, before the
   // implied publish above widens the note for a link that would then be
@@ -447,6 +458,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   content = attached.content;
   const clash = await botPictureClash(store, scope, rules, overrides, path, content, storedBody);
   if (clash) return toolError(clash.refusal);
+  // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).
+  const seatRefused = await seatChangeRefusal(store, path, content, storedBody);
+  if (seatRefused) return toolError(seatRefused);
   if (attached.images.length) await storeNoteImages(store, attached.images);
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),
@@ -634,6 +648,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     ...forms.occupied.map((detail) => `form not collecting yet: ${detail}`),
   ];
   const shareLines = await phase(store, "write_share", () => shareWrittenNote(store, path, args));
+  const projectLines = newProject?.newProject
+    ? await phase(store, "write_lifecycle", () => newProjectLines(store, path, { scope, rules, overrides, tier: desiredVisibility, content: body, sealed: sealedHome }))
+    : [];
   // Said after the write, never instead of it: a status outside its folder's list is advice.
   const statusLine = isDrawingPath(path)
     ? null
@@ -660,6 +677,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         : "") +
       (formLines.length ? `\n${formLines.join("\n")}` : "") +
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
+      (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });

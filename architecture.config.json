@@ -103,6 +103,7 @@
     "apps/desktop/test/appShell.test.mjs": "One suite of text checks on the desktop main-process wiring; it grew only because each check now names the module that holds its code after main/index.ts was split.",
     "apps/desktop/test/consoleBridge/senderGuard.test.mjs": "One invariant (every IPC handler refuses a sender that is not the console window) checked across all handlers; the per-handler cases share one harness.",
     "apps/desktop/test/packaging/deployWorkflow.test.mjs": "Checks one workflow file; every check reads the same parsed steps, so splitting would duplicate the parse or scatter one contract.",
+    "apps/mcp/test/noteReadRoute.test.mjs": "The in-object read routes (/files/read and /files/read-many) over one fake workspace object whose calls are counted; the batched read-many cases (gateway object overload, 2026-12-09) compare their answers and object calls with path by path on the same world, so they stay beside it.",
     "apps/desktop/test/sessionOrder.test.mjs": "The session-ordering checks (drain urgency, payload order, the drain timer) read as one argument; it grew only by retargeting reads to the modules split out of main/index.ts.",
     "apps/mcp/src/search/shards/sync.js": "syncShardedIndex is one orchestration function moved verbatim with its comments; its interior was not restructured in this move.",
     "apps/mcp/test/controlPlaneStub/controlPlane.mjs": "createControlPlaneStub is one closure over in-memory Maps that every route shares; splitting it means threading that state across modules.",
