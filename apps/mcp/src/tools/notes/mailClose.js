@@ -10,6 +10,10 @@
  * Nothing is written to the note and nobody is woken: a close replaces the acknowledgement a bot would otherwise send.
  *
  * Only a connection bound as a bot closes, and only that bot's own items (`mail/boundBot.js`), in a note it may read.
+ *
+ * A pinned lifecycle step (`CONTEXT_LIFECYCLE_PINNED = "on"`, `workspaceStore/lifecycleAsks.js`) is never closed: the
+ * close is refused, naming the step and what clears it. Only the sheet moving the step to done, or an approval in its
+ * approved column, clears it.
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
@@ -52,8 +56,20 @@ export async function toolCloseMail(store, scope, rules, overrides, args) {
   if (typeof store.objectBots?.close !== "function") return toolError("this workspace can't close mail yet: answer in the note instead");
   const answer = await store.objectBots.close(bot, path, { where: request.where?.trim() ?? null, reason: request.reason?.trim() ?? null });
   if (answer === null) return toolError("the workspace could not be reached. Wait a moment, then close again");
+  const pinned = Array.isArray(answer.pinned) ? answer.pinned : [];
+  if (answer.closed === 0 && pinned.length > 0) return toolError(`refused: ${pinnedWords(pinned, path)}`);
+  const kept = pinned.length > 0 ? ` ${pinnedWords(pinned, path)}` : "";
   if (answer.closed === 0) return withActivityHint(toolText(`mail: nothing waits for ${bot} in ${path}, so there was nothing to close`), { as: bot });
   const where = request.where === undefined ? "" : `; the answer went to ${request.where.trim()}`;
   // Signed as the bot that closed, so the agents-active row is that bot (`live/activityBot.js` `as`).
-  return withActivityHint(toolText(`mail: closed ${answer.closed === 1 ? "1 item" : `${answer.closed} items`} for ${bot} in ${path} without replying${where}. Nobody was told, and nothing was written to the note.`), { as: bot });
+  return withActivityHint(toolText(`mail: closed ${answer.closed === 1 ? "1 item" : `${answer.closed} items`} for ${bot} in ${path} without replying${where}. Nobody was told, and nothing was written to the note.${kept}`), { as: bot });
+}
+
+/** What a close leaves pinned: each step named, and the one thing that clears it. */
+export function pinnedWords(pinned, path) {
+  const steps = pinned.slice(0, 5).map((each) => `"${each.stepName}" (${each.step}) of ${each.project}`);
+  const more = pinned.length > 5 ? ` and ${pinned.length - 5} more` : "";
+  const approve = pinned.every((each) => Array.isArray(each.roles) && !each.roles.includes("owner"));
+  const clears = approve ? "an approval in its approved column of" : "the step moving to done (by, at, link), or an approval in its approved column, in";
+  return `lifecycle step${pinned.length === 1 ? "" : "s"} ${steps.join(", ")}${more} ${pinned.length === 1 ? "is" : "are"} pinned and can't be closed or dismissed. Only ${clears} ${path} clears ${pinned.length === 1 ? "it" : "them"}.`;
 }

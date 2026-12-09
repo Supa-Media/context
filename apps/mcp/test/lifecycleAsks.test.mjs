@@ -6,13 +6,17 @@
 // branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
 // no inbox" fails; drop `NOT (${LIFECYCLE_KEYS})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
 // `!isLifecycleRow(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
+// Pinned (phase 2, `CONTEXT_LIFECYCLE_PINNED`): drop `ownerOnlyWhenBlocked: pinnedOn()` → "a blocked step asks only its
+// owner" fails; drop the `mode` check in `stale` → "turning the flag on re-reads" fails; return [] from `pinnedIn` →
+// "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, lifecycleAsksWatch, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
+import { pinnedWords } from "../src/tools/notes/mailClose.js";
 
 let DatabaseSync = null;
 try {
@@ -44,7 +48,7 @@ const PEOPLE = new Map([
   ["areas/people/kim.md", { kind: "person", delegate: "Billy", aka: "Kimberly" }],
 ]);
 
-function world() {
+function world({ pinned = false } = {}) {
   const { sql } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
@@ -66,7 +70,8 @@ function world() {
   const now = () => clock;
   const states = askStates(sql, { bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
-  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now });
+  const flag = { pinned };
+  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -76,7 +81,7 @@ function world() {
     files.set(path, text);
     return watch.saved({ path, text });
   };
-  return { sql, inbox, watch, save, files, rows, tick: (ms) => (clock += ms) };
+  return { sql, inbox, watch, save, files, rows, flag, tick: (ms) => (clock += ms) };
 }
 
 const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
@@ -171,4 +176,80 @@ test("launch: every open step gets its row, and a check-in's sweep hands over th
   assert.equal(await sweepLifecycles(store), 1);
   assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
   assert.deepEqual(watch.stale(), [], "read once, until its etag moves");
+});
+
+// ---- pinned unblock asks (phase 2) ----
+const PHEAD = "id,step,type,owner,approvers,done when,prompt,due,state,by,at,link,approved";
+const psheet = (...lines) => [PHEAD, ...lines].join("\n") + "\n";
+const BLOCKED = '"brief","Write the brief","blocking","Workhorse","Ada; Urkel","The owner records a decision to resume.","Workhorse is waiting on Steve Jobs for a scope decision.","","blocked","","","",""';
+
+test("a blocked step asks only its owner when pinned, and its approvers when not", { skip }, async () => {
+  const off = world();
+  off.save(psheet(BLOCKED));
+  assert.equal(off.inbox.check("urkel").length, 1, "flag off: unchanged, approvers asked");
+  assert.equal(off.inbox.check("grok-bot").length, 1);
+  const { inbox, save, watch, flag, files } = world({ pinned: true });
+  save(psheet(BLOCKED));
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
+  assert.equal(inbox.check("urkel").length, 0, "never the approvers of a blocked step");
+  assert.equal(inbox.check("grok-bot").length, 0, "nor a person's delegate");
+  save(psheet(BLOCKED.replace('"blocked"', '"active"')));
+  assert.equal(inbox.check("urkel").length, 1, "an active step asks its approvers again");
+  // Turning the flag off (or on) reads every sheet again, without waiting for its next save.
+  assert.deepEqual(watch.stale(), []);
+  flag.pinned = false;
+  assert.deepEqual(watch.stale(), [SHEET]);
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.deepEqual(watch.stale(), []);
+});
+
+test("turning the flag on re-reads a sheet and drops a blocked step's approver rows", { skip }, () => {
+  const { inbox, save, watch, flag, files } = world();
+  save(psheet(BLOCKED));
+  assert.equal(inbox.check("urkel").length, 1);
+  flag.pinned = true;
+  assert.deepEqual(watch.stale(), [SHEET], "read under the old rules");
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.equal(inbox.check("urkel").length, 0);
+});
+
+test("the unblock note: what it waits on, since when, and the one action, from done when and prompt", { skip }, async () => {
+  const { inbox, watch, save, tick } = world({ pinned: true });
+  save(psheet('"code","Code complete","blocking","Workhorse","","every PR on the prs line is merged","Build behind an off flag.","","done","Workhorse","2026-12-08 10:00 PM ET","",""', '"qa","QA","verification","Bug Basher","Ada","Bug Basher ran basic checks on phone and desktop.","Run basic checks on the preview.","","active","","","",""'));
+  tick(60 * 60 * 1000);
+  const basher = watch.describe("bug-basher", inbox.check("bug-basher"));
+  assert.equal(basher.length, 0, "Bug Basher has no card here");
+  const grok = watch.describe("grok-bot", inbox.check("grok-bot"));
+  assert.equal(grok[0].lifecycle.pinned, true);
+  assert.deepEqual(grok[0].lifecycle.unblock, { waitsOn: 'Ada\'s approval of "QA"', action: "get Ada's yes in their own words, then add their name to its approved column", doneWhen: "Bug Basher ran basic checks on phone and desktop.", blocked: false });
+  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
+  assert.match(text, /PINNED\. Waiting 2h \(since Tue 10:00 PM ET\) on Ada's approval of "QA"\. To unblock: get Ada's yes/);
+  assert.match(text, /Done when: Bug Basher ran basic checks on phone and desktop\./);
+  assert.match(text, /can't be closed or dismissed/);
+  assert.deepEqual(unblockNote({ step: "qa", stepName: "QA", owner: "Bug Basher", state: "active", doneWhen: "checked", prompt: "Run basic checks on the preview." }, ["owner"]), { waitsOn: 'Bug Basher on "QA"', action: "Run basic checks on the preview; then set qa to done in the sheet with by, at and the link", doneWhen: "checked", blocked: false });
+  assert.equal(unblockNote({ step: "brief", stepName: "Brief", owner: "Workhorse", state: "blocked", doneWhen: "", prompt: "" }, ["owner"]).waitsOn, 'Workhorse, blocked, on "Brief"');
+  assert.equal(shortWords("a ".repeat(200), 20).length <= 20, true);
+});
+
+test("flag off: no unblock note and nothing pinned", { skip }, () => {
+  const { inbox, watch, save, rows } = world();
+  save(psheet(BLOCKED.replace('"blocked"', '"active"')));
+  assert.equal(watch.describe("workhorse", inbox.check("workhorse"))[0].lifecycle.unblock, undefined);
+  assert.deepEqual(watch.pinnedIn("workhorse", rows.byPath(SHEET).noteId), []);
+});
+
+test("a close is refused: the step is named with what clears it, and its row stays", { skip }, () => {
+  const { inbox, watch, save, rows } = world({ pinned: true });
+  save(psheet(BLOCKED.replace('"blocked"', '"active"')));
+  const noteId = rows.byPath(SHEET).noteId;
+  assert.deepEqual(watch.pinnedIn("workhorse", noteId), [{ project: "inbox-steps", step: "brief", stepName: "Write the brief", roles: ["owner"] }]);
+  assert.deepEqual(watch.pinnedIn("urkel", noteId), [{ project: "inbox-steps", step: "brief", stepName: "Write the brief", roles: ["approve"] }]);
+  assert.deepEqual(watch.pinnedIn("steve-jobs", noteId), [], "nothing pinned for a bot it doesn't wait on");
+  inbox.close("workhorse", { noteId, note: SHEET }, { reason: "won't do" });
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
+  assert.equal(pinnedWords(watch.pinnedIn("workhorse", noteId), SHEET), `lifecycle step "Write the brief" (brief) of inbox-steps is pinned and can't be closed or dismissed. Only the step moving to done (by, at, link), or an approval in its approved column, in ${SHEET} clears it.`);
+  assert.match(pinnedWords(watch.pinnedIn("urkel", noteId), SHEET), /Only an approval in its approved column of projects\/inbox-steps\/lifecycle\.csv clears it/);
+  save(psheet(BLOCKED.replace('"blocked"', '"done"')));
+  assert.deepEqual(watch.pinnedIn("workhorse", noteId), [], "the step moving to done clears it");
 });

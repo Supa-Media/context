@@ -320,7 +320,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Its comment items in the note close with it (`commentPings.js`).
       const comments = noteId === null || !store.commentPings ? 0 : store.commentPings.answer(bot, noteId, null);
       const closed = store.areaRoutines.inbox.close(bot, { noteId, note: row.path }, { where, reason });
-      return Response.json({ served: true, ...closed, closed: closed.closed + comments });
+      // A pinned lifecycle step never closes; the gateway refuses naming it (`lifecycleAsks.js` `pinnedIn`).
+      // The sheet is a file (`files/<id>.csv`), so its id is the row's, not the storage key's.
+      const sheetId = noteId ?? rows.byPath?.(row.path)?.noteId ?? null;
+      const pinned = sheetId === null ? [] : (store.lifecycleAsks?.pinnedIn?.(bot, sheetId) ?? []);
+      return Response.json({ served: true, ...closed, closed: closed.closed + comments, pinned });
     }
     // A bot's kudos or critique for another bot (`botFeedback.js`): its evidence a note this reader may read, its giver
     // the bot the gateway found this connection bound as (`tools/notes/mailFeedback.js`), its recipient a bot card here.
