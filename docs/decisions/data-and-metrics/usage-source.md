@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (seven now) must
+- **Owners only, checked every run.** Every sheet it writes (eleven now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -38,6 +38,19 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   metrics read the last 7, and at 14 it passed a sheet's 50,000 rows on
   2026-12-04; the cap holds a sheet back whole, never cut short, so the
   window is what keeps it under; Tex Worker, 2026-12-08).
+- **Tex's tool calls, the Tool failures area's live reading** (Seyi, 2026-12-08: "wire up the metric to have a
+  realtime data source and not rely on you doing a routine"; shape agreed with Tex Worker, the area's owner, in
+  @supa t_15bm). `tex-tool-calls.csv` holds one row per tool call a turn logged (a held call left out) and one per
+  failure, counted from the same `agentTurns` and `mcpToolFailures` rows `tex_dev tool_stats` reads and split by its
+  rules (`apps/convex/functions/lib/adminFns/texToolCallRows.ts`): a call is `allowed` 1, a refusal tool_stats takes
+  off the allowed calls (not this turn, not held) is `allowed` -1, any other failure is `failed` 1. So over any
+  window `sum(failed) / sum(allowed)` is tool_stats' `allowedFailed / allowedCalls`, and the metric reads it over
+  `1 days`, a rolling 24 hours, beside `sum(allowed)` so a quiet night can't pass for a good one; a Convex test holds
+  the two equal (`__tests__/texToolCallRows.test.ts`). 8 days kept. Each run asks for them only once the sheet is
+  there, from two hours before its newest row, so an hourly run reads a few hours of turns, not days.
+  `tex-tool-calls-daily.csv` is the daily snapshot the sync writes itself: one row per whole UTC day (allowed calls,
+  allowed failures, their share), kept 400 days. Both sheets are optional and owners only, like the rest. A tool's
+  name and two counts per row: no argument, reason or person.
 - **One sheet past the cap holds back only itself** (2026-12-08): the run
   still writes every sheet that fits, routes the bug reports, and answers
   failed naming the sheet it held back. Before, the first refusal stopped the

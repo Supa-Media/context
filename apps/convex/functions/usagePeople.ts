@@ -23,6 +23,7 @@ import type { SignupChannel } from "@context/shared";
 import { dayKey } from "./lib/usage";
 import { exportOnboarding, type OnboardingExport } from "./texOnboarding";
 import { testUserIds } from "./lib/testAccounts";
+import { toolCallRowsSince, type ToolCallRow } from "./lib/adminFns/texToolCallRows";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -122,16 +123,23 @@ export interface UsageExport {
    * above names one; the run MACs these and drops every row of theirs a sheet already holds.
    */
   testPeople: string[];
+  /**
+   * Tex's tool calls and failures since `toolsSince`, one row each (`lib/adminFns/texToolCallRows.ts`), for the Tool
+   * failures area's live reading. Only when the run asked with `toolsSince`; names and numbers, nobody's id.
+   */
+  toolCalls?: ToolCallRow[];
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
 
 /** Rungs are worked out for people who signed up within this many days (the sheet keeps them as long). */
 export const RUNG_EXPORT_DAYS = 400;
+/** Tex's tool calls are read back at most this far: their sheet keeps 8 days. */
+export const MAX_TOOLS_DAYS = 8;
 
 /** Everything since `since` (ms), each list oldest first. */
 export const exportRows = internalQuery({
-  args: { since: v.number(), bugsSince: v.optional(v.number()), at: v.optional(v.number()) },
+  args: { since: v.number(), bugsSince: v.optional(v.number()), toolsSince: v.optional(v.number()), at: v.optional(v.number()) },
   handler: async (ctx, args): Promise<UsageExport> => {
     const now = args.at ?? Date.now();
     const since = Math.max(args.since, now - MAX_EXPORT_DAYS * DAY_MS);
@@ -219,7 +227,15 @@ export const exportRows = internalQuery({
     const onboarding = await exportOnboarding(ctx, since, now - RUNG_EXPORT_DAYS * DAY_MS, MAX_EXPORT_ROWS, now);
     if (onboarding.cut) cut = true;
 
-    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), cut };
+    // Tex's tool calls: read only when the run asks (its sheet is there), from the sheet's newest row, a few hours a run.
+    let toolCalls: ToolCallRow[] | undefined;
+    if (args.toolsSince !== undefined) {
+      const tools = await toolCallRowsSince(ctx, Math.max(args.toolsSince, now - MAX_TOOLS_DAYS * DAY_MS), now);
+      toolCalls = tools.rows;
+      if (tools.cut) cut = true;
+    }
+
+    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
   },
 });
 

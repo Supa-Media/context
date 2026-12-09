@@ -2,7 +2,7 @@
  * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
  * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
  * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
- * gateway config"), in nine sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
+ * gateway config"), in eleven sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
  * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
  * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset, and
  * Tex onboarding's events and each recent sign-up's life rung (`onboarding.csv`, `rungs.csv`).
@@ -13,7 +13,7 @@
  * 2. **That the person who armed it is still an owner**, by the workspace object's own members.
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
- * 4. **That its nine sheets are owners only**, by both of the workspace's renderings (member and guest): each must
+ * 4. **That its eleven sheets are owners only**, by both of the workspace's renderings (member and guest): each must
  *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
  *    path is checked before anything is read, and only then is it skipped.
@@ -34,6 +34,7 @@ import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
 import { sourceFolderOf } from "./run.js";
 import { ownerReader } from "./runApp.js";
+import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
 
 const LATER = "it will try again within the hour";
@@ -81,7 +82,7 @@ const RETURNING_DAYS = 7;
 export const ONBOARDING_CAPABILITIES = Object.freeze(["habit", "calendar", "email", "checkins", "connectors", "logins", "knows_context"]);
 
 /**
- * The nine sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
+ * The eleven sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
  * added after the source was armed, so a deployment whose owners have not made it yet still runs the others: a missing
  * one is skipped (its path is still checked owners only), and the run says so.
  */
@@ -250,6 +251,8 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "answered", type: "date" },
     ],
   },
+  // Tex's tool calls and their daily snapshot, the Tool failures area's live reading (`usageToolCalls.js`).
+  ...TOOL_SHEETS,
 });
 
 /**
@@ -549,7 +552,9 @@ async function runUsageOnce(deps) {
     const reach = usageReadsSince({ now, syncedAt: source.synced?.at ?? null, activityDays: read.activity.sheet.rows.map((row) => row?.day) });
     const since = first ? now - FIRST_SINCE_MS : reach;
     const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
-    exported = typeof deps.usageExport === "function" ? await deps.usageExport(since, bugsSince) : await createControlPlane(env).usageExport(since, bugsSince);
+    // Tex's tool calls are asked for only once their sheet is there, from its newest row.
+    const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
+    exported = typeof deps.usageExport === "function" ? await deps.usageExport(since, bugsSince, toolsSince) : await createControlPlane(env).usageExport(since, bugsSince, toolsSince);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
   }
@@ -563,6 +568,8 @@ async function runUsageOnce(deps) {
     for (const name of present) read[name] = { ...read[name], sheet: { ...read[name].sheet, rows: read[name].sheet.rows.filter(notTest) } };
   }
   const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now });
+  rows.toolCalls = toolCallRows(exported.toolCalls);
+  rows.toolDays = present.includes("toolCalls") ? toolDayRows(read.toolCalls.sheet.rows, rows.toolCalls, now) : [];
   if (testPeople.size > 0) for (const name of Object.keys(rows)) rows[name] = rows[name].filter(notTest);
   let total = 0;
   // A sheet that would pass the cap is held back and named; the others are still written, so one sheet's size never
