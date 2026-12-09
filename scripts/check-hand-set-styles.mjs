@@ -19,6 +19,19 @@
  *            or a CSS `box-shadow:` inside a string whose value is not `none`,
  *            a `var(...)` or a `${...}` interpolation (Dec 6, step 2)
  *
+ * UI/UX guide check 4 (approved Dec 9, 2026; docs/design/ui-guide/, section 9) adds four
+ * more kinds, held by the same ratchet:
+ *
+ *   pill      a status drawn as a pill, badge or dot: `<Pill`, `<StatusPill` or
+ *             `<Dot` on a screen, or a pill-shaped corner written out
+ *             (`...Radius: 999`, `border-radius: 999px`). Status is plain words
+ *             with a pencil mark (StatusWords), never a capsule (section 2).
+ *   modal     a raw `<Modal` outside apps/mobile/features/design/: dialogs and
+ *             sheets come from the design system's Dialog and Overlay (section 3).
+ *   icon      an `<Icon ... size={n}>` with n not 12, 16, 20 or 24 (section 2).
+ *   duration  a `duration:` written as a number instead of a motion token
+ *             (tokens/motion.ts, section 6).
+ *
  * No file may count more than scripts/hand-set-styles-baseline.json allows for
  * any kind; a file not in it allows zero. A file that counts fewer passes, and
  * `--update` writes the lower counts back so the baseline only shrinks. The first
@@ -40,7 +53,7 @@ const TOKEN_FILE = "apps/mobile/features/design/tokens.ts";
 const SOURCE = /\.(?:ts|tsx|js)$/;
 const SKIP_DIR = new Set(["node_modules", "dist", "build", ".expo", ".wrangler", "test", "tests", "__tests__", "e2e", "_generated"]);
 const SKIP_FILE = /\.(?:test|spec|shots)\.|\.generated\.|\.d\.ts$/;
-const KINDS = ["type", "colour", "radius", "shadow"];
+const KINDS = ["type", "colour", "radius", "shadow", "pill", "modal", "icon", "duration"];
 
 const HEX = "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])";
 /**
@@ -63,6 +76,18 @@ const SHADOW_KEY = /\b(?:boxShadow|shadowColor|textShadow)\s*:\s*["'`]/g;
  */
 const CSS_SHADOW = /\b(?:box|text)-shadow\s*:\s*(?!none\b|var\(|\$\{)[^\s"'`;]/g;
 
+/** A status as a pill, badge or dot component, or a pill-shaped corner written out (UI/UX guide, section 2). */
+const PILL_TAG = /<(?:Status)?Pill\b|<Dot\b/g;
+const PILL_RADIUS = /\b\w*Radius\w*\s*:\s*(?:99\d|9999)\b|border(?:-[a-z]+)*-radius\s*:\s*(?:99\d|9999)px/g;
+/** A raw react-native Modal: dialogs come from the design system (UI/UX guide, section 3). */
+const MODAL_TAG = /<Modal\b/g;
+/** An icon size off the four the guide allows (UI/UX guide, section 2). */
+const ICON_SIZE = /<Icon\b[^>]*?\bsize=\{(\d+(?:\.\d+)?)\}/g;
+export const ICON_SIZES = new Set([12, 16, 20, 24]);
+/** A duration written as a number instead of a motion token (UI/UX guide, section 6). */
+const DURATION = /\bduration\s*:\s*\d/g;
+const DESIGN_DIR = "apps/mobile/features/design/";
+
 /** Code lines, so a comment explaining a check is not one. */
 export function codeLines(text) {
   return text.split("\n").filter((line) => {
@@ -81,9 +106,15 @@ function nonZeroCount(line, pattern) {
   return count;
 }
 
-/** The four counts for one line of code. */
-export function countLine(line) {
+/** The counts for one line of code; `path` lets the design system itself hold a Modal. */
+export function countLine(line, path = "") {
+  let icon = 0;
+  for (const match of line.matchAll(ICON_SIZE)) if (!ICON_SIZES.has(Number(match[1]))) icon += 1;
   return {
+    pill: matchCount(line, PILL_TAG) + matchCount(line, PILL_RADIUS),
+    modal: path.startsWith(DESIGN_DIR) ? 0 : matchCount(line, MODAL_TAG),
+    icon,
+    duration: matchCount(line, DURATION),
     type: matchCount(line, FONT_SIZE),
     colour: matchCount(line, HEX_IN_STRING) + matchCount(line, RGB_IN_STRING),
     radius: nonZeroCount(line, RADIUS_KEY) + nonZeroCount(line, CSS_RADIUS),
@@ -91,11 +122,11 @@ export function countLine(line) {
   };
 }
 
-/** The four counts for a file's text, with zero kinds left out. */
-export function countFile(text) {
+/** The counts for a file's text, with zero kinds left out. */
+export function countFile(text, path = "") {
   const total = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
   for (const line of codeLines(text)) {
-    const counts = countLine(line);
+    const counts = countLine(line, path);
     for (const kind of KINDS) total[kind] += counts[kind];
   }
   return Object.fromEntries(KINDS.filter((kind) => total[kind] > 0).map((kind) => [kind, total[kind]]));
@@ -127,7 +158,7 @@ export function survey() {
     for (const file of walk(join(ROOT, root))) {
       const path = relative(ROOT, file).split("\\").join("/");
       if (path.startsWith(TOKEN_DIR) || path === TOKEN_FILE) continue;
-      const count = countFile(readFileSync(file, "utf8"));
+      const count = countFile(readFileSync(file, "utf8"), path);
       if (Object.keys(count).length > 0) counts[path] = count;
     }
   }
@@ -199,6 +230,19 @@ function selfTest() {
   for (const line of shadowHits) if (countLine(line).shadow !== 1) throw new Error(`self-test: shadow should count ${line}`);
   for (const line of shadowMisses) if (countLine(line).shadow !== 0) throw new Error(`self-test: shadow should not count ${line}`);
 
+  const pillHits = ["<Pill tone=\"waiting\">Waiting</Pill>", "<StatusPill status={s} />", "  <Dot color={c} />", "  borderRadius: 999,", "  border-radius: 9999px;"];
+  const pillMisses = ["<StatusWords status={s} />", "  borderRadius: radii.card,", "  borderRadius: 99,", "<Dotted />", "<PillowIcon />"];
+  for (const line of pillHits) if (countLine(line).pill !== 1) throw new Error(`self-test: pill should count ${line}`);
+  for (const line of pillMisses) if (countLine(line).pill !== 0) throw new Error(`self-test: pill should not count ${line}`);
+  if (countLine("<Modal visible={open}>", "apps/mobile/features/x/A.tsx").modal !== 1) throw new Error("self-test: a raw Modal on a screen counts");
+  if (countLine("<Modal visible={open}>", "apps/mobile/features/design/components/Dialog.tsx").modal !== 0) throw new Error("self-test: the design system may hold a Modal");
+  if (countLine("<ModalHeader />").modal !== 0) throw new Error("self-test: a ModalHeader is not a Modal");
+  for (const [line, n] of [["<Icon name=\"x\" size={14} />", 1], ["<Icon name=\"x\" size={16} />", 0], ["<Icon name=\"x\" size={24} color={c} />", 0], ["<Icon name=\"x\" size={size} />", 0], ["<Icon size={13} /><Icon size={20} />", 1]]) {
+    if (countLine(line).icon !== n) throw new Error(`self-test: icon should count ${n} in ${line}`);
+  }
+  if (countLine("  duration: 300,").duration !== 1 || countLine("  duration: motion.base,").duration !== 0) throw new Error("self-test: a literal duration counts, a token does not");
+  if (countFile("// <Pill>\n * <Dot />\n").pill !== undefined) throw new Error("self-test: a comment is not a pill");
+
   const { over, under } = compare(
     { "a.tsx": { type: 2, colour: 1 }, "new.tsx": { radius: 1 } },
     { "a.tsx": { type: 2, colour: 3 }, "old.tsx": { shadow: 3 } },
@@ -246,7 +290,7 @@ function main() {
       console.error(`${path}: ${kind} ${count}, ${allowed} allowed.`);
     }
     console.error(
-      "A value set by hand on a screen belongs in apps/mobile/features/design/tokens (docs: scripts/check-hand-set-styles.mjs). Use a named token instead.",
+      "A value set by hand on a screen belongs in apps/mobile/features/design/tokens (docs: scripts/check-hand-set-styles.mjs). Use a named token instead. For pill, modal, icon and duration: no status pills or dots (plain words with StatusWords), dialogs from the design system, icons at 12/16/20/24, durations from tokens/motion.ts (docs/design/ui-guide/).",
     );
     process.exit(1);
   }
