@@ -290,6 +290,7 @@ export function FolderRow({
             {label}
           </Text>
         ) : (
+          // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
           <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }]}>
             <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={nameLines}>
               {label}
@@ -536,7 +537,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowNameDone: { color: colors.chromeMuted },
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2 },
-  rowNameBeside: { flexGrow: 0 },
+  rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
 
   /**
    * The exception mark: a 7pt disc, not a word.

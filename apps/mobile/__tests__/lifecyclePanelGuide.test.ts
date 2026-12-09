@@ -132,3 +132,31 @@ describe("the open step on a project's row", () => {
     expect(rowStepOf(null)).toBeNull();
   });
 });
+
+describe("Mock Verifier nits on #528", () => {
+  const STEPS = () =>
+    csv(
+      "brief,Write the brief,blocking,Ada,,,all,,done,Ada,2026-12-07 9:00 AM ET,,",
+      "fields,Estimate,blocking,Ada,,,set,,skipped,Ada,2026-12-07 9:05 AM ET,,",
+      "ux,UX review,verification,Ada,,,85,,active,,,,",
+      "qa,QA,verification,Ada,,,passes,,active,,,,",
+    );
+
+  test("a skipped step says Skipped, in sentence case", async () => {
+    const box = await draw(STEPS());
+    expect(box.querySelector('[data-testid="lifecycle-step-fields"]')?.textContent).toContain("Skipped");
+  });
+
+  test("on a phone, side by side gives its room to the owner", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(createElement(LifecycleStatus, { steps: STEPS(), me: [], onOpen: () => {}, now: NOON_DEC_9, phone: true }));
+    });
+    expect(container.querySelector('[data-testid="lifecycle-side-by-side"]')).toBeNull();
+    const desktop = await draw(STEPS());
+    expect(desktop.querySelectorAll('[data-testid="lifecycle-side-by-side"]').length).toBe(2);
+  });
+});
