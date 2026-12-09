@@ -129,6 +129,8 @@ USAGE_WORKSPACE = "supa"
 # production since its tests and Bug Basher's gate were green; anything but "on"
 # turns it off. Self-hosting: leave it out unless you run the usage source.
 CONTEXT_BUG_ROUTING = "on"
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
+CONTEXT_LIFECYCLE_PINNED = "on"
 
 # One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
 # areas reach their person card's delegate. "on" for everyone, or a list of
@@ -580,6 +582,8 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
 CONTEXT_BUG_ROUTING = "on"
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
+CONTEXT_LIFECYCLE_PINNED = "on"
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.

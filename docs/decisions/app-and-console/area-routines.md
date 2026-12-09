@@ -233,8 +233,8 @@ minutes it can be in good standing".
   "off"` turns it off.
 - **Pinned unblock asks** (phase 2, Seyi's ask via Grok Bot, 2026-12-08; plan
   @supa `projects/lifecycle-inbox-tasks/pinned-unblock-plan.md`), behind
-  `CONTEXT_LIFECYCLE_PINNED = "on"`, off by default; turning it on is Grok
-  Bot's yes for Seyi. A won't-reply close (`close: true`) where a step's row
+  `CONTEXT_LIFECYCLE_PINNED = "on"`, off by default and on in staging and
+  production since Seyi's yes (2026-12-09). A won't-reply close (`close: true`) where a step's row
   waits is refused, naming the step and what clears it: only the sheet moving
   the step to done, or an approval in its approved column. Every step's line
   carries an unblock note: what it waits on, since when, and the one action
