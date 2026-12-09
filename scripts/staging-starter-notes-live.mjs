@@ -25,7 +25,6 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
-import { callTool } from "../plugins/context/src/mcp.js";
 import { renderStarter, STARTERS } from "../packages/shared/src/starterNotes.cjs";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
@@ -179,10 +178,33 @@ function expectLaid(label, notes, kind) {
   }
 }
 
+/** One `write` of the about note through the gateway, saying why when it does not go (HTTP status or JSON-RPC error). */
 async function saveAbout(ws, lines) {
-  const answer = await callTool({ url: MCP, token: ws.mcpToken, name: "write", args: { path: "tex/about.md", content: lines.join("\n") + "\n" }, timeoutMs: 60_000 });
-  assert.ok(answer && !answer.isError, `the about-note save was refused: ${(answer?.text ?? "no answer").slice(0, 200)}`);
-  await pause(3000);
+  let why = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const started = Date.now();
+    try {
+      const response = await fetch(MCP, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${ws.mcpToken}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "write", arguments: { path: "tex/about.md", content: lines.join("\n") + "\n" } } }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const text = await response.text();
+      const body = (() => { try { return JSON.parse(text); } catch { return null; } })();
+      const result = body?.result;
+      const words = (result?.content ?? []).map((block) => block?.text ?? "").join("\n");
+      if (response.ok && result && result.isError !== true) {
+        await pause(3000);
+        return;
+      }
+      why = `HTTP ${response.status} after ${Date.now() - started} ms: ${(body?.error?.message ?? words ?? text).slice(0, 300)}`;
+    } catch (error) {
+      why = `${error?.name ?? "error"} after ${Date.now() - started} ms`;
+    }
+    console.log(`      about save attempt ${attempt} did not go: ${why}`);
+  }
+  assert.fail(`the about-note save was refused: ${why}`);
 }
 
 async function screenshot(ws) {
