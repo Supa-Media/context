@@ -15,7 +15,7 @@
  * clear that change caused.
  */
 
-import { setupHeldRules } from "./setupRules.js";
+import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 
 const SCHEMA = [`CREATE TABLE IF NOT EXISTS ws_binding (id INTEGER PRIMARY KEY CHECK (id = 1), sealed TEXT, at INTEGER, epoch INTEGER NOT NULL)`];
@@ -88,7 +88,7 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
         pinned workspace and a Tex client (`store/objectBinding.js`); the full member rules never leave for it.
       */
       if (fields.setupRead === true) {
-        const narrowed = accessHome === accessHomeObject ? setupHeldRules(store.rows.rules("member")) : null;
+        const narrowed = accessHome === accessHomeObject ? setupHeldRules(store.rows.rules("member"), membersTokensOf(store.access?.judged?.() ?? null)) : null;
         return Response.json({
           home: store.rows.home(),
           backfilledAt: store.rows.backfilledAt(),

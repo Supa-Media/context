@@ -296,6 +296,11 @@ jobs:
           # on in production (staging read clean); `on` names
           # invitation, referral and guest_pass instead of invite.
           SIGNUP_CHANNEL_SPLIT: "on"
+          # Sign-in devices (SUPA-5, `functions/lib/signInDevices.ts`): the
+          # observe week. Device ids are recorded and every phone sign-in is
+          # still mailed; `alerts` (known devices not mailed) waits for the
+          # owners' yes and is set as the GitHub variable when it comes.
+          SIGN_IN_DEVICES: ${{ vars.SIGN_IN_DEVICES || 'observe' }}
           # The CUJ account's address (`functions/lib/testAccount.ts`): a
           # GitHub variable, because this repository is public and a real inbox
           # does not belong in it. Unset leaves the deployment with no CUJ account.
@@ -333,7 +338,7 @@ jobs:
             META_CAPI_TOKEN CLOUDFLARE_ANALYTICS_TOKEN CLOUDFLARE_ANALYTICS_ACCOUNT_ID \
             POSTHOG_PERSONAL_API_KEY POSTHOG_PROJECT_ID \
             BROWSERBASE_API_KEY BROWSERBASE_PROJECT_ID BROWSER_USE_API_KEY \
-            STORAGE_MOVER_ORIGIN REPORTS_EMAIL SIGNUP_ALERTS_EMAIL SIGNUP_CHANNEL_SPLIT \
+            STORAGE_MOVER_ORIGIN REPORTS_EMAIL SIGNUP_ALERTS_EMAIL SIGNUP_CHANNEL_SPLIT SIGN_IN_DEVICES \
             TEST_ACCOUNT_EMAIL
 
       # The fixed sign-in codes the CUJ and reviewer accounts used, and the

@@ -85,7 +85,9 @@ export function readUiGuide(body, sections = guideSections()) {
     if (reason.length < MIN_REASON) return { problem: `"${line}" says none but gives no reason of ${MIN_REASON}+ characters` };
     return { kind: "none", reason };
   }
-  const words = rest.split(/[\s,]+/).filter(Boolean);
+  // A note in brackets after a section says what was followed there ("3 (components: main button)"); only the
+  // sections themselves are named (Bug Basher, 2026-12-09: Urkel's notes failed the guard on #605 and #611).
+  const words = rest.replace(/\([^)]*\)?/g, " ").split(/[\s,;]+/).filter(Boolean);
   if (words.length === 0) return { problem: `"${line}" names no section` };
   const named = [];
   for (const word of words) {
@@ -138,6 +140,10 @@ function selfTest() {
     ["README is a section", readUiGuide("UI guide: README\nMock: brief.md mock\nVerifier: 88", S).kind === "sections"],
     ["bold, bullet and code pass", uiGuideProblem("- **UI guide:** `3-components`\n- **Mock:** brief.md\n- **Verifier:** 90%", screen, S) === ""],
     ["an unknown section fails", uiGuideProblem("UI guide: 99-nothing\nMock: brief.md\nVerifier: 90", screen, S).includes("not a section")],
+    ["a note in brackets after a section passes", uiGuideProblem("UI guide: 3 (components: main button, no pill), 7 (states), 12 (writing notes)\nMock: brief.md\nVerifier: 90", screen, S) === ""],
+    ["a bracket note names no section by itself", readUiGuide("UI guide: 3 (see 7)\nMock: brief.md\nVerifier: 90", S).sections?.join() === "3-components"],
+    ["only a bracket note names no section", uiGuideProblem("UI guide: (components)\nMock: brief.md\nVerifier: 90", screen, S) !== ""],
+    ["an unknown section beside a note fails", uiGuideProblem("UI guide: 99 (nothing)\nMock: brief.md\nVerifier: 90", screen, S).includes("not a section")],
     ["an empty line fails", uiGuideProblem("UI guide:\nMock: brief.md\nVerifier: 90", screen, S) !== ""],
     ["no mock fails", uiGuideProblem("UI guide: 3\nVerifier: 90", screen, S).includes("Mock:")],
     ["no score fails", uiGuideProblem("UI guide: 3\nMock: brief.md", screen, S).includes("Verifier:")],
