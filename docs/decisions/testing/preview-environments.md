@@ -368,4 +368,4 @@ unchanged (`setupRulesMembers.test.mjs`). This pull request's own preview is its
 Even with the rules right, the setup door's note lookup is judged as the texting person, who is no member of the pin
 and could not find a members-only note (step `absent`). Production shares these notes with all Context users (`team`
 plus the `accounts` grant, from the pinned workspace's move to "team means members"), so the seed now writes the setup
-folders and notes the same way. A preview's accounts are its fictional personas.
+folders and notes the same way. A preview's accounts are its fictional personas; the proof is a session scenario with no `tex_setup_door_missed`.
