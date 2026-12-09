@@ -58,6 +58,7 @@ import {
   syncGoogleChat,
 } from "../../../../mcp/src/communications/googleChat/sync.js";
 import type { FileStore } from "../fileOps";
+import { lookAtArrivals } from "../googleSync/mailArrivedLook";
 import {
   CalendarCursorMissingError,
   CalendarTimezoneMismatchError,
@@ -467,6 +468,7 @@ async function runMintedPass(
     bytesAlreadyUsed: job.bytesAlreadyUsed,
     attachmentMode: job.attachmentMode,
     attachmentRetentionDays: job.attachmentRetentionDays,
+    ...(job.mailArrived === true ? { arrivals: true } : {}),
   });
 
   if (result.gapDetected) {
@@ -566,6 +568,11 @@ async function runMintedPass(
   const truncated = result.truncated === true;
   const rebuilt: RebuiltDay[] = result.days ?? [];
   logGmailDayQueries(job.connectionId, rebuilt);
+  // Tex's look-ahead (`lib/texMailArrived.ts`): only when the job asked, after the mail is copied, never failing the pass.
+  const arrived =
+    job.mailArrived === true && (result.arrivals?.length ?? 0) > 0
+      ? await lookAtArrivals({ fetchImpl: timeoutFetch, accessToken }, result.arrivals!)
+      : [];
   await ctx.runMutation(internal.functions.googleSync.recordGoogleForwardSyncPass, {
     connectionId: job.connectionId,
     status: "synced",
@@ -574,6 +581,7 @@ async function runMintedPass(
     bytesWritten: result.bytesWritten,
     catchUp: truncated,
     ...(job.repairDays === undefined ? {} : { repairedDays: job.repairDays }),
+    ...(arrived.length > 0 ? { arrived } : {}),
     // Each rebuilt day's message count and where its note went, so a day that
     // came back empty or was filed flat is named on the row, not silent.
     days: rebuilt.map((day) => ({

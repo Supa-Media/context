@@ -20,8 +20,12 @@
  *    workspace (`lib/invitations/invite.ts`, behind `tex.invite-confirm`), so
  *    Tex may ask them once whether they want to join. Tex reads the
  *    invitation itself, through `join_workspace` under their own grant.
+ *  - `{ signal: "mailArrived", userId, timeZone, mail }`: one new message in
+ *    their own mailbox (`lib/texMailArrived.ts`, behind `tex.mail-arrived`),
+ *    as typed facts: ids, times and yes/no (`texContract/mailArrived.cjs`).
  *
- * Only an id, a zone and a code cross: never mail, a ping's words or a phone.
+ * Only ids, a zone, codes and those typed facts cross: never a mail's body,
+ * subject or address, a ping's words or a phone.
  */
 
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -31,6 +35,7 @@ import { texAgentOrigin } from "./texLineCodes";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
 import type { AttentionUrgency } from "./attention/model";
+import type { MailArrived } from "@context/shared/src/texContract/mailArrived.cjs";
 
 export const TEX_JOB_SIGNAL_PATH = "/jobs/signal";
 /** A signal Tex did not take is tried again this many times, a minute apart. */
@@ -42,7 +47,8 @@ export type TexSignal =
   | { signal: "mail"; userId: string; timeZone: string }
   | { signal: "attention"; userId: string; urgency: AttentionUrgency; timeZone: string }
   | { signal: "dream"; userId: string; timeZone: string }
-  | { signal: "invite"; userId: string; timeZone: string };
+  | { signal: "invite"; userId: string; timeZone: string }
+  | { signal: "mailArrived"; userId: string; timeZone: string; mail: MailArrived };
 
 type Environment = Record<string, string | undefined>;
 

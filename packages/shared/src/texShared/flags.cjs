@@ -106,6 +106,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-09",
     expires: "2027-03-08",
   },
+  "tex.mail-arrived": {
+    label: "Tex hears about new mail at once",
+    description: "When new mail lands in a person's own mailbox and they text Tex, Context sends Tex one typed signal per message (ids, arrival time, read, sent by them, who started the thread, their last reply to the sender; never a body, subject or address), so Tex's look-ahead can text them about an important unread mail within minutes.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
+  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
