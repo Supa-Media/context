@@ -44,6 +44,7 @@ import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReader
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
+import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 
 /** A note in a bot's or an area's mail folder, where every agent line says what it used. */
 const MAIL_FOLDER_NOTE = /(^|\/)mail\/[^/]+$/;
@@ -270,6 +271,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     const warnings = [];
     const flags = { unnamed: false, unbound: false };
     let unkept = false; // this send's key could not be kept in the workspace object (`mailSendKey.js`)
+    let autoJoin = null; // the recipient joined for the sender in its own inbox (`mailMember.js`, Hermes t_yrxi)
     // "mail role …" lines for the sent text: where a line to a role went, and who holds the role now (`mailRoleTo.js`).
     const roleNotes = [];
 
@@ -376,6 +378,14 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
         else if (to && MAIL_FOLDER_NOTE.test(path) && !hasLeft(events, to)) {
           const card = await botCardOf(store, to, { byMail: true }).catch(() => null);
           accepted = card !== null && !card.ambiguous;
+          // Not a member: joined for the sender in its own inbox, refused anywhere else (`mailMember.js`). A role's holder
+          // is reached as the role (`mailRoleTo.js`), so only a line to a name is held to membership.
+          const own = accepted && (await isOwnInbox(store, path, to));
+          if (accepted && !own && role === null) {
+            logNamedAsk(store, "mail_named_ask_not_member", from, to);
+            return toolError(notMemberRefusal(to, card, from));
+          }
+          if (own) autoJoin = { kind: "joined", from: to, app: joinedAppOf(card, to) };
           if (accepted) logNamedAsk(store, "mail_named_ask_unjoined", from, to);
         }
         if (!accepted) {
@@ -415,7 +425,9 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     }
 
     const at = new Date().toISOString();
-    const outcome = appendMail(text, { ...entry, at });
+    const joinedFirst = autoJoin === null ? null : appendMail(text, { ...autoJoin, at });
+    const base = joinedFirst === null || joinedFirst.error ? text : comments.applyChanges(text, joinedFirst.changes);
+    const outcome = appendMail(base, { ...entry, at });
     if (outcome.error) return toolError(outcome.error);
     // Sizes only, logged before the write so a call the isolate's memory limit kills still says how big its note was
     // (`projects/context-mcp-memory`, 2026-12-05).
@@ -423,7 +435,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
-      content: comments.applyChanges(text, outcome.changes),
+      content: comments.applyChanges(base, outcome.changes),
       expected_etag: parsed.fields.etag,
       // The board just made here is team; this call's rules were read before it was, so say so rather than echo them.
       ...(boardMade ? { visibility: "team", confirm_team_publish: true } : {}),
@@ -460,7 +472,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       (told ? `\nmail ${told}` : "") +
       warnings.map((warning) => `\nmail ${warning}`).join("") +
       roleNotes.map((line) => `\n${line}`).join("") +
-      (unkept ? `\n${UNKEPT_LINE}` : "");
+      (unkept ? `\n${UNKEPT_LINE}` : "") +
+      (autoJoin ? `\nmail: ${autoJoin.from} was not a member of this note's mail; this is its own inbox, so it was joined here` : "");
     if (!unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at, answer: sent }); // pending above
     if (wait > 0) return signedAs(toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`), entry.from);
     return signedAs(toolText(sent), entry.from);

@@ -562,3 +562,4 @@ test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
 test/delegateSeat.test.mjs
 test/bindingRefresh.test.mjs
+test/mailRedeliver.test.mjs

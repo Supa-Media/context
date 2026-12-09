@@ -420,9 +420,32 @@ an area's mail heard nothing.
   mail name, client and workspace; never a path or words), so the before and after can be counted in the gateway logs.
 
 **Simplifying it away costs:** asks to a bot in its own folder, or in an area it never wrote in, are downgraded to
-notes nobody owes. Tested by `apps/mcp/test/botLogins.test.mjs` ("a named bot with a card may be asked…", "a bot that
+notes nobody owes. Tested by `apps/mcp/test/botLogins.test.mjs` ("a named bot with a card may be asked in its own unjoined mail folder", "a bot that
 joined … and left it is refused"), `apps/mcp/test/mailReplyRoute.test.mjs` ("a named ask to a bot that never wrote…")
 and `apps/mcp/test/noteMail.test.mjs` ("a name with no card here is still refused").
+
+## A named bot must be a member of the note, or it is its own inbox (Hermes t_yrxi, 2026-12-09)
+
+Narrows the 2026-12-04 rule above. Hermes found lines sent to a bot that was no member of a note's mail accepted and
+never seen: the bot's check-in, its sender's list and the dead-letter list said only "never saw", and the unseen ask
+escalated to Seyi's delegate.
+
+- In the named bot's own inbox (its card folder's `mail/`, or the mail of an area it holds, `mailMember.js`
+  `isOwnInbox`), a bot that never joined is joined for the sender: the send writes a `joined` line for it, then the
+  line, and says so in its answer.
+- Anywhere else a line to a bot by name that is no member is refused, `mail_named_ask_not_member` in the logs, and the
+  refusal names the bot's own mail note (`<card folder>/mail/<sender>.md`) or says to have it join first. A line to a
+  role (`role:ops`) still goes to the role's holder, as before.
+- A bot that joins a note later is handed the asks named to it there that nobody answered or closed, newest per thread,
+  at most 20 (`mailRedeliver.js`, `botMail.js` `redeliver`), once per join.
+- An unseen ask whose bot is still no member (not joined, not the area's holder) past its limit is dead-lettered with
+  reason `not_member` to its sender, its escalation closed: never to the principal's delegate. The check-in says
+  "recipient not a member of <note>" instead of "never saw". A person, or a name with no bot card, is not held to it.
+
+**Simplifying it away costs:** asks parked where their bot never reads, escalated to Grok as if the bot were offline.
+Tested by `apps/mcp/test/askStates.test.mjs` ("an ask to a bot that is no member…", "a bot that joins later…"),
+`apps/mcp/test/botLogins.test.mjs` ("…is joined for the sender…", "…no member of another area's mail is refused…") and
+`apps/mcp/test/mailRedeliver.test.mjs`.
 
 ## Existing mail is archived and started fresh, open threads carried over (Seyi and Sayo, 2026-12-02)
 
