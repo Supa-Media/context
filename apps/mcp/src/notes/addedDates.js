@@ -18,6 +18,7 @@
 
 import { isEncryptedNote } from "../encryption/format.js";
 import { dateKeysOf, formatDate, styleNamed, styleOf } from "./dateProperties.js";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const NAME = /^@?([a-z0-9][a-z0-9-]{0,62})$/;
 
@@ -42,9 +43,10 @@ const LEFT_ALONE = new Set(["activity.md"]);
 
 /** Whether a note at `path` is one Context adds date keys to: a plain `name.md`, never `name.page.md` and the like. */
 export function addsDatesAt(path) {
-  if (typeof path !== "string" || !/\.md$/i.test(path) || LEFT_ALONE.has(path.toLowerCase())) return false;
+  if (typeof path !== "string" || !isNotePath(path) || LEFT_ALONE.has(path.toLowerCase())) return false;
   const name = path.slice(path.lastIndexOf("/") + 1);
-  return !/\.[a-z]+\.md$/i.test(name);
+  // `name.page.md`, `name.html.md` and every other `name.kind.md` is read by its kind's own rules.
+  return !/\.[a-z]+\.[^.]+$/i.test(name);
 }
 
 const FRONT = /^(﻿?)---(\r?\n)([\s\S]*?)(\r?\n)?---[ \t]*(\r?\n|$)/;
