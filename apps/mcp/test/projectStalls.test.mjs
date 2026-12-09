@@ -100,7 +100,7 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
     watch.noted(`notes/${id}.md`, { changed: true });
     watch.drain();
   };
-  return { told, inbox, watch, write, save, at: (ms) => (clock = ms), tick: (ms) => (clock += ms), now: () => clock };
+  return { sql, told, inbox, watch, write, save, at: (ms) => (clock = ms), tick: (ms) => (clock += ms), now: () => clock };
 }
 
 const ET = (hhmm) => `2026-12-06 ${hhmm} ET`;
@@ -205,4 +205,23 @@ test("a project the reader can't open is not listed", { skip }, () => {
   assert.equal(watch.owned("ops-bot", () => true).length, 1);
   assert.deepEqual(watch.owned("ops-bot", () => false), []);
   assert.deepEqual(watch.owned("keeper", () => true), []);
+});
+
+test("an owned project's next due is its soonest open lifecycle step when that comes first", { skip }, () => {
+  const { sql, write, watch } = world();
+  write("o1", "projects/launch/about.md", "Ops Bot", "in progress", [["ship", ET("6:00 PM")]]);
+  write("o2", "projects/plain/about.md", "Ops Bot", "in progress", []);
+  // No lifecycle watch here yet: the timeline's step stands.
+  assert.equal(watch.owned("ops-bot", () => true).find((each) => each.path === "projects/launch/about.md").step, "ship");
+  sql.exec("CREATE TABLE ws_lifecycle_asks (note_id TEXT, step TEXT, bot TEXT, path TEXT, project TEXT, step_name TEXT, roles TEXT, via TEXT, due INTEGER, since INTEGER)");
+  sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('n1', 'qa', 'keeper', 'projects/launch/lifecycle.csv', 'launch', 'QA', 'owner', '', ?, 0)", Date.parse("2026-12-06T15:00:00Z"));
+  sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('n1', 'live', 'keeper', 'projects/launch/lifecycle.csv', 'launch', 'Live', 'owner', '', ?, 0)", Date.parse("2026-12-06T16:00:00Z"));
+  sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('n2', 'code', 'ops-bot', 'projects/plain/lifecycle.csv', 'plain', 'Code complete', 'owner', '', NULL, 0)");
+  const owned = watch.owned("ops-bot", () => true);
+  const launch = owned.find((each) => each.path === "projects/launch/about.md");
+  assert.equal(launch.due, Date.parse("2026-12-06T15:00:00Z"));
+  assert.equal(launch.step, "QA");
+  // A step with no due time is no due date.
+  assert.equal(owned.find((each) => each.path === "projects/plain/about.md").due, null);
+  assert.equal(owned[0].path, "projects/launch/about.md");
 });
