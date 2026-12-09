@@ -17,7 +17,7 @@
  */
 
 import { isEncryptedNote } from "../encryption/format.js";
-import { dateKeysOf, formatDate, styleNamed, styleOf } from "./dateProperties.js";
+import { dateKeysOf, formatDate, roleOfKey, styleNamed, styleOf } from "./dateProperties.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const NAME = /^@?([a-z0-9][a-z0-9-]{0,62})$/;
@@ -154,4 +154,33 @@ export async function dateHeaderLines(store, path, text) {
   const changed = own("modified");
   const modified = instant(Number.isFinite(changed) ? changed : Number.isFinite(dates.saved) ? dates.saved : null);
   return `${created === null ? "" : `\ncreated: ${created}`}${modified === null ? "" : `\nmodified: ${modified}`}`;
+}
+
+/** Whether `text`'s own created and modified values both read as dates and created is the later. */
+export function createdAfterModified(text) {
+  const created = Date.parse(valueOf(text, "created") ?? "");
+  const modified = Date.parse(valueOf(text, "modified") ?? "");
+  return Number.isFinite(created) && Number.isFinite(modified) && created > modified;
+}
+
+/**
+ * `text` with its created value replaced by its modified value, as written, where created was the later (the first
+ * @supa backfill, 2026-12-09, could write "created today" on a note last changed months ago). Else `text` itself.
+ * Only a plain note; one line edit inside the front matter.
+ */
+export function createdNotAfterModified(path, text) {
+  if (!addsDatesAt(path) || typeof text !== "string" || isEncryptedNote(text) || !createdAfterModified(text)) return text;
+  const value = valueOf(text, "modified");
+  const match = FRONT.exec(text);
+  if (!match) return text;
+  let done = false;
+  const lines = match[3].split(/(\r?\n)/).map((part) => {
+    if (done || /^\r?\n$/.test(part)) return part;
+    const key = /^([^:#\s][^:]*?)(\s*:\s*)(.*)$/.exec(part);
+    if (!key || roleOfKey(key[1]) !== "created" || key[3].trim() === "") return part;
+    done = true;
+    return `${key[1]}${key[2]}${value}`;
+  });
+  if (!done) return text;
+  return `${match[1]}---${match[2]}${lines.join("")}${match[4] ?? ""}---${match[5]}${text.slice(match[0].length)}`;
 }

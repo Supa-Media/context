@@ -1,6 +1,8 @@
 # Sign-in alerts on a phone, live against staging, with no real phone (SUPA-5
-# step 2 QA, Bug Basher, 2026-12-09). A fresh fictional 555-01XX number is set
-# up by texting Tex in the staging simulator, adds a +tag address on the shared
+# step 2 QA, Bug Basher, 2026-12-09). The alpha persona's fictional 555-01XX
+# number is linked on staging's own deployment (staging Tex runs on production
+# Context, so its connect link cannot), texts Tex in the staging simulator,
+# alpha adds a +tag address on the shared
 # AgentMail test inbox, then a phone browser that never signed in signs in
 # twice on https://staging.context.lc/login: the first sign-in must be mailed
 # once, the second not at all.
