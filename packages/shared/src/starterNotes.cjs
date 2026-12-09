@@ -125,7 +125,11 @@ function starterIdOf(path) {
  * the one empty item. Only such a note is ever filled, so a fill never touches a word the person wrote.
  */
 function isUntouchedTexStarter(id, text) {
-  return (id === "work" || id === "people") && text === renderStarter(id, "tex");
+  if ((id !== "work" && id !== "people") || typeof text !== "string") return false;
+  // Line ends and trailing blank space are the store's, not the person's: an editor may save "\r\n" or drop the
+  // last newline. Every visible character must still be the one laid down.
+  const plain = (value) => value.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
+  return plain(text) === plain(renderStarter(id, "tex"));
 }
 
 /**

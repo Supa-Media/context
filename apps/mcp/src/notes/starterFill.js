@@ -41,6 +41,7 @@ export async function fillTexStarters(store, aboutText) {
   const filled = [];
   let found = 0;
   let untouched = 0;
+  let failed = 0;
   for (const starter of STARTERS) {
     const items = fill[starter.id];
     if (!Array.isArray(items)) continue;
@@ -61,11 +62,12 @@ export async function fillTexStarters(store, aboutText) {
       filled.push(starter.path);
     } catch {
       // A conflict means the person got there first; anything else leaves the starter as it was.
+      failed++;
     }
   }
   // Counts only, never a word of the note: whether the starters were there, still untouched, and what the about note
-  // held for them. A workspace with no starters logs nothing.
-  if (found > 0) {
+  // held for them. One line per about-note save, which is rare: found 0 is a workspace without starters.
+  {
     console.log(
       JSON.stringify({
         event: "starter_notes_fill",
@@ -75,6 +77,7 @@ export async function fillTexStarters(store, aboutText) {
         work_items: fill.work.length,
         people_items: fill.people.length,
         filled: filled.length,
+        failed,
       }),
     );
   }
