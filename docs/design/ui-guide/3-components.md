@@ -16,7 +16,7 @@ You need,Use,Look (Sayo's picks marked),Never
 "On or off, changed in place",Switch,"Sayo: a small ink switch (30 × 18, 44 touch area), not the blue one","A checkbox for a setting; a green or blue 'on'"
 "One of a few views (List / Board / Lanes)",View switch,"Sayo: the words, the current one underlined in pencil, plain ink","The grey slider; pills as tabs"
 "Pick one filter or scope from words",LoopChoice,"Words, the pick circled in pencil",Capsule chips; filled chips
-"A status",Status words,"Sayo: plain words with a coloured pencil mark: green underline on track, amber underline waiting (say on whom), red highlighter blocked or failed, plain grey done (section 2)","Any pill, badge, tinted tag or coloured dot"
+"A status",Status words,"Sayo: plain words with a coloured pencil mark: green underline on track, amber underline waiting (say on whom) or parked (say why), red highlighter blocked or failed, plain grey done (section 2)","Any pill, badge, tinted tag or coloured dot"
 "A tag",SketchBox look tape,,A pill for a tag
 "Actions on a thing",Menu (MenuRow),"Sayo: opens from the button you pressed, on desktop and on a phone",A sheet from the bottom for a menu; a custom dropdown
 "A question or a form over the page",Dialog,"Desktop: a 460 card, corner 16. Phone: open call 9","A raw Modal; a full screen for a short question on desktop"

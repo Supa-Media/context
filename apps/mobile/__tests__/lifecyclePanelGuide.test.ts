@@ -160,3 +160,31 @@ describe("Mock Verifier nits on #528", () => {
     expect(desktop.querySelectorAll('[data-testid="lifecycle-side-by-side"]').length).toBe(2);
   });
 });
+
+describe("a parked step (Steve Jobs, t_hjjd, 2026-12-09)", () => {
+  const PARKED = () =>
+    csv(
+      "brief,Write the brief,blocking,Ada,Lin,,all,,parked,Ada,,Dec 14 backlog review,2026-12-08 5:00 PM ET",
+      "code,Code complete,blocking,Bo,,,merged,,waiting,,,,",
+    );
+
+  test("reads parked with its reason, never waiting on anyone, and holds the steps after it", async () => {
+    const box = await draw(PARKED());
+    expect(box.querySelector('[data-testid="lifecycle-blocker-waiting"]')?.getAttribute("aria-label")).toBe("Parked at write the brief: Dec 14 backlog review");
+    expect(box.querySelector('[data-testid="lifecycle-track-brief"]')?.textContent).toBe("Write the brief: parked, Dec 14 backlog review");
+    expect(box.querySelector('[data-testid="lifecycle-step-brief-parked"]')?.textContent).toBe("Parked");
+    expect(box.querySelector('[data-testid="lifecycle-step-brief-overdue"]')).toBeNull();
+    expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
+    expect(box.textContent).not.toContain("waiting on");
+  });
+
+  test("the project's row says parked too", () => {
+    expect(rowStepOf([HEAD, "brief,Write the brief,blocking,Ada,Lin,,all,,parked,Ada,,Dec 14 backlog review,"].join("\n"))).toEqual({ kind: "waiting", words: "Write the brief: parked, Dec 14 backlog review" });
+  });
+
+  test("a verification run stops at a parked step", () => {
+    const run = csv("ux,UX review,verification,Ada,,,85,,active,,,,", "qa,QA,verification,Bo,,,passes,,parked,,,Dec 14,", "a11y,Accessibility,verification,Bo,,,ok,,waiting,,,,");
+    expect(rowStepOf([HEAD, "ux,UX review,verification,Ada,,,85,,active,,,,", "qa,QA,verification,Bo,,,passes,,parked,,,Dec 14,"].join("\n"))?.words).toBe("UX review");
+    expect(run.map((step) => step.state)).toEqual(["active", "parked", "waiting"]);
+  });
+});

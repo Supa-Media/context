@@ -2,6 +2,7 @@
  * The staging text sign-up check's own helpers (`staging-text-signup-live.mjs`).
  *
  * Sabotage record (temporary local edits, reverted):
+ * 0. `run` without its preview-only check: "the check runs on a preview only" fails (Bug Basher, 2026-12-09).
  * 1. `freshPhone` dropping the 555-01 exchange: "a fresh number is always a fictional 555-01XX one" fails.
  * 2. `linkFor` matching any row: "a link is found by its own number only" fails.
  * 3. A `log` line carrying `link.userId`: "nothing printed names an account" fails.
@@ -45,4 +46,20 @@ test("nothing printed names an account, a key or Tex's words", () => {
   const logged = source.match(/log\(`[^`]*`\)|log\("[^"]*"\)/g) ?? [];
   assert.ok(logged.length >= 5);
   for (const line of logged) assert.doesNotMatch(line, /userId|DEPLOY_KEY|replies|thread|\$\{phone\}|\$\{who/);
+});
+
+test("the check runs on a preview only: staging Tex sets nobody up since 2026-12-07", async () => {
+  const { run } = await import("./staging-text-signup-live.mjs");
+  for (const env of [{ APP_ENV: "staging", STAGING_CONVEX_DEPLOYMENT: "fake-name-123", CONVEX_DEPLOY_KEY: "fake" }, {}]) {
+    await assert.rejects(run(env, { log: () => {} }), /run on a preview/);
+  }
+  await assert.rejects(run({ APP_ENV: "preview", PREVIEW_NAME: "staging", CONVEX_DEPLOY_KEY: "fake" }, { log: () => {} }), /PREVIEW_NAME must be pr<N>/);
+});
+
+// Sabotage (Bug Basher, 2026-12-09, reverted): `exportProblem` ignoring the userId match fails this test.
+test("the usage export must leave the run's test user out", async () => {
+  const { exportProblem } = await import("./staging-text-signup-live.mjs");
+  assert.equal(exportProblem({ signups: [{ userId: "u2", channel: "tex" }] }, "u1"), null);
+  assert.match(exportProblem({ signups: [{ userId: "u1", channel: "tex" }] }, "u1"), /test user's sign-up is in the usage export/);
+  assert.match(exportProblem({}, "u1"), /no sign-ups list/);
 });

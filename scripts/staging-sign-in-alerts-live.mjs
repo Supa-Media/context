@@ -8,11 +8,11 @@
  * Runs from `.github/workflows/sign-in-alerts-staging.yml` (manual, main only).
  *
  * 1. Staging's alpha persona signs in by email with an issued code.
- * 2. Its fictional 555-01XX number (the Browser Use check's, linked through
- *    Tex's "connect your account" link if it is not yet) texts Tex in the
- *    staging simulator, so its sign-in codes come from Tex's line into the
- *    simulator thread. (A fresh number set up by text was the first design;
- *    staging's text setup stopped finishing on Dec 7.)
+ * 2. Its fictional 555-01XX number (the Browser Use check's), linked on staging's
+ *    own deployment with the staging deploy key if it is not yet (staging Tex
+ *    runs on production Context, so its connect link can never claim alpha
+ *    here), texts Tex in the staging simulator so the number has its own 1:1,
+ *    and its sign-in codes come from Tex's line into that thread.
  * 2b. Alpha adds a `+tag` address on the shared AgentMail test inbox, which
  *    every alert also goes to, and removes it at the end.
  * 3. A phone browser (Playwright's WebKit with the iPhone profile: mobile
@@ -29,19 +29,19 @@
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   HELLO_TEXT,
   PERSONA,
   StepError,
-  linkReply,
-  linkTokenIn,
-  repliesAfter,
   simulatedPhone,
   stagingGuard,
 } from "./staging-browser-use-e2e.mjs";
-import { pause, simulatorChat } from "./staging-text-signup-live.mjs";
+import { convex, linkFor, pause, simulatorChat } from "./staging-text-signup-live.mjs";
 
 const SIMULATED = /^\+1\d{3}55501\d{2}$/;
 
@@ -62,6 +62,38 @@ export function codeIn(messages, afterId) {
     if (match) return match[1];
   }
   return null;
+}
+
+/** The account id in a Convex Auth token: its `sub` is `<userId>|<sessionId>`. Never printed. */
+export function userIdOfToken(token) {
+  const payload = String(token).split(".")[1] ?? "";
+  let sub = "";
+  try {
+    sub = String(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).sub ?? "");
+  } catch {
+    // Not a token.
+  }
+  const userId = sub.split("|")[0];
+  if (!/^[a-z0-9]{10,64}$/.test(userId)) throw new StepError("persona: alpha's sign-in token names no account.");
+  return userId;
+}
+
+/** The `phoneLinks` row a code texted to Tex makes (`functions/textLinks.ts`), for a fictional number only. */
+export function phoneLinkRow(userId, phone, now = Date.now()) {
+  if (!SIMULATED.test(phone)) throw new StepError("link: only a fictional 555-01XX number is linked.");
+  return { userId, phone, linkedAt: now, via: "text" };
+}
+
+/** Appends `row` to staging's `phoneLinks` with the staging deploy key (`convex import --append`). */
+export function linkOnStaging(env, row, run = convex) {
+  const dir = mkdtempSync(join(tmpdir(), "sign-in-alerts-"));
+  try {
+    const file = join(dir, "phoneLinks.jsonl");
+    writeFileSync(file, `${JSON.stringify(row)}\n`);
+    run(["import", "--table", "phoneLinks", "--append", "--yes", "--format", "jsonLines", file], env);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** The AgentMail messages addressed to `email` whose subject matches. */
@@ -138,23 +170,20 @@ export async function run(env = process.env, { log = console.log } = {}) {
   let phone = await linked();
   if (phone !== null && !SIMULATED.test(phone)) throw new StepError("persona: alpha's linked number is not a fictional 555-01XX one.");
   if (phone === null) {
+    // Linked on staging's own deployment, not through Tex's connect link: staging Tex runs on production Context, so
+    // a link it texts is minted there and never claims alpha here (2026-12-09; it sent none at all once
+    // `/agent-texts/setup` closed to it on 2026-12-07). The row is the one a texted code makes (`via: "text"`).
     phone = simulatedPhone(env.SIMULATED_PHONE);
-    const chat = simulatorChat(env, origin, phone);
-    await chat.send("hello", HELLO_TEXT);
-    let token = null;
-    for (const start = Date.now(); token === null && Date.now() - start < CODE_TIMEOUT_MS; await pause(POLL_MS)) {
-      const read = await chat.thread();
-      token = read === null ? null : linkTokenIn(repliesAfter(read.messages, HELLO_TEXT), origin);
-    }
-    if (token === null) throw new StepError("link: Tex sent no connect link.");
-    const claimed = await api.action(ref("functions/textLinks:claimPhoneLinkInvite"), { token });
-    await chat.send("link code", linkReply(claimed.code));
+    if (linkFor(simulatorChat(env, origin, phone).table("phoneLinks"), phone) !== null) throw new StepError("link: that number is linked to another staging account; pass another SIMULATED_PHONE.");
+    linkOnStaging(env, phoneLinkRow(userIdOfToken(signed.tokens.token), phone));
     for (const start = Date.now(); (await linked()) !== phone; await pause(POLL_MS)) {
       if (Date.now() - start > CODE_TIMEOUT_MS) throw new StepError("link: the number never linked to alpha.");
     }
   }
   log("number: alpha's simulated number is linked, so its codes come from Tex's line");
   const chat = simulatorChat(env, origin, phone);
+  // Tex's line texts a code only into a 1:1 the number started (Tex's `signInCode.ts` `no_chat`); its answer is not read.
+  await chat.send("hello", HELLO_TEXT);
 
   // 3. A readable address on alpha, taken off again at the end. Staging's personas need no emailed proof for it.
   const add = await api.action(ref("functions/signInEmails:startAddEmail"), { email });
@@ -184,7 +213,9 @@ export async function run(env = process.env, { log = console.log } = {}) {
     const context = await browser.newContext({ ...playwright.devices[profile] });
     for (const attempt of ["first", "second"]) {
       const page = await context.newPage();
-      const reported = page.waitForResponse((r) => r.url().endsWith("/sign-in/device") && r.request().method() === "POST", { timeout: 120_000 });
+      // Settled to null at once, so a step that throws first (a code that never came) is the error the run prints,
+      // not this wait's "page closed" rejection when the browser shuts.
+      const reported = page.waitForResponse((r) => r.url().endsWith("/sign-in/device") && r.request().method() === "POST", { timeout: 120_000 }).catch(() => null);
       await page.goto(`${origin}/login`, { waitUntil: "networkidle", timeout: 60_000 });
       await page.getByText("Sign in with your phone instead").click();
       await page.getByLabel("Phone number").fill(phone.slice(2));
@@ -194,7 +225,7 @@ export async function run(env = process.env, { log = console.log } = {}) {
       // One hidden input behind the six boxes (`CodeBoxes.tsx`): focus it and type, as a phone's keyboard would.
       await page.getByTestId("login-phone-code").focus();
       await page.keyboard.type(code);
-      const answer = await reported.catch(() => null);
+      const answer = await reported;
       const body = answer === null ? null : await answer.json().catch(() => null);
       const cookie = (await context.cookies(`${origin}/sign-in/device`)).some((c) => c.name === "__Secure-context-device" && c.httpOnly);
       log(`${attempt} phone sign-in: device report ${answer === null ? "never sent" : `HTTP ${answer.status()} recorded=${body?.recorded === true}`}, httpOnly device cookie ${cookie ? "kept" : "missing"}`);

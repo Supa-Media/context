@@ -103,7 +103,11 @@ row moved into the object later carries the move's time; `modified` is its
 last save. Where neither keeps a time (old notes on @supa whose first version
 says "time not kept": Bug Basher's QA, t_4s40), `created` is the earliest time
 known of the note, its own `modified` value or its last save, so every filled
-note has both keys and `created` is never after `modified`.
+note has both keys and `created` is never after `modified`. The earliest of
+the first save, the note's own `modified` and its last save wins, since a
+history whose only time is a stamp an earlier pass made reads as "today".
+A note whose `created` reads later than its `modified` is listed again and
+its `created` set to the `modified` value.
 
 With it on, `read_note`'s header also carries `created:` and `modified:` in
 ISO 8601 UTC beside `etag`, `path` and `visibility` (Tex Worker, t_l1kn: Tex's

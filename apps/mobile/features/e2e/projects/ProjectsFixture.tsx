@@ -80,6 +80,7 @@ export function ProjectsFixture({
   comments = false,
   lifecycle = false,
   noInbox = false,
+  parked = false,
   view,
   open,
 }: {
@@ -92,6 +93,8 @@ export function ProjectsFixture({
   lifecycle?: boolean;
   /** `noinbox=1`, with `lifecycle=1`: Grace reaches no inbox, as the gateway would say (SUPA-201). */
   noInbox?: boolean;
+  /** `parked=1`, with `lifecycle=1`: Harbor's brief is parked until a review, its reason in `link` (t_hjjd). */
+  parked?: boolean;
   view?: FolderPageView;
   /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
   open?: string;
@@ -108,9 +111,10 @@ export function ProjectsFixture({
       slowBodies,
       comments,
       lifecycle,
+      parked,
       ...(mock === undefined ? { seed: redesign ? "redesign" : "busy" } : { files: mock.files }),
     });
-  }, [member, slowBodies, redesign, comments, lifecycle]);
+  }, [member, slowBodies, redesign, comments, lifecycle, parked]);
   // The view the page opens in: remembered for this folder before the page first reads it.
   useState(() => {
     if (view !== undefined) rememberView("ws_fixture", PROJECTS, view);

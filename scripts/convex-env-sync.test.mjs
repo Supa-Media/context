@@ -141,3 +141,11 @@ test('the control plane is not handed the repo-admin token, and its old copy is 
   assert.doesNotMatch(production, /GH_ADMIN_TOKEN: \$\{\{ secrets\.GH_ADMIN_TOKEN \}\}/);
   assert.match(production, /npx convex env remove GH_ADMIN_TOKEN/);
 });
+
+test('production pushes SIGN_IN_DEVICES, observe unless the GitHub variable says otherwise (#514 never set it)', () => {
+  const production = readFileSync(new URL('../.github/workflows/deploy-convex.yml', import.meta.url), 'utf8');
+  assert.match(production, /^\s+SIGN_IN_DEVICES: \$\{\{ vars\.SIGN_IN_DEVICES \|\| 'observe' \}\}$/m);
+  const sync = production.split('node scripts/convex-env-sync.mjs')[1]?.split('\n\n')[0];
+  assert.ok(sync);
+  assert.match(sync, /\bSIGN_IN_DEVICES\b/);
+});

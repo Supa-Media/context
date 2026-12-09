@@ -333,3 +333,33 @@ test("a long folder is answered a page at a time, the cursor the last note hande
   assert.equal(body.notes.length, 2_000);
   assert.equal(body.cursor, "areas/n01999.md");
 });
+
+// Gateway object overload (2026-12-09): this page ran beside every read-many, at 3,000 an hour at peak, each sending
+// up to eight props asks of a hundred notes at once to one object. Where `CONTEXT_BATCH_READS` covers the workspace,
+// a page asks as few times as the object takes, one ask at a time.
+// Sabotage: make `propsAsking` ignore `store.batchReads` → this case fails (12 asks, 8 at once).
+test("with batched reads on, a page's props are asked a thousand notes at a time, one ask in flight", async () => {
+  const entries = Array.from({ length: 1_200 }, (_, i) => ({ path: `areas/n${String(i).padStart(5, "0")}.md` }));
+  for (const [batchReads, asks, most] of [
+    [true, 2, 1],
+    [false, 12, 8],
+  ]) {
+    const { store } = handlerStore(entries);
+    store.batchReads = batchReads;
+    const facts = store.objectReading.client.facts;
+    let calls = 0;
+    let open = 0;
+    let peak = 0;
+    store.objectReading.client.facts = async (request) => {
+      calls += 1;
+      open += 1;
+      peak = Math.max(peak, open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      open -= 1;
+      return await facts(request);
+    };
+    const body = await (await handleFolderNotes(request({ folder: "areas" }), store, TEAM)).json();
+    assert.equal(body.notes.length, 1_200, String(batchReads));
+    assert.deepEqual([calls, peak], [asks, most], String(batchReads));
+  }
+});

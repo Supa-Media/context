@@ -192,7 +192,10 @@ every preview turn on Tex's built-in words, logging `tex_setup_door_missed`
 production). When the seed finds no `ai/production/texting-assistant.md` in the
 pin, the deploy dispatches Supa-Media/tex's `preview-setup.yml` at tex's main,
 which reads only those two folders from production as its benchmark runner and
-keeps them as a one-day artifact; the seed then writes them as `team` notes.
+keeps them as a one-day artifact; the seed then writes them as `team` notes
+and makes both folders `team`, as production's `ai` folder is (per-note `team`
+alone still missed on every setup read, #443). That second pass visits only the
+pin, so it fits the deploy job's 15 minutes.
 The file is refused if it names any other path. Nothing else of production, and
 nothing of any person, reaches a preview this way, and no production secret is
 added to the preview environment. A failed copy warns and the preview deploys

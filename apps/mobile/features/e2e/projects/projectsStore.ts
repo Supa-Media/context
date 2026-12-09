@@ -60,6 +60,11 @@ export const HARBOR_LIFECYCLE = [
   "live,Live,blocking,Ada,,,deployed and a 1-hour read is clean,,waiting,,,,,2027-01-05",
 ].join("\n");
 
+/** Harbor with its brief parked until the Dec 14 backlog review, the reason in `link` (Steve Jobs, t_hjjd). */
+const HARBOR_PARKED = HARBOR_LIFECYCLE.split("\n")
+  .map((line) => (line.startsWith('"brief"') ? line.replace(",active,,,projects/harbor/kitchen-plan.md,", ",parked,Ada,,held for the Dec 14 backlog review,") : line))
+  .join("\n");
+
 /** The newsletter has UX review and QA side by side, its estimate skipped. */
 const NEWSLETTER_LIFECYCLE = [
   LIFECYCLE_HEAD,
@@ -231,6 +236,8 @@ export function projectsStore(options: {
   comments?: boolean;
   /** Hold the folder's own lifecycle.csv (`lifecycle=1`, `FOLDER_LIFECYCLE`), for the projects with none of their own. */
   lifecycle?: boolean;
+  /** Park Harbor's brief until a review (`parked=1`, `HARBOR_PARKED`). */
+  parked?: boolean;
 }): ProjectsStore {
   const seeded = seedFor(options.seed ?? "busy");
   const files = new Map((options.files ?? seeded.files).map(([path, text]) => [path, text] as [string, string]));
@@ -240,6 +247,7 @@ export function projectsStore(options: {
     if (text !== undefined) files.set(harbor, `${text}${harborComments()}`);
   }
   if (options.lifecycle === true && options.files === undefined) files.set(`${PROJECTS}/lifecycle.csv`, FOLDER_LIFECYCLE);
+  if (options.parked === true && files.has(`${PROJECTS}/harbor/lifecycle.csv`)) files.set(`${PROJECTS}/harbor/lifecycle.csv`, HARBOR_PARKED);
   numberProjects(files);
   const ages = options.files === undefined ? seeded.ages : (options.ages ?? {});
   const times = new Map<string, number>();

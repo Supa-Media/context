@@ -25,6 +25,7 @@ import { hasScope, SCOPE_READ } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
+import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
 
 export const FOLDER_NOTES_PATH = "/files/folder-notes";
 
@@ -34,6 +35,16 @@ export const FOLDER_PAGE_NOTES = 2_000;
 const PROPS_PER_ASK = 100;
 /** Facts asks in flight at once. */
 const PROPS_CONCURRENCY = 8;
+
+/**
+ * How a page's props are asked: a hundred notes an ask, eight in flight, or, where `CONTEXT_BATCH_READS` covers the
+ * workspace (`http/batchReads.js`, `store.batchReads`), as few asks as the object takes, one after another (gateway
+ * object overload, 2026-12-09: this page ran beside every read-many, at 3,000 an hour at peak, each sending up to
+ * eight asks at once to one object).
+ */
+export function propsAsking(store) {
+  return store?.batchReads === true ? { perAsk: PROPS_ASK_PATHS, inFlight: 1 } : { perAsk: PROPS_PER_ASK, inFlight: PROPS_CONCURRENCY };
+}
 
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
@@ -115,11 +126,12 @@ export async function handleFolderNotes(request, store, session) {
   );
 
   const paths = visible.map((entry) => entry.path);
+  const { perAsk, inFlight } = propsAsking(store);
   const asks = [];
-  for (let at = 0; at < paths.length; at += PROPS_PER_ASK) asks.push(paths.slice(at, at + PROPS_PER_ASK));
+  for (let at = 0; at < paths.length; at += perAsk) asks.push(paths.slice(at, at + perAsk));
   let answers;
   try {
-    answers = await inBatches(asks, PROPS_CONCURRENCY, (batch) => client.facts({ ask: "props", paths: batch, ...judged }));
+    answers = await inBatches(asks, inFlight, (batch) => client.facts({ ask: "props", paths: batch, ...judged }));
   } catch {
     return json({ error: "unavailable" }, 503);
   }
