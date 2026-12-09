@@ -90,8 +90,8 @@ const THEMES: Record<Scheme, Theme> = {
 /**
  * Which palette draws: the scheme's own, or its phone variant.
  *
- * A phone draws Apple Notes contrast — true black or white ground, full ink,
- * a stronger gray (`tokens/phoneColors.ts`; owner, 2026-10-16, "Phone only").
+ * A phone draws the desktop's own palette since Sayo's R15 pick (2026-12-08):
+ * paper and graphite, the same as `colors.ts` (`tokens/phoneColors.ts`).
  * "Phone" is the app's one narrow test, the width `densityFor` calls compact,
  * so a laptop window dragged narrow gets it too, the way it gets the phone's
  * layout.
