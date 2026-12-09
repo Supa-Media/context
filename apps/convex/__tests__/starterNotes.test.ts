@@ -56,7 +56,7 @@ describe("the words", () => {
   test("are the approved three, at the root, in order", () => {
     expect(STARTERS.map((s) => s.path)).toEqual(["What I'm working on.md", "People.md", "Ask Tex.md"]);
     expect(FLAGS[STARTER_FLAG]).toBeDefined();
-    expect(FLAGS[STARTER_FLAG].staff).toBeUndefined();
+    expect(FLAGS[STARTER_FLAG].staff).toBe(true); // on for staff (2026-12-09); everyone waits for Sayo's yes on the words
   });
 
   test("a web sign-up's notes", () => {
