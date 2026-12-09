@@ -236,7 +236,7 @@ try {
   // Check 2: a Tex sign-up, laid in Tex's words and filled from the person's own lines only.
   const tex = await freshWorkspace("tex", "/texts");
   expectLaid("2 Tex sign-up", await starters(tex), "tex");
-  await saveAbout(tex, [
+  const firstAbout = [
     "# About you",
     "",
     "## Working on",
@@ -254,7 +254,8 @@ try {
     "",
     "## Food",
     "- Likes noodles (you said so)",
-  ]);
+  ];
+  await saveAbout(tex, firstAbout);
   const filled = await starters(tex);
   const workWant = ["What you have told Tex so far. Change anything that is wrong.", "", "- [ ] Bake sale at the school on Saturday", "- [ ] Training for the 10k in March"].join("\n");
   const peopleWant = ["The people you have mentioned to Tex.", "", "- Ada, runs the bake sale with you", "- Jon, your manager"].join("\n");
@@ -269,15 +270,11 @@ try {
   const edited = `${filled.people.text.replace(/\s+$/, "")}\n- Sol, my neighbour\n`;
   await tex.convex.action(ref("functions/files:writeNote"), { workspaceId: tex.workspaceId, path: "People.md", text: edited, expectedEtag: filled.people.etag });
   const beforeSecond = await starters(tex);
-  await saveAbout(tex, [
-    "# About you",
-    "",
-    "## Working on",
-    "- Painting the kitchen (you said so)",
-    "",
-    "## People",
-    "- Bo, the new coach (you said so)",
-  ]);
+  // The whole note again with one new own-words line under each heading: the about note refuses a save that drops lines.
+  const secondAbout = [...firstAbout];
+  secondAbout.splice(secondAbout.indexOf("## People"), 0, "- Painting the kitchen (you said so)");
+  secondAbout.splice(secondAbout.indexOf("## Food"), 0, "- Bo, the new coach (you said so)");
+  await saveAbout(tex, secondAbout);
   const after = await starters(tex);
   check("3 later about save: the edited \"People\" is left alone", body(after.people?.text) === body(beforeSecond.people?.text) && body(after.people?.text).includes("Sol, my neighbour"));
   check("3 later about save: the filled \"What I'm working on\" is left alone", body(after.work?.text) === body(beforeSecond.work?.text));
