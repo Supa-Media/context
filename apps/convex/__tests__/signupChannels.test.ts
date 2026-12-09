@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { FROM_APP_WINDOW_MS, HEARD_WINDOW_MS } from "../functions/signupChannels";
+import { FROM_APP_WINDOW_MS, HEARD_WINDOW_MS, SIGNUP_CHANNEL_SPLIT_ENV, signupChannelSplitOn } from "../functions/signupChannels";
 import type { UsageExport } from "../functions/usagePeople";
-import { asUser, createUser, setupTest } from "./fixtures.helpers";
+import { asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 
 /**
  * SIGN-UP CHANNELS (`functions/signupChannels.ts`): one channel per account, written once, when it is made or in
@@ -17,10 +17,65 @@ import { asUser, createUser, setupTest } from "./fixtures.helpers";
  * 4. `heard` without the direct check: "a channel a referrer named is never replaced" fails.
  * 5. `recordSignupChannel` returning on any held row: "a channel written at creation is given the page's token once" fails.
  * 6. `exportRows` dropping the ref: "context.lc?ref=x-contextdotlc with no referrer ..." fails.
+ * 7. `recordSignupChannel` passing `split` with the switch off: "switch off: every invited sign-up stays invite" fails.
+ * 8. `wasInvited` answering `invitation` for a referral: "switch on: ... referral" fails.
+ * 9. `guestPass.ts` dropping `invitedAs`: "switch on: ... guest pass" reads `invite` and fails.
  */
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+/** The three doors an invited account comes through, made the way the product makes them. */
+async function invitedThreeWays(t: ReturnType<typeof setupTest>) {
+  const owner = await createUser(t, "owner@example.invalid");
+  const workspaceId = await createWorkspace(t, owner, "split-team", { kind: "shared" });
+  const now = Date.now();
+  await t.run((ctx) =>
+    ctx.db.insert("workspaceInvitations", { workspaceId, inviteeKind: "email", invitee: "invitee@example.invalid", role: "member", invitedBy: owner, token: "i".repeat(32), status: "pending", expiresAt: now + 86_400_000, createdAt: now }),
+  );
+  await t.run((ctx) => ctx.db.insert("referralInvites", { inviterUserId: owner, email: "referred@example.invalid", token: "r".repeat(32), status: "pending", createdAt: now, expiresAt: now + 86_400_000 }));
+  const invitee = await createUser(t, "invitee@example.invalid");
+  const referred = await createUser(t, "referred@example.invalid");
+  const guest = await t.run((ctx) => ctx.db.insert("users", { phone: "+15555550177", phoneVerificationTime: now, createdAt: now }));
+  await t.mutation(internal.functions.signupChannels.atCreation, { userId: invitee });
+  await t.mutation(internal.functions.signupChannels.atCreation, { userId: referred });
+  await t.mutation(internal.functions.signupChannels.atCreation, { userId: guest, invited: true, invitedAs: "guest_pass" });
+  const channel = async (userId: Id<"users">) => (await channelsOf(t, userId)).map((row) => row.channel);
+  return { invitation: await channel(invitee), referral: await channel(referred), guest_pass: await channel(guest) };
+}
+
+describe("the sign-up channel split (SUPA-121)", () => {
+  test("the switch reads on only when it says on", () => {
+    expect(signupChannelSplitOn({})).toBe(false);
+    expect(signupChannelSplitOn({ [SIGNUP_CHANNEL_SPLIT_ENV]: "off" })).toBe(false);
+    expect(signupChannelSplitOn({ [SIGNUP_CHANNEL_SPLIT_ENV]: " On " })).toBe(true);
+  });
+
+  test("switch off: every invited sign-up stays invite, as before", async () => {
+    vi.stubEnv(SIGNUP_CHANNEL_SPLIT_ENV, "off");
+    const t = setupTest();
+    expect(await invitedThreeWays(t)).toEqual({ invitation: ["invite"], referral: ["invite"], guest_pass: ["invite"] });
+  });
+
+  test("switch on: a workspace invitation, a referral and a guest pass each land under their own channel, and the export carries them", async () => {
+    vi.stubEnv(SIGNUP_CHANNEL_SPLIT_ENV, "on");
+    const t = setupTest();
+    const since = Date.now() - 1000;
+    expect(await invitedThreeWays(t)).toEqual({ invitation: ["invitation"], referral: ["referral"], guest_pass: ["guest_pass"] });
+    const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since });
+    // The guest's fictional 555-01XX number makes it a test account, which the export leaves out.
+    expect(exported.signups.map((row) => row.channel).filter((c) => c !== undefined).sort()).toEqual(["invitation", "referral"]);
+  });
+
+  test("switch on: a sign-up that can't be told apart stays invite, so nothing is mislabeled", async () => {
+    vi.stubEnv(SIGNUP_CHANNEL_SPLIT_ENV, "on");
+    const t = setupTest();
+    const userId = await createUser(t, "note@example.invalid");
+    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, { touch: { path: "/s" } });
+    expect((await channelsOf(t, userId)).map((row) => row.channel)).toEqual(["invite"]);
+  });
 });
 
 async function channelsOf(t: ReturnType<typeof setupTest>, userId: Id<"users">) {

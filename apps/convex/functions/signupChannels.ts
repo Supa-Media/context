@@ -22,7 +22,7 @@
  */
 
 import { v } from "convex/values";
-import { normalizeEmail, refTokenOf, signupChannelOf, type FirstTouch, type SignupFacts } from "@context/shared";
+import { normalizeEmail, refTokenOf, signupChannelOf, type FirstTouch, type InvitedAs, type SignupFacts } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -37,8 +37,21 @@ export const FROM_APP_WINDOW_MS = 60 * 60 * 1000;
 
 const INVITATIONS_READ = 50;
 
-/** Whether an invitation to a workspace, or a friend's referral, was waiting for this account's address or phone. */
-async function wasInvited(ctx: MutationCtx, user: { email?: string; phone?: string }, now: number): Promise<boolean> {
+/**
+ * The switch that splits `invite` into `invitation`, `referral` and `guest_pass` (SUPA-121): `on` in staging, set by
+ * the deploy workflows. Anything else, or unset, keeps every invited account `invite`, as before.
+ */
+export const SIGNUP_CHANNEL_SPLIT_ENV = "SIGNUP_CHANNEL_SPLIT";
+
+export function signupChannelSplitOn(env: Record<string, string | undefined> = process.env): boolean {
+  return (env[SIGNUP_CHANNEL_SPLIT_ENV] ?? "").trim().toLowerCase() === "on";
+}
+
+/**
+ * Which invitation was waiting for this account's address or phone: a workspace invitation (`invitation`), else a
+ * friend's referral (`referral`), else none.
+ */
+async function wasInvited(ctx: MutationCtx, user: { email?: string; phone?: string }, now: number): Promise<InvitedAs | null> {
   const invitees: { kind: "email" | "phone"; value: string }[] = [];
   const email = typeof user.email === "string" ? normalizeEmail(user.email) : "";
   if (email.length > 0) invitees.push({ kind: "email", value: email });
@@ -49,9 +62,9 @@ async function wasInvited(ctx: MutationCtx, user: { email?: string; phone?: stri
       .withIndex("by_invitee", (q) => q.eq("inviteeKind", kind).eq("invitee", value))
       .take(INVITATIONS_READ);
     // Accepted counts too: a link in invitation mail may be accepted in the same sign-in that made the account.
-    if (invitations.some((row) => (row.status === "pending" && row.expiresAt > now) || row.status === "accepted")) return true;
+    if (invitations.some((row) => (row.status === "pending" && row.expiresAt > now) || row.status === "accepted")) return "invitation";
   }
-  return email.length > 0 && (await hasLiveInvite(ctx.db, email, now));
+  return email.length > 0 && (await hasLiveInvite(ctx.db, email, now)) ? "referral" : null;
 }
 
 /** The first touch the waitlist row this account came from kept, if one did. */
@@ -74,7 +87,7 @@ async function waitlistTouch(ctx: MutationCtx, user: { email?: string; phone?: s
 export async function recordSignupChannel(
   ctx: MutationCtx,
   userId: Id<"users">,
-  { touch, via, invited }: { touch?: FirstTouch; via?: SignupFacts["via"]; invited?: boolean } = {},
+  { touch, via, invited, invitedAs }: { touch?: FirstTouch; via?: SignupFacts["via"]; invited?: boolean; invitedAs?: InvitedAs } = {},
 ): Promise<void> {
   const held = await ctx.db
     .query("signupChannels")
@@ -91,8 +104,13 @@ export async function recordSignupChannel(
     return;
   }
   const now = Date.now();
+  // The caller's word (a guest pass) wins; else what was waiting for the address.
+  const found = invitedAs ?? (await wasInvited(ctx, user, now));
+  const split = signupChannelSplitOn();
   const facts: SignupFacts = {
-    invited: invited === true || (await wasInvited(ctx, user, now)),
+    invited: invited === true || found !== null,
+    ...(found === null ? {} : { invitedAs: found }),
+    ...(split ? { split } : {}),
     ...(via === undefined ? {} : { via }),
   };
   const channel = signupChannelOf(first, facts);
@@ -119,13 +137,18 @@ export const fromApp = mutation({
 });
 
 const viaValidator = v.optional(v.union(v.literal("tex"), v.literal("agent")));
+const invitedAsValidator = v.optional(v.union(v.literal("invitation"), v.literal("referral"), v.literal("guest_pass")));
 
 /** The channel the server can give an account the moment it is made. Scheduled, so nothing in it fails a sign-in. */
 export const atCreation = internalMutation({
-  args: { userId: v.id("users"), via: viaValidator, invited: v.optional(v.boolean()) },
+  args: { userId: v.id("users"), via: viaValidator, invited: v.optional(v.boolean()), invitedAs: invitedAsValidator },
   returns: v.null(),
-  handler: async (ctx, { userId, via, invited }) => {
-    await recordSignupChannel(ctx, userId, { ...(via === undefined ? {} : { via }), ...(invited === undefined ? {} : { invited }) });
+  handler: async (ctx, { userId, via, invited, invitedAs }) => {
+    await recordSignupChannel(ctx, userId, {
+      ...(via === undefined ? {} : { via }),
+      ...(invited === undefined ? {} : { invited }),
+      ...(invitedAs === undefined ? {} : { invitedAs }),
+    });
     return null;
   },
 });
@@ -134,7 +157,7 @@ export const atCreation = internalMutation({
 export async function scheduleSignupChannel(
   ctx: MutationCtx,
   userId: Id<"users">,
-  facts: { via?: "tex" | "agent"; invited?: boolean } = {},
+  facts: { via?: "tex" | "agent"; invited?: boolean; invitedAs?: InvitedAs } = {},
 ): Promise<void> {
   await ctx.scheduler.runAfter(0, internal.functions.signupChannels.atCreation, { userId, ...facts });
 }
@@ -144,6 +167,8 @@ export async function scheduleSignupChannel(
  * files `signup-channel-chip/`): the chips under Claim on the handle screen,
  * and the channel each names. Asked only when nothing said where the person
  * came from, so it only ever replaces `direct` (or no channel yet), once.
+ * "A friend" stays `invite` with the split on too: the person's own word can't
+ * say which door it was.
  */
 export const HEARD_ANSWERS = { search: "search", ai: "ai", x: "social", friend: "invite", other: "other" } as const;
 export type HeardAnswer = keyof typeof HEARD_ANSWERS;

@@ -79,6 +79,7 @@ export {
   REF_TOKEN,
   type FirstTouch,
   type SignupChannel,
+  type InvitedAs,
   type SignupFacts,
 } from "./signupChannel";
 export {
