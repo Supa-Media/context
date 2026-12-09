@@ -29,7 +29,7 @@
  * the rule the front page follows.
  */
 
-import { canSee } from "../privacy/engine.js";
+import { canSee, overrideFor } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { loadPrivacyState } from "../privacy/state.js";
 
@@ -157,7 +157,7 @@ async function readThroughSetupDoor(openPinned, path, shape) {
       // What the door judged by, for this setup note: the narrowed folder rules (setup folders only) and the note's own
       // exception, if any. Rules and paths, never a note's words.
       const folders = (privacy.rules || []).map((rule) => `${rule.prefix}=${rule.vis}`).slice(0, 12);
-      const own = typeof privacy.overrides?.get === "function" ? (privacy.overrides.get(path) ?? null) : null;
+      const own = overrideFor(privacy.overrides, path) ?? null;
       const notes = typeof privacy.overrides?.size === "number" ? privacy.overrides.size : null;
       return { read: null, step: "hidden", judged: { scope: opened.session.scope ?? null, folders, own, notes } };
     }
