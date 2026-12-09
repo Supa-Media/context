@@ -37,6 +37,7 @@ import { r2Shaped } from "../texStore/wire.js";
 import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
+import { sweepOneDocument } from "./revisionSweep.js";
 
 /** A saved version larger than this is not copied back to the bucket inside a request (`remirror`). */
 export const REMIRROR_MAX_BYTES = 2 * 1024 * 1024;
@@ -193,6 +194,16 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     }
   };
 
+  /**
+   * A document's own save prunes it, then sweeps one other document (`revisionSweep.js`), in that key's queue: after
+   * the save's backup copy and its own prune, never beside them.
+   */
+  const pruneAndSweep = async (key, documentId, bytes) =>
+    await mirror("prune", key, async () => {
+      await pruneRevisions(documentId, bytes);
+      await sweepOneDocument({ workspaceId, object, savedId: documentId, prune: pruneRevisions, log });
+    });
+
   const wrapped = Object.create(Object.getPrototypeOf(store), Object.getOwnPropertyDescriptors(store));
   /*
    * Who the request is (`store.actor = actorFor(session)`, set by the route on the outermost store once the session is
@@ -252,7 +263,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       if (written !== null) {
         await mirror("put", key, () => routed.secondary.put(key, bytes, plainOptions(options)));
         const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
-        if (documentId !== null) await mirror("prune", key, () => pruneRevisions(documentId, bytes));
+        if (documentId !== null) await pruneAndSweep(key, documentId, bytes);
       }
       return written;
     };
@@ -349,7 +360,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     for (const write of handed) {
       await mirror("put", write.key, () => store.put(write.key, write.body));
       const documentId = documentStateId(write.key);
-      if (documentId !== null) await mirror("prune", write.key, () => pruneRevisions(documentId, write.body));
+      if (documentId !== null) await pruneAndSweep(write.key, documentId, write.body);
     }
     for (const removed of Array.isArray(answer?.deletes) ? answer.deletes : []) {
       if (typeof removed === "string") await mirror("delete", removed, () => store.delete(removed));
