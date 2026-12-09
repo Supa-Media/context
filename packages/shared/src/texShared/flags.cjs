@@ -66,18 +66,12 @@ const FLAGS = Object.freeze({
     added: "2026-11-08",
     expires: "2027-02-06",
   },
-  "files.app-trash-list-in-objects": {
-    label: "Trash list in objects",
-    description: "The app's Trash page lists the trash from the workspace object through the gateway, not from Convex.",
-    added: "2026-11-29",
-    expires: "2027-02-26",
-    staff: true,
-  },
   "notes.app-visibility-in-objects": {
     label: "App visibility in objects",
     description: "The app changes a note's visibility through the gateway in the workspace object, not through Convex.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
   },
   "shares.shared-with-me-in-objects": {
     label: "Shared with me from objects",
@@ -91,12 +85,14 @@ const FLAGS = Object.freeze({
     description: "A share link finds its note, and the share dialog reads who has access, from the workspace object instead of Convex's tree copy.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
   },
   "shares.granted-in-objects": {
     label: "Granted notes judged in objects",
     description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
   },
   "pages.context-style": {
     label: "Pages in Context's look",
