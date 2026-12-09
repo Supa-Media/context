@@ -10,8 +10,8 @@
 # Runs scripts/staging-text-signup-live.mjs: a fresh fictional 555-01XX number
 # is admitted past the preview's waitlist, texts Tex through that preview's
 # simulator, takes the handle Tex suggests, and the run passes when the new
-# account's sign-up is recorded with channel tex and carried by the usage export
-# that sign-ups.csv is written from. It logs step names, timings, the channel
+# account's sign-up is recorded with channel tex and the usage export that
+# sign-ups.csv is written from leaves it out (a 555-01XX number is a test user). It logs step names, timings, the channel
 # and the ref only; the workers.dev subdomain names the account, so it is masked.
 #
 # Manual, from main only. The preview deploy key reaches only pr<N> deployments.
