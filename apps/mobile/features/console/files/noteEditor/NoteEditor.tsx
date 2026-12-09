@@ -8,6 +8,7 @@ import { useThemedStyles } from "../../../design/theme";
 import { accessoryUp } from "../accessory";
 import { saveButton } from "../editor";
 import { noteHeadingSource, splitNote } from "../frontmatter";
+import { starterItemPlaceholder } from "./starterLine";
 import { isDrawingPath } from "@context/drawings";
 import { isSheetDocument } from "../sheet/sheetFile";
 import { isPagePath } from "@context/shared/src/pages/index.cjs";
@@ -285,6 +286,10 @@ export function NoteEditor({
   const [chipHost] = useState<HTMLElement | null>(() =>
     Platform.OS === "web" && typeof document !== "undefined" ? document.createElement("div") : null,
   );
+  /* And the Ask Tex starter's button, in a box under its first paragraph (`liveEditorWeb/starterAskSlot.ts`). */
+  const [askHost] = useState<HTMLElement | null>(() =>
+    Platform.OS === "web" && typeof document !== "undefined" ? document.createElement("div") : null,
+  );
   /** "Other property…" under the chips' More: the Properties card opens on its Add row. */
   const [addAsked, setAddAsked] = useState(0);
   useEffect(() => setAddAsked(0), [state.path]);
@@ -298,6 +303,9 @@ export function NoteEditor({
   */
   const titleHint = state.path !== null && parentPath(state.path) === inboxFolderNow() ? INBOX_TITLE_HINT : null;
   useEffect(() => controls.current?.titleHint(titleHint), [titleHint]);
+  /* A web starter's empty item, with its hint drawn in (SUPA-205, `starterItemHint.ts`). */
+  const itemHint = starterItemPlaceholder(state.draft, state.path);
+  useEffect(() => controls.current?.itemHint(itemHint), [itemHint]);
   /** What the caret's line is, for the Aa panel; Body until the editor says. */
   const [lineState, setLineState] = useState<LineState>(BODY_LINE);
   useEffect(() => setLineState(BODY_LINE), [state.path]);
@@ -500,7 +508,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, addAsked, setAddAsked, controls, titleHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

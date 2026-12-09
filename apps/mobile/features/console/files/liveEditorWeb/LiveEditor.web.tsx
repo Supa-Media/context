@@ -67,6 +67,7 @@ import { ensureStyles } from "./stylesheet";
 import { mountEditor } from "./mount";
 import { showTitleNote } from "./titleLine";
 import { showPropertySlot } from "./propertySlot";
+import { showStarterAskSlot } from "./starterAskSlot";
 import { bindSharedDocument, followNote } from "./sharedBinding";
 import { runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
@@ -93,6 +94,7 @@ export function LiveEditor({
   texInNote,
   titleNote,
   propertyHost,
+  starterAskHost,
   accessibilityLabel,
   onOpenNote,
   onOpenTag,
@@ -394,6 +396,12 @@ export function LiveEditor({
     if (view.current === null) return;
     showPropertySlot(view.current, propertyHost ?? null);
   }, [propertyHost]);
+
+  // The Ask Tex starter's button, under the first paragraph — see `starterAskSlot.ts`.
+  useEffect(() => {
+    if (view.current === null) return;
+    showStarterAskSlot(view.current, starterAskHost ?? null);
+  }, [starterAskHost]);
 
   // The workspace's emoji changed — one added, renamed or removed, or the list
   // arrived — so names drawn as text are asked about again.

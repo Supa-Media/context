@@ -154,6 +154,7 @@ function fakeControls() {
     toggleLinePrefix: () => {},
     lineStyle: () => {},
     titleHint: () => {},
+    itemHint: () => {},
     insertLink: () => {},
     applyLink: () => {},
     cancelLink: () => {},

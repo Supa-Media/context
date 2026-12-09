@@ -26,6 +26,7 @@ import type { EditorControls, EditorHandlers, LiveEditorProps, MenuOpen, MenuPoi
 import { contextMenuListener } from "./contextMenu";
 import { selectTitle, titleLine } from "./titleLine";
 import { propertySlot } from "./propertySlot";
+import { starterAskSlot } from "./starterAskSlot";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
 import { popover } from "../comments/popover";
@@ -226,6 +227,8 @@ export function mountEditor({
       titleLine(() => handlers.current.onTitleCaret),
       // The box under the title the note page's property chips are drawn in.
       propertySlot(),
+      // The box under the first paragraph the Ask Tex starter's button is drawn in.
+      starterAskSlot(),
       /*
         Comments: the highlights, the hidden markers and block, the thread popover
         and selection toolbar on a wide pane and the bottom sheet on a phone
@@ -345,6 +348,7 @@ export function mountEditor({
     toggleLinePrefix: (prefix) => runCommand(created, { name: "toggleLinePrefix", prefix }),
     lineStyle: (prefix) => runCommand(created, { name: "lineStyle", prefix }),
     titleHint: (text) => runCommand(created, { name: "titleHint", text }),
+    itemHint: (text) => runCommand(created, { name: "itemHint", text }),
     insertLink: (ask) => runCommand(created, { name: "insertLink" }, ask),
     applyLink: (link) => runCommand(created, { name: "applyLink", link }),
     cancelLink: () => runCommand(created, { name: "cancelLink" }),

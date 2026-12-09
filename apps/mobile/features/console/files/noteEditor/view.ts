@@ -45,12 +45,16 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   setDocWidth: (width: number) => void;
   /** Where the web editor's property chips are drawn; null on native. */
   chipHost: HTMLElement | null;
+  /** Where the web editor draws the Ask Tex starter's button (`starterAskSlot.ts`); null on native. */
+  askHost: HTMLElement | null;
   /** Bumped to open the Properties card on its Add row. */
   addAsked: number;
   setAddAsked: (asked: number) => void;
   controls: { current: EditorControls | null };
   /** The line under a new note's "Title" (`untitledTitle.ts`), or null. */
   titleHint: string | null;
+  /** A web starter's empty-item hint (`starterItemHint.ts`), or null. */
+  itemHint: string | null;
   /** The caret line's style and list, which the Aa panel lights. */
   setLineState: (state: LineState) => void;
   /** A link was held: open its menu (`LinkHoldMenu.tsx`). */
