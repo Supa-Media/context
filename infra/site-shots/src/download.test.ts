@@ -1,6 +1,6 @@
 /**
  * The browser's download step (./download.ts): press the download button,
- * take the file Browserbase kept or fetch the link in the page, never past
+ * fetch the link in the page, never past
  * 10 MB and never from a link that is not https.
  *
  * Sabotage record (2026-10-22): letting `fetchable` take any address failed
@@ -9,7 +9,6 @@
 
 import { describe, expect, it } from "vitest";
 import { SNAPSHOT_SOURCE, parseBrowseRequest, runSteps, type BrowsePage } from "./browse";
-import { takeDownload } from "./browserbase";
 import { MAX_DOWNLOAD_BYTES, asFile, fileName, type Downloads } from "./download";
 
 const PDF = btoa("%PDF-1.4 invoice");
@@ -116,51 +115,5 @@ describe("a file leaving the Worker", () => {
     expect(asFile({ name: "a.pdf", type: "<script>", data: PDF })?.type).toBe("application/octet-stream");
     expect(asFile({ name: "a.pdf", data: "not base64!" })).toBeNull();
     expect(asFile({ name: "a.pdf", data: "A".repeat(Math.ceil((MAX_DOWNLOAD_BYTES * 4) / 3) + 8) })).toBeNull();
-  });
-});
-
-describe("Browserbase's downloads", () => {
-  const env = { BROWSERBASE_API_KEY: "bb_test", BROWSERBASE_PROJECT_ID: "proj" };
-
-  function vendor(listings: Array<Array<Record<string, unknown>>>) {
-    const calls: Array<{ method: string; url: string }> = [];
-    const fetcher = (async (url: string, init?: RequestInit) => {
-      const method = init?.method ?? "GET";
-      calls.push({ method, url });
-      if (url.includes("/downloads?")) return new Response(JSON.stringify({ downloads: listings.shift() ?? [] }));
-      if (method === "DELETE") return new Response(null, { status: 204 });
-      return new Response(new TextEncoder().encode("%PDF-1.4 invoice"));
-    }) as unknown as typeof fetch;
-    return { calls, fetcher };
-  }
-
-  it("waits for the file to arrive, takes the newest, and removes it from Browserbase", async () => {
-    const since = Date.parse("2026-10-22T15:00:00Z");
-    const { calls, fetcher } = vendor([
-      [],
-      [
-        { id: "old", filename: "old.pdf", mimeType: "application/pdf", size: 9, createdAt: "2026-10-22T14:00:00Z" },
-        { id: "dl-1", filename: "invoice.pdf", mimeType: "application/pdf", size: 16, createdAt: "2026-10-22T15:00:02Z" },
-      ],
-    ]);
-    const got = await takeDownload(env, "sess-1", since, 5_000, MAX_DOWNLOAD_BYTES, fetcher, 1);
-    expect(got).toEqual({ name: "invoice.pdf", type: "application/pdf", size: 16, data: PDF });
-    expect(calls.filter((c) => c.url.includes("/downloads?"))).toHaveLength(2);
-    expect(calls[0]!.url).toContain("sessionId=sess-1");
-    expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/downloads/dl-1"))).toBe(true);
-    expect(calls.some((c) => c.url.endsWith("/downloads/old"))).toBe(false);
-  });
-
-  it("refuses a file over the limit without fetching it", async () => {
-    const { calls, fetcher } = vendor([[{ id: "big", filename: "big.zip", size: MAX_DOWNLOAD_BYTES + 1, createdAt: new Date().toISOString() }]]);
-    const got = await takeDownload(env, "sess-1", Date.now() - 1_000, 0, MAX_DOWNLOAD_BYTES, fetcher, 1);
-    expect(got).toEqual({ refused: "that file is over the 10 MB a file can be" });
-    expect(calls.some((c) => c.method === "GET" && c.url.endsWith("/downloads/big"))).toBe(false);
-    expect(calls.some((c) => c.method === "DELETE")).toBe(true);
-  });
-
-  it("answers null when nothing came in time", async () => {
-    const { fetcher } = vendor([[], [], []]);
-    expect(await takeDownload(env, "sess-1", Date.now(), 0, MAX_DOWNLOAD_BYTES, fetcher, 1)).toBeNull();
   });
 });

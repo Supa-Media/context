@@ -15,8 +15,9 @@
  * Rules, each the reason for something below:
  *
  * - **It only finds a browser; it never starts one.** A person looking at an
- *   empty page must not cost a Browserbase session, so a missing browser is
- *   `running: false` and nothing else.
+ *   empty page must not cost a browser, so a missing browser is
+ *   `running: false` and nothing else. The browser is Tex's Browser Use one,
+ *   found in the ledger by the owner tag (./browserUseRoute.ts).
  * - **The owner tag is the only key.** It is the gateway's HMAC of the
  *   person's id (Tex's `gateway/agent/browserProviders.js`), and the gateway
  *   computes it from the signed-in caller, never from the request. This Worker
@@ -26,13 +27,13 @@
  *   for it is the Context app's alone.
  * - **Every field is bounded** before anything is sent to the browser, so a
  *   malformed request is a 400 that touched nothing.
- * - **The Browserbase link and session id never leave this Worker.** The
- *   person sees the page through these frames instead of the vendor's live
+ * - **The vendor's links and session id never leave this Worker.** The
+ *   person sees the page through these frames instead of Browser Use's live
  *   view, which is a bearer link to the browser.
  */
 
-import { browserbaseConfigured, findSession, OWNER_TAG, type BrowserbaseEnv } from "./browserbase";
 import { attachPage, connectCdp, type AttachedPage, type CdpTransport } from "./cdp";
+import { OWNER_TAG } from "./owner";
 import { touchIdle } from "./idle";
 import { browserUseCdp, releaseOwnedBrowserUse, type BrowserUseEnv } from "./browserUseRoute";
 
@@ -212,7 +213,7 @@ async function frameResponse(cdp: CdpTransport, action: ViewAction | null, start
   }
 }
 
-export async function viewOnBrowserbase(env: BrowserbaseEnv & BrowserUseEnv, path: string, body: unknown, fetcher: typeof fetch = fetch): Promise<Response> {
+export async function viewBrowser(env: BrowserUseEnv, path: string, body: unknown, fetcher: typeof fetch = fetch): Promise<Response> {
   const owner = (body as { owner?: unknown })?.owner;
   if (typeof owner !== "string" || !OWNER_TAG.test(owner)) return json({ error: "an owner is required" }, 400);
   let action: ViewAction | null = null;
@@ -226,27 +227,18 @@ export async function viewOnBrowserbase(env: BrowserbaseEnv & BrowserUseEnv, pat
   // The person looking at or driving it is using it. Before the lookup, so a
   // release already under way finishes first and this finds no browser (./idle.ts).
   await touchIdle(env.BROWSER_IDLE, owner);
-  // The fallback browser, when the question moved to it. A session that has
-  // never cleared has been released, so this attaches to Browserbase instead.
-  // One that has cleared stays after a later failed step or captcha.
+  // A session that has never cleared has been released, so there is nothing
+  // to show; one that has cleared stays after a later failed step or captcha.
   // Its vendor live-view URL is never asked for; this attaches to the CDP
   // socket the ledger kept, and the answer is a picture.
-  const browserUse = await browserUseCdp(env, owner, fetcher).catch(() => null);
-  if (browserUse) {
-    try {
-      return await frameResponse(await connectCdp(browserUse, fetcher), action, started);
-    } catch {
-      await releaseOwnedBrowserUse(env, owner, fetcher).catch(() => undefined);
-    }
-  }
-  if (!browserbaseConfigured(env)) return json({ running: false });
-  const session = await findSession(env, owner, fetcher).catch(() => null);
-  if (session === null) return json({ running: false });
+  const cdpUrl = await browserUseCdp(env, owner, fetcher).catch(() => null);
+  if (cdpUrl === null) return json({ running: false });
   let cdp;
   try {
-    cdp = await connectCdp(session.connectUrl, fetcher);
+    cdp = await connectCdp(cdpUrl, fetcher);
   } catch {
-    // Ended between the listing and the connect: as good as not running.
+    // Ended between the lookup and the connect: as good as not running.
+    await releaseOwnedBrowserUse(env, owner, fetcher).catch(() => undefined);
     return json({ running: false });
   }
   return await frameResponse(cdp, action, started);
