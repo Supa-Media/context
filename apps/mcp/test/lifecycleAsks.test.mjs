@@ -227,8 +227,8 @@ test("the unblock note: what it waits on, since when, and the one action, from d
   assert.match(text, /PINNED\. Waiting 2h \(since Tue 10:00 PM ET\) on Ada's approval of "QA"\. To unblock: get Ada's yes/);
   assert.match(text, /Done when: Bug Basher ran basic checks on phone and desktop\./);
   assert.match(text, /can't be closed or dismissed/);
-  assert.deepEqual(unblockNote({ step: "qa", stepName: "QA", owner: "Bug Basher", state: "active", doneWhen: "checked", prompt: "Run basic checks on the preview." }, ["owner"]), { waitsOn: 'Bug Basher on "QA"', action: "Run basic checks on the preview; then set qa to done in the sheet with by, at and the link", doneWhen: "checked", blocked: false });
-  assert.equal(unblockNote({ step: "brief", stepName: "Brief", owner: "Workhorse", state: "blocked", doneWhen: "", prompt: "" }, ["owner"]).waitsOn, 'Workhorse, blocked, on "Brief"');
+  assert.deepEqual(unblockNote({ step: "qa", stepName: "QA", owner: "Bug Basher", state: "active", doneWhen: "checked", prompt: "Run basic checks on the preview." }, ["owner"]), { waitsOn: 'Bug Basher to do "QA"', action: "Run basic checks on the preview; then set qa to done in the sheet with by, at and the link", doneWhen: "checked", blocked: false });
+  assert.equal(unblockNote({ step: "brief", stepName: "Brief", owner: "Workhorse", state: "blocked", doneWhen: "", prompt: "" }, ["owner"]).waitsOn, 'Workhorse to unblock "Brief"');
   assert.equal(shortWords("a ".repeat(200), 20).length <= 20, true);
 });
 

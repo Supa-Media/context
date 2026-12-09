@@ -155,7 +155,7 @@ export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, 
   const todo = shortWords(prompt);
   const clear = `set ${step} to done in the sheet with by, at and the link`;
   return {
-    waitsOn: `${ownerName}${blocked ? ", blocked," : ""} on ${quotedStep(stepName)}`,
+    waitsOn: `${ownerName} to ${blocked ? "unblock" : "do"} ${quotedStep(stepName)}`,
     action: todo === "" ? clear : `${todo.replace(/[.\s]+$/, "")}; then ${clear}`,
     doneWhen: shortWords(doneWhen),
     blocked,
