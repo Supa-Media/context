@@ -16,7 +16,7 @@
  * for later, no zone is the routines' default, never UTC.
  */
 
-import { readDocument as readCollaborationDocument, eligible as collaborationEligible, noteVersions } from "@context/collaboration";
+import { readDocument as readCollaborationDocument, eligible as collaborationEligible, noteFirstSavedAt } from "@context/collaboration";
 import { contentChanged, dateKeysOf, hasDateKeys, stampDates } from "./dateProperties.js";
 import { addDateKeys, contentChangedBesideDates, missingDateKeys } from "./addedDates.js";
 import { replaceNoteText } from "../tools/notes/replaceInObject.js";
@@ -199,14 +199,15 @@ export function stampAfterQuiet(store, path, committed, before, savedAt, { quiet
 
 /**
  * When the note at `path` was first saved, as best its history says: the earlier of its row's `created` clock and its
- * oldest saved version (`@context/collaboration` `noteVersions`). A row moved into the object later than the note was
+ * oldest saved version (`@context/collaboration` `noteFirstSavedAt`). A row moved into the object later than the note was
  * written carries the move's time; its versions can be older. Null when neither says.
  */
 async function firstSaved(store, path, rowCreated) {
   const times = Number.isFinite(rowCreated) ? [rowCreated] : [];
   try {
-    const found = await noteVersions(store, path);
-    for (const version of found?.versions ?? []) if (Number.isFinite(version.at)) times.push(version.at);
+    // The time alone: rebuilding each version's text (`noteVersions`) took seconds a note on @supa (2026-12-09).
+    const at = await noteFirstSavedAt(store, path);
+    if (Number.isFinite(at)) times.push(at);
   } catch {
     // No history to read: the row's clock alone.
   }

@@ -7,7 +7,7 @@
 //     → the same test fails on the times.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { noteVersions, readDocument, replaceText } from "../src/index.js";
+import { noteFirstSavedAt, noteVersions, readDocument, replaceText } from "../src/index.js";
 
 const PATH = "1-projects/note.md";
 
@@ -72,4 +72,15 @@ test("a wiped note's earlier text is listed, newest first, with when each was sa
   // The note's first version, which the oldest marker follows, is read from its kept file.
   assert.equal(listed.versions.at(-1).text, long);
   assert.equal(listed.versions.at(-1).etag, first.etag);
+});
+
+test("the first save time is the oldest timed version's, read without rebuilding any text", async () => {
+  const store = new MemoryStore();
+  await store.put(PATH, "# Note\n");
+  assert.equal(await noteFirstSavedAt(store, PATH), null, "nothing edited together: no history to read");
+  const base = await at(1_000, () => readDocument(store, PATH));
+  const one = await at(2_000, () => replaceText(store, PATH, { expectedEtag: base.etag, text: "# Note\n\nOne.\n" }));
+  await at(3_000, () => replaceText(store, PATH, { expectedEtag: one.etag, text: "# Note\n\nTwo.\n" }));
+  const timed = (await noteVersions(store, PATH)).versions.map((version) => version.at).filter(Number.isFinite);
+  assert.equal(await noteFirstSavedAt(store, PATH), Math.min(...timed));
 });
