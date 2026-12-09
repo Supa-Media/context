@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Pill, type PillTone } from "../features/design/components/Pill";
+import { statusMark } from "../features/design/components/StatusWords";
 import { INPUT_HEIGHT, TextField, type InputSize } from "../features/design/components/Input";
 import { radii } from "../features/design/tokens";
 
@@ -51,32 +52,33 @@ const byTestId = (id: string) => {
 const css = (node: HTMLElement) => getComputedStyle(node);
 const px = (n: number) => `${n}px`;
 
-describe("Pill", () => {
-  test.each<PillTone>(["ok", "warn", "crit", "neutral", "accent"])("%s is a capsule with a hairline", (tone) => {
-    mount(createElement(Pill, { tone, testID: "pill" , children: "Live" }));
+describe("Pill (no pills: Sayo, Dec 8, 2026)", () => {
+  test.each<PillTone>(["ok", "warn", "crit", "neutral", "accent"])("%s draws as words, never a capsule", (tone) => {
+    mount(createElement(Pill, { tone, testID: "pill", children: "Live" }));
     const pill = byTestId("pill");
-    expect(css(pill).borderTopLeftRadius).toBe(px(radii.pill));
-    expect(css(pill).borderTopWidth).toBe("1px");
+    expect(css(pill).borderTopWidth).not.toBe("1px");
+    expect(css(pill).borderTopLeftRadius).not.toBe(px(radii.pill));
+    expect(["", "rgba(0, 0, 0, 0)", "transparent"]).toContain(css(pill).backgroundColor);
     expect(pill.textContent).toBe("Live");
   });
 
-  test("the accent tone is not the neutral one", () => {
-    mount(createElement(Pill, { tone: "accent", testID: "a" , children: "Yours" }));
-    mount(createElement(Pill, { tone: "neutral", testID: "n" , children: "Theirs" }));
-    expect(css(byTestId("a")).backgroundColor).not.toBe(css(byTestId("n")).backgroundColor);
+  test("dot no longer draws a pip", () => {
+    mount(createElement(Pill, { tone: "ok", dot: true, testID: "with", children: "Connected" }));
+    expect(byTestId("with").querySelectorAll("[aria-hidden='true']").length).toBe(0);
   });
 
-  test("dot draws one pip before the words, and none without it", () => {
-    mount(createElement(Pill, { tone: "ok", dot: true, testID: "with" , children: "Connected" }));
-    mount(createElement(Pill, { tone: "ok", testID: "without" , children: "Connected" }));
-    const pip = (id: string) => byTestId(id).querySelectorAll("[aria-hidden='true']").length;
-    expect(pip("with")).toBe(1);
-    expect(pip("without")).toBe(0);
+  test("each tone gets Sayo's mark: underline on track and waiting, highlighter blocked, none otherwise", () => {
+    expect(statusMark("ok")).toBe("underline");
+    expect(statusMark("waiting")).toBe("underline");
+    expect(statusMark("blocked")).toBe("marker");
+    expect(statusMark("done")).toBeNull();
+    expect(statusMark("quiet")).toBeNull();
+    expect(statusMark("yours")).toBeNull();
   });
 
   test("a pill is only a button when it can be pressed", () => {
     let pressed = 0;
-    mount(createElement(Pill, { tone: "warn", testID: "still" , children: "12.4 s" }));
+    mount(createElement(Pill, { tone: "warn", testID: "still", children: "12.4 s" }));
     mount(
       createElement(Pill, {
         tone: "warn",
@@ -93,9 +95,7 @@ describe("Pill", () => {
     expect(button.getAttribute("aria-expanded")).toBe("false");
     act(() => button.click());
     expect(pressed).toBe(1);
-    // Pressable or not, the same box.
-    expect(css(button).borderTopLeftRadius).toBe(css(byTestId("still")).borderTopLeftRadius);
-    expect(css(button).paddingLeft).toBe(css(byTestId("still")).paddingLeft);
+    expect(css(button).borderTopWidth).not.toBe("1px");
   });
 });
 
