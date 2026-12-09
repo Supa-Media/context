@@ -3,7 +3,7 @@
  */
 
 /**
- * ONE BUTTON, ONE STAMP (Sayo's pick R8, Dec 8, 2026).
+ * ONE BUTTON, ONE STAMP (the owner's pick R8, Dec 8, 2026).
  *
  * Buttons are "an inked stamp shape with slightly uneven edges": a rounded
  * rectangle whose edges wobble by at most half a point, one drawing per label,
