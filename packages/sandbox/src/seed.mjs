@@ -30,6 +30,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
@@ -47,10 +48,11 @@ export const SETUP_FOLDERS = ['ai/production', 'ai/agents'];
 /** The note whose presence says a preview's pin has Tex's setup. */
 export const SETUP_MARKER = 'ai/production/texting-assistant.md';
 const SETUP_MAX_BYTES = 2 * 1024 * 1024;
+const { isNotePath } = createRequire(import.meta.url)('../../shared/src/texShared/fileKinds.cjs');
 
 /** A note path inside Tex's setup folders: plain segments, a `.md` note, never `..`. */
 export function isSetupPath(path) {
-  if (typeof path !== 'string' || !path.endsWith('.md') || path.length > 300) return false;
+  if (typeof path !== 'string' || !isNotePath(path) || path.length > 300) return false;
   if (path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) return false;
   return SETUP_FOLDERS.some((folder) => path.startsWith(`${folder}/`));
 }

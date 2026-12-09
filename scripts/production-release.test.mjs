@@ -174,10 +174,13 @@ test('only staging can deploy automatically; production services share one manua
       // main (the clean split, 2026-11-29) or with the code of the tex branch the pull request's `Tex ref:` line
       // names, as checked by scripts/tex-preview-ref.mjs (Sayo, 2026-11-30). The workflow always runs at tex's
       // main, whose scripts and checks stay main's (tex#202); the branch's code is written by people who can already
-      // push to tex and dispatch it themselves. Any other start of a deploy workflow, here or there, is refused.
+      // push to tex and dispatch it themselves. The other start is Tex's Preview setup (preview-setup.yml, Sayo,
+      // 2026-12-09): at tex's main, given only the pull request and a key, it reads Tex's setup folders and deploys
+      // nothing. Any other start of a deploy workflow, here or there, is refused.
       const starts = text.split('\n').filter(line => !/^\s*#/.test(line) && /gh workflow run\b/.test(line));
-      assert.deepEqual(starts.map(line => line.trim().split(' -f ')[0]), ['gh workflow run deploy-agent-preview.yml -R Supa-Media/tex --ref main']);
+      assert.deepEqual(starts.map(line => line.trim().split(' -f ')[0]), ['gh workflow run deploy-agent-preview.yml -R Supa-Media/tex --ref main', 'gh workflow run preview-setup.yml -R Supa-Media/tex --ref main']);
       assert.match(starts[0], / -f tex_ref="\$tex_ref"$/);
+      assert.equal(starts[1].trim(), 'gh workflow run preview-setup.yml -R Supa-Media/tex --ref main -f pr="$PR" -f key="$key"');
       const refs = text.split('\n').filter(line => !/^\s*#/.test(line) && /^\s*tex_ref=/.test(line)).map(line => line.trim());
       assert.deepEqual(refs, ['tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"'], 'the Tex ref is only ever the checked one');
       continue;

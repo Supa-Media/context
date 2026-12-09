@@ -239,14 +239,14 @@ const SETUP = { notes: [
 
 test("only Tex's setup folders are setup paths", () => {
   assert.equal(isSetupPath("ai/agents/reviewer.md"), true);
-  for (const path of ["people/sayo.md", "ai/production/../people.md", "ai/productionx/a.md", "ai/production/a.txt", "tex/groups/x.md"]) {
+  for (const path of ["people/fixture-person.md", "ai/production/../people.md", "ai/productionx/a.md", "ai/production/a.txt", "tex/groups/x.md"]) {
     assert.equal(isSetupPath(path), false, path);
   }
 });
 
 test("the setup file is refused when it reaches outside the setup or lacks the texting-assistant setup", () => {
   assert.equal(parseSetupFile(JSON.stringify(SETUP)).length, 2);
-  assert.throws(() => parseSetupFile(JSON.stringify({ notes: [...SETUP.notes, { path: "people/sayo.md", text: "x" }] })), /outside ai\/production/);
+  assert.throws(() => parseSetupFile(JSON.stringify({ notes: [...SETUP.notes, { path: "people/fixture-person.md", text: "x" }] })), /outside ai\/production/);
   assert.throws(() => parseSetupFile(JSON.stringify({ notes: [SETUP.notes[1]] })), /no ai\/production\/texting-assistant\.md/);
   assert.throws(() => parseSetupFile(JSON.stringify({})), /no notes list/);
 });
