@@ -64,15 +64,6 @@ export function onlyStarterMark(frontmatter: string): boolean {
 const STARTER_ONLY_KEYS = new Set([STARTER_KEY, "created", "modified"]);
 
 /**
- * The starter kind a note's whole text carries. The store may hand a note back
- * with CRLF line ends, which the shared `starterKindOf` (it looks for "---\n")
- * does not read, so they are evened out first.
- */
-function kindOf(text: string): ReturnType<typeof starterKindOf> {
-  return starterKindOf(text.replace(/\r\n/g, "\n"));
-}
-
-/**
  * The hint drawn in a web starter's empty item (`starterItemHint.ts`), or null.
  *
  * Only the web starters carry one, and only "What I'm working on" and "People"
@@ -80,12 +71,12 @@ function kindOf(text: string): ReturnType<typeof starterKindOf> {
  * any other note is somebody's own. The hint is drawn, never written.
  */
 export function starterItemPlaceholder(text: string, path: string | null): string | null {
-  if (path === null || kindOf(text) !== "web") return null;
+  if (path === null || starterKindOf(text) !== "web") return null;
   const id = starterIdOf(path);
   return id === "work" || id === "people" ? PLACEHOLDER[id] : null;
 }
 
 /** Whether this note is the Ask Tex starter, which carries the Ask Tex button. */
 export function isAskStarter(text: string, path: string | null): boolean {
-  return path !== null && starterIdOf(path) === "ask" && kindOf(text) !== null;
+  return path !== null && starterIdOf(path) === "ask" && starterKindOf(text) !== null;
 }
