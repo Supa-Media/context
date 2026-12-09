@@ -9,6 +9,7 @@ import type { Property } from "../frontmatter";
 import { propertyRows, type PropertyRow } from "./propertyEdit";
 import { AddProperty, EditableProperty, type SetProperty } from "./PropertyFields";
 import { makeStyles } from "./styles";
+import { STARTER_KEY } from "./starterLine";
 
 /**
  * The note's filing metadata, folded away.
@@ -160,7 +161,8 @@ function isEditable(row: Property): row is PropertyRow {
 }
 
 /**
- * The frontmatter's rows, less any `visibility:` line.
+ * The frontmatter's rows, less any `visibility:` line and the `starter:` mark
+ * (drawn as its own plain line instead, see `starterLine.ts`).
  *
  * A `visibility:` line inside a note decides nothing — `privacy.md` does, and
  * the Share dialog is where that is read and changed (`ManifestNotice` and
@@ -173,5 +175,5 @@ function isEditable(row: Property): row is PropertyRow {
  * Exported for its test.
  */
 export function withoutVisibility<Row extends Property>(rows: Row[]): Row[] {
-  return rows.filter((row) => row.key !== "visibility");
+  return rows.filter((row) => row.key !== "visibility" && row.key !== STARTER_KEY);
 }
