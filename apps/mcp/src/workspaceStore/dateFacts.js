@@ -9,10 +9,12 @@
  *    that is not there does: no clocks, and the format alone (a new note's first save copies it too).
  *  - `{ask: "dateGaps", after?, limit?}` → `{gaps: [{path, created, saved}], next, style}`: the notes that have a date
  *    key with an empty value, in path order, for the one backfill pass (`fill_dates`). `next` is where the following
- *    page starts, null at the end.
+ *    page starts, null at the end. With `missing: true` (`CONTEXT_NOTE_DATES`, `notes/addedDates.js`), also every plain
+ *    note with no `created` or no `modified` key at all, which the pass adds.
  */
 
 import { commonStyle, roleOfKey } from "../notes/dateProperties.js";
+import { addsDatesAt } from "../notes/addedDates.js";
 import { TIME_ZONE_TTL_MS } from "../controlPlane/timeZone.js";
 
 /** Notes one gaps page names. */
@@ -117,7 +119,7 @@ export function dateFactAsks({ sql, key, notes, current, catchUp, parsed, stale,
       return { served: true };
     },
 
-    dateGaps({ after = null, limit = DATE_GAPS_PAGE }, sees) {
+    dateGaps({ after = null, limit = DATE_GAPS_PAGE, missing = false }, sees) {
       const start = typeof after === "string" && after.length <= PATH_LENGTH ? after : "";
       const size = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, DATE_GAPS_PAGE) : DATE_GAPS_PAGE;
       const byPath = current();
@@ -134,7 +136,9 @@ export function dateFactAsks({ sql, key, notes, current, catchUp, parsed, stale,
         if (stale(note)) read(note);
         if (!parsed(note) || !sees(path)) continue;
         const row = all(sql.exec("SELECT props FROM ws_facts WHERE key = ?", note.key))[0];
-        if (!datesIn(row?.props).some(({ value }) => isEmpty(value))) continue;
+        const dates = datesIn(row?.props);
+        const lacking = missing === true && addsDatesAt(path) && !["created", "modified"].every((role) => dates.some((date) => date.role === role));
+        if (!lacking && !dates.some(({ value }) => isEmpty(value))) continue;
         gaps.push({ path, ...clocks(path) });
       }
       return { served: true, gaps, next, style: styleFor(sees) };
