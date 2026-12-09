@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
-import { useThemedStyles, type Colors } from "../theme";
-import { Dot } from "./Dot";
+import { useColors, useThemedStyles, type Colors } from "../theme";
+import { SketchBox } from "./sketch/SketchBox";
+import { StatusWords, type StatusTone } from "./StatusWords";
 import { FocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
@@ -20,24 +21,21 @@ import { Text } from "./Text";
 export type PillTone = "ok" | "warn" | "crit" | "neutral" | "accent";
 
 /**
- * One pill, chip or badge (Standardized UI step 3, Dec 6, 2026).
- *
- * Urkel's component audit found 38 local pills, 11 on this one, each with its
- * own padding, corner and wash. This is the one look: a capsule with a
- * hairline in its tone's border colour over its tone's wash, words in the
- * `pill` type. `dot` puts the 7pt status pip before the words in the same
- * tone. `onPress` makes it a button (a timing pill that opens where the time
- * went), with the hairline darkening under a pointer and the focus ring for
- * the keyboard, and nothing else changing: a pill that can be pressed is
- * still a pill, not a button wearing a pill's corner.
+ * Retired as a capsule (the owner, 2026-12-08: "NO STATUS PILLS ... HARD RULE FOR
+ * ALL EVERYTHING"). Kept as a name so its 118 callers move in one change:
+ * a Pill now draws as `StatusWords`, plain words with a coloured pencil mark
+ * (green underline on track, amber underline waiting, red highlighter blocked,
+ * plain grey otherwise). A pressable one is words you press, and a picked one
+ * is circled in pencil like `LoopChoice`. New code uses `StatusWords` or
+ * `LoopChoice` directly (the Context UI/UX guide, section 3).
  */
 export function Pill({
   tone = "neutral",
   children,
   leading,
-  dot = false,
+  dot: _dot = false,
   dashed = false,
-  flat = false,
+  flat: _flat = false,
   selected = false,
   onPress,
   accessibilityLabel,
@@ -86,85 +84,71 @@ export function Pill({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const [hovered, setHovered] = useState(false);
+  const colors = useColors();
   const [focused, setFocused] = useState(false);
-  const face = (
-    <>
-      {dot ? <Dot tone={tone} /> : null}
-      {leading}
-      <Text
-        variant="pill"
-        style={[styles.words, styles[`${tone}Text` as const], selected && styles.selectedText]}
-        {...(numberOfLines === undefined ? {} : { numberOfLines })}
-      >
-        {children}
-      </Text>
-    </>
-  );
-  const box = [styles.base, styles[tone], dashed && styles.dashed, flat && styles.flat, selected && styles.selected];
+  /*
+    No pills (the owner, 2026-12-08): every Pill now draws as status words. The
+    tone picks the pencil mark, the capsule, wash, hairline and dot are gone.
+    A picked filter is circled in pencil like LoopChoice. `dot`, `flat` and
+    `dashed` stay in the props so callers compile; `dashed` (not measured)
+    reads as quiet grey words.
+  */
+  const status: StatusTone = dashed ? "done" : STATUS_FOR[tone];
   if (onPress === undefined) {
     return (
-      <View
-        style={[...box, style]}
-        testID={testID}
+      <StatusWords
+        tone={status}
+        variant="pill"
+        leading={leading}
+        style={style}
+        {...(numberOfLines === undefined ? {} : { numberOfLines })}
+        {...(testID === undefined ? {} : { testID })}
         {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       >
-        {face}
-      </View>
+        {children}
+      </StatusWords>
     );
   }
   return (
     <Pressable
       role="button"
       onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true } } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
-      style={[...box, hovered && styles.hovered, style]}
+      style={({ pressed }) => [styles.press, pressed && styles.pressed, style]}
       testID={testID}
     >
-      {face}
-      <FocusRing visible={focused} radius={radii.pill} />
+      {selected ? (
+        <SketchBox look="loop" color={colors.text} seed={`choice:${typeof children === "string" ? children : tone}`} style={styles.loop}>
+          {leading}
+          <Text variant="pill" style={styles.selectedText} {...(numberOfLines === undefined ? {} : { numberOfLines })}>
+            {children}
+          </Text>
+        </SketchBox>
+      ) : (
+        <StatusWords tone={status} variant="pill" leading={leading} {...(numberOfLines === undefined ? {} : { numberOfLines })}>
+          {children}
+        </StatusWords>
+      )}
+      <FocusRing visible={focused} radius={radii.sm} />
     </Pressable>
   );
 }
 
+/** Pill tone to status look: the five old tones onto the owner's four marks. */
+const STATUS_FOR: Record<PillTone, StatusTone> = {
+  ok: "ok",
+  warn: "waiting",
+  crit: "blocked",
+  neutral: "quiet",
+  accent: "yours",
+};
+
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  base: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: "transparent",
-    alignSelf: "flex-start",
-    maxWidth: "100%",
-  },
-  words: { flexShrink: 1, minWidth: 0 },
-  ok: { backgroundColor: colors.okWash, borderColor: colors.okBorder },
-  warn: { backgroundColor: colors.warnWash, borderColor: colors.warnBorder },
-  crit: { backgroundColor: colors.critWash, borderColor: colors.critBorder },
-  neutral: { backgroundColor: colors.surface3, borderColor: colors.line },
-  accent: { backgroundColor: colors.accentDim, borderColor: colors.hintBorder },
-  /*
-    Transparent rather than `surface3`: a dashed border over a filled chip
-    reads as a filled chip with a decorated edge, and the point is that this
-    one is not filled in.
-  */
-  dashed: { borderStyle: "dashed", borderColor: colors.lineStrong, backgroundColor: "transparent" },
-  flat: { borderColor: "transparent", paddingHorizontal: 7, paddingVertical: 1 },
-  selected: { backgroundColor: colors.text, borderColor: colors.text },
-  selectedText: { color: colors.surface },
-  /* Under a pointer only the hairline moves, so the tone still reads. */
-  hovered: { borderColor: colors.lineStrong },
-  okText: { color: colors.okText },
-  critText: { color: colors.critText },
-  warnText: { color: colors.warnText },
-  neutralText: { color: colors.text2 },
-  accentText: { color: colors.accentText },
+  press: { alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%" },
+  pressed: { opacity: 0.82 },
+  loop: { gap: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  selectedText: { color: colors.text, fontWeight: "600" },
 });
