@@ -81,7 +81,11 @@ and not by an agent, with the notes written before backfilled, so Tex can read
 them and filter by them. This reverses "a missing key is never added" where the
 deployment's `CONTEXT_NOTE_DATES` covers the workspace: `on` for every
 workspace, or a list of workspace names (`@supa,@alice`). Unset, it is off, and
-everything above holds unchanged. Previews have it on.
+everything above holds unchanged. Previews have it on. Staging and production
+had it for `@supa` first, then for every workspace once Bug Basher's QA of
+saves, rewrites and the `@supa` backfill passed (Steve Jobs, 2026-12-09). Other
+workspaces get the keys on their next save; their older notes wait for a
+`fill_dates` run.
 
 With it on, a plain note (`name.md`; not a `.page.md`, `.html.md` or any other
 `name.kind.md`, not the root `activity.md`, not an encrypted or empty note, not under `tex/`) that has no
