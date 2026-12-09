@@ -4,7 +4,7 @@ import { DEVELOPER_WORDS, renderIndex } from "../../functions/lib/scaffold/readm
 /**
  * SUPA-199 step 1: the first note a new person opens speaks plainly. The
  * Dec 1 onboarding audit found it "full of dev words (rclone, .context/,
- * PARA)"; Sayo's sign-in redo drops them. Every shape `renderIndex` draws is
+ * PARA)"; the sign-in redo drops them. Every shape `renderIndex` draws is
  * held to the same list, so a word added back fails here.
  */
 describe("a new workspace's front page uses no developer words", () => {

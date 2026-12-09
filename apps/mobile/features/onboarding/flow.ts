@@ -126,7 +126,7 @@ export function stepTitle(key: StepKey, shape?: FlowShape): string {
 /**
  * Whether the fork ("Where should we start you?") is asked at all.
  *
- * SUPA-199 step 2, Sayo's sign-in redo: a new person is never asked where
+ * SUPA-199 step 2, the sign-in redo: a new person is never asked where
  * their notes live. Bringing your own bucket is retired for new workspaces
  * (decided by the owner, 2026-11-01), so wherever Context can start its own
  * storage for free it simply does, and the person goes from their handle to

@@ -29,7 +29,7 @@ export function renderIndex(
 ): string {
   const shared = kind === "shared";
   /*
-    Plain words only (SUPA-199 step 1, Sayo's sign-in redo): this is the first
+    Plain words only (SUPA-199 step 1, the sign-in redo): this is the first
     note a new person opens, so it says what the workspace is for them, not
     how it is stored. No bucket, rclone, `.context/`, `privacy.md` or PARA —
     `DEVELOPER_WORDS` below is the list the tests hold it to.

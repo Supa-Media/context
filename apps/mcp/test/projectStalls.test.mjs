@@ -170,7 +170,7 @@ test("nobody is told of a project their person can't open, and resting projects 
   assert.equal(told.length, 0);
 });
 
-// Owned projects in every check-in (`ownedProjects.js`; Seyi 2026-12-09, t_pqsp). Sabotage: drop the `isFinished` test
+// Owned projects in every check-in (`ownedProjects.js`; Seyi, 2026-12-09, t_pqsp). Sabotage: drop the `isFinished` test
 // in `ownedProjects.js` → "finished ones are left out" fails; drop the builder read → "a project it builds" fails; drop
 // `sees` → "a project the reader can't open" fails.
 test("a bot's check-in lists every unfinished project it owns or builds, soonest due first", { skip }, () => {

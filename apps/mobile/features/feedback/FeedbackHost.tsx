@@ -18,7 +18,7 @@ import { useAppVitals } from "../observability/useAppVitals";
  * account's first touch is sent by the layout itself, above its gates.
  *
  * It no longer opens the "Context is in early beta" dialog on a first visit
- * (SUPA-199 step 1, Sayo's sign-in redo): the same words live in Settings →
+ * (SUPA-199 step 1, the sign-in redo): the same words live in Settings →
  * Privacy & feedback, where the switches are, and nothing stands between a
  * new person and their workspace.
  */
