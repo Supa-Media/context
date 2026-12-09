@@ -18,6 +18,7 @@ import { benchSearchConfigFor } from "../search/config/benchDraft.js";
 import { attachImageUploads } from "../notes/imageUploads.js";
 import { dataSyncStubFor } from "../data/sync/aboutStatus.js";
 import { batchReadsOn } from "./batchReads.js";
+import { noteDatesOn } from "../notes/addedDates.js";
 import { texRecentTurns } from "../texStore/texViews.js";
 import { DESK_LEDGER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 
@@ -34,6 +35,8 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   store.dataSyncStub = dataSyncStubFor(env);
   // Whether this workspace's object reads go in as few calls as they can (`http/batchReads.js`): request-scoped too.
   store.batchReads = batchReadsOn(env, session);
+  // Whether a save adds a missing `created` and `modified` to a note (`notes/addedDates.js`, `CONTEXT_NOTE_DATES`).
+  store.addDates = noteDatesOn(env, session);
   // A bench run's draft search config (`search/config/benchDraft.js`): only ever set in a bench environment.
   const benchConfig = benchSearchConfigFor(env);
   if (benchConfig) store.searchConfig = benchConfig;

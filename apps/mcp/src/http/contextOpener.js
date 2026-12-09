@@ -30,6 +30,7 @@ import { attachChangeReporters } from "../controlPlane/changeReporters.js";
 import { searchBudgetFor } from "../search/budget.js";
 import { toolSuggestDestination } from "../routing/suggestDestination.js";
 import { attachImageUploads } from "../notes/imageUploads.js";
+import { noteDatesOn } from "../notes/addedDates.js";
 
 /** The tool-call arguments that name a workspace (`tools/session.js`). */
 const NAMING_ARGUMENTS = ["context", "source_context", "destination_context"];
@@ -167,6 +168,8 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
     attachLinkCalls(targetStore, target, controlPlane, env);
     attachImageUploads(targetStore, target, controlPlane, origin, env);
     targetStore.defer = store.defer;
+    // Date keys on every note (`notes/addedDates.js`) by the *target's* workspace, as `CONTEXT_NOTE_DATES` names it.
+    targetStore.addDates = noteDatesOn(env, target);
     // Its bucket backup copies behind the response too, as the caller's own are (`requestStore.js`): left unset, every
     // write the object made for a save in another context was copied to the bucket before the answer (3.5 s, 2026-11-03).
     if (targetStore.backupBehind) targetStore.backupBehind.defer = store.defer;

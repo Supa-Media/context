@@ -340,6 +340,7 @@ test/noteMailObject.test.mjs
 test/runWait.test.mjs
 test/capabilities.test.mjs
 test/judgeFolderDefault.test.mjs
+test/addedDates.test.mjs
 test/dateProperties.test.mjs
 test/objectDateFacts.test.mjs
 test/datePropertiesWrite.test.mjs

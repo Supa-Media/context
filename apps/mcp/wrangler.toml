@@ -737,6 +737,10 @@ CONTEXT_LIFECYCLE_PINNED = "on"
 # Batched object reads (`src/http/batchReads.js`): `/files/read-many` as one lookup and one read. On in previews so
 # they can be tried; off in staging and production until it is turned on for @supa first.
 CONTEXT_BATCH_READS = "on"
+# Date keys on every note (`src/notes/addedDates.js`): a save adds a missing `created` and `modified`, and
+# `fill_dates` backfills them from version history. On in previews so it can be tried; off in staging and production
+# until it is turned on for @supa first (`on`, or a list of workspace names).
+CONTEXT_NOTE_DATES = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`src/workspaceStore/formRows.js`), as in
 # production.
 CONTEXT_FORMS_WAKE = "on"
