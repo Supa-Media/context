@@ -16,6 +16,7 @@ import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
 import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
 import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../console/files/comments/tex/fixtureTransport";
 import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
+import { ForkFixture } from "../onboarding/ForkFixture";
 import { HeardFixture } from "../onboarding/HeardFixture";
 import { VaultImportFixture } from "../onboarding/VaultImportFixture";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
@@ -226,6 +227,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   */
   // The handle screen with "How did you hear about us?" under Claim; `heard=0` draws it without the row.
   if (first(params.screen) === "heard") return <HeardFixture shown={first(params.heard) !== "0"} />;
+
+  // The screen after the handle: the free start taken for them; `fork=asked` draws the old question.
+  if (first(params.screen) === "first-run-fork") return <ForkFixture asked={first(params.fork) === "asked"} />;
 
   if (first(params.screen) === "first-run-storage") {
     const at = first(params.at);
