@@ -18,3 +18,4 @@ export declare function starterFiles(kind: StarterKind): { key: string; body: st
 export declare function starterKindOf(text: string | null | undefined): StarterKind | null;
 export declare function starterIdOf(path: string): StarterId | null;
 export declare function isUntouchedTexStarter(id: StarterId, text: string): boolean;
+export declare function starterFillFromAbout(aboutText: string | null | undefined): { work: string[]; people: string[] };

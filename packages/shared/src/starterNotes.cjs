@@ -17,6 +17,8 @@
  * is CommonJS with its types beside it, as `flags.cjs` is.
  */
 
+const { bodyStart, itemOf } = require("./texContract/aboutLines.cjs");
+
 const STARTER_FLAG = "notes.starter-notes";
 
 /** The front matter key, and its two values. */
@@ -126,7 +128,42 @@ function isUntouchedTexStarter(id, text) {
   return (id === "work" || id === "people") && text === renderStarter(id, "tex");
 }
 
+/**
+ * Which starter an about note's section feeds, by its heading: what the person is working on, or the people in
+ * their life. Any other section (who they are, money, food, how Tex should answer) feeds neither.
+ */
+const WORK_HEADING = /^(?:work|working on|projects?|goals?|plans?|this week|to ?dos?|tasks?|school|studies)\b/i;
+const PEOPLE_HEADING = /^(?:people|family|friends|contacts|relationships?|team|colleagues|kids|children)\b/i;
+
+/** Sources that are the person's own words. "Tex noticed" and "<someone> said so" are not, and never fill a starter. */
+const OWN_WORDS = new Set(["You said so", "From your texts"]);
+
+/**
+ * The lines a Tex sign-up's starters are filled with, from that person's own about note (`tex/about.md`): each
+ * item under a work heading or a people heading, in the person's own words only, without its source marker.
+ */
+function starterFillFromAbout(aboutText) {
+  const fill = { work: [], people: [] };
+  if (typeof aboutText !== "string") return fill;
+  const lines = aboutText.replace(/^\uFEFF/, "").split("\n");
+  let section = null;
+  for (let i = bodyStart(lines); i < lines.length; i++) {
+    const heading = /^#{2,6}\s+(.+?)\s*#*\s*$/.exec(lines[i].trim());
+    if (heading) {
+      section = WORK_HEADING.test(heading[1]) ? "work" : PEOPLE_HEADING.test(heading[1]) ? "people" : null;
+      continue;
+    }
+    if (section === null) continue;
+    const item = itemOf(lines[i]);
+    if (item === null || item.bullet === "" || !OWN_WORDS.has(item.source)) continue;
+    const text = cleanItem(item.text);
+    if (text !== "" && fill[section].length < MAX_FILL_LINES) fill[section].push(text);
+  }
+  return fill;
+}
+
 module.exports = {
+  starterFillFromAbout,
   STARTER_FLAG,
   STARTER_KEY,
   STARTER_KINDS,
