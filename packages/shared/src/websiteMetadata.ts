@@ -330,6 +330,7 @@ function codeNoteProblems(
  * why. Answers are known by the marker line every `.md` answers note carries;
  * a `.csv` answers sheet is never a route. A playbook is known by its name.
  */
+// The same line as the gateway's `MARKER_RE` (`apps/mcp/src/forms/render.js`), which Convex cannot import.
 const FORM_ANSWERS_MARKER = /^<!--\s*context:form responses id=[a-z0-9-]+ layout=(?:table|sections)\s*-->$/m;
 const FORM_PLAYBOOK_NAME = /\.playbook\.md$/i;
 
