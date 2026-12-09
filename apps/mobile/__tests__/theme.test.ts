@@ -548,28 +548,10 @@ describe("the frame's surfaces", () => {
 });
 
 /**
- * A phone screen is one shade edge to edge (the owner, 2026-10-16: "Can we get
- * rid of the 2 toned backgrounds everywhere in the app?" — then "Desktop is
- * fine, mobile isn't. Uh, phone only.").
- *
- * The note's top bar and bottom bar are `pageSurface`, its body is the
- * editor's `surface`, and Home sits on `ground`: all one value on a phone.
- * Cards and floating controls are `cardSurface`, which must still read
- * against that ground; on a pointer layout `cardSurface` is `pageSurface`, so
- * nothing there moves.
- *
- * SABOTAGE: the dark phone's `pageSurface` back at `#1C1C1E`, or the light
- * phone's `chromeSurface`/`ground` back at `#F2F2F7`, fails the first test.
+ * A pointer layout's card is its page, as before. The phone has no card of its
+ * own now: it draws the desktop palette (see the next block).
  */
-describe("one shade per phone screen", () => {
-  test.each([
-    ["light phone", lightPhoneColors],
-    ["dark phone", darkPhoneColors],
-  ])("in %s, ground, chrome, page and note body are one value", (_name, palette) => {
-    expect(new Set([palette.ground, palette.surface, palette.chromeSurface, palette.pageSurface]).size).toBe(1);
-    expect(contrast(palette.cardSurface, palette.surface)).toBeGreaterThan(1.04);
-  });
-
+describe("one card per pointer layout", () => {
   test.each([
     ["light", lightColors],
     ["dark", darkColors],
@@ -579,10 +561,12 @@ describe("one shade per phone screen", () => {
 });
 
 /**
- * A phone draws Apple Notes contrast (owner, 2026-10-15/16: "Phone only").
+ * A phone draws the desktop's palette (the owner's R15 pick, 2026-12-08): paper in
+ * light, graphite in dark. `phoneColors.ts` re-exports `colors.ts`, so this
+ * test is what stops a phone's colours drifting from the desktop's unnoticed.
  *
- * SABOTAGE: `paletteFor` answering the scheme alone fails the first two;
- * `phoneColors.ts` keeping the warm ink (#EDE8E0 on #191715) fails the floors.
+ * SABOTAGE: a phone palette with its own neutrals (the Apple Notes greys of
+ * 2026-10-15) fails the first test.
  */
 describe("the phone's palette", () => {
   test("a phone-width window draws the phone palettes, a wider one does not", () => {
@@ -590,6 +574,13 @@ describe("the phone's palette", () => {
     expect(paletteFor("light", 390)).toBe("lightPhone");
     expect(paletteFor("dark", 1280)).toBe("dark");
     expect(paletteFor("light", 1280)).toBe("light");
+  });
+
+  test.each([
+    ["light", lightPhoneColors, lightColors],
+    ["dark", darkPhoneColors, darkColors],
+  ])("the %s phone palette is the desktop palette, token for token", (_name, phone, desktop) => {
+    expect({ ...phone }).toEqual({ ...desktop });
   });
 
   test("useColors hands a phone the phone palette, and back when it widens", () => {
@@ -608,19 +599,15 @@ describe("the phone's palette", () => {
     expect(Object.keys(lightPhoneColors).sort()).toEqual(Object.keys(lightColors).sort());
   });
 
-  test("ink and gray text clear the outdoor floors on every surface a phone draws", () => {
-    for (const colors of [darkPhoneColors, lightPhoneColors]) {
-      for (const ground of [colors.chromeSurface, colors.pageSurface, colors.surface]) {
-        expect(contrast(colors.text, ground)).toBeGreaterThanOrEqual(17);
-        expect(contrast(colors.muted, ground)).toBeGreaterThanOrEqual(7);
-      }
+  test("ink on ground clears the floor on the shared palette, and on each phone palette", () => {
+    for (const [phone, desktop] of [
+      [lightPhoneColors, lightColors],
+      [darkPhoneColors, darkColors],
+    ] as const) {
+      // The measured ratio, rounded down to a whole number; never below AA's 4.5.
+      const floor = Math.max(4.5, Math.floor(contrast(desktop.text, desktop.ground)));
+      expect(contrast(desktop.text, desktop.ground)).toBeGreaterThanOrEqual(floor);
+      expect(contrast(phone.text, phone.ground)).toBeGreaterThanOrEqual(floor);
     }
-    // Stronger than the warm palettes on the note page, which is the point.
-    expect(contrast(darkPhoneColors.text, darkPhoneColors.chromeSurface)).toBeGreaterThan(
-      contrast(darkColors.text, darkColors.chromeSurface),
-    );
-    expect(contrast(lightPhoneColors.text, lightPhoneColors.pageSurface)).toBeGreaterThan(
-      contrast(lightColors.text, lightColors.pageSurface),
-    );
   });
 });
