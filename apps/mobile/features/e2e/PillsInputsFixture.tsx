@@ -11,6 +11,7 @@ import type { TurnTimingView } from "../tex/history/turnTiming";
 import { NewFolderForm } from "../console/files/NewFolderForm";
 import { LoopChoice } from "../design/components/sketch/LoopChoice";
 import { HEARD_CHOICES, HeardChipsView } from "../onboarding/steps/HeardChips";
+import { ToastHost } from "../design/components/Toast";
 
 /**
  * The shared Pill and TextField, and the callers moved onto them, for
@@ -18,7 +19,10 @@ import { HEARD_CHOICES, HeardChipsView } from "../onboarding/steps/HeardChips";
  * 2026). Invented values only; nothing here reads the control plane. The
  * dialogs whose fields moved are on `screen=dialogs`.
  *
- * `/e2e-fixture?screen=pills-inputs[&at=new-folder|chips]`
+ * `/e2e-fixture?screen=pills-inputs[&at=new-folder|chips|undo]`
+ *
+ * `at=undo` shows the Undo line (the UI/UX guide, section 3): a move with its
+ * Undo, and a failure with no way back, over a page of rows.
  *
  * `at=chips` puts the two looks a choice chip has today side by side, on the
  * same words, for the one-look call: the pencil loop (⌘K's workspace chips)
@@ -30,6 +34,24 @@ export function PillsInputsFixture({ at }: { at?: string }) {
   const tones: PillTone[] = ["neutral", "accent", "ok", "warn", "crit"];
   const turn = (totalMs: number, slow: boolean) => ({ totalMs, slow }) as unknown as TurnTimingView;
   const search = (total: number) => ({ total, words: 120, meaning: 300, travel: 80, workspaces: [] });
+  if (at === "undo") {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.ground }} testID="pills-inputs-undo">
+        <View style={{ padding: 24, gap: 12, maxWidth: 720 }}>
+          {["Harbor refit", "Menu costing", "Supplier audit", "Terrace permit"].map((name) => (
+            <Text key={name}>{name}</Text>
+          ))}
+        </View>
+        <ToastHost
+          toasts={[
+            { id: "moved", message: 'Moved "Harbor refit" to the archive.', undo: none },
+            { id: "failed", message: "Couldn't save the rename. Try again.", tone: "crit" },
+          ]}
+          onDismiss={none}
+        />
+      </View>
+    );
+  }
   if (at === "chips") {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: colors.ground }} contentContainerStyle={{ padding: 24, gap: 16, maxWidth: 720 }} testID="pills-inputs-chips">

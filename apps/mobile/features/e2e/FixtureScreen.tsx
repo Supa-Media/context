@@ -1,3 +1,4 @@
+import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
 import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
@@ -69,6 +70,8 @@ export interface FixtureParams {
   open?: string | string[];
   /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (on for everyone). */
   lifecycle?: string | string[];
+  /** `screen=projects` with `lifecycle=1`: `1` has Grace reach no inbox, as the gateway would list her (SUPA-201). */
+  noinbox?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -135,6 +138,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         redesign={first(params.redesign) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}
+        noInbox={first(params.noinbox) === "1"}
         {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />
@@ -167,6 +171,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The live map open over Browse, on invented data. See its own header.
   if (first(params.screen) === "live-map") return <LiveMapFixture />;
   if (first(params.screen) === "setup-done") return <SetupDoneFixture />;
+  if (first(params.screen) === "text-tex") return <TextTexFixture at={first(params.at)} />;
   // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
   if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;

@@ -7,7 +7,9 @@
  * its `lifecycle.csv` as a line in the panel's own grammar (26pt over a hairline, `meta` words, a 13pt
  * mark): done steps say who and when, the open step says who has it, later steps are dimmed. A step opens
  * to its done-when, approvers, template and prompt. "Edit lifecycle" opens the file in the CSV editor:
- * there is no settings screen of its own (Seyi, 2026-12-07).
+ * there is no settings screen of its own (Seyi, 2026-12-07). An open step that waits on a name reaching no inbox says
+ * so under the track, "Step waits on X, who has no inbox", with the waiting mark and no chip (Steve Jobs, SUPA-201,
+ * 2026-12-09), from the gateway's list (`/files/lifecycle-unknown`).
  */
 
 import { Pressable, StyleSheet, View } from "react-native";
@@ -18,7 +20,7 @@ import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import {
   approveStep,
@@ -29,6 +31,7 @@ import {
   trackLabel,
   lifecycleAt,
   lifecycleCandidates,
+  noInboxLines,
   parseLifecycle,
   reasonOf,
   sameName,
@@ -38,6 +41,7 @@ import {
   unblockStep,
   waitingOn,
   type LifecycleStep,
+  type NoInbox,
 } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
 
@@ -50,6 +54,11 @@ export interface ProjectLifecycleHost {
   };
   /** The viewer's names and handles, to match the `approvers` column; empty for a reader who may not approve. */
   readonly me: readonly string[];
+  /**
+   * The names open steps of one lifecycle sheet wait on that reach no inbox (SUPA-201), or null where that can't be
+   * asked; absent where there is no gateway to ask.
+   */
+  readonly noInbox?: (path: string) => Promise<readonly NoInbox[] | null>;
 }
 
 /** "2026-12-07 10:40 AM ET" as the panel says a time: "10:40 AM Dec 7". */
@@ -90,6 +99,7 @@ export function ProjectLifecycle({
   const shown = wrote !== null && nearest !== null && wrote.fromPath === nearest.path && wrote.from === read ? { path: wrote.path, text: wrote.text } : nearest === null ? null : { path: nearest.path, text: read };
   const shownText = shown?.text ?? null;
   const steps = useMemo(() => (shownText === null ? [] : parseLifecycle(shownText)), [shownText]);
+  const unknown = useNoInbox(host, nearest === null || host === undefined || candidates === null || nearest.path !== candidates[0] ? null : nearest.path, shownText);
   if (host === undefined || candidates === null || nearest === null || shown === null) return null;
   const own = candidates[0]!;
   // Read from a folder above: the project has no copy of its own yet, so nothing has started.
@@ -146,6 +156,7 @@ export function ProjectLifecycle({
       problem={problem}
       phone={phone}
       from={from}
+      noInbox={unknown}
       onOpen={onOpen}
       onEdit={() => onEdit(shown.path)}
       onApprove={(step, approver) => void change((text) => approveStep(text, step.id, approver, lifecycleAt(new Date())), "Couldn't approve", "Already approved, or the step has moved on.")}
@@ -159,6 +170,30 @@ export function ProjectLifecycle({
           })}
     />
   );
+}
+
+/**
+ * The gateway's names with no inbox for the project's own sheet, asked again when its text changes (a save may name
+ * someone new). Empty until answered, for a sheet read from a folder above (nothing has started), and where it can't
+ * be asked: the warning is extra, so the section never waits for it.
+ */
+function useNoInbox(host: ProjectLifecycleHost | undefined, path: string | null, text: string | null): readonly NoInbox[] {
+  const [found, setFound] = useState<{ path: string; unknown: readonly NoInbox[] } | null>(null);
+  const ask = host?.noInbox;
+  useEffect(() => {
+    if (ask === undefined || path === null) return;
+    let live = true;
+    void ask(path)
+      .catch(() => null)
+      .then((unknown) => {
+        // A failed ask keeps what the last one said for this sheet.
+        if (live && unknown !== null) setFound({ path, unknown });
+      });
+    return () => {
+      live = false;
+    };
+  }, [ask, path, text]);
+  return found === null || found.path !== path ? [] : found.unknown;
 }
 
 /** The approver name, as the step spells it, that the viewer answers to; null when they are not one still waiting. */
@@ -186,6 +221,7 @@ export function LifecycleStatus({
   problem = null,
   phone = false,
   from = null,
+  noInbox = [],
   onOpen,
   onEdit,
   onApprove,
@@ -204,6 +240,8 @@ export function LifecycleStatus({
    * section says it has not started and offers Start lifecycle, which writes the project's own copy.
    */
   from?: string | null;
+  /** Names the open steps wait on that reach no inbox (SUPA-201): a warning line each, under the track. */
+  noInbox?: readonly NoInbox[];
   onOpen: (path: string) => void;
   onEdit?: () => void;
   onApprove?: (step: LifecycleStep, approver: string) => void;
@@ -229,6 +267,7 @@ export function LifecycleStatus({
   const head = current[0];
   const file = head === undefined ? null : linkedFile(head.link);
   const mine = head === undefined || onApprove === undefined || head.state === "blocked" ? null : myApproval(head, me);
+  const unreached = notStarted ? [] : noInboxLines(steps, noInbox);
   return (
     <View style={styles.section} testID="task-panel-lifecycle">
       <View style={styles.headRow}>
@@ -268,6 +307,19 @@ export function LifecycleStatus({
             </View>
           )}
         </View>
+        {/* A step nobody receives (SUPA-201): plain words with the waiting mark, no chip. */}
+        {/* Set apart from the track by a step of space, so it doesn't read as one more step (Mock Verifier, 2026-12-09). */}
+        {unreached.length === 0 ? null : (
+          <View style={styles.noInbox} testID="lifecycle-no-inbox-lines">
+            {unreached.map((words, at) => (
+              <View key={words} style={styles.blockerAct}>
+                <StatusWords tone="waiting" variant="meta" testID={at === 0 ? "lifecycle-no-inbox" : `lifecycle-no-inbox-${at}`}>
+                  {words}
+                </StatusWords>
+              </View>
+            ))}
+          </View>
+        )}
         {mine === null || head === undefined ? null : (
           <View style={styles.blockerAct} testID="lifecycle-approve-row">
             <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
@@ -489,6 +541,7 @@ const makeStyles = (colors: Colors) =>
     blocker: { flexDirection: "column", alignItems: "stretch", gap: space.x1, paddingVertical: space.x1, marginBottom: space.x1 },
     blockerLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     blockerAct: { flexDirection: "row" },
+    noInbox: { paddingTop: space.x2, gap: space.x1 },
     // The step track (the guide's call 1 mock): steps at the interface size, wrapping, done ones crossed out.
     track: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, rowGap: space.x1 },
     trackWord: { fontWeight: "400" },

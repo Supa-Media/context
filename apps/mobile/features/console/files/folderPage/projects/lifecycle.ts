@@ -412,3 +412,27 @@ function serialize(rows: readonly (readonly string[])[]): string {
   const cell = (value: string) => (/[",\n\r]|^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
   return `${rows.map((cells) => cells.map(cell).join(",")).join("\n")}\n`;
 }
+
+/** One name an open step waits on that reaches no inbox, as the gateway lists it (`/files/lifecycle-unknown`, SUPA-201). */
+export interface NoInbox {
+  readonly step: string;
+  readonly name: string;
+}
+
+/**
+ * The Status section's warning words for names with no inbox (Steve Jobs, 2026-12-09, SUPA-201): "Step waits on X, who
+ * has no inbox", the same words orient's health gives (`apps/mcp/src/workspaceStore/lifecycleAsks.js` `noInboxWords`).
+ * Only steps still open in the sheet as shown, so a save that moved the step clears its warning before the gateway's
+ * list catches up; one line per name, in step order, each name once.
+ */
+export function noInboxLines(steps: readonly LifecycleStep[], unknown: readonly NoInbox[]): string[] {
+  const lines: string[] = [];
+  for (const step of currentSteps(steps)) {
+    for (const each of unknown) {
+      if (each.step !== step.id) continue;
+      const words = `Step waits on ${each.name}, who has no inbox`;
+      if (!lines.includes(words)) lines.push(words);
+    }
+  }
+  return lines;
+}

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Animated, Platform, StyleSheet, View } from "react-native";
-import { radii, space } from "../tokens";
+import { space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { useReducedMotion } from "../useReducedMotion";
-import { Button } from "./Button";
 import { Text } from "./Text";
 
 /**
@@ -16,6 +15,10 @@ import { Text } from "./Text";
  * It does not, and never did: `useFileBrowser`'s own header says the opposite
  * in as many words, because a rename that failed but already moved on screen is
  * a console telling somebody their bucket contains something it does not.
+ *
+ * The toast itself is a line of text, not a card: no surface, border, shadow or
+ * radius. Its action is an underlined word, the way the rest of the console
+ * offers a second choice, so a notice does not read as a dialog.
  *
  * The real reason is the plainer one. A move, a rename and an archive all
  * *succeed*, silently and completely, and the console's single `notice` line
@@ -95,7 +98,6 @@ function Toast({
   onDismiss: (id: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const toneStyles = useThemedStyles(makeToneStyles);
   const messageTones = useThemedStyles(makeMessageTones);
   const reduced = useReducedMotion();
   const [paused, setPaused] = useState(false);
@@ -141,7 +143,6 @@ function Toast({
     <Animated.View
       style={[
         styles.toast,
-        toneStyles[tone],
         { opacity },
         !reduced && {
           transform: [
@@ -154,26 +155,30 @@ function Toast({
       // honour on a phone, and the full eight seconds runs there.
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
+      accessibilityLiveRegion="polite"
       role="status"
       testID={`toast-${toast.id}`}
     >
-      <Text variant="rowSub" style={[styles.message, messageTones[tone]]}>
+      <Text variant="meta" style={[styles.message, messageTones[tone]]}>
         {toast.message}
       </Text>
       {toast.undo ? (
-        <Button
-          label="Undo"
+        <Text
+          variant="mini"
+          role="button"
           // Naming what is being undone, because "Undo" read out on its own —
-          // by a screen reader, or by anybody arriving at the button without
+          // by a screen reader, or by anybody arriving at the word without
           // having read the sentence beside it — describes nothing.
           accessibilityLabel={`Undo: ${toast.message}`}
-          variant="mini"
           onPress={() => {
             toast.undo?.();
             onDismiss(toast.id);
           }}
+          style={styles.action}
           testID={`toast-undo-${toast.id}`}
-        />
+        >
+          Undo
+        </Text>
       ) : null}
     </Animated.View>
   );
@@ -187,32 +192,29 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     alignItems: "center",
     gap: space.x2,
   },
+  // A line of text, not a card. `ground` is the only fill, and it is there so
+  // the words stay legible over whatever the editor is showing beneath them;
+  // it is sized to the line (the host centres it), so it never becomes a bar.
   toast: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.x3,
+    gap: space.x2,
     maxWidth: 460,
-    // Never edge-to-edge on a phone: the inset is what says this is a card
-    // over the editor rather than a new bar attached to it.
     marginHorizontal: space.x4,
-    paddingVertical: space.x3,
-    paddingHorizontal: space.x4,
-    borderRadius: radii.card,
-    borderWidth: 1,
-    backgroundColor: colors.surface3,
-    boxShadow: "0 18px 44px -18px rgba(0,0,0,.9)",
+    paddingVertical: space.x2,
+    paddingHorizontal: space.x3,
+    backgroundColor: colors.ground,
   },
-  message: { flexShrink: 1 },
+  message: { flexShrink: 1, color: colors.text2 },
+  // The action is an underlined word, not a button: no box, no fill.
+  // Padded so the word is a finger-sized target without drawing a box.
+  action: { textDecorationLine: "underline", paddingVertical: space.x2 },
 });
 
-const makeToneStyles = (colors: Colors) => StyleSheet.create({
-  neutral: { borderColor: colors.lineStrong },
-  warn: { borderColor: colors.warnBorder, backgroundColor: colors.warnWash },
-  crit: { borderColor: colors.critBorder, backgroundColor: colors.critWash },
-});
-
+// The tone is carried by the words alone: a warning reads as a warning in its
+// ink, with no coloured card around it.
 const makeMessageTones = (colors: Colors) => StyleSheet.create({
-  neutral: { color: colors.text },
+  neutral: { color: colors.text2 },
   warn: { color: colors.warnText },
   crit: { color: colors.critText },
 });

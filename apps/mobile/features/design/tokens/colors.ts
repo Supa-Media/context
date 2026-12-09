@@ -245,9 +245,7 @@ export const darkColors = {
    * The fill of a card or floating control lying on a screen: Home's tiles and
    * lists, the folder card, the search capsule, the round buttons. On a pointer
    * layout it is `pageSurface`, the page lighter than the chrome it lies on.
-   * On a phone the screen is one shade edge to edge (the owner, 2026-10-16),
-   * so `pageSurface` is that shade and a card needs a value of its own — see
-   * `phoneColors.ts`.
+   * A phone draws this same palette (`phoneColors.ts`).
    */
   cardSurface: "#201E1B",
   /**
