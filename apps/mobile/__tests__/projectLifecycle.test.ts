@@ -4,7 +4,7 @@
  * approval written back. There is no separate approve step: approvers sit on the step they approve (Seyi, 2026-12-07).
  */
 import { describe, expect, it } from "@jest/globals";
-import { approveStep, blockingLine, currentSteps, lifecycleAt, lifecyclePathOf, parseLifecycle, rowStep, stepsDone } from "../features/console/files/folderPage/projects/lifecycle";
+import { approveStep, blockingLine, blockStep, currentSteps, lifecycleAt, lifecycleCandidates, lifecyclePathOf, parseLifecycle, rowStep, skipStep, startLifecycle, stepsDone, unblockStep } from "../features/console/files/folderPage/projects/lifecycle";
 import { linkedFile, myApproval, shortAt } from "../features/console/files/folderPage/projects/LifecycleStatus";
 
 const HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link";
@@ -79,8 +79,61 @@ describe("project lifecycle", () => {
 
   it("lives in a folder project's own folder, and says times short and in Eastern time", () => {
     expect(lifecyclePathOf("projects/harbor", "folder")).toBe("projects/harbor/lifecycle.csv");
-    expect(lifecyclePathOf("projects/rota.md", "note")).toBeNull();
+    expect(lifecyclePathOf("projects/rota.md", "note")).toBe("projects/rota.lifecycle.csv");
     expect(shortAt("2026-12-07 10:40 AM ET")).toBe("10:40 AM Dec 7");
     expect(lifecycleAt(new Date("2026-12-07T17:17:00Z"))).toBe("2026-12-07 12:17 PM ET");
+  });
+
+  it("falls back to the nearest lifecycle.csv up the tree, single-note projects included (SUPA-191 fix 2)", () => {
+    expect(lifecycleCandidates("projects/harbor", "folder")).toEqual(["projects/harbor/lifecycle.csv", "projects/lifecycle.csv", "lifecycle.csv"]);
+    expect(lifecycleCandidates("projects/rota.md", "note")).toEqual(["projects/rota.lifecycle.csv", "projects/lifecycle.csv", "lifecycle.csv"]);
+    expect(lifecycleCandidates("projects/harbor/kitchen", "folder")).toEqual(["projects/harbor/kitchen/lifecycle.csv", "projects/harbor/lifecycle.csv", "projects/lifecycle.csv", "lifecycle.csv"]);
+  });
+
+  it("gives an archived or template project only its own copy, as projectPlace skips them", () => {
+    expect(lifecycleCandidates("archive/projects/old", "folder")).toEqual(["archive/projects/old/lifecycle.csv"]);
+    expect(lifecycleCandidates("Archive/projects/old.md", "note")).toEqual(["Archive/projects/old.lifecycle.csv"]);
+    expect(lifecycleCandidates("projects/_templates/sample", "folder")).toEqual(["projects/_templates/sample/lifecycle.csv"]);
+  });
+
+  it("starts a project's own copy from the folder's steps: states cleared, the first step active", () => {
+    const template = ["id,step,type,owner,approvers,done when", "brief,Write the brief,blocking,,Lin,all", "ux,UX review,verification,,Lint Bot,85", "qa,QA,verification,,Grace,passes"].join("\n");
+    const copy = startLifecycle(template)!;
+    expect(copy.split("\n")[0]).toBe("id,step,type,owner,approvers,done when,state,by,at,link,approved,note");
+    const steps = parseLifecycle(copy);
+    expect(steps.map((step) => step.state)).toEqual(["active", "waiting", "waiting"]);
+    expect(blockingLine(steps)?.words).toBe("Waiting on Lin to approve the brief");
+    // A template that already carries states (another project's copy) starts over all the same.
+    const used = startLifecycle(csv("a,A,blocking,Bo,,,x,,done,Bo,2026-12-01 9:00 AM ET,p.md", "b,B,blocking,Bo,,,x,,blocked,,,vendor"))!;
+    expect(parseLifecycle(used).map((step) => [step.state, step.by, step.at, step.link])).toEqual([["active", "", "", ""], ["waiting", "", "", ""]]);
+    expect(startLifecycle("id,step")).toBeNull();
+  });
+
+  it("skips an open step with who, when and why, and opens the next (Dec 7 mock)", () => {
+    const text = csv(BRIEF, "code,Code complete,blocking,Bo,,,merged,,waiting,,,");
+    const skipped = skipStep(text, "brief", "Ada", "  no brief for a fix  ", "2026-12-09 10:00 AM ET")!;
+    const steps = parseLifecycle(skipped);
+    expect(steps[0]).toMatchObject({ state: "skipped", by: "Ada", at: "2026-12-09 10:00 AM ET", note: "no brief for a fix", link: "projects/x/about.md (Grace approved; Lin waiting)" });
+    expect(steps[1]!.state).toBe("active");
+    expect(stepsDone(steps)).toEqual({ done: 1, total: 2 });
+    // A reason is required, and only the open step can be skipped.
+    expect(skipStep(text, "brief", "Ada", "   ", "x")).toBeNull();
+    expect(skipStep(text, "code", "Ada", "why", "x")).toBeNull();
+  });
+
+  it("marks an open step blocked with what blocks it, keeps its link, and unblocks it", () => {
+    const text = csv(BRIEF, "code,Code complete,blocking,Bo,,,merged,,waiting,,,");
+    const blocked = blockStep(text, "brief", "waiting on the vendor")!;
+    const steps = parseLifecycle(blocked);
+    expect(steps[0]).toMatchObject({ state: "blocked", note: "waiting on the vendor", link: "projects/x/about.md (Grace approved; Lin waiting)" });
+    expect(blockingLine(steps)).toEqual({ kind: "blocked", words: "Blocked at write the brief: waiting on the vendor" });
+    // Blocked: no approval, no skip, no second block until it is unblocked.
+    expect(approveStep(blocked, "brief", "Lin", "x")).toBeNull();
+    expect(skipStep(blocked, "brief", "Ada", "why", "x")).toBeNull();
+    expect(blockStep(blocked, "brief", "again")).toBeNull();
+    const open = parseLifecycle(unblockStep(blocked, "brief")!);
+    expect(open[0]).toMatchObject({ state: "active", note: "" });
+    expect(unblockStep(text, "brief")).toBeNull();
+    expect(blockStep(text, "brief", "")).toBeNull();
   });
 });

@@ -71,6 +71,21 @@ const NEWSLETTER_LIFECYCLE = [
   "live,Live,blocking,Mail Bot,,,deployed,,waiting,,,,",
 ].join("\n");
 
+/**
+ * The folder's own lifecycle.csv, the steps every project in it starts from (`lifecycle=1`, SUPA-191 fix 2): a
+ * project with no copy of its own (Courtyard, a single note; Website refresh, a folder) shows these as not started.
+ */
+export const FOLDER_LIFECYCLE = [
+  "id,step,type,owner,approvers,template,done when,prompt",
+  "brief,Write the brief,blocking,,Lin,projects/_templates/brief.md,the brief exists from the template and every approver approved,Two pages at most. Decision first.",
+  'fields,Estimate and fields,blocking,,,,"estimate, priority and builder set",',
+  "assign,Work assigned,blocking,,Lin,,a builder is named and Lin approved,",
+  "code,Code complete,blocking,,,,every PR on the prs line is merged,",
+  "ux,UX review,verification,,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,",
+  "qa,QA,verification,,Grace,,basic checks pass on the preview and Grace approved,",
+  "live,Live,blocking,,,,deployed and a 1-hour read is clean,",
+].join("\n");
+
 /** The GitHub source's pull requests sheet, two of them labelled with Harbor's id. Fake titles only. */
 const PR_SHEET = [
   "id,repo,number,title,author,opened,merged,deployed,lines_added,lines_removed,merge_commit,follow_up,branch,project",
@@ -214,6 +229,8 @@ export function projectsStore(options: {
   seed?: "busy" | "redesign";
   /** Draw the Harbor refit's comments block in its front note (`comments=1`, `harborComments`). */
   comments?: boolean;
+  /** Hold the folder's own lifecycle.csv (`lifecycle=1`, `FOLDER_LIFECYCLE`), for the projects with none of their own. */
+  lifecycle?: boolean;
 }): ProjectsStore {
   const seeded = seedFor(options.seed ?? "busy");
   const files = new Map((options.files ?? seeded.files).map(([path, text]) => [path, text] as [string, string]));
@@ -222,6 +239,7 @@ export function projectsStore(options: {
     const text = files.get(harbor);
     if (text !== undefined) files.set(harbor, `${text}${harborComments()}`);
   }
+  if (options.lifecycle === true && options.files === undefined) files.set(`${PROJECTS}/lifecycle.csv`, FOLDER_LIFECYCLE);
   numberProjects(files);
   const ages = options.files === undefined ? seeded.ages : (options.ages ?? {});
   const times = new Map<string, number>();
