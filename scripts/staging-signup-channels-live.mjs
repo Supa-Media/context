@@ -26,6 +26,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
+import { needsAdmission, readDoors } from "./staging-signup-channels.mjs";
 import { channelFor, convex as convexCli } from "./staging-text-signup-live.mjs";
 
 const AGENTMAIL = "https://api.agentmail.to/v0";
@@ -118,13 +119,13 @@ try {
   // 1. The host: a new address nothing was waiting for, let in (staff admit it if sign-up is invite-only).
   const hostInbox = newInbox("host");
   const entered = await client().mutation(ref("functions/waitlist:enter"), { email: hostInbox.email, source: "homepage" });
-  if (entered.status !== "admitted") {
+  if (needsAdmission(entered)) {
     const rows = await staff.query(ref("functions/admin:listWaitlist"), { status: "waiting" });
     const row = rows.rows.find((r) => r.email === hostInbox.email);
     assert.ok(row, "the host's waitlist row is not in the staff Waitlist");
     await staff.mutation(ref("functions/admin:admitWaitlist"), { ids: [row.id] });
   }
-  console.log(`  sign-up on staging is ${entered.status === "admitted" ? "open" : "invite-only"}`);
+  console.log(`  sign-up on staging is ${needsAdmission(entered) ? "invite-only" : "open"}`);
   const host = await signInWithMailedCode(hostInbox);
   // What the signed-in page sends once for an account that landed on a shared note's `/s/<token>` link.
   await host.convex.mutation(ref("functions/signupChannels:fromApp"), { touch: { path: "/s" } });
@@ -172,13 +173,8 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
   const exported = JSON.parse(convexCli(["run", "functions/usagePeople:exportRows", JSON.stringify({ since: Date.now() - 60 * 60 * 1000 })], process.env));
-  const wrong = [];
-  for (const door of doors) {
-    const row = channelFor(table, door.userId);
-    const signup = (exported?.signups ?? []).find((s) => s?.userId === door.userId);
-    console.log(`  ${door.role}: table ${row?.channel ?? "none"}, export ${signup?.channel ?? "none"} (expected ${door.expected})`);
-    if (row?.channel !== door.expected || signup?.channel !== door.expected) wrong.push(door.role);
-  }
+  const { lines, wrong } = readDoors(table, exported, doors);
+  for (const line of lines) console.log(`  ${line}`);
   assert.deepEqual(wrong, [], `wrong sign-up channel for: ${wrong.join(", ")}`);
   pass("sign-up channels: invitation, referral, and a shared-note sign-up still invite, in the table and the export");
 } finally {
