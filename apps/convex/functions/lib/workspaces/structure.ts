@@ -17,6 +17,7 @@ import { validateCustomFolders } from "../scaffold";
 import { requireWorkspaceRole, workspaceNotFound } from "../workspaceAuth";
 import { APPLY_STRUCTURE_LIMIT, APPLY_STRUCTURE_WINDOW_MS } from "./constants";
 import { folderRejectionError } from "./errors";
+import { startersFor } from "./starters";
 
 /**
  * `userId` is the authenticated caller: the app's signed-in user, or the
@@ -30,6 +31,8 @@ export async function applyStructureHandler(
     workspaceId: Id<"workspaces">;
     template: "para" | "custom";
     folders?: { folder: string; description: string }[];
+    /** Set only by `layOutTextedWorkspace`: the owner signed up by text, so starter notes carry Tex's words. */
+    signedUpByText?: boolean;
   },
 ): Promise<{ queued: boolean; template: string; folders: string[] }> {
   await requireWorkspaceRole(ctx, args.workspaceId, userId, "owner");
@@ -142,13 +145,20 @@ export async function applyStructureHandler(
   // cleared by the verification the job below records. See the schema.
   await ctx.db.patch(binding._id, { scaffoldQueuedAt: Date.now() });
 
+  const starters = await startersFor(ctx, userId, workspace, { signedUpByText: args.signedUpByText === true });
   await ctx.scheduler.runAfter(
     0,
     internal.functions.provisioning.verifyStorageBinding,
     {
       workspaceId: args.workspaceId,
       actorUserId: userId,
-      structure: { template: args.template, folders, kind: workspace.kind },
+      structure: {
+        template: args.template,
+        folders,
+        kind: workspace.kind,
+        // The three starter notes, behind `notes.starter-notes` (SUPA-205): decided here, where the flag is read.
+        ...(starters === null ? {} : { starters }),
+      },
       // Only ever true for a bucket we half-wrote ourselves. The scaffolder
       // still refuses anything it did not write, byte for byte, and still
       // `get`s every key before it `put`s it.

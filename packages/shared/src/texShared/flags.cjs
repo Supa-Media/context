@@ -118,6 +118,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-09",
     expires: "2027-02-07",
   },
+  "notes.starter-notes": {
+    label: "Starter notes",
+    description: "A new personal workspace opens with three starter notes (What I'm working on, People, Ask Tex) beside its folders, in Tex's words for a Tex sign-up.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);

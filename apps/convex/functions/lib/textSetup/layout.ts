@@ -31,7 +31,7 @@ export async function layOutTextedWorkspace(
   await ctx.db.delete(row._id);
   if (scaffoldReason !== "empty") return;
   try {
-    await applyStructureHandler(ctx, row.userId, { workspaceId, template: "para" });
+    await applyStructureHandler(ctx, row.userId, { workspaceId, template: "para", signedUpByText: true });
   } catch {
     // Every refusal there throws before it writes; the console offers it again.
     console.log(JSON.stringify({ event: "text_setup_layout_refused", workspaceId }));

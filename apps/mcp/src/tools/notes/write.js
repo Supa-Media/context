@@ -57,6 +57,7 @@ import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
+import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
 const SHARE_REQUESTS = new Set(["members", "anyone", "collect"]);
@@ -627,6 +628,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     version: put.etag,
     visibility: desiredVisibility,
   });
+  // A Tex sign-up's untouched starter notes take the person's own facts from their about note (SUPA-205).
+  if (fillsStarters(path)) await phase(store, "write_starters", () => fillTexStarters(store, body).catch(() => []));
   // And anybody who has this note open right now, so an agent's write appears
   // in their editor as it lands rather than as a conflict later.
   // A bot's login is named as its bot (`live/activityBot.js`), worked out behind the response; the console is a person.
