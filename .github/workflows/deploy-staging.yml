@@ -168,6 +168,13 @@ jobs:
       # previews only; production is never given them. Absent: no dev sign-in.
       DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
       DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
+      # Sign in with Google on the one sign-in door (SUPA-199 step 3,
+      # `functions/lib/oneSignIn/`): staging's own Google client, its redirect
+      # being this deployment's site URL plus /auth/google/callback. The
+      # switch CONTEXT_ONE_SIGNIN is off until the staging day; absent: off.
+      AUTH_GOOGLE_ID: ${{ vars.AUTH_GOOGLE_ID || secrets.AUTH_GOOGLE_ID }}
+      AUTH_GOOGLE_SECRET: ${{ secrets.AUTH_GOOGLE_SECRET }}
+      CONTEXT_ONE_SIGNIN: ${{ vars.CONTEXT_ONE_SIGNIN || secrets.CONTEXT_ONE_SIGNIN }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
