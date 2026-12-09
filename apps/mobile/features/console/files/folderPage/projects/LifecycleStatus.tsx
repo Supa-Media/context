@@ -308,13 +308,18 @@ export function LifecycleStatus({
           )}
         </View>
         {/* A step nobody receives (SUPA-201): plain words with the waiting mark, no chip. */}
-        {unreached.map((words, at) => (
-          <View key={words} style={styles.blockerAct}>
-            <StatusWords tone="waiting" variant="meta" testID={at === 0 ? "lifecycle-no-inbox" : `lifecycle-no-inbox-${at}`}>
-              {words}
-            </StatusWords>
+        {/* Set apart from the track by a step of space, so it doesn't read as one more step (Mock Verifier, 2026-12-09). */}
+        {unreached.length === 0 ? null : (
+          <View style={styles.noInbox} testID="lifecycle-no-inbox-lines">
+            {unreached.map((words, at) => (
+              <View key={words} style={styles.blockerAct}>
+                <StatusWords tone="waiting" variant="meta" testID={at === 0 ? "lifecycle-no-inbox" : `lifecycle-no-inbox-${at}`}>
+                  {words}
+                </StatusWords>
+              </View>
+            ))}
           </View>
-        ))}
+        )}
         {mine === null || head === undefined ? null : (
           <View style={styles.blockerAct} testID="lifecycle-approve-row">
             <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
@@ -536,6 +541,7 @@ const makeStyles = (colors: Colors) =>
     blocker: { flexDirection: "column", alignItems: "stretch", gap: space.x1, paddingVertical: space.x1, marginBottom: space.x1 },
     blockerLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     blockerAct: { flexDirection: "row" },
+    noInbox: { paddingTop: space.x2, gap: space.x1 },
     // The step track (the guide's call 1 mock): steps at the interface size, wrapping, done ones crossed out.
     track: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, rowGap: space.x1 },
     trackWord: { fontWeight: "400" },
