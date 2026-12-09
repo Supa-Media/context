@@ -60,7 +60,7 @@ async function settled(work, empty) {
 
 /**
  * Is Tex's browser open for this chat (the person's own, or a group's by its people), and where. Never the frame:
- * `/view/status` asks Browserbase over HTTP and never connects to the browser, takes a picture or keeps it awake
+ * `/view/status` reads the Browser Use ledger and never calls the vendor, connects to the browser, takes a picture or keeps it awake
  * (`infra/site-shots/src/viewStatus.ts`; the owner, 2026-11-04: the page took a browser screenshot on every load).
  */
 async function computerOf(env, session, chat, jobs) {

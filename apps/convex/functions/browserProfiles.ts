@@ -5,7 +5,13 @@ import { internalAction, internalQuery, type MutationCtx } from "../_generated/s
 import { internalMutation } from "./lib/rowWatch/mutations";
 
 /**
- * TEX'S SAVED BROWSER PROFILES AT BROWSERBASE: made, found and released here.
+ * TEX'S SAVED BROWSER PROFILES: made, found and released here.
+ *
+ * Browserbase went on 2026-12-09 (the owner's yes to cancel it, Dev,
+ * 2026-12-07): no new Browserbase profile is made. Rows already filed for one
+ * are still found, and released at Browserbase the way they always were, so
+ * none is left behind there; the key stays in this deployment until they are
+ * gone. What follows is the history.
  *
  * Decided by the owner, 2026-10-29 (`docs/decisions/texting-assistant/vault.md`),
  * reversing 2026-10-20/22: Tex's browser keeps its sign-ins in a Browserbase
@@ -47,10 +53,6 @@ function browserbaseKey(): { key: string; projectId: string } | null {
   return key && projectId ? { key, projectId } : null;
 }
 
-export function browserProfilesConfigured(): boolean {
-  return browserbaseKey() !== null;
-}
-
 function browserUseKey(): string | null {
   return process.env.BROWSER_USE_API_KEY || null;
 }
@@ -77,35 +79,14 @@ export async function createBrowserUseProfile(fetcher: typeof fetch = fetch): Pr
   }
 }
 
+/** A new profile at Browser Use. Browserbase makes none since 2026-12-09: Tex's browser there runs on the jar, if at all. */
 export async function createProfile(provider: BrowserProvider): Promise<string | null> {
-  return provider === "browser-use" ? await createBrowserUseProfile() : await createBrowserbaseProfile();
+  return provider === "browser-use" ? await createBrowserUseProfile() : null;
 }
 
 /** Rows written before Browser Use profiles all say `browserbase`. */
 function providerOf(row: { provider?: BrowserProvider }): BrowserProvider {
   return row.provider ?? "browserbase";
-}
-
-/** A new, empty profile at Browserbase; null when this deployment has no key or the vendor refused. */
-export async function createBrowserbaseProfile(fetcher: typeof fetch = fetch): Promise<string | null> {
-  const config = browserbaseKey();
-  if (config === null) return null;
-  try {
-    const response = await fetcher(`${API}/contexts`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "X-BB-API-Key": config.key },
-      body: JSON.stringify({ projectId: config.projectId }),
-    });
-    if (!response.ok) {
-      // The status only: the vendor's body can name the account.
-      console.log(JSON.stringify({ event: "browser_profile_create_refused", status: response.status }));
-      return null;
-    }
-    const id = ((await response.json()) as { id?: unknown })?.id;
-    return typeof id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The owner's live profile, if it has one filed under this workspace. */

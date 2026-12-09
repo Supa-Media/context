@@ -1,19 +1,17 @@
 /**
- * A Browserbase browser lives five minutes past its last use (Dev2,
- * 2026-10-15): every step Tex runs and every look or tap from the person's
+ * Tex's browser lives five minutes past its last use (Dev2, 2026-10-15):
+ * every step Tex runs and every look or tap from the person's
  * `/tex/<handle>` page pushes the end five minutes further out, and a browser
- * nobody touched for five minutes is released. Browserbase bills a kept-alive
- * browser until it is released, and cannot lengthen a running session, so the
- * vendor's own `timeout` (`SESSION_LIFETIME_S`) is only the ceiling and this
- * is what ends a browser early.
+ * nobody touched for five minutes is released. Browser Use bills a browser
+ * until it is stopped, so its own `timeout` is only the ceiling and this is
+ * what ends a browser early.
  *
  * One Durable Object per person, named by the owner tag, holding that tag,
- * its deadline and an alarm, and nothing else: never the session id, which is found again by the
- * tag when the alarm fires, as every question finds it (./browserbase.ts).
- * Without the binding (a self-hoster, or a test) the ceiling alone applies.
+ * its deadline, the browser's lease (./lease.ts) and an alarm, and nothing
+ * else: never the session id, which the Browser Use ledger keeps
+ * (./browserUseLedger.ts). Without the binding (a self-hoster, or a test)
+ * the vendor's ceiling alone applies.
  */
-
-import { ownerSessionIds, releaseSession, type BrowserbaseEnv } from "./browserbase";
 
 /** How long a browser outlives its last use. */
 export const IDLE_MS = 5 * 60 * 1000;
@@ -22,10 +20,10 @@ export const IDLE_MS = 5 * 60 * 1000;
  * they can give: a sign-in code, a captcha, a login to save, or a browser
  * handed to them (Dev2, 2026-10-28). A reply inside it lands on the same page,
  * still waiting for the code, instead of a new sign-in from the start. Still
- * under the vendor's ceiling (`SESSION_LIFETIME_S`).
+ * under the vendor's fifteen-minute ceiling.
  */
 export const HOLD_MS = 15 * 60 * 1000;
-/** How soon a release that Browserbase could not answer is tried again. */
+/** How soon a release the vendor could not answer is tried again. */
 export const RETRY_MS = 60 * 1000;
 
 export interface IdleStorage {
@@ -52,12 +50,10 @@ export type Exclusive = <T>(fn: () => Promise<T>) => Promise<T>;
 export class IdleTimer {
   constructor(
     private storage: IdleStorage,
-    private env: BrowserbaseEnv,
-    private fetcher: typeof fetch = fetch,
+    /** Stops the Browser Use session kept for this owner. */
+    private onRelease: ((owner: string) => Promise<void>) | null = null,
     private now: () => number = Date.now,
     private exclusive: Exclusive = (fn) => fn(),
-    /** Stops a Browser Use session kept for this owner. Browserbase's own release stays above. */
-    private onRelease: ((owner: string) => Promise<void>) | null = null,
   ) {}
 
   /**
@@ -101,36 +97,32 @@ export class IdleTimer {
   }
 
   /**
-   * No touch is let in while the browser is looked up and released, so a step
-   * at the five-minute mark waits, then finds no browser and starts a new one,
-   * rather than running on one being released under it. A failed lookup or
-   * release asks again in a minute, for as long as Browserbase is down
-   * (the runtime's own retries stop after six): only a browser known to be
-   * gone, or released, ends the timer.
+   * No touch is let in while the browser is released, so a step at the
+   * five-minute mark waits, then finds no browser and starts a new one,
+   * rather than running on one being released under it. A failed release
+   * asks again in a minute, for as long as the vendor is down (the runtime's
+   * own retries stop after six): only a released browser ends the timer.
    */
   async alarm(): Promise<void> {
     await this.exclusive(async () => {
       const owner = await this.storage.get<string>("owner");
-      // Armed before any call to Browserbase, so that even a handler the
+      // Armed before any call to the vendor, so that even a handler the
       // runtime resets mid-call (after 30 seconds) leaves the next try set.
       await this.storage.setAlarm(this.now() + RETRY_MS);
-      let ids: string[];
+      // Used since this alarm was set: the browser stays until its own deadline.
+      const until = await this.storage.get<number>("until");
+      if (typeof until === "number" && until > this.now()) {
+        await this.storage.setAlarm(until);
+        return;
+      }
       try {
-        ids = owner ? await ownerSessionIds(this.env, owner, this.fetcher) : [];
-        // Used since this alarm was set: the browser stays until its own deadline.
-        const until = await this.storage.get<number>("until");
-        if (typeof until === "number" && until > this.now()) {
-          await this.storage.setAlarm(until);
-          return;
-        }
-        for (const id of ids) await releaseSession(this.env, id, this.fetcher);
         if (owner && this.onRelease) await this.onRelease(owner);
       } catch {
         // The retry armed above stands.
-        console.log(JSON.stringify({ event: "site_shots_browserbase_idle_retry" }));
+        console.log(JSON.stringify({ event: "site_shots_idle_retry" }));
         return;
       }
-      console.log(JSON.stringify({ event: "site_shots_browserbase_idle_release", released: ids.length }));
+      console.log(JSON.stringify({ event: "site_shots_idle_release" }));
       await this.storage.deleteAll();
     });
   }
