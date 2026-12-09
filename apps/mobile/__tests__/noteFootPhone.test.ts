@@ -73,7 +73,19 @@ describe("a phone's note foot", () => {
     expect(LOCAL_ONLY).toBe("Your edits stay in this tab");
   });
 
-  test("a signed-in member still gets the bucket line", () => {
+  test("a signed-in member on their own bucket still gets the bucket line", () => {
+    const foot = noteFoot({
+      state: state({ status: "clean" }),
+      presence: undefined,
+      editable: true,
+      compact: true,
+      button: { label: "Save", disabled: true },
+      ownBucket: true,
+    });
+    expect(foot.durability).toBe("Saved in your bucket");
+  });
+
+  test("a signed-in member on storage Context runs reads plainly \"Saved\"", () => {
     const foot = noteFoot({
       state: state({ status: "clean" }),
       presence: undefined,
@@ -81,7 +93,7 @@ describe("a phone's note foot", () => {
       compact: true,
       button: { label: "Save", disabled: true },
     });
-    expect(foot.durability).toBe("Saved in your bucket");
+    expect(foot.durability).toBe("Saved");
   });
 
   test("and a draft autosave is about to write offers nothing either", () => {

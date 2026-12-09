@@ -15,6 +15,7 @@ export function noteFoot({
   compact,
   button,
   local = false,
+  ownBucket = false,
 }: {
   state: EditorState;
   presence: Presence | undefined;
@@ -23,6 +24,8 @@ export function noteFoot({
   button: { label: string; disabled: boolean };
   /** A visitor in local-only mode: nothing here reaches a bucket. */
   local?: boolean;
+  /** Notes kept in a bucket the owner brought: only then is it named. See `NoteProps.ownBucket`. */
+  ownBucket?: boolean;
 }): { durability: string; canDiscard: boolean; explains: boolean; manualSave: boolean } {
   /*
     The line at the foot of the document, resolved once — and the question of
@@ -78,10 +81,10 @@ export function noteFoot({
       : collaborationStatus === "local"
       ? "Saved on this device; syncing soon."
       : collaborationStatus === "syncing"
-        ? "Syncing to your bucket…"
+        ? ownBucket ? "Syncing to your bucket…" : "Syncing…"
         : collaborationStatus === "saved"
-          ? "Saved in your bucket"
-          : statusLine(state));
+          ? savedLine(ownBucket)
+          : statusLine(state, ownBucket));
   const decision =
     state.status === "error" || state.status === "conflict" || state.status === "queued";
   /*
@@ -138,7 +141,16 @@ export function noteFoot({
  * words, because none of this is visible to a pure test — `statusLine` is
  * private and every one of these is a legal `EditorState` either way.
  */
-export function statusLine(state: EditorState): string {
+/**
+ * The resting line. "Saved in your bucket" only where the owner brought the
+ * bucket; on storage Context runs, plainly "Saved" (Steve Jobs's copy call for
+ * the sign-in redo, SUPA-199, 2026-12-09).
+ */
+export function savedLine(ownBucket: boolean): string {
+  return ownBucket ? "Saved in your bucket" : "Saved";
+}
+
+export function statusLine(state: EditorState, ownBucket = true): string {
   switch (state.status) {
     case "empty":
       return "";
@@ -170,6 +182,6 @@ export function statusLine(state: EditorState): string {
       // Same reason, for a body that came off the device rather than out of the
       // bucket. `status.ts` carries how old the copy is; this says only where
       // it came from.
-      return state.fromCache === true ? "Read from this device" : "Saved in your bucket";
+      return state.fromCache === true ? "Read from this device" : savedLine(ownBucket);
   }
 }
