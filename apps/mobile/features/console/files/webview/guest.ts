@@ -43,6 +43,7 @@ import type { ImageHostRef } from "../imageBlock";
 import { EMOJI_IMAGE_TARGET, type EmojiHostRef } from "../emoji/host";
 import { pluginSuggestSource, type PluginSuggestRef } from "../pluginSuggest";
 import { guestExtras } from "./guestExtras";
+import { showStarterAskRoom, starterAskSlot, watchStarterAskRoom } from "../liveEditorWeb/starterAskSlot";
 import {
   PROTOCOL_VERSION,
   acceptsChange,
@@ -520,7 +521,8 @@ export function mountGuest(
       */
       pluginSuggest: pluginSuggestSource(suggests),
       insetBottom: () => inset,
-      extra: extras.extensions,
+      // The room under the Ask Tex starter's first paragraph (A-P25); see `askSlot`.
+      extra: [extras.extensions, starterAskSlot()],
     }),
     parent: root,
   });
@@ -629,10 +631,13 @@ export function mountGuest(
    * would be a React Native layout pass per keystroke on the most expensive
    * mount in the app. One a frame is a resize the eye cannot outrun.
    */
-  const heights = coalesce(
-    () => bridge.post({ v: PROTOCOL_VERSION, type: "height", height: documentHeight(view) }),
-    schedule,
-  );
+  const heights = coalesce(() => {
+    bridge.post({ v: PROTOCOL_VERSION, type: "height", height: documentHeight(view) });
+    // Whatever moved the document's height may have moved the Ask Tex room too.
+    askTops.request();
+  }, schedule);
+  // Where the Ask Tex starter's room is — see the `ask-slot` message.
+  const askTops = watchStarterAskRoom(view, (box) => bridge.post({ v: PROTOCOL_VERSION, type: "ask-slot", box }), schedule);
   /** See the `caret` message. Nothing is sent when CodeMirror cannot answer. */
   const carets = coalesce(() => {
     const box = caretBox(view);
@@ -890,6 +895,11 @@ export function mountGuest(
           (command.name === "insertLink" && command.ask === true) || command.name === "editLink"
             ? (text: string) => bridge.post({ v: PROTOCOL_VERSION, type: "link-request", text })
             : undefined;
+        if (command.name === "askSlot") {
+          showStarterAskRoom(view, command.height);
+          askTops.request();
+          return;
+        }
         runCommand(view, command, askLink);
         return;
       }
@@ -970,6 +980,7 @@ export function mountGuest(
     destroy: () => {
       changes.cancel();
       heights.cancel();
+      askTops.cancel();
       carets.cancel();
       resize?.disconnect();
       owner.removeEventListener("selectionchange", onSelectionChange);

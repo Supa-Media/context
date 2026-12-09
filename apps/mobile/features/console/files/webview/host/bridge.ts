@@ -58,6 +58,8 @@ export interface HostSink extends ExtrasSink {
   onHeight?: (height: number) => void;
   /** Where the caret is inside the document — see the `caret` message. */
   onCaret?: (caret: { top: number; bottom: number }) => void;
+  /** Where the Ask Tex starter's room is in the web view — see the `ask-slot` message. */
+  onAskSlot?: (box: { top: number; left: number } | null) => void;
   /** What the caret's line is — see the `line-state` message. */
   onLineState?: (state: LineState) => void;
   /** The guest failed to start. A blank rectangle otherwise. */
@@ -159,6 +161,11 @@ export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" 
   /** How many points of the editor something else is covering. */
   setInset: (bottom: number) => void;
   /**
+   * Room for the Ask Tex starter's button, this tall, or `null` for none — the
+   * `askSlot` command, kept here and sent again to a guest that reloads.
+   */
+  setAskSlot: (height: number | null) => void;
+  /**
    * Which note is open, and which paths the console knows of.
    *
    * A relative link cannot be resolved without the first, and the guest has no
@@ -236,6 +243,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
   let vars: Readonly<Record<string, string>> = {};
   let showMarkdown = false;
   let inset = 0;
+  let askSlot: number | null = null;
   /**
    * What the guest is believed to hold.
    *
@@ -372,6 +380,11 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
       vars = next;
       post({ v: PROTOCOL_VERSION, type: "theme", vars: next });
     },
+    setAskSlot: (height) => {
+      if (height === askSlot && ready) return;
+      askSlot = height;
+      post({ v: PROTOCOL_VERSION, type: "command", command: { name: "askSlot", height } });
+    },
     setInset: (bottom) => {
       if (bottom === inset && ready) return;
       inset = bottom;
@@ -434,6 +447,9 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           send(encode({ v: PROTOCOL_VERSION, type: "links", path: linkPath, paths: linkPaths }));
           send(encode({ v: PROTOCOL_VERSION, type: "suggest", available: suggesting }));
           extras.resend((extra) => send(encode(extra)));
+          if (askSlot !== null) {
+            send(encode({ v: PROTOCOL_VERSION, type: "command", command: { name: "askSlot", height: askSlot } }));
+          }
           if (!crdtMode && crdtSnapshot === null) {
             send(encode({ v: PROTOCOL_VERSION, type: "doc", text: doc, ...(revision === "" ? {} : { revision }) }));
             known = doc;
@@ -508,6 +524,21 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           */
           if (!Number.isFinite(message.height) || message.height < 0) return;
           sink.onHeight?.(message.height);
+          return;
+        case "ask-slot":
+          // A layout fact like `height`: not gated on `editable`, refused when unusable.
+          if (message.box === null) {
+            sink.onAskSlot?.(null);
+            return;
+          }
+          if (
+            typeof message.box !== "object" ||
+            !Number.isFinite(message.box.top) ||
+            !Number.isFinite(message.box.left)
+          ) {
+            return;
+          }
+          sink.onAskSlot?.({ top: message.box.top, left: message.box.left });
           return;
         case "caret":
           if (!Number.isFinite(message.top) || !Number.isFinite(message.bottom)) return;

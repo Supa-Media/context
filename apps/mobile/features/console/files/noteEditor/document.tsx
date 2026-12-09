@@ -13,6 +13,7 @@ import { LiveEditor } from "../LiveEditor";
 import { Properties } from "./Properties";
 import { StarterLine } from "./StarterLine";
 import { StarterAskPlacement } from "./StarterAskPlacement";
+import { StarterAsk } from "./StarterAsk";
 import { isAskStarter, onlyStarterMark } from "./starterLine";
 import { changeProperty } from "./propertyEdit";
 import { NoteRoutineBar, type NoteEdit } from "../../routines/RoutineBar";
@@ -554,6 +555,22 @@ export function noteDocument(view: NoteView) {
           titleNote={titleNote}
           propertyHost={chipsOn ? chipHost : null}
           starterAskHost={askStarter ? askHost : null}
+          /*
+            Native's wide layout: the editor fills its region and scrolls itself,
+            so the button goes over the room it keeps under the first paragraph
+            (A-P25). At compact `StarterAskPlacement` draws it after the
+            content-sized editor, and the web portals it into `askHost`.
+          */
+          starterAsk={
+            askStarter && !compact && Platform.OS !== "web" ? (
+              <StarterAsk
+                text={presence?.collaboration?.text ?? state.draft}
+                path={state.path ?? null}
+                gutter={0}
+                compact={false}
+              />
+            ) : undefined
+          }
           /*
             The caret went under the keyboard and the editor cannot reach it.
             Compact only, because the editor scrolls itself everywhere else —

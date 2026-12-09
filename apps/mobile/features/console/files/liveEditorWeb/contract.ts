@@ -8,6 +8,7 @@
  * module graph. Types only.
  */
 
+import type { ReactNode } from "react";
 import type { SharedDoc } from "../../presence/sharedDoc";
 import type { PresenceMember } from "../../presence/protocol";
 import type { DurableCollaboration } from "../../collaboration/durable";
@@ -186,9 +187,17 @@ export interface LiveEditorProps {
   /**
    * The element the Ask Tex starter's button is drawn into, put in a box under
    * the note's first paragraph (`starterAskSlot.ts`); absent for no box. Web
-   * only: native draws the button after its content-sized editor instead.
+   * only: native draws the button after its content-sized editor at compact,
+   * and as `starterAsk` everywhere wider.
    */
   starterAskHost?: HTMLElement | null;
+  /**
+   * The Ask Tex starter's button, for native's wide layout (A-P25): the editor
+   * keeps room for it under the first paragraph and this is drawn over that
+   * room, so it sits under the sentence and scrolls with it. Absent for none.
+   * Native only; the web uses `starterAskHost`.
+   */
+  starterAsk?: ReactNode;
   /**
    * Who else has this note open, and where to send this editor's own caret.
    *

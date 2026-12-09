@@ -102,3 +102,76 @@ export function showStarterAskSlot(view: EditorView, host: HTMLElement | null): 
   if (current === host) return;
   view.dispatch({ effects: setStarterAskHost.of(host) });
 }
+
+/**
+ * Native's half (A-P25): the same box, empty and `height` CSS pixels tall, or
+ * `null` to take it away. A phone's editor is a web view, so the button cannot
+ * be put inside it; the guest keeps the room here and says where it is (the
+ * `ask-slot` message), and the host draws its own button over that room. On a
+ * wide screen the editor fills its region and scrolls itself, so a button drawn
+ * after the editor would sit at the bottom of the screen; this keeps it under
+ * the sentence there too.
+ */
+const spacers = new WeakMap<EditorView, HTMLElement>();
+
+export function showStarterAskRoom(view: EditorView, height: number | null): void {
+  if (height === null) {
+    showStarterAskSlot(view, null);
+    return;
+  }
+  let spacer = spacers.get(view);
+  if (spacer === undefined) {
+    spacer = view.dom.ownerDocument.createElement("div");
+    spacer.setAttribute("aria-hidden", "true");
+    spacers.set(view, spacer);
+  }
+  spacer.style.height = `${Math.round(height)}px`;
+  showStarterAskSlot(view, spacer);
+  // A new height in the same box changes no decoration, so ask for a measure.
+  view.requestMeasure();
+}
+
+/**
+ * Report where the room is whenever it may have moved: `request` after an edit
+ * or resize, and the editor's own scroller scrolling. One report a frame, and
+ * only when the place changed, because a scroll fires it many times.
+ */
+export function watchStarterAskRoom(
+  view: EditorView,
+  report: (box: { top: number; left: number } | null) => void,
+  schedule: (flush: () => void) => void,
+): { request: () => void; cancel: () => void } {
+  let last = "none";
+  let pending = false;
+  let cancelled = false;
+  const flush = () => {
+    pending = false;
+    if (cancelled) return;
+    const box = starterAskRoomBox(view);
+    const key = box === null ? "none" : `${box.top},${box.left}`;
+    if (key === last) return;
+    last = key;
+    report(box);
+  };
+  const request = () => {
+    if (pending || cancelled) return;
+    pending = true;
+    schedule(flush);
+  };
+  view.scrollDOM.addEventListener("scroll", request, { passive: true });
+  return {
+    request,
+    cancel: () => {
+      cancelled = true;
+      view.scrollDOM.removeEventListener("scroll", request);
+    },
+  };
+}
+
+/** Where the room is, from the top left of the view's window, or `null` when there is none. */
+export function starterAskRoomBox(view: EditorView): { top: number; left: number } | null {
+  const box = view.dom.querySelector(".cm-lp-starter-ask-slot");
+  if (box === null) return null;
+  const rect = box.getBoundingClientRect();
+  return { top: Math.round(rect.top), left: Math.round(rect.left) };
+}

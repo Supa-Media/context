@@ -89,6 +89,13 @@ export type EditorCommand =
   /** A starter note's empty-item hint (`starterItemHint.ts`), or `null`. Draws only; never focuses. */
   | { name: "itemHint"; text: string | null }
   /**
+   * Room for the Ask Tex starter's button under the note's first paragraph,
+   * this many CSS pixels tall, or `null` for none (`starterAskSlot.ts`). Native
+   * only: the guest keeps the room and says where it is (`ask-slot`), and the
+   * host draws its own button over it. Draws only; never focuses.
+   */
+  | { name: "askSlot"; height: number | null }
+  /**
    * `[[]]`, caret between the brackets, with the `[[` completion opened
    * immediately — A2 in the editor-polish sweep. See `docs/decisions/app-and-console.md`,
    * "A link key on the accessory bar", for why this key exists at all: it
@@ -172,6 +179,13 @@ export function decodeCommand(value: unknown): EditorCommand | null {
       const text = (command as { text?: unknown }).text;
       return text === null || (typeof text === "string" && text.length <= 200) ? { name: "itemHint", text } : null;
     }
+    case "askSlot": {
+      const height = (command as { height?: unknown }).height;
+      if (height === null) return { name: "askSlot", height: null };
+      return typeof height === "number" && Number.isFinite(height) && height >= 0 && height <= 400
+        ? { name: "askSlot", height }
+        : null;
+    }
     case "insertLink":
       return (command as { ask?: unknown }).ask === true ? { name: "insertLink", ask: true } : { name: "insertLink" };
     case "applyLink": {
@@ -199,9 +213,13 @@ export function decodeCommand(value: unknown): EditorCommand | null {
 
 /** Would running this change the document? */
 export function writesDocument(command: EditorCommand): boolean {
-  // `cancelLink` only puts a selection back; `titleHint` and `itemHint` only draw.
+  // `cancelLink` only puts a selection back; `titleHint`, `itemHint` and `askSlot` only draw.
   return (
-    command.name !== "blur" && command.name !== "cancelLink" && command.name !== "titleHint" && command.name !== "itemHint"
+    command.name !== "blur" &&
+    command.name !== "cancelLink" &&
+    command.name !== "titleHint" &&
+    command.name !== "itemHint" &&
+    command.name !== "askSlot"
   );
 }
 
@@ -503,6 +521,13 @@ export type ToHost =
    * on an edit — coalesced to one message a frame, like every other.
    */
   | { v: number; type: "caret"; top: number; bottom: number }
+  /**
+   * Where the room an `askSlot` command made is, in CSS pixels from the top and
+   * left of the web view, or `null` when there is none. Sent when it moves: an edit
+   * above it, a resize, or the editor's own scroller scrolling, which is why
+   * it is measured against the view and not the document.
+   */
+  | { v: number; type: "ask-slot"; box: { top: number; left: number } | null }
   | { v: number; type: "line-state"; style: LineState["style"]; list: LineState["list"]; selected?: boolean } // Aa lights it; B I U over a selection
   /** The guest failed to start. Surfaced rather than left as a blank rectangle. */
   | { v: number; type: "failed"; message: string }
@@ -686,6 +711,7 @@ export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
   "focus",
   "height",
   "caret",
+  "ask-slot",
   "line-state",
   "failed",
   "open-link",
