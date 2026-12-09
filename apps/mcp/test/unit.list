@@ -561,3 +561,4 @@ test/siteOn.test.mjs
 test/mockMakers.test.mjs
 test/formAnswersUntrusted.test.mjs
 test/delegateSeat.test.mjs
+test/bindingRefresh.test.mjs

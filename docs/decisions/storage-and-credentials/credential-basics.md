@@ -119,6 +119,18 @@ to prevent:
   and the object's member check are live on every request) and every change to
   the binding's own rows clears it, so what can lag is a plan's note cap, a
   feature switch or a search index's descriptor, by one request.
+- **The refresh behind is spaced** (2026-12-09, SUPA-180 "Client
+  disconnected", option A by Steve Jobs). Unspaced, every request that found
+  the copy past fresh asked `/gateway/binding` again: about 5,100 calls a day
+  in production, several at once for a busy workspace, and in a Convex slow
+  stretch each one waited out the 8 s abort and Convex reported "Client
+  disconnected". With `BINDING_REFRESH_SPACING=on` an isolate starts at most
+  one refresh per workspace a minute, and after a failed one waits five
+  minutes (`store/bindingRefresh.js`). What it gives up: what can lag behind a
+  served copy (above) may lag a minute longer, or five after a failure, never
+  past `SERVE_STALE_MS`; who may read is still decided live. Off by default
+  until the staff read; `test/bindingRefresh.test.mjs` and the spacing test in
+  `test/objectBinding.test.mjs` fail if the gate goes.
 - **A miss is kept beside the request, not before it** (2026-11-24, Speed:
   `ws.binding.put` queued behind the request's own calls to the same object,
   a median 241 ms in search). Where the control plane had to be asked, its

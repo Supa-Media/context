@@ -18,6 +18,7 @@ import { objectFirstMail } from "./store/objectMail.js";
 import { objectFirstBots } from "./store/objectBots.js";
 import { objectFirstComments } from "./store/objectComments.js";
 import { openedFromObject } from "./store/objectBinding.js";
+import { mayRefresh, refreshEnded } from "./store/bindingRefresh.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
 import { treeNoteCount } from "./tree/names.js";
 import { ControlPlaneError } from "./controlPlane.js";
@@ -77,10 +78,13 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
   // Where it came from, for the entry point's timings (`http/mcpRoute.js`): a source and a short code, never a key.
   const from = { source: fromObject.opened !== null ? "object" : "control_plane", reason: typeof fromObject.reason === "string" && /^[a-z_]{1,32}$/.test(fromObject.reason) ? fromObject.reason : null };
   if (fromObject.opened !== null) {
-    logged("object");
+    // A kept copy past fresh was served; the control plane is asked behind the response, for the next request, at
+    // most once per workspace per spacing where `BINDING_REFRESH_SPACING` is on (`store/bindingRefresh.js`).
+    const refresh = typeof fromObject.refresh === "function";
+    const refreshing = refresh && mayRefresh(env, session.workspaceId);
+    logged("object", refresh && !refreshing ? { refreshSkipped: true } : {});
     sources.set(fromObject.opened, from);
-    // A kept copy past fresh was served; the control plane is asked behind the response, for the next request.
-    if (typeof fromObject.refresh === "function") later(refreshBehind(session, controlPlane, fromObject.refresh));
+    if (refreshing) later(refreshBehind(session, env, controlPlane, fromObject.refresh));
     return fromObject.opened;
   }
   let opened;
@@ -128,13 +132,15 @@ function unbound(from, ms) {
 }
 
 /** Ask the control plane for the binding and keep it in the object. Never throws: a failed refresh is tried next time. */
-async function refreshBehind(session, controlPlane, keep) {
+async function refreshBehind(session, env, controlPlane, keep) {
   try {
     // Asked as the store was opened: Tex's setup read as that (`session.js` `sessionForSetup`), never as the person.
     const opened = await controlPlane.getStorageBinding(session.accessToken, session.workspaceId, ...(session.setupRead === true ? [undefined, { setupRead: true }] : []));
     const kept = await keep(opened);
+    refreshEnded(env, session.workspaceId, true);
     console.log(JSON.stringify({ event: "workspace_binding_refreshed", workspaceId: session.workspaceId, kept: kept?.kept === true, keptReason: kept?.reason ?? null }));
   } catch {
+    refreshEnded(env, session.workspaceId, false);
     console.log(JSON.stringify({ event: "workspace_binding_refreshed", workspaceId: session.workspaceId, kept: false, keptReason: "refresh_failed" }));
   }
 }
