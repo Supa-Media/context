@@ -268,3 +268,26 @@ test("a close is refused: the step is named with what clears it, and its row sta
   save(psheet(BLOCKED.replace('"blocked"', '"done"')));
   assert.deepEqual(watch.pinnedIn("workhorse", noteId), [], "the step moving to done clears it");
 });
+
+test("a parked step is open but holds the steps after it: nothing is current while it leads", () => {
+  const steps = lifecycleSteps(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,parked,Steve Jobs,,Dec 14 backlog review,", "code,Code complete,blocking,Workhorse,,,waiting,,,,"));
+  assert.equal(steps[0].state, "parked", "parked is a state of its own, not read as waiting");
+  assert.deepEqual(currentSteps(steps), [], "a parked first step holds the rest");
+  const run = lifecycleSteps(sheet("brief,Write the brief,blocking,Steve Jobs,,,done,,,,", "ux,UX review,verification,Urkel,,,waiting,,,,", "qa,QA,verification,Bug Basher,,,parked,,,waiting on Dec 14,", "a11y,Accessibility,verification,Urkel,,,waiting,,,,"));
+  assert.deepEqual(currentSteps(run).map((step) => step.id), ["ux"], "a verification run stops at a parked step");
+});
+
+test("a parked row doesn't pin anyone; a waiting row still does", { skip }, () => {
+  const { inbox, watch, save, rows } = world({ pinned: true });
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,waiting,,,,", "code,Code complete,blocking,Workhorse,,,waiting,,,,"));
+  const noteId = rows.byPath(SHEET).noteId;
+  assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1, "a waiting row pins its owner");
+  assert.equal(watch.pinnedIn("urkel", noteId).length, 1, "and its approver");
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,parked,Steve Jobs,2026-12-09 2:30 PM ET,Dec 14 backlog review,", "code,Code complete,blocking,Workhorse,,,waiting,,,,"));
+  for (const bot of ["steve-jobs", "urkel", "workhorse"]) {
+    assert.deepEqual(watch.pinnedIn(bot, noteId), [], `${bot} is not pinned by a parked step or the steps it holds`);
+    assert.equal(inbox.check(bot).length, 0, `${bot}'s queue has no row for it`);
+  }
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,waiting,,,,", "code,Code complete,blocking,Workhorse,,,waiting,,,,"));
+  assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1, "unparked, it pins again");
+});
