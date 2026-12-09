@@ -94,6 +94,12 @@ const FLAGS = Object.freeze({
     expires: "2027-02-26",
     staff: true,
   },
+  "files.tree-copy-stopped": {
+    label: "Tree copy stopped",
+    description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
+    added: "2026-12-09",
+    expires: "2027-03-08",
+  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
