@@ -497,7 +497,9 @@ Every area that person owns is reached through the seat, so this reverses
   sets the connection's own person's card and takes no area. A write that
   changes `delegate:` or `dead_letter:` on someone else's person card is
   refused (`tools/notes/personSeat.js` `seatChangeRefusal`), from an agent's
-  `write` and from the app's own save (`live/noteWriteRoute.js`) alike.
+  `write`, the app's own save (`live/noteWriteRoute.js`) and, inside the
+  workspace object, every save it runs, the live editor's commits included
+  (`workspaceStore/seatCheck.js`; Bug Basher's QA of #662).
 - **The bots page shows it (placement A, Seyi and Steve Jobs, Dec 9 2026).**
   A card above the bot list, "Your delegate" and "Missed asks go to", each a
   dropdown of the reader's own bots (`areas/DelegateBar.tsx`). It reads and
@@ -506,4 +508,4 @@ Every area that person owns is reached through the seat, so this reverses
   drawn only while `CONTEXT_DELEGATE_SEAT` is on for the reader.
 - **No new area delegates.** `manage area { delegate: "<bot>" }` is refused
   with the fix; `delegate: null` still takes an old line away.
-- Tests: `apps/mcp/test/delegateSeat.test.mjs`, `apps/mcp/test/delegateBar.test.mjs`.
+- Tests: `apps/mcp/test/delegateSeat.test.mjs`, `apps/mcp/test/delegateBar.test.mjs`, `apps/mcp/test/seatInObject.test.mjs`.

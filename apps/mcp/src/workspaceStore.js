@@ -255,6 +255,9 @@ export class WorkspaceStore {
       arm: () => this.tex().arm(),
     });
     store.areaRoutines = routines;
+    // The delegate seat's guard in this object's save paths (`workspaceStore/seatCheck.js`).
+    store.seatSetting = () => this.env?.CONTEXT_DELEGATE_SEAT;
+    store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.tex().arm() });
     botMail = botMailWatch(sql, {

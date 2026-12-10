@@ -33,6 +33,7 @@ import { objectRowId } from "./treeOps.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
 import { lastWriteEach } from "./lastWrite.js";
 import { memoRefusedHere, storedTextAt } from "./memoCheck.js";
+import { seatRefusedHere } from "./seatCheck.js";
 
 /** A flush whose live rows moved while the save was computed. The transaction rolls back; the save runs again. */
 class FlushConflict extends Error {}
@@ -352,6 +353,9 @@ async function serveInObject(store, fields, run) {
       // A save that posts in a memo, or turns one on or off, as someone who may not: refused, and nothing is flushed.
       const refused = memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer });
       if (refused !== null) return timed({ served: true, error: refused, writes: [], deletes: [] });
+      // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
+      const seatRefused = seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer });
+      if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
       if (held.flush(store.transact) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);

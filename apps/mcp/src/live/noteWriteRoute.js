@@ -186,6 +186,7 @@ export async function handleNoteWrite(request, store, session) {
     if (CONFLICT_CODES.has(code)) return conflict("changed", stored.etag);
     // The workspace object's own memo check (`workspaceStore/memoCheck.js`): said, never handed back to be saved elsewhere.
     if (code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
+    if (code === "SEAT_READ_ONLY") return refusedSeat(String(error.message));
     if (UNSAFE_CODES.has(code)) return json({ error: "unsafe", code: "STORAGE_UNSAFE", message: UNSAFE_MESSAGE }, 503);
     // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before.
     if (code !== "") return notServed(store, "engine_refused");

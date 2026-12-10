@@ -30,6 +30,7 @@ import { committed } from "./committed.js";
 import { isNoteId } from "../store/noteIdKeys.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { memoRefusedHere } from "./memoCheck.js";
+import { seatRefusedHere } from "./seatCheck.js";
 
 const NOTE_KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
 const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -70,6 +71,8 @@ export async function serveCreateNote(store, fields) {
   // and the refusal goes back to be said, never put the long way.
   const refused = memoRefusedHere(store, { path, stored: null, next: text, writer: fields.writer });
   if (refused !== null) return timed({ served: false, reason: "mail_read_only", refused });
+  const seatRefused = seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored: null, next: text, writer: fields.writer });
+  if (seatRefused !== null) return timed({ served: false, reason: "mail_read_only", refused: seatRefused });
   // The key is a fresh id: somebody already at it is the gateway's to name (`NoteCreateRaced`), from its own put.
   const written = await objects.put(key, text, { ...metadataOf(fields), onlyIf: { etagDoesNotMatch: "*" } });
   if (written === null) return timed({ served: false, reason: "key_held" });
