@@ -31,7 +31,7 @@ export function HereMark({
   return (
     <View onLayout={onLayout} testID={testID} style={[styles.wrap, style]}>
       {size === null ? null : (
-        <SketchMark look="marker" width={size.width} height={size.height} color={colors.hereWash} seed={seed} />
+        <SketchMark look="marker" width={size.width} height={size.height} color={colors.hereWash} seed={seed} markerOpacity={0.92} />
       )}
       {children}
     </View>
@@ -41,7 +41,8 @@ export function HereMark({
 const styles = StyleSheet.create({
   wrap: {
     position: "relative",
-    alignSelf: "flex-start",
+    // Centred on the row, like the glyph beside it.
+    alignSelf: "center",
     flexShrink: 1,
     minWidth: 0,
   },
