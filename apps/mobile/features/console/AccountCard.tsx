@@ -5,8 +5,8 @@ import { PressRow } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { MARGIN } from "../design/components/popoverPlacement";
 import { radii, space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { SketchBox } from "../design/components/sketch/SketchBox";
+import { useThemedStyles, type Colors } from "../design/theme";
+import { HereMark } from "../design/components/HereMark";
 
 /**
  * The card the account button opens: who you are, then the workspaces, then
@@ -114,7 +114,6 @@ export function AccountCard({
   onDismiss: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const view = useWindowDimensions();
   const box = cardPlacement(anchor, view);
 
@@ -168,9 +167,9 @@ export function AccountCard({
                         <View style={styles.leading}>{row.leading}</View>
                       )}
                       {row.checked === true ? (
-                        <SketchBox look="marker" color={colors.hereWash} opaque seed={row.label} style={styles.current}>
+                        <HereMark seed={row.label} style={styles.current}>
                           {words}
-                        </SketchBox>
+                        </HereMark>
                       ) : (
                         words
                       )}
