@@ -125,6 +125,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-06",
     expires: "2027-01-05",
   },
+  "gateway.workspace-shards": {
+    label: "Workspace object shards",
+    description: "The gateway reads a workspace's notes from four shard objects picked by each note's first folder, instead of the one workspace object, for a workspace whose shards were backfilled. Off until the write path (M2) and the listings (M3) land.",
+    added: "2026-12-10",
+    expires: "2027-03-10",
+  },
   "onboarding.text-tex": {
     label: "Text Tex after web sign-up",
     description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",

@@ -135,6 +135,9 @@ export interface S3GatewayCredential {
   notesBackfilledAt?: number;
   /** Row changes the object has not taken yet (`workspaceObjectPush.ts`): read by the control plane until they land. */
   notesBehind?: true;
+  /** The object split's shard map and its version (`apps/mcp/src/workspaceStore/shards.js`); only with `notesHome: "object"`. */
+  shardMap?: Array<{ segment: string; shard: number }>;
+  shardMapVersion?: number;
 }
 
 export type GatewayCredential = S3GatewayCredential;

@@ -134,7 +134,12 @@ export const getBindingForGatewayHandler = async (
 
   // Where the workspace's note texts are read from while they move into its object (`functions/workspaceObjects.ts`):
   // absent while `bucket`, so every store built from this credential, the gateway's and the console's, routes by it.
-  const notes: { home: "bucket" | "dual" | "object"; backfilledAt?: number } | null = await ctx.runQuery(
+  const notes: {
+    home: "bucket" | "dual" | "object";
+    backfilledAt?: number;
+    shardMap?: Array<{ segment: string; shard: number }>;
+    shardMapVersion?: number;
+  } | null = await ctx.runQuery(
     internal.functions.workspaceObjectsRows.recordFor,
     { workspaceId: args.workspaceId },
   );
@@ -160,6 +165,10 @@ export const getBindingForGatewayHandler = async (
     ...(notes === null || notes.home === "bucket" ? {} : { notesHome: notes.home }),
     ...(notes?.backfilledAt === undefined || notes.home === "bucket" ? {} : { notesBackfilledAt: notes.backfilledAt }),
     ...(behind ? { notesBehind: true as const } : {}),
+    // The object split's map, whole, and only where the notes live in the object (`workspaceObjects.ts` schema).
+    ...(notes?.home === "object" && notes.shardMap !== undefined && notes.shardMapVersion !== undefined
+      ? { shardMap: notes.shardMap.map(({ segment, shard }) => ({ segment, shard })), shardMapVersion: notes.shardMapVersion }
+      : {}),
   };
 };
 
