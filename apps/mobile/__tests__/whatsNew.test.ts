@@ -220,13 +220,15 @@ describe("the account menu row", () => {
         whatsNew: { week: 5, unread: true, onOpen: () => opened.push("open") },
       }),
     );
-    expect(ui.find("account-switcher-activity")).not.toBeNull();
+    // No dot on the closed button: the unread week is said in its name.
+    expect(ui.find("account-switcher-activity")).toBeNull();
     expect(ui.find("account-switcher")!.getAttribute("aria-label")).toContain("what's new is unread");
     ui.press("account-switcher");
     const row = ui.find("switcher-whats-new")!;
     expect(row.textContent).toContain("What's new");
     expect(row.textContent).toContain("week 5");
-    expect(ui.find("switcher-whats-new-dot")).not.toBeNull();
+    // Unread is drawn as a bold name, not a dot.
+    expect(ui.find("switcher-whats-new-dot")).toBeNull();
     ui.press("switcher-whats-new");
     expect(opened).toEqual(["open"]);
     expect(ui.find("account-card")).toBeNull();

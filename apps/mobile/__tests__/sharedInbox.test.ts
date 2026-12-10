@@ -193,14 +193,14 @@ function menu(shared?: { unseen: number; onOpen: () => void }) {
 }
 
 describe("the account menu row", () => {
-  test("says @shared and nothing else; something new dots it and the closed button", () => {
+  test("says @shared and nothing else; something new is said in the button and bolds the row, no dot", () => {
     const opened: string[] = [];
     const ui = menu({ unseen: 2, onOpen: () => opened.push("open") });
-    expect(ui.find("account-switcher-activity")).not.toBeNull();
+    expect(ui.find("account-switcher-activity")).toBeNull();
     expect(ui.find("account-switcher")!.getAttribute("aria-label")).toContain("something new in @shared");
     ui.press("account-switcher");
     expect(ui.find("switcher-shared")!.textContent).toBe("@shared");
-    expect(ui.find("switcher-shared-dot")).not.toBeNull();
+    expect(ui.find("switcher-shared-dot")).toBeNull();
     ui.press("switcher-shared");
     expect(opened).toEqual(["open"]);
     expect(ui.find("account-card")).toBeNull();

@@ -351,41 +351,41 @@ describe("the phone's account sheet", () => {
   const within = (app: ReturnType<typeof mountConsole>, id: string) =>
     app.find("menu-sheet")!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-  test("the tick is at the row's right edge, after the name", () => {
+  test("the workspace you are in is a highlighter swipe behind its name, not a tick", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
     const row = within(app, "switcher-context-nora")!;
     expect(row.getAttribute("aria-checked")).toBe("true");
     const label = within(app, "sheet-label-ctx:nora")!;
-    const tick = within(app, "sheet-tick-ctx:nora")!;
     expect(label.textContent).toContain("@nora");
-    // The tick follows the name, and is the last thing in the row.
-    expect(label.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.lastElementChild).toBe(tick);
+    // The swipe wraps the name; there is no check icon in the row any more.
+    const swipe = within(app, "sheet-current-ctx:nora")!;
+    expect(swipe.contains(label)).toBe(true);
+    expect(within(app, "sheet-tick-ctx:nora")).toBeNull();
     app.unmount();
   });
 
-  test("Settings, Meetings, Tex and Trash are buttons above the workspaces", () => {
+  test("the workspaces come first, then the quieter rows: Settings and Meetings after them", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
     const ids = Array.from(app.find("menu-sheet")!.querySelectorAll('[data-testid^="switcher-"]')).map((node) =>
       node.getAttribute("data-testid"),
     );
-    const firstWorkspace = ids.findIndex((id) => id!.startsWith("switcher-context-"));
-    expect(ids.indexOf("switcher-settings")).toBeLessThan(firstWorkspace);
-    expect(ids.indexOf("switcher-meetings")).toBeLessThan(firstWorkspace);
+    const lastWorkspace = ids.map((id) => id!.startsWith("switcher-context-")).lastIndexOf(true);
+    expect(ids.indexOf("switcher-settings")).toBeGreaterThan(lastWorkspace);
+    expect(ids.indexOf("switcher-meetings")).toBeGreaterThan(lastWorkspace);
     // A changed workspace is a dot, never a second line of words.
     expect(app.find("menu-sheet")!.textContent).not.toContain("changed");
     app.unmount();
   });
 
-  test("no Cancel row; the sun beside your name switches the look", () => {
+  test("no Cancel row; the light or dark switch is a quiet row", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
     expect(app.find("menu-item-cancel")).toBeNull();
-    const sun = within(app, "switcher-appearance")!;
-    expect(sun.getAttribute("aria-label")).toMatch(/^(Light|Dark) mode$/);
-    expect(sun.textContent).toBe("");
+    const switcher = within(app, "switcher-appearance")!;
+    expect(switcher.getAttribute("aria-label")).toMatch(/^(Light|Dark) mode$/);
+    expect(switcher.textContent).toMatch(/^(Light|Dark) mode$/);
     app.unmount();
   });
 });

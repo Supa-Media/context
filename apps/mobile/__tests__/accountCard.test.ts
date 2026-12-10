@@ -146,7 +146,7 @@ describe("the account button", () => {
     expect(ui.find("account-card")).toBeNull();
   });
 
-  test("activity in another workspace shows on the closed button", () => {
+  test("activity in another workspace is said on the closed button; there is no dot", () => {
     const quiet = mount(
       createElement(SwitcherMenu, { data: data([ada, supa], "ada"), label: "@ada", onOpenContext: () => {} }),
     );
@@ -160,7 +160,8 @@ describe("the account button", () => {
         onOpenContext: () => {},
       }),
     );
-    expect(busy.find("account-switcher-activity")).not.toBeNull();
+    expect(busy.find("account-switcher-activity")).toBeNull();
+    expect(busy.find("account-switcher")!.getAttribute("aria-label")).toContain("another workspace has changed");
     live.pop()!();
 
     // Activity where you already are is not news.
@@ -182,8 +183,9 @@ describe("the account button", () => {
     const ui = mount(createElement(SwitcherMenu, { data: visitor, label: "@supa", onOpenContext: () => {} }));
     expect(ui.find("account-switcher")!.querySelector('[data-testid="avatar-anonymous"]')).not.toBeNull();
     ui.press("account-switcher");
+    // The card has no header block now: the workspaces list says who you are.
     const card = ui.find("account-card")!;
-    expect(card.querySelector('[data-testid="avatar-anonymous"]')).not.toBeNull();
+    expect(card.querySelector('[data-testid="avatar-anonymous"]')).toBeNull();
     expect(card.textContent).not.toContain("?");
 
     live.pop()!();

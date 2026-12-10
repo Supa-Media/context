@@ -213,17 +213,16 @@ export function SwitcherMenu({
   });
 
   /*
-    Something moved in a workspace you are not looking at. The dot hangs off
-    each one's mark in the card, and once off your avatar so it is visible
-    with the card closed — the job the foot row's marks used to do.
+    Something moved in a workspace you are not looking at. The name is drawn
+    in bold in the card, and the button says so in its label.
   */
   const elsewhere = group.contexts.some(
     (context) => context.hasNewActivity === true && context.slug !== current?.slug,
   );
-  // The avatar's dot also means an unread week of What's new, or something
-  // newly shared with you.
+  // Something new (a changed workspace, an unread week, something shared with
+  // you) is said in the button's name and drawn in bold in the menu, never as
+  // a dot (guide section 4).
   const sharedNew = (shared?.unseen ?? 0) > 0;
-  const dotted = elsewhere || whatsNew?.unread === true || sharedNew;
 
   const phone = trigger === "phone";
   /*
@@ -264,18 +263,18 @@ export function SwitcherMenu({
         personal workspace you own.
       */
       detail: isOwnWorkspace(context) ? "yours" : undefined,
+      /*
+        Something new in a workspace you are not in: its name is bold, not
+        dotted (guide section 4). Where you are is never news.
+      */
+      badge: context.hasNewActivity === true && context.slug !== current?.slug,
       leading: (
-        <View style={styles.markSlot}>
-          <WorkspaceMark
-            label={atName(context.slug)}
-            tone={context.status}
-            icon={iconFor(context)}
-            size={phone ? SHEET_MARK : undefined}
-          />
-          {!phone && context.hasNewActivity && context.slug !== current?.slug ? (
-            <View style={styles.newDot} aria-hidden />
-          ) : null}
-        </View>
+        <WorkspaceMark
+          label={atName(context.slug)}
+          tone={context.status}
+          icon={iconFor(context)}
+          size={phone ? SHEET_MARK : undefined}
+        />
       ),
       checked: context.slug === current?.slug && shared?.here !== true,
       testID: `switcher-context-${context.slug}`,
@@ -290,7 +289,7 @@ export function SwitcherMenu({
       ? [{
           id: "shared",
           label: "@shared",
-          // What's new's dot, and on a phone its "new": only while something is.
+          // Bold while something is new, and said in the name for a screen reader.
           accessibilityLabel: sharedNew ? `@shared, ${shared.unseen} new` : undefined,
           badge: sharedNew,
           checked: shared.here === true,
@@ -400,6 +399,7 @@ export function SwitcherMenu({
           label: "What's new",
           detail: `week ${whatsNew.week}`,
           accessibilityLabel: whatsNew.unread ? `What's new, week ${whatsNew.week}, unread` : undefined,
+          // Bold while the week is unread.
           badge: whatsNew.unread,
           leading: glyph("sparkle"),
           testID: "switcher-whats-new",
@@ -425,15 +425,16 @@ export function SwitcherMenu({
     ...(onCreateAccount
       ? [{ id: "signup", label: "Create workspace", leading: glyph("plus"), testID: "switcher-create-account" }]
       : []),
+    // Plain text2 like the rest of the quiet group, not red (guide section 4).
     ...(onSignOut
-      ? [{ id: "signout", label: "Sign out", leading: glyph("signOut"), danger: true, testID: "switcher-sign-out" }]
+      ? [{ id: "signout", label: "Sign out", leading: glyph("signOut"), testID: "switcher-sign-out" }]
       : []),
   ];
 
   const sections: AccountCardSection[] = [
     { key: "workspaces", rows: workspaces },
-    { key: "places", rows: places },
-    { key: "exits", rows: exits },
+    { key: "places", rows: places, quiet: true },
+    { key: "exits", rows: exits, quiet: true },
   ];
 
   const open = (event: GestureResponderEvent) => {
@@ -524,9 +525,6 @@ export function SwitcherMenu({
               ) : (
                 <Avatar initial={data.viewer.initial} />
               )}
-              {dotted ? (
-                <View style={[styles.newDot, styles.avatarDot]} aria-hidden testID="account-switcher-activity" />
-              ) : null}
             </View>
           )}
           {!signedOut && named ? (
@@ -550,14 +548,7 @@ export function SwitcherMenu({
     );
   }
 
-  const avatar = (
-    <View style={styles.markSlot}>
-      <Avatar initial={data.viewer.initial} size={trigger === "row" ? 28 : 18} />
-      {dotted ? (
-        <View style={[styles.newDot, styles.avatarDot]} aria-hidden testID="account-switcher-activity" />
-      ) : null}
-    </View>
-  );
+  const avatar = <Avatar initial={data.viewer.initial} size={trigger === "row" ? 28 : 18} />;
 
   return (
     <>
@@ -594,8 +585,6 @@ export function SwitcherMenu({
       {anchor === null ? null : (
         <AccountCard
           anchor={anchor}
-          name={data.viewer.name}
-          initial={data.viewer.initial}
           sections={sections}
           onSelect={select}
           onDismiss={() => setAnchor(null)}
@@ -678,20 +667,4 @@ const makeStyles = (colors: Colors) =>
     phoneSlotDashed: { borderStyle: "dashed" },
     /** A workspace mark's square, so @shared's label lines up with theirs. */
     sharedMark: { width: 18, height: 18, alignItems: "center", justifyContent: "center" },
-    /**
-     * The activity dot, straddling the mark's leading top corner, ringed in
-     * the surface behind it so it reads as a mark *on* the square.
-     */
-    newDot: {
-      position: "absolute",
-      top: -2,
-      left: -2,
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-      borderWidth: 1.5,
-      borderColor: colors.chromeSurface,
-    },
-    avatarDot: { left: undefined, right: -2, width: 8, height: 8, borderRadius: 4 },
   });
