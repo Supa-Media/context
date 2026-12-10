@@ -256,7 +256,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowTouch: {
     gap: space.x3,
     // Padding that keeps a one-line row at exactly TOUCH_ROW_MIN_HEIGHT, the
-    // number `heightFor` sizes the box with; x3 made each row 47 and clipped
+    // number `heightFor` sizes the box with; x3 drew each one taller and clipped
     // the last row of a long menu (Verifier, Dec 9).
     minHeight: TOUCH_ROW_MIN_HEIGHT,
     paddingVertical: space.x2,
