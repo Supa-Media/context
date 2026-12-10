@@ -239,6 +239,8 @@ function mount(
     started?: number | null;
     approvals?: ApprovalsView;
     tex?: typeof TEX | null;
+    onNewMeeting?: (() => void) | null;
+    resume?: { detail: string; onResume: () => void } | null;
   } = {},
 ) {
   const container = document.createElement("div");
@@ -255,6 +257,8 @@ function mount(
         approvals: options.approvals,
         tex: options.tex ?? null,
         onOpenNote: options.onOpenNote === undefined ? () => {} : options.onOpenNote,
+        onNewMeeting: options.onNewMeeting ?? null,
+        resume: options.resume ?? null,
       }),
     );
   act(render);
@@ -697,3 +701,56 @@ describe("a meeting that never reached the bucket", () => {
     expect(panel.text()).not.toContain("Not in your bucket yet");
   });
 });
+
+describe("the Meetings panel's own starts", () => {
+  /**
+   * The corner's `+` went on Dec 9 2026. New meeting and Resume are the two of
+   * its rows that have no other desktop home, so they sit at the top of this
+   * list, and nowhere else.
+   */
+  test("New meeting is at the top of the list, and starts one", () => {
+    let asked = 0;
+    const panel = mount({ onNewMeeting: () => void (asked += 1) });
+    expect(panel.find("aside-meetings")).not.toBeNull();
+    expect(panel.find("meetings-new")).not.toBeNull();
+    expect(panel.find("meetings-new")!.textContent).toContain("New meeting");
+    panel.press("meetings-new");
+    expect(asked).toBe(1);
+  });
+
+  test("Resume shows only when a resume row is given, with what it would carry on", () => {
+    const without = mount({ onNewMeeting: () => {} });
+    expect(without.find("meetings-resume")).toBeNull();
+    expect(without.find("meetings-resume-detail")).toBeNull();
+    without.container.remove();
+    forgetAsideChoice();
+
+    let resumed = 0;
+    const panel = mount({
+      onNewMeeting: () => {},
+      resume: { detail: "Design review, stopped 2 min ago", onResume: () => void (resumed += 1) },
+    });
+    expect(panel.find("meetings-resume")).not.toBeNull();
+    expect(panel.find("meetings-resume-detail")!.textContent).toBe("Design review, stopped 2 min ago");
+    panel.press("meetings-resume");
+    expect(resumed).toBe(1);
+  });
+
+  test("neither shows while a meeting is live, because the panel is about that meeting", () => {
+    mockLive = recording();
+    const panel = mount({
+      onNewMeeting: () => {},
+      resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
+    });
+    expect(panel.find("aside-live-meeting")).not.toBeNull();
+    expect(panel.find("meetings-new")).toBeNull();
+    expect(panel.find("meetings-resume")).toBeNull();
+  });
+
+  test("and a starts row is absent where there is no recorder to start with", () => {
+    const panel = mount({ onNewMeeting: null });
+    expect(panel.find("meetings-starts")).toBeNull();
+    expect(panel.find("meetings-new")).toBeNull();
+  });
+});
+

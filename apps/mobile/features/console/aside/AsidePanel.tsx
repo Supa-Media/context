@@ -58,6 +58,8 @@ export function AsidePanel({
   vault = null,
   vaultAt = null,
   texAt = null,
+  onNewMeeting = null,
+  resume = null,
 }: {
   /**
    * The open workspace's vault, for the Vault tab: its id. `null` with no
@@ -109,6 +111,10 @@ export function AsidePanel({
   onSearch?: (() => void) | null;
   /** What the person has open in the console, for the Tex chat's sends. Absent or `null` sends none. */
   texSeen?: (() => SeenBody | null) | null;
+  /** Start a meeting, from the top of the Meetings list. `null` hides the button. */
+  onNewMeeting?: (() => void) | null;
+  /** Carry on a meeting that just stopped, from the top of the Meetings list. `null` hides the row. */
+  resume?: { detail: string; onResume: () => void } | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [chosen, setChosen] = useAsideChoice();
@@ -251,7 +257,13 @@ export function AsidePanel({
             <VaultTab workspaceId={vault.workspaceId} />
           </View>
         ) : texShowing ? null : (
-          <MeetingsTab onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} />
+          <MeetingsTab
+            onOpenNote={onOpenNote}
+            onJoin={onJoin}
+            pastFrom={pastFrom}
+            onNewMeeting={onNewMeeting}
+            resume={resume}
+          />
         )}
         {texChat}
       </View>

@@ -37,8 +37,7 @@ export function whereIn(folder: string): string {
  * A phone has no explorer — the tree is gone at that density — so everything
  * somebody *starts* from the console has to fit on the bottom row, and the row
  * has no width for a seventh key (`bottomRowWidth.test.ts`). This is the sheet
- * the one `+` raises, and it is the phone's copy of `CreateButton`'s menu: the
- * same rows, in the same order, from the same function (`createSheet.ts`).
+ * the one `+` raises, with the rows from `createSheet.ts`.
  *
  * ## Nothing here asks for a name except the folder
  *
@@ -95,13 +94,12 @@ export function CreatePrompt({
   /**
    * `null` on a surface with no meeting flow behind it — the fixtures and the
    * landing page's demo console. Absent rather than pressable and inert, which
-   * is the contract `CreateButton` keeps too.
+   * is the contract the Meetings panel's New meeting keeps too.
    */
   onNewMeeting: (() => void) | null;
   /**
-   * Carry on a meeting that already has a note — `CreateButton`'s `resume`,
-   * with the same detail under it. `null` when there is none to carry on, and
-   * then the row is not drawn.
+   * Carry on a meeting that already has a note, with the same detail under
+   * it. `null` when there is none to carry on, and then the row is not drawn.
    */
   onResumeMeeting?: { detail: string; onResume: () => void } | null;
 }) {
@@ -174,9 +172,8 @@ export function CreatePrompt({
 }
 
 /**
- * The accessible name of each row — the same words `CreateButton`'s menu uses,
- * because a phone and a desktop calling the same thing two names is how one of
- * them ends up meaning something else.
+ * The accessible name of each row. A phone and a desktop calling the same thing
+ * two names is how one of them ends up meaning something else.
  */
 const ROW_LABELS: Record<CreateRow, string> = {
   "resume-meeting": "Resume meeting",

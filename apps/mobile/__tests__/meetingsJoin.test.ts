@@ -52,7 +52,6 @@ const { joinStartInput, startsWhen, openCallLabel } = require("../features/meeti
 const { setScheduledMeetings, clearScheduledMeetings, mergeAnswer } = require("../features/meetings/scheduled") as typeof import("../features/meetings/scheduled");
 const { MeetingLists } = require("../features/console/aside/MeetingLists") as typeof import("../features/console/aside/MeetingLists");
 const { NextUpPill, resetNextUpDismissals } = require("../features/meetings/components/NextUpPill") as typeof import("../features/meetings/components/NextUpPill");
-const { CreateButton } = require("../features/console/CreateButton") as typeof import("../features/console/CreateButton");
 const { OpenCallButton } = require("../features/meetings/components/OpenCallButton") as typeof import("../features/meetings/components/OpenCallButton");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -237,29 +236,6 @@ describe("the next-up pill beside the +", () => {
     expect(document.body.textContent).toContain("Join and take notes");
     press("next-up-join");
     expect(joined).toEqual(["nora@example.test:lw"]);
-    unmount();
-  });
-
-  test("sits on the line of the +, where a new meeting starts", async () => {
-    await configure();
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
-    const noop = () => {};
-    const unmount = mount(
-      createElement(CreateButton, {
-        compact: false,
-        onNewMeeting: noop,
-        onNewNote: noop,
-        onNewDrawing: noop,
-        onNewSheet: noop,
-        onNewFolder: noop,
-        beside: createElement(NextUpPill, { onJoin: noop }),
-      }),
-    );
-    const pill = document.body.querySelector('[data-testid="next-up"]');
-    const plus = document.body.querySelector('[data-testid="console-create"]');
-    expect(pill).not.toBeNull();
-    expect(plus).not.toBeNull();
-    expect(pill?.parentElement).toBe(plus?.parentElement);
     unmount();
   });
 

@@ -8,8 +8,7 @@
  * A phone has no explorer — at `compact` the console draws none — so the one `+`
  * on the bottom row is the whole of "make something" on that surface. It used to
  * mean *note*, which left no way to make a folder on a phone at all; it then
- * offered three files; and it now offers everything the pointer layout's
- * `CreateButton` menu does, because the microphone beside it went: *"we no
+ * offered three files; and it now offers everything a console starts, because the microphone beside it went: *"we no
  * longer need a dedicated mic button on the bottom row, just a plus button that
  * opens different options"*.
  *
@@ -260,8 +259,8 @@ describe("the phone's +", () => {
   /**
    * Absent, not inert. A surface with no meeting flow behind it (the fixtures,
    * the demo console) has nothing to record with — so the row is not drawn
-   * there rather than drawn and doing nothing. The same rule `CreateButton`
-   * keeps.
+   * there rather than drawn and doing nothing. The same rule the Meetings
+   * panel's New meeting keeps.
    */
   test("no meeting flow means no meeting row", () => {
     mount("1-projects", { meeting: false });

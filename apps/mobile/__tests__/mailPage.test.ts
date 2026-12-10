@@ -58,7 +58,6 @@ import { routeTrash } from "../features/console/trash/TrashRouteContext";
 import { mailFromQuery, mailTabLabel, routeMail, wantThread, type MailRoute } from "../features/console/mailPage/MailRouteContext";
 import { avatarOf, botCardOf, conversationsOf, groupsFor, messageLines, placeOf, SINCE, type MailNoteRow } from "../features/console/mailPage/model";
 import { END_SLACK, readingAtEnd, withMail } from "../features/console/mailPage/MailThread";
-import { consoleCreateButton } from "../features/console/layout/createButton";
 import { MailPage } from "../features/console/mailPage/MailPage";
 import { forgetMail, mailNotesAnswer } from "../features/console/mailPage/useMailNotes";
 import { all, one, press, strip, windowOf } from "./projectPage/fixtures";
@@ -176,13 +175,6 @@ describe("the thread reads Slack style", () => {
     const finance = conversations.find((each) => each.path === "areas/finance/mail/nora.md")!;
     expect(botCardOf(grok)).toBe("bots/grok-bot/about.md");
     expect(botCardOf(finance)).toBeNull();
-  });
-
-  test("the corner's + is not drawn while Agent Mail is open, where it sat on Send", () => {
-    const data = { demo: false, files: { canEdit: true, listings: [], selectedPath: null, createUntitled: () => {} } } as unknown as Parameters<typeof consoleCreateButton>[0]["data"];
-    const base = { data, phone: false, startMeetingFlow: () => {}, resumeRow: null, setBarDialog: () => {} } as unknown as Parameters<typeof consoleCreateButton>[0];
-    expect(consoleCreateButton({ ...base, mailOpen: true })).toBeNull();
-    expect(consoleCreateButton(base)).not.toBeNull();
   });
 
   test("while Agent Mail is open the active tab says so; closed, the title being typed shows as before", () => {

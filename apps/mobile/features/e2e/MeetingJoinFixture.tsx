@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { MeetingsTab } from "../console/aside/MeetingsTab";
 import { AsidePanel } from "../console/aside/AsidePanel";
-import { CreateButton } from "../console/CreateButton";
 import { NextUpPill } from "../meetings/components/NextUpPill";
 import { MeetingsListScreen } from "../meetings/MeetingsListScreen";
 import { meetings } from "../meetings/controller";
@@ -16,10 +15,11 @@ import type { AskBefore } from "../meetings/joinPreferences";
 /**
  * Join and take notes, for screenshots (boards w1 and w2, 2026-10-27).
  *
- * `/e2e-fixture?screen=meeting-join&at=console|live|phone`: `console` draws the
- * next-up pill (as it sits beside the console's +) above the Meetings tab's Today list, `live` the
+ * `/e2e-fixture?screen=meeting-join&at=console|live|phone|panel-new`: `console` draws the
+ * next-up pill above the Meetings tab's Today list, `live` the
  * running card with its Open Google Meet button, `phone` the meetings list,
- * `settings` the Settings › Meetings card.
+ * `settings` the Settings › Meetings card, `panel-new` the Meetings tab with
+ * New meeting at its top and a Resume row under it (the floating + went, Dec 9 2026).
  * The calendar store and the controller's snapshot are set directly: nothing
  * records and nothing reads Google.
  */
@@ -118,23 +118,22 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
   if (view === "settings") return <SettingsCard />;
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: colors.surface, gap: 40, padding: 24 }} testID="meeting-join-fixture">
-      <View style={{ width: 340, height: view === "panel" || view === "panel-live" ? 640 : undefined }}>
+      <View style={{ width: 340, height: view === "panel" || view === "panel-live" || view === "panel-new" ? 640 : undefined }}>
         {view === "panel" || view === "panel-live" ? (
           <AsidePanel started={null} onOpenNote={() => {}} onJoin={() => {}} tex={{ workspaceId: "ws1", endpoint: "https://e2e-fixture.invalid" }} />
+        ) : view === "panel-new" ? (
+          <MeetingsTab
+            onOpenNote={() => {}}
+            onJoin={() => {}}
+            onNewMeeting={() => {}}
+            resume={{ detail: "Design review, stopped 2 min ago", onResume: () => {} }}
+          />
         ) : (
           <MeetingsTab onOpenNote={() => {}} onJoin={() => {}} />
         )}
       </View>
       <View style={{ flex: 1, position: "relative" }}>
-        <CreateButton
-          compact={false}
-          onNewMeeting={() => {}}
-          onNewNote={() => {}}
-          onNewDrawing={() => {}}
-          onNewSheet={() => {}}
-          onNewFolder={() => {}}
-          beside={<NextUpPill onJoin={() => {}} />}
-        />
+        <NextUpPill onJoin={() => {}} />
       </View>
     </View>
   );
