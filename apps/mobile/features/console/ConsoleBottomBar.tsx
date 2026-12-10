@@ -3,7 +3,7 @@ import { standingAt } from "./files/notFound";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { targetFolder } from "./files/tree";
 import { inboxFolder } from "./files/jobIcons/folderJobs";
 import { SelectActionsBar } from "./files/SelectActionsBar";
@@ -75,13 +75,13 @@ export function inboxTakesNotes(data: ConsoleData): boolean {
  * Approved by the owner on 2026-09-30 (the mobile Home artboards), replacing
  * the five keys of 2026-09-27 — Back, Browse, Search, New and Recent — on
  * every phone screen. A full-width search field with a microphone, within
- * thumb reach, and the round compose button beside it:
+ * thumb reach, and the compose key beside it:
  *
  *  - **Back** is the path bar's, at the top left of every inner screen, and
  *    the system's own back gesture.
  *  - **Browse** and **Recent** are Home: it lists every folder, what you open
  *    most and your recent notes, so a key for each was a second copy of it.
- *  - **New** is the round button, and it makes a note at once, in the folder
+ *  - **New** is the compose key, and it makes a note at once, in the folder
  *    you are in — from Home, in the Inbox. Held, it raises the sheet with
  *    everything else a `+` can start (a drawing, a folder, a meeting), so
  *    none of those lost their only route on a phone.
@@ -132,7 +132,7 @@ export function ConsoleBottomBar({
     trackButton("search_open");
     onSearch(scope);
   };
-  // A reader cannot write a note; the round button is then only the sheet, if that has rows.
+  // A reader cannot write a note; the compose key is then only the sheet, if that has rows.
   const canNote = data.files.canEdit;
 
   // A note with no action this person may take keeps the field rather than an empty capsule.
@@ -188,26 +188,28 @@ export function ConsoleBottomBar({
   );
 }
 
-const FIELD_HEIGHT = 50;
+/** The search field and the compose key share one row height: the touch floor. */
+const FIELD_HEIGHT = 44;
 
-const makeStyles = (colors: Colors, shadows: Shadows) =>
+const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     bar: {
       flexDirection: "row",
       alignItems: "center",
-      gap: space.x3,
+      gap: space.x2,
       height: layout.bottomBarHeight,
-      paddingHorizontal: space.x1,
+      paddingHorizontal: space.x3,
     },
+    // A plain hairline box, corner 10: no fill, no shadow, no capsule (guide section 3, TextField).
     field: {
       flex: 1,
       flexDirection: "row",
       alignItems: "center",
       height: FIELD_HEIGHT,
-      borderRadius: radii.pill,
+      borderRadius: radii.control,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.lineStrong,
       overflow: "hidden",
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
     },
     fieldPress: {
       flex: 1,
@@ -219,14 +221,13 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     },
     fieldPressed: { backgroundColor: colors.surface2 },
     placeholder: { flex: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.muted },
+    // A plain icon key: the glyph alone on the paper, at the touch floor. No solid circle.
     compose: {
-      width: FIELD_HEIGHT + 2,
-      height: FIELD_HEIGHT + 2,
-      borderRadius: radii.pill,
+      width: FIELD_HEIGHT,
+      height: FIELD_HEIGHT,
+      borderRadius: radii.control,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: colors.accent,
-      boxShadow: shadows.floating,
     },
     composePressed: { opacity: 0.8 },
   });

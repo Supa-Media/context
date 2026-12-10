@@ -294,6 +294,16 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.label, 1.55),
     color: colors.muted,
   },
+  /**
+   * The desktop status bar's words: sans, meta size (12), muted. Facts, not
+   * labels, so no tracking and no mono face (the mock's bar is prose).
+   */
+  statusBar: {
+    fontFamily: fonts.body,
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.4),
+    color: colors.muted,
+  },
   /** `.note h3`. */
   noteTitle: {
     fontFamily: fonts.display,

@@ -241,6 +241,8 @@ export const darkColors = {
   contextTile: "#E3D9C6",
   /** Context's mark, a touch brighter on the dark page. */
   contextMark: "#3651DB",
+  /** The # mark on an empty page (`features/design/components/EmptyState.tsx`): Tex blue on the dark board. */
+  emptyMark: "#3550E0",
   /**
    * The fill of a card or floating control lying on a screen: Home's tiles and
    * lists, the folder card, the search capsule, the round buttons. On a pointer
@@ -504,6 +506,8 @@ export const lightColors: Colors = {
   contextTile: "#EDE4D3",
   /** Context's mark: the app icon's blue. */
   contextMark: "#2A45CF",
+  /** The # mark on an empty page (`features/design/components/EmptyState.tsx`): Tex blue on paper. */
+  emptyMark: "#2A45CF",
   cardSurface: "#FFFDF9",
   menuSurface: "#FFFDF9",
   rootSurface: "#F7F4ED",

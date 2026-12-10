@@ -181,7 +181,7 @@ export function SharedInboxFixture({ at }: { at?: string }) {
           foot={account()}
         />
       }
-      status={<StatusBar segments={[{ id: "path", text: status, tone: "quiet", mono: true }]} />}
+      status={<StatusBar segments={[{ id: "path", text: status, tone: "quiet" }]} />}
     >
       {item === null ? (
         <SharedList

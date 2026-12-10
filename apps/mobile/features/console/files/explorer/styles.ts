@@ -44,8 +44,9 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
   narrowedClear: { color: colors.accent, fontWeight: "600" },
   tools: { flexDirection: "row", alignItems: "center", gap: 6 },
   iconButton: {
-    width: 28,
-    height: 28,
+    // The mock's square glyph button: 26, a hairline, corner 6 (radii.md).
+    width: 26,
+    height: 26,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radii.md,

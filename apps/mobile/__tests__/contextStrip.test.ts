@@ -515,7 +515,7 @@ describe("what is on the strip", () => {
    * MEASURED: this test failed, the floor test above stayed green — which is
    * the pair working: one holds the thumb, the other holds the eye.
    */
-  test("a pill's mark is smaller than the thumb that presses it, and squarer", () => {
+  test("a pill's mark is smaller than the thumb that presses it, and has no box round it", () => {
     const strip = mountStrip();
     const target = strip.need("context-strip-tess");
     const mark = target.querySelector<HTMLElement>('[data-testid="mark-context-strip-tess"]');
@@ -532,7 +532,7 @@ describe("what is on the strip", () => {
       property rather than as the number, because the number is the thing that
       is allowed to be tuned.
     */
-    const radius = Number.parseFloat(styleOf(mark!, "border-top-left-radius"));
+    const radius = Number.parseFloat(styleOf(mark!, "border-top-left-radius")) || 0;
     expect(radius).toBeLessThan(markHeight / 2);
   });
 
@@ -660,16 +660,19 @@ describe("the ends of the list", () => {
       onCreateWorkspace: () => {},
     });
     /*
-      Read off the **mark**, which is where the fill now is: the pressable is
-      the target and draws nothing (see `a pill's mark is smaller than the thumb
-      that presses it`). Same assertion, on the element that actually paints —
-      and the `not.toBe` still catches two transparent backgrounds, because it
-      would then be comparing one colour to itself.
+      Flat (guide section 2): no fill on either. The claim is told apart by its
+      words, which are the accent blue, and the create is the plain ink.
     */
-    const claim = styleOf(strip.need("mark-context-strip-claim"), "background-color");
-    const create = styleOf(strip.need("mark-context-strip-create"), "background-color");
-    expect(claim).not.toBe(create);
-    expect(claim).not.toBe("rgba(0, 0, 0, 0)");
+    const wordsOf = (testID: string) => {
+      const mark = strip.need(`mark-${testID}`);
+      const words = Array.from(mark.querySelectorAll("div")).find(
+        (node) => node.textContent?.length && node.children.length === 0,
+      );
+      return styleOf(words as HTMLElement, "color");
+    };
+    expect(wordsOf("context-strip-claim")).not.toBe(wordsOf("context-strip-create"));
+    expect(styleOf(strip.need("mark-context-strip-claim"), "background-color")).toBe("rgba(0, 0, 0, 0)");
+    expect(styleOf(strip.need("mark-context-strip-create"), "background-color")).toBe("rgba(0, 0, 0, 0)");
   });
 
   test("nothing is offered where there is nowhere to send anybody", () => {

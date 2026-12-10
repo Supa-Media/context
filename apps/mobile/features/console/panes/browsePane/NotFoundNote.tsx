@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
+import { EmptyState } from "../../../design/components/EmptyState";
 import { Icon, type IconName } from "../../../design/components/Icon";
 import { editedLabel } from "../../../design/components/PaletteResultRow";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { radii, space } from "../../../design/tokens";
+import { space } from "../../../design/tokens";
 import {
   BACK_LABEL,
   NOT_FOUND_BODY,
@@ -29,6 +30,10 @@ import { DocumentPage } from "./DocumentPage";
  * nothing in flight, which a teammate waited thirty seconds on (Dev,
  * 2026-11-03). One message, in the page, and the ways out: the similarly
  * named notes beside where it was, a search for its name, its folder, back.
+ *
+ * It is drawn with the shared `EmptyState` (the # mark, three words, one
+ * next step). The next step is the search for its name where there is one,
+ * else its folder; the other ways out are quiet links beneath.
  *
  * `FILE_NOT_FOUND` is also the answer for a note the viewer may not see, so
  * the words cover both and everything offered comes from listings the viewer
@@ -78,43 +83,57 @@ export function NotFoundNote({
   const folder = parentPath(path);
   const name = folder === "" ? path : path.slice(folder.length);
 
+  // The one next step: the search for its name, else the folder it sits in.
+  const searchable = onSearch !== undefined && words !== "";
+  const action = searchable
+    ? { label: searchLabel(words), onPress: () => onSearch(words), testID: "note-not-found-search" }
+    : { label: openFolderLabel(folderName), onPress: () => onOpen(nearest), testID: "note-not-found-folder" };
+
+  // The other ways out, as quiet links beneath the list.
+  const links: { label: string; onPress: () => void; testID: string }[] = [];
+  if (searchable) links.push({ label: openFolderLabel(folderName), onPress: () => onOpen(nearest), testID: "note-not-found-folder" });
+  if (onBack !== undefined) links.push({ label: BACK_LABEL, onPress: onBack, testID: "note-not-found-back" });
+
   return (
     <DocumentPage>
       {pathBar}
       {notices}
-      <View style={styles.page} testID="note-not-found">
-        <View style={styles.titleRow}>
-          <Icon name="file" size={16} color={colors.muted} />
-          <Text variant="rowTitle" role="heading" aria-level={2} style={styles.title}>
-            {NOT_FOUND_TITLE}
-          </Text>
-        </View>
-        <Text variant="paneSub">{NOT_FOUND_BODY}</Text>
-        <View
-          style={styles.address}
-          accessible
-          accessibilityLabel={workspace === null ? `Asked for ${path}` : `Asked for ${path} in ${workspace}`}
-          testID="note-not-found-address"
-        >
-          {workspace === null ? null : (
-            <Text variant="treeMetaMono" style={styles.addressWorkspace}>
-              {workspace}
+      <EmptyState
+        testID="note-not-found"
+        headline={NOT_FOUND_TITLE}
+        detail={
+          <View style={styles.detail}>
+            <Text variant="paneSub" style={styles.muted}>
+              {NOT_FOUND_BODY}
             </Text>
-          )}
-          {/* The folders give way first, so the name asked for always shows. */}
-          {folder === "" ? null : (
-            <Text variant="treeMetaMono" numberOfLines={1} style={styles.addressFolder}>
-              {folder}
-            </Text>
-          )}
-          <Text variant="treeMetaMono" numberOfLines={1} style={styles.addressName}>
-            {name}
-          </Text>
-        </View>
-
+            <View
+              style={styles.address}
+              accessible
+              accessibilityLabel={workspace === null ? `Asked for ${path}` : `Asked for ${path} in ${workspace}`}
+              testID="note-not-found-address"
+            >
+              {workspace === null ? null : (
+                <Text variant="treeMetaMono" style={styles.muted}>
+                  {workspace}
+                </Text>
+              )}
+              {/* The folders give way first, so the name asked for always shows. */}
+              {folder === "" ? null : (
+                <Text variant="treeMetaMono" numberOfLines={1} style={[styles.addressFolder, styles.muted]}>
+                  {folder}
+                </Text>
+              )}
+              <Text variant="treeMetaMono" numberOfLines={1} style={[styles.addressName, styles.muted]}>
+                {name}
+              </Text>
+            </View>
+          </View>
+        }
+        action={action}
+      >
         {some ? (
           <View style={styles.similar}>
-            <Text variant="eyebrow" role="heading" aria-level={3}>
+            <Text variant="eyebrow" role="heading" aria-level={3} style={styles.muted}>
               {SIMILAR_HEADING}
             </Text>
             <View style={styles.list} testID="note-not-found-similar">
@@ -137,52 +156,14 @@ export function NotFoundNote({
             </View>
           </View>
         ) : null}
-
-        {compact ? (
-          // A phone: the ways out are rows too, thumb-sized, under the notes. ‹ is already at the top.
-          <View style={[styles.list, styles.actionList]}>
-            {onSearch === undefined || words === "" ? null : (
-              <Row icon="search" label={searchLabel(words)} first touch onPress={() => onSearch(words)} testID="note-not-found-search" />
-            )}
-            <Row
-              icon="folder"
-              label={openFolderLabel(folderName)}
-              first={onSearch === undefined || words === ""}
-              touch
-              onPress={() => onOpen(nearest)}
-              testID="note-not-found-folder"
-            />
-          </View>
-        ) : (
-          <View style={styles.actions}>
-            {onSearch === undefined || words === "" ? null : (
-              <Button
-                label={searchLabel(words)}
-                variant={some ? "mini" : "dialogPrimary"}
-                leading={<Icon name="search" size={14} color={some ? colors.text : colors.ink} />}
-                onPress={() => onSearch(words)}
-                testID="note-not-found-search"
-              />
-            )}
-            <Button
-              label={openFolderLabel(folderName)}
-              variant={some ? "mini" : "dialog"}
-              leading={<Icon name="folder" size={14} color={colors.text} />}
-              onPress={() => onOpen(nearest)}
-              testID="note-not-found-folder"
-            />
-            {onBack === undefined ? null : (
-              <Button
-                label={BACK_LABEL}
-                variant={some ? "mini" : "dialog"}
-                style={styles.back}
-                onPress={onBack}
-                testID="note-not-found-back"
-              />
-            )}
+        {links.length === 0 ? null : (
+          <View style={styles.links}>
+            {links.map((link) => (
+              <TextLink key={link.testID} label={link.label} onPress={link.onPress} testID={link.testID} tone="quiet" />
+            ))}
           </View>
         )}
-      </View>
+      </EmptyState>
     </DocumentPage>
   );
 }
@@ -236,43 +217,30 @@ function Row({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    page: { paddingVertical: space.x6, gap: space.x2, maxWidth: 560 },
-    titleRow: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    title: { color: colors.text, flexShrink: 1 },
+    detail: { alignItems: "center", gap: space.x2 },
+    muted: { color: colors.muted, textAlign: "center" },
     address: {
       flexDirection: "row",
       alignItems: "center",
-      alignSelf: "flex-start",
+      justifyContent: "center",
       maxWidth: "100%",
-      marginTop: space.x1,
-      paddingVertical: 3,
-      paddingHorizontal: space.x2,
-      borderRadius: radii.sm,
-      backgroundColor: colors.chipFill,
+      gap: space.x2,
     },
-    addressWorkspace: { color: colors.text2, flexShrink: 0, marginRight: space.x2 },
-    addressFolder: { flexShrink: 1, minWidth: 0, textAlign: "right" },
-    addressName: { flexShrink: 0, maxWidth: "100%", color: colors.text2 },
-    similar: { marginTop: space.x5, gap: space.x2 },
-    list: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      overflow: "hidden",
-    },
+    addressFolder: { flexShrink: 1, minWidth: 0 },
+    addressName: { flexShrink: 0, maxWidth: "100%" },
+    similar: { gap: space.x2, alignSelf: "stretch" },
+    list: { alignSelf: "stretch", borderTopWidth: 1, borderTopColor: colors.line },
     row: {
       flexDirection: "row",
       alignItems: "center",
       gap: space.x3,
       paddingVertical: space.x2,
-      paddingHorizontal: space.x3,
+      paddingHorizontal: space.x2,
     },
     rowTouch: { paddingVertical: space.x3 },
     rowRule: { borderTopWidth: 1, borderTopColor: colors.line },
     rowHover: { backgroundColor: colors.surface2 },
     rowText: { flex: 1, minWidth: 0 },
     rowTitle: { color: colors.text },
-    actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, marginTop: space.x4 },
-    actionList: { marginTop: space.x4 },
-    back: { borderColor: "transparent", backgroundColor: "transparent" },
+    links: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: space.x4, marginTop: space.x4 },
   });

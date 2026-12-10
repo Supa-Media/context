@@ -86,6 +86,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Reveal } from "../../design/components/Reveal";
 import { Text } from "../../design/components/Text";
+import { EmptyState } from "../../design/components/EmptyState";
 import { useArrivals } from "../../design/useArrivals";
 import { useDepartures } from "../../design/useDepartures";
 import { radii, space } from "../../design/tokens";
@@ -451,11 +452,15 @@ export function FolderView({
                   folder is empty, which is a different and untrue statement — and
                   the one the visibility rules exist to avoid making.
                 */
-                <Text variant="meta" style={styles.aside}>
-                  {canSetVisibility
-                    ? "This folder has nothing in it yet."
-                    : "Nothing in this folder is shared with you."}
-                </Text>
+                canSetVisibility ? (
+                  <EmptyState testID="folder-empty" headline="Nothing here yet" />
+                ) : (
+                  <EmptyState
+                    testID="folder-empty"
+                    headline="Nothing shared"
+                    detail="Nothing in this folder is shared with you."
+                  />
+                )
               ) : (
                 /*
                   ONE CARD, NOT EIGHT — AND NOT LOOSE ROWS EITHER.

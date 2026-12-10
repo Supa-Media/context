@@ -366,16 +366,22 @@ describe("the widget note command is consumed", () => {
   `managed` check from `Status` and "a managed bucket is named nowhere" fails.
 */
 describe("the storage pill on a binding with no bucket", () => {
-  test("the strip says the provider — never 'undefined' — with the folder when there is one", () => {
+  /*
+    The strip now draws the workspace's name on its right, as the mock does, and
+    no provider code or bucket: the code is not drawn there any more. Still
+    never 'undefined' for a binding with no bucket.
+  */
+  test("the strip names the workspace — no provider code, never 'undefined' — for a folder binding", () => {
     const bare = mountConsole({ storage: FOLDER_STORAGE });
-    expect(bare.text()).toContain("S3");
+    expect(bare.text()).toContain("Nora");
+    expect(bare.text()).not.toContain("S3");
     expect(bare.text()).not.toContain("undefined");
     bare.unmount();
 
     const scoped = mountConsole({
       storage: { ...FOLDER_STORAGE, rootPrefix: "second/" },
     });
-    expect(scoped.text()).toContain("S3 · second/");
+    expect(scoped.text()).not.toContain("S3 · second/");
     expect(scoped.text()).not.toContain("undefined");
     scoped.unmount();
   });
@@ -388,9 +394,10 @@ describe("the storage pill on a binding with no bucket", () => {
 });
 
 describe("the storage pill on every other binding", () => {
-  test("an S3-family binding keeps its provider · bucket words, in the strip", () => {
+  test("the strip names the workspace, with no provider · bucket code in it", () => {
     const app = mountConsole({});
-    expect(app.text()).toContain("R2 · example-bucket");
+    expect(app.text()).toContain("Nora");
+    expect(app.text()).not.toContain("R2 · example-bucket");
     app.unmount();
   });
 
