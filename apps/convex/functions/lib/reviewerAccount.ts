@@ -1,6 +1,6 @@
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, YC_REVIEW_EMAIL, texLiveEmail } from "./reviewerPassword";
+import { CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, YC_REVIEW_EMAIL, texLiveEmail, texLiveInviterEmail } from "./reviewerPassword";
 
 
 /**
@@ -94,7 +94,9 @@ async function emailOf(ctx: QueryCtx, userId: Id<"users">): Promise<string | und
 export async function isReservedReviewer(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
   const email = await emailOf(ctx, userId);
   return (
-    email === REVIEWER_EMAIL || email === GOOGLE_REVIEW_EMAIL || email === DIRECTORY_REVIEW_EMAIL || email === YC_REVIEW_EMAIL || email === texLiveEmail()
+    email === REVIEWER_EMAIL || email === GOOGLE_REVIEW_EMAIL || email === DIRECTORY_REVIEW_EMAIL || email === YC_REVIEW_EMAIL ||
+    email === texLiveEmail() ||
+    email === texLiveInviterEmail()
   );
 }
 
@@ -107,7 +109,7 @@ export async function isReservedReviewer(ctx: QueryCtx, userId: Id<"users">): Pr
  */
 export async function mayHoldGoogleConnection(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
   const email = await emailOf(ctx, userId);
-  return email !== REVIEWER_EMAIL && email !== DIRECTORY_REVIEW_EMAIL && email !== YC_REVIEW_EMAIL;
+  return email !== REVIEWER_EMAIL && email !== DIRECTORY_REVIEW_EMAIL && email !== YC_REVIEW_EMAIL && email !== texLiveInviterEmail();
 }
 
 /**
@@ -131,4 +133,14 @@ export function isDirectoryReviewEmail(email: string | undefined): boolean {
  */
 export async function mayCreateWorkspace(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
   return (await emailOf(ctx, userId)) !== DIRECTORY_REVIEW_EMAIL;
+}
+
+/**
+ * The one invitation a reserved reviewer may accept (SUPA-202, Tex Live suite=invite; Grok Bot for Bug Basher's QA,
+ * 2026-12-09): Tex's staging test account (`texLiveEmail`) joining a workspace on an invitation from the second staging
+ * test account, the inviter (`texLiveInviterEmail`). Both are staff-held, both addresses are deployment config, and
+ * every other reserved reviewer, or an invitation from anyone else, is still refused (`invitations/join.ts`).
+ */
+export async function isStagingInviteJoin(ctx: QueryCtx, userId: Id<"users">, invitedBy: Id<"users">): Promise<boolean> {
+  return (await emailOf(ctx, userId)) === texLiveEmail() && (await emailOf(ctx, invitedBy)) === texLiveInviterEmail();
 }

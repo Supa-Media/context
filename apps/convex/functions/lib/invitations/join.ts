@@ -14,7 +14,7 @@ import { hasBlocked } from "../blocks";
 import { clearGroupNames } from "../workspaces/groupNames";
 import { getMembership } from "../workspaceAuth";
 import { isPending } from "./forCaller";
-import { isReservedReviewer } from "../reviewerAccount";
+import { isReservedReviewer, isStagingInviteJoin } from "../reviewerAccount";
 
 /** The most phone invitations one sign-in accepts; nobody is invited to this many workspaces by one number. */
 const MAX_PHONE_INVITATIONS = 50;
@@ -34,8 +34,9 @@ export async function joinByInvitation(
   const workspace = await ctx.db.get(invitation.workspaceId);
   if (workspace === null) return null;
   // The reserved reviewer joins nobody's workspace (`reviewerAccount.ts`); the
-  // invitation stays unspent, the same answer as one that is not there.
-  if (await isReservedReviewer(ctx, userId)) return null;
+  // invitation stays unspent, the same answer as one that is not there. One
+  // exception: the staging test account on the staging inviter's invitation.
+  if ((await isReservedReviewer(ctx, userId)) && !(await isStagingInviteJoin(ctx, userId, invitation.invitedBy))) return null;
 
   // Spend it first. Everything after this is idempotent, so a retry that
   // races itself joins once.
