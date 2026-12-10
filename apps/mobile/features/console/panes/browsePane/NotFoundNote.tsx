@@ -69,7 +69,6 @@ export function NotFoundNote({
   notices?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const nearest = nearestFolder(path, listings);
   // The nearest folder is one the viewer's own tree names, so asking for its notes tells nothing.
   const loaded = listings[nearest] !== undefined;
