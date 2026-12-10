@@ -70,19 +70,18 @@ function frontValue(text, field) {
   return typeof value === "string" ? value.trim() : JSON.stringify(value);
 }
 
-/** Whether a front matter `kind:` says person, read from the text being written or the one it replaces. */
-const isPersonText = (text) => frontValue(text, "kind").toLowerCase() === "person";
 
 /**
  * The refusal for a write that changes another person's seat, or null. Only `delegate:` and `dead_letter:` on a
- * person card (`kind: person`) are guarded, and only while the seat is on: the person themself, by their handle now
+ * person card's path (whatever its `kind:` says) are guarded, and only while the seat is on: the person themself, by their handle now
  * or a former one, may change their own.
  */
 export async function seatChangeRefusal(store, path, content, storedBody) {
   if (!seatsOn(store) || typeof path !== "string" || !/\/people\/[^/]+\.md$/i.test(path)) return null;
   const owner = personCardHandle(await areasRootOf(store), path);
   if (owner === null || !seatsOn(store, owner)) return null;
-  if (!isPersonText(content) && !isPersonText(storedBody)) return null;
+  // Guarded whatever its `kind:` says: dropping the kind line, changing the seat and putting it back was three saves
+  // each allowed (Bug Basher, #662 re-QA).
   const changed = SEAT_FIELDS.filter((field) => frontValue(content, field) !== frontValue(storedBody ?? "", field));
   if (changed.length === 0) return null;
   if (speakersOf(store).includes(owner)) return null;

@@ -1,6 +1,6 @@
 /**
  * The delegate seat, checked inside the workspace object (SUPA-194; `tools/notes/personSeat.js`): a save that changes
- * `delegate:` or `dead_letter:` on a person card (`<areas>/people/<handle>.md`, `kind: person`) is refused here unless
+ * `delegate:` or `dead_letter:` on a person card's path, whatever its `kind:` says, (`<areas>/people/<handle>.md`) is refused here unless
  * the writer is that person, so no door onto the note (a tool, the app's save, the live editor's commits) can skip it.
  * Bug Basher's QA of context#662 (Dec 9) found the live editor's `/collaboration` commit held by nothing.
  *
@@ -40,7 +40,8 @@ export function seatRefusedHere({ setting, root, path, stored, next, writer }) {
   if (typeof next !== "string" || typeof path !== "string" || !/\/people\/[^/]+\.md$/i.test(path)) return null;
   const owner = cardHandle(root, path);
   if (owner === null || !seatOn(setting, owner)) return null;
-  if (value(next, "kind").toLowerCase() !== "person" && value(stored, "kind").toLowerCase() !== "person") return null;
+  // Every note at a person's card path is guarded, whatever its `kind:` says: dropping the kind line, changing the seat
+  // and putting it back was three saves each allowed (Bug Basher, #662 re-QA).
   const changed = FIELDS.filter((field) => value(next, field) !== value(stored ?? "", field));
   if (changed.length === 0) return null;
   const handle = writer && typeof writer === "object" && writer.helper !== true && typeof writer.handle === "string" ? writer.handle.trim().toLowerCase().replace(/^@*/, "@") : null;

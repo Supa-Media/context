@@ -7,7 +7,9 @@
  * ## Sabotage record
  *
  * Dropping the check from `serveInObject` fails the replace, repeated-line and live-edit cases; dropping it from
- * `serveCreateNote` fails "a new person card for someone else".
+ * `serveCreateNote` fails "a new person card for someone else". Bringing back the `kind: person` condition fails "the
+ * kind line can't be stepped around"; dropping `heldFromLiveRelay` from `enqueueLiveRelay` fails "a person card is
+ * never relayed live" (Bug Basher's re-QA of #662).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -174,4 +176,38 @@ test("the live editor is told the object's seat refusal as a 403", async () => {
   const response = collaborationErrorResponse(new CollaborationError("SEAT_READ_ONLY", "refused: delegate on areas/people/wren.md is @wren's delegate seat"));
   assert.equal(response.status, 403);
   assert.equal((await response.json()).code, "SEAT_READ_ONLY");
+});
+
+test("the kind line can't be stepped around: a card with no kind: person is still guarded at a person's path", async () => {
+  const { outer, first, held } = await card();
+  outer.actor = MEMBER;
+  // (a) dropping the kind line alone changes no seat, so it goes;
+  const dropped = CARD.replace("kind: person\n", "");
+  const step = await replace(outer, first.etag, dropped);
+  assert.equal(step.error, undefined);
+  // (b) the seat moved on a card with no kind line is still refused.
+  const second = await readDocument(atPath(outer), PATH);
+  const moved = await replace(outer, second.etag, dropped.replace("delegate: Rex", "delegate: Quill"));
+  assert.equal(moved.error?.code, "SEAT_READ_ONLY");
+  assert.match(await held(), /delegate: Rex/);
+});
+
+test("a person card is never relayed live while the seat is on, so no peer's editor commits another's seat edit", async () => {
+  const { enqueueLiveRelay, heldFromLiveRelay } = await import("../src/presenceRoom/liveRelay.js");
+  assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "on" }, "areas/people/wren.md"), true);
+  assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "@seyi" }, "2-areas/people/wren.md"), true);
+  assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "on" }, "areas/product/about.md"), false);
+  assert.equal(heldFromLiveRelay({}, "areas/people/wren.md"), false, "with the seat off, person cards relay as before");
+  assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "off" }, "areas/people/wren.md"), false);
+  const room = (env) => ({ env, liveRelayQueues: new WeakMap(), authorizeLiveRelay: async () => null, pumpLiveRelay() {} });
+  const socket = (path) => ({ deserializeAttachment: () => ({ collaborationVersion: 2, canWrite: true, documentId: "doc-1", path }) });
+  const frame = { documentId: "doc-1", d: "AAAA", accessToken: "t" };
+  const held = room({ CONTEXT_DELEGATE_SEAT: "on" });
+  const cardSocket = socket("areas/people/wren.md");
+  await enqueueLiveRelay.call(held, cardSocket, frame);
+  assert.equal(held.liveRelayQueues.has(cardSocket), false, "nothing queued for a person card");
+  const other = room({ CONTEXT_DELEGATE_SEAT: "on" });
+  const noteSocket = socket("areas/product/about.md");
+  void enqueueLiveRelay.call(other, noteSocket, frame);
+  assert.equal(other.liveRelayQueues.has(noteSocket), true, "any other note relays as before");
 });
