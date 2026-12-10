@@ -550,7 +550,6 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       gap: 12,
       paddingVertical: 12,
-      paddingHorizontal: 14,
       minHeight: 58,
     },
     divided: { borderTopWidth: 1, borderTopColor: colors.line },
@@ -602,7 +601,7 @@ const makeStyles = (colors: Colors) =>
     },
     addLabel: { color: colors.accent },
     failure: { marginTop: 8 },
-    note: { marginTop: 8, paddingHorizontal: 4 },
+    note: { marginTop: 8 },
   });
 
 /** "Connected" ends a sentence when another follows it on the row. */
