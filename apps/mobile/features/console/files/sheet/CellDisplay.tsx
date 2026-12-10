@@ -7,6 +7,7 @@
 import { Linking, StyleSheet, View, type TextStyle } from "react-native";
 import { cellProblem } from "../../../../../mcp/src/sheets/csv.js";
 import { Text } from "../../../design/components/Text";
+import { PersonFace } from "../../faces/PersonFace";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useFieldFont } from "../../../design/fieldFont";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -115,15 +116,10 @@ export function CellDisplay({
     );
   }
   if (type === "person") {
-    // Each person keeps one tint, picked from their name, so the same face reads the same down a column.
-    const personTone = optionTone(colors, [...text.trim()].reduce((sum, ch) => sum + ch.charCodeAt(0), 0));
+    // A person's face is the one drawn everywhere (`PersonFace`: photo, workspace icon, else the Supa mark), never a letter.
     return (
       <View style={styles.person}>
-        <View style={[styles.avatar, { backgroundColor: personTone.wash }]}>
-          <Text variant="meta" style={[styles.initial, { color: personTone.dot }]}>
-            {text.trim().charAt(0).toUpperCase()}
-          </Text>
-        </View>
+        <PersonFace name={text.trim()} size={20} />
         <Text variant="body" numberOfLines={1} style={[styles.text, font]}>
           {text}
         </Text>
@@ -198,13 +194,4 @@ const makeStyles = (colors: Colors) =>
     wrapped: { lineHeight: 18 },
     dot: { width: 7, height: 7, borderRadius: 2 },
     person: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: "100%" },
-    avatar: {
-      width: 18,
-      height: 18,
-      borderRadius: radii.card,
-      backgroundColor: colors.accentDim,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    initial: { color: colors.accentText, lineHeight: 14, fontWeight: "600" },
   });

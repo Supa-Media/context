@@ -18,6 +18,7 @@ import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { AgentFace } from "../map/live/ui/ActorFace";
+import { PersonFace } from "../faces/PersonFace";
 import { Segmented } from "../../vault/Segmented";
 import {
   LEVEL_OPTIONS,
@@ -280,8 +281,10 @@ function LevelMenu({ row, busy, onChange }: { row: VaultShareRow; busy: boolean;
   );
 }
 
+/** A person is their face (`PersonFace`: photo, workspace icon, else the Supa mark); a group or everyone keeps its square. */
 function Face({ name, square = false }: { name: string; square?: boolean }) {
   const styles = useThemedStyles(makeStyles);
+  if (!square) return <PersonFace name={name} size={28} />;
   return (
     <View style={[styles.face, square && styles.faceSquare]}>
       <Text variant="mini" style={[styles.faceText, square && styles.faceSquareText]}>
