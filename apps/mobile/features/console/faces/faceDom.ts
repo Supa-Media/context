@@ -83,6 +83,8 @@ export function botNode(bot: BotIdentity, className: string): HTMLElement {
   box.className = className;
   box.setAttribute("aria-hidden", "true");
   box.style.overflow = "hidden";
+  // Round like every face (the approved mock).
+  box.style.borderRadius = "50%";
   const img = document.createElement("img");
   img.alt = "";
   img.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block;";

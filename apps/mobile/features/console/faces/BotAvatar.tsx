@@ -18,9 +18,10 @@ export function useBotIdentity(name: string | null | undefined): BotIdentity | u
   return botIdentityFor(name);
 }
 
-export function BotAvatar({ bot, size, round = false }: { bot: BotIdentity; size: number; round?: boolean }) {
+export function BotAvatar({ bot, size }: { bot: BotIdentity; size: number; round?: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const box = { width: size, height: size, borderRadius: round ? size / 2 : Math.min(7, Math.round(size / 4)) };
+  // Round like every face (the approved mock); `round` is kept for callers and no longer changes the shape.
+  const box = { width: size, height: size, borderRadius: size / 2 };
   if (bot.src !== null) return <Image source={{ uri: bot.src }} style={[styles.tile, box]} testID="bot-avatar-logo" aria-hidden />;
   const drawn = defaultFace(bot.name);
   return (
