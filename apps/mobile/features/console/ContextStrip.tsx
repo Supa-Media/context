@@ -3,14 +3,14 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ContextRowMenu } from "./ContextRowMenu";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
-import { Dot } from "../design/components/Dot";
 import { Icon } from "../design/components/Icon";
+import { HereMark } from "../design/components/HereMark";
 import { useMenuAnchor } from "../design/components/menuAnchor";
 import type { Anchor } from "../design/components/popoverPlacement";
 import { Text } from "../design/components/Text";
 import { gradient } from "../design/css";
-import { layout, pointerType as t, radii, space } from "../design/tokens";
-import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { layout, pointerType as t, space } from "../design/tokens";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { offerOwnContext } from "../onboarding/route";
 import { stripEntries, toneForKind } from "./strip";
 import { atName } from "./format";
@@ -223,7 +223,6 @@ export function ContextStrip({
               }
               current={context.slug === currentSlug}
               pinned={context.pinned === true}
-              leading={<Dot tone={toneForKind(context)} />}
               onPress={() => onOpen(context.slug)}
               onLongPress={(anchor) => setMenu({ slug: context.slug, anchor })}
               testID={`context-strip-${context.slug}`}
@@ -379,9 +378,9 @@ export function CurrentContextPill({
           switcher chip made when its `Dot` became a `WorkspaceMark`. The
           canvas draws it on both: `Phone-Note` opens with `[S] @seyi`.
 
-          `toneForKind`'s answer is still in here, because `WorkspaceMark`
-          takes a tone and paints itself with it — so a workspace whose storage
-          is in trouble is still the thing your eye lands on.
+          The storage tone is no longer drawn on the mark (guide section 2: no
+          rings or dots on avatars), so the picture is the same whatever state
+          the workspace is in; the state is said in words where it matters.
         */
         leading={
           <WorkspaceMark
@@ -544,17 +543,15 @@ export function Pill({
             Before `current`, deliberately. The lit treatment has to win the
             background when you are standing in the pinned context, or the row
             stops answering "where am I" for the one context most likely to be
-            mistaken for somewhere else. What survives either way is the border
-            and the label colour, which `pillPinned` sets and `pillCurrent`
-            does not touch — so the pill still reads as violet while lit.
+            mistaken for somewhere else. What survives either way is the label
+            colour, which `pillPinnedLabel` sets and `pillCurrent` does not
+            touch — so the name still reads as violet while lit.
           */
-          pinned && styles.pillPinned,
           current && styles.pillCurrent,
-          accented && styles.pillAccent,
           pressed && styles.pillPressed,
           /*
             Last, though it does not have to win over anything here to be
-            correct: `pillHead` sets size, radius and shadow, `pillCurrent`
+            correct: `pillHead` sets size and padding, `pillCurrent`
             sets only `backgroundColor`, and the two never touch the same
             property (checked — swapping this order changes nothing
             `navBand.test.ts` or any other suite can see). Kept last anyway so
@@ -571,26 +568,44 @@ export function Pill({
         the same on the control whose job is telling them apart — see the file
         comment.
       */}
+      {current && !head ? (
+        <HereMark seed={`strip:${label}`}>
       <Text
-        variant={head ? "mono" : "wsSwitch"}
-        style={[
-          // Before `current` for the reason the fill is: being lit changes the
-          // ground, and this is what keeps the violet reading after it has.
-          pinned && styles.pillPinnedLabel,
-          current && styles.pillCurrentLabel,
-          accented && styles.pillAccentLabel,
-          head && styles.pillHeadLabel,
-        ]}
-      >
-        {label}
-      </Text>
+          variant={head ? "mono" : "wsSwitch"}
+          style={[
+            // Before `current` for the reason the fill is: being lit changes the
+            // ground, and this is what keeps the violet reading after it has.
+            pinned && styles.pillPinnedLabel,
+            current && styles.pillCurrentLabel,
+            accented && styles.pillAccentLabel,
+            head && styles.pillHeadLabel,
+          ]}
+        >
+          {label}
+        </Text>
+        </HereMark>
+      ) : (
+      <Text
+          variant={head ? "mono" : "wsSwitch"}
+          style={[
+            // Before `current` for the reason the fill is: being lit changes the
+            // ground, and this is what keeps the violet reading after it has.
+            pinned && styles.pillPinnedLabel,
+            current && styles.pillCurrentLabel,
+            accented && styles.pillAccentLabel,
+            head && styles.pillHeadLabel,
+          ]}
+        >
+          {label}
+        </Text>
+      )}
       </View>
       )}
     </Pressable>
   );
 }
 
-const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
+const makeStyles = (colors: Colors) => StyleSheet.create({
   /**
    * The band, which is the first row of the navigation band.
    *
@@ -670,28 +685,15 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     justifyContent: "center",
   },
   /**
-   * What somebody sees: smaller than the target and squarer than a stadium.
+   * What somebody sees: a plain word, with no object around it.
    *
-   * A pill lying on the note, the same object the toggle and the capsule beside
-   * it are: `chrome` fill, a floating shadow, a full radius. **"The top row has
-   * no surface of its own, so anything on it that is not drawn as an object has
-   * nothing behind it" was true of this row when it floated in `AppFrame`'s own
-   * `topBarCompact`, and it stopped being true when the strip moved inside the
-   * scroller** (`docs/decisions/app-and-console.md`, "The contexts moved into
-   * the scroller") — row one now sits above the pane's own surface, which is
-   * why `head` (below) can drop this shadow without floating over nothing. The
-   * switcher pill keeps it regardless: it is still read at a glance while
-   * scrolling past whatever is under it, which is exactly the case a floating
-   * mark is for.
+   * Flat, as the approved mock draws the phone (guide section 2 and R15): no
+   * fill, no border, no shadow, no capsule. The target around it is what a
+   * thumb hits, and the words are what a reader reads. Pressing gives a quiet
+   * opacity change rather than a fill.
    *
-   * The owner asked for both, off a real recording — "smaller and squarer" so
-   * more workspaces are on screen at once — and the horizontal saving is where
-   * that is actually paid: `space.x2` of padding instead of `space.x3`, and a
-   * tighter gap on the row, which is what puts another context on the glass at
-   * 390pt rather than the two points of height.
-   *
-   * `radii.md` rather than `radii.pill` is the "squarer" half. A stadium reads
-   * as a *button*; a rounded rectangle reads as a tab, which is what this is.
+   * `space.x2` of padding and a tight gap keep more contexts on the glass at
+   * 390pt, which is the reason the strip was made smaller in the first place.
    */
   pill: {
     flexShrink: 0,
@@ -700,60 +702,38 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     gap: 6,
     height: layout.stripPill,
     paddingHorizontal: space.x2,
-    borderRadius: radii.md,
-    backgroundColor: colors.chrome,
-    boxShadow: shadows.floating,
   },
-  pillPressed: { backgroundColor: colors.chromePressed },
+  pillPressed: { opacity: 0.82 },
   /**
-   * The breadcrumb's head — the same pill, drawn quieter. See `Pill`'s file
-   * comment for the measurement and the full argument; this is the four
-   * property changes it comes down to. Applied last in the style array so it
-   * wins over `pill`'s own sizing rather than merging with it.
+   * The breadcrumb's head: the same plain word, drawn quieter. See `Pill`'s file
+   * comment for the measurement and the full argument; this is the size change
+   * it comes down to.
    */
   pillHead: {
     height: layout.crumbPill,
     paddingHorizontal: 6,
-    borderRadius: radii.xs,
-    // Not merely omitted: `pill` sets one, and a later array entry must say
-    // "none" to actually remove it rather than leaving it standing.
-    boxShadow: "none",
   },
   /** 11px mono, matching the leaf beside it — see `Pill`'s file comment. */
   pillHeadLabel: { fontSize: t.label, fontWeight: "600", color: colors.accentText },
   /**
-   * Where you are.
+   * Where you are: the blue highlighter wash behind the words, the one blue
+   * that means "where you are" (guide section 4). A flat wash, no radius.
    *
-   * Filled rather than outlined, because the strip is read at a glance while
-   * scrolling and a border is the first thing that stops being visible at that
-   * speed. It is also always the first pill (`stripOrder`), so the two signals
-   * agree and neither has to carry it alone.
+   * It is also always the first pill (`stripOrder`), so the two signals agree
+   * and neither has to carry it alone.
    */
-  pillCurrent: { backgroundColor: colors.accentDim },
-  pillCurrentLabel: { color: colors.accentText },
-  /** The claim entry only. See the file comment for why not "New workspace". */
-  pillAccent: { backgroundColor: colors.accentDim },
+  pillCurrent: {},
+  pillCurrentLabel: { color: colors.text, fontWeight: "600" },
+  /** The claim entry only: blue words, no fill. See the file comment for why not "New workspace". */
   pillAccentLabel: { color: colors.accentText },
 
   /**
-   * The pinned context's pill, in the palette's existing "somebody else's
-   * access" pair rather than in a colour invented for it.
-   *
-   * `sharedWash`/`sharedText` are the violet `ContinuityDemo` and the map
-   * already use for exactly this meaning, and `tokens.ts` carries both in each
-   * palette — which is the whole reason this needed no new token: a hardcoded
-   * `#D8C9FF` is legible on the dark ground and invisible on the light one, and
-   * that mistake is already recorded there.
-   *
-   * A border as well as a fill, because the fill is the half that loses: a lit
-   * pinned pill takes `pillCurrent`'s accent ground on top of this one, and the
-   * border and the label are what go on saying whose context it is.
+   * The pinned context's name, in the palette's existing "somebody else's
+   * access" violet. Words only: a tinted box would be a status box, which the
+   * guide does not allow, and the violet on the words is what still says whose
+   * context it is.
    */
-  pillPinned: {
-    backgroundColor: colors.sharedWash,
-    borderColor: colors.sharedBorder,
-  },
-  pillPinnedLabel: { color: colors.sharedText },
+  pillPinnedLabel: { color: colors.text2 },
 
   /**
    * The rule before the pinned pill. A phone's whole separation budget.

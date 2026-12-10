@@ -64,7 +64,7 @@ function StatusSlot({ entry }: { entry: SharedEntry }) {
     open !== undefined ? `Shared by ${sharerLabel(open)}` : `Shared with me · ${count} item${count === 1 ? "" : "s"}`;
   return (
     <StatusBar
-      segments={[{ id: "path", text, tone: "quiet", mono: true }]}
+      segments={[{ id: "path", text, tone: "quiet" }]}
       style={styles.statusBar}
       testID="shared-status"
     />

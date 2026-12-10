@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../../design/components/Icon";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Hint } from "../../design/components/Field";
 import { FormError, Notice } from "../../design/components/Input";
+import { Switch } from "../../design/components/Switch";
 import { Text } from "../../design/components/Text";
 import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -82,23 +82,19 @@ export function MeaningSearchCardView({
           </Text>
         </View>
         {canPress ? (
-          <Pressable
-            role="checkbox"
-            aria-checked={on}
-            accessibilityLabel={on ? "Turn search by meaning off" : "Turn search by meaning on"}
-            disabled={working}
-            onPress={on ? off.press : () => run(true)}
-            style={styles.toggle}
-            testID={on ? "meaning-search-disable" : "meaning-search-enable"}
-          >
-            <View style={[styles.box, on ? styles.boxOn : null, armed ? styles.boxArmed : null]}>
-              {on ? <Icon name="check" size={12} color={colors.surface} /> : null}
-            </View>
+          <View style={styles.toggle}>
             <Text variant="rowSub" style={armed ? styles.armedText : null}>
               {word}
             </Text>
             {working ? <ActivityIndicator color={colors.text2} size="small" /> : null}
-          </Pressable>
+            <Switch style={{ alignSelf: "center" }}
+              value={on}
+              disabled={working}
+              onValueChange={() => (on ? off.press() : run(true))}
+              label="Search by meaning"
+              testID={on ? "meaning-search-disable" : "meaning-search-enable"}
+            />
+          </View>
         ) : (
           <Text variant="rowSub" style={styles.stateWord} testID="meaning-search-state">
             {word}
@@ -143,17 +139,6 @@ const makeStyles = (colors: Colors) =>
     headText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     blurb: { marginTop: 4, maxWidth: 546 },
     toggle: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
-    box: {
-      width: 18,
-      height: 18,
-      borderRadius: 4,
-      borderWidth: 1.5,
-      borderColor: colors.muted,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    boxOn: { borderColor: colors.accent, backgroundColor: colors.accent },
-    boxArmed: { borderColor: colors.critText, backgroundColor: colors.critText },
     armedText: { color: colors.critText },
     stateWord: { flexShrink: 0 },
     notice: { marginTop: 15 },

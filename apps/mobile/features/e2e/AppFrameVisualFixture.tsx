@@ -13,10 +13,7 @@ import { selectedContext } from "../console/types";
 import { Explorer } from "../console/files/Explorer";
 import { TabStrip } from "../console/files/TabStrip";
 import type { TabsState } from "../console/files/tabs";
-import { statusSegments } from "../console/files/status";
-import { describeIndexProgress } from "../console/search/fastSearch";
-import { storagePillLabel } from "../console/storage/pill";
-import { StatusBar } from "../design/components/StatusBar";
+import { Status } from "../console/layout/chrome";
 import { BrowsePane } from "../console/panes/BrowsePane";
 import { ContextStrip, CurrentContextPill } from "../console/ContextStrip";
 import { ShareDialog } from "../console/files/ShareDialog";
@@ -349,17 +346,7 @@ export function AppFrameVisualFixture({
           the pane above it are.
         */
         status={
-          <StatusBar
-            segments={statusSegments({
-              editor: data.files.editor,
-              conflictCheck: data.files.editor.conflictCheck,
-              storageLabel: storagePillLabel(data.storage),
-              index: describeIndexProgress(data.fastSearch.status),
-              now: Date.now(),
-              sync: data.files.sync,
-            })}
-            testID="console-status"
-          />
+          <Status data={data} />
         }
         /*
           THE REAL SEVEN KEYS, NOT THE WORD "TOOLBAR".
