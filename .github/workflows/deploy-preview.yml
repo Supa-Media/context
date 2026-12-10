@@ -98,7 +98,8 @@ jobs:
             echo "::error::The build did not name a commit." >&2
             exit 1
           fi
-          read -r pr head refresh < <(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f "head=$OWNER:$BRANCH" -f state=open --jq '.[0] | "\(.number // "") \(.head.sha // "") \([.labels[]?.name] | index("refresh-tex-setup") != null)"' || true)
+          # No open pull request answers nothing, so `pr` stays empty (an `.[0]` of null once read as pr=false).
+          read -r pr head refresh < <(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f "head=$OWNER:$BRANCH" -f state=open --jq '.[0] // empty | "\(.number) \(.head.sha) \([.labels[]?.name] | index("refresh-tex-setup") != null)"' || true) || true
           if [ -z "${pr:-}" ]; then
             echo "No open pull request for branch $BRANCH; no preview." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "has_pr=false" >> "$GITHUB_OUTPUT"
@@ -182,13 +183,14 @@ jobs:
     if: ${{ needs.resolve.outputs.has_pr == 'true' }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
-    timeout-minutes: 15
+    # Tex's deploy alone takes about nine minutes; the wait on it stops at ten (scripts/tex-run.mjs).
+    timeout-minutes: 35
     permissions:
       contents: read
       # The pull request comment at the end.
       pull-requests: write
-      # Downloads the build's artifact from its run.
-      actions: read
+      # Downloads the build's artifact from its run, and cancels this run when it is left pending.
+      actions: write
     # No key on the job: each step names the ones it uses (packages/sandbox/src/trust.mjs).
     env:
       PR: ${{ needs.resolve.outputs.pr }}
@@ -492,23 +494,26 @@ jobs:
           # branch's Worker under main's own scripts and checks, with no line and no production value (tex#202).
           tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"
           echo "Tex at: $tex_ref"
-          gh workflow run deploy-agent-preview.yml -R Supa-Media/tex --ref main -f pr="$PR" -f control_plane="$PREVIEW_CONTROL_PLANE_URL" -f key="$key" -f tex_ref="$tex_ref"
-          run_id=""
-          for attempt in $(seq 1 20); do
-            run_id="$(gh run list -R Supa-Media/tex --workflow deploy-agent-preview.yml --limit 30 --json databaseId,displayTitle \
-              --jq "[.[] | select(.displayTitle | endswith(\"($key)\"))][0].databaseId // empty")"
-            [ -n "$run_id" ] && break
-            sleep 3
-          done
-          if [ -z "$run_id" ]; then
-            echo "Tex's preview deploy for key $key did not start." >&2
-            exit 1
+          # scripts/tex-run.mjs starts the run, finds it by key and waits with conditional reads, so the shared token's
+          # rate limit is waited out, not failed on (Hermes t_g0bi). 75 means GitHub kept it from knowing: pending.
+          code=0
+          node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000 --key "$key" --input pr="$PR" --input control_plane="$PREVIEW_CONTROL_PLANE_URL" --input key="$key" --input tex_ref="$tex_ref" || code=$?
+          if [ "$code" = "75" ]; then
+            echo "PREVIEW_PENDING=true" >> "$GITHUB_ENV"
+            echo "::warning::GitHub's API rate limit kept this preview from seeing Tex's deploy finish. The preview is pending, not failed: re-run this run once the limit resets."
+            exit 0
           fi
-          echo "Watching Supa-Media/tex run $run_id."
-          if ! gh run watch "$run_id" -R Supa-Media/tex --exit-status --interval 10 > /dev/null; then
-            echo "Tex's preview deploy, Supa-Media/tex run $run_id, failed; its log says why." >&2
-            exit 1
-          fi
+          exit "$code"
+
+      # Pending is neither green nor red: the run cancels itself (a grey run, not a failed preview), the steps after
+      # this are skipped, and the report says to re-run it.
+      - name: Leave the preview pending while GitHub's rate limit resets
+        if: ${{ env.PREVIEW_PENDING == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel" > /dev/null
+          sleep 120
 
       # The gateway's TEXTING binding and the router after it need the texting
       # assistant answering, not just deployed (docs/deploy-order.md).
@@ -704,18 +709,8 @@ jobs:
         run: |
           set -euo pipefail
           key="setup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh workflow run preview-setup.yml -R Supa-Media/tex --ref main -f pr="$PR" -f key="$key"
-          run_id=""
-          for attempt in $(seq 1 20); do
-            run_id="$(gh run list -R Supa-Media/tex --workflow preview-setup.yml --limit 30 --json databaseId,displayTitle \
-              --jq "[.[] | select(.displayTitle | endswith(\"($key)\"))][0].databaseId // empty")"
-            [ -n "$run_id" ] && break
-            sleep 3
-          done
-          [ -n "$run_id" ] || { echo "::warning::Tex's setup read for key $key did not start; the preview runs without Tex's setup."; exit 1; }
-          echo "Watching Supa-Media/tex run $run_id."
-          gh run watch "$run_id" -R Supa-Media/tex --exit-status --interval 15 > /dev/null \
-            || { echo "::warning::Tex's setup read, Supa-Media/tex run $run_id, failed; the preview runs without Tex's setup."; exit 1; }
+          out="$(node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000 --key "$key" --input pr="$PR" --input key="$key")" || { echo "::warning::Tex's setup read failed, or GitHub's rate limit left it pending; the preview runs without Tex's setup."; exit 1; }
+          run_id="${out##*run_id=}"
           dir="$RUNNER_TEMP/tex-setup"
           gh run download "$run_id" -R Supa-Media/tex -n tex-setup -D "$dir"
           TEX_SETUP_FILE="$dir/tex-setup.json" node packages/sandbox/src/seed.mjs
@@ -786,7 +781,11 @@ jobs:
           {
             printf '%s\n' '<!-- context-preview -->'
             printf '## Preview for pull request #%s\n\n' "$PR"
-            printf 'Commit `%s`: %s.\n\n' "$sha7" "$JOB_STATUS"
+            if [ "${PREVIEW_PENDING:-}" = "true" ]; then
+              printf 'Commit `%s`: pending. GitHub'"'"'s API rate limit kept this run from seeing Tex'"'"'s deploy finish; re-run it once the limit resets. Nothing failed.\n\n' "$sha7"
+            else
+              printf 'Commit `%s`: %s.\n\n' "$sha7" "$JOB_STATUS"
+            fi
             printf '%s\n' '| Piece | Name | Redeployed for this commit |' '| --- | --- | --- |'
             printf '| Convex | preview deployment `pr%s` | yes |\n' "$PR"
             printf '| Gateway | `context-mcp-pr%s` | %s |\n' "$PR" "$(word "$DEPLOYED_MCP")"

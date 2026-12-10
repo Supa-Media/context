@@ -177,10 +177,17 @@ test('only staging can deploy automatically; production services share one manua
       // push to tex and dispatch it themselves. The other start is Tex's Preview setup (preview-setup.yml, the owner's
       // yes of 2026-12-09): at tex's main, given only the pull request and a key, it reads Tex's setup folders and deploys
       // nothing. Any other start of a deploy workflow, here or there, is refused.
-      const starts = text.split('\n').filter(line => !/^\s*#/.test(line) && /gh workflow run\b/.test(line));
-      assert.deepEqual(starts.map(line => line.trim().split(' -f ')[0]), ['gh workflow run deploy-agent-preview.yml -R Supa-Media/tex --ref main', 'gh workflow run preview-setup.yml -R Supa-Media/tex --ref main']);
-      assert.match(starts[0], / -f tex_ref="\$tex_ref"$/);
-      assert.equal(starts[1].trim(), 'gh workflow run preview-setup.yml -R Supa-Media/tex --ref main -f pr="$PR" -f key="$key"');
+      // Both start through scripts/tex-run.mjs, which dispatches only in Supa-Media/tex, only at main, and waits out
+      // GitHub's rate limit (Hermes t_g0bi, 2026-12-09); nothing here runs `gh workflow run` itself.
+      assert.doesNotMatch(text, /gh workflow run\b/);
+      const starts = text.split('\n').filter(line => !/^\s*#/.test(line) && /scripts\/tex-run\.mjs\b/.test(line));
+      assert.deepEqual(starts.map(line => line.trim().replace(/^out="\$\(/, '').split(' --key ')[0]), ['node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000', 'node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000']);
+      assert.match(starts[0], / --input tex_ref="\$tex_ref" \|\| code=\$\?$/);
+      assert.match(starts[1], /--key "\$key" --input pr="\$PR" --input key="\$key"\)" \|\| \{/);
+      const runner = readFileSync(new URL('../scripts/tex-run.mjs', import.meta.url), 'utf8');
+      assert.match(runner, /^const REPO = "Supa-Media\/tex";$/m);
+      assert.match(runner, /\{ ref: "main", inputs: opts\.inputs \}/);
+      assert.equal((runner.match(/\/dispatches`/g) ?? []).length, 1, 'tex-run.mjs starts one workflow, at main, in Supa-Media/tex');
       const refs = text.split('\n').filter(line => !/^\s*#/.test(line) && /^\s*tex_ref=/.test(line)).map(line => line.trim());
       assert.deepEqual(refs, ['tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"'], 'the Tex ref is only ever the checked one');
       continue;
