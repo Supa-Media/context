@@ -6,6 +6,7 @@
 import { beforeAll, describe, expect, it } from "@jest/globals";
 import { CONSOLE_CSS } from "../features/admin/console/consoleCss";
 import { esc, seg } from "../features/admin/console/kit";
+import { pencil } from "../features/admin/console/marks";
 import { hashForOldPath } from "../features/admin/console/oldPaths";
 import { S, go, hashOf, placeOf, setRoutes } from "../features/admin/console/state";
 
@@ -70,9 +71,11 @@ describe("console kit", () => {
   it("escapes what people wrote", () => {
     expect(esc(`<img src=x onerror="a('b')">&`)).toBe("&lt;img src=x onerror=&quot;a(&#39;b&#39;)&quot;&gt;&amp;");
   });
-  it("draws a segmented control the artifact's way", () => {
+  it("draws a segmented control the artifact's way, with the pencil underline under the pressed option", () => {
     expect(seg("Window", [["7", "7d"], ["30", "30d", 3]], "30", "win")).toBe(
-      '<div class="seg" role="group" aria-label="Window"><button aria-pressed="false" data-act="win" data-v="7">7d</button><button aria-pressed="true" data-act="win" data-v="30">30d <span class="n">3</span></button></div>',
+      '<div class="seg" role="group" aria-label="Window"><button aria-pressed="false" data-act="win" data-v="7">7d</button><button aria-pressed="true" data-act="win" data-v="30">' +
+        pencil("underline", "30d") +
+        '30d <span class="n">3</span></button></div>',
     );
   });
 });
