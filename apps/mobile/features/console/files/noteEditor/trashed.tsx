@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { radii, touchType } from "../../../design/tokens";
 import { PersonFace } from "../../faces/PersonFace";
 import { relativeTime } from "../../format";
 import type { FileBrowser } from "../browser";
@@ -112,29 +112,20 @@ export function InTrashPill({ style }: { style?: ViewStyle }) {
  * phone's, full width at the foot of the note.
  */
 export function RestoreButton({ trashed, wide = false }: { trashed: TrashedView; wide?: boolean }) {
-  const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const disabled = trashed.onRestore === undefined || trashed.restoring === true;
   return (
-    <Pressable
-      role="button"
+    <Button
+      label={trashed.restoring === true ? "Restoring…" : "Restore"}
+      kind="primary"
+      size={wide ? "lg" : "sm"}
       accessibilityLabel="Restore"
-      accessibilityState={{ disabled }}
+      leading={<Icon name="undo" size={wide ? 18 : 14} color={colors.ink} />}
       disabled={disabled}
       onPress={trashed.onRestore}
+      style={wide ? { alignSelf: "stretch" } : { alignSelf: "center" }}
       testID={wide ? "trashed-restore-wide" : "trashed-restore"}
-      style={({ pressed }) => [
-        styles.restore,
-        wide && styles.restoreWide,
-        pressed && styles.pressed,
-        disabled && styles.disabled,
-      ]}
-    >
-      <Icon name="undo" size={wide ? 18 : 14} color={colors.ink} />
-      <Text variant="mini" style={[styles.restoreLabel, wide && styles.restoreLabelWide]}>
-        {trashed.restoring === true ? "Restoring…" : "Restore"}
-      </Text>
-    </Pressable>
+    />
   );
 }
 
@@ -159,20 +150,5 @@ const makeStyles = (colors: Colors) =>
     erase: { color: colors.critText, fontWeight: "700" },
     bylineText: { flexShrink: 1 },
     who: { color: colors.text, fontWeight: "600" },
-    restore: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      paddingVertical: 6,
-      paddingHorizontal: 12,
-      borderRadius: radii.md,
-      backgroundColor: colors.accent,
-    },
-    restoreWide: { alignSelf: "stretch", paddingVertical: 14, borderRadius: radii.lg },
-    restoreLabel: { color: colors.ink },
-    restoreLabelWide: { fontSize: touchType.ui },
-    pressed: { opacity: 0.85 },
-    disabled: { opacity: 0.6 },
     bar: { position: "absolute", left: 16, right: 16, bottom: 0, pointerEvents: "box-none" },
   });

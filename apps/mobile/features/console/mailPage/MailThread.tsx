@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { botsVersion, subscribeBots } from "../faces/botIdentity";
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Text } from "../../design/components/Text";
+import { Button } from "../../design/components/Button";
 import { pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { UnboundFace } from "../faces/AgentIdentityFace";
@@ -442,14 +443,7 @@ export function MailThread({
           </Text>
         </View>
         {combined !== undefined ? null : (
-        <Pressable
-          onPress={() => onOpenNote(path)}
-          accessibilityRole="link"
-          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.openNote, hovered && styles.hover]}
-          testID="mail-open-note"
-        >
-          <Text variant="treeMeta">Open note</Text>
-        </Pressable>
+        <Button kind="quiet" size="sm" label="Open note" style={{ alignSelf: "center" }} onPress={() => onOpenNote(path)} testID="mail-open-note" />
         )}
         {onClose !== undefined ? (
           <Pressable
@@ -595,13 +589,6 @@ const makeStyles = (colors: Colors) =>
     title: { fontWeight: "700", fontSize: pointerType.body },
     muted: { color: colors.muted },
     grow: { flexGrow: 1, flexShrink: 1, gap: 2 },
-    openNote: {
-      paddingVertical: space.x1,
-      paddingHorizontal: space.x3,
-      borderRadius: radii.sm,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
     messages: { flex: 1 },
     messagesInner: { paddingVertical: space.x3 },
     notice: { paddingHorizontal: space.x4 },

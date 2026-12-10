@@ -226,20 +226,18 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
             <LiveMeters live={!paused && !ending} bare testID="aside-live-level" />
             <View style={styles.grow} />
             {arming ? (
-              <Pressable
+              <Button
+                kind="primary"
+                tone="danger"
+                size="sm"
+                label="Discard for good"
                 onPress={() => {
                   setArming(false);
                   void meetings.discard(id);
                 }}
-                role="button"
-                accessibilityLabel="Discard for good"
-                style={styles.discardArmed}
+                style={{ alignSelf: "center" }}
                 testID="aside-meeting-discard-confirm"
-              >
-                <Text variant="mini" style={styles.discardArmedLabel}>
-                  Discard for good
-                </Text>
-              </Pressable>
+              />
             ) : (
               /*
                 The only control in the product that destroys a recording, so
@@ -582,6 +580,7 @@ function Stranded({ record }: { record: MeetingRecord }) {
                 ? () => void meetings.retryFinalize(record.session.id)
                 : () => void meetings.retry(record.session.id)
             }
+            style={{ alignSelf: "center" }}
             testID="aside-meeting-retry"
           />
         )}
@@ -589,6 +588,7 @@ function Stranded({ record }: { record: MeetingRecord }) {
           label="Copy note"
           variant="dialog"
           onPress={copy}
+          style={{ alignSelf: "center" }}
           testID="aside-meeting-copy"
         />
       </View>
@@ -621,14 +621,6 @@ const makeStyles = (colors: Colors) =>
     liveTop: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.x2 },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },
-    discardArmed: {
-      height: 28,
-      paddingHorizontal: space.x3,
-      borderRadius: radii.pill,
-      justifyContent: "center",
-      backgroundColor: colors.critWash,
-    },
-    discardArmedLabel: { color: colors.critText },
     stopMark: { width: 9, height: 9, borderRadius: 2, backgroundColor: colors.crit },
     staticTitle: { fontWeight: "500" },
     metaLine: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },

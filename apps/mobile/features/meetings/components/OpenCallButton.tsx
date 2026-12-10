@@ -45,7 +45,7 @@ export function OpenCallButton({
   return (
     <Button
       label={`${openCallLabel(url)} ↗`}
-      variant="dialogPrimary"
+      kind="primary"
       onPress={() => void Linking.openURL(url).catch(() => {})}
       testID={testID}
     />

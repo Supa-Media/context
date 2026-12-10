@@ -44,7 +44,7 @@ export function ConnectStep(props: StepProps & { signin: SigninState }) {
       footLeft={step > 0 ? <BackLink onPress={onBack} /> : null}
       footRight={
         content.next === null ? null : (
-          <GuideButton label={content.next} onPress={onNext} testID="agent-setup-next" />
+          <GuideButton label={content.next} style={{ alignSelf: "center" }} onPress={onNext} testID="agent-setup-next" />
         )
       }
     >

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "@context/convex/_generated/api";
+import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { useCopy } from "../../../design/useCopy";
@@ -370,30 +371,8 @@ function RowAction({
   }
 }
 
-function HomeButton({
-  label,
-  onPress,
-  danger = false,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  danger?: boolean;
-  testID?: string;
-}) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={[styles.button, danger ? styles.buttonDanger : null]}
-      testID={testID}
-    >
-      <Text style={[styles.buttonLabel, danger ? styles.buttonLabelDanger : null]}>{label}</Text>
-    </Pressable>
-  );
+function HomeButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return <Button kind="quiet" size="md" label={label} style={{ alignSelf: "center" }} onPress={onPress} testID={testID} />;
 }
 
 function CopyButton({ text, label, testID }: { text: string; label: string; testID?: string }) {
