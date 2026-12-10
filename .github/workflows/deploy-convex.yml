@@ -296,11 +296,12 @@ jobs:
           # on in production (staging read clean); `on` names
           # invitation, referral and guest_pass instead of invite.
           SIGNUP_CHANNEL_SPLIT: "on"
-          # Sign-in devices (SUPA-5, `functions/lib/signInDevices.ts`): the
-          # observe week. Device ids are recorded and every phone sign-in is
-          # still mailed; `alerts` (known devices not mailed) waits for the
-          # owners' yes and is set as the GitHub variable when it comes.
-          SIGN_IN_DEVICES: ${{ vars.SIGN_IN_DEVICES || 'observe' }}
+          # Sign-in devices (SUPA-5, `functions/lib/signInDevices.ts`): alerts,
+          # on Seyi's and Sayo's yes after the observe read. A phone sign-in
+          # from a known device is not mailed; a new device, or one that never
+          # reports, still is. Set the GitHub variable to `observe` or `off`
+          # to step back without a code change.
+          SIGN_IN_DEVICES: ${{ vars.SIGN_IN_DEVICES || 'alerts' }}
           # The CUJ account's address (`functions/lib/testAccount.ts`): a
           # GitHub variable, because this repository is public and a real inbox
           # does not belong in it. Unset leaves the deployment with no CUJ account.
