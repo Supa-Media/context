@@ -5,6 +5,7 @@ import { AccountBlock } from "../console/AccountBlock";
 import { atName } from "../console/format";
 import { ConsoleBottomBar } from "../console/ConsoleBottomBar";
 import { useMapRoute } from "../console/map/live/MapRouteContext";
+import { TrashRouteProvider, type TrashRoute } from "../console/trash/TrashRouteContext";
 import { SaveMark } from "../console/SaveMark";
 import { SwitcherMenu } from "../console/SwitcherMenu";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
@@ -191,6 +192,19 @@ export function AppFrameVisualFixture({
     the failure this file's own header names.
   */
   const phone = densityFor(useWindowDimensions().width) === "compact";
+  /*
+    The console layout hands the sidebar a Trash route (`ConsoleFrame`), so the
+    tree ends on its Trash row; without one this board drew a sidebar the
+    product never shows. Opening it here only marks the row: the page itself
+    has its own fixture.
+  */
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trashRoute: TrashRoute = {
+    open: trashOpen,
+    workspaceId: "fixture",
+    openTrash: () => setTrashOpen(true),
+    closeTrash: () => setTrashOpen(false),
+  };
 
   return (
     /*
@@ -207,6 +221,7 @@ export function AppFrameVisualFixture({
       and a board that omitted it could not show the one control the artboard
       leads with.
     */
+    <TrashRouteProvider value={trashRoute}>
     <NavBandProvider
       nodes={{
         contexts: (
@@ -451,6 +466,7 @@ export function AppFrameVisualFixture({
         ) : null}
       </AppFrame>
     </NavBandProvider>
+    </TrashRouteProvider>
   );
 }
 

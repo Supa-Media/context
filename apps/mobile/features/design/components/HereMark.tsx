@@ -31,12 +31,19 @@ export function HereMark({
   return (
     <View onLayout={onLayout} testID={testID} style={[styles.wrap, style]}>
       {size === null ? null : (
-        <SketchMark look="marker" width={size.width} height={size.height} color={colors.hereWash} seed={seed} markerOpacity={0.92} />
+        // The swipe reaches a few points past the name at both ends, as in the mock (-3 to +4), where
+        // a marker drawn on the name's own box would start inside its first letter.
+        <View pointerEvents="none" style={styles.reach}>
+          <SketchMark look="marker" width={size.width + REACH * 2} height={size.height} color={colors.hereWash} seed={seed} markerOpacity={0.92} />
+        </View>
       )}
       {children}
     </View>
   );
 }
+
+/** How far the swipe runs past the name on each side. */
+const REACH = 5;
 
 const styles = StyleSheet.create({
   wrap: {
@@ -46,4 +53,5 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
   },
+  reach: { position: "absolute", top: 0, bottom: 0, left: -REACH },
 });

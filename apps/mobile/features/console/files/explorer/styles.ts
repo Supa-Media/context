@@ -125,13 +125,6 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
   /** The same box, as a control: a row rather than a stack of one. */
   footPress: { flexDirection: "row", alignItems: "center" },
   footGrow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  /** The one spot of petrol in the column, and only while something is new. */
-  activityDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
   /**
    * The list, floating over the tree and anchored to the line that opened it.
    *

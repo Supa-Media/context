@@ -161,12 +161,12 @@ export function ExplorerTree({
           {trash.open ? (
             <HereMark seed="trash" testID="explorer-trash-here">
               <Text variant="tree" style={styles.trashLabelOpen}>
-                Trash
+                trash
               </Text>
             </HereMark>
           ) : (
             <Text variant="tree" style={styles.trashLabel}>
-              Trash
+              trash
             </Text>
           )}
         </PressRow>
