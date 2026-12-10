@@ -109,7 +109,7 @@ describe("the email toggle and reads in Agent Mail", () => {
     await mount(ask);
     const toggle = one("mail-comment-email");
     expect(toggle.getAttribute("aria-checked")).toBe("false");
-    expect(toggle.textContent).toContain("Email me unread comments");
+    expect(toggle.parentElement?.textContent).toContain("Email me unread comments");
     await press(toggle);
     await settle();
     expect(one("mail-comment-email").getAttribute("aria-checked")).toBe("true");
