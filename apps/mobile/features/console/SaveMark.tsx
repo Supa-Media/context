@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../design/components/Icon";
-import { Pill } from "../design/components/Pill";
+import { StatusWords } from "../design/components/StatusWords";
 import { useColors } from "../design/theme";
 import type { EditorState } from "./files/editor";
 import { saveChip } from "./files/status";
@@ -28,8 +28,8 @@ import { saveChip } from "./files/status";
  *  - **Worth noticing** — a queued draft, a body read off this device — the
  *    cloud gains its word, in `warn`, because both persist without the bucket
  *    hearing about them.
- *  - **A decision owed** — a save that failed, a conflict — a `crit` pill with
- *    the word, and `NoteEditor` still draws its row of buttons, because
+ *  - **A decision owed** — a save that failed, a conflict — the word in the
+ *    blocked status style (a red swipe, no pill), and `NoteEditor` still draws its row of buttons, because
  *    `editor.ts` keeps the manual route reachable exactly where autosave
  *    refuses.
  *
@@ -73,22 +73,22 @@ export function SaveMark({ editor, local = false }: { editor: EditorState; local
     );
   }
 
-  const tone = chip.tone === "crit" ? "crit" : "warn";
+  const tone = chip.tone === "crit" ? "blocked" : "waiting";
   return (
     <View accessible accessibilityLabel={label} testID="save-mark" {...tip}>
-      <Pill
+      <StatusWords
         tone={tone}
         style={styles.loud}
         leading={
           <Icon
             name={icon}
             size={14}
-            color={tone === "crit" ? colors.critText : colors.warnText}
+            color={tone === "blocked" ? colors.critText : colors.warnText}
           />
         }
       >
         {chip.text}
-      </Pill>
+      </StatusWords>
     </View>
   );
 }

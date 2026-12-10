@@ -97,7 +97,8 @@ export const textStyles = `
   background: var(--lp-tag-wash);
   border-radius: 1px;
   padding: 0.05em 0.45em 0.1em;
-  font-weight: 550;
+  font-size: ${typeScale.ui}px;
+  font-weight: 500;
   cursor: pointer;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -264,7 +265,16 @@ export const textStyles = `
   font-size: ${typeScale.ui}px;
 }
 .cm-lp-mock-gap-name { font-family: var(--lp-mono); }
-.cm-lp-quote { color: var(--lp-muted); font-style: italic; }
+/*
+  A quote: italic, at 85% ink. The bar is on each line (cm-lp-quote-line),
+  so a wrapped quote carries it down its whole height.
+*/
+.cm-lp-quote {
+  color: var(--lp-heading);
+  opacity: 0.85;
+  font-style: italic;
+}
+:is(#root, .cm-lp-root) .cm-line.cm-lp-quote-line { border-left: 2px solid var(--lp-heading); padding-left: 16px; }
 /*
   A CALLOUT — an Obsidian blockquote that opens with [!type] — drawn as a
   quiet card (design A, picked by the owner 2026-09-30 over a quote and a
@@ -303,7 +313,7 @@ export const textStyles = `
 :is(#root, .cm-lp-root) .cm-line.cm-lp-callout { padding-left: 16px; padding-right: 16px; }
 :is(#root, .cm-lp-root) .cm-line.cm-lp-callout-head { padding-top: 10px; }
 :is(#root, .cm-lp-root) .cm-line.cm-lp-callout-tail { padding-bottom: 12px; }
-.cm-lp-callout .cm-lp-quote { color: inherit; font-style: inherit; }
+.cm-lp-callout .cm-lp-quote { color: inherit; font-style: inherit; opacity: 1; border-left: 0; padding-left: 0; }
 .cm-lp-callout-head {
   border-top: 1px solid var(--lp-line-strong);
   border-top-left-radius: ${radii.card}px;
@@ -341,7 +351,16 @@ export const textStyles = `
   font-weight: 400;
   text-decoration: none;
 }
-.cm-lp-link { color: var(--lp-link); text-decoration: underline; }
+/*
+  A link to a note: regular weight, and underlined only while it is pointed at
+  or focused, so a page of them reads as prose.
+*/
+.cm-lp-link { color: var(--lp-link); text-decoration: none; font-weight: 400; }
+.cm-lp-link:hover, .cm-lp-link:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
 /*
   A list item's indent is arithmetic rather than taste, and it is not here: the
   padding and the negative text-indent are one number set per line by the
@@ -414,9 +433,10 @@ export const textStyles = `
      prose rather than floating in the middle of it. */
   transform: translateY(0.04em);
 }
+/* A checked box is ink, not the link colour: a tick is not a link. */
 .cm-lp-task-on .cm-lp-task-box {
-  background: var(--lp-link);
-  border-color: var(--lp-link);
+  background: var(--lp-heading);
+  border-color: var(--lp-heading);
 }
 /*
   The tick: two borders on a rotated box, which is the construction that needs
@@ -440,7 +460,7 @@ export const textStyles = `
   is left without reading it.
 */
 .cm-lp-task-done {
-  color: var(--lp-muted);
+  opacity: 0.5;
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }`;

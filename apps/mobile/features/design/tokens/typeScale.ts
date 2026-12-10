@@ -46,6 +46,11 @@ export const pointerType = {
   /** A note title. */
   title: 30,
   /**
+   * The title line of an open note (the H1). Libron 600, letter-spacing
+   * -0.015em. 28 on a phone: `touchType.noteTitle`.
+   */
+  noteTitle: 32,
+  /**
    * The large title of the phone's two top pages, Inbox and Folders: Apple's
    * 34pt large title (board 1 of `meeting-2026-10-17/phone-inbox/`, approved
    * by Dev2 on 2026-10-17 as "EXACTLY like the mockups"). The tenth role, and

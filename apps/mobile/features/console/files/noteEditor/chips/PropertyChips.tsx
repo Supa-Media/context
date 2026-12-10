@@ -9,7 +9,7 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
 import type { MenuItem } from "../../menuItem";
 import type { FolderListSource } from "../../listBlock/model";
 import { OwnerFace, PriorityGlyph, StatusDot } from "../../folderPage/Glyphs";
-import { toneColor, type StatusTone } from "../../folderPage/StatusPill";
+import type { StatusTone } from "../../folderPage/StatusPill";
 import { OwnerPicker } from "../../folderPage/OwnerPicker";
 import { groupOfStatus, statusMenu, type StatusList } from "../../folderPage/statuses";
 import { ESTIMATES, ESTIMATE_HINTS, priorityWord, type Priority } from "../../folderPage/taskProps";
@@ -17,6 +17,7 @@ import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
 import { GAP } from "../../../../design/components/popoverPlacement";
+import type { SketchLook } from "../../../../design/components/sketch/sketchGeometry";
 import {
   CHIP_NAMES,
   chipWrite,
@@ -164,7 +165,8 @@ export function PropertyChips({
             style={look}
             set
             status={chip.key === "status"}
-            markColor={chip.key === "status" ? toneColor(colors, statusTone(chip, statuses)) : colors.text}
+            markColor={chip.key === "status" ? statusWordsColor(colors, statusTone(chip, statuses)) : colors.text}
+            statusMark={chip.key === "status" ? statusWordsMark(statusTone(chip, statuses)) : undefined}
             label={chip.label}
             lead={look === "marker" && chip.key === "status" ? null : leadFor(chip.key, chip, statuses, colors)}
             accessibilityLabel={writable ? `Change ${CHIP_NAMES[chip.key].toLowerCase()}, ${chip.label}` : `${CHIP_NAMES[chip.key]}, ${chip.label}`}
@@ -307,6 +309,19 @@ function leadFor(key: ChipKey, chip: SetChip | null, statuses: StatusList, color
     case "tags":
       return null;
   }
+}
+
+/*
+  A status under the title reads as the guide's status words: a green underline
+  while it moves, an amber one when it waits, plain grey before it starts and when
+  it is done. Never blue: blue means where you are.
+*/
+function statusWordsMark(tone: StatusTone): SketchLook | null {
+  return tone === "in-progress" || tone === "unplaced" ? "underline" : null;
+}
+
+function statusWordsColor(colors: Colors, tone: StatusTone): string {
+  return tone === "in-progress" ? colors.ok : tone === "unplaced" ? colors.warn : colors.chromeMuted;
 }
 
 function statusTone(chip: SetChip, statuses: StatusList): StatusTone {

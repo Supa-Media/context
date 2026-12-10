@@ -64,6 +64,7 @@ export function PropertyChip({
   set = false,
   status = false,
   markColor,
+  statusMark,
   hidden = false,
   accessibilityLabel,
   onPress,
@@ -75,6 +76,8 @@ export function PropertyChip({
   set?: boolean;
   status?: boolean;
   markColor: string;
+  /** A status's own mark (the guide's status words), in place of the look's default; null draws none. */
+  statusMark?: SketchLook | null;
   hidden?: boolean;
   accessibilityLabel: string;
   /** Undefined for a value somebody may only read. */
@@ -90,7 +93,9 @@ export function PropertyChip({
     const { width, height } = event.nativeEvent.layout;
     if (size === null || size.width !== width || size.height !== height) setSize({ width, height });
   };
-  const mark = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
+  const fallback = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
+  const mark =
+    statusMark === undefined ? fallback : statusMark === null ? null : { look: statusMark, strength: hovered ? 1.2 : 1 };
   const look = [styles.chip, style === "marker" ? styles.chipMarker : null, hidden && styles.hidden];
   const content = (
     <>

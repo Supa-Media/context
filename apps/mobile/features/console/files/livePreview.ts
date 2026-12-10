@@ -149,9 +149,9 @@ const headingStyles = `
 /*
   THE TYPE SCALE, RESTATED AS MULTIPLES OF THE BODY.
 
-  30 / 23 / 19 against a 16px body, which is pointerType's title, h2 and h3
+  32 / 23 / 19 against a 16px body, which is pointerType's noteTitle, h2 and h3
   exactly -- the scale this product already declares, arrived at here by
-  division rather than by a second opinion.
+  division rather than by a second opinion. The phone's title is 28 (1.75).
 
   It was 1.625 / 1.3 / 1.15, measured off Obsidian mobile, and that was a third
   ladder: neither the tokens' nor the 1.7 / 1.4 / 1.2 it replaced. Two scales in
@@ -167,7 +167,7 @@ const headingStyles = `
   one would end the string. That is not hypothetical -- writing this comment
   with them is what broke the build a minute before it was rewritten.)
 */
-.cm-lp-h1 { font-size: 1.875em; }
+.cm-lp-h1 { font-size: 2em; letter-spacing: -0.015em; }
 .cm-lp-h2 { font-size: 1.4375em; }
 .cm-lp-h3 { font-size: 1.1875em; }
 .cm-lp-h4, .cm-lp-h5, .cm-lp-h6 { font-size: 1.05em; }`;

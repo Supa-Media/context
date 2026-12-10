@@ -94,7 +94,12 @@ export function hangingIndents(state: EditorState, frontEnd = 0): HangingIndent[
       // the real tree rather than assumed, because `getChild("TaskMarker")`
       // answers `null` here and reads exactly like a line that works.
       const task = node.node.getChild("Task")?.getChild("TaskMarker") ?? null;
-      const columns = (task ?? mark).to - first.from + 1;
+      // A bullet task hides its `- `, so only the indent, the box and a space count.
+      const bulleted = node.node.parent?.name === "BulletList";
+      const columns =
+        task !== null && bulleted
+          ? mark.from - first.from + (task.to - task.from) + 1
+          : (task ?? mark).to - first.from + 1;
       for (let line = first; ; ) {
         // Written unconditionally: a deeper item is entered after its parent,
         // so the last write for a line is the innermost item that owns it.
@@ -121,6 +126,8 @@ export function hangingIndents(state: EditorState, frontEnd = 0): HangingIndent[
  */
 export type ListGlyph =
   | { readonly kind: "bullet"; readonly from: number; readonly to: number }
+  /** A bullet task's `- `, hidden so the checkbox is the only marker drawn. */
+  | { readonly kind: "gone"; readonly from: number; readonly to: number }
   | {
       readonly kind: "task";
       readonly from: number;
@@ -238,6 +245,12 @@ export function listGlyphs(state: EditorState, frontEnd = 0): ListGlyph[] {
         const parent = node.node.parent;
         // `1.` is a number, not a marker to redraw. See above.
         if (parent === null || parent.parent?.name !== "BulletList") return;
+        // A task draws its checkbox alone: the `- ` before `[ ]` is taken off the screen.
+        const task = parent.getChild("Task")?.getChild("TaskMarker") ?? null;
+        if (task !== null) {
+          glyphs.push({ kind: "gone", from: node.from, to: task.from });
+          return;
+        }
         glyphs.push({ kind: "bullet", from: node.from, to: node.to });
         return;
       }

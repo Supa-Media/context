@@ -124,9 +124,8 @@ describe("markup comes back when the cursor enters it", () => {
 
 describe("what must never be hidden", () => {
   /**
-   * A blockquote with its `>` removed reflows into the paragraph above it and
-   * the reader cannot see that it is a quote at all. `QuoteMark` is
-   * deliberately absent from HIDDEN_MARKS.
+   * `QuoteMark` is absent from HIDDEN_MARKS: a quote's `>` is hidden per line by
+   * `plainQuotes` instead, and the bar on the line says it is a quote.
    */
   test("a blockquote keeps its marker", () => {
     expect(hiddenText("> quoted line\n\nbody", 100)).toEqual([]);

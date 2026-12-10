@@ -436,7 +436,7 @@ export function BrowsePane({
 
   return (
     <NoteIntentContext.Provider value={files.prefetch}>
-    <View style={styles.region}>
+    <View style={selected?.kind === "file" ? [styles.region, styles.noteRegion] : styles.region}>
       {/*
         The breadcrumb is drawn for a selected *folder* too, not only a note —
         **and only on a pointer layout.**
