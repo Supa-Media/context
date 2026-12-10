@@ -294,6 +294,11 @@ export function E2EFixtureScreen({
                   phoneNamed={(data.files.selectedPath ?? "") === ""}
                   onOpenContext={openContext}
                   onOpenSettings={openSettings}
+                  onNewWorkspace={() => {}}
+                  onInviteFriends={() => {}}
+                  inviteDetail="3 left"
+                  shared={{ unseen: 0, onOpen: () => {} }}
+                  onSignOut={() => {}}
                 />
               ) : (
                 <PhoneBack
@@ -312,6 +317,19 @@ export function E2EFixtureScreen({
               />
             </View>
           ) : null}
+            {settings !== null && !phone ? (
+              /* Settings as a page where the note is, as `ConsoleFrame` draws it at pointer widths. */
+              <SettingsOverlay
+                data={data}
+                inline
+                section={settings}
+                returned={returned}
+                startOnList={settingsHome}
+                onSelect={setSettings}
+                onSwitchContext={openContext}
+                onDismiss={() => setSettings(null)}
+              />
+            ) : (
             <VoiceHostProvider value={voiceHost}>
             <ConsoleNavProvider value={nav}>
             <BrowsePane
@@ -321,6 +339,7 @@ export function E2EFixtureScreen({
             />
             </ConsoleNavProvider>
             </VoiceHostProvider>
+            )}
         </View>
         {phone ? null : (
           <View style={styles.accountFoot}>
@@ -337,12 +356,17 @@ export function E2EFixtureScreen({
               */
               onOpenContext={openContext}
               onOpenSettings={openSettings}
+              // The rows the real card carries, so a shot shows the whole menu (the approved mock).
+              onNewWorkspace={() => {}}
+              onInviteFriends={() => {}}
+              inviteDetail="3 left"
+              onSignOut={() => {}}
             />
           </View>
         )}
       </View>
 
-      {settings === null ? null : (
+      {settings === null || !phone ? null : (
         <SettingsOverlay
           data={data}
           section={settings}

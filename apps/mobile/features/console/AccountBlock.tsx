@@ -240,14 +240,14 @@ function AccountMenuTrigger({
   if (onOpenSettings !== undefined) {
     items.push({
       id: "settings",
-      label: "Settings…",
+      label: "Settings",
       testID: "account-settings",
     });
   }
   items.push({
     id: "signOut",
     label: "Sign out",
-    danger: true,
+    // Not red: signing out loses nothing (UI guide section 4).
     testID: "account-sign-out",
   });
 
@@ -324,8 +324,11 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.card,
       alignItems: "center",
       justifyContent: "center",
-      /* See `ConsoleShell`'s avatar: one hue, flat, no retired defaults. */
-      backgroundColor: colors.accent,
+      /*
+        Neutral under the face, so no blue ring shows round a picture
+        (Sayo, Dec 9: no blue or purple ring on pictures).
+      */
+      backgroundColor: colors.surface2,
       overflow: "hidden",
     },
     signOut: {

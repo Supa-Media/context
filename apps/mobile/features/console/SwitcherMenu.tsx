@@ -4,8 +4,7 @@ import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { PressRow } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
-import { useColors, useScheme, useThemedStyles, type Colors } from "../design/theme";
-import { setAppearance } from "../design/appearance";
+import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
 import { useChaosView } from "../chaos/ChaosContext";
 import { chaosWord, scoreShown, shownScore } from "../chaos/chaosModel";
@@ -13,7 +12,6 @@ import { openFeedback } from "../feedback/request";
 import { useCanSendFeedback } from "../feedback/transport";
 import { offerOwnContext } from "../onboarding/route";
 import { Avatar } from "./AccountBlock";
-import { AccountSheet, phoneSheetParts, SHEET_MARK, SlotIcon } from "./AccountSheet";
 import {
   AccountCard,
   type AccountCardAnchor,
@@ -44,18 +42,18 @@ import { WorkspaceMark } from "./WorkspaceMark";
  * the one door on a pointer layout. The breadcrumb's head still names the
  * workspace you are in, so nothing that said "where am I" was lost.
  *
- * ## A phone draws the same list as a bottom sheet
+ * ## A phone opens the same card under its button
  *
  * `trigger="phone"` is the top-left account slot of the phone shell (owner,
- * 2026-09-27, the phone artboards, screen 9): your avatar, or — for the
- * homepage's visitor — a "Sign in" pill in the same place. Pressing it opens
- * these same rows as a bottom sheet (`AccountSheet`, redrawn 2026-11-06): your
- * name and the sun, four buttons for Settings, Meetings, Tex and Trash, your
- * workspaces with the current one ticked, then the rest and Sign out; for a
- * visitor, Sign in and Create workspace. It replaced two things that had
- * forked: the phone's own `AccountBlock` menu (Meetings, Settings, Sign out)
- * and the chip row of workspaces above the path (`ContextStrip`), since
- * switching workspaces lives here now.
+ * 2026-09-27, the phone artboards, screen 9): the workspace's mark, or, for
+ * the homepage's visitor, a "Sign in" pill in the same place. Pressing it
+ * opens the same `AccountCard` a pointer gets, under the button, with no
+ * bottom sheet (the approved mock, Dec 10): your workspaces with the current
+ * one swiped, Shared with me, New workspace, then Settings, Meetings and Tex
+ * (a phone has no right rail), Invite, Trash and Sign out. Rows are words
+ * only and stand 44 tall for a thumb. It replaced two things that had forked:
+ * the phone's own `AccountBlock` menu and the chip row of workspaces above
+ * the path (`ContextStrip`), since switching workspaces lives here now.
  *
  * ## What it keeps
  *
@@ -171,8 +169,8 @@ export function SwitcherMenu({
    */
   shared?: { unseen: number; onOpen: () => void; /** You are on @shared: its row is ticked, no workspace's is. */ here?: boolean };
   /**
-   * `"phone"`: the top-left account slot, opening a bottom sheet — see the
-   * header. A visitor who is not signed in sees a "Sign in" pill there.
+   * `"phone"`: the top-left account slot, opening the card under it, see
+   * the header. A visitor who is not signed in sees a "Sign in" pill there.
    */
   trigger?: "row" | "avatar" | "phone";
   /**
@@ -184,14 +182,12 @@ export function SwitcherMenu({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const scheme = useScheme();
   const trash = useTrashRoute();
   const mail = useMailRoute();
   const vault = useVaultRoute();
   const chaosView = useChaosView();
   const triggerRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<AccountCardAnchor | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const iconFor = useWorkspaceIcons();
   const canReport = useCanSendFeedback();
   const current = selectedContext(data) ?? undefined;
@@ -213,17 +209,16 @@ export function SwitcherMenu({
   });
 
   /*
-    Something moved in a workspace you are not looking at. The dot hangs off
-    each one's mark in the card, and once off your avatar so it is visible
-    with the card closed — the job the foot row's marks used to do.
+    Something moved in a workspace you are not looking at. The name is drawn
+    in bold in the card, and the button says so in its label.
   */
   const elsewhere = group.contexts.some(
     (context) => context.hasNewActivity === true && context.slug !== current?.slug,
   );
-  // The avatar's dot also means an unread week of What's new, or something
-  // newly shared with you.
+  // Something new (a changed workspace, an unread week, something shared with
+  // you) is said in the button's name and drawn in bold in the menu, never as
+  // a dot (guide section 4).
   const sharedNew = (shared?.unseen ?? 0) > 0;
-  const dotted = elsewhere || whatsNew?.unread === true || sharedNew;
 
   const phone = trigger === "phone";
   /*
@@ -231,14 +226,17 @@ export function SwitcherMenu({
     every label starts on one edge (Dev2, 2026-11-06); the pointer card keeps
     its 14pt glyphs. One list of rows either way, so only the size forks.
   */
-  const glyph = (name: Parameters<typeof Icon>[0]["name"]) =>
-    phone ? (
-      <SlotIcon>
-        <Icon name={name} size={19} />
-      </SlotIcon>
-    ) : (
-      <Icon name={name} size={14} />
-    );
+  /*
+    The pointer card's rows are words alone, as the approved mock draws them
+    (Sayo, Dec 10): a picture leads a workspace, and nothing leads an action.
+    The phone's sheet keeps its glyphs, so every label starts on one edge.
+  */
+  /*
+    The card's rows are words alone on every width, as the approved mock draws
+    them (Sayo, Dec 10): a picture leads a workspace, and nothing leads an
+    action. `glyph` stays the one switch, so an icon can come back in one place.
+  */
+  const glyph = (_name: Parameters<typeof Icon>[0]["name"]): undefined => undefined;
   const workspaces: AccountCardRow[] = [
     /*
       The claim entry takes the **pinned top slot**, which is `railGroup`'s own
@@ -264,18 +262,17 @@ export function SwitcherMenu({
         personal workspace you own.
       */
       detail: isOwnWorkspace(context) ? "yours" : undefined,
+      /*
+        Something new in a workspace you are not in: its name is bold, not
+        dotted (guide section 4). Where you are is never news.
+      */
+      badge: context.hasNewActivity === true && context.slug !== current?.slug,
       leading: (
-        <View style={styles.markSlot}>
-          <WorkspaceMark
-            label={atName(context.slug)}
-            tone={context.status}
-            icon={iconFor(context)}
-            size={phone ? SHEET_MARK : undefined}
-          />
-          {!phone && context.hasNewActivity && context.slug !== current?.slug ? (
-            <View style={styles.newDot} aria-hidden />
-          ) : null}
-        </View>
+        <WorkspaceMark
+          label={atName(context.slug)}
+          tone={context.status}
+          icon={iconFor(context)}
+        />
       ),
       checked: context.slug === current?.slug && shared?.here !== true,
       testID: `switcher-context-${context.slug}`,
@@ -289,16 +286,14 @@ export function SwitcherMenu({
     ...(shared
       ? [{
           id: "shared",
-          label: "@shared",
-          // What's new's dot, and on a phone its "new": only while something is.
+          // The mock's words on the pointer card; the phone keeps its @shared row.
+          label: "Shared with me",
+          muted: true,
+          // Bold while something is new, and said in the name for a screen reader.
           accessibilityLabel: sharedNew ? `@shared, ${shared.unseen} new` : undefined,
           badge: sharedNew,
           checked: shared.here === true,
-          leading: (
-            <View style={phone ? [styles.phoneSlot, styles.phoneSlotSolid] : styles.sharedMark}>
-              <Icon name="tray" size={phone ? 16 : 14} />
-            </View>
-          ),
+          leading: undefined,
           testID: "switcher-shared",
         }]
       : []),
@@ -306,13 +301,8 @@ export function SwitcherMenu({
       ? [{
           id: "new",
           label: "New workspace",
-          leading: phone ? (
-            <View style={[styles.phoneSlot, styles.phoneSlotDashed]}>
-              <Icon name="plus" size={16} />
-            </View>
-          ) : (
-            <Icon name="plus" size={14} />
-          ),
+          muted: true,
+          leading: undefined,
           testID: "switcher-new",
         }]
       : []),
@@ -332,10 +322,15 @@ export function SwitcherMenu({
     ...(onOpenSettings
       ? [{ id: "settings", label: "Settings", leading: glyph("gear"), testID: "switcher-settings" }]
       : []),
-    ...(onOpenMeetings
+    /*
+      Meetings and Tex live in the right rail on a pointer layout (Steve,
+      Dec 9; the approved mock), so only the phone, which has no rail, keeps
+      them here.
+    */
+    ...(phone && onOpenMeetings
       ? [{ id: "meetings", label: "Meetings", leading: glyph("calendar"), testID: "switcher-meetings" }]
       : []),
-    ...(onOpenTex && data.contexts.some(isOwnWorkspace)
+    ...(phone && onOpenTex && data.contexts.some(isOwnWorkspace)
       ? [{ id: "tex", label: "Tex", leading: glyph("chat"), testID: "switcher-tex" }]
       : []),
     /*
@@ -353,9 +348,6 @@ export function SwitcherMenu({
       pointer layout's tree lost its Trash row too (Dev2, 2026-10-18), so the
       card behind your name is where Trash is there as well.
     */
-    ...((phoneNamed || !phone) && trash !== undefined
-      ? [{ id: "trash", label: "Trash", leading: glyph("trash"), testID: "switcher-trash" }]
-      : []),
     ...(chaos === null
       ? []
       : [{
@@ -368,20 +360,9 @@ export function SwitcherMenu({
           leading: glyph("sparkle"),
           testID: "switcher-chaos",
         }]),
-    /*
-      The quick way between light and dark (Dev2, 2026-10-14), for everyone
-      including the homepage's visitor: it names the one you would switch to.
-      Settings › Profile has the third choice, following the device. Phone
-      only: a pointer layout has it as the sun in the top bar (Dev2,
-      2026-10-18; `layout/topTrailing.tsx`), and one place is enough.
-    */
-    ...(phone
-      ? [{
-          id: "appearance",
-          label: scheme === "dark" ? "Light mode" : "Dark mode",
-          leading: glyph("sun"),
-          testID: "switcher-appearance",
-        }]
+    // Light and dark live in Settings › Appearance on every width (the approved mock has no row for it here).
+    ...(onInviteFriends
+      ? [{ id: "invite", label: "Invite friends", detail: inviteDetail, leading: glyph("mail"), testID: "switcher-invite" }]
       : []),
     /*
       Signed in only — `onSignOut` is the card's own word for that — and only
@@ -391,8 +372,9 @@ export function SwitcherMenu({
     ...(onSignOut && canReport
       ? [{ id: "feedback", label: "Send feedback", leading: glyph("bug"), testID: "switcher-feedback" }]
       : []),
-    ...(onInviteFriends
-      ? [{ id: "invite", label: "Invite friends", detail: inviteDetail, leading: glyph("mail"), testID: "switcher-invite" }]
+    // A pointer layout's file list ends with Trash (PR 677, the approved mock); the phone's card keeps it.
+    ...(phoneNamed && trash !== undefined
+      ? [{ id: "trash", label: "Trash", leading: glyph("trash"), testID: "switcher-trash" }]
       : []),
     ...(whatsNew
       ? [{
@@ -400,6 +382,7 @@ export function SwitcherMenu({
           label: "What's new",
           detail: `week ${whatsNew.week}`,
           accessibilityLabel: whatsNew.unread ? `What's new, week ${whatsNew.week}, unread` : undefined,
+          // Bold while the week is unread.
           badge: whatsNew.unread,
           leading: glyph("sparkle"),
           testID: "switcher-whats-new",
@@ -425,15 +408,16 @@ export function SwitcherMenu({
     ...(onCreateAccount
       ? [{ id: "signup", label: "Create workspace", leading: glyph("plus"), testID: "switcher-create-account" }]
       : []),
+    // Plain text2 like the rest of the quiet group, not red (guide section 4).
     ...(onSignOut
-      ? [{ id: "signout", label: "Sign out", leading: glyph("signOut"), danger: true, testID: "switcher-sign-out" }]
+      ? [{ id: "signout", label: "Sign out", leading: glyph("signOut"), testID: "switcher-sign-out" }]
       : []),
   ];
 
+  // One quiet group under one hairline, as the mock draws it, on every width.
   const sections: AccountCardSection[] = [
     { key: "workspaces", rows: workspaces },
-    { key: "places", rows: places },
-    { key: "exits", rows: exits },
+    { key: "places", rows: [...places, ...exits], quiet: true },
   ];
 
   const open = (event: GestureResponderEvent) => {
@@ -451,7 +435,6 @@ export function SwitcherMenu({
 
   const select = (id: string) => {
     setAnchor(null);
-    setSheetOpen(false);
     if (id.startsWith("ctx:")) onOpenContext(id.slice(4));
     else if (id === "meetings") onOpenMeetings?.();
     else if (id === "tex") onOpenTex?.();
@@ -471,7 +454,6 @@ export function SwitcherMenu({
     else if (id === "app") onOpenApp?.();
     else if (id === "whatsnew") whatsNew?.onOpen();
     else if (id === "shared") shared?.onOpen();
-    else if (id === "appearance") void setAppearance(scheme === "dark" ? "light" : "dark");
   };
 
   if (trigger === "phone") {
@@ -485,6 +467,7 @@ export function SwitcherMenu({
     const named = phoneNamed && current !== undefined;
     return (
       <>
+        <View ref={triggerRef} collapsable={false}>
         <PressRow
           accessibilityLabel={
             signedOut
@@ -493,12 +476,12 @@ export function SwitcherMenu({
                   whatsNew?.unread ? ", what's new is unread" : ""
                 }${sharedNew ? ", something new in @shared" : ""}`
           }
-          onPress={() => setSheetOpen(true)}
+          onPress={open}
           radius={radii.pill}
           style={signedOut ? styles.signInTarget : named ? styles.phoneNamedTarget : styles.phoneTarget}
           hoverStyle={styles.hover}
           ariaHasPopup="menu"
-          ariaExpanded={sheetOpen}
+          ariaExpanded={anchor !== null}
           testID="account-menu"
         >
           {signedOut ? (
@@ -524,9 +507,6 @@ export function SwitcherMenu({
               ) : (
                 <Avatar initial={data.viewer.initial} />
               )}
-              {dotted ? (
-                <View style={[styles.newDot, styles.avatarDot]} aria-hidden testID="account-switcher-activity" />
-              ) : null}
             </View>
           )}
           {!signedOut && named ? (
@@ -538,26 +518,17 @@ export function SwitcherMenu({
             </>
           ) : null}
         </PressRow>
-        {sheetOpen ? (
-          <AccountSheet
-            {...phoneSheetParts(sections)}
-            title={data.viewer.name}
-            onSelect={select}
-            onDismiss={() => setSheetOpen(false)}
-          />
-        ) : null}
+        </View>
+        {/* The same box as the pointer's, opened under its button: no bottom sheet (the approved mock, PR 661). */}
+        {anchor === null ? null : (
+          <AccountCard anchor={anchor} sections={sections} onSelect={select} onDismiss={() => setAnchor(null)} touch />
+        )}
       </>
     );
   }
 
-  const avatar = (
-    <View style={styles.markSlot}>
-      <Avatar initial={data.viewer.initial} size={trigger === "row" ? 28 : 18} />
-      {dotted ? (
-        <View style={[styles.newDot, styles.avatarDot]} aria-hidden testID="account-switcher-activity" />
-      ) : null}
-    </View>
-  );
+  // Your face, then your handle over the workspace you are in, with no chevron or dot (the approved mock).
+  const avatar = <Avatar initial={data.viewer.initial} size={trigger === "row" ? 24 : 18} />;
 
   return (
     <>
@@ -585,17 +556,12 @@ export function SwitcherMenu({
               </Text>
             </View>
           ) : null}
-          {trigger === "row" ? (
-            <Icon name="chevronUp" size={12} color={colors.chromeMuted} />
-          ) : null}
         </PressRow>
       </View>
 
       {anchor === null ? null : (
         <AccountCard
           anchor={anchor}
-          name={data.viewer.name}
-          initial={data.viewer.initial}
           sections={sections}
           onSelect={select}
           onDismiss={() => setAnchor(null)}
@@ -664,34 +630,5 @@ const makeStyles = (colors: Colors) =>
     },
     signInText: { fontWeight: "600" },
     markSlot: { position: "relative" },
-    /** On the phone's sheet: @shared and New workspace in a mark-sized square. */
-    phoneSlot: {
-      width: SHEET_MARK,
-      height: SHEET_MARK,
-      borderRadius: Math.round(SHEET_MARK * 0.28),
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1.5,
-      borderColor: colors.lineStrong,
-    },
-    phoneSlotSolid: { borderStyle: "solid" },
-    phoneSlotDashed: { borderStyle: "dashed" },
     /** A workspace mark's square, so @shared's label lines up with theirs. */
-    sharedMark: { width: 18, height: 18, alignItems: "center", justifyContent: "center" },
-    /**
-     * The activity dot, straddling the mark's leading top corner, ringed in
-     * the surface behind it so it reads as a mark *on* the square.
-     */
-    newDot: {
-      position: "absolute",
-      top: -2,
-      left: -2,
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-      borderWidth: 1.5,
-      borderColor: colors.chromeSurface,
-    },
-    avatarDot: { left: undefined, right: -2, width: 8, height: 8, borderRadius: 4 },
   });

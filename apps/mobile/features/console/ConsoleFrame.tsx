@@ -13,6 +13,7 @@ import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
+import { useInlineSettings } from "./layout/useInlineSettings";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
 import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
@@ -257,6 +258,7 @@ export function ConsoleFrame({
     because it also decides which of the two the bottom toolbar carries.
   */
   const phone = densityFor(width) === "compact";
+  const settingsInline = useInlineSettings({ phone, visitor: visitor !== undefined, open: openSettingsSection !== null, selectedPath: data.files.selectedPath, close: () => router.setParams({ settings: undefined }) });
   const insideContext = route.kind === "context";
   const browsing = route.kind === "context" && route.view === "browse";
   const sharedHere = onShared(route);
@@ -448,6 +450,8 @@ export function ConsoleFrame({
   };
 
   const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen });
+  // An account's own surface, and a visitor has no account.
+  const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere, inline: settingsInline }) : null;
   return (
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
@@ -598,7 +602,7 @@ export function ConsoleFrame({
           })}
         >
           <EditorRegion browse={browsing || sharedHere} failure={data.failure} phone={phone}>
-            {children}
+            {settingsInline ? settingsSurface : children /* Settings as a page where the note is (`useInlineSettings`). */}
           </EditorRegion>
         </NavBandProvider>
 
@@ -614,11 +618,7 @@ export function ConsoleFrame({
           syncOpen, browsing, data, setSyncOpen, closeSync,
         })}
 
-        {/* An account's own surfaces, and a visitor has no account. */}
-        {visitor === undefined
-          ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
-          : null}
-
+        {settingsInline ? null : settingsSurface}
         {visitor === undefined ? consoleAgentSetup({ connectAgent, data, router }) : null}
 
         {visitor === undefined ? signOutDialog : null}

@@ -17,9 +17,10 @@ import { createRoot } from "react-dom/client";
  * Four properties are worth guarding, and the first two are the ones a render
  * test can see that nothing else can.
  *
- *  1. **The icon is flat.** The mark is a hairline frame with no fill and no
- *     ring (guide section 2). `tone` is not drawn, so a failing workspace and a
- *     healthy one draw the same picture; a photo fills the frame inside it.
+ *  1. **No letter, no ring.** With nothing chosen the mark is the Supa mark
+ *     on the name's colour (the shared face, UI/UX guide 3-components), and a
+ *     photo fills the round mark with no status ring around it (the approved
+ *     mock, Dec 10: no dots or rings on pictures).
  *
  *  2. **NOTHING HERE NEEDS A CONVEX CLIENT.** This is the property that was
  *     got wrong first and is a product bug rather than a testing one: the first
@@ -30,8 +31,8 @@ import { createRoot } from "react-dom/client";
  *     every drawing surface with no provider anywhere, which is the arrangement
  *     that failed.
  *
- *  3. **A photo that has not arrived is the letter**, not a blank square that
- *     fills in a beat later.
+ *  3. **A photo that has not arrived is the Supa mark**, not a blank circle
+ *     that fills in a beat later.
  *
  *  4. **The picker is the owner's.** A member sees the mark and no way in.
  *
@@ -136,9 +137,10 @@ function Mark({ ctx }: { ctx: ConsoleContext }) {
 /* -------------------------------------------------------------------------- */
 
 describe("what the mark draws", () => {
-  test("a workspace that has chosen nothing still draws its letter", () => {
+  test("a workspace that has chosen nothing draws the Supa mark, not a letter", () => {
     const container = mount(createElement(Mark, { ctx: context({ slug: "nora" }) }));
-    expect(container.textContent).toBe("N");
+    expect(container.querySelector('[data-testid="workspace-mark-drawn"]')).not.toBeNull();
+    expect(container.textContent).toBe("");
   });
 
   test("an emoji replaces the letter, and the letter is not also drawn", () => {
@@ -174,55 +176,25 @@ describe("what the mark draws", () => {
     expect(container.textContent).toBe("");
   });
 
-  test("the photo sits inside its hairline frame", async () => {
-    const ctx = await held("nora", "icon-inset.png");
-    const container = mount(createElement(Mark, { ctx }));
-    const mark = container.firstElementChild as HTMLElement;
-    const photo = mark.firstElementChild as HTMLElement;
-    /*
-      16 inside 18: the photo sits inside the hairline frame that is the mark's
-      only edge (guide section 2, flat, no rings).
-
-      Compared as *different* rather than read as pixels: react-native-web emits
-      atomic class names and injects no stylesheet under jsdom, so there is no
-      computed width here to assert. Two width classes that differ is the
-      strongest true statement available — see the header for what that means
-      the pixels are worth.
-    */
-    const widthClass = (el: HTMLElement) =>
-      Array.from(el.classList).find((name) => name.startsWith("r-width-"));
-    expect(widthClass(photo)).toBeDefined();
-    expect(widthClass(photo)).not.toBe(widthClass(mark));
-  });
-
-  test("the storage status is not drawn on the mark (no ring, no fill)", async () => {
+  test("a photo is the whole mark: no status ring and no fill around it", async () => {
     const base = await held("nora", "icon-tone.png");
-    const fill = (status: ConsoleContext["status"]) => {
-      const container = mount(
-        createElement(Mark, { ctx: { ...base, status } }),
-      );
-      /*
-        Asserted rather than assumed. Without this the test passes for the wrong
-        reason — two *letter* marks also differ by tone — which is exactly how
-        it first went green while the photo was not being drawn at all.
-      */
+    const classes = (status: ConsoleContext["status"]) => {
+      const container = mount(createElement(Mark, { ctx: { ...base, status } }));
       expect(container.querySelector("img")).not.toBeNull();
-      const mark = container.firstElementChild as HTMLElement;
-      return Array.from(mark.classList).find((name) => name.startsWith("r-backgroundColor-"));
+      return (container.firstElementChild as HTMLElement).className;
     };
-    // A failing bucket and a healthy one draw the same picture: the status is
-    // said in words where it matters, not as colour on the avatar.
-    expect(fill("crit")).toBe(fill("ok"));
+    // A failing bucket no longer paints a ring on the picture: status is words.
+    expect(classes("crit")).toBe(classes("ok"));
   });
 
-  test("a photo that has not arrived is the letter, not a blank square", () => {
+  test("a photo that has not arrived is the Supa mark, not a blank circle", () => {
     const container = mount(
       createElement(Mark, {
         ctx: context({ slug: "nora", icon: { kind: "photo", leaf: "icon-never-fetched.png" } }),
       }),
     );
-    expect(container.textContent).toBe("N");
-    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('[data-testid="workspace-mark-drawn"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="workspace-mark-photo"]')).toBeNull();
   });
 });
 

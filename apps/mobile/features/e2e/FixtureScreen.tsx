@@ -35,6 +35,7 @@ import { MeetingJoinFixture } from "./MeetingJoinFixture";
 import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
+import { FacesFixture } from "./FacesFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { SetupDoneFixture } from "./SetupDoneFixture";
@@ -175,6 +176,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "meeting-join") return <MeetingJoinFixture view={first(params.at)} />;
   if (first(params.screen) === "dialogs") return <DialogsFixture at={first(params.at)} />;
   // The shared Pill and TextField and their moved callers. See its own header.
+  if (first(params.screen) === "faces") return <FacesFixture />;
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;

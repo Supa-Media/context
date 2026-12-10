@@ -166,6 +166,10 @@ function switcher(onOpenMeetings?: () => void): Mounted {
       tone: "ok",
       onOpenContext: () => {},
       onOpenMeetings,
+      // A pointer opens Meetings from the right rail (`aside-strip-meetings`,
+      // switcherAndNav.test.ts); the card keeps the row only on a phone,
+      // which has no rail.
+      trigger: "phone",
     } as never),
   );
   /*
@@ -174,7 +178,7 @@ function switcher(onOpenMeetings?: () => void): Mounted {
   */
   const find = (testId: string) =>
     document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-  click(find("account-switcher")!);
+  click(find("account-menu")!);
   return { ...app, find };
 }
 
@@ -459,6 +463,7 @@ describe("it coexists with a recording that is already running", () => {
           tone: "ok",
           onOpenContext: () => {},
           onOpenMeetings: () => seen.push(1),
+          trigger: "phone",
         } as never),
         createElement(RecordingBar, { bottomInset: 34 }),
       ),
@@ -467,7 +472,7 @@ describe("it coexists with a recording that is already running", () => {
       document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
     expect(find("recording-bar")).not.toBeNull();
-    click(find("account-switcher")!);
+    click(find("account-menu")!);
     expect(find("switcher-meetings")).not.toBeNull();
     click(find("switcher-meetings")!);
     expect(seen).toHaveLength(1);
@@ -505,8 +510,8 @@ describe("it coexists with a recording that is already running", () => {
     const bar = mount(createElement(RecordingBar, { bottomInset: 34 }));
 
     // Nothing about the trigger is anchored to an edge; it is in normal flow,
-    // in the row `AppFrame` draws across the top of the window.
-    const trigger = app.find("account-switcher")!;
+    // in the phone's top bar, across the top of the window.
+    const trigger = app.find("account-menu")!;
     expect(window.getComputedStyle(trigger).position).not.toBe("absolute");
 
     // The bar is, and to the far one. 34 here rather than 25, because

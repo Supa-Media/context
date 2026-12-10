@@ -12,6 +12,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import type { AiCostsAccount as AccountShape } from "@context/convex/functions/lib/adminFns/aiCostsShape";
 import { Card, Text, leading, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
+import { PersonFace } from "../console/faces/PersonFace";
 import { EmptyNote, Skeleton, useCompact } from "./AdminKit";
 import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
 import { MeterBar, SubHead } from "./AiCostsParts";
@@ -26,7 +27,6 @@ import {
   workspaceLabel,
 } from "./aiCosts";
 import { formatCount, shortDay } from "./report";
-import { radii } from "../design/tokens/radii";
 
 type AccountRecord = NonNullable<AccountShape>;
 
@@ -79,7 +79,7 @@ function Head({
           <Text style={styles.back}>‹ Back</Text>
         </Pressable>
       ) : null}
-      {account && !compact ? <Avatar letter={email.charAt(0)} /> : null}
+      {account && !compact ? <PersonFace name={account.email} size={28} /> : null}
       <View style={styles.headText}>
         {loading ? null : (
           <>
@@ -101,15 +101,6 @@ function Head({
           </Text>
         </Pressable>
       )}
-    </View>
-  );
-}
-
-function Avatar({ letter }: { letter: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.avatar} aria-hidden>
-      <Text style={styles.avatarLetter}>{letter.toUpperCase()}</Text>
     </View>
   );
 }
@@ -229,15 +220,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x5, paddingTop: space.x5, paddingBottom: space.x3 },
     headCompact: { paddingHorizontal: space.x4, paddingTop: space.x3 },
     headText: { flex: 1, minWidth: 0, gap: 2 },
-    avatar: {
-      width: 32,
-      height: 32,
-      borderRadius: radii.tile,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.surface3,
-    },
-    avatarLetter: { fontSize: pointerType.ui, fontWeight: "600", color: colors.text2 },
     back: { fontSize: pointerType.lede, fontWeight: "500", color: colors.accentText },
     close: { paddingHorizontal: 4 },
     closeGlyph: { fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1), color: colors.muted },

@@ -86,18 +86,16 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
   },
   /*
     The Trash page is `?trash=1` on this page, in the document slot, as
-    the map is (`trash/TrashRouteContext.tsx`): a row of the account card
-    on a pointer layout (the tree's foot until Dev2, 2026-10-18), and on a phone a row of the @name menu on Inbox,
+    the map is (`trash/TrashRouteContext.tsx`): the file list's last row
+    on a pointer layout (the approved mock, PR 677), and on a phone a row of the @name menu on Inbox,
     since Folders left its Trash line off for board 2 (2026-10-17).
   */
   {
-    surface: "the Trash page, from Trash in the account card",
+    // The file list's last row on a pointer layout again (Steve, Dec 9; the approved mock, PR 677).
+    surface: "the Trash page, from Trash, the file list's last row",
     control: {
-      file: "features/console/SwitcherMenu.tsx",
-      contains: [
-        "(phoneNamed || !phone) && trash !== undefined",
-        'else if (id === "trash") trash?.openTrash();',
-      ],
+      file: "features/console/files/explorer/ExplorerTree.tsx",
+      contains: ['testID="explorer-trash"', "trash.openTrash"],
     },
     navigation: [
       {

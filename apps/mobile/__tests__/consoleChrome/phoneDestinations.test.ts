@@ -312,7 +312,9 @@ describe("the phone reaches a destination with nothing opened first", () => {
       the card's `switcher-sign-out` rather than the old popover's.
     */
     app.press(trigger);
-    expect(document.body.querySelector('[data-testid="menu-sheet"]')).not.toBeNull();
+    // The same card as the pointer's, opened under its button (the approved mock): no bottom sheet.
+    expect(document.body.querySelector('[data-testid="account-card"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="menu-sheet"]')).toBeNull();
     const signOut = document.body.querySelector<HTMLElement>('[data-testid="switcher-sign-out"]');
     expect(signOut).not.toBeNull();
     expect(signOut!.textContent).toContain("Sign out");

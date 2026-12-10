@@ -326,6 +326,9 @@ export function AppFrameVisualFixture({
                 onNewWorkspace={() => {}}
                 onOpenMeetings={() => {}}
                 onOpenSettings={() => {}}
+                onInviteFriends={() => {}}
+                inviteDetail="3 left"
+                shared={{ unseen: 0, onOpen: () => {} }}
                 onSignOut={() => {}}
               />
             }

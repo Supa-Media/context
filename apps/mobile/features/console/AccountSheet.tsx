@@ -3,15 +3,20 @@ import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from "re
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PressRow } from "../design/components/Button";
-import { Icon } from "../design/components/Icon";
+import { HereMark } from "../design/components/HereMark";
 import { Text } from "../design/components/Text";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
 import { useReducedMotion } from "../design/useReducedMotion";
 import type { AccountCardRow, AccountCardSection } from "./AccountCard";
 
 /**
  * The phone's account sheet: what the @name in the top-left corner opens.
+ *
+ * Redrawn to the approved account menu (guide section 4, Dec 8): the
+ * workspaces first, one hairline, then the quieter rows in text2. No header
+ * block, no boxed places, no red Sign out; the workspace you are in carries a
+ * blue highlighter swipe, not a tick.
  *
  * ## Why it is its own sheet, not the shared `Menu`
  *
@@ -45,7 +50,6 @@ import type { AccountCardRow, AccountCardSection } from "./AccountCard";
  */
 export function AccountSheet({
   title,
-  detail,
   appearance,
   places,
   workspaces,
@@ -54,10 +58,9 @@ export function AccountSheet({
   onDismiss,
 }: {
   title: string;
-  detail?: string;
-  /** The sun beside your name: its label names the mode it switches to. */
-  appearance?: { label: string; testID: string; id: string };
-  /** The four buttons. Drawn as buttons, so their `detail` is not shown. */
+  /** The light or dark switch, drawn as the first quiet row. */
+  appearance?: AccountCardRow;
+  /** Settings, Meetings, Tex, Vault and Trash, in that order. */
   places: readonly AccountCardRow[];
   workspaces: readonly AccountCardRow[];
   rest: readonly AccountCardRow[];
@@ -65,11 +68,10 @@ export function AccountSheet({
   onDismiss: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   /*
-    A pull down on the top of the sheet (the handle and your name) closes it,
+    A pull down on the top of the sheet (the handle) closes it,
     which is what stands in for the Cancel row this sheet no longer has. Only
     the top: the list below scrolls, and a scroll must never close it.
   */
@@ -99,53 +101,9 @@ export function AccountSheet({
         >
           <View {...pull.panHandlers}>
             <View aria-hidden style={styles.handle} />
-            <View style={styles.who}>
-              <View style={styles.whoText}>
-                <Text role="heading" aria-level={2} numberOfLines={1} style={styles.name} testID="menu-title">
-                  {title}
-                </Text>
-                {detail === undefined ? null : (
-                  <Text numberOfLines={1} style={styles.email} testID="menu-title-detail">
-                    {detail}
-                  </Text>
-                )}
-              </View>
-              {appearance === undefined ? null : (
-                <PressRow
-                  accessibilityLabel={appearance.label}
-                  onPress={() => pick(appearance.id)}
-                  radius={radii.pill}
-                  style={styles.round}
-                  testID={appearance.testID}
-                >
-                  <Icon name="sun" size={18} color={colors.text} />
-                </PressRow>
-              )}
-            </View>
           </View>
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-            {places.length === 0 ? null : (
-              <View style={styles.places}>
-                {places.map((row) => (
-                  <PressRow
-                    key={row.id}
-                    accessibilityLabel={row.accessibilityLabel ?? row.label}
-                    onPress={() => pick(row.id)}
-                    radius={radii.control}
-                    style={styles.place}
-                    hoverStyle={styles.placeHover}
-                    testID={row.testID}
-                  >
-                    {row.leading}
-                    <Text numberOfLines={1} style={styles.placeLabel}>
-                      {row.label}
-                    </Text>
-                  </PressRow>
-                ))}
-              </View>
-            )}
-
             {workspaces.length === 0 ? null : (
               <>
                 <Text style={styles.group}>Workspaces</Text>
@@ -155,11 +113,17 @@ export function AccountSheet({
               </>
             )}
 
-            {rest.length === 0 ? null : (
+            {places.length + rest.length + (appearance === undefined ? 0 : 1) === 0 ? null : (
               <>
-                {workspaces.length === 0 && places.length === 0 ? null : <View aria-hidden style={styles.rule} />}
+                {workspaces.length === 0 ? null : <View aria-hidden style={styles.rule} />}
+                {places.map((row) => (
+                  <SheetRow key={row.id} row={row} quiet onPress={() => pick(row.id)} />
+                ))}
+                {appearance === undefined ? null : (
+                  <SheetRow row={appearance} quiet onPress={() => pick(appearance.id)} />
+                )}
                 {rest.map((row) => (
-                  <SheetRow key={row.id} row={row} onPress={() => pick(row.id)} />
+                  <SheetRow key={row.id} row={row} quiet onPress={() => pick(row.id)} />
                 ))}
               </>
             )}
@@ -171,20 +135,46 @@ export function AccountSheet({
 }
 
 /**
- * One line: a mark in a fixed slot, the label, and at the right edge what it
- * is set to, a changed dot, or the tick. `inline` puts the detail beside the
- * label instead ("@seyi yours"), where it describes the name, not a value.
+ * One line: a mark in a fixed slot, then the label. `inline` puts the detail
+ * beside the label ("@seyi yours"), where it describes the name, not a value.
+ * The workspace you are in is a blue highlighter swipe behind its name; a
+ * changed workspace (or an unread What's new, or @shared) is drawn in bold.
+ * `quiet` is the group under the hairline: text2 words.
  */
-function SheetRow({ row, inline = false, onPress }: { row: AccountCardRow; inline?: boolean; onPress: () => void }) {
+function SheetRow({
+  row,
+  inline = false,
+  quiet = false,
+  onPress,
+}: {
+  row: AccountCardRow;
+  inline?: boolean;
+  quiet?: boolean;
+  onPress: () => void;
+}) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   /*
-    The dot is drawn for the same two things the pointer card dots: a
-    workspace that changed (its accessible name says so) and a row whose
-    badge is up (@shared, What's new). A row's own words carry it for a
-    screen reader, so the dot itself is hidden.
+    "Changed" is the same thing the card bolds: a row whose badge is up
+    (@shared, What's new) or a workspace whose accessible name says it changed.
+    Its own words carry that for a screen reader, so nothing extra is drawn.
   */
   const changed = row.badge === true || (row.accessibilityLabel !== undefined && row.accessibilityLabel !== row.label);
+  const words = (
+    <Text
+      numberOfLines={1}
+      style={[
+        styles.label,
+        quiet ? styles.quiet : null,
+        changed ? styles.bold : null,
+        row.danger === true ? styles.danger : null,
+        row.checked === true ? styles.labelHere : null,
+      ]}
+      testID={`sheet-label-${row.id}`}
+    >
+      {row.label}
+      {inline && row.detail !== undefined && row.checked !== true ? <Text style={styles.inlineDetail}>{`  ${row.detail}`}</Text> : null}
+    </Text>
+  );
   return (
     <PressRow
       accessibilityLabel={row.accessibilityLabel ?? row.label}
@@ -196,20 +186,21 @@ function SheetRow({ row, inline = false, onPress }: { row: AccountCardRow; inlin
       testID={row.testID}
     >
       <View style={styles.slot}>{row.leading}</View>
-      <Text numberOfLines={1} style={[styles.label, row.danger === true ? styles.danger : null]} testID={`sheet-label-${row.id}`}>
-        {row.label}
-        {inline && row.detail !== undefined ? <Text style={styles.inlineDetail}>{`  ${row.detail}`}</Text> : null}
-      </Text>
+      {row.checked === true ? (
+        /* The shared "where you are" swipe, behind the name only (UI guide section 4, the approved mock). */
+        <>
+          <HereMark seed={row.label} style={styles.current} testID={`sheet-current-${row.id}`}>
+            {words}
+          </HereMark>
+          {inline && row.detail !== undefined ? <Text style={styles.inlineDetail}>{row.detail}</Text> : null}
+        </>
+      ) : (
+        words
+      )}
       {!inline && row.detail !== undefined ? (
         <Text numberOfLines={1} style={styles.value}>
           {row.detail}
         </Text>
-      ) : null}
-      {changed && row.checked !== true ? <View aria-hidden style={styles.dot} testID={`sheet-dot-${row.id}`} /> : null}
-      {row.checked === true ? (
-        <View testID={`sheet-tick-${row.id}`}>
-          <Icon name="check" size={17} color={colors.accent} />
-        </View>
       ) : null}
     </PressRow>
   );
@@ -220,9 +211,8 @@ const SHEET_PLACES = ["settings", "meetings", "tex", "vault", "trash"] as const;
 
 /**
  * The card's sections, laid out for the phone's sheet (`AccountSheet`): the
- * appearance row becomes the sun beside your name, Settings, Meetings, Tex, Vault and
- * Trash the buttons, the workspaces their own group, and everything else
- * one line each with the exits last. Every row is the card's own
+ * workspaces first, then Settings, Meetings, Tex, Vault and Trash, the light or
+ * dark switch, and everything else one line each with the exits last. Every row is the card's own
  * (`SwitcherMenu` builds them), so the conditions that decide whether a row
  * exists stay in one place.
  */
@@ -270,40 +260,8 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       backgroundColor: colors.lineStrong,
       marginBottom: space.x2,
     },
-    who: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x3,
-      paddingHorizontal: space.x4,
-      paddingBottom: space.x3,
-    },
-    whoText: { flex: 1, minWidth: 0, gap: 2 },
-    name: { fontFamily: fonts.body, fontSize: touchType.body, fontWeight: "600", color: colors.text },
-    email: { fontFamily: fonts.body, fontSize: touchType.meta + 1, color: colors.muted },
-    round: {
-      width: 40,
-      height: 40,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.surface3,
-    },
     list: { flexGrow: 0 },
     listContent: { paddingBottom: space.x2 },
-    places: { flexDirection: "row", gap: space.x2, paddingHorizontal: space.x4, paddingBottom: space.x3 },
-    place: {
-      flex: 1,
-      minWidth: 0,
-      minHeight: 62,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      paddingHorizontal: space.x1,
-      borderRadius: radii.control,
-      backgroundColor: colors.surface3,
-    },
-    placeHover: { backgroundColor: colors.chromePressed },
-    placeLabel: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.text },
     group: {
       fontFamily: fonts.body,
       fontSize: touchType.meta + 0.5,
@@ -322,9 +280,14 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     },
     rowHover: { backgroundColor: colors.surface3 },
     slot: { width: SHEET_MARK, height: SHEET_MARK, alignItems: "center", justifyContent: "center" },
-    label: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: touchType.body, color: colors.text },
+    label: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: touchType.body, fontWeight: "400", color: colors.text },
+    /** Inside the swipe the name keeps its own size, so the mark fits the word. */
+    labelHere: { flex: 0 },
     inlineDetail: { fontSize: touchType.meta + 2, color: colors.muted },
     value: { flexShrink: 0, maxWidth: "45%", fontFamily: fonts.body, fontSize: touchType.ui - 1, color: colors.muted },
     danger: { color: colors.crit },
-    dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
+    quiet: { color: colors.text2 },
+    bold: { fontWeight: "700" },
+    /** The swipe is a touch wider than the word, so it reads as marked. */
+    current: { alignSelf: "center", flexShrink: 1, minWidth: 0, paddingHorizontal: space.x1, marginRight: space.x2 },
   });
