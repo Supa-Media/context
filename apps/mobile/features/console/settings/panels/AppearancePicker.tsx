@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../../../design/components/Text";
-import { leading, pointerType, radii } from "../../../design/tokens";
-import { useAppearance, useThemedStyles, type Colors } from "../../../design/theme";
+import { StyleSheet, View } from "react-native";
+import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
+import { space } from "../../../design/tokens";
+import { useAppearance } from "../../../design/theme";
 import { setAppearance, type Appearance } from "../../../design/appearance";
 
 const OPTIONS: readonly { key: Appearance; label: string }[] = [
@@ -11,54 +11,29 @@ const OPTIONS: readonly { key: Appearance; label: string }[] = [
 ];
 
 /**
- * Light, Dark, or whatever the device says — the Look row on Profile (Dev2,
- * 2026-10-14). Three chips in one track, the admin console's `Segments`
- * shape, because three short words need no sentence each. The pick applies
- * at once and is saved on the account (`design/appearance.ts`).
+ * Light, Dark, or whatever the device says — the Look row on the settings home
+ * (Dev2, 2026-10-14). Three plain words with the pick circled in pencil, the
+ * shared `LoopChoice` (R9: "plain words, the pick circled in pencil"), in place
+ * of the segmented capsule. The pick applies at once and is saved on the
+ * account (`design/appearance.ts`).
  */
 export function AppearancePicker() {
-  const styles = useThemedStyles(makeStyles);
   const value = useAppearance();
   return (
-    <View style={styles.track} role="radiogroup" aria-label="Look" testID="appearance-picker">
-      {OPTIONS.map((option) => {
-        const on = option.key === value;
-        return (
-          <Pressable
-            key={option.key}
-            role="radio"
-            aria-checked={on}
-            onPress={() => void setAppearance(option.key)}
-            style={[styles.chip, on && styles.chipOn]}
-            testID={`appearance-${option.key}`}
-          >
-            <Text style={[styles.label, on && styles.labelOn]}>{option.label}</Text>
-          </Pressable>
-        );
-      })}
+    <View style={styles.row} role="radiogroup" aria-label="Look" testID="appearance-picker">
+      {OPTIONS.map((option) => (
+        <LoopChoice
+          key={option.key}
+          label={option.label}
+          on={option.key === value}
+          onPress={() => void setAppearance(option.key)}
+          testID={`appearance-${option.key}`}
+        />
+      ))}
     </View>
   );
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    track: {
-      flexDirection: "row",
-      gap: 2,
-      padding: 2,
-      borderRadius: radii.lg,
-      backgroundColor: colors.chipFill,
-    },
-    chip: { paddingVertical: 4, paddingHorizontal: 12, borderRadius: 5 },
-    chipOn: {
-      backgroundColor: colors.surface,
-      boxShadow: `0 0 0 1px ${colors.line}, 0 1px 2px rgba(0,0,0,.06)`,
-    },
-    label: {
-      fontSize: pointerType.meta,
-      lineHeight: leading(pointerType.meta, 1.55),
-      fontWeight: "500",
-      color: colors.muted,
-    },
-    labelOn: { color: colors.text },
-  });
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, justifyContent: "flex-end" },
+});

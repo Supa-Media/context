@@ -312,6 +312,19 @@ export function E2EFixtureScreen({
               />
             </View>
           ) : null}
+            {settings !== null && !phone ? (
+              /* Settings as a page where the note is, as `ConsoleFrame` draws it at pointer widths. */
+              <SettingsOverlay
+                data={data}
+                inline
+                section={settings}
+                returned={returned}
+                startOnList={settingsHome}
+                onSelect={setSettings}
+                onSwitchContext={openContext}
+                onDismiss={() => setSettings(null)}
+              />
+            ) : (
             <VoiceHostProvider value={voiceHost}>
             <ConsoleNavProvider value={nav}>
             <BrowsePane
@@ -321,6 +334,7 @@ export function E2EFixtureScreen({
             />
             </ConsoleNavProvider>
             </VoiceHostProvider>
+            )}
         </View>
         {phone ? null : (
           <View style={styles.accountFoot}>
@@ -342,7 +356,7 @@ export function E2EFixtureScreen({
         )}
       </View>
 
-      {settings === null ? null : (
+      {settings === null || !phone ? null : (
         <SettingsOverlay
           data={data}
           section={settings}

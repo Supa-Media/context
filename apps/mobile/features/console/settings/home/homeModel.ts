@@ -47,8 +47,8 @@ export type TileTone = "peach" | "sage" | "butter" | "lilac" | "sky" | "tint";
 
 /** What the row's one control does. */
 export type HomeAction =
-  /** Opens that section's page. */
-  | { kind: "open"; key: SettingsSectionKey; label: string; danger?: boolean }
+  /** Opens that section's page; `link` draws it as a blue text link, not a box. */
+  | { kind: "open"; key: SettingsSectionKey; label: string; danger?: boolean; link?: boolean }
   /** Copies `text`; the button is the copy glyph. */
   | { kind: "copy"; text: string }
   /** The look picker, in place. */
@@ -99,15 +99,15 @@ export interface HomeInputs {
  * `line` is the fallback when the context has no value to state; a value from
  * `settingsPreview` wins, because "3 people" answers more than a description.
  */
-const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; action: string; icon: IconName }> = {
+const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; action: string; icon: IconName; link?: true }> = {
   profile: { title: "Profile", line: "", action: "Change", icon: "person" },
   tex: { title: "How Tex talks", line: "", action: "Change", icon: "chat" },
   texApps: { title: "Apps Tex uses", line: "", action: "Manage", icon: "link" },
   texHabits: { title: "Check-ins, quiet hours and more", line: "", action: "Change", icon: "sparkle" },
-  messages: { title: "Messages backup", line: "", action: "Set up", icon: "phone" },
+  messages: { title: "Messages backup", line: "", action: "Open ›", icon: "phone", link: true },
   invitations: { title: "Invitations", line: "", action: "Open", icon: "mailOpen" },
   feedback: { title: "Crash and usage reports", line: "", action: "Change", icon: "bug" },
-  spelling: { title: "Writing", line: "", action: "Change", icon: "pencil" },
+  spelling: { title: "Writing", line: "Markdown, spelling", action: "Open ›", icon: "pencil", link: true },
   workspace: { title: "General", line: "", action: "Change", icon: "home" },
   sharing: { title: "People & sharing", line: "", action: "Manage", icon: "people" },
   integrations: { title: "Connected apps", line: "", action: "Manage", icon: "grid" },
@@ -134,7 +134,7 @@ function openRow(key: SettingsSectionKey, data: ConsoleData, live: HomeInputs["l
     title: spec.title,
     line: value ?? (spec.line === "" ? null : spec.line),
     icon: spec.icon,
-    action: { kind: "open", key, label: spec.action },
+    action: { kind: "open", key, label: spec.action, ...(spec.link === true ? { link: true } : {}) },
   };
 }
 
