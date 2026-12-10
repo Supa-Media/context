@@ -9,14 +9,16 @@
  * buttons are absent for someone who may not write.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { writeClipboard } from "../../../design/clipboard";
 import { dataFolderNow } from "../jobIcons/jobFoldersNow";
 import type { FolderPageHost } from "../folderPage/useFolderPage";
+import { PanelBeside } from "../folderPage/panel/PanelBeside";
 import type { RowNesting } from "../NestedRows";
 import { sheetRowsEndpoint } from "../sheet/SheetSources";
 import { DataPage, metricViews, type DataActions } from "./DataPage";
+import { MetricPanel } from "./MetricPanel";
 import { MetricsPage } from "./MetricsPage";
 import { PushKeys } from "./PushKeys";
 import { SourcePage } from "./SourcePage";
@@ -27,6 +29,9 @@ import { useDataWorkspace } from "./useDataWorkspace";
 
 /** The board's column on a wide page: 820, centred on the note's, as the Areas list widens past it. */
 export const DATA_PAGE_WIDTH = 820;
+
+/** The metric side panel's width on a desktop (the Areas panel's, 360). */
+export const METRIC_PANEL_WIDTH = 360;
 
 /** Whether `folder` is drawn by this page rather than as a listing. */
 export function isDataPage(folder: string): boolean {
@@ -66,13 +71,45 @@ export function DataFolderPage({
   const newMetric = making.newMetric;
 
   const metrics = metricViews(ws);
+  // The desktop side panel: a metric row's press shows its panel; a second press on the same row opens its note.
+  const [peek, setPeek] = useState<string | null>(null);
+  const beside = !compact && kind === "data";
+  useEffect(() => {
+    if (peek === null || typeof window === "undefined") return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPeek(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [peek]);
+  const pickMetric = (path: string) => {
+    if (!beside) {
+      open(path);
+      return;
+    }
+    if (peek === path) open(path);
+    else setPeek(path);
+  };
+  const peeked = peek === null ? undefined : metrics.find((metric) => metric.path === peek);
   const readingsPath = `${metricsFolder}/readings.csv`;
   const hasReadings = nesting.listingOf(metricsFolder)?.entries.some((entry) => entry.path === readingsPath) === true;
   const readings = useSheets(host.source.readBody, useMemo(() => new Map(hasReadings && kind === "metrics" ? [[readingsPath, 0]] : []), [hasReadings, kind, readingsPath]));
 
   let page = null;
   if (kind === "data") {
-    page = <DataPage folder={folder} compact={compact} ws={ws} now={now} actions={actions} sync={making.syncOf} onOpen={open} />;
+    page = (
+      <DataPage
+        folder={folder}
+        compact={compact}
+        ws={ws}
+        now={now}
+        actions={actions}
+        sync={making.syncOf}
+        onOpen={open}
+        onMetric={pickMetric}
+        selected={peeked?.path ?? null}
+      />
+    );
   } else if (kind === "metrics") {
     page = (
       <MetricsPage
@@ -118,11 +155,17 @@ export function DataFolderPage({
       />
     );
   }
-  const width = compact || pageWidth <= 0 ? null : Math.min(DATA_PAGE_WIDTH, Math.max(0, pageWidth - 96));
+  // The page's column is 820 at most, centred; a side panel's room is PanelBeside's own layout.
+  const panel =
+    beside && peeked !== undefined
+      ? () => <MetricPanel metric={peeked} onOpen={open} onClose={() => setPeek(null)} />
+      : null;
   return (
-    <View style={width === null ? undefined : { width, alignSelf: "center" }}>
-      {page}
-      {making.dialogs}
-    </View>
+    <PanelBeside panel={panel} pageWidth={pageWidth} wide={false} panelWidth={METRIC_PANEL_WIDTH} style={{ flexGrow: 1, width: "100%" }}>
+      <View style={compact ? { width: "100%" } : { width: "100%", maxWidth: DATA_PAGE_WIDTH, alignSelf: "center" }}>
+        {page}
+        {making.dialogs}
+      </View>
+    </PanelBeside>
   );
 }

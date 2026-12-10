@@ -7,14 +7,15 @@
 
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii, touchType } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { Trend, trendGeometry } from "../folderPage/areas/Trend";
 import { SourceMark } from "./Marks";
-import type { Part, TargetState } from "./workOut";
+import type { Part } from "./workOut";
 
-/** "METRICS" with its quiet note on the right. */
+/** "Metrics" with its quiet note on the right, in sentence case. */
 export function SectionHead({ title, right, compact = false }: { title: string; right?: ReactNode; compact?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -38,9 +39,9 @@ export function SectionLink({ label, onPress }: { label: string; onPress: () => 
 }
 
 /**
- * The board's `.btn`: 32 high, secondary (a quiet fill and hairline) or
- * primary (the accent), or a square one for ⋯. On a phone, 38 high and
- * stretched, as the board's header buttons are.
+ * A data page's button: the shared `Button` (solid primary, or the 1px outline for the rest) at the
+ * place's size, 36 on a desktop and 44 on a phone, stretched in a row there. A square one is only its
+ * glyph, drawn as an outline box.
  */
 export function DataButton({
   label,
@@ -62,6 +63,19 @@ export function DataButton({
 }) {
   const styles = useThemedStyles(makeStyles);
   const [hovered, setHovered] = useState(false);
+  if (!square) {
+    return (
+      <Button
+        label={label}
+        kind={kind === "pri" ? "primary" : "quiet"}
+        size={compact ? "lg" : "md"}
+        {...(leading === undefined ? {} : { leading })}
+        onPress={() => onPress({ x: 0, y: 0 })}
+        {...(testID === undefined ? {} : { testID })}
+        {...(compact ? { style: { flexGrow: 1, flexBasis: 0 } } : {})}
+      />
+    );
+  }
   return (
     <Pressable
       role="button"
@@ -70,40 +84,32 @@ export function DataButton({
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       testID={testID}
-      style={({ pressed }) => [
-        styles.btn,
-        kind === "pri" ? styles.pri : styles.sec,
-        compact && styles.btnCompact,
-        square && (compact ? styles.squareCompact : styles.square),
-        hovered && styles.hover,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.square, compact && styles.squareCompact, hovered && styles.hover, pressed && styles.pressed]}
     >
       {leading}
-      {square ? null : <Text style={[styles.btnLabel, kind === "pri" && styles.priLabel, compact && styles.btnLabelCompact]} numberOfLines={1}>{label}</Text>}
     </Pressable>
   );
 }
 
-/** A metric's recent periods as the Areas page's trend, at the board's 48 × 16 (18 on a phone). */
-export function Spark({ series, target, state, compact = false }: { series: readonly number[]; target: number | null; state: TargetState; compact?: boolean }) {
+/**
+ * A metric's recent periods as a muted trend, at the board's 48 × 16 (18 on a phone). Always the
+ * "unknown" state: a trend is never coloured green or amber, so a number is never a status.
+ */
+export function Spark({ series, target, compact = false }: { series: readonly number[]; target: number | null; compact?: boolean }) {
   const geometry = trendGeometry(series, target);
   if (geometry === null) return <View style={{ width: 48, height: compact ? 18 : 16 }} />;
   return compact ? (
-    <Trend geometry={geometry} state={state} width={48} height={18} stroke={1.8} dash="3 3" dashWidth={1.2} dot={2.8} />
+    <Trend geometry={geometry} state="unknown" width={48} height={18} stroke={1.8} dash="3 3" dashWidth={1.2} dot={2.8} />
   ) : (
-    <Trend geometry={geometry} state={state} width={48} height={16} stroke={1.4} dot={2.2} />
+    <Trend geometry={geometry} state="unknown" width={48} height={16} stroke={1.4} dot={2.2} />
   );
 }
 
-/** A value coloured by how it stands against its area's target: green on it, amber off it. */
-export function ValueText({ text, state, compact = false, hidden = false }: { text: string; state: TargetState; compact?: boolean; hidden?: boolean }) {
+/** A latest value in plain ink, tabular; muted when hidden. Numbers are never coloured. */
+export function ValueText({ text, compact = false, hidden = false }: { text: string; compact?: boolean; hidden?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text
-      numberOfLines={1}
-      style={[styles.value, compact && styles.valueCompact, state === "met" && styles.met, state === "missed" && styles.missed, hidden && styles.hiddenValue]}
-    >
+    <Text numberOfLines={1} style={[styles.value, compact && styles.valueCompact, hidden && styles.hiddenValue]}>
       {text}
     </Text>
   );
@@ -165,12 +171,6 @@ export function FormulaChips({ parts, period, large = false }: { parts: readonly
   );
 }
 
-/** A dot in the status colour, before "Synced 5 min ago". */
-export function StatusDot({ tone }: { tone: "ok" | "quiet" }) {
-  const colors = useColors();
-  return <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tone === "ok" ? colors.ok : colors.chromeMuted, flexShrink: 0 }} />;
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     sect: { flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: 6, marginBottom: 10 },
@@ -178,30 +178,23 @@ const makeStyles = (colors: Colors) =>
     sectRight: { marginLeft: "auto", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     linkBox: { marginLeft: "auto" },
     link: { fontSize: pointerType.meta, lineHeight: 16, color: colors.accentText, fontWeight: "500" },
-    btn: {
-      height: 32,
-      paddingHorizontal: 14,
-      borderRadius: radii.md,
-      flexDirection: "row",
+    // The square button: an outline box at the regular height, 36 (44 on a phone).
+    square: {
+      width: 36,
+      height: 36,
+      borderRadius: radii.control,
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
+      backgroundColor: "transparent",
       alignItems: "center",
       justifyContent: "center",
-      gap: 6,
       flexShrink: 0,
     },
-    btnCompact: { height: 38, borderRadius: radii.card, flexGrow: 1, flexBasis: 0, paddingHorizontal: 8 },
-    square: { width: 32, paddingHorizontal: 0 },
-    squareCompact: { flexGrow: 0, flexBasis: 44, width: 44, paddingHorizontal: 0 },
-    sec: { backgroundColor: colors.chipFill, borderWidth: 1, borderColor: colors.line },
-    pri: { backgroundColor: colors.accent },
+    squareCompact: { width: 44, height: 44 },
     hover: { opacity: 0.9 },
     pressed: { opacity: 0.82 },
-    btnLabel: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text },
-    btnLabelCompact: { fontSize: touchType.ui, lineHeight: 20 },
-    priLabel: { color: colors.ink },
-    value: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text, flexShrink: 0 },
+    value: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text, flexShrink: 0, fontVariant: ["tabular-nums"] },
     valueCompact: { fontSize: touchType.ui, lineHeight: 20 },
-    met: { color: colors.okText },
-    missed: { color: colors.warnText },
     hiddenValue: { color: colors.muted, fontWeight: "500" },
     formula: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0, overflow: "hidden" },
     formulaLarge: { gap: 5, flexWrap: "wrap" },

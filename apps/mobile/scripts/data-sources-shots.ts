@@ -106,6 +106,9 @@ const { jobIconMarker } = require("../features/console/files/jobIcons/marker") a
 const { setJobFoldersNow } = require("../features/console/files/jobIcons/jobFoldersNow") as typeof import("../features/console/files/jobIcons/jobFoldersNow");
 const { useDataWorkspace } = require("../features/console/files/data/useDataWorkspace") as typeof import("../features/console/files/data/useDataWorkspace");
 const { DataPage, metricViews } = require("../features/console/files/data/DataPage") as typeof import("../features/console/files/data/DataPage");
+const { MetricPanel } = require("../features/console/files/data/MetricPanel") as typeof import("../features/console/files/data/MetricPanel");
+const { PanelBeside } = require("../features/console/files/folderPage/panel/PanelBeside") as typeof import("../features/console/files/folderPage/panel/PanelBeside");
+const { METRIC_PANEL_WIDTH } = require("../features/console/files/data/DataFolderPage") as typeof import("../features/console/files/data/DataFolderPage");
 const { SourcePage } = require("../features/console/files/data/SourcePage") as typeof import("../features/console/files/data/SourcePage");
 const { MetricsPage } = require("../features/console/files/data/MetricsPage") as typeof import("../features/console/files/data/MetricsPage");
 const { MetricBuilderDialog } = require("../features/console/files/data/MetricBuilder") as typeof import("../features/console/files/data/MetricBuilder");
@@ -324,7 +327,7 @@ function PhoneFrame({ children }: { children?: ReactNode }) {
 // The boards.
 // ---------------------------------------------------------------------------
 
-type BoardId = "02" | "02c" | "02s" | "02g" | "02r" | "03c" | "04" | "04b" | "01" | "07" | "09" | "10" | "11" | "12" | "empty" | "loading" | "odd-metrics" | "hidden-note" | "broken-note" | "now-new" | "now-kept";
+type BoardId = "01p" | "02" | "02c" | "02s" | "02g" | "02r" | "03c" | "04" | "04b" | "01" | "07" | "09" | "10" | "11" | "12" | "empty" | "loading" | "odd-metrics" | "hidden-note" | "broken-note" | "now-new" | "now-kept";
 
 const WORLD: Partial<Record<BoardId, { source: FolderListSource; nesting: Nesting }>> = {
   empty: { source: emptySource, nesting: emptyNesting },
@@ -422,6 +425,15 @@ function BoardView({ board, compact }: { board: BoardId; compact: boolean }) {
           onClose: () => {},
         }),
       );
+    // The Data page with a metric's side panel open (the guide's redraw, Dec 9).
+    case "01p": {
+      const metrics = metricViews(ws);
+      const peeked = metrics.find((metric) => metric.name === "Open to live") ?? metrics[0];
+      return h(
+        PanelBeside,
+        { panel: peeked === undefined ? null : () => h(MetricPanel, { metric: peeked, onOpen: open, onClose: () => {} }), pageWidth: 1120, wide: false, panelWidth: METRIC_PANEL_WIDTH, style: { flexGrow: 1, width: "100%" }, children: h(DataPage, { folder: "data", compact, ws, now: NOW, actions: dataActions, onOpen: open, selected: peeked?.path ?? null, sync: (folder: string) => SYNC[folder] }) },
+      );
+    }
     case "01":
     case "empty":
       return h(DataPage, { folder: "data", compact, ws, now: NOW, actions: dataActions, onOpen: open, sync: (folder: string) => SYNC[folder] });
@@ -509,6 +521,7 @@ const SELECTED: Record<BoardId, string> = {
   "04": "data",
   "04b": "data",
   "01": "data",
+  "01p": "data",
   "07": "data/github",
   "09": "data/eval-ci",
   "10": "data/context",
@@ -580,6 +593,8 @@ describe("data sources shots", () => {
     ["04", "04-metric-builder", "light", true],
     ["04b", "04b-metric-edit", "light", false],
     ["04b", "04b-metric-edit", "light", true],
+    ["01p", "01p-data-panel", "light", false],
+    ["01p", "01p-data-panel", "dark", false],
     ["01", "01-data-page", "light", false],
     ["01", "01-data-page", "dark", false],
     ["01", "01-data-page", "light", true],

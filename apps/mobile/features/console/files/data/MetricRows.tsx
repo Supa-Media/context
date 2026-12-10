@@ -1,8 +1,8 @@
 /**
  * Metrics as rows (the data sources boards 01, 07, 09 and 11): on a pointer
- * layout a table of name, latest value with its trend, formula as chips and
- * who uses it; on a phone, name and value over one quiet line. A row opens
- * its metric note.
+ * layout a table of name, trend, latest value and who uses it (the formula
+ * is in the side panel, not the row); on a phone, name and value over one
+ * quiet line. A row's press is `onOpen`.
  */
 
 import { useState } from "react";
@@ -11,13 +11,14 @@ import { Text } from "../../../design/components/Text";
 import { pointerType, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { FileGlyph } from "./Marks";
-import { FormulaChips, Spark, ValueText } from "./Parts";
+import { Spark, ValueText } from "./Parts";
 import type { MetricView } from "./views";
 
 export function MetricRows({
   metrics,
   compact,
   onOpen,
+  selected = null,
   header = false,
   asFiles = false,
   phoneLine = "used",
@@ -25,6 +26,8 @@ export function MetricRows({
   metrics: readonly MetricView[];
   compact: boolean;
   onOpen: (path: string) => void;
+  /** The row whose panel is open: drawn with the selected fill. */
+  selected?: string | null;
   /** The Data page's column names over the rows. */
   header?: boolean;
   /** The metrics folder's page: each row named by its note's file name, with the note's glyph. */
@@ -47,19 +50,19 @@ export function MetricRows({
       {header ? (
         <View style={[styles.row, styles.headRow]} role="row">
           <Text style={[styles.headCell, styles.name]}>Name</Text>
+          <View style={styles.trendCell} />
           <Text style={[styles.headCell, styles.valueCell]}>Latest</Text>
-          <Text style={[styles.headCell, styles.formulaCell]}>Formula</Text>
           <Text style={[styles.headCell, styles.used]}>Used by</Text>
         </View>
       ) : null}
       {metrics.map((metric) => (
-        <DesktopRow key={metric.path} metric={metric} onOpen={onOpen} asFiles={asFiles} />
+        <DesktopRow key={metric.path} metric={metric} onOpen={onOpen} selected={selected === metric.path} asFiles={asFiles} />
       ))}
     </View>
   );
 }
 
-function DesktopRow({ metric, onOpen, asFiles }: { metric: MetricView; onOpen: (path: string) => void; asFiles: boolean }) {
+function DesktopRow({ metric, onOpen, selected, asFiles }: { metric: MetricView; onOpen: (path: string) => void; selected: boolean; asFiles: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [hovered, setHovered] = useState(false);
@@ -70,7 +73,7 @@ function DesktopRow({ metric, onOpen, asFiles }: { metric: MetricView; onOpen: (
       onPress={() => onOpen(metric.path)}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      style={[styles.row, hovered && styles.rowHover]}
+      style={[styles.row, (hovered || selected) && styles.rowHover]}
       testID="metric-row"
     >
       {asFiles ? (
@@ -85,22 +88,21 @@ function DesktopRow({ metric, onOpen, asFiles }: { metric: MetricView; onOpen: (
           {metric.name}
         </Text>
       )}
+      <View style={styles.trendCell}>
+        <Spark series={metric.series} target={metric.target} />
+      </View>
       <View style={styles.valueCell}>
-        <Spark series={metric.series} target={metric.target} state={metric.state} />
-        <ValueText text={metric.shown} state={metric.state} hidden={metric.status === "hidden"} />
+        <ValueText text={metric.shown} hidden={metric.status === "hidden"} />
       </View>
-      <View style={styles.formulaCell}>
-        {metric.problem !== null && metric.parts.length === 0 ? (
-          <Text style={styles.problem} numberOfLines={1}>
-            {metric.problem}
-          </Text>
-        ) : (
-          <FormulaChips parts={metric.parts} period={metric.period} />
-        )}
-      </View>
-      <Text style={[styles.used, metric.usedBy === null && styles.unused]} numberOfLines={1}>
-        {metric.usedBy ?? "Not used yet"}
-      </Text>
+      {metric.problem !== null && metric.parts.length === 0 ? (
+        <Text style={[styles.used, styles.problem]} numberOfLines={1}>
+          {metric.problem}
+        </Text>
+      ) : (
+        <Text style={[styles.used, metric.usedBy === null && styles.unused]} numberOfLines={1}>
+          {metric.usedBy ?? "Not used yet"}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -120,8 +122,8 @@ function PhoneRow({ metric, onOpen, line, asFiles }: { metric: MetricView; onOpe
         <Text style={styles.phoneName} numberOfLines={1}>
           {asFiles ? metric.slug : metric.name}
         </Text>
-        <Spark series={metric.series} target={metric.target} state={metric.state} compact />
-        <ValueText text={metric.shown} state={metric.state} compact hidden={metric.status === "hidden"} />
+        <Spark series={metric.series} target={metric.target} compact />
+        <ValueText text={metric.shown} compact hidden={metric.status === "hidden"} />
       </View>
       {words === "" ? null : (
         <Text style={[styles.phoneLine, metric.problem !== null && metric.parts.length === 0 && styles.problem]} numberOfLines={1}>
@@ -139,13 +141,13 @@ const makeStyles = (colors: Colors) =>
     rowHover: { backgroundColor: colors.chipFill },
     headRow: { height: 30 },
     headCell: { fontSize: pointerType.meta, lineHeight: 16, color: colors.chromeMuted, fontWeight: "400" },
-    name: { width: 160, flexShrink: 0 },
+    name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     fileName: { width: 190, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8 },
     nameText: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text, flexShrink: 1 },
-    valueCell: { width: 120, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8 },
-    formulaCell: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center" },
-    used: { width: 110, flexShrink: 0, textAlign: "right", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    unused: { color: colors.chromeMuted, fontStyle: "italic" },
+    trendCell: { width: 56, flexShrink: 0, alignItems: "center", justifyContent: "center" },
+    valueCell: { width: 72, flexShrink: 0, textAlign: "right", alignItems: "flex-end" },
+    used: { width: 140, flexShrink: 0, textAlign: "right", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
+    unused: { color: colors.chromeMuted },
     problem: { fontSize: pointerType.meta, lineHeight: 16, color: colors.critText },
     phoneList: { marginBottom: 10 },
     phoneRow: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 4 },

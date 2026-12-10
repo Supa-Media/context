@@ -14,7 +14,6 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { pointerType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { JobIcon } from "../jobIcons/JobIcon";
 import { baseName } from "../paths";
 import { DatabaseGlyph, PlusGlyph } from "./Marks";
 import { MetricRows } from "./MetricRows";
@@ -26,7 +25,7 @@ import { metricView, type MetricView } from "./views";
 import { sourceStatus, type SyncState } from "./words";
 import { radii } from "../../../design/tokens/radii";
 
-export const DATA_LEDE = "Sources sync into datasets. Metrics are worked out from them, and any area can use one.";
+export const DATA_LEDE = "Sources sync into datasets. Metrics are worked out from them.";
 
 export interface DataActions {
   /** Connect a source: absent for someone who may not add one, and the button is not drawn. */
@@ -53,10 +52,10 @@ export function HeadButtons({ actions, compact }: { actions: DataActions; compac
   return (
     <>
       {actions.connect === undefined ? null : (
-        <DataButton label="Connect a source" leading={<PlusGlyph size={13} color={colors.text} />} onPress={actions.connect} compact={compact} testID="data-connect" />
+        <DataButton label="Connect a source" {...(compact ? {} : { leading: <PlusGlyph size={13} color={colors.text} /> })} onPress={actions.connect} compact={compact} testID="data-connect" />
       )}
       {actions.newMetric === undefined ? null : (
-        <DataButton label="New metric" kind="pri" leading={<PlusGlyph size={13} color={colors.ink} />} onPress={actions.newMetric} compact={compact} testID="data-new-metric" />
+        <DataButton label="New metric" kind="pri" {...(compact ? {} : { leading: <PlusGlyph size={13} color={colors.ink} /> })} onPress={actions.newMetric} compact={compact} testID="data-new-metric" />
       )}
     </>
   );
@@ -69,6 +68,8 @@ export function DataPage({
   now,
   actions,
   onOpen,
+  onMetric,
+  selected = null,
   sync,
 }: {
   folder: string;
@@ -77,6 +78,10 @@ export function DataPage({
   now: number;
   actions: DataActions;
   onOpen: (path: string) => void;
+  /** A metric row's press (the side panel on a desktop, the note on a phone); absent, it is `onOpen`. */
+  onMetric?: (path: string) => void;
+  /** The metric whose side panel is open: its row is drawn selected. */
+  selected?: string | null;
   /** What the sync object says of each source's last run; absent until sources sync (stage E). */
   sync?: (folder: string) => SyncState | undefined;
 }) {
@@ -90,7 +95,6 @@ export function DataPage({
   return (
     <View testID="data-page">
       <PageHead
-        tile={<JobIcon job="data" size={36} tile testID="data-page-icon" />}
         title={name}
         actions={actions.connect === undefined && actions.newMetric === undefined ? null : buttons}
         lede={DATA_LEDE}
@@ -103,10 +107,7 @@ export function DataPage({
           <View style={styles.emptyIcon}>
             <DatabaseGlyph size={22} color={colors.accentText} />
           </View>
-          <Text style={styles.emptyTitle}>No sources or metrics yet</Text>
-          <Text style={styles.emptyText}>
-            Connect a source and its rows land here as plain sheets. A metric is a formula over them, and any area can use one.
-          </Text>
+          <Text style={styles.emptyTitle}>No data yet</Text>
         </View>
       ) : (
         <>
@@ -114,7 +115,7 @@ export function DataPage({
           {metrics.length === 0 ? (
             <Text style={styles.none}>No metrics yet. A metric is a note in {name}/metrics with a formula over the datasets below.</Text>
           ) : (
-            <MetricRows metrics={metrics} compact={compact} onOpen={onOpen} header phoneLine="usedAndInputs" />
+            <MetricRows metrics={metrics} compact={compact} onOpen={onMetric ?? onOpen} selected={selected} header phoneLine="usedAndInputs" />
           )}
           <SectionHead title="Sources" right={compact ? null : `Each sync adds rows to plain CSV sheets in ${name}/`} compact={compact} />
           {cards.length === 0 ? (
@@ -135,5 +136,4 @@ const makeStyles = (colors: Colors) =>
     empty: { alignItems: "center", gap: 8, paddingTop: 18, paddingBottom: 8, paddingHorizontal: 10 },
     emptyIcon: { width: 44, height: 44, borderRadius: radii.card, backgroundColor: colors.surface3, alignItems: "center", justifyContent: "center" },
     emptyTitle: { fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600", color: colors.text, textAlign: "center" },
-    emptyText: { fontSize: pointerType.ui, lineHeight: 19, color: colors.muted, textAlign: "center", maxWidth: 360 },
   });

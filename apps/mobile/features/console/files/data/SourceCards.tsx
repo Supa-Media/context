@@ -10,8 +10,8 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { pointerType, radii, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { ChevronGlyph, SheetGlyph, SourceMark, WarnGlyph } from "./Marks";
-import { StatusDot } from "./Parts";
+import { StatusWords, type StatusTone } from "../../../design/components/StatusWords";
+import { ChevronGlyph, SheetGlyph, SourceMark } from "./Marks";
 import { cardColumns, type DataSource } from "./sources";
 import type { Sheet } from "./workOut";
 import { datasetsWords, kindLine, rowsWords, type Status } from "./words";
@@ -48,16 +48,15 @@ export function SourceCards({ cards, compact, onOpen }: { cards: readonly Source
   );
 }
 
-function StatusLine({ status, short = false, compact = false, prefix }: { status: Status; short?: boolean; compact?: boolean; prefix?: string }) {
+const WORDS: Record<Status["tone"], StatusTone> = { ok: "ok", quiet: "quiet", bad: "blocked" };
+
+function StatusLine({ status, short = false, prefix }: { status: Status; short?: boolean; prefix?: string }) {
   const styles = useThemedStyles(makeStyles);
   const text = [prefix, short ? status.short : status.text].filter((part) => part !== undefined && part !== "").join(" · ");
   return (
-    <View style={styles.statusLine}>
-      {status.tone === "bad" ? <WarnGlyph size={11} /> : compact ? null : <StatusDot tone={status.tone} />}
-      <Text style={[styles.status, compact && styles.statusCompact, status.tone === "bad" && styles.bad]} numberOfLines={1}>
-        {text}
-      </Text>
-    </View>
+    <StatusWords tone={WORDS[status.tone]} variant="meta" numberOfLines={1} style={styles.statusLine}>
+      {text}
+    </StatusWords>
   );
 }
 
@@ -115,7 +114,7 @@ function PhoneSource({ card, onOpen }: { card: SourceCard; onOpen: (path: string
         <Text style={styles.phoneName} numberOfLines={1}>
           {card.source.name}
         </Text>
-        <StatusLine status={card.status} short compact prefix={datasetsWords(card.datasets.length)} />
+        <StatusLine status={card.status} short prefix={datasetsWords(card.datasets.length)} />
       </View>
       <ChevronGlyph size={14} color={colors.chromeMuted} />
     </Pressable>
@@ -139,10 +138,7 @@ const makeStyles = (colors: Colors) =>
     cardTitle: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     name: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text },
     nameSub: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "400", color: colors.muted },
-    statusLine: { flexDirection: "row", alignItems: "center", gap: 5 },
-    status: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, flexShrink: 1 },
-    statusCompact: { fontSize: pointerType.meta, lineHeight: 17 },
-    bad: { color: colors.critText },
+    statusLine: { flexShrink: 1 },
     dataset: {
       flexDirection: "row",
       alignItems: "center",
