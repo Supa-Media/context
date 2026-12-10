@@ -102,6 +102,11 @@ export function WorkspaceMark({
         style={[
           styles.mark,
           scaled?.mark,
+          /*
+            A healthy workspace's picture has no ring (Sayo, Dec 9: no blue
+            ring on workspace pictures); only a storage problem keeps one.
+          */
+          tone !== "warn" && tone !== "crit" && styles.markClear,
           tone === "warn" && styles.markWarn,
           tone === "crit" && styles.markCrit,
         ]}
@@ -155,4 +160,5 @@ const makeStyles = (colors: Colors) =>
     markEmoji: { fontSize: t.ui, lineHeight: 17 },
     /** Inset by a point, so `tone` survives as the ring around the photo. */
     markPhoto: { width: 16, height: 16, borderRadius: 4 },
+    markClear: { backgroundColor: "transparent" },
   });
