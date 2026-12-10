@@ -83,6 +83,23 @@ const start = (t: TestConvex, phone: string) => t.action(api.functions.phoneSign
 const reissue = (t: TestConvex, phone: string) => t.mutation(internal.functions.phoneCodes.previewReissue, { phone });
 const heldCodes = (t: TestConvex) => t.run((ctx) => ctx.db.query("phoneCodes").collect());
 
+/**
+ * The code is in no field of any held row, in any form: no string holds its digits and no number equals it, and the
+ * hash is a 64-character HMAC, never the code. Checked field by field, not on a JSON dump of the rows: a dump also holds
+ * `_creationTime` and `expiresAt`, whose digits can match a random six-digit code (it flaked main CI on 2026-12-09).
+ */
+function expectNoPlainCode(rows: Array<Record<string, unknown>>, code: string) {
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    for (const [field, value] of Object.entries(row)) {
+      if (field === "_creationTime" || field === "codeHash") continue;
+      if (typeof value === "number") expect(value, field).not.toBe(Number(code));
+      else expect(JSON.stringify(value), field).not.toContain(code);
+    }
+  }
+}
+
 describe("a fresh phone sign-up with no sender", () => {
   beforeEach(async () => {
     // No SMS sender and no Verify, as on a preview; Tex's line is set up but texts only numbers that text it.
@@ -106,7 +123,7 @@ describe("a fresh phone sign-up with no sender", () => {
     expect(await start(t, NEWCOMER)).toEqual({ status: "sent", phone: NEWCOMER });
     const { code } = await reissue(t, NEWCOMER);
     expect(code).toMatch(/^\d{6}$/);
-    expect(JSON.stringify(await heldCodes(t))).not.toContain(code);
+    expectNoPlainCode(await heldCodes(t), code);
     const result = await t.action(api.auth.signIn, { provider: "phone-verify", params: { phone: NEWCOMER, code } });
     await drainScheduled(t);
     expect(result.tokens).not.toBeNull();
