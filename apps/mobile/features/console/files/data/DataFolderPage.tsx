@@ -9,7 +9,7 @@
  * buttons are absent for someone who may not write.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { writeClipboard } from "../../../design/clipboard";
 import { dataFolderNow } from "../jobIcons/jobFoldersNow";
@@ -74,14 +74,6 @@ export function DataFolderPage({
   // The desktop side panel: a metric row's press shows its panel; a second press on the same row opens its note.
   const [peek, setPeek] = useState<string | null>(null);
   const beside = !compact && kind === "data";
-  useEffect(() => {
-    if (peek === null || typeof window === "undefined") return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPeek(null);
-    };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [peek]);
   const pickMetric = (path: string) => {
     if (!beside) {
       open(path);
