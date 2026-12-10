@@ -61,7 +61,7 @@ function marginStyles(colors: CommentPalette): string {
 .cm-cmt-av-bot { border-radius: ${radii.sm}px; background: ${colors.chipFill}; color: ${colors.text2}; }
 .cm-cmt-who { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; line-height: 1.3; }
 .cm-cmt-who b { font-weight: 600; }
-.cm-cmt-tag { font-size: ${typeScale.label}px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: ${colors.markTeam}; }
+.cm-cmt-tag { font-size: ${typeScale.label}px; font-weight: 600; color: ${colors.markTeam}; }
 .cm-cmt-for { font-size: ${typeScale.label}px; font-weight: 400; color: ${colors.muted}; }
 .cm-cmt-when { font-size: ${typeScale.label}px; color: ${colors.muted}; font-variant-numeric: tabular-nums; }
 .cm-cmt-who .cm-cmt-del { margin-left: auto; }

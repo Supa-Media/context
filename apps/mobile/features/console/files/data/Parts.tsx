@@ -19,7 +19,7 @@ export function SectionHead({ title, right, compact = false }: { title: string; 
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={[styles.sect, compact && styles.sectCompact]}>
-      <Text style={styles.sectTitle} role="heading" aria-level={3}>
+      <Text variant="eyebrow" role="heading" aria-level={3}>
         {title}
       </Text>
       {right === undefined || right === null ? null : typeof right === "string" ? <Text style={styles.sectRight}>{right}</Text> : right}
@@ -175,14 +175,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     sect: { flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: 6, marginBottom: 10 },
     sectCompact: { marginTop: 8 },
-    sectTitle: {
-      fontSize: pointerType.label,
-      lineHeight: 15,
-      fontWeight: "600",
-      letterSpacing: 0.66,
-      textTransform: "uppercase",
-      color: colors.muted,
-    },
     sectRight: { marginLeft: "auto", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     linkBox: { marginLeft: "auto" },
     link: { fontSize: pointerType.meta, lineHeight: 16, color: colors.accentText, fontWeight: "500" },

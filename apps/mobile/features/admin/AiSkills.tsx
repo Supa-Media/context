@@ -23,16 +23,16 @@ const SKILLS_FOLDER = "ai/production/skills";
 const TEXTING_JOB = "texting-assistant";
 
 const COLUMNS: readonly Column[] = [
-  { label: "SKILL", flex: 2 },
-  { label: "SIZE", width: 60, align: "right" },
-  { label: "TEX", width: 70 },
-  { label: "EVERY AI", width: 80 },
-  { label: "HELPERS", width: 80 },
-  { label: "PROVED BY", width: 110 },
+  { label: "Skill", flex: 2 },
+  { label: "Size", width: 60, align: "right" },
+  { label: "Tex", width: 70 },
+  { label: "Every AI", width: 80 },
+  { label: "Helpers", width: 80 },
+  { label: "Proved by", width: 110 },
 ];
 
 /** Beside an open skill: its panel shows the size and the cases, so the table keeps the name and the switches. */
-const NARROW_COLUMNS: readonly Column[] = COLUMNS.filter((column) => column.label !== "SIZE" && column.label !== "PROVED BY");
+const NARROW_COLUMNS: readonly Column[] = COLUMNS.filter((column) => column.label !== "Size" && column.label !== "Proved by");
 
 const SIZE_NOTE =
   "Size is in tokens. Tex reads a skill only when a text needs it, so its size counts when it's read, not on every text. Skills a person's Tex wrote stay in their own workspace.";
