@@ -142,10 +142,11 @@ describe("the account card and the top bar do not overlap", () => {
     expect(app.find("switcher-appearance")).toBeNull();
     expect(app.find("switcher-feedback")).not.toBeNull();
     expect(app.find("switcher-community")).toBeNull();
-    // Trash left the tree's foot for the card.
-    expect(app.find("explorer-trash")).toBeNull();
+    // Trash is the file list's last row again (Steve, Dec 9; the approved mock), not a card row.
+    expect(app.find("explorer-trash")).not.toBeNull();
     // Meetings and Tex live in the right rail on a pointer layout (the approved mock, Dec 10).
     const ids = order();
+    expect(ids).not.toContain("switcher-trash");
     expect(ids).not.toContain("switcher-meetings");
     expect(ids).not.toContain("switcher-tex");
     expect(ids.indexOf("switcher-settings")).toBeLessThan(ids.indexOf("switcher-feedback"));

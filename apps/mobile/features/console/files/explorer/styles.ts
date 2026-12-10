@@ -95,9 +95,11 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     borderRadius: radii.sm,
   },
   addFolderHover: { backgroundColor: colors.surface3 },
-  addFolderSlot: { width: 10 },
   addFolderGlyph: { width: 16, marginRight: 4, alignItems: "center", justifyContent: "center" },
   addFolderLabel: { color: colors.muted },
+  /** Trash, the list's last row: a name like the tree's, and the open one bold on the highlighter. */
+  trashLabel: { color: colors.text2 },
+  trashLabelOpen: { color: colors.text, fontWeight: "600" },
   matchOn: { backgroundColor: colors.accentDim },
   matchDetail: { opacity: 0.85 },
 
