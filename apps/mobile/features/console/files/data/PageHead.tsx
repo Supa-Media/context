@@ -6,12 +6,14 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { StatusWords, type StatusTone } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
-import { pointerType, touchType } from "../../../design/tokens";
+import { fonts, pointerType, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { WarnGlyph } from "./Marks";
-import { StatusDot } from "./Parts";
 import type { Status } from "./words";
+
+/** A data page's status tone as the shared status words draw it: "bad" is blocked (the red highlighter). */
+const WORDS: Record<Status["tone"], StatusTone> = { ok: "ok", quiet: "quiet", bad: "blocked" };
 
 export function PageHead({
   tile,
@@ -21,7 +23,8 @@ export function PageHead({
   lede,
   compact,
 }: {
-  tile: ReactNode;
+  /** The page's tile beside its name; absent draws none. */
+  tile?: ReactNode;
   title: string;
   /** The line under the name: "Synced 5 min ago · every hour · read-only". */
   status?: { tone: Status["tone"]; text: string } | null;
@@ -35,24 +38,26 @@ export function PageHead({
   return (
     <View testID="data-page-head">
       <View style={[styles.row, withStatus ? styles.rowTop : styles.rowCentre]}>
-        {tile}
+        {tile ?? null}
         <View style={styles.titleBox}>
           <Text style={[styles.title, compact && styles.titleCompact]} role="heading" aria-level={2} numberOfLines={1}>
             {title}
           </Text>
           {withStatus ? (
             <View style={styles.status}>
-              {status.tone === "bad" ? <WarnGlyph size={11} /> : <StatusDot tone={status.tone} />}
-              <Text style={[styles.statusText, compact && styles.statusCompact, status.tone === "bad" && styles.bad]} numberOfLines={compact ? 2 : 1}>
+              <StatusWords tone={WORDS[status.tone]} variant="meta" numberOfLines={compact ? 2 : 1}>
                 {status.text}
-              </Text>
+              </StatusWords>
             </View>
           ) : null}
         </View>
         {compact || actions === undefined || actions === null ? null : <View style={[styles.buttons, withStatus && styles.buttonsTop]}>{actions}</View>}
       </View>
       {compact ? (
-        actions === undefined || actions === null ? <View style={styles.phoneGap} /> : <View style={styles.phoneButtons}>{actions}</View>
+        <>
+          {lede === undefined || lede === null || lede === "" ? null : <Text style={[styles.lede, styles.ledeCompact]}>{lede}</Text>}
+          {actions === undefined || actions === null ? <View style={styles.phoneGap} /> : <View style={styles.phoneButtons}>{actions}</View>}
+        </>
       ) : lede === undefined || lede === null || lede === "" ? (
         <View style={withStatus ? styles.gapWithStatus : styles.gap} />
       ) : (
@@ -68,17 +73,15 @@ const makeStyles = (colors: Colors) =>
     rowCentre: { alignItems: "center", minHeight: 40 },
     rowTop: { alignItems: "flex-start" },
     titleBox: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    title: { fontSize: pointerType.h2, lineHeight: 30, fontWeight: "600", letterSpacing: -0.4, color: colors.text },
-    titleCompact: { fontSize: touchType.h2, lineHeight: 28 },
+    title: { fontFamily: fonts.reading, fontSize: pointerType.title, lineHeight: 36, fontWeight: "600", letterSpacing: -0.3, color: colors.text },
+    titleCompact: { fontSize: touchType.h2, lineHeight: 30 },
     status: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 1 },
-    statusText: { fontSize: pointerType.meta, lineHeight: 18, color: colors.muted, flexShrink: 1 },
-    statusCompact: { fontSize: pointerType.meta },
-    bad: { color: colors.critText },
     buttons: { flexDirection: "row", gap: 8, flexShrink: 0 },
     buttonsTop: { marginTop: 2 },
     phoneButtons: { flexDirection: "row", gap: 8, marginTop: 10, marginBottom: 14 },
     phoneGap: { height: 14 },
     lede: { fontSize: pointerType.lede, lineHeight: 20, color: colors.muted, marginTop: 6, marginBottom: 26 },
+    ledeCompact: { marginTop: 6, marginBottom: 0 },
     ledeWithStatus: { marginTop: 10, marginBottom: 22 },
     gap: { height: 26 },
     gapWithStatus: { height: 22 },
