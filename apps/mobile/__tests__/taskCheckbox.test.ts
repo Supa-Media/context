@@ -156,10 +156,11 @@ describe("the caret being on the line changes nothing", () => {
     expect(boxes(view)).toHaveLength(2);
   });
 
-  test("the bullets stay drawn too", () => {
+  // A task is a checkbox only, no bullet in front (UI guide 12): none comes back on the caret's line either.
+  test("and no bullet comes back", () => {
     const view = mount(NOTE);
     caretOn(view, 1);
-    expect(view.contentDOM.querySelectorAll(".cm-lp-bullet")).toHaveLength(2);
+    expect(view.contentDOM.querySelectorAll(".cm-lp-bullet")).toHaveLength(0);
   });
 });
 

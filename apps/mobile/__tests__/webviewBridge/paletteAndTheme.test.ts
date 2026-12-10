@@ -10,11 +10,11 @@ describe("the palette", () => {
     const w = connect({ doc: NOTE, editable: true });
     const read = (name: string) => document.documentElement.style.getPropertyValue(name);
 
-    expect(read("--lp-bg")).toBe(darkColors.surface);
+    expect(read("--lp-bg")).toBe(darkColors.noteSheet);
 
     const before = w.view.state.doc.toString();
     w.host.setTheme(themeVars(lightColors, "Menlo", true));
-    expect(read("--lp-bg")).toBe(lightColors.surface);
+    expect(read("--lp-bg")).toBe(lightColors.noteSheet);
     // The editor was reconfigured, not rebuilt: a colour change must not cost
     // the caret and the undo history.
     expect(w.view.state.doc.toString()).toBe(before);

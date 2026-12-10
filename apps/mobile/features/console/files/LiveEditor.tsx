@@ -775,10 +775,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /**
    * A `WebView` has an opaque white background of its own until it paints,
    * which on a dark note is a full-screen flash on every open. The document's
-   * own ground is `--lp-bg`, from the same token.
+   * own ground is `--lp-bg`, from the same token: the note sheet.
    */
-  web: { flex: 1, backgroundColor: colors.surface },
-  webContainer: { flex: 1, backgroundColor: colors.surface },
+  web: { flex: 1, backgroundColor: colors.noteSheet },
+  webContainer: { flex: 1, backgroundColor: colors.noteSheet },
 
   failure: { paddingHorizontal: space.x5, paddingTop: space.x2, color: colors.warnText },
 

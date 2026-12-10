@@ -31,7 +31,7 @@ import {
   imageSelection,
   type ImageRow,
 } from "../imageBlock";
-import { CalloutArrowWidget, CalloutBadgeWidget, CalloutTitleWidget, callouts } from "./callouts";
+import { CalloutArrowWidget, CalloutBadgeWidget, CalloutTitleWidget, callouts, plainQuotes } from "./callouts";
 import { CastWidget, castFences } from "./castBlock";
 import { JoinWidget, joinFences } from "./joinBlock";
 import { quietHeadings, revealSelection } from "./engagement";
@@ -520,10 +520,7 @@ export function decorationsFor(state: EditorState): DecorationSet {
     /*
       And the `>` on each line — per line, not per callout, so the caret on one
       line does not bring back the quote marks on the four it is not editing.
-      Hidden here rather than by adding `QuoteMark` to `HIDDEN_MARKS`, because
-      that set is global and a plain blockquote must keep its `>`: without it a
-      quote reflows into the paragraph above and stops looking quoted at all.
-      A callout has the box to say so instead.
+      Hidden here rather than in `HIDDEN_MARKS`, which is global.
     */
     for (const mark of box.marks) {
       if (selectionTouches(mark, marks)) continue;
@@ -533,16 +530,39 @@ export function decorationsFor(state: EditorState): DecorationSet {
   }
 
   /*
+    A plain quote: a bar on each line, and its `>` hidden per line under the
+    same reveal rule as a callout's. See `plainQuotes`.
+  */
+  const quotes = plainQuotes(state, frontEnd, new Set(boxes.flatMap((box) => box.lines)));
+  for (const from of quotes.lines) {
+    if (insidePreview(from)) continue;
+    lines.push(Decoration.line({ class: "cm-lp-quote-line" }).range(from));
+  }
+  for (const mark of quotes.marks) {
+    if (selectionTouches(mark, marks)) continue;
+    if (insidePreview(mark.from)) continue;
+    hides.push(hideMark.range(mark.from, mark.to));
+  }
+
+  /*
     Bullets and checkboxes are replacements rather than styles — the characters
     that mean them are taken off the screen and a glyph is drawn instead — so
     they belong with the hides, and they obey the same reveal rule. See
     `listGlyphs`.
   */
   for (const glyph of listGlyphs(state, frontEnd)) {
+    if (glyph.kind === "gone") {
+      hides.push(hideMark.range(glyph.from, glyph.to));
+      continue;
+    }
+    // A glyph that ends in a space covers the space after its marker; see `listGlyphs`.
+    const spaced = state.doc.sliceString(glyph.to - 1, glyph.to) === " ";
     hides.push(
       Decoration.replace({
         widget:
-          glyph.kind === "bullet" ? new BulletWidget() : new TaskWidget(glyph.checked),
+          glyph.kind === "bullet"
+            ? new BulletWidget(spaced)
+            : new TaskWidget(glyph.checked, spaced),
       }).range(glyph.from, glyph.to),
     );
   }

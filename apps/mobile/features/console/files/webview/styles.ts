@@ -49,11 +49,12 @@ export function guestStyles(): string {
     whole stylesheet is inside a template literal and one would end the
     string.)
   */
-  --lp-bg: #ffffff;
+  --lp-bg: #FBF8F1;
   --lp-content: #222222;
   --lp-heading: #111111;
   --lp-muted: #666666;
-  --lp-link: #2a5db0;
+  --lp-link: #3B5BDB;
+  --lp-missing: 0.55;
   --lp-code-bg: rgba(0,0,0,0.06);
   --lp-mark: rgba(255,229,0,0.42);
   --lp-tag: #222222;
@@ -84,6 +85,7 @@ export function guestStyles(): string {
 
   /* The type scale. See themeVars for the two sets of values. */
   --lp-size: 16px;
+  --lp-title: 32px;
   --lp-leading: 1.5;
   --lp-pad-top: 8px;
   --lp-pad-x: 24px;
@@ -138,8 +140,7 @@ html, body {
 
 #root .cm-editor { height: 100%; background: transparent; }
 #root .cm-editor.cm-focused { outline: none; }
-/* The title as the phone Inbox boards draw it (2026-10-17): bold, slightly tight. */
-#root .cm-lp-h1 { font-weight: 700; letter-spacing: -0.01em; }
+#root .cm-lp-h1 { font-size: var(--lp-title); }
 
 #root .cm-scroller {
   font-family: var(--lp-body);

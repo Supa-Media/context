@@ -6,6 +6,8 @@ import type { Colors } from "../../../design/theme";
 export const makeStyles = (colors: Colors) => StyleSheet.create({
   /** The editor region: chrome on its top edge, the document filling the rest. */
   region: { flex: 1, minHeight: 0 },
+  /** An open note's sheet: the region paints it only when a note is the selection (`BrowsePane`). */
+  noteRegion: { backgroundColor: colors.noteSheet },
   /**
    * The breadcrumb takes the room it needs; Share sits at the end of the line.
    *

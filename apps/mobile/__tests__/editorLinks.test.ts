@@ -604,7 +604,8 @@ describe("the link is drawn as one", () => {
     const mark = mounted.content.querySelector(".cm-note-link");
     expect(mark).not.toBeNull();
     const style = getComputedStyle(mark as Element);
-    expect(style.textDecorationLine || style.textDecoration).toContain("underline");
+    // UI guide call 10c: link blue words, no underline at rest; the colour is the affordance.
+    expect(style.textDecorationLine || style.textDecoration).toBe("none");
     expect(style.cursor).toBe("pointer");
     // No compact/pointer branch exists in `linkTheme` at all, which is what
     // makes this the phone's affordance too rather than a desktop-only one.

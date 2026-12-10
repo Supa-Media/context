@@ -647,10 +647,11 @@ const linkTheme = EditorView.theme({
     imported from the design tokens here would be the *build's* palette rather
     than the viewer's — dark links on a light phone.
   */
+  // Link blue words, underlined only under the pointer or keyboard focus (guide call 10c).
   ".cm-note-link": {
     color: "var(--lp-link)",
-    textDecoration: "underline",
-    textUnderlineOffset: "2px",
+    textDecoration: "none",
+    textUnderlineOffset: "3px",
     cursor: "pointer",
     /*
       Safari's own long-press callout is deliberately **not** suppressed any
@@ -662,15 +663,14 @@ const linkTheme = EditorView.theme({
     */
   },
   /*
-    A bare name nothing answers to (`unresolvedNoteLinksIn`): the muted colour
-    and a dotted line, Obsidian's way of drawing a link with no note behind it,
-    over live preview's own link colour — the nested selector is for when live
-    preview's span ends up inside this one.
+    A bare name nothing answers to (`unresolvedNoteLinksIn`): the link colour,
+    faded, with no underline. The nested selector is for live preview's span.
   */
+  ".cm-note-link:hover, .cm-note-link:focus-visible": { textDecoration: "underline", textDecorationThickness: "1px" },
   ".cm-note-link-unresolved, .cm-note-link-unresolved .cm-lp-link": {
-    color: "var(--lp-muted)",
-    textDecorationLine: "underline",
-    textDecorationStyle: "dotted",
+    color: "var(--lp-link)",
+    opacity: "var(--lp-missing)",
+    textDecorationLine: "none",
     cursor: "text",
   },
   ".cm-note-link-tooltip": {

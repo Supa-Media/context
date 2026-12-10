@@ -234,6 +234,10 @@ export const darkColors = {
    */
   chromeSurface: "#191715",
   pageSurface: "#100F0E",
+  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  noteSheet: "#1C1A17",
+  /** Links to notes: regular weight, no underline at rest. */
+  noteLink: "#657CE6",
   /** The tile behind Claude Code's mark on a mail face (`console/faces/ClaudeFace.tsx`). */
   claudeTile: "#3A2A23",
   /** Claude Code's own mark, a touch lighter on the dark tile. */
@@ -499,6 +503,10 @@ export const lightColors: Colors = {
   /** On paper the chrome is the page's own paper, split by hairlines (Sayo's approved mock, Dec 9). */
   chromeSurface: "#FFFDF9",
   pageSurface: "#FFFDF9",
+  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  noteSheet: "#FBF8F1",
+  /** Links to notes: regular weight, no underline at rest. */
+  noteLink: "#3B5BDB",
   /** The tile behind Claude Code's mark on a mail face (`console/faces/ClaudeFace.tsx`). */
   claudeTile: "#F6E7DF",
   /** Claude Code's own mark. */
