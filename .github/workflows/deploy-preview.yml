@@ -497,8 +497,7 @@ jobs:
           # scripts/tex-run.mjs starts the run, finds it by key and waits with conditional reads, so the shared token's
           # rate limit is waited out, not failed on (Hermes t_g0bi). 75 means GitHub kept it from knowing: pending.
           code=0
-          node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --key "$key" --timeout-ms 600000 \
-            --input pr="$PR" --input control_plane="$PREVIEW_CONTROL_PLANE_URL" --input key="$key" --input tex_ref="$tex_ref" || code=$?
+          node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000 --key "$key" --input pr="$PR" --input control_plane="$PREVIEW_CONTROL_PLANE_URL" --input key="$key" --input tex_ref="$tex_ref" || code=$?
           if [ "$code" = "75" ]; then
             echo "PREVIEW_PENDING=true" >> "$GITHUB_ENV"
             echo "::warning::GitHub's API rate limit kept this preview from seeing Tex's deploy finish. The preview is pending, not failed: re-run this run once the limit resets."
@@ -710,8 +709,7 @@ jobs:
         run: |
           set -euo pipefail
           key="setup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          out="$(node scripts/tex-run.mjs --workflow preview-setup.yml --key "$key" --timeout-ms 900000 --input pr="$PR" --input key="$key")" \
-            || { echo "::warning::Tex's setup read failed, or GitHub's rate limit left it pending; the preview runs without Tex's setup."; exit 1; }
+          out="$(node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000 --key "$key" --input pr="$PR" --input key="$key")" || { echo "::warning::Tex's setup read failed, or GitHub's rate limit left it pending; the preview runs without Tex's setup."; exit 1; }
           run_id="${out##*run_id=}"
           dir="$RUNNER_TEMP/tex-setup"
           gh run download "$run_id" -R Supa-Media/tex -n tex-setup -D "$dir"
