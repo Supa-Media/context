@@ -6,8 +6,9 @@
  */
 
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
+import { TextLink } from "../../../design/components/TextLink";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -31,11 +32,7 @@ export function SectionHead({ title, right, compact = false }: { title: string; 
 /** A quiet link on a section's head: "Open about.md". */
 export function SectionLink({ label, onPress }: { label: string; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable role="link" onPress={onPress} accessibilityLabel={label} style={styles.linkBox}>
-      <Text style={styles.link}>{label}</Text>
-    </Pressable>
-  );
+  return <TextLink label={label} onPress={onPress} style={styles.linkBox} />;
 }
 
 /**
@@ -187,8 +184,7 @@ const makeStyles = (colors: Colors) =>
       color: colors.muted,
     },
     sectRight: { marginLeft: "auto", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    linkBox: { marginLeft: "auto" },
-    link: { fontSize: pointerType.meta, lineHeight: 16, color: colors.accentText, fontWeight: "500" },
+    linkBox: { marginLeft: "auto", fontSize: pointerType.meta, lineHeight: 16 },
     btn: {
       height: 32,
       paddingHorizontal: 14,

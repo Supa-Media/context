@@ -558,7 +558,7 @@ const makeStyles = (colors: Colors) =>
     },
     closed: { opacity: 0.55 },
     source: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: space.x2, paddingVertical: 1, borderRadius: radii.pill, backgroundColor: colors.accentDim },
-    sourceWord: { color: colors.accentText, fontWeight: "600" },
+    sourceWord: { color: colors.link },
     thread: { flex: 1, minHeight: 0, minWidth: 0 },
     split: { flex: 1, flexDirection: "row", minHeight: 0 },
     head: {

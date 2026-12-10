@@ -1,15 +1,15 @@
 import { useEffect, useMemo, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { SHARE_ROUTE, type ResolvedWebsitePage, type WebsiteNavigationItem } from "@context/shared";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 import { leading, siteType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { parseNote, noteTitle } from "../../share/markdown";
 import { emojiPictures } from "../../share/emojiPictures";
 import { publishedImages } from "../../share/publishedImages";
 import { NoteBody } from "../../share/NoteBody";
-import { UNDERLINE } from "../../share/siteLook";
 import { PLATFORM_ORIGIN } from "../host";
 import { ensureSiteSerifLoaded, siteSerif } from "../siteFonts";
 import { SiteFrame, useSiteSize } from "./SiteFrame";
@@ -194,14 +194,7 @@ function Notice({ title, line, children }: { title: string; line: string; childr
 }
 
 function HomeLink({ navigate }: { navigate: (routePath: string) => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable accessibilityRole="link" onPress={() => navigate("/")} testID="site-home">
-      <Text variant="body" style={styles.home}>
-        Go to the homepage
-      </Text>
-    </Pressable>
-  );
+  return <TextLink label="Go to the homepage" onPress={() => navigate("/")} testID="site-home" style={{ fontSize: siteType.body }} />;
 }
 
 function useDocumentTitle(title: string) {
@@ -229,11 +222,4 @@ const makeStyles = (colors: Colors) =>
     notice: { alignItems: "center", alignSelf: "center", maxWidth: 360, paddingTop: 64, gap: 6 },
     centred: { textAlign: "center" },
     line: { marginTop: 14, fontSize: siteType.body, lineHeight: leading(siteType.body, 1.55), color: colors.text2, marginBottom: 22 },
-    home: {
-      fontSize: siteType.body,
-      color: colors.text,
-      textDecorationLine: "underline",
-      textDecorationColor: colors.muted,
-      ...UNDERLINE,
-    },
   });

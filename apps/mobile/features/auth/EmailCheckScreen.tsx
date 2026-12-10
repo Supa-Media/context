@@ -8,6 +8,7 @@ import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { fonts, layout, leading, pointerType as t, space, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { resetObservabilityUser } from "../observability/client";
@@ -184,9 +185,7 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
                 testID="email-check-send"
               />
               {onUseGmail ? (
-                <Text variant="foot" role="link" style={styles.link} onPress={onUseGmail} testID="email-check-use-gmail">
-                  Connect Gmail instead
-                </Text>
+                <TextLink label="Connect Gmail instead" onPress={onUseGmail} testID="email-check-use-gmail" style={styles.link} />
               ) : null}
             </View>
           ) : (
@@ -208,19 +207,11 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
                   testID="email-check-confirm"
                 />
               </View>
-              <Text
-                variant="foot"
-                role="link"
-                style={styles.link}
-                onPress={() => {
+              <TextLink label="Use a different email" onPress={() => {
                   setSentTo(null);
                   setCode("");
                   setError(null);
-                }}
-                testID="email-check-change"
-              >
-                Use a different email
-              </Text>
+                }} testID="email-check-change" style={styles.link} />
             </>
           )}
         </View>
@@ -257,5 +248,5 @@ const makeStyles = (colors: Colors) =>
     error: { marginTop: space.x3 },
     primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
     verifyRow: { marginTop: space.x5, flexDirection: "row", justifyContent: "space-between", gap: space.x3 },
-    link: { marginTop: space.x4, color: colors.accent, fontWeight: "600", textDecorationLine: "underline" },
+    link: { marginTop: space.x4 },
   });

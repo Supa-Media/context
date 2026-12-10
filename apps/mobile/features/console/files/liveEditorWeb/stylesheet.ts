@@ -90,7 +90,7 @@ export function liveEditorCss(colors: Colors): string {
 .cm-lp-root {
   --lp-heading: ${colors.text};
   --lp-muted: ${colors.text2};
-  --lp-link: ${colors.codeKey};
+  --lp-link: ${colors.link};
   --lp-code-bg: ${colors.well};
   --lp-mark: ${colors.markWash};
   --lp-tag: ${colors.text};

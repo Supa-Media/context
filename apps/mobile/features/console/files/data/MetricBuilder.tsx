@@ -373,7 +373,7 @@ const makeStyles = (colors: Colors) =>
     formulaHead: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: -4 },
     hint: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, flexShrink: 1 },
     headLink: { marginLeft: "auto" },
-    link: { fontSize: pointerType.meta, lineHeight: 16, color: colors.accentText, fontWeight: "500" },
+    link: { fontSize: pointerType.meta, lineHeight: 16, color: colors.link, fontWeight: "400" },
     box: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.surface, zIndex: 2 },
     chipsArea: { paddingHorizontal: 12, paddingVertical: 12, gap: 10 },
     mono: { fontFamily: fonts.mono, fontSize: pointerType.meta, lineHeight: 18, color: colors.text2 },

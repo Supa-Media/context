@@ -125,7 +125,7 @@ const makeStyles = (colors: Colors) =>
     copyRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x3 },
     promptBox: { maxHeight: 200, borderRadius: radii.sm, backgroundColor: colors.chipFill },
     link: { alignSelf: "flex-start", paddingVertical: 2 },
-    linkWord: { color: colors.muted, textDecorationLine: "underline" },
+    linkWord: { color: colors.muted },
     promptText: { color: colors.text2, padding: space.x2 },
     problem: { color: colors.critText },
     done: { flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x3, borderRadius: radii.card, borderWidth: 1, borderColor: colors.okBorder, backgroundColor: colors.okWash },

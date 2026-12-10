@@ -156,7 +156,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { gap: space.x4 },
     back: { alignSelf: "flex-start" },
-    backText: { color: colors.accentText },
+    backText: { color: colors.link },
     head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3 },
     flex: { flex: 1, minWidth: 0, gap: 4 },
     stats: { flexDirection: "row", flexWrap: "wrap", gap: space.x3 },

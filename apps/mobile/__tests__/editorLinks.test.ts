@@ -604,7 +604,8 @@ describe("the link is drawn as one", () => {
     const mark = mounted.content.querySelector(".cm-note-link");
     expect(mark).not.toBeNull();
     const style = getComputedStyle(mark as Element);
-    expect(style.textDecorationLine || style.textDecoration).toContain("underline");
+    // No underline at rest (link blue words only); the underline comes on hover or focus, asserted on the theme's CSS below.
+    expect(style.textDecorationLine || style.textDecoration || "").not.toContain("underline");
     expect(style.cursor).toBe("pointer");
     // No compact/pointer branch exists in `linkTheme` at all, which is what
     // makes this the phone's affordance too rather than a desktop-only one.
@@ -617,7 +618,7 @@ describe("the link is drawn as one", () => {
         return [];
       }
     });
-    const rule = sheets.find((text) => text.includes(".cm-note-link") && text.includes("underline"));
+    const rule = sheets.find((text) => text.includes(".cm-note-link:hover") && text.includes("underline"));
     expect(rule).toBeDefined();
     expect(rule).not.toMatch(/@media/);
   });

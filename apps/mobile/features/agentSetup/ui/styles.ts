@@ -27,7 +27,6 @@ const build = (colors: Colors, t: TypeScale) =>
     b: { color: colors.text, fontWeight: "600" },
     sep: { color: colors.muted },
     small: { fontSize: t.meta, lineHeight: Math.round(t.meta * 1.55), color: colors.muted },
-    link: { color: colors.accent, fontWeight: "600" },
     mono: { fontFamily: fonts.mono },
 
     field: { marginBottom: space.x3 },

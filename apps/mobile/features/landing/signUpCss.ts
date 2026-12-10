@@ -26,8 +26,8 @@ export const SIGN_UP_CSS = `
 .tp-go:focus-visible,.tp-link:focus-visible,.tp a:focus-visible,.tp-cc:focus-within{outline:2px solid var(--ink);outline-offset:3px;border-radius:12px}
 .tp-small,.tp-err{margin:0;text-wrap:pretty;font-family:var(--sans);font-size:13.5px;line-height:1.5;color:var(--ink2)}
 .tp-err{color:var(--bad)}
-.tp-link{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--hair);text-underline-offset:.2em}
-.tp-link:hover{text-decoration-color:var(--ink)}
+.tp-link{all:unset;cursor:pointer;color:var(--blue);text-decoration:none}
+.tp-link:hover,.tp-link:focus-visible{text-decoration:underline;text-decoration-color:var(--ink);text-underline-offset:.2em}
 .tp-done{display:flex;gap:12px;align-items:flex-start}
 .tp-tick{flex:none;color:#fff;width:28px;height:28px;margin-top:1px;border-radius:50%;background:var(--blue);display:grid;place-items:center}
 .tp-tick svg{width:14px;height:14px}

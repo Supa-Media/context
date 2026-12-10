@@ -76,9 +76,11 @@ export function SetupWidget({
             {toolsDone ? null : (
               <Text style={styles.subNote}>
                 Cursor, Codex and others are in{" "}
-                <Text style={styles.subLink} role="link" onPress={actions.onOpenConnections}>
-                  Settings › Connections
-                </Text>
+                <TextLink
+                  label="Settings › Connections"
+                  onPress={actions.onOpenConnections}
+                  style={{ fontSize: t.meta }}
+                />
               </Text>
             )}
           </View>
@@ -227,7 +229,6 @@ const makeStyles = (colors: Colors) =>
       borderBottomColor: colors.line,
     },
     subNote: { fontSize: t.meta, color: colors.muted },
-    subLink: { fontSize: t.meta, color: colors.accent, fontWeight: "600" },
     foot: {
       flexDirection: "row",
       justifyContent: "space-between",

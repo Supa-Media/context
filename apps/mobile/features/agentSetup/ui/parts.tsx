@@ -1,6 +1,7 @@
 import { Fragment, useContext, useState, type ReactNode } from "react";
 import { Pressable, Text as Inline, View } from "react-native";
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 import { useCopy } from "../../design/useCopy";
 import { notePlace, noteTitle, type WrittenNote } from "../checks";
 import { BRING_TOPICS, type BringTopic } from "../bring";
@@ -52,11 +53,8 @@ export function MenuPath({ parts }: { parts: readonly string[] }) {
 }
 
 export function Link({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  const s = useGuideStyles();
   return (
-    <Inline role="link" onPress={onPress} style={s.link} testID={testID}>
-      {label}
-    </Inline>
+    <TextLink label={label} onPress={onPress} testID={testID} />
   );
 }
 

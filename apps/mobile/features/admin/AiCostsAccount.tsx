@@ -238,7 +238,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.surface3,
     },
     avatarLetter: { fontSize: pointerType.ui, fontWeight: "600", color: colors.text2 },
-    back: { fontSize: pointerType.lede, fontWeight: "500", color: colors.accentText },
+    back: { fontSize: pointerType.lede, fontWeight: "500", color: colors.link },
     close: { paddingHorizontal: 4 },
     closeGlyph: { fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1), color: colors.muted },
     body: { paddingHorizontal: space.x5, paddingBottom: space.x5, gap: space.x4 },

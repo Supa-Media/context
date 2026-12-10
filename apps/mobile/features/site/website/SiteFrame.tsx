@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Linking, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { WebsiteNavigationItem } from "@context/shared";
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 import { ScreenScroll } from "../../app/Screen";
 import { siteType } from "../../design/tokens";
-import { UNDERLINE_CURRENT } from "../../share/siteLook";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { ReportPageLink, currentAddress } from "../../report/ReportLink";
 
@@ -92,11 +92,12 @@ export function SiteFrame({
     <View style={styles.page}>
       <ScreenScroll contentContainerStyle={[styles.scroll, !phone && styles.scrollWide, desktop && styles.scrollDesktop]}>
         <View style={[styles.header, !phone && styles.frameWide, desktop && styles.headerDesktop]} role="banner">
-          <Pressable accessibilityRole="link" onPress={() => go("/")} testID="site-name">
-            <Text variant="body" style={[styles.name, desktop && styles.nameDesktop]}>
-              {name}
-            </Text>
-          </Pressable>
+          <TextLink
+            label={name}
+            onPress={() => go("/")}
+            testID="site-name"
+            style={[styles.name, desktop && styles.nameDesktop]}
+          />
           {navigation.length === 0 ? null : phone ? (
             <Pressable
               accessibilityRole="button"
@@ -178,8 +179,6 @@ const makeStyles = (colors: Colors) =>
     headerDesktop: { height: 96 },
     name: {
       fontSize: siteType.name,
-      fontWeight: "600",
-      color: colors.text,
       lineHeight: 22,
       letterSpacing: -0.2,
     },
@@ -194,12 +193,7 @@ const makeStyles = (colors: Colors) =>
     navDesktop: { gap: 32 },
     navItem: { fontSize: siteType.nav, color: colors.muted },
     navItemDesktop: { fontSize: siteType.navDesktop },
-    navCurrent: {
-      color: colors.text,
-      textDecorationLine: "underline",
-      textDecorationColor: colors.muted,
-      ...UNDERLINE_CURRENT,
-    },
+    navCurrent: { color: colors.link },
     trigger: { paddingVertical: 10, paddingLeft: 16, marginRight: -4 },
     sheet: {
       width: "100%",

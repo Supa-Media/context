@@ -649,8 +649,7 @@ const linkTheme = EditorView.theme({
   */
   ".cm-note-link": {
     color: "var(--lp-link)",
-    textDecoration: "underline",
-    textUnderlineOffset: "2px",
+    /* No underline at rest: link blue words, underlined on hover or keyboard focus (the TextLink rule, UI guide 3-components). */
     cursor: "pointer",
     /*
       Safari's own long-press callout is deliberately **not** suppressed any
@@ -669,9 +668,12 @@ const linkTheme = EditorView.theme({
   */
   ".cm-note-link-unresolved, .cm-note-link-unresolved .cm-lp-link": {
     color: "var(--lp-muted)",
-    textDecorationLine: "underline",
-    textDecorationStyle: "dotted",
+    textDecorationLine: "none",
     cursor: "text",
+  },
+  ".cm-note-link:hover, .cm-note-link:focus-visible, .cm-note-link-unresolved:hover, .cm-note-link-unresolved:focus-visible": {
+    textDecorationLine: "underline",
+    textUnderlineOffset: "2px",
   },
   ".cm-note-link-tooltip": {
     display: "flex",

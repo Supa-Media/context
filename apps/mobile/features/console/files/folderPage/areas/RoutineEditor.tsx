@@ -10,6 +10,7 @@ import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
+import { TextLink } from "../../../../design/components/TextLink";
 import { Switch } from "../../../../design/components/Switch";
 import { Text } from "../../../../design/components/Text";
 import { useFieldFont } from "../../../../design/fieldFont";
@@ -231,9 +232,7 @@ export function RoutineEditor({
           </>
         ) : (
           <>
-            <Pressable hitSlop={8} role="link" onPress={onOpen} style={styles.link} testID="area-panel-routine-open">
-              <Text variant="treeMeta" style={styles.linkWord}>Open the job ›</Text>
-            </Pressable>
+            <TextLink label="Open the job ›" onPress={() => onOpen?.()} style={styles.openJob} testID="area-panel-routine-open" />
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-done">
               <Text variant="treeMeta" style={styles.doneWord}>Done</Text>
             </Pressable>
@@ -290,6 +289,6 @@ const makeStyles = (colors: Colors) =>
     foot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space.x1 },
     // "Open area"'s button.
     link: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    linkWord: { color: colors.accentText, fontWeight: "600" },
+    openJob: { alignSelf: "flex-start", fontSize: pointerType.meta, lineHeight: 16 },
     doneWord: { color: colors.text, fontWeight: "600" },
   });

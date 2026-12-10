@@ -341,7 +341,8 @@ export const textStyles = `
   font-weight: 400;
   text-decoration: none;
 }
-.cm-lp-link { color: var(--lp-link); text-decoration: underline; }
+.cm-lp-link { color: var(--lp-link); text-decoration: none; }
+.cm-lp-link:hover, .cm-lp-link:focus-visible { text-decoration: underline; }
 /*
   A list item's indent is arithmetic rather than taste, and it is not here: the
   padding and the negative text-indent are one number set per line by the

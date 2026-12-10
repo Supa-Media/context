@@ -53,7 +53,7 @@ export function themeVars(
     "--lp-content": compact ? colors.text : colors.text2,
     "--lp-heading": colors.text,
     "--lp-muted": colors.text2,
-    "--lp-link": colors.codeKey,
+    "--lp-link": colors.link,
     "--lp-code-bg": colors.well,
     // `==highlighted==` words; see `markWash`.
     "--lp-mark": colors.markWash,

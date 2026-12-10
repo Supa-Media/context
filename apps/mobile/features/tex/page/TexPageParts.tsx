@@ -5,6 +5,7 @@ import { fonts, texPageType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
+import { TextLink } from "../../design/components/TextLink";
 
 /**
  * The pieces every part of the Tex page is built from, each one the mock's
@@ -116,7 +117,7 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
       accessibilityRole="link"
       onPress={onPress}
       testID={testID}
-      style={{ color: colors.accent, fontWeight: "500" }}
+      style={{ color: colors.link }}
     >
       {children}
     </RNText>
@@ -153,11 +154,7 @@ export function JobRow({ title, right, onPress, testID }: { title: string; right
 export function Back({ onPress, label = "‹ Tex", testID = "tex-back" }: { onPress: () => void; label?: string; testID?: string }) {
   return (
     <View style={{ flexDirection: "row" }}>
-      <Pressable accessibilityRole="link" onPress={onPress} testID={testID}>
-        <T size={14} weight="500" tone="accent">
-          {label}
-        </T>
-      </Pressable>
+      <TextLink label={label} onPress={onPress} testID={testID} />
     </View>
   );
 }

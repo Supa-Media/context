@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, StyleSheet, View, type TextInput as Native
 import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { leading, pointerType as t, radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
@@ -121,13 +122,9 @@ export function JoinCard({
             </Text>
           ) : null}
           <Text variant="foot" style={styles.links}>
-            <Text role="link" style={styles.link} onPress={flow.changeEmail} testID="join-change-email">
-              Use a different email
-            </Text>
+            <TextLink label="Use a different email" onPress={flow.changeEmail} testID="join-change-email" />
             {"  ·  "}
-            <Text role="link" style={styles.link} onPress={() => void flow.resend()} testID="join-resend">
-              Resend code
-            </Text>
+            <TextLink label="Resend code" onPress={() => void flow.resend()} testID="join-resend" />
           </Text>
         </>
       )}
@@ -166,5 +163,4 @@ const makeStyles = (colors: Colors) =>
     strong: { fontWeight: "600", color: colors.text },
     foot: { color: colors.muted, lineHeight: leading(12.5, 1.5) },
     links: { color: colors.muted },
-    link: { color: colors.accent, fontWeight: "600" },
   });

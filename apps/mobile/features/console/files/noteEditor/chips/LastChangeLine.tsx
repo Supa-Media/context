@@ -18,7 +18,7 @@ export function LastChangeLine({ text, onOpen }: { text: string; onOpen?: () => 
         {text}
       </Text>
       {onOpen === undefined ? null : (
-        <Text variant="meta" numberOfLines={1} style={{ color: colors.accentText, flexShrink: 0 }}>
+        <Text variant="meta" numberOfLines={1} style={{ color: colors.link, flexShrink: 0 }}>
           {"\u00a0· See activity"}
         </Text>
       )}

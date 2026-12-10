@@ -53,7 +53,7 @@ export function guestStyles(): string {
   --lp-content: #222222;
   --lp-heading: #111111;
   --lp-muted: #666666;
-  --lp-link: #2a5db0;
+  --lp-link: #3b5bdb;
   --lp-code-bg: rgba(0,0,0,0.06);
   --lp-mark: rgba(255,229,0,0.42);
   --lp-tag: #222222;

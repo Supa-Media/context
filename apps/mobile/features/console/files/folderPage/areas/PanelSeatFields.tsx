@@ -479,7 +479,7 @@ const makeStyles = (colors: Colors) =>
     rule: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.meta },
     remove: { padding: space.x1, marginTop: 2, borderRadius: radii.sm },
     add: { alignSelf: "flex-start", paddingVertical: 2 },
-    link: { color: colors.accent },
+    link: { color: colors.link },
     note: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 30, paddingHorizontal: space.x1, marginHorizontal: -space.x1, borderRadius: radii.sm },
     noteName: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   });

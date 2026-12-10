@@ -471,7 +471,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     fontSize: t.meta,
     color: colors.text,
   },
-  link: { color: colors.codeKey, textDecorationLine: "underline" },
+  link: { color: colors.link },
   emoji: { width: 20, height: 20, marginBottom: -3 },
   kbd: {
     fontFamily: fonts.mono,

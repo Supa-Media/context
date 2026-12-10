@@ -49,7 +49,8 @@ export const NOTES_CSS = `
 .np-note h2{margin-bottom:12px;font-weight:500;font-size:36px;line-height:1.15;letter-spacing:-.015em}
 .np-note h3{margin:22px 0 6px;font-family:var(--sans);font-size:17px;font-weight:600}
 .np-note ul{padding-left:22px}
-.np-wl{color:var(--blue);text-decoration:underline;text-decoration-color:#B9C3F0;text-underline-offset:.15em}
+.np-wl{color:var(--blue);text-decoration:none}
+.np-wl:hover,.np-wl:focus-visible{text-decoration:underline;text-decoration-color:#B9C3F0;text-underline-offset:.15em}
 .np-caret{display:inline-block;width:2px;height:22px;background:var(--blue);vertical-align:-4px;margin-left:2px}
 .np-who{border-left:1px solid var(--rule);padding:22px 18px;font-size:13.5px;line-height:1.45;display:flex;flex-direction:column;gap:16px;color:var(--ink2)}
 .np-who b{color:var(--ink);font-weight:600}
@@ -95,7 +96,8 @@ export const NOTES_CSS = `
 .np-foot{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding-top:28px;padding-bottom:40px;font-size:14px;color:var(--ink2)}
 .np-foot b{color:var(--ink)}
 .np-connect{flex-basis:100%;margin:0;font-size:13px;line-height:1.4;color:var(--ink3)}
-.np-connect a{color:var(--blue);text-decoration:underline;text-underline-offset:.12em}
+.np-connect a{color:var(--blue);text-decoration:none}
+.np-connect a:hover,.np-connect a:focus-visible{text-decoration:underline;text-underline-offset:.12em}
 .np-guides a{margin-left:12px}
 .np-foot .np-tex{margin-left:auto}
 .np-foot .np-tex a{color:var(--blue)}

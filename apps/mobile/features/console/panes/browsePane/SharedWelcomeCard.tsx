@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { pointerType as t, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { WELCOME_ROUTE } from "../../../onboarding/route";
@@ -77,14 +78,13 @@ export function SharedWelcomeCard({
         />
       ) : null}
 
-      <Pressable
-        accessibilityRole="button"
+      <TextLink
+        tone="quiet"
         onPress={onDismiss}
-        style={styles.dismiss}
+        style={{ fontSize: t.meta }}
         testID="browse-context-intro-dismiss"
-      >
-        <Text style={styles.dismissText}>Dismiss when you're settled in</Text>
-      </Pressable>
+        label="Dismiss when you're settled in"
+      />
     </View>
   );
 }
@@ -161,6 +161,4 @@ const makeStyles = (colors: Colors) =>
     rowTitle: { fontSize: t.ui, fontWeight: "600", color: colors.text },
     rowSub: { color: colors.text2 },
     action: { fontSize: t.ui, fontWeight: "600", color: colors.accent },
-    dismiss: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    dismissText: { fontSize: t.meta, color: colors.muted, textDecorationLine: "underline" },
   });

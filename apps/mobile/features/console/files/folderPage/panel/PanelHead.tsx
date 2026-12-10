@@ -125,7 +125,7 @@ const makeStyles = (colors: Colors) =>
     muted: { color: colors.chromeMuted },
     back: { flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 1, minWidth: 0 },
     backWords: { color: colors.accent, flexShrink: 1 },
-    link: { color: colors.chromeMuted, textDecorationLine: "underline" },
+    link: { color: colors.chromeMuted },
     button: {
       flexDirection: "row",
       alignItems: "center",
