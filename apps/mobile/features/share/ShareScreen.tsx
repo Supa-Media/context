@@ -452,7 +452,7 @@ function Folder({
       <Card>
         <View style={styles.head}>
           <Text variant="eyebrow">
-            {note.openToAnyone ? "SHARED BY LINK" : "SHARED WITH YOU"}
+            {note.openToAnyone ? "Shared by link" : "Shared with you"}
           </Text>
           <Text variant="paneTitle" role="heading" aria-level={1}>
             {linkLabel(note.path)}
@@ -565,7 +565,7 @@ function Note({
             product being quiet about the one thing about it that matters.
           */}
           <Text variant="eyebrow">
-            {note.openToAnyone ? "SHARED BY LINK" : "SHARED WITH YOU"}
+            {note.openToAnyone ? "Shared by link" : "Shared with you"}
           </Text>
           <Text variant="paneTitle" role="heading" aria-level={1}>
             {title}
@@ -611,7 +611,7 @@ function Note({
       {links.length > 0 ? (
         <Card>
           <View style={styles.links}>
-            <Text variant="eyebrow">ALSO SHARED WITH YOU</Text>
+            <Text variant="eyebrow">Also shared with you</Text>
             <Text variant="paneSub">
               The notes this one links to. Everything else in this context stays
               private.
