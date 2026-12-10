@@ -27,6 +27,7 @@ import { withIdLayout } from "../src/store/idLayout.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { serveCollabRead } from "../src/workspaceStore/collabRead.js";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { toolReadNote } from "../src/tools/notes/read.js";
 import { toolOpenAiFetch } from "../src/tools/notes/openAiFetch.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -40,7 +41,8 @@ const RULES = [{ prefix: "1-projects", vis: "team" }];
 
 function objectSide({ rowKey = KEY } = {}) {
   const { sql, transact } = durableSqlite();
-  const store = { sql, transact, objects: texObjects(sql), rows: workspaceRows(sql) };
+  const objects = texObjects(sql);
+  const store = { sql, transact, objects, rows: workspaceRows(sql), facts: workspaceFacts(sql, objects) };
   store.rows.pinWorkspace("ws");
   store.rows.put([{ id: "row-1", noteId: NOTE_ID, path: PATH, kind: "file", at: 1, storageKey: rowKey }]);
   store.rows.setHome("object");
@@ -259,4 +261,26 @@ test("ChatGPT's fetch refuses a held-back note in read_note's words, without rea
   assert.equal(answer.isError, true);
   assert.equal(answer.content[0].text, "not found");
   assert.ok(!ops(calls).includes("ws.collab.read"));
+});
+
+// Gateway object overload (2026-12-10): with note dates on, every read asked the object a second time for the note's
+// clocks (`ws.facts` `dates`), about 200 ms at the median, on half of all fetches. Where `CONTEXT_BATCH_READS` covers
+// the workspace, the clocks come back beside the text (`serve.js` `withReadClocks`) and nothing is asked again.
+// Sabotage: drop `withReadClocks` from the `ws.collab.read` case → the first case fails (the dates ask is made).
+test("with batched reads on, a read's date lines come from its one object call", async () => {
+  for (const batchReads of [true, false]) {
+    const { store, calls } = await world({ edited: false });
+    store.addDates = true;
+    store.batchReads = batchReads;
+    let asked = 0;
+    store.objectFacts = async (request) => {
+      asked += 1;
+      return { served: true, dates: { created: 1, saved: 1, style: null } };
+    };
+    const answer = await read(store);
+    assert.equal(answer.isError, undefined, answer.content[0].text);
+    assert.match(answer.content[0].text, /^modified: 1970-01-01T00:00:00\.001Z$/m, String(batchReads));
+    assert.equal(asked, batchReads ? 0 : 1, String(batchReads));
+    assert.deepEqual(ops(calls).filter((op) => op !== "head"), ["ws.collab.read"], String(batchReads));
+  }
 });

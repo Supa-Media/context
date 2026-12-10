@@ -234,7 +234,10 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   // rows do by their path. It sits in the header, so an outline, a section or a range of lines carries it too.
   const answersTrust = holdsFormAnswers(actualText) ? "\ntrust: untrusted" : "";
   // When the note was first saved and last changed, for an agent telling new notes from old (`notes/addedDates.js`).
-  const dateLines = opened.encrypted ? "" : await dateHeaderLines(store, path, actualText);
+  // Read beside the text where the object sent them and the read stayed at the path it asked (`CONTEXT_BATCH_READS`):
+  // one trip to the object instead of two (gateway object overload, 2026-12-10: the `dates` ask was half of fetch).
+  const clocks = store.batchReads === true && path === requested && inObject?.clocks ? inObject.clocks : null;
+  const dateLines = opened.encrypted ? "" : await dateHeaderLines(store, path, actualText, clocks);
   return withOpened(toolText(
     `etag: ${collaboration?.etag ?? obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}${dateLines}${answersTrust}${marker}${collaborationMarker}` +
       // Said out loud rather than served silently: a caller that arrived on a
@@ -308,7 +311,9 @@ async function readInObject(view, path) {
     ? Promise.reject(new CollaborationError(String(answer.error.code ?? "STORAGE_READ_FAILED"), String(answer.error.message ?? "collaboration read failed")))
     : Promise.resolve(answer.collaboration ?? null);
   started.catch(() => {});
-  return { obj, started, noteId: typeof answer.noteId === "string" ? answer.noteId : null };
+  // The note's clocks, where the object sent them beside the text (`serve.js` `withReadClocks`), for its date lines.
+  const clocks = answer.clocks && typeof answer.clocks === "object" ? answer.clocks : null;
+  return { obj, started, noteId: typeof answer.noteId === "string" ? answer.noteId : null, clocks };
 }
 
 /**
