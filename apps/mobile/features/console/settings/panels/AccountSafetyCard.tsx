@@ -4,7 +4,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -64,7 +64,7 @@ export function AccountSafetyCard({
       <Text variant="rowSub" style={styles.sub}>
         Every device signed in to your account. Signing devices out needs a code from your email.
       </Text>
-      <Card>
+      <View>
         {sessions === undefined ? (
           <Row>
             <ActivityIndicator color={colors.text2} size="small" />
@@ -138,7 +138,7 @@ export function AccountSafetyCard({
             <Button label="Stop it" disabled={busy} onPress={() => void run(() => stopRecovery({}))} testID="account-email-stop" />
           </Row>
         ) : null}
-      </Card>
+      </View>
       {error === null ? null : (
         <Text variant="error" role="alert" style={styles.error}>
           {error}

@@ -106,9 +106,9 @@ describe("console Growth page", () => {
     expect(html).toContain("Needs a nudge");
   });
 
-  it("shows who was invited by whom as a team pill, by the inviter's first name", () => {
+  it("shows who was invited by whom as team status words, by the inviter's first name", () => {
     const html = render({ census, usage, people: [ana, maya] });
-    expect(html).toContain('<span class="pill team">invited by Maya</span>');
+    expect(html).toContain('<span class="stw team"><span class="w">invited by Maya</span></span>');
     expect(html).toContain('data-act="person" data-id="u1"');
   });
 

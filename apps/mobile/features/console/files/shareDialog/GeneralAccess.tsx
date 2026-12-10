@@ -1,4 +1,5 @@
 import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { measureAnchor } from "../../../design/components/menuAnchor";
 import { Pressable, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import type { IconName } from "../../../design/components/icons/names";
@@ -141,8 +142,7 @@ export function GeneralAccess({
           onPress: () => pick(position),
         })),
       },
-      (done) =>
-        triggerRef.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height })),
+      (done) => measureAnchor(triggerRef.current, done),
     );
   };
 

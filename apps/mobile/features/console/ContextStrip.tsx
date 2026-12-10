@@ -5,6 +5,8 @@ import { WorkspaceMark } from "./WorkspaceMark";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
 import { Icon } from "../design/components/Icon";
 import { HereMark } from "../design/components/HereMark";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { Text } from "../design/components/Text";
 import { gradient } from "../design/css";
 import { layout, pointerType as t, space } from "../design/tokens";
@@ -82,14 +84,10 @@ import type { ConsoleContext } from "./types";
  *
  * ## The menu is outside the scroller, and that is not a detail
  *
- * A long press opens `ContextRowMenu` — the same menu the rail opens on a
- * right-click, reused rather than reimplemented, so Open / Settings… / Leave
- * are one list with one set of rules about when Leave is offered. It is
- * rendered as a child of the strip's root rather than of the pill, because the
- * pills live in a horizontally scrolling view: a dropdown inside that view is
- * clipped by it, which on the web is a menu that simply does not appear.
- * Anchored to the strip it drops below the whole row, which is also where a
- * thumb already is.
+ * A long press opens `ContextRowMenu` from the pill that was pressed: the pill
+ * measures its own rect and the shared `Menu` hangs from it. The menu is
+ * portalled out of the pills' horizontal scroller by `Menu` itself, so nothing
+ * here has to lift it out of the scroller any more.
  */
 export function ContextStrip({
   contexts,
@@ -141,7 +139,7 @@ export function ContextStrip({
   const styles = useThemedStyles(makeStyles);
   // One menu at a time: opening a second closes the first, which is what every
   // menu bar does. The rail holds the same one answer for the same reason.
-  const [menuSlug, setMenuSlug] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ slug: string; anchor: Anchor } | null>(null);
 
   const claim =
     onClaimContext !== undefined && offerOwnContext({ contexts, loading });
@@ -149,7 +147,7 @@ export function ContextStrip({
   const ordered = stripEntries(contexts, currentSlug, recent, { claim, create });
   if (ordered === null) return null;
 
-  const menuContext = contexts.find((context) => context.slug === menuSlug) ?? null;
+  const menuContext = menu === null ? null : contexts.find((context) => context.slug === menu.slug) ?? null;
 
   /*
     A landmark, because on a phone this is *the* navigation and nothing else is.
@@ -226,7 +224,7 @@ export function ContextStrip({
               current={context.slug === currentSlug}
               pinned={context.pinned === true}
               onPress={() => onOpen(context.slug)}
-              onLongPress={() => setMenuSlug(context.slug)}
+              onLongPress={(anchor) => setMenu({ slug: context.slug, anchor })}
               testID={`context-strip-${context.slug}`}
             />
           </Fragment>
@@ -270,13 +268,10 @@ export function ContextStrip({
       */}
       <View style={styles.fade} pointerEvents="none" aria-hidden testID="context-strip-fade" />
 
-      {/*
-        Anchored to the strip, not to the pill — a dropdown inside the
-        horizontal scroller is clipped by it. See the file comment.
-      */}
-      {menuContext === null ? null : (
+      {menuContext === null || menu === null ? null : (
         <ContextRowMenu
           slug={menuContext.slug}
+          anchor={menu.anchor}
           // The role, not the row's position: every workspace is "shared" under
           // this arrangement and some of them are yours, so a section-derived
           // answer offers Leave on a workspace you own and the press comes back
@@ -285,18 +280,18 @@ export function ContextStrip({
           // Open and nothing else, for the reasons in `contextMenuItems`.
           pinned={menuContext.pinned === true}
           onSelect={(target) => {
-            setMenuSlug(null);
+            setMenu(null);
             onSelect(target);
           }}
           onLeave={
             onLeaveContext
               ? () => {
-                  setMenuSlug(null);
+                  setMenu(null);
                   onLeaveContext(menuContext.id);
                 }
               : undefined
           }
-          onDismiss={() => setMenuSlug(null)}
+          onDismiss={() => setMenu(null)}
         />
       )}
     </View>
@@ -333,8 +328,7 @@ export function ContextStrip({
  * the pill off the strip without its menu would have taken
  * `/console/[slug]/settings` off the phone entirely, which is the class of
  * regression the reachability registry exists for. Same menu, same rules about
- * when Leave is offered, anchored to this row for the reason the strip anchors
- * its own: a dropdown inside a horizontal scroller is clipped by it.
+ * when Leave is offered, hung from this row's rect like the strip's.
  */
 export function CurrentContextPill({
   context,
@@ -351,7 +345,7 @@ export function CurrentContextPill({
   onLeaveContext?: (contextId: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   /*
     A read of the shared cache, so the photo the foot row already fetched is
     drawn here without asking for it again.
@@ -397,31 +391,32 @@ export function CurrentContextPill({
         }
         head
         onPress={onOpenRoot}
-        onLongPress={() => setMenuOpen(true)}
+        onLongPress={(anchor) => setMenu(anchor)}
         testID={`nav-context-${context.slug}`}
       />
-      {menuOpen ? (
+      {menu === null ? null : (
         <ContextRowMenu
           slug={context.slug}
+          anchor={menu}
           // The role, not a position: every workspace is "shared" and some are
           // yours, so a section-derived answer offers Leave on one you own and
           // the press comes back `OWNER_CANNOT_LEAVE`. Same rule as the strip's.
           canLeave={context.role !== "owner"}
           onSelect={(target) => {
-            setMenuOpen(false);
+            setMenu(null);
             onSelect(target);
           }}
           onLeave={
             onLeaveContext
               ? () => {
-                  setMenuOpen(false);
+                  setMenu(null);
                   onLeaveContext(context.id);
                 }
               : undefined
           }
-          onDismiss={() => setMenuOpen(false)}
+          onDismiss={() => setMenu(null)}
         />
-      ) : null}
+      )}
     </View>
   );
 }
@@ -511,19 +506,24 @@ export function Pill({
   head?: boolean;
   leading?: React.ReactNode;
   onPress: () => void;
-  onLongPress?: () => void;
+  /** Receives this pill's rect, which the context menu hangs from. */
+  onLongPress?: (anchor: Anchor) => void;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  // The rect is what the context menu hangs from, so the pill measures itself
+  // on a long press and hands that over.
+  const trigger = useMenuAnchor();
   return (
     <Pressable
+      ref={trigger.ref}
       role="button"
       accessibilityLabel={accessibilityLabel}
       // The lit pill is a *selected* control rather than a differently coloured
       // one, so a screen reader is told the same thing the colour says.
       aria-selected={current || undefined}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={onLongPress === undefined ? undefined : () => trigger.measure(onLongPress)}
       testID={testID}
       /*
         The **target**, which draws nothing. `accountAvatar`'s rule — "what a
@@ -639,16 +639,14 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     position: "relative",
   },
   /**
-   * `CurrentContextPill`'s root, and `position: relative` is the whole of it.
+   * `CurrentContextPill`'s root. Its menu is portalled by the shared `Menu`, so
+   * it needs no positioned ancestor here.
    *
-   * `ContextRowMenu` positions itself absolutely, so it needs a positioned
-   * ancestor or it escapes to the nearest one — which, in the navigation band,
-   * is the horizontal scroller the pill sits inside, and a dropdown inside that
-   * is clipped by it. `flexShrink: 0` for the pills' own reason: this sits in a
+   * `flexShrink: 0` for the pills' own reason: this sits in a
    * scrolling row beside the path segments and must not compress when the path
    * is long.
    */
-  currentAnchor: { position: "relative", flexShrink: 0 },
+  currentAnchor: { flexShrink: 0 },
   scroll: { flexGrow: 0 },
   /** Tighter than `space.x2`: the gap is the other half of "more of them fit". */
   row: {

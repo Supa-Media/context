@@ -4,6 +4,7 @@ import { recordAudit } from "../audit";
 import { MAX_EMAILS_PER_ACCOUNT } from "../signInEmails";
 import { deletePersonalRows } from "./personalRows";
 import { queueFold } from "../accessHandOff/fold";
+import { GOOGLE_PROVIDER } from "../oneSignIn/rules";
 
 /**
  * Option C (Dev2, 2026-10-09): accounts are never joined, but an account that
@@ -64,6 +65,22 @@ export async function foldIn(ctx: MutationCtx, fromId: Id<"users">, intoId: Id<"
   if (fromEmail !== undefined && from?.emailVerificationTime !== undefined) {
     await ctx.db.insert("signInEmails", { userId: intoId, email: fromEmail, addedAt: Date.now() });
   }
+  // A Google sign-in moves too (sign-in step 3), unless this account has its own: one Google per account.
+  await moveGoogleSignIn(ctx, fromId, intoId);
   await ctx.db.patch(fromId, { email: undefined });
   await deletePersonalRows(ctx, fromId);
+}
+
+/** The closing account's Google ID, onto the account it folds into, so the next Google sign-in lands there. */
+async function moveGoogleSignIn(ctx: MutationCtx, fromId: Id<"users">, intoId: Id<"users">): Promise<void> {
+  const into = await ctx.db
+    .query("authAccounts")
+    .withIndex("userIdAndProvider", (q) => q.eq("userId", intoId).eq("provider", GOOGLE_PROVIDER))
+    .first();
+  if (into !== null) return;
+  const from = await ctx.db
+    .query("authAccounts")
+    .withIndex("userIdAndProvider", (q) => q.eq("userId", fromId).eq("provider", GOOGLE_PROVIDER))
+    .first();
+  if (from !== null) await ctx.db.patch(from._id, { userId: intoId });
 }

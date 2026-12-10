@@ -2,12 +2,14 @@ import { createContext, useContext, useState } from "react";
 import { useConvex } from "convex/react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { CopyField } from "../../../design/components/CopyField";
 import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, Notice, TextField } from "../../../design/components/Input";
 import { Menu } from "../../../design/components/Menu";
+import { useMenuAnchor } from "../../../design/components/menuAnchor";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import type { MenuItem } from "../../files/menu";
 import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
@@ -170,19 +172,19 @@ export function DomainPanel({
   }
   if (settings === undefined) {
     return (
-      <Card>
+      <View>
         <Text variant="rowSub">Loading…</Text>
-      </Card>
+      </View>
     );
   }
   if (!settings.available) {
     return (
-      <Card testID="domain-unavailable">
+      <View testID="domain-unavailable">
         <Text variant="rowTitle">Domains aren't available here</Text>
         <Text variant="rowSub" style={styles.sub}>
           This deployment isn't set up to serve custom domains.
         </Text>
-      </Card>
+      </View>
     );
   }
 
@@ -192,11 +194,11 @@ export function DomainPanel({
       {domain !== null ? (
         <DomainCard domain={domain} actions={actions} view={view} />
       ) : !settings.paying && Platform.OS !== "web" ? (
-        <Card><Text variant="rowTitle">No domain connected</Text>
+        <View><Text variant="rowTitle">No domain connected</Text>
           <Text variant="rowSub">{`Links from this workspace open at context.lc/@${handle}/…`}</Text>
-        </Card>
+        </View>
       ) : !settings.paying ? (
-        <Card testID="domain-upsell">
+        <View testID="domain-upsell">
           <Row>
             <Grow>
               <Text variant="rowTitle">Use your own domain</Text>
@@ -207,16 +209,16 @@ export function DomainPanel({
               </Text>
             </Grow>
           </Row>
-        </Card>
+        </View>
       ) : actions !== undefined ? (
         <ConnectForm actions={actions} />
       ) : (
-        <Card>
+        <View>
           <Text variant="rowTitle">No domain connected</Text>
           <Text variant="rowSub" style={styles.sub}>
             {`Links from this workspace open at context.lc/@${handle}/…`}
           </Text>
-        </Card>
+        </View>
       )}
       {actions === undefined ? (
         <Text variant="foot" style={styles.foot}>
@@ -263,7 +265,7 @@ function ConnectForm({ actions }: { actions: DomainActions }) {
   }
 
   return (
-    <Card testID="domain-connect">
+    <View testID="domain-connect">
       <TextField
         label="Domain"
         placeholder="docs.acme.com"
@@ -307,7 +309,7 @@ function ConnectForm({ actions }: { actions: DomainActions }) {
         testID="domain-connect-button"
       />
       {formError !== undefined ? <FormError headline={formError} style={styles.formError} /> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -325,7 +327,7 @@ function DomainCard({
   const owner = actions !== undefined;
 
   return (
-    <Card testID="domain-card">
+    <View testID="domain-card">
       <Row>
         <Grow>
           <Text variant="rowTitle" selectable numberOfLines={1} role="status">
@@ -394,7 +396,7 @@ function DomainCard({
       ) : null}
 
       {owner && domain.status !== "removing" ? <RemoveRow domain={domain} actions={actions} /> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -418,6 +420,8 @@ function HomepageRow({
 }) {
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
+  const homepage = useMenuAnchor();
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | undefined>();
   const current = choices.find((choice) => choice.slug === domain.homeSlug);
@@ -467,7 +471,10 @@ function HomepageRow({
             {summary}
           </Text>
         </Grow>
-        <Button variant="mini" label="Change" onPress={() => setOpen(true)} testID="domain-homepage" />
+        {/* Measurement only: the menu opens from this button's own rect. */}
+        <View ref={homepage.ref} collapsable={false}>
+          <Button variant="mini" label="Change" onPress={() => { homepage.measure(setAnchor); setOpen(true); }} testID="domain-homepage" />
+        </View>
       </Row>
       {failure !== undefined ? <FormError headline={failure} style={styles.formError} /> : null}
       {open ? (
@@ -477,6 +484,7 @@ function HomepageRow({
             choices.length === 0 ? "Give a note shared with anyone a short name, and it appears here." : undefined
           }
           items={items}
+          {...(anchor === undefined ? {} : { anchor })}
           onSelect={(id) => void choose(id === "" ? null : id)}
           onDismiss={() => setOpen(false)}
         />

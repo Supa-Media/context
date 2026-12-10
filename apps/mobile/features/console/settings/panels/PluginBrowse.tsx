@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
 import { Pill } from "../../../design/components/Pill";
@@ -117,7 +117,7 @@ export function PluginBrowse({
 
   if (!open) {
     return (
-      <Card style={styles.card} testID="plugin-browse-closed">
+      <View style={styles.card} testID="plugin-browse-closed">
         <Row style={styles.head}>
           <Grow>
             <Text variant="rowTitle">Add a plugin</Text>
@@ -141,7 +141,7 @@ export function PluginBrowse({
             }}
           />
         </Row>
-      </Card>
+      </View>
     );
   }
 
@@ -150,7 +150,7 @@ export function PluginBrowse({
   const unsearched = view.query.trim() === "";
 
   return (
-    <Card style={styles.card} testID="plugin-browse">
+    <View style={styles.card} testID="plugin-browse">
       <Row style={styles.head}>
         <Grow>
           <Text variant="rowTitle">Add a plugin</Text>
@@ -251,7 +251,7 @@ export function PluginBrowse({
       <Hint style={styles.hint}>
         <Text variant="hint">{INSTALL_NOTE}</Text>
       </Hint>
-    </Card>
+    </View>
   );
 }
 

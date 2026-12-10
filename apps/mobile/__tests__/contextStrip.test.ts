@@ -94,8 +94,13 @@ function mount(element: ReactElement, width = 390): Mounted {
     container.remove();
   });
 
+  /*
+    The strip's own rows are in `container`; the context menu is the shared
+    `Menu`, which portals to the page, so a menu row is found on `document.body`.
+  */
   const find = (testID: string) =>
-    container.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+    container.querySelector<HTMLElement>(`[data-testid="${testID}"]`) ??
+    document.body.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
   const need = (testID: string) => {
     const node = find(testID);
     if (node === null) throw new Error(`no element with testID ${testID}`);
@@ -132,6 +137,14 @@ function mount(element: ReactElement, width = 390): Mounted {
       });
       act(() => {
         node.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      });
+      /*
+        The pill measures itself before the menu opens, and react-native-web
+        answers `measureInWindow` on a zero-delay timer, so the menu is drawn
+        on the next tick rather than in the same act.
+      */
+      act(() => {
+        jest.advanceTimersByTime(0);
       });
     },
   };
@@ -693,9 +706,9 @@ describe("a long press opens the context's own menu", () => {
     jest.useFakeTimers();
     try {
       const strip = mountStrip();
-      expect(strip.find("context-menu")).toBeNull();
+      expect(strip.find("menu-root")).toBeNull();
       strip.longPress("context-strip-supa");
-      expect(strip.find("context-menu")).not.toBeNull();
+      expect(strip.find("menu-root")).not.toBeNull();
       // Reused rather than reimplemented: these are `contextMenuItems`' own
       // keys, so a second menu with a different list would fail here.
       expect(strip.find("context-menu-settings")).not.toBeNull();
@@ -709,19 +722,19 @@ describe("a long press opens the context's own menu", () => {
   });
 
   /**
-   * SABOTAGE: rendered the menu inside the `ScrollView` instead of beside it —
-   * the placement that looks right, and the one a horizontal scroller clips
-   * away to nothing on the web. Fails here.
+   * SABOTAGE: rendered the menu inside the `ScrollView` — the placement a
+   * horizontal scroller clips away to nothing on the web. The shared `Menu`
+   * portals to the page, so this fails if the menu is drawn inside it.
    */
   test("and it is not inside the scroller that would clip it", () => {
     jest.useFakeTimers();
     try {
       const strip = mountStrip();
       strip.longPress("context-strip-supa");
-      const menu = strip.need("context-menu");
+      const menu = strip.need("menu-root");
       const scroller = strip.need("context-strip-scroll");
       expect(scroller.contains(menu)).toBe(false);
-      expect(strip.need("context-strip").contains(menu)).toBe(true);
+      expect(document.body.contains(menu)).toBe(true);
     } finally {
       jest.useRealTimers();
     }
@@ -752,7 +765,7 @@ describe("a long press opens the context's own menu", () => {
       strip.longPress("context-strip-supa");
       strip.press("context-menu-settings");
       expect(chosen).toEqual([{ kind: "context", slug: "supa", view: "settings" }]);
-      expect(strip.find("context-menu")).toBeNull();
+      expect(strip.find("menu-root")).toBeNull();
     } finally {
       jest.useRealTimers();
     }
@@ -765,7 +778,7 @@ describe("a long press opens the context's own menu", () => {
       const strip = mountStrip({ onOpen: (slug) => opened.push(slug) });
       strip.press("context-strip-supa");
       expect(opened).toEqual(["supa"]);
-      expect(strip.find("context-menu")).toBeNull();
+      expect(strip.find("menu-root")).toBeNull();
     } finally {
       jest.useRealTimers();
     }

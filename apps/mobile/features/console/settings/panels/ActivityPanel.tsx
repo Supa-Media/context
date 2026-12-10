@@ -1,7 +1,6 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Card } from "../../../design/components/Card";
 import { Icon } from "../../../design/components/Icon";
 import { FormError } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -22,7 +21,6 @@ import { PanelHead } from "./PanelHead";
 import { PickMenu } from "./PickMenu";
 import { densityFor } from "../../../app/frame";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
-import { radii } from "../../../design/tokens/radii";
 
 /** The menu's key for no filter; not a name anybody can have, being empty. */
 const ANYONE = "";
@@ -92,11 +90,11 @@ export function ActivityPanel({
           />
         </View>
       ) : view.events.length === 0 ? (
-        <Card>
+        <View>
           <Text variant="rowSub">
             {view.loading ? "Loading…" : (view.readOnlyReason ?? "Nothing has happened here yet.")}
           </Text>
-        </Card>
+        </View>
       ) : (
         <>
           <View style={styles.bar}>
@@ -125,9 +123,9 @@ export function ActivityPanel({
           </View>
 
           {page.days.length === 0 ? (
-            <Card>
+            <View>
               <Text variant="rowSub">Nothing of this kind in the recent activity.</Text>
-            </Card>
+            </View>
           ) : (
             page.days.map((day) => (
               <View key={day.label}>
@@ -296,13 +294,9 @@ const makeStyles = (colors: Colors) =>
     chipText: { color: colors.text2 },
     chipTextOn: { color: colors.text, fontWeight: "600" },
     day: { marginTop: 22, marginBottom: 8 },
-    card: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.tile,
-      backgroundColor: colors.surface2,
-    },
-    row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+    /* Flat rows on the settings page (R10), not a tinted box. */
+    card: { borderBottomWidth: 1, borderBottomColor: colors.line },
+    row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 12 },
     rowDivided: { borderTopWidth: 1, borderTopColor: colors.line },
     rowBody: { flex: 1, minWidth: 0 },
     sentence: { flexShrink: 1 },

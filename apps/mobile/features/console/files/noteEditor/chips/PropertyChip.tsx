@@ -29,7 +29,8 @@ export type ChipStyle = "marker" | "loop" | "tape";
 /** The look the note's property chips use. */
 export const PROPERTY_CHIP_STYLE: ChipStyle = "marker";
 
-export type Anchor = { x: number; y: number };
+/** The chip's window rect: `Menu` places from it; the owner picker takes its point below. */
+export type Anchor = { x: number; y: number; width?: number; height?: number };
 
 /** Which drawn mark a chip gets, and how strongly, for its state. */
 export function chipMark(
@@ -123,7 +124,7 @@ export function PropertyChip({
         onPress={() => {
           const measure = node.current?.measureInWindow;
           if (measure === undefined) onPress(undefined);
-          else node.current!.measureInWindow((x, y, _width, height) => onPress({ x, y: y + height + 4 }));
+          else node.current!.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
         }}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}

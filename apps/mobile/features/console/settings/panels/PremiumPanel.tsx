@@ -6,7 +6,7 @@ import { useConvex } from "convex/react";
 import type { CheckoutOutcome } from "@context/shared";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../../../design/components/Button";
-import { Card, Row } from "../../../design/components/Card";
+import { Row } from "../../../design/components/Card";
 import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, Notice } from "../../../design/components/Input";
@@ -301,7 +301,7 @@ export function PremiumBody({
       )}
 
       {status === null ? (
-        <Card>
+        <View>
           <View style={styles.loadingRow}>
             {view.loading ? <ActivityIndicator size="small" /> : null}
             <Text variant="rowSub">
@@ -310,9 +310,9 @@ export function PremiumBody({
                 : "What this context pays for could not be read just now."}
             </Text>
           </View>
-        </Card>
+        </View>
       ) : (
-        <Card
+        <View
           testID={
             returning?.working === true ? "premium-checkout-return" : undefined
           }
@@ -414,7 +414,7 @@ export function PremiumBody({
               </View>
             </Notice>
           )}
-        </Card>
+        </View>
       )}
 
       {status === null ? null : (
@@ -504,7 +504,7 @@ export function PremiumBody({
       <TakeEverything onDownload={onDownload} />
 
       {view.deleteTestWorkspace !== undefined ? (
-        <Card testID="premium-test-cleanup">
+        <View testID="premium-test-cleanup">
           <Row style={styles.actions}>
             <View style={styles.testCleanupCopy}>
               <Text variant="rowTitle">Delete this test context</Text>
@@ -528,7 +528,7 @@ export function PremiumBody({
               testID="premium-delete-test-workspace"
             />
           </Row>
-        </Card>
+        </View>
       ) : null}
     </View>
   );
@@ -573,7 +573,7 @@ function TakeEverything({ onDownload }: { onDownload?: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const [showHow, setShowHow] = useState(false);
   return (
-    <Card style={styles.notice} testID="premium-export-promise">
+    <View style={styles.notice} testID="premium-export-promise">
       <Row style={styles.takeEverythingRow}>
         <View style={styles.testCleanupCopy}>
           <Text variant="rowTitle">Download everything</Text>
@@ -600,7 +600,7 @@ function TakeEverything({ onDownload }: { onDownload?: () => void }) {
           </Text>
         ) : null}
       </View>
-    </Card>
+    </View>
   );
 }
 

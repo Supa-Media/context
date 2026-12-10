@@ -36,7 +36,7 @@ export const NOTES_CSS = `
 .np-side .np-on{background:var(--paper);color:var(--ink);font-weight:500}
 .np-side .np-open{color:var(--ink);font-weight:600}
 .np-side .np-count{float:right;color:var(--ink3)}
-.np-cap{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink3)}
+.np-cap{font-size:12px;color:var(--ink3)}
 .np-side .np-cap{padding:16px 8px 6px}
 .np-side .np-cap:first-child{padding-top:4px}
 .np-note{padding:40px clamp(20px,5vw,64px);font-family:var(--serif);font-size:19px;line-height:1.6}

@@ -108,14 +108,18 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.lede, 1.55),
     color: colors.text,
   },
-  /** `.railgroup h4` — the uppercase rail section headings. */
+  /*
+    The section label, in its three places (a rail's group, a settings list's
+    group, a field or panel label). One look, sentence case, never all
+    capitals (the UI/UX guide, call 5; Sayo, 2026-12-09: "NOTES", "STATUS",
+    "TONES" all go). Drawn as the approved mock's `.grp`: 12.5, semibold, muted.
+  */
+  /** `.railgroup h4` — a rail's section heading. */
   railHead: {
     fontFamily: fonts.body,
-    fontSize: t.label,
-    lineHeight: leading(t.label, 1.55),
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.5),
     fontWeight: "600",
-    letterSpacing: tracking(t.label, 0.13),
-    textTransform: "uppercase",
     color: colors.muted,
   },
   /** `.railbtn`. */
@@ -201,21 +205,14 @@ const variantsFor = (colors: Colors) => ({
   /**
    * A grouped list's heading — the settings list's, and nothing else's yet.
    *
-   * `railHead` is 10.5pt at 0.13em in `muted`, and in a 216pt rail beside a
-   * handful of rows that is a quiet label doing a small job. In the settings
-   * list it was the *only* thing separating nineteen rows, and it was the
-   * least visible type on the screen. Bigger, heavier, and in `text2`, with
-   * the card edge underneath it now carrying the separation the heading used
-   * to carry alone.
+   * The section label, the same as `railHead` and `eyebrow` (see `railHead`).
    */
   listGroup: {
     fontFamily: fonts.body,
-    fontSize: t.label,
-    lineHeight: leading(t.label, 1.5),
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.5),
     fontWeight: "600",
-    letterSpacing: tracking(t.label, 0.05),
-    textTransform: "uppercase",
-    color: colors.text2,
+    color: colors.muted,
   },
   /**
    * The trailing value on a settings row, on a phone.
@@ -327,14 +324,12 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.ui, 1.55),
     color: colors.text2,
   },
-  /** `.field label` and the "Your endpoint" eyebrow. */
+  /** A field's or a panel's label: the section label (see `railHead`). */
   eyebrow: {
     fontFamily: fonts.body,
-    fontSize: t.label,
-    lineHeight: leading(t.label, 1.55),
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.5),
     fontWeight: "600",
-    letterSpacing: tracking(t.label, 0.06),
-    textTransform: "uppercase",
     color: colors.muted,
   },
   /**

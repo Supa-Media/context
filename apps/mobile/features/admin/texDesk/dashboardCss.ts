@@ -127,7 +127,7 @@ export const DASHBOARD_CSS = `
 .td-btn:disabled{opacity:.5;cursor:default}
 .td-btn.primary{background:${C.ink};border-color:${C.ink};color:#fff}
 .td-btn.light{background:${C.page};border-color:${C.page};color:${C.ink}}
-.td-eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${C.hair};font-weight:600}
+.td-eyebrow{font-size:12px;color:${C.hair};font-weight:600}
 .td-today{display:flex;flex-wrap:wrap;gap:20px 40px;background:${C.ink};color:${C.page};border-radius:28px;padding:26px 28px}
 .td-today-next{flex:1 1 420px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .td-today-line{font-family:var(--serif);font-size:clamp(24px,2.6vw,32px);line-height:1.2;letter-spacing:-.01em}

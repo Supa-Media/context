@@ -316,7 +316,7 @@ describe("on a phone", () => {
     expect(all("folder-view-switch")).toHaveLength(1);
     await press(one("folder-view-board"));
     await press(statusOf(cardNamed("Website folder")));
-    expect(all("menu-sheet")).toHaveLength(1);
+    expect(all("menu-root")).toHaveLength(1);
     await press(one("menu-item-choice:4"));
     expect(writes).toEqual([["projects/web/overview.md", "status", "finished", undefined]]);
   });
