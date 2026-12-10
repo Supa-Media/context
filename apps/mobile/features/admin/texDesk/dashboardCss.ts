@@ -111,9 +111,9 @@ export const DASHBOARD_CSS = `
 .td-trend-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .td-trend-name{font-size:14px;font-weight:600}
 .td-trend-value{font-size:28px;font-weight:600;letter-spacing:-.03em}
-.td-delta{font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:${C.tray};color:${C.ink2};white-space:nowrap}
-.td-delta.good{background:${C.blueWash};color:${C.blueDeep}}
-.td-delta.bad{background:${C.badWash};color:${C.bad}}
+.td-delta{font-size:13px;font-weight:600;padding:2px 8px;color:${C.ink2};white-space:nowrap}
+.td-delta.good{color:${C.blueDeep}}
+.td-delta.bad{color:${C.bad}}
 .td-spend-note{font-size:14px;color:${C.ink2};line-height:1.45}
 .td-staff{max-width:520px;margin:0 auto;padding:96px 24px;display:flex;flex-direction:column;gap:14px}
 .td-staff p{font-size:17px;line-height:1.5;color:${C.ink2}}
@@ -142,8 +142,8 @@ export const DASHBOARD_CSS = `
 .td-gauge{position:relative;height:16px;margin:2px 7px}
 .td-gauge .track{position:absolute;left:-7px;right:-7px;top:6px;height:4px;border-radius:2px;background:${C.line}}
 .td-gauge .tick{position:absolute;top:0;width:2px;height:16px;margin-left:-1px;background:${C.ink}}
-.td-gauge .ring{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:999px;border:1.5px solid ${C.ink3};box-sizing:border-box}
-.td-gauge .dot{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:999px;background:${C.blue}}
+.td-gauge .ring{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:1.5px solid ${C.ink3};box-sizing:border-box}
+.td-gauge .dot{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:${C.blue}}
 .td-gauge .dot.warn{background:${C.ochre}}
 .td-pain{border-collapse:collapse;width:100%;min-width:760px;font-size:15px}
 .td-pain th{text-align:left;font-size:13px;font-weight:500;color:${C.ink2};padding:8px 10px 8px 0;border-bottom:1px solid ${C.line}}
@@ -155,11 +155,11 @@ export const DASHBOARD_CSS = `
 .td-pain-meta.too_early{color:${C.ochre}}
 .td-pain-act{text-align:right;white-space:nowrap}
 .td-pain-act>*+*{margin-left:12px}
-.td-chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap;background:${C.tray};color:${C.ink2}}
-.td-chip.none,.td-chip.open{background:${C.badWash};color:${C.bad}}
-.td-chip.working,.td-chip.triage,.td-chip.fixing{background:${C.ochreWash};color:${C.ochre}}
-.td-chip.shipped,.td-chip.fixed{background:${C.blueWash};color:${C.blueDeep}}
-.td-chip.new{background:${C.ink};color:#fff}
+.td-chip{display:inline-block;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap;color:${C.ink2}}
+.td-chip.none,.td-chip.open{color:${C.bad}}
+.td-chip.working,.td-chip.triage,.td-chip.fixing{color:${C.ochre}}
+.td-chip.shipped,.td-chip.fixed{color:${C.blueDeep}}
+.td-chip.new{color:${C.ink}}
 .td-dash{display:inline-block;width:14px;border-top:1.5px dashed ${C.ink3};margin-right:6px;vertical-align:middle}
 .td-bugbars{display:flex;align-items:flex-end;gap:3px;height:52px}
 .td-bugbars span{flex:1;background:${C.bad};border-radius:3px 3px 1px 1px;min-width:2px}

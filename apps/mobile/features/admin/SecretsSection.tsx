@@ -17,8 +17,8 @@ import { StyleSheet, View } from "react-native";
 import {
   Button,
   Card,
-  Dot,
   Notice,
+  StatusWords,
   Text,
   fonts,
   leading,
@@ -121,12 +121,9 @@ export function SecretsSection({
                   {/* What is actually broken while this is missing, rather than
                       a neutral "unset" — the difference between a checklist
                       and a page somebody can act on. */}
-                  <View style={styles.breaks}>
-                    <Dot tone="warn" style={styles.breaksDot} />
-                    <Text variant="meta" style={[styles.warn, compact && styles.textCompact]}>
-                      {known.unsetMeans}
-                    </Text>
-                  </View>
+                  <StatusWords tone="waiting" variant="meta" textStyle={compact ? styles.textCompact : undefined}>
+                    {known.unsetMeans}
+                  </StatusWords>
                 </CredentialRow>
               ))}
             </Panel>
@@ -287,9 +284,6 @@ const makeStyles = (colors: Colors) =>
       color: colors.codeKey,
     },
     nameCompact: { fontSize: pointerType.ui },
-    breaks: { flexDirection: "row", alignItems: "center", gap: 6 },
-    breaksDot: { alignSelf: "center" },
-    warn: { color: colors.warnText },
 
     actions: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     actionsCompact: { marginTop: space.x1 },

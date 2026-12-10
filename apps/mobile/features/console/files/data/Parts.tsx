@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii, touchType } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { Trend, trendGeometry } from "../folderPage/areas/Trend";
 import { SourceMark } from "./Marks";
 import type { Part, TargetState } from "./workOut";
@@ -165,10 +165,9 @@ export function FormulaChips({ parts, period, large = false }: { parts: readonly
   );
 }
 
-/** A dot in the status colour, before "Synced 5 min ago". */
-export function StatusDot({ tone }: { tone: "ok" | "quiet" }) {
-  const colors = useColors();
-  return <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tone === "ok" ? colors.ok : colors.chromeMuted, flexShrink: 0 }} />;
+/** A data status as `StatusWords` tone: ok on track, a failure blocked, anything else quiet words. */
+export function statusWordsTone(tone: "ok" | "bad" | "quiet"): "ok" | "blocked" | "quiet" {
+  return tone === "ok" ? "ok" : tone === "bad" ? "blocked" : "quiet";
 }
 
 const makeStyles = (colors: Colors) =>

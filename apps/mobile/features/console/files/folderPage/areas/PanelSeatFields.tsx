@@ -30,7 +30,8 @@ import type { ItemEntry } from "../model";
 import type { OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { reachOf } from "@context/shared/src/botApps.cjs";
 import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFields";
-import { HealthDot, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
+import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "./panelFields";
 import { MODES, MODE_TIPS, fileKind, ownersBotsFirst, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
@@ -241,9 +242,8 @@ function BotStatus({ name, reach, presence, detail, label, onOpen }: { name: str
   return (
     <View style={[styles.under, styles.status]} testID="area-panel-bot-status">
       <View style={styles.statusHead}>
-        {health === undefined ? null : <HealthDot health={health} />}
+        {health === undefined ? null : <StatusWords tone={healthWordsTone(health.tone)} variant="treeMeta">{health.word}</StatusWords>}
         <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-          {health === undefined ? null : <Text variant="treeMeta" style={health.tone === "warn" ? styles.warn : health.tone === "crit" ? styles.crit : styles.text2}>{health.word}</Text>}
           {health === undefined ? detail : ` · ${detail}`}
         </Text>
       </View>
@@ -446,8 +446,6 @@ const makeStyles = (colors: Colors) =>
     status: { gap: 2, marginTop: -2 },
     statusHead: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
     text2: { color: colors.text2 },
-    warn: { color: colors.warnText },
-    crit: { color: colors.critText },
     muted: { color: colors.muted },
     value: { flexShrink: 1, minWidth: 0, color: colors.text },
     // Only as wide as the value, so its hover is not a bar across the panel.

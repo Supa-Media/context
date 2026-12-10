@@ -2,10 +2,9 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Card, Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -391,9 +390,9 @@ function InstalledPlugins({ view, query }: { view: ManagedInstallsView; query: s
                 is a version — `recoverPluginLifecycle` is the way out and lives
                 on the row below once a scan has run.
               */
-              <Pill tone="warn" dashed>
+              <StatusWords tone="done" variant="pill">
                 Unfinished
-              </Pill>
+              </StatusWords>
             ) : null}
           </Row>
         ))
@@ -608,9 +607,9 @@ function VaultInventory({
           {VERDICT_ORDER.map((verdict) => {
             const { tone, dashed } = verdictPill(verdict);
             return (
-              <Pill key={verdict} tone={tone} dashed={dashed}>
+              <StatusWords key={verdict} tone={dashed ? "done" : statusToneOf(tone)} variant="pill">
                 {`${verdictHeading(verdict)} · ${counts[verdict]}`}
-              </Pill>
+              </StatusWords>
             );
           })}
         </View>
@@ -631,7 +630,7 @@ function VaultInventory({
               <Text variant="listGroup">{verdictHeading(group.verdict)}</Text>
               <Text variant="rowSub">{verdictBlurb(group.verdict)}</Text>
             </Grow>
-            <Pill tone="neutral">{`${group.plugins.length}`}</Pill>
+            <StatusWords tone="quiet" variant="pill">{`${group.plugins.length}`}</StatusWords>
           </Row>
           {group.plugins.map((plugin) => (
             <PluginRow
@@ -715,9 +714,9 @@ function PluginRow({
             </Text>
           </Grow>
           {status === null ? null : (
-            <Pill tone={status.tone} leading={status.live ? <Dot tone="ok" /> : undefined}>
+            <StatusWords tone={statusToneOf(status.tone)} variant="pill">
               {status.label}
-            </Pill>
+            </StatusWords>
           )}
           {/*
             The switch rides at the trailing edge of the row's first line,

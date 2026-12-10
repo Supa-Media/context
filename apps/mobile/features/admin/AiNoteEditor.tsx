@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Pill, Text, TextField, space, useColors, useThemedStyles, type Colors } from "../design";
+import { Button, StatusWords, Text, TextField, space, useColors, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { useFieldFont } from "../design/fieldFont";
 import { baseName, displayName } from "../console/files/paths";
@@ -126,8 +126,8 @@ export function AiNoteEditor({
           ) : (
             <Text variant="paneTitle" numberOfLines={1} style={styles.title}>{name}</Text>
           )}
-          {isSkill && row ? reachOf(row).map((who) => <Pill key={who} tone="neutral">{who === "tex" ? "Tex" : "Every AI"}</Pill>) : null}
-          {isSkill && row ? <Pill tone={proved.length > 0 ? "ok" : "neutral"}>{proved.length > 0 ? `proved by ${proved.map((test) => test.name).join(", ")}` : "no test covers it"}</Pill> : null}
+          {isSkill && row ? reachOf(row).map((who) => <StatusWords key={who} tone="quiet" variant="pill">{who === "tex" ? "Tex" : "Every AI"}</StatusWords>) : null}
+          {isSkill && row ? <StatusWords tone={proved.length > 0 ? "ok" : "quiet"} variant="pill">{proved.length > 0 ? `proved by ${proved.map((test) => test.name).join(", ")}` : "no test covers it"}</StatusWords> : null}
         </View>
         <View style={styles.actions}>
           {target !== null ? <Button label="Open in notes" onPress={() => onOpenInNotes(target)} testID="admin-ai-editor-open" /> : null}

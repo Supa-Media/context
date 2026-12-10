@@ -22,8 +22,9 @@ import { api } from "@context/convex/_generated/api";
 import {
   Button,
   Card,
-  Dot,
+  StatusWords,
   Text,
+  statusToneOf,
   leading,
   space,
   useThemedStyles,
@@ -285,10 +286,15 @@ function NudgeCard({ roster }: { roster: Parameters<typeof nudgeCounts>[0] }) {
             first={index === 0}
             title={
               <View style={styles.nudgeTitle}>
-                <Dot tone={line.count > 0 ? line.tone : "neutral"} size={7} />
-                <Text variant="check" style={[styles.nudgeLabel, compact && styles.nudgeCompact]}>
-                  {line.label}
-                </Text>
+                {line.count > 0 ? (
+                  <StatusWords tone={statusToneOf(line.tone)} variant="check" textStyle={[styles.nudgeLabel, compact && styles.nudgeCompact]}>
+                    {line.label}
+                  </StatusWords>
+                ) : (
+                  <Text variant="check" style={[styles.nudgeLabel, compact && styles.nudgeCompact]}>
+                    {line.label}
+                  </Text>
+                )}
               </View>
             }
             trailing={<RowValue>{formatCount(line.count)}</RowValue>}

@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 import { CopyField } from "../../design/components/CopyField";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { fonts, leading, radii, space, tracking } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
@@ -116,9 +116,9 @@ function ClientTile({
     <View style={styles.tile}>
       <View style={styles.tileHead}>
         <Text style={styles.tileName}>{client.name}</Text>
-        <Pill tone={pill.tone} dashed={pill.dashed}>
+        <StatusWords tone={pill.dashed ? "done" : statusToneOf(pill.tone)} variant="pill">
           {pill.label}
-        </Pill>
+        </StatusWords>
       </View>
       {client.hasGuide ? (
         <View style={styles.tileFoot}>

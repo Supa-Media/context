@@ -8,7 +8,7 @@ import { space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menuItem";
 import type { FolderListSource } from "../../listBlock/model";
-import { OwnerFace, PriorityGlyph, StatusDot } from "../../folderPage/Glyphs";
+import { OwnerFace, PriorityGlyph } from "../../folderPage/Glyphs";
 import { toneColor, type StatusTone } from "../../folderPage/StatusPill";
 import { OwnerPicker } from "../../folderPage/OwnerPicker";
 import { groupOfStatus, statusMenu, type StatusList } from "../../folderPage/statuses";
@@ -294,7 +294,8 @@ export function valueItems(key: ChipKey, set: readonly SetChip[], statuses: Stat
 function leadFor(key: ChipKey, chip: SetChip | null, statuses: StatusList, colors: Colors): ReactNode {
   switch (key) {
     case "status":
-      return <StatusDot tone={chip === null ? "not-started" : statusTone(chip, statuses)} />;
+      // The status chip's words already say the status and its mark is the chip's own (`markColor`), so no dot.
+      return null;
     case "owner":
       return <OwnerFace face={chip === null ? { kind: "nobody" } : { kind: "person", name: chip.raw }} size={14} />;
     case "priority":

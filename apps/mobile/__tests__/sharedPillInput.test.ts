@@ -7,16 +7,17 @@
  *
  * Urkel's component audit found 38 local pills (11 on the shared one) and 18
  * local fields (1 on the shared one), with corners at 2, 4, 5 and 8. These
- * hold the fix: Pill draws every tone as a capsule, can carry its tone's dot
- * and can be pressed without becoming a button; TextField draws Button's three
+ * hold the fix. Since the UI/UX guide (Dec 9) Pill and the status Dot are retired:
+ * a status is StatusWords, plain words with a pencil mark; TextField draws Button's three
  * heights with Button's corners, so a field and the button beside it line up.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { Pill, type PillTone } from "../features/design/components/Pill";
-import { statusMark } from "../features/design/components/StatusWords";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { StatusWords, statusMark, statusToneOf, type LegacyTone } from "../features/design/components/StatusWords";
 import { INPUT_HEIGHT, TextField, type InputSize } from "../features/design/components/Input";
 import { radii } from "../features/design/tokens";
 
@@ -52,19 +53,22 @@ const byTestId = (id: string) => {
 const css = (node: HTMLElement) => getComputedStyle(node);
 const px = (n: number) => `${n}px`;
 
-describe("Pill (no pills: the owner, 2026-12-08)", () => {
-  test.each<PillTone>(["ok", "warn", "crit", "neutral", "accent"])("%s draws as words, never a capsule", (tone) => {
-    mount(createElement(Pill, { tone, testID: "pill", children: "Live" }));
-    const pill = byTestId("pill");
-    expect(css(pill).borderTopWidth).not.toBe("1px");
-    expect(css(pill).borderTopLeftRadius).not.toBe(px(radii.pill));
-    expect(["", "rgba(0, 0, 0, 0)", "transparent"]).toContain(css(pill).backgroundColor);
-    expect(pill.textContent).toBe("Live");
+describe("Status words replace Pill and Dot (no pills: the owner, 2026-12-08)", () => {
+  test.each<LegacyTone>(["ok", "warn", "crit", "neutral", "accent"])("%s draws as words, never a capsule", (tone) => {
+    mount(createElement(StatusWords, { tone: statusToneOf(tone), variant: "pill", testID: "status", children: "Live" }));
+    const words = byTestId("status");
+    expect(css(words).borderTopWidth).not.toBe("1px");
+    expect(css(words).borderTopLeftRadius).not.toBe(px(radii.pill));
+    expect(["", "rgba(0, 0, 0, 0)", "transparent"]).toContain(css(words).backgroundColor);
+    expect(words.textContent).toBe("Live");
   });
 
-  test("dot no longer draws a pip", () => {
-    mount(createElement(Pill, { tone: "ok", dot: true, testID: "with", children: "Connected" }));
-    expect(byTestId("with").querySelectorAll("[aria-hidden='true']").length).toBe(0);
+  test("the old tones map onto the guide's marks", () => {
+    expect(statusToneOf("ok")).toBe("ok");
+    expect(statusToneOf("warn")).toBe("waiting");
+    expect(statusToneOf("crit")).toBe("blocked");
+    expect(statusToneOf("neutral")).toBe("quiet");
+    expect(statusToneOf("accent")).toBe("yours");
   });
 
   test("each tone gets the owner's mark: underline on track and waiting, highlighter blocked, none otherwise", () => {
@@ -76,26 +80,21 @@ describe("Pill (no pills: the owner, 2026-12-08)", () => {
     expect(statusMark("yours")).toBeNull();
   });
 
-  test("a pill is only a button when it can be pressed", () => {
-    let pressed = 0;
-    mount(createElement(Pill, { tone: "warn", testID: "still", children: "12.4 s" }));
-    mount(
-      createElement(Pill, {
-        tone: "warn",
-        testID: "press",
-        onPress: () => (pressed += 1),
-        accessibilityLabel: "Where the time went",
-        expanded: false,
-        children: "12.4 s",
-      }),
-    );
-    expect(byTestId("still").getAttribute("role")).toBeNull();
-    const button = byTestId("press");
-    expect(button.getAttribute("role")).toBe("button");
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    act(() => button.click());
-    expect(pressed).toBe(1);
-    expect(css(button).borderTopWidth).not.toBe("1px");
+  test("Pill is gone, and no screen imports it back", () => {
+    const root = join(__dirname, "..");
+    expect(existsSync(join(root, "features/design/components/Pill.tsx"))).toBe(false);
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        if (name === "node_modules" || name.startsWith(".")) continue;
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.(ts|tsx)$/.test(name) && /design\/components\/Pill"|\bPill\b[^\n]*from "[./]*\/?design"/.test(readFileSync(path, "utf8"))) hits.push(path);
+      }
+    };
+    walk(join(root, "features"));
+    walk(join(root, "app"));
+    expect(hits).toEqual([]);
   });
 });
 

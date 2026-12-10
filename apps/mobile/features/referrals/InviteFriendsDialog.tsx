@@ -20,7 +20,8 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
-import { Pill, type PillTone } from "../design/components/Pill";
+import { StatusWords, statusToneOf } from "../design/components/StatusWords";
+import type { PillTone } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../design/theme";
@@ -159,7 +160,7 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
                   </Text>
                   <Text variant="hint">{said.sub}</Text>
                 </View>
-                <Pill tone={pillToneOf(said.tone)}>{said.pill}</Pill>
+                <StatusWords tone={statusToneOf(pillToneOf(said.tone))} variant="pill">{said.pill}</StatusWords>
                 {invite.status === "pending" ? (
                   <TextLink
                     label="Cancel"

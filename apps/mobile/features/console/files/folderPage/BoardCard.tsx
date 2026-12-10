@@ -32,7 +32,7 @@ import { PropertyValue } from "./PropertyValue";
 import { faceFor } from "./taskFace";
 import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf, priorityWord } from "./taskProps";
 import { projectsLook } from "./projectsLook";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { estimateLabel } from "./EstimateCell";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 
@@ -95,9 +95,9 @@ export function BoardCard({
           // With the redesign on, a project says its priority in a flat Pill, "P1" (Dev, 2026-12-08); with none, no line.
           item.priority === null ? null : (
             <View style={styles.line}>
-              <Pill flat testID="folder-card-priority">
+              <StatusWords tone="quiet" variant="pill" testID="folder-card-priority">
                 {priorityWord(item.priority)}
-              </Pill>
+              </StatusWords>
             </View>
           )
         ) : item.priority === null && tag === undefined ? null : (

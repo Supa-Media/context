@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { TextField } from "../../design/components/Input";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -173,7 +173,7 @@ export function SearchPane({
             testID="search-close"
           />
         }
-        trailing={count ? <Pill>{count}</Pill> : undefined}
+        trailing={count ? <StatusWords tone="quiet" variant="pill">{count}</StatusWords> : undefined}
       />
 
       <TextField
@@ -294,7 +294,7 @@ export function SearchPane({
                   you whose note you are about to open, and a row without it is
                   a path from nowhere.
                 */}
-                <Pill>@{row.slug}</Pill>
+                <StatusWords tone="quiet" variant="pill">@{row.slug}</StatusWords>
                 <Text variant="tree" numberOfLines={1} style={styles.rowTitle}>
                   {row.title}
                 </Text>

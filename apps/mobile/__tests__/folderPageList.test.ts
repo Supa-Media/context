@@ -46,14 +46,16 @@ beforeEach(() => {
 afterEach(unmountAll);
 
 const rows = () => all("folder-row");
-const row = (name: string) => rows().find((node) => strip(node.textContent).startsWith(name))!;
+// By the row's own name: its text now leads with the status words, where the dot was.
+const row = (name: string) => rows().find((node) => strip(node.getAttribute("aria-label")).startsWith(name))!;
 const names = () => rows().map((node) => strip(node.getAttribute("aria-label")));
 const within = (node: Element, testID: string) => Array.from(node.querySelectorAll(`[data-testid="${testID}"]`));
 const menuItem = (label: string) => all("menu-root").flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>('[data-testid^="menu-item-"]'))).find((node) => strip(node.textContent).trim() === label)!;
 /** The cafe's notes, with one note's properties replaced. */
 const notesWith = (name: string, properties: Record<string, string>) =>
   NOTES.map((each) => (each.path === `${CAFE}/${name}` ? { ...each, properties } : each));
-const dotOf = (node: Element) => node.querySelector('[data-testid^="status-dot-"]')?.getAttribute("data-testid") ?? null;
+/** The status words a task's row leads with (`folder-row-status-words`), or null where it has none. */
+const dotOf = (node: Element) => node.querySelector('[data-testid="folder-row-status-words"]')?.textContent ?? null;
 
 describe("the List", () => {
   test("is the listing's rows, and nothing else, under a List | Board pill", async () => {
@@ -70,9 +72,9 @@ describe("the List", () => {
 
   test("a task's row leads with its status dot; one with no status yet, an empty circle", async () => {
     await mount(host([]));
-    expect(dotOf(row("lease"))).toBe("status-dot-not-started");
-    expect(dotOf(row("kitchen"))).toBe("status-dot-in-progress");
-    expect(dotOf(row("opened"))).toBe("status-dot-done");
+    expect(dotOf(row("lease"))).toBe("To do");
+    expect(dotOf(row("kitchen"))).toBe("In progress");
+    expect(dotOf(row("opened"))).toBe("Finished");
     expect(dotOf(row("budget"))).toBeNull();
     expect(within(row("budget"), "folder-row-status-unset")).toHaveLength(1);
   });
@@ -101,7 +103,7 @@ describe("the List", () => {
 
   test("a member reads the same List, with nothing on it to press", async () => {
     await mount(host(null));
-    expect(dotOf(row("kitchen"))).toBe("status-dot-in-progress");
+    expect(dotOf(row("kitchen"))).toBe("In progress");
     expect(all("folder-add-task")).toHaveLength(0);
     expect(all("folder-row-status")).toHaveLength(0);
     expect(all("folder-row-owner")).toHaveLength(0);
@@ -112,7 +114,7 @@ describe("the List", () => {
   test("on a phone, the rows are the card's, a task's dot in its icon's place", async () => {
     windowOf(390, 844);
     await mount(host([]));
-    expect(dotOf(row("kitchen"))).toBe("status-dot-in-progress");
+    expect(dotOf(row("kitchen"))).toBe("In progress");
     expect(strip(within(row("kitchen"), "folder-row-progress")[0]?.textContent)).toBe("2/3");
     expect(all("folder-add-bar")).toHaveLength(0);
     expect(within(row("budget"), "folder-row-status-unset")).toHaveLength(1);

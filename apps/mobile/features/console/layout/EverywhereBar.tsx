@@ -2,8 +2,8 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { NoteReader } from "./NotePreview";
 import { useReadNote } from "../files/useReadNote";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Pill } from "../../design/components/Pill";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -38,17 +38,19 @@ export function TimingPill({
   if (timing === null) return null;
   const slow = timing.total > SLOW_MS;
   return (
-    <Pill
-      tone={slow ? "warn" : "ok"}
-      dot
-      expanded={open}
-      accessibilityLabel={`Search took ${seconds(timing.total)}. ${open ? "Hide" : "Show"} where the time went`}
+    <Pressable
+      role="button"
       onPress={onToggle}
-      style={[styles.pill, settled ? null : styles.pillStale]}
+      accessibilityLabel={`Search took ${seconds(timing.total)}. ${open ? "Hide" : "Show"} where the time went`}
+      accessibilityState={{ expanded: open }}
+      aria-expanded={open}
+      style={({ pressed }) => [styles.pill, pressed && styles.pressed, settled ? null : styles.pillStale]}
       testID="palette-timing"
     >
-      {seconds(timing.total)}
-    </Pill>
+      <StatusWords tone={slow ? "waiting" : "ok"} variant="pill">
+        {seconds(timing.total)}
+      </StatusWords>
+    </Pressable>
   );
 }
 
@@ -201,8 +203,8 @@ function EverywhereOn({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // Where the pill sits beside the field. Its look is `Pill`'s.
-    pill: { marginLeft: space.x2 },
+    // Where the timing words sit beside the field.
+    pill: { marginLeft: space.x2, alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%" },
     // Dimmed while the result on screen is not the latest search's.
     pillStale: { opacity: 0.55 },
     chipRow: {

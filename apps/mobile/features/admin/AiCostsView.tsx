@@ -13,7 +13,7 @@
 
 import { StyleSheet, View } from "react-native";
 import type { AiCostsCloudflare, AiCostsReport } from "@context/convex/functions/lib/adminFns/aiCostsShape";
-import { Card, Pill, Text, space, useThemedStyles, type Colors } from "../design";
+import { Card, StatusWords, Text, space, useThemedStyles, type Colors } from "../design";
 import { EmptyNote, NoticeLine, Panel, Skeleton, TwoUp, usePanelPad, useCompact } from "./AdminKit";
 import { AiCostsDays } from "./AiCostsDays";
 import { AccountTable, FeatureTable, ModelTable } from "./AiCostsTables";
@@ -154,9 +154,9 @@ function CloudflareCheck({ cloudflare, rows }: { cloudflare: AiCostsCloudflare; 
         <Text variant="meta">·</Text>
         <Text variant="check">{formatDollars(check.linkedUsd)} linked to an account</Text>
         <Text variant="meta">·</Text>
-        <Pill tone="warn" testID="ai-costs-not-linked">
+        <StatusWords tone="waiting" variant="pill" testID="ai-costs-not-linked">
           {formatDollars(check.notLinkedUsd)} not linked to an account
-        </Pill>
+        </StatusWords>
       </View>
       {noAccount && !compact ? (
         <Text variant="meta" style={styles.stripNote}>

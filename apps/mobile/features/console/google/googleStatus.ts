@@ -1,4 +1,4 @@
-import type { DotTone } from "../../design/components/Dot";
+import type { DotTone } from "../../design/components/StatusWords";
 import type { GoogleConnection } from "./GoogleConnectionsCard";
 
 /** One of the three things a Google account carries into a context. */

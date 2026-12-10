@@ -1,9 +1,8 @@
 import { StyleSheet, View } from "react-native";
 import { Card, Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { FormError } from "../../../design/components/Input";
 import { Hint } from "../../../design/components/Field";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -95,7 +94,7 @@ export function ContextPluginsCard({
           <Text variant="listGroup">From Context</Text>
           <Text variant="rowSub">{CONTEXT_LEAD}</Text>
         </Grow>
-        <Pill tone="neutral">{contextCountLabel(view.plugins)}</Pill>
+        <StatusWords tone="quiet" variant="pill">{contextCountLabel(view.plugins)}</StatusWords>
       </Row>
 
       {settings ? (
@@ -155,13 +154,9 @@ function ContextPluginRow({
             <Grow>
               <Text variant="rowTitle">{plugin.name}</Text>
             </Grow>
-            <Pill
-              tone={plugin.enabled ? "ok" : "neutral"}
-              dashed={!plugin.enabled}
-              leading={plugin.enabled ? <Dot tone="ok" /> : undefined}
-            >
+            <StatusWords tone={plugin.enabled ? "ok" : "done"} variant="pill">
               {plugin.enabled ? "On" : "Off"}
-            </Pill>
+            </StatusWords>
           </Row>
 
           <Text variant="treeMeta" style={styles.meta}>

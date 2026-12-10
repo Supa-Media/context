@@ -1,6 +1,6 @@
 import { View, StyleSheet } from "react-native";
 import { Check } from "../../../design/components/Field";
-import type { PillTone } from "../../../design/components/Pill";
+import type { PillTone } from "../../../design/components/StatusWords";
 import { relativeTime } from "../../format";
 import type { ConsoleStorage } from "../../types";
 

@@ -171,7 +171,7 @@ export function AsideStrip({
 }
 
 /**
- * The Mail button, with a green dot while something new waits. Its own component so the mail it counts is asked
+ * The Mail button, with the number of new conversations while something new waits. Its own component so the mail it counts is asked
  * for only where the console provides the Mail route, never in a rail drawn without one.
  */
 function MailButton({ mailRoute }: { mailRoute: MailRoute }) {
@@ -188,10 +188,11 @@ function MailButton({ mailRoute }: { mailRoute: MailRoute }) {
       testID="aside-strip-mail"
     >
       <AccessoryGlyph name="agentMail" size={GLYPH} color={colors.accent} />
+      {/* What is new, as a number in the same place and words as Tex's waiting count: never a dot (UI/UX guide, section 2). */}
       {fresh > 0 && !mailRoute.open ? (
-        <View style={styles.dot} testID="aside-strip-mail-dot">
-          <Dot tone="ok" />
-        </View>
+        <Text variant="treeMeta" style={styles.count} testID="aside-strip-mail-count">
+          {fresh > 99 ? "99+" : String(fresh)}
+        </Text>
       ) : null}
     </Pressable>
   );

@@ -6,7 +6,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -187,7 +187,7 @@ function GrantedFolder({
           <Text variant="treeMetaMono" numberOfLines={1} style={styles.grow}>
             {name}
           </Text>
-          <Pill>Can read</Pill>
+          <StatusWords tone="quiet" variant="pill">Can read</StatusWords>
         </View>
 
         {state.kind === "loading" ? null : state.kind === "refused" ? (

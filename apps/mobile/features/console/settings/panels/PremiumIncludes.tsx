@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Card } from "../../../design/components/Card";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import { foundingAtNoCharge } from "./founding";
@@ -71,7 +71,7 @@ export function PremiumIncludes({ status }: { status: PremiumStatus }) {
         <View key={row.key} style={styles.row}>
           <View style={styles.head}>
             <Text variant="rowTitle">{row.label}</Text>
-            {paying ? <Pill tone="ok">Included</Pill> : null}
+            {paying ? <StatusWords tone="ok" variant="pill">Included</StatusWords> : null}
           </View>
           <Text variant="rowSub" style={styles.blurb}>
             {row.detail}

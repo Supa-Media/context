@@ -7,11 +7,12 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { pointerType, radii, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { ChevronGlyph, SheetGlyph, SourceMark, WarnGlyph } from "./Marks";
-import { StatusDot } from "./Parts";
+import { statusWordsTone } from "./Parts";
 import { cardColumns, type DataSource } from "./sources";
 import type { Sheet } from "./workOut";
 import { datasetsWords, kindLine, rowsWords, type Status } from "./words";
@@ -53,10 +54,14 @@ function StatusLine({ status, short = false, compact = false, prefix }: { status
   const text = [prefix, short ? status.short : status.text].filter((part) => part !== undefined && part !== "").join(" · ");
   return (
     <View style={styles.statusLine}>
-      {status.tone === "bad" ? <WarnGlyph size={11} /> : compact ? null : <StatusDot tone={status.tone} />}
-      <Text style={[styles.status, compact && styles.statusCompact, status.tone === "bad" && styles.bad]} numberOfLines={1}>
+      {status.tone === "bad" ? <WarnGlyph size={11} /> : null}
+      <StatusWords
+        tone={statusWordsTone(status.tone)}
+        textStyle={[styles.status, compact && styles.statusCompact, status.tone === "bad" && styles.bad]}
+        numberOfLines={1}
+      >
         {text}
-      </Text>
+      </StatusWords>
     </View>
   );
 }

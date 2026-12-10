@@ -6,11 +6,12 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { pointerType, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { WarnGlyph } from "./Marks";
-import { StatusDot } from "./Parts";
+import { statusWordsTone } from "./Parts";
 import type { Status } from "./words";
 
 export function PageHead({
@@ -42,10 +43,14 @@ export function PageHead({
           </Text>
           {withStatus ? (
             <View style={styles.status}>
-              {status.tone === "bad" ? <WarnGlyph size={11} /> : <StatusDot tone={status.tone} />}
-              <Text style={[styles.statusText, compact && styles.statusCompact, status.tone === "bad" && styles.bad]} numberOfLines={compact ? 2 : 1}>
+              {status.tone === "bad" ? <WarnGlyph size={11} /> : null}
+              <StatusWords
+                tone={statusWordsTone(status.tone)}
+                textStyle={[styles.statusText, compact && styles.statusCompact, status.tone === "bad" && styles.bad]}
+                numberOfLines={compact ? 2 : 1}
+              >
                 {status.text}
-              </Text>
+              </StatusWords>
             </View>
           ) : null}
         </View>

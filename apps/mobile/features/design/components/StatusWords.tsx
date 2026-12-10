@@ -92,3 +92,21 @@ const makeStyles = (colors: Colors) =>
     quiet: { color: colors.text2, flexShrink: 1 },
     yours: { color: colors.accentText, flexShrink: 1 },
   });
+
+/** The five tones the retired Pill and Dot took, onto the status marks (the UI/UX guide, section 2). */
+export type LegacyTone = "ok" | "warn" | "crit" | "neutral" | "accent";
+
+const FROM_LEGACY: Record<LegacyTone, StatusTone> = {
+  ok: "ok",
+  warn: "waiting",
+  crit: "blocked",
+  neutral: "quiet",
+  accent: "yours",
+};
+
+/** A data tone written for the retired Pill or Dot, as status words' tone. */
+export const statusToneOf = (tone: LegacyTone): StatusTone => FROM_LEGACY[tone];
+
+/** The tone names data modules still compute (the retired Pill's and Dot's): read through `statusToneOf`. */
+export type PillTone = LegacyTone;
+export type DotTone = LegacyTone;

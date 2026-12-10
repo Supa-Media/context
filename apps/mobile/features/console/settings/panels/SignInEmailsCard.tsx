@@ -5,7 +5,7 @@ import { api } from "@context/convex/_generated/api";
 import { Button } from "../../../design/components/Button";
 import { Card, Grow, Row } from "../../../design/components/Card";
 import { TextField } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -94,7 +94,7 @@ export function SignInEmailsCard() {
                 <Text variant="mono">{row.email}</Text>
               </Grow>
               {row.mail ? (
-                <Pill>Mail goes here</Pill>
+                <StatusWords tone="quiet" variant="pill">Mail goes here</StatusWords>
               ) : (
                 <View style={styles.actions}>
                   <Button

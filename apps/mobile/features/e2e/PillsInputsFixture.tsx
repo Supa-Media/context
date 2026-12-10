@@ -1,5 +1,5 @@
 import { ScrollView, View } from "react-native";
-import { Pill, type PillTone } from "../design/components/Pill";
+import { StatusWords, statusToneOf, type PillTone } from "../design/components/StatusWords";
 import { TextField } from "../design/components/Input";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
@@ -73,17 +73,17 @@ export function PillsInputsFixture({ at }: { at?: string }) {
   }
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.ground }} contentContainerStyle={{ padding: 24, gap: 20, maxWidth: 720 }} testID="pills-inputs-fixture">
-      <Text variant="eyebrow">Pills</Text>
+      <Text variant="eyebrow">Status words</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {tones.map((tone) => (
-          <Pill key={tone} tone={tone}>{tone === "accent" ? "Yours" : tone === "ok" ? "Live" : tone === "warn" ? "Draft" : tone === "crit" ? "Not saved" : "Nothing captured"}</Pill>
+          <StatusWords key={tone} tone={statusToneOf(tone)} variant="pill">{tone === "accent" ? "Yours" : tone === "ok" ? "Live" : tone === "warn" ? "Draft" : tone === "crit" ? "Not saved" : "Nothing captured"}</StatusWords>
         ))}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {tones.map((tone) => (
-          <Pill key={tone} tone={tone} dot>{tone === "ok" ? "Connected" : tone === "warn" ? "Not verified" : tone === "crit" ? "Not working" : tone === "accent" ? "On" : "Off"}</Pill>
+          <StatusWords key={tone} tone={statusToneOf(tone)} variant="pill">{tone === "ok" ? "Connected" : tone === "warn" ? "Not verified" : tone === "crit" ? "Not working" : tone === "accent" ? "On" : "Off"}</StatusWords>
         ))}
-        <Pill dashed>Not measured</Pill>
+        <StatusWords tone="done" variant="pill">Not measured</StatusWords>
       </View>
       <Text variant="eyebrow">Timing pills</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>

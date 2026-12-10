@@ -5,7 +5,7 @@ import { api } from "@context/convex/_generated/api";
 
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -175,7 +175,7 @@ export function SharedNoteShown({
           )}
         </View>
       )}
-      <Pill>{canEdit ? "Can edit" : "Can read"}</Pill>
+      <StatusWords tone="quiet" variant="pill">{canEdit ? "Can edit" : "Can read"}</StatusWords>
       {phone ? <View style={styles.backSpacer} /> : null}
     </View>
   );

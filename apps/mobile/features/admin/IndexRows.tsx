@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button, Dot, Text, space, useThemedStyles, type Colors, type DotTone } from "../design";
+import { Button, StatusWords, Text, space, statusToneOf, useThemedStyles, type Colors, type LegacyTone } from "../design";
 import { useCompact } from "./AdminKit";
 import { TableHead, type Column } from "./AdminTable";
 import { FileTreeDetail } from "./FileTreeDetail";
@@ -92,9 +92,9 @@ function Row({
                 {name(row)}
               </Text>
               <View style={styles.dots} aria-label="File tree, fast search, search by meaning">
-                <Dot tone={healthTone(row.files.health)} />
-                <Dot tone={healthTone(row.fast.health)} />
-                <Dot tone={healthTone(row.meaning.health)} />
+                <HealthWords cell={row.files} />
+                <HealthWords cell={row.fast} />
+                <HealthWords cell={row.meaning} />
               </View>
             </View>
             <Text variant="meta">{compactLine(row)}</Text>
@@ -130,10 +130,15 @@ function CellView({ cell, flex }: { cell: IndexCell; flex: number }) {
   return (
     <View style={[styles.td, styles.cell, { flex }]}>
       <View style={styles.cellTop}>
-        {cell.health === "none" ? null : <Dot tone={healthTone(cell.health)} />}
-        <Text variant="rowSub" style={styles.strong} numberOfLines={1}>
-          {cell.label}
-        </Text>
+        {cell.health === "none" ? (
+          <Text variant="rowSub" style={styles.strong} numberOfLines={1}>
+            {cell.label}
+          </Text>
+        ) : (
+          <StatusWords tone={statusToneOf(healthTone(cell.health))} variant="rowSub" textStyle={styles.strong} numberOfLines={1}>
+            {cell.label}
+          </StatusWords>
+        )}
         {cell.figure ? (
           <Text variant="meta" style={styles.num} numberOfLines={1}>
             {cell.figure}
@@ -142,11 +147,21 @@ function CellView({ cell, flex }: { cell: IndexCell; flex: number }) {
       </View>
       {cell.progress ? <Bar done={cell.progress.done} total={cell.progress.total} tone={healthTone(cell.health)} /> : null}
       {cell.problem ? (
-        <Text variant="meta" style={styles.problem} numberOfLines={1}>
+        <StatusWords tone={statusToneOf(healthTone(cell.health))} variant="meta" numberOfLines={1}>
           {cell.problem}
-        </Text>
+        </StatusWords>
       ) : null}
     </View>
+  );
+}
+
+/** One index's health words, compact: nothing when there is no health to say. */
+function HealthWords({ cell }: { cell: IndexCell }) {
+  if (cell.health === "none") return null;
+  return (
+    <StatusWords tone={statusToneOf(healthTone(cell.health))} variant="meta">
+      {cell.label}
+    </StatusWords>
   );
 }
 
@@ -208,7 +223,6 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
         return (
           <View key={column.key} style={styles.dcol}>
             <View style={styles.dhead}>
-              {cell.health === "none" ? null : <Dot tone={healthTone(cell.health)} />}
               <Text variant="rowTitle" style={styles.grow}>
                 {label}
               </Text>
@@ -233,9 +247,9 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
                 : null}
             {column.note ? <Text variant="meta">{column.note}</Text> : null}
             {cell.problem ? (
-              <Text variant="meta" style={styles.problem}>
+              <StatusWords tone={statusToneOf(healthTone(cell.health))} variant="meta">
                 {cell.problem}
-              </Text>
+              </StatusWords>
             ) : null}
           </View>
         );
@@ -244,7 +258,7 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
   );
 }
 
-function Bar({ done, total, tone, wide = false }: { done: number; total: number; tone: DotTone; wide?: boolean }) {
+function Bar({ done, total, tone, wide = false }: { done: number; total: number; tone: LegacyTone; wide?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const share = total <= 0 ? 0 : Math.min(1, Math.max(0, done / total));
   return (
@@ -274,7 +288,6 @@ const makeStyles = (colors: Colors) =>
     compactTop: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     dots: { flexDirection: "row", gap: 4 },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    problem: { color: colors.critText },
     detail: {
       flexDirection: "row",
       flexWrap: "wrap",

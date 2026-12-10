@@ -1,6 +1,6 @@
 import { Image, StyleSheet, View } from "react-native";
 
-import type { DotTone } from "../design/components/Dot";
+import type { DotTone } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { pointerType as t } from "../design/tokens";

@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { fonts, leading, radii, space, tracking } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
@@ -40,9 +40,9 @@ export function ToolsLiveStep({
   return (
     <View>
       <View style={styles.hero}>
-        <Pill tone={connected ? "ok" : "warn"} dashed={!connected}>
+        <StatusWords tone={connected ? "ok" : "done"} variant="pill">
           {connected ? "Live" : "Waiting for a first call"}
-        </Pill>
+        </StatusWords>
         <Text style={styles.headline}>
           {connected
             ? "Your tools are talking to your context."

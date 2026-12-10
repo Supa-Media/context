@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { Card, Grow, Row } from "../../design/components/Card";
 import { CopyField } from "../../design/components/CopyField";
 import { Hint } from "../../design/components/Field";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { ClientRow } from "../clients/ClientRow";
@@ -145,9 +145,9 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
           <Grow>
             <Text variant="rowTitle">Connected clients</Text>
           </Grow>
-          <Pill tone="neutral">
+          <StatusWords tone="quiet" variant="pill">
             {`${data.clients.length} active`}
-          </Pill>
+          </StatusWords>
         </Row>
 
         {data.clients.length === 0 ? (

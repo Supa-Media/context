@@ -24,7 +24,7 @@ import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Card, Dot, Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { Button, Card, StatusWords, Text, TextField, space, statusToneOf, useThemedStyles, type Colors } from "../design";
 import { EmptyNote, NoticeLine, Panel, Skeleton } from "./AdminKit";
 import { IndexRows, type IndexActions } from "./IndexRows";
 import { messageFor } from "./SecretDialogs";
@@ -273,12 +273,9 @@ function SummaryCard({
           <Text variant="rowSub">No workspaces yet</Text>
         ) : (
           parts.map((part) => (
-            <View key={part.health} style={styles.count}>
-              <Dot tone={healthTone(part.health)} />
-              <Text variant="rowSub" style={styles.num}>
-                {part.text}
-              </Text>
-            </View>
+            <StatusWords key={part.health} tone={statusToneOf(healthTone(part.health))} variant="rowSub" textStyle={styles.num}>
+              {part.text}
+            </StatusWords>
           ))
         )}
       </View>
@@ -308,7 +305,6 @@ const makeStyles = (_colors: Colors) =>
     cards: { flexDirection: "row", flexWrap: "wrap", gap: space.x3 },
     card: { flexGrow: 1, flexBasis: 260, gap: space.x2 },
     counts: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x3, rowGap: 4 },
-    count: { flexDirection: "row", alignItems: "center", gap: 6 },
     foot: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, marginTop: "auto", paddingTop: space.x2 },
     grow: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
     filters: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x3 },

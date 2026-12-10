@@ -27,7 +27,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
-import { Pill } from "../../../../design/components/Pill";
+import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { StatusWords, statusToneOf } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -202,16 +203,14 @@ export function RankedList(props: RankedListProps) {
 
   // The approved mock's quiet count chips: the number in bold, the picked one in ink.
   const chips = counts.map((each) => (
-    <Pill
+    <LoopChoice
       key={each.quick}
-      selected={each.quick === quick}
+      label={each.label}
+      on={each.quick === quick}
       onPress={() => setQuick(each.quick === quick ? "active" : each.quick)}
       accessibilityLabel={each.label}
       testID={`projects-count-${each.quick}`}
-    >
-      <Text variant="pill">{String(each.count)}</Text>
-      <Text variant="meta" style={each.quick === quick ? styles.chipWordsPicked : styles.chipWords}>{` ${each.label.slice(String(each.count).length + 1)}`}</Text>
-    </Pill>
+    />
   ));
   const tools = (
     <View style={styles.tools}>
@@ -437,9 +436,9 @@ function RankedRow({
   const healthLine =
     !narrow || done || health.tone === "ok" ? null : (
       <View style={styles.healthLine}>
-        <Pill tone={health.tone} numberOfLines={1} testID="projects-health">
+        <StatusWords tone={statusToneOf(health.tone)} variant="pill" numberOfLines={1} testID="projects-health">
           {health.label}
-        </Pill>
+        </StatusWords>
       </View>
     );
   // Its priority leads the row: "P0" in ink, the others muted, a dash for none (the design, 2026-12-08).
@@ -493,8 +492,6 @@ const makeStyles = (colors: Colors) =>
     lifted: { opacity: 0.4 },
     chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    chipWords: { color: colors.text2 },
-    chipWordsPicked: { color: colors.text },
     captionNarrow: { alignItems: "center", marginBottom: 0 },
     captionLead: { flexShrink: 1 },
   });

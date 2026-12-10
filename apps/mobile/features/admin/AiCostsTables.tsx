@@ -8,7 +8,7 @@
 
 import { Pressable, StyleSheet, View } from "react-native";
 import type { AiCostsReport } from "@context/convex/functions/lib/adminFns/aiCostsShape";
-import { Pill, Text, space, useThemedStyles, type Colors } from "../design";
+import { StatusWords, Text, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
@@ -98,9 +98,9 @@ function FeatureName({ row }: { row: FeatureRow }) {
         {featureName(row.feature, row.label)}
       </Text>
       {row.noAccount ? (
-        <Pill tone="neutral" testID={`ai-costs-no-account-${row.feature}`}>
+        <StatusWords tone="quiet" variant="pill" testID={`ai-costs-no-account-${row.feature}`}>
           no account
-        </Pill>
+        </StatusWords>
       ) : null}
     </View>
   );

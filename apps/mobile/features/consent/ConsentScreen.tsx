@@ -15,7 +15,7 @@ import { TextLink } from "../design/components/TextLink";
 import { Card } from "../design/components/Card";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { ChoiceGroup, FormError, ToggleGroup } from "../design/components/Input";
-import { Pill } from "../design/components/Pill";
+import { StatusWords } from "../design/components/StatusWords";
 import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
 import { clamp, fonts, leading, pointerType as t, radii, tracking } from "../design/tokens";
@@ -442,7 +442,7 @@ function ReadyBody({
             <Text variant="eyebrow">Which context</Text>
             <View style={styles.singleContext} testID="consent-context-single">
               <Text variant="rowTitle">{atName(selected?.slug ?? "")}</Text>
-              <Pill tone="neutral">{selected?.role ?? ""}</Pill>
+              <StatusWords tone="quiet" variant="pill">{selected?.role ?? ""}</StatusWords>
             </View>
           </View>
         )}

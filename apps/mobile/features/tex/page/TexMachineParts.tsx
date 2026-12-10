@@ -5,6 +5,7 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { T, useWide } from "./TexPageParts";
 import type { DotTone } from "./texMachineFormat";
 import { radii } from "../../design/tokens/radii";
+import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 
 /**
  * The few pieces the machine screens add to the Tex page's own parts, each the
@@ -14,26 +15,17 @@ import { radii } from "../../design/tokens/radii";
  * colour; the tokens do.
  */
 
-/** `.dot`: a machine's state, 7 across. */
-export function Dot({ tone, testID }: { tone: DotTone; testID?: string }) {
-  const colors = useColors();
-  const bg = tone === "ok" ? colors.ok : tone === "warn" ? colors.warn : colors.heroDim;
-  return <View testID={testID} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: bg, opacity: tone === "off" ? 0.6 : 1 }} />;
-}
+/** A machine's state as status words: online is an ok underline, waiting an amber one, offline plain quiet words. */
+const WORDS_TONE: Record<DotTone, StatusTone> = { ok: "ok", warn: "waiting", off: "quiet" };
 
-/** A line of type led by its state dot: `● Online · Mac app · 1h 40m of 4h today`. */
+/** A line of type that is the machine's status: `Online · Mac app · 1h 40m of 4h today`, drawn as status words. */
 export function DotLine({ tone, children, size = 13, testID }: { tone: DotTone; children: ReactNode; size?: number; testID?: string }) {
-  // The dot sits on the first text line, not the middle of a wrapped paragraph.
-  const dotTop = Math.round((size * 1.5 - 7) / 2);
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 4, minWidth: 0 }} testID={testID}>
-      <View style={{ marginTop: dotTop }}>
-        <Dot tone={tone} />
-      </View>
+    <StatusWords tone={WORDS_TONE[tone]} variant="meta" {...(testID === undefined ? {} : { testID })}>
       <T size={size} tone="muted" style={{ flexShrink: 1 }}>
         {children}
       </T>
-    </View>
+    </StatusWords>
   );
 }
 
@@ -175,7 +167,7 @@ export function Meter({ fraction, full = false, testID }: { fraction: number; fu
   );
 }
 
-/** `.notice`: a warn block that says what is wrong, with at most one way out. The status dot above says it is a warning, so the block has no dot of its own. */
+/** `.notice`: a warn block that says what is wrong, with at most one way out. The status words above say it is a warning, so the block has no mark of its own. */
 export function Notice({ children, action, testID }: { children: ReactNode; action?: ReactNode; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
   return (

@@ -5,7 +5,7 @@ import { Card, Row } from "../../features/design/components/Card";
 import { Dot } from "../../features/design/components/Dot";
 import { Hint } from "../../features/design/components/Field";
 import { Notice } from "../../features/design/components/Input";
-import { Pill } from "../../features/design/components/Pill";
+import { StatusWords } from "../../features/design/components/StatusWords";
 import { Text } from "../../features/design/components/Text";
 import { leading, radii, space } from "../../features/design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../features/design/theme";
@@ -236,9 +236,9 @@ export function StateBanner({
   return (
     <Notice tone={tone} style={styles.banner} testID={testID}>
       <View style={styles.bannerHead}>
-        <Pill tone={tone === "warn" ? "warn" : "neutral"} leading={<Dot tone={tone} />}>
+        <StatusWords tone={tone === "warn" ? "waiting" : "quiet"} variant="pill">
           Read-only
-        </Pill>
+        </StatusWords>
         <Text variant="rowTitle" style={styles.bannerTitle}>
           {title}
         </Text>
@@ -285,7 +285,7 @@ export function ContextSketch({
   return (
     <View style={styles.sketch}>
       <View style={styles.sketchTop}>
-        <Pill tone="neutral">{name}</Pill>
+        <StatusWords tone="quiet" variant="pill">{name}</StatusWords>
         <Text variant="rowSub" style={styles.sketchPath}>
           1-projects / context-lc / overview.md
         </Text>

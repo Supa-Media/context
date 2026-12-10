@@ -4,10 +4,9 @@ import type { WebsiteStateView } from "@context/shared";
 import { Button } from "../../../design/components/Button";
 import { Card, Grow, Row } from "../../../design/components/Card";
 import { CopyField } from "../../../design/components/CopyField";
-import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { consoleOrigin } from "../../files/shareOrigin";
@@ -52,9 +51,9 @@ export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: s
           <Grow>
             <Text variant="rowTitle">Website</Text>
           </Grow>
-          <Pill tone={on ? "ok" : "neutral"} leading={<Dot tone={on ? "ok" : "neutral"} />} testID="website-pill">
+          <StatusWords tone={on ? "ok" : "quiet"} variant="pill" testID="website-pill">
             {on ? "Live" : "Off"}
-          </Pill>
+          </StatusWords>
         </Row>
         {on ? (
           <CopyField value={address.url} label="Copy your website's address" style={styles.block} />

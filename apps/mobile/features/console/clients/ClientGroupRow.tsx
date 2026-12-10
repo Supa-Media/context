@@ -2,9 +2,8 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { Grow, Row } from "../../design/components/Card";
-import { Dot } from "../../design/components/Dot";
 import { Icon } from "../../design/components/Icon";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { ClientRow } from "./ClientRow";
@@ -46,11 +45,10 @@ export function ClientGroupRow({
         testID={`client-group-${group.name}`}
       >
         <Row divided={divided} style={styles.row}>
-          <Dot tone={group.status} />
           <Grow>
             <Row style={styles.title}>
               <Text variant="rowTitle">{group.name}</Text>
-              {group.hasOthers ? <Pill tone="neutral">another member&apos;s</Pill> : null}
+              {group.hasOthers ? <StatusWords tone="quiet" variant="pill">another member&apos;s</StatusWords> : null}
             </Row>
             <Text variant="rowSub" style={styles.rowSub}>
               <Text variant="rowSub" style={styles.contexts}>

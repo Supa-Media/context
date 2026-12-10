@@ -27,7 +27,7 @@ export function Fact({
 }: {
   title: string;
   body: string;
-  /** Rendered on the title row, e.g. a `<Pill>coming soon</Pill>`. */
+  /** Rendered on the title row, e.g. `<StatusWords tone="quiet">coming soon</StatusWords>`. */
   trailing?: ReactNode;
   style?: ViewStyle;
   testID?: string;

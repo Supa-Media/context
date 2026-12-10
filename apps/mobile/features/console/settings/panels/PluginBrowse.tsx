@@ -4,7 +4,7 @@ import { Button } from "../../../design/components/Button";
 import { Card, Grow, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import {
@@ -206,8 +206,8 @@ export function PluginBrowse({
               <Grow>
                 <Text variant="rowTitle">{row.name}</Text>
               </Grow>
-              {row.already === "managed" ? <Pill tone="ok">Installed here</Pill> : null}
-              {row.already === "vault" ? <Pill tone="neutral">In your vault</Pill> : null}
+              {row.already === "managed" ? <StatusWords tone="ok" variant="pill">Installed here</StatusWords> : null}
+              {row.already === "vault" ? <StatusWords tone="quiet" variant="pill">In your vault</StatusWords> : null}
             </Row>
             <Text variant="treeMeta" style={styles.meta}>
               {[row.id, row.author].filter(Boolean).join(" · ")}

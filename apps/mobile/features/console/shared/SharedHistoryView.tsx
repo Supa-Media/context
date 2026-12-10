@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -52,7 +52,7 @@ export function SharedHistoryView({
           </PressRow>
         )}
         <View style={styles.grow} />
-        <Pill>Can read</Pill>
+        <StatusWords tone="quiet" variant="pill">Can read</StatusWords>
         {item === null ? null : <ReportLink target={reportTargetOf(item)} person={reportPersonOf(item)} testID="shared-history-report" />}
       </View>
       <HistoryFileLines

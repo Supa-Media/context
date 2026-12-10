@@ -1,8 +1,7 @@
 import { StyleSheet } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Grow, Row } from "../../design/components/Card";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { ConsoleClient } from "../types";
@@ -40,11 +39,10 @@ export function ClientRow({ client }: { client: ConsoleClient }) {
   const armed = useArming(() => client.revoke?.());
   return (
     <Row divided>
-      <Dot tone={client.status} />
       <Grow>
         <Row style={styles.rowTitle}>
           <Text variant="rowTitle">{client.name}</Text>
-          {client.mine ? null : <Pill tone="neutral">another member&apos;s</Pill>}
+          {client.mine ? null : <StatusWords tone="quiet" variant="pill">another member&apos;s</StatusWords>}
         </Row>
         <Text variant="rowSub" style={styles.rowSub}>
           {/* Which context, then what it can do there. */}

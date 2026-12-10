@@ -5,7 +5,7 @@ import { Card, Row } from "../../features/design/components/Card";
 import { Dot } from "../../features/design/components/Dot";
 import { Hint } from "../../features/design/components/Field";
 import { FormError, Notice, ToggleGroup } from "../../features/design/components/Input";
-import { Pill } from "../../features/design/components/Pill";
+import { StatusWords } from "../../features/design/components/StatusWords";
 import { Text } from "../../features/design/components/Text";
 import { leading, space } from "../../features/design/tokens";
 import { useThemedStyles, type Colors } from "../../features/design/theme";
@@ -189,7 +189,7 @@ function Pricing(): ReactElement {
         <Card style={styles.plan}>
           <View style={styles.planHead}>
             <Text variant="rowTitle">{pricing.freeTitle}</Text>
-            <Pill tone="ok">Included</Pill>
+            <StatusWords tone="ok" variant="pill">Included</StatusWords>
           </View>
           <View style={styles.priceBlock}>
             <Text variant="statValue">Free</Text>
@@ -203,7 +203,7 @@ function Pricing(): ReactElement {
         <Card style={styles.plan}>
           <View style={styles.planHead}>
             <Text variant="rowTitle">{pricing.premiumTitle}</Text>
-            <Pill tone="neutral">Optional</Pill>
+            <StatusWords tone="quiet" variant="pill">Optional</StatusWords>
           </View>
           {/*
             The price, once, at display size. `statValue` is the console's own
@@ -442,9 +442,9 @@ function Settling({ slow }: { slow: boolean }): ReactElement {
   return (
     <View>
       <View style={styles.head}>
-        <Pill tone="ok" leading={<Dot tone="ok" />}>
+        <StatusWords tone="ok" variant="pill">
           Paid
-        </Pill>
+        </StatusWords>
         <Text variant="rowTitle">{slow ? settling.slowTitle : settling.title}</Text>
       </View>
       <Text variant="rowSub" style={styles.lede}>

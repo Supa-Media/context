@@ -12,7 +12,7 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Card, Notice, Pill, Text, leading, space, useThemedStyles, type Colors } from "../design";
+import { Card, Notice, StatusWords, Text, leading, space, statusToneOf, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import {
   EmptyNote,
@@ -115,9 +115,9 @@ export function EstateSection({ days }: { days: number }) {
           <CompositionBar segments={storage} empty="No contexts yet." />
           <View style={styles.chips}>
             {s.byStatus.map((entry) => (
-              <Pill key={entry.status} tone={bindingStatusTone(entry.status)}>
+              <StatusWords key={entry.status} tone={statusToneOf(bindingStatusTone(entry.status))} variant="pill">
                 {bindingStatusLabel(entry.status)} {formatCount(entry.count)}
-              </Pill>
+              </StatusWords>
             ))}
             {s.byStatus.length === 0 ? <Text variant="meta">No bindings yet.</Text> : null}
           </View>
@@ -289,7 +289,7 @@ export function EstateSection({ days }: { days: number }) {
                 title={
                   <View style={styles.sourceTitle}>
                     <Text variant="rowTitle">{entry.label}</Text>
-                    {entry.openInbox ? <Pill tone="warn">open inbox</Pill> : null}
+                    {entry.openInbox ? <StatusWords tone="waiting" variant="pill">open inbox</StatusWords> : null}
                   </View>
                 }
                 sub={entry.sub}

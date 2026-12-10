@@ -2,9 +2,8 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Card, Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useArming } from "../../useArming";
@@ -180,13 +179,9 @@ export function PluginGrantCard({
           {note ? <Text variant="rowSub">{note}</Text> : null}
         </Grow>
         {pill ? (
-          <Pill
-            tone={pill.tone}
-            dashed={pill.dashed}
-            leading={pill.tone === "ok" ? <Dot tone="ok" /> : undefined}
-          >
+          <StatusWords tone={pill.dashed ? "done" : statusToneOf(pill.tone)} variant="pill">
             {pill.label}
-          </Pill>
+          </StatusWords>
         ) : null}
       </Row>
 
@@ -270,7 +265,7 @@ export function PluginGrantCard({
                     <Text variant="rowTitle">{capabilityLabel(capability)}</Text>
                     <Text variant="rowSub">{capabilityDetail(capability)}</Text>
                   </Grow>
-                  {isDestructive(capability) ? <Pill tone="warn">Changes notes</Pill> : null}
+                  {isDestructive(capability) ? <StatusWords tone="waiting" variant="pill">Changes notes</StatusWords> : null}
                 </Pressable>
               );
             },

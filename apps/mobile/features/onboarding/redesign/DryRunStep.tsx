@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { fonts, leading, radii, space, tracking } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
@@ -61,9 +61,9 @@ export function DryRunStep({
           <Text style={styles.addrValue}>{region}</Text>
         </View>
         <View style={styles.address}>
-          <Pill tone={looksReady ? "ok" : "warn"}>
+          <StatusWords tone={looksReady ? "ok" : "waiting"} variant="pill">
             {looksReady ? "Looks ready" : "Worth a second look"}
-          </Pill>
+          </StatusWords>
         </View>
       </View>
 
@@ -75,9 +75,9 @@ export function DryRunStep({
             </View>
             <View style={styles.rowValue}>
               <Text style={styles.rowValueText}>{finding.value}</Text>
-              <Pill tone={finding.tone}>
+              <StatusWords tone={statusToneOf(finding.tone)} variant="pill">
                 {toneLabel(finding.tone)}
-              </Pill>
+              </StatusWords>
             </View>
           </View>
         ))}

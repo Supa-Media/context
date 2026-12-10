@@ -5,7 +5,7 @@
  */
 
 import { StyleSheet, View } from "react-native";
-import { Pill, Text, useThemedStyles, type Colors } from "../design";
+import { StatusWords, Text, statusToneOf, useThemedStyles, type Colors } from "../design";
 import { useCompact } from "./AdminKit";
 import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
 import { workspaceFiles, workspaceStatePill, type RolloutWorkspace } from "./encryption";
@@ -31,7 +31,7 @@ export function EncryptionWorkspaces({ workspaces }: { workspaces: readonly Roll
               first={index === 0}
               title={`@${workspace.slug}`}
               sub={`${workspaceFiles(workspace)} files`}
-              trailing={<Pill tone={pill.tone}>{pill.label}</Pill>}
+              trailing={<StatusWords tone={statusToneOf(pill.tone)} variant="pill">{pill.label}</StatusWords>}
               testID={`admin-encryption-row-${workspace.slug}`}
             />
           );
@@ -55,9 +55,9 @@ export function EncryptionWorkspaces({ workspaces }: { workspaces: readonly Roll
               <Text key="slug" variant="rowTitle" numberOfLines={1}>
                 @{workspace.slug}
               </Text>,
-              <Pill key="state" tone={pill.tone}>
+              <StatusWords key="state" tone={statusToneOf(pill.tone)} variant="pill">
                 {pill.label}
-              </Pill>,
+              </StatusWords>,
               <Text key="files" variant="meta" style={styles.num}>
                 {workspaceFiles(workspace)}
               </Text>,

@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../design/components/Icon";
-import { Pill } from "../design/components/Pill";
+import { StatusWords, statusToneOf } from "../design/components/StatusWords";
 import { useColors } from "../design/theme";
 import type { EditorState } from "./files/editor";
 import { saveChip } from "./files/status";
@@ -76,8 +76,9 @@ export function SaveMark({ editor, local = false }: { editor: EditorState; local
   const tone = chip.tone === "crit" ? "crit" : "warn";
   return (
     <View accessible accessibilityLabel={label} testID="save-mark" {...tip}>
-      <Pill
-        tone={tone}
+      <StatusWords
+        tone={statusToneOf(tone)}
+        variant="pill"
         style={styles.loud}
         leading={
           <Icon
@@ -88,7 +89,7 @@ export function SaveMark({ editor, local = false }: { editor: EditorState; local
         }
       >
         {chip.text}
-      </Pill>
+      </StatusWords>
     </View>
   );
 }

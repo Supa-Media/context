@@ -19,7 +19,11 @@ const tonesFor = (colors: Colors): Record<DotTone, string> => ({
   accent: colors.accent,
 });
 
-/** `.dot` — the 7px status pip used in the rail, pills, and client rows. */
+/**
+ * Retired for status (the UI/UX guide, sections 2 and 3, approved Dec 9, 2026): a status is `StatusWords`, never a dot.
+ * What is left is a notice mark on an icon that has no words beside it (the rail's recording and vault marks, a
+ * Google service's mark), which waits on its own look from the owner. Never put a Dot beside words.
+ */
 export function Dot({
   tone = "ok",
   size = 7,

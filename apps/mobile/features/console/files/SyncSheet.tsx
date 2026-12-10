@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
 import { FocusRing } from "../../design/components/FocusRing";
 import { Icon } from "../../design/components/Icon";
+import { StatusWords, statusToneOf } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
@@ -12,7 +12,7 @@ import type { SyncFacts } from "../../offline/copy";
 import { baseName, displayName, displayPath, parentPath } from "./paths";
 import { describeSyncMark, type OpRow as QueuedOp, type PendingMarks } from "./pendingMarks";
 import { compactSync, syncSheetSections, type StatusSegment, type SyncSheetSection } from "./status";
-import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
+import { withSyncMark } from "./SyncMarkDot";
 import { mirrorSheetSection } from "../../offline/mirrorCopy";
 import { DownloadsSection, useDownloadRows } from "./Downloads";
 
@@ -64,26 +64,16 @@ export function SyncPill({
     <PressRow
       accessibilityLabel={`${pill.label}. Show sync details`}
       onPress={onPress}
-      radius={radii.pill}
       /*
-        Its own floating capsule, the same surface and shadow as the account
-        mark and the trailing group it sits between — chrome lying on the note,
-        not a tinted wash lying on body text. The tone is in the dot and the
-        words; a warn-washed pill over a paragraph is legible on neither
-        palette.
+        Plain words, not a capsule: the status is the words and their pencil
+        mark (`StatusWords`), and the tap target is the pressable around them.
       */
       style={styles.pill}
-      hoverStyle={styles.pillHover}
       testID="sync-pill"
     >
-      <Dot tone={pill.tone} />
-      <Text
-        variant="pill"
-        numberOfLines={1}
-        style={[styles.pillText, pill.tone === "crit" ? styles.critText : styles.warnText]}
-      >
+      <StatusWords tone={statusToneOf(pill.tone)} variant="pill" numberOfLines={1} style={styles.pillText}>
         {pill.text}
-      </Text>
+      </StatusWords>
     </PressRow>
   );
 }
@@ -187,19 +177,9 @@ function Section({
   return (
     <View style={styles.section} testID={`sync-section-${section.id}`}>
       <View style={styles.sectionHead}>
-        <Dot tone={section.tone === "quiet" ? "neutral" : section.tone} />
-        <Text
-          variant="rowTitle"
-          style={
-            section.tone === "crit"
-              ? styles.critText
-              : section.tone === "warn"
-                ? styles.warnText
-                : undefined
-          }
-        >
+        <StatusWords tone={statusToneOf(section.tone === "quiet" ? "neutral" : section.tone)} variant="rowTitle">
           {section.text}
-        </Text>
+        </StatusWords>
       </View>
       {section.detail === "" ? null : (
         <Text variant="meta" style={styles.detail}>
@@ -273,7 +253,6 @@ function OperationRow({
             </Text>
           )}
         </View>
-        <SyncMarkDot mark={op.mark} />
       </Pressable>
       {onAnswer === undefined || op.answers.length === 0 ? null : (
         <View style={styles.answers}>
@@ -331,7 +310,11 @@ function NoteRow({
           {folder === "" ? "in your context root" : displayPath(folder)}
         </Text>
       </View>
-      {mark === null ? null : <SyncMarkDot mark={mark} />}
+      {mark === null ? null : (
+        <StatusWords tone={mark === "conflict" ? "blocked" : "waiting"} variant="meta" testID={`sync-mark-${mark}`}>
+          {describeSyncMark(mark)}
+        </StatusWords>
+      )}
       <FocusRing visible={focused} radius={radii.md} />
     </Pressable>
   );
@@ -346,14 +329,8 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     minWidth: 0,
     flexShrink: 1,
     paddingHorizontal: space.x3,
-    borderRadius: radii.pill,
-    backgroundColor: colors.chrome,
-    boxShadow: shadows.floating,
   },
-  pillHover: { backgroundColor: colors.surface3 },
   pillText: { flexShrink: 1, minWidth: 0 },
-  warnText: { color: colors.warnText },
-  critText: { color: colors.critText },
 
   /* The sheet: `RecentSheet`'s geometry, because it is the same kind of object. */
   scrim: {

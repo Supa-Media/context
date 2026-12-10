@@ -2,8 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Card, Row } from "../../design/components/Card";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { leading, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -140,7 +139,7 @@ export function SettingsPane({
               allow-list here, and cannot see this context's private notes is
               being told all three by one chip and two absent controls.
             */}
-            {storage ? <StatusPill storage={storage} /> : null}
+            {storage ? <StorageStatus storage={storage} /> : null}
             <Button
               label="Done"
               accessibilityLabel="Close settings and go back to browsing"
@@ -525,7 +524,7 @@ export function SettingsPane({
  * instead, which is also the only place a phone can see it: the top bar's
  * storage chip is pointer-only.
  */
-export function StatusPill({
+export function StorageStatus({
   storage,
   testID,
 }: {
@@ -534,23 +533,23 @@ export function StatusPill({
 }) {
   if (storage.managed !== true && !isSupportedProvider(storage.provider)) {
     return (
-      <Pill tone="warn" leading={<Dot tone="warn" />} testID={testID}>
+      <StatusWords tone="waiting" variant="pill" testID={testID}>
         Not supported
-      </Pill>
+      </StatusWords>
     );
   }
   if (storage.connected) {
     return (
-      <Pill tone="ok" leading={<Dot tone="ok" />} testID={testID}>
+      <StatusWords tone="ok" variant="pill" testID={testID}>
         Connected
-      </Pill>
+      </StatusWords>
     );
   }
   const broken = storage.status === "error";
   return (
-    <Pill tone="warn" leading={<Dot tone={broken ? "crit" : "warn"} />} testID={testID}>
+    <StatusWords tone={broken ? "blocked" : "waiting"} variant="pill" testID={testID}>
       {broken ? "Not working" : "Not verified"}
-    </Pill>
+    </StatusWords>
   );
 }
 

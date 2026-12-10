@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../../design/components/Icon";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { radii, touchType } from "../../../design/tokens";
@@ -101,9 +101,9 @@ export function TrashedByline({ trashed, viewer, style }: { trashed: TrashedView
 export function InTrashPill({ style }: { style?: ViewStyle }) {
   const colors = useColors();
   return (
-    <Pill tone="crit" leading={<Icon name="trash" size={12} color={colors.critText} />} style={style} testID="in-trash-pill">
+    <StatusWords tone="blocked" variant="pill" leading={<Icon name="trash" size={12} color={colors.critText} />} style={style} testID="in-trash-pill">
       In trash
-    </Pill>
+    </StatusWords>
   );
 }
 

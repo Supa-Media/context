@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Pill } from "../../design/components/Pill";
+import { FocusRing } from "../../design/components/FocusRing";
+import { StatusWords } from "../../design/components/StatusWords";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { seconds, turnTimingView, type TimingRow, type TurnTimingSource, type TurnTimingView } from "./turnTiming";
@@ -10,18 +11,31 @@ type Look = "page" | "file" | "phone";
 
 /** The pill on a turn's first text from Tex: the wait the person had, amber at 10 s or more. */
 export function TimingPill({ view, open, onPress, id }: { view: TurnTimingView; open: boolean; onPress: () => void; id: string }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <Pill
-      tone={view.slow ? "warn" : "neutral"}
-      expanded={open}
-      accessibilityLabel={`Where this turn's ${seconds(view.totalMs)} went`}
+    <Pressable
+      role="button"
       onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessibilityLabel={`Where this turn's ${seconds(view.totalMs)} went`}
+      accessibilityState={{ expanded: open }}
+      aria-expanded={open}
+      style={({ pressed }) => [pillStyles.press, pressed && pillStyles.pressed]}
       testID={`tex-history-timing-pill-${id}`}
     >
-      {`${seconds(view.totalMs)}${open ? " ▾" : ""}`}
-    </Pill>
+      <StatusWords tone={view.slow ? "waiting" : "quiet"} variant="pill">
+        {`${seconds(view.totalMs)}${open ? " ▾" : ""}`}
+      </StatusWords>
+      <FocusRing visible={focused} radius={radii.sm} />
+    </Pressable>
   );
 }
+
+const pillStyles = StyleSheet.create({
+  press: { alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%" },
+  pressed: { opacity: 0.82 },
+});
 
 /** The view for a line's timing, or null when its reply kept none. */
 export function timingFor(source: TurnTimingSource | undefined): TurnTimingView | null {

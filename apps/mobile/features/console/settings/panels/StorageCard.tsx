@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { FieldList, Hint } from "../../../design/components/Field";
 import { FormError, Notice } from "../../../design/components/Input";
 import { Icon } from "../../../design/components/Icon";
@@ -103,11 +103,10 @@ export function StorageCard({
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Dot tone={verdict.tone} size={9} />
         <View style={styles.grow}>
-          <Text variant="noteTitle" testID="storage-verdict">
+          <StatusWords tone={statusToneOf(verdict.tone)} variant="noteTitle" testID="storage-verdict">
             {verdict.title}
-          </Text>
+          </StatusWords>
           <Text variant="rowSub" style={styles.line}>
             {storageLine(storage, Date.now())}
           </Text>

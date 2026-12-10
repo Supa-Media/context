@@ -1,9 +1,8 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
 import { Card, Row } from "../../design/components/Card";
 import { FormError, Notice } from "../../design/components/Input";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { leading, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -146,9 +145,9 @@ export function ManagedSettling({
     <View>
       <View style={styles.head}>
         {free ? null : (
-          <Pill tone="ok" leading={<Dot tone="ok" />}>
+          <StatusWords tone="ok" variant="pill">
             {state.stagingFreeStorage ? "Staging" : "Paid"}
-          </Pill>
+          </StatusWords>
         )}
         <Text variant="rowTitle" role="status">
           {state.slow
@@ -169,19 +168,19 @@ export function ManagedSettling({
         <View style={styles.steps} testID="managed-settling-steps">
           {steps.map((step) => (
             <View key={step.label} style={styles.stepRow}>
-              {step.state === "working" ? (
-                <ActivityIndicator size="small" color={colors.text2} style={styles.mark} />
+              {step.state === "working" ? <ActivityIndicator size="small" color={colors.text2} style={styles.mark} /> : null}
+              {step.state === "done" ? (
+                <StatusWords tone="done" variant="rowSub" style={styles.stepLabel}>
+                  {step.label}
+                </StatusWords>
               ) : (
-                <View style={styles.mark}>
-                  <Dot tone={step.state === "done" ? "ok" : "neutral"} />
-                </View>
+                <Text
+                  variant="rowSub"
+                  style={[styles.stepLabel, step.state === "waiting" && styles.waiting]}
+                >
+                  {step.label}
+                </Text>
               )}
-              <Text
-                variant="rowSub"
-                style={[styles.stepLabel, step.state === "waiting" && styles.waiting]}
-              >
-                {step.label}
-              </Text>
             </View>
           ))}
         </View>

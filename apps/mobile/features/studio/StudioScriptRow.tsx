@@ -1,6 +1,6 @@
 import { Pressable, Text as Inline, StyleSheet, View } from "react-native";
 import { Icon } from "../design/components/Icon";
-import { Pill } from "../design/components/Pill";
+import { StatusWords } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
 import { pointerType, radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -106,9 +106,9 @@ export function StudioScriptRow({
             {row.verb}
           </Text>
           {marked ? (
-            <Pill tone="accent" numberOfLines={1} style={styles.badge}>
+            <StatusWords tone="yours" variant="pill" numberOfLines={1} style={styles.badge}>
               {changedBy === null ? "changed" : changedBy}
-            </Pill>
+            </StatusWords>
           ) : null}
           {onOpen === undefined ? null : <Icon name={open ? "chevronUp" : "pencil"} size={13} />}
         </Pressable>

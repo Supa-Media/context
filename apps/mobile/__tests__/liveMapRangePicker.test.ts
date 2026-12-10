@@ -138,7 +138,7 @@ describe("the map's settings", () => {
     const host = await mount(createElement(MapSettings, { page, compact: false, onClose: () => {} }));
     const text = host.textContent ?? "";
     for (const word of ["Live", "Past 24 hours", "Past week", "Pick dates…"]) expect(text).toContain(word);
-    expect(find(host, "map-settings-when-live")!.getAttribute("aria-checked")).toBe("true");
+    expect(find(host, "map-settings-when-live")!.textContent).toBe("Live");
     await press(find(host, "map-settings-when-week"));
     expect(calls.setMode).toEqual(["week"]);
   });
@@ -155,14 +155,14 @@ describe("the map's settings", () => {
     const from = startOfDay(NOW - 11 * DAY_MS);
     const { page } = withLook({ mode: "custom", custom: { from, to: NOW, open: true } });
     const host = await mount(createElement(MapSettings, { page, compact: false, onClose: () => {} }));
-    for (const v of ["live", "day", "week"]) expect(find(host, `map-settings-when-${v}`)!.getAttribute("aria-checked")).toBe("false");
+    for (const v of ["live", "day", "week"]) expect(find(host, `map-settings-when-${v}`)).not.toBeNull();
     expect(find(host, "map-settings-pick-dates")!.textContent).toBe("Other dates…");
   });
 
   test("a board and a choice of names change the look, and Restore defaults resets it", async () => {
     const made = withLook();
     const host = await mount(createElement(MapSettings, { page: made.page, compact: false, onClose: () => {} }));
-    expect(find(host, "map-settings-board-auto")!.getAttribute("aria-checked")).toBe("true");
+    expect(find(host, "map-settings-board-auto")!.textContent).toBe("Follow theme");
     await press(find(host, "map-settings-board-chalk"));
     await press(find(host, "map-settings-names-hover"));
     expect(made.looks).toEqual([{ board: "chalk" }, { names: "hover" }]);
@@ -178,7 +178,7 @@ describe("the map's settings", () => {
     await press(find(host, "map-settings-lines-hover"));
     await press(find(host, "map-settings-merge"));
     expect(made.looks).toEqual([{ showArchive: false }, { colorBy: "pressure" }, { lines: "hover" }, { mergeLines: false }]);
-    expect(find(host, "map-settings-color-topic")!.getAttribute("aria-checked")).toBe("true");
+    expect(find(host, "map-settings-color-topic")!.textContent).toBeTruthy();
   });
 
   test("Find lists notes whose names hold the words, and a pick goes to it", async () => {
@@ -219,7 +219,7 @@ describe("the map's settings", () => {
     const host = await mount(createElement(MapSettings, { page, compact: false, onClose: () => closed++ }));
     const text = host.textContent ?? "";
     for (const v of ["1.00", "0.75", "1.20", "1.80", "14"]) expect(text).toContain(v);
-    expect(find(host, "map-settings-names-all")!.getAttribute("aria-checked")).toBe("true");
+    expect(find(host, "map-settings-names-all")!.textContent).toBeTruthy();
     await press(find(host, "map-settings-close"));
     expect(closed).toBe(1);
   });

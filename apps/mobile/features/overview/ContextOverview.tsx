@@ -1,7 +1,7 @@
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { Card } from "../design/components/Card";
 import { Fact } from "../design/components/Fact";
-import { Pill } from "../design/components/Pill";
+import { StatusWords } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
 import { leading } from "../design/tokens";
 import { CONTEXT_OVERVIEW_FACTS, CONTEXT_OVERVIEW_FOOT } from "./copy";
@@ -35,7 +35,7 @@ export function ContextOverview({
             title={fact.title}
             body={fact.body}
             trailing={
-              fact.status === undefined ? null : <Pill tone="neutral">{fact.status}</Pill>
+              fact.status === undefined ? null : <StatusWords tone="quiet" variant="pill">{fact.status}</StatusWords>
             }
           />
         ))}

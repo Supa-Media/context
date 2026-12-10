@@ -15,7 +15,7 @@ import { StyleSheet, View } from "react-native";
 import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Card, Notice, Pill, Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
+import { Button, Card, Notice, StatusWords, Text, leading, radii, space, statusToneOf, useThemedStyles, type Colors } from "../design";
 import { Switch } from "../design/components/Switch";
 import { TextLink } from "../design/components/TextLink";
 import { pointerType } from "../design/tokens";
@@ -213,7 +213,7 @@ function WideTable({ rows, actions }: { rows: readonly ReferralRow[]; actions: R
               <Text key="sent" variant="meta" numberOfLines={1}>
                 {shortDate(row.sentAt)}
               </Text>,
-              <StatusPill key="status" row={row} />,
+              <StatusLine key="status" row={row} />,
               <RowButtons key="actions" row={row} actions={actions} />,
             ]}
           />
@@ -237,7 +237,7 @@ function StackedRow({ row, first, actions }: { row: ReferralRow; first: boolean;
           {byLine(row)} · {shortDate(row.sentAt)}
         </Text>
         <View style={styles.stackedFoot}>
-          <StatusPill row={row} />
+          <StatusLine row={row} />
           <RowButtons row={row} actions={actions} />
         </View>
       </View>
@@ -246,12 +246,12 @@ function StackedRow({ row, first, actions }: { row: ReferralRow; first: boolean;
   );
 }
 
-function StatusPill({ row }: { row: ReferralRow }) {
+function StatusLine({ row }: { row: ReferralRow }) {
   const pill = statusPill(row.status, row.joinedHandle);
   return (
-    <Pill tone={pill.tone} testID={`admin-referral-status-${row.id}`}>
+    <StatusWords tone={statusToneOf(pill.tone)} variant="pill" testID={`admin-referral-status-${row.id}`}>
       {pill.label}
-    </Pill>
+    </StatusWords>
   );
 }
 

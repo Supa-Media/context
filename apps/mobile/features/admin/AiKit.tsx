@@ -9,7 +9,7 @@
 
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
-import { Pill, Text, space, useThemedStyles, type Colors, type PillTone } from "../design";
+import { StatusWords, Text, space, statusToneOf, useThemedStyles, type Colors, type PillTone } from "../design";
 import { useCompact } from "./AdminKit";
 import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
 import type { SetupStatus } from "./aiModel";
@@ -128,7 +128,11 @@ const STATUS: Record<SetupStatus, { label: string; tone: PillTone }> = {
 
 export function StatusPill({ status, cheaper = false }: { status: SetupStatus; cheaper?: boolean }) {
   const shown = STATUS[status];
-  return <Pill tone={shown.tone}>{status === "tied" && cheaper ? "Tied · smaller" : shown.label}</Pill>;
+  return (
+    <StatusWords tone={statusToneOf(shown.tone)} variant="pill">
+      {status === "tied" && cheaper ? "Tied · smaller" : shown.label}
+    </StatusWords>
+  );
 }
 
 /** A cell's text: a title on one line and, under it, a second line clamped to one. */

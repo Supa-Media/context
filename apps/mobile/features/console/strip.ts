@@ -1,4 +1,4 @@
-import type { DotTone } from "../design/components/Dot";
+import type { DotTone } from "../design/components/StatusWords";
 import type { ConsoleContext } from "./types";
 
 /**

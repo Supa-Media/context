@@ -36,7 +36,7 @@ export const LANDING_CSS = `
 .lp-a-editor{margin:clamp(80px,10vw,140px) auto 0;width:min(calc(100% - 32px),1200px);display:flex;flex-direction:column;align-items:center;gap:14px}
 .lp-a-editor h2{font-weight:600;font-size:clamp(32px,4.4vw,56px);line-height:1.05;letter-spacing:-.035em;text-align:center;text-wrap:balance;max-width:860px;padding:0 16px}
 .lp-points{list-style:none;margin:0 0 18px;padding:0 16px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-.lp-points li{text-align:center;font-weight:500;font-size:15px;color:var(--ink2);padding:8px 14px;border-radius:999px;border:1px solid var(--hair);background:var(--paper2)}
+.lp-points li{text-align:center;font-weight:500;font-size:15px;color:var(--ink2);padding:8px 14px}
 .lp-editor{width:100%;margin-top:8px}
 .lp-editor-stage{position:relative;overflow:hidden}
 .lp-stmt{margin:0 auto;padding:clamp(120px,16vw,220px) 16px 0;max-width:1040px;text-align:center;font-weight:600;font-size:clamp(40px,6.4vw,92px);line-height:1.02;letter-spacing:-.04em;text-wrap:balance}

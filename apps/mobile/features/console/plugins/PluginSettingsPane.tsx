@@ -4,8 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../../design/components/Button";
 import { FormError } from "../../design/components/Input";
 import { TextField } from "../../design/components/Input";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -190,15 +189,13 @@ function Row({
         {/*
           A pill and a button rather than a switch, and not for want of one:
           this design system has no `Switch` primitive on purpose, and
-          `ContextPluginsCard` states why. On/off is marked more than one way —
-          a dot and a word — and the control is an ordinary button whose label
+          `ContextPluginsCard` states why. On/off is marked by its word, and the control is an ordinary button whose label
           says what pressing it does, so it reads correctly to a screen reader
           without an accessibility label restating the state.
         */}
-        <Pill tone={on ? "ok" : "neutral"}>
-          <Dot tone={on ? "ok" : "neutral"} />
-          {on ? " On" : " Off"}
-        </Pill>
+        <StatusWords tone={on ? "ok" : "quiet"} variant="pill">
+          {on ? "On" : "Off"}
+        </StatusWords>
         <Button
           label={on ? "Turn off" : "Turn on"}
           variant="mini"

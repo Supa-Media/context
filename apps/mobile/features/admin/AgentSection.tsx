@@ -16,7 +16,7 @@ import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Card, Pill, Text, TextField, leading, space, useTheme, useThemedStyles, type Colors } from "../design";
+import { Card, StatusWords, Text, TextField, leading, space, statusToneOf, useTheme, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, NoticeLine, Panel, Skeleton, TwoUp, useCompact } from "./AdminKit";
 import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
@@ -345,7 +345,7 @@ function Recent({ report, onOpen }: { report: AgentReport; onOpen: (id: string) 
       {report.recent.map((turn, index) => {
         const where = turn.workspace ? `@${turn.workspace}` : "a deleted workspace";
         const ended = (
-          <Pill tone={outcomeTone(turn.outcome)}>{outcomeLabel(turn.outcome)}</Pill>
+          <StatusWords tone={statusToneOf(outcomeTone(turn.outcome))} variant="pill">{outcomeLabel(turn.outcome)}</StatusWords>
         );
         return (
           <Pressable key={turn.id} onPress={() => onOpen(turn.id)} role="button" aria-label={`${where}, ${whenLabel(turn.at, now)}`} testID={`admin-agent-turn-${turn.id}`}>

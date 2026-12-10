@@ -36,15 +36,16 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { OwnerFace, StatusDot, type Face } from "./Glyphs";
-import type { StatusTone } from "./StatusPill";
+import { OwnerFace, type Face } from "./Glyphs";
+import { groupWordsTone, type StatusTone } from "./StatusPill";
 import { ownerChoiceFor, textOf, type OwnerChoice } from "./items";
 import { NEW_FRONT_NOTE, type FolderItem } from "./model";
 import { PropertyValue } from "./PropertyValue";
 import type { StatusMenuSection } from "./statuses";
 import { ownersOf, percentOf, priorityOf, priorityWord } from "./taskProps";
 import { projectsLook } from "./projectsLook";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
+import { groupLabel } from "../listBlock/words";
 import { ProjectStatusMark, spokenStatus } from "./projects/StatusMark";
 
 /** What one row adds to its plain self: `null` tone for a row with no status. */
@@ -163,8 +164,10 @@ export function RowExtraLead({ extra }: { extra: RowExtra | null }) {
   const ring = projectsLook.redesign && item !== undefined && (extra?.tone != null || extra?.unset === true);
   const dot = ring ? (
     <ProjectStatusMark item={item} tone={extra?.tone ?? null} />
-  ) : extra?.tone != null ? (
-    <StatusDot tone={extra.tone} />
+  ) : extra?.tone != null && item !== undefined ? (
+    <StatusWords tone={groupWordsTone(extra.tone)} variant="treeMeta" testID="folder-row-status-words">
+      {groupLabel("status", item.status)}
+    </StatusWords>
   ) : extra?.unset === true ? (
     <View style={styles.unset} testID="folder-row-status-unset" />
   ) : null;
@@ -252,8 +255,8 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
       )}
       {faces}
       {projectsLook.redesign && item !== undefined && isItem(extra) && priorityOf(item.properties) !== null ? (
-        // A project with a priority says it in a flat Pill, "P1" (Dev, 2026-12-08).
-        <Pill flat testID="folder-row-priority">{priorityWord(priorityOf(item.properties))}</Pill>
+        // A project with a priority says it in plain words, "P1" (Dev, 2026-12-08).
+        <StatusWords tone="quiet" variant="pill" testID="folder-row-priority">{priorityWord(priorityOf(item.properties))}</StatusWords>
       ) : null}
     </View>
   );
@@ -293,8 +296,8 @@ const FACE = 20;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The dot is 15pt, in the icon's 16pt slot.
-    lead: { width: 15, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    // The status words (or the 15pt ring of a row with no status) sit in the icon's slot.
+    lead: { minWidth: 15, alignItems: "flex-start", justifyContent: "center", flexShrink: 0 },
     trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
     count: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     faces: { flexDirection: "row", alignItems: "center" },
@@ -302,7 +305,7 @@ const makeStyles = (colors: Colors) =>
     areaWord: { color: colors.text2 },
     noArea: { color: colors.chromeMuted },
     overlap: { marginLeft: -4 },
-    // A status not set yet: the dot's own ring, dashed (StatusDot is 15pt).
+    // A status not set yet: a dashed ring, 15pt, where the words go.
     unset: { width: 15, height: 15, borderRadius: radii.pill, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.chromeMuted },
     // Where a face goes once somebody owns it: the face's own size, dashed.
     nobody: { width: FACE, height: FACE, borderRadius: radii.pill, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },

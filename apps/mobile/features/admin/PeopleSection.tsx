@@ -19,7 +19,7 @@ import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Card, Pill, Text, TextField, leading, space, useThemedStyles, type Colors } from "../design";
+import { Button, Card, StatusWords, Text, TextField, leading, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, Skeleton, useCompact } from "./AdminKit";
 import { Segments } from "./Segments";
@@ -136,7 +136,7 @@ function PersonCard({ person }: { person: Person }) {
           <Text variant="mono" style={styles.grow}>
             {email}
           </Text>
-          {index === 0 ? <Pill>Mail goes here</Pill> : null}
+          {index === 0 ? <StatusWords tone="quiet" variant="pill">Mail goes here</StatusWords> : null}
         </View>
       ))}
 
@@ -147,9 +147,9 @@ function PersonCard({ person }: { person: Person }) {
       {person.workspaces.length === 0 ? <Text variant="meta">None</Text> : null}
       <View style={styles.chips}>
         {person.workspaces.map((workspace) => (
-          <Pill key={workspace.slug} tone={workspace.kind === "personal" ? "ok" : "neutral"}>
+          <StatusWords key={workspace.slug} tone={workspace.kind === "personal" ? "ok" : "quiet"} variant="pill">
             {`@${workspace.slug} · ${roleLabel(workspace.role)}`}
-          </Pill>
+          </StatusWords>
         ))}
       </View>
     </Card>

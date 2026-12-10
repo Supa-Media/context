@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, TextInput, View, type GestureResponderEvent } from "react-native";
 import { PressRow } from "../design/components/Button";
-import { Dot, type DotTone } from "../design/components/Dot";
+import { type DotTone } from "../design/components/StatusWords";
+import { StatusWords, statusToneOf } from "../design/components/StatusWords";
 import { Icon, type IconName } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
 import { Text } from "../design/components/Text";
@@ -55,11 +56,10 @@ export function TexToolbar(props: {
   return (
     <View style={styles.toolbar} testID="tex-toolbar">
       <View style={styles.status} testID="tex-status">
-        <Dot tone={props.status.tone} />
-        <Text variant="rowSub" style={styles.statusLabel} numberOfLines={1}>
+        <StatusWords tone={statusToneOf(props.status.tone)} variant="rowSub" textStyle={styles.statusLabel} numberOfLines={1}>
           {props.status.label}
           {props.status.where ? <Text variant="rowSub" style={styles.where}>{` · ${props.status.where}`}</Text> : null}
-        </Text>
+        </StatusWords>
         {props.busy ? <ActivityIndicator size="small" color={colors.muted} /> : null}
       </View>
       {props.controls ? (

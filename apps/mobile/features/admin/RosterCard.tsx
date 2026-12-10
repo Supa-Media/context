@@ -19,7 +19,7 @@
 
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Dot, Pill, Text, leading, useThemedStyles, type Colors } from "../design";
+import { StatusWords, Text, leading, statusToneOf, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import {
   EmptyNote,
@@ -280,9 +280,9 @@ function PendingRow({
 
 function NotSignedUp() {
   return (
-    <Pill dashed tone="neutral">
+    <StatusWords tone="done" variant="pill">
       Not signed up
-    </Pill>
+    </StatusWords>
   );
 }
 
@@ -291,7 +291,6 @@ function Count({ value }: { value: number }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.cell}>
-      {value === 0 ? <Dot tone="warn" /> : null}
       <Text style={[styles.num, value === 0 && styles.warn]}>{formatCount(value)}</Text>
     </View>
   );
@@ -315,7 +314,7 @@ function Plan({ plan }: { plan: string }) {
   if (plan === "none") {
     return <Text style={styles.plain}>{planLabel(plan)}</Text>;
   }
-  return <Pill tone={planTone(plan)}>{planLabel(plan)}</Pill>;
+  return <StatusWords tone={statusToneOf(planTone(plan))} variant="pill">{planLabel(plan)}</StatusWords>;
 }
 
 /**

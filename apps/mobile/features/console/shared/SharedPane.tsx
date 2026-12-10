@@ -6,7 +6,7 @@ import { api } from "@context/convex/_generated/api";
 import { ScreenScroll } from "../../app/Screen";
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { pointerType as t, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -309,7 +309,7 @@ function SharedRow({
           </Text>
         </View>
       </View>
-      <Pill>Can read</Pill>
+      <StatusWords tone="quiet" variant="pill">Can read</StatusWords>
       {phone ? null : (
         <Text variant="treeMeta" style={styles.when}>
           {when}

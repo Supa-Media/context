@@ -8,7 +8,7 @@ import { KeyboardSticky, dismissKeyboard, useKeyboardHeight } from "../design/ke
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { Icon } from "../design/components/Icon";
-import { Pill } from "../design/components/Pill";
+import { StatusWords } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
 import { BackgroundCaptureWarning } from "./components/BackgroundCaptureWarning";
 import { CallAudioWarning } from "./components/CallAudioWarning";
@@ -459,25 +459,25 @@ function TranscriptChip({ record }: { record: MeetingRecord }) {
   */
   if (kept !== null && (snapshot.offline || snapshot.captureError === null)) {
     return (
-      <Pill tone="warn" dot numberOfLines={2} testID="meeting-audio-kept">
+      <StatusWords tone="waiting" variant="pill" numberOfLines={2} testID="meeting-audio-kept">
         {kept}
-      </Pill>
+      </StatusWords>
     );
   }
 
   if (snapshot.captureError !== null) {
     return (
-      <Pill tone="crit" dot numberOfLines={1} testID="meeting-transcript-chip">
+      <StatusWords tone="blocked" variant="pill" numberOfLines={1} testID="meeting-transcript-chip">
         {snapshot.captureError}
-      </Pill>
+      </StatusWords>
     );
   }
 
   if (!snapshot.capture.audio) {
     return (
-      <Pill tone="neutral" dot numberOfLines={1} testID="meeting-transcript-chip">
+      <StatusWords tone="quiet" variant="pill" numberOfLines={1} testID="meeting-transcript-chip">
         {snapshot.capture.unavailableReason ?? "Typed notes only"}
-      </Pill>
+      </StatusWords>
     );
   }
 
@@ -486,9 +486,9 @@ function TranscriptChip({ record }: { record: MeetingRecord }) {
     0,
   );
   return (
-    <Pill tone="ok" dot testID="meeting-transcript-chip">
+    <StatusWords tone="ok" variant="pill" testID="meeting-transcript-chip">
       {words === 0 ? "Listening" : `Transcribing · ${words.toLocaleString()} words`}
-    </Pill>
+    </StatusWords>
   );
 }
 
@@ -505,21 +505,20 @@ function SyncChip({ record, syncing }: { record: MeetingRecord; syncing: boolean
 
   if (record.rejection !== undefined) {
     return (
-      <Pill tone="crit" dot numberOfLines={1} testID="meeting-sync-chip">
+      <StatusWords tone="blocked" variant="pill" numberOfLines={1} testID="meeting-sync-chip">
         Needs you
-      </Pill>
+      </StatusWords>
     );
   }
 
   const label = syncing ? "Syncing" : isSynced(record) ? "Synced" : "Queued on this device";
   return (
-    <Pill
-      tone="neutral"
+    <StatusWords tone="quiet" variant="pill"
       leading={<Icon name="arrowRight" size={12} color={colors.muted} />}
       testID="meeting-sync-chip"
     >
       {label}
-    </Pill>
+    </StatusWords>
   );
 }
 
@@ -540,9 +539,9 @@ function SyncChip({ record, syncing }: { record: MeetingRecord; syncing: boolean
  */
 function Fact({ label, testID }: { label: string; testID?: string }) {
   return (
-    <Pill tone="neutral" testID={testID}>
+    <StatusWords tone="quiet" variant="pill" testID={testID}>
       {label}
-    </Pill>
+    </StatusWords>
   );
 }
 
@@ -562,12 +561,12 @@ function peopleLabel(count: number): string {
  */
 function SourceChip({ label, detected }: { label: string; detected: boolean }) {
   if (!detected) {
-    return <Pill tone="neutral">In person</Pill>;
+    return <StatusWords tone="quiet" variant="pill">In person</StatusWords>;
   }
   return (
-    <Pill tone="ok" dot testID="meeting-source-chip">
+    <StatusWords tone="ok" variant="pill" testID="meeting-source-chip">
       {label} detected
-    </Pill>
+    </StatusWords>
   );
 }
 

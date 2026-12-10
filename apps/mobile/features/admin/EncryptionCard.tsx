@@ -16,7 +16,7 @@ import { StyleSheet, View } from "react-native";
 import { useMutation, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Pill, Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { Button, StatusWords, Text, TextField, space, statusToneOf, useThemedStyles, type Colors } from "../design";
 import { Panel, Skeleton, usePanelPad } from "./AdminKit";
 import { CompositionBar } from "./Charts";
 import { EncryptionStartDialog } from "./EncryptionStartDialog";
@@ -80,9 +80,9 @@ function CardHead({ pill }: { pill?: { label: string; tone: "ok" | "warn" | "cri
         {CARD_TITLE}
       </Text>
       {pill ? (
-        <Pill tone={pill.tone} testID="admin-encryption-state">
+        <StatusWords tone={statusToneOf(pill.tone)} variant="pill" testID="admin-encryption-state">
           {pill.label}
-        </Pill>
+        </StatusWords>
       ) : null}
     </View>
   );

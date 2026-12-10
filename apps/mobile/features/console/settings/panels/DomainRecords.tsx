@@ -1,7 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { CopyField } from "../../../design/components/CopyField";
-import { Dot } from "../../../design/components/Dot";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import {
@@ -27,13 +26,15 @@ export function DomainSteps({ domain }: { domain: DomainView }) {
     <View style={styles.steps} accessible accessibilityLabel={stepsLabel(steps)} testID="domain-steps">
       {steps.map((step) => (
         <View key={step.label} style={styles.step}>
-          <Dot tone={step.state === "done" ? "ok" : "neutral"} size={6} />
-          <Text
-            variant="check"
-            style={step.state === "done" ? styles.done : step.state === "current" ? styles.current : styles.todo}
-          >
-            {step.label}
-          </Text>
+          {step.state === "done" ? (
+            <StatusWords tone="done" variant="check">
+              {step.label}
+            </StatusWords>
+          ) : (
+            <Text variant="check" style={step.state === "current" ? styles.current : styles.todo}>
+              {step.label}
+            </Text>
+          )}
         </View>
       ))}
     </View>
@@ -65,14 +66,13 @@ function Record({ domain, record, now }: { domain: DomainView; record: DnsRecord
         <Text variant="rowTitle" style={styles.recordTitle}>
           {`${record.type} record`}
         </Text>
-        <Pill
-          tone={status.tone}
-          dashed={status.dashed}
-          leading={status.tone === "ok" ? <Dot tone="ok" /> : undefined}
+        <StatusWords
+          tone={status.dashed ? "done" : statusToneOf(status.tone)}
+          variant="pill"
           testID={`domain-record-${record.purpose}-status`}
         >
           {status.label}
-        </Pill>
+        </StatusWords>
       </View>
       <Text variant="rowSub">{recordPurpose(record)}</Text>
       {record.done ? null : <RecordHints domain={domain} purpose={record.purpose} />}
@@ -102,7 +102,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     steps: { flexDirection: "row", flexWrap: "wrap", gap: 13, marginTop: 13 },
     step: { flexDirection: "row", alignItems: "center", gap: 6 },
-    done: { color: colors.text2 },
     current: { color: colors.text },
     todo: { color: colors.muted },
     record: {

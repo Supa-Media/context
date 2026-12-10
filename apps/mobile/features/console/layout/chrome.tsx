@@ -1,7 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { StatusBar } from "../../design/components/StatusBar";
 import { layout, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -59,9 +58,9 @@ export function StorageChip({
   if (data.loading || data.storage !== null) return null;
 
   const pill = (
-    <Pill tone="warn" leading={<Dot tone="warn" />}>
+    <StatusWords tone="waiting" variant="pill">
       no bucket connected
-    </Pill>
+    </StatusWords>
   );
 
   if (onOpenSettings === undefined) return pill;
@@ -69,7 +68,6 @@ export function StorageChip({
     <PressRow
       accessibilityLabel="Open storage settings"
       onPress={onOpenSettings}
-      radius={radii.pill}
       style={styles.storagePress}
       hoverStyle={styles.storagePressHover}
       testID="storage-pill"
@@ -98,16 +96,15 @@ export function NoteLimitChip({
   const limit = data.noteLimit;
   if (limit === undefined || limit === null) return null;
   const pill = (
-    <Pill tone={limit.full ? "warn" : "neutral"} leading={limit.full ? <Dot tone="warn" /> : undefined}>
+    <StatusWords tone={limit.full ? "waiting" : "quiet"} variant="pill">
       {noteLimitLabel(limit)}
-    </Pill>
+    </StatusWords>
   );
   if (onOpenPremium === undefined) return pill;
   return (
     <PressRow
       accessibilityLabel={`${noteLimitLabel(limit)} on the free plan. Open Premium settings`}
       onPress={onOpenPremium}
-      radius={radii.pill}
       style={styles.storagePress}
       hoverStyle={styles.storagePressHover}
       testID="note-limit-pill"
@@ -228,7 +225,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   storagePress: {
     minHeight: layout.minTouchTarget,
     justifyContent: "center",
-    borderRadius: radii.pill,
   },
   storagePressHover: { backgroundColor: colors.surface3 },
 });

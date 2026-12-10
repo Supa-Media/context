@@ -9,7 +9,7 @@
  */
 
 import { Pressable, StyleSheet, View } from "react-native";
-import { Card, Pill, Text, leading, radii, space, useColors, useTheme, useThemedStyles, type Colors } from "../design";
+import { Card, StatusWords, Text, leading, radii, space, statusToneOf, useColors, useTheme, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import {
@@ -59,9 +59,9 @@ export function AgentTurn({
             {clientLabel(turn.client)} · {turn.provider} · {turn.model} · Kept until {keptUntil(turn.at)}
           </Text>
         </View>
-        <Pill tone={outcomeTone(turn.outcome)} testID="admin-agent-outcome">
+        <StatusWords tone={statusToneOf(outcomeTone(turn.outcome))} variant="pill" testID="admin-agent-outcome">
           {outcomeLabel(turn.outcome)}
-        </Pill>
+        </StatusWords>
       </View>
 
       <View style={styles.stats}>

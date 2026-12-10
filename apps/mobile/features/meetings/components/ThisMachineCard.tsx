@@ -10,8 +10,7 @@ import {
 } from "@context/desktop-bridge";
 import { Button } from "../../design/components/Button";
 import { Card } from "../../design/components/Card";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { leaveTo } from "../../consent/leave";
@@ -175,9 +174,9 @@ function MachineCard({ bridge, focus }: { bridge: DesktopBridge; focus?: Machine
             {focus === "chats" ? imessageMachineSentence(view) : view.sentence}
           </Text>
         </View>
-        <Pill tone={view.tone} leading={<Dot tone={view.tone} />}>
+        <StatusWords tone={statusToneOf(view.tone)} variant="pill">
           {view.pill}
-        </Pill>
+        </StatusWords>
       </View>
 
       {approval === null ? null : (

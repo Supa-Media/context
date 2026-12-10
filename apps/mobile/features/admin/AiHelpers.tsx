@@ -9,7 +9,7 @@
 
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Pill, Text, space, useThemedStyles, type Colors } from "../design";
+import { StatusWords, Text, space, useThemedStyles, type Colors } from "../design";
 import { Switch } from "../design/components/Switch";
 import { Box, Cell, Columns, Head, OneWay, PageHead, Quiet, Quietly, StatStrip, TableLine, type Column } from "./AiKit";
 import type { AiNoteRow } from "./aiCatalog";
@@ -172,7 +172,7 @@ function HelperLine({ helper, selected, first, last, onPress }: { helper: AiHelp
         <Cell key="called" title={helper.calledBy} />,
         <Cell key="does" title={helper.canDo} />,
         nothing ? <Cell key="person" title={helper.needsPerson} /> : <Cell key="person" title={helper.needsPerson} tone="crit" strong />,
-        <Pill key="state" tone={running ? "ok" : "neutral"}>{running ? "Running" : "Not built yet"}</Pill>,
+        <StatusWords key="state" tone={running ? "ok" : "quiet"} variant="pill">{running ? "Running" : "Not built yet"}</StatusWords>,
         <Cell key="tools" title={helper.tools.length > 0 ? helper.tools.join(", ") : "none"} />,
       ]}
       title={helper.label}

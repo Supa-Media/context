@@ -4,7 +4,7 @@ import { DeleteButton } from "../../design/components/DeleteButton";
 import { TextLink } from "../../design/components/TextLink";
 import { Card, Grow, Row } from "../../design/components/Card";
 import { ChoiceGroup, FormError, Notice, TextField } from "../../design/components/Input";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -120,7 +120,7 @@ export function WorkspacePeopleStep({
                 <Text variant="rowTitle">{invite.invitee}</Text>
                 <Text variant="rowSub">{describeRole(invite.role)}</Text>
               </Grow>
-              <Pill>{invite.role}</Pill>
+              <StatusWords tone="quiet" variant="pill">{invite.role}</StatusWords>
               <DeleteButton
                 accessibilityLabel={`Remove ${invite.invitee} from the list`}
                 disabled={sending}

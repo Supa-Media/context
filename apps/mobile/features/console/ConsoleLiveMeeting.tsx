@@ -2,9 +2,9 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { useFrame } from "../app/AppFrame";
 import { asideUnfolded } from "../app/appFrame/useFrameController";
-import { Dot } from "../design/components/Dot";
+import { StatusWords } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
-import { radii, space } from "../design/tokens";
+import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { meetingElapsedMs } from "../meetings/controller";
 import { clock } from "../meetings/format";
@@ -62,20 +62,23 @@ export function ConsoleLiveMeeting({ onOpen }: { onOpen: () => void }) {
       style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       testID="console-live-meeting"
     >
-      <Dot tone={paused ? "warn" : "crit"} />
       <Text variant="mono" style={styles.clock} testID="console-live-meeting-clock">
         {elapsed}
       </Text>
       {/*
-        The word, not only the mark. A red dot and a running clock read as
-        "recording" to somebody who already knows this product; the label is
-        for the person who has walked back to a machine and is asking what it
-        is doing.
+        The word, not only the clock. The label is for the person who has
+        walked back to a machine and is asking what it is doing.
       */}
       <View style={styles.labelWrap}>
-        <Text variant="mini" style={styles.label}>
-          {paused ? "Paused" : "Recording"}
-        </Text>
+        {paused ? (
+          <StatusWords tone="waiting" variant="mini">
+            Paused
+          </StatusWords>
+        ) : (
+          <Text variant="mini" style={styles.label}>
+            Recording
+          </Text>
+        )}
       </View>
     </Pressable>
   );
@@ -89,10 +92,6 @@ const makeStyles = (colors: Colors) =>
       gap: space.x2,
       paddingHorizontal: space.x3,
       paddingVertical: space.x1,
-      borderRadius: radii.pill,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.critBorder,
-      backgroundColor: colors.chrome,
       cursor: "pointer",
     },
     pressed: { opacity: 0.8 },

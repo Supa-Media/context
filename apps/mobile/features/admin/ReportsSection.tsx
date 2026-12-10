@@ -13,7 +13,7 @@ import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Card, Pill, Text, space, useThemedStyles, type Colors } from "../design";
+import { Button, Card, StatusWords, Text, space, useThemedStyles, type Colors } from "../design";
 import { EmptyNote, Skeleton, useCompact } from "./AdminKit";
 import { Segments } from "./Segments";
 import { relativeTime } from "./report";
@@ -111,7 +111,7 @@ function ReportCard({ report }: { report: Report }) {
             {dateLabel(report.createdAt)}
           </Text>
         </View>
-        {!report.resolved ? <Pill tone="warn">Target not found</Pill> : null}
+        {!report.resolved ? <StatusWords tone="waiting" variant="pill">Target not found</StatusWords> : null}
       </View>
 
       <Text variant="rowSub">Reporter: {report.reporter}</Text>

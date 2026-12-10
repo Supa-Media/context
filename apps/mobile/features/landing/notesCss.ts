@@ -41,9 +41,9 @@ export const NOTES_CSS = `
 .np-side .np-cap:first-child{padding-top:4px}
 .np-note{padding:40px clamp(20px,5vw,64px);font-family:var(--serif);font-size:19px;line-height:1.6}
 .np-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;font-family:var(--sans);font-size:12.5px}
-.np-chip{padding:4px 10px;border-radius:999px;background:var(--paper)}
-.np-chip-blue{background:var(--tint);color:var(--blue);display:inline-flex;align-items:center;gap:6px;padding-left:4px}
-.np-chipface{width:20px;height:20px;border-radius:999px;display:block}
+.np-chip{padding:4px 10px}
+.np-chip-blue{color:var(--blue);display:inline-flex;align-items:center;gap:6px;padding-left:4px}
+.np-chipface{width:20px;height:20px;border-radius:50%;display:block}
 .np-whoface{display:flex;gap:10px;align-items:flex-start}
 .np-face{flex:none;width:30px;height:30px;border-radius:9px;display:block}
 .np-note h2{margin-bottom:12px;font-weight:500;font-size:36px;line-height:1.15;letter-spacing:-.015em}

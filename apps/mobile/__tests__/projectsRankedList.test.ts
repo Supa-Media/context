@@ -250,14 +250,14 @@ describe("the list by priority", () => {
     expect(testIds(container, "status-ring-80")).toHaveLength(1);
     expect(testIds(container, "status-mark-stalled")).toHaveLength(1);
     expect(testIds(container, "status-mark-unset")).toHaveLength(1);
-    expect(container.querySelector('[data-testid^="status-dot-"]')).toBeNull();
+    expect(container.querySelector('[data-testid="folder-row-status-words"]')).toBeNull();
     expect(container.querySelector('[aria-label="in progress, 80%"]')).not.toBeNull();
   });
 
   test("outside the Projects page a row keeps the plain status dot", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
-    expect(container.querySelector('[data-testid^="status-dot-"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="folder-row-status-words"]')).not.toBeNull();
   });
 
   test("a filter that matches nothing says so", async () => {

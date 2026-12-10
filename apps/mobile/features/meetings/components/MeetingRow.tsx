@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { radii } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { Icon } from "../../design/components/Icon";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { meetingBadge, meetingSubtitle } from "../format";
 import type { MeetingSession } from "../protocol";
@@ -67,9 +67,9 @@ export function MeetingRow({
       {badge === null ? (
         <Icon name="chevronRight" size={16} color={colors.heroDim} />
       ) : (
-        <Pill tone={badge.tone} numberOfLines={1} style={styles.badge}>
+        <StatusWords tone={statusToneOf(badge.tone)} variant="pill" numberOfLines={1} style={styles.badge}>
           {badge.label}
-        </Pill>
+        </StatusWords>
       )}
     </Pressable>
   );

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Pill } from "../../design/components/Pill";
+import { StatusWords } from "../../design/components/StatusWords";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { jobCount, type HistoryDay, type HistoryLine } from "./historyLines";
@@ -68,9 +68,9 @@ function JobLine({ line, look }: { line: HistoryLine; look: Look }) {
     <View style={styles.jobHead}>
       <T size={look === "page" ? 14 : 15} weight="500">{`${open ? "▾" : "▸"} ${line.text}`}</T>
       {run.state ? (
-        <Pill tone={stuck ? "crit" : "neutral"} testID={`tex-history-job-state-${run.key}`}>
+        <StatusWords tone={stuck ? "blocked" : "quiet"} variant="pill" testID={`tex-history-job-state-${run.key}`}>
           {run.state}
-        </Pill>
+        </StatusWords>
       ) : null}
       <T size={13} tone="muted">
         {jobCount(run)}
@@ -171,9 +171,9 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
                 {line.reactions}
               </T>
             ) : (
-              <Pill tone="neutral" testID={`tex-history-reactions-${line.id}`}>
+              <StatusWords tone="quiet" variant="pill" testID={`tex-history-reactions-${line.id}`}>
                 {line.reactions}
-              </Pill>
+              </StatusWords>
             )
           ) : null}
         </View>

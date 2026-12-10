@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ContextRowMenu } from "./ContextRowMenu";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
-import { Dot } from "../design/components/Dot";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { gradient } from "../design/css";
@@ -44,9 +43,10 @@ import type { ConsoleContext } from "./types";
  * ## What is on it, and what is deliberately not
  *
  * Every context the viewer can reach, personal and shared undivided, ordered
- * by `strip.ts` — current first, then most recently visited. The kind is
- * the dot's colour rather than a heading, the strip carries no storage status,
- * and both of those are decisions with costs written down in that file.
+ * by `strip.ts` — current first, then most recently visited. The kind is not
+ * drawn: the dot that showed it went with the status-words rule (a kind is not
+ * a status). The strip carries no storage status either, and both of those are
+ * decisions with costs written down in that file.
  *
  * At the end sit the same two entries the rail keeps at the end of its groups,
  * under the same conditions and drawn the same way round: **"Claim your @name"
@@ -75,10 +75,9 @@ import type { ConsoleContext } from "./types";
  * **Every pill has a real accessibility label.** The rail's own comment records
  * what this rule is for: "a rail that becomes a row of unlabelled glyphs to a
  * screen reader is not collapsed, it is broken", which is what killed an
- * earlier icon-only collapse. A pill here has visible text, but the dot beside
- * it does not and the current pill's state is a colour — so the name is spelled
- * out rather than left to be concatenated from whatever the platform finds
- * inside.
+ * earlier icon-only collapse. A pill here has visible text, and the current
+ * pill's state is a colour — so the name is spelled out rather than left to be
+ * concatenated from whatever the platform finds inside.
  *
  * ## The menu is outside the scroller, and that is not a detail
  *
@@ -225,7 +224,6 @@ export function ContextStrip({
               }
               current={context.slug === currentSlug}
               pinned={context.pinned === true}
-              leading={<Dot tone={toneForKind(context)} />}
               onPress={() => onOpen(context.slug)}
               onLongPress={() => setMenuSlug(context.slug)}
               testID={`context-strip-${context.slug}`}
@@ -777,7 +775,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
    *
    * To the editor's surface rather than to the chrome, because the compact top
    * row draws no surface of its own and what is behind the strip at that edge
-   * is the document. 24pt is about a pill's leading padding plus its dot —
+   * is the document. 24pt is about a pill's leading padding plus its mark —
    * enough that a half-visible pill reads as continuing rather than as clipped,
    * and narrow enough not to dim a whole name.
    */

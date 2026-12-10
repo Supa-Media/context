@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { Button } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
@@ -187,7 +187,7 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
     atrocious" at a first restyle): one control line, the name on one line,
     one timeline, and the note box at the bottom where the eye ends up.
 
-    - The top line is the live dot, the clock, one small level meter, and
+    - The top line is the state in words, the clock, one small level meter, and
       three round icons: Discard (armed, then done), Pause, Stop & save.
     - Under the name, one quiet line: the call as a link, then where the
       note goes.
@@ -211,7 +211,13 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
       <ScrollView style={styles.liveScroll} contentContainerStyle={styles.liveBody}>
         <View style={styles.live} testID="aside-live-meeting">
           <View style={styles.liveTop}>
-            <Dot tone={paused ? "warn" : "crit"} />
+            {paused ? (
+              <StatusWords tone="waiting" variant="rowSub">
+                Paused
+              </StatusWords>
+            ) : (
+              <Text variant="rowSub">Recording</Text>
+            )}
             <Text variant="rowSub" style={styles.liveClock} testID="aside-live-clock">
               {elapsed}
             </Text>
@@ -463,8 +469,7 @@ function PastMeeting({
         <View style={styles.pastActions}>
           {/*
             The live card's pair, so the row reads as the same transport one
-            state later: Stop & save was here, and Resume is its quiet half,
-            marked with the record dot rather than a colour of its own.
+            state later: Stop & save was here, and Resume is its quiet half.
           */}
           <Button
             label="Open the note"
@@ -476,7 +481,6 @@ function PastMeeting({
             <Button
               label="Resume"
               variant="dialog"
-              leading={<Dot tone="crit" />}
               accessibilityLabel="Resume recording this meeting"
               onPress={() =>
                 void meetings.continueMeeting({

@@ -4,7 +4,7 @@ import { PressRow } from "../../../design/components/Button";
 import { Card, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { Icon } from "../../../design/components/Icon";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { radii } from "../../../design/tokens";
@@ -359,7 +359,9 @@ function Choice({
 function VisibilityPill({ visibility }: { visibility: Visibility }) {
   const colors = useColors();
   return (
-    <Pill
+    <StatusWords
+      tone="quiet"
+      variant="pill"
       leading={
         <Icon
           name={visibility === "team" ? "lockOpen" : "lock"}
@@ -369,7 +371,7 @@ function VisibilityPill({ visibility }: { visibility: Visibility }) {
       }
     >
       {visibilityWord(visibility)}
-    </Pill>
+    </StatusWords>
   );
 }
 

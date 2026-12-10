@@ -8,7 +8,7 @@ import { fonts, pointerType, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MapMode, MapPageState } from "../hooks/useMapPage";
 import { LOOK_RANGES, type MapLook } from "../look";
-import { LiveDot } from "./controls";
+import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
 import { LookSlider } from "./LookSlider";
 import { RangePicker, type Anchor } from "./RangePicker";
 import { radii } from "../../../../design/tokens/radii";
@@ -117,13 +117,13 @@ export function MapSettings({
         <Section title="Replay">
           <Choices
             label="When"
-            options={WHEN.map((w) => ({ value: w.value, label: w.label, leading: w.live ? <LiveDot pulsing={page.mode === "live"} reducedMotion={page.reducedMotion} /> : null }))}
+            options={WHEN.map((w) => ({ value: w.value, label: w.label }))}
             value={page.mode === "custom" ? null : page.mode}
             onChange={(mode) => page.setMode(mode)}
             testID="map-settings-when"
           />
           <View ref={pickNode} collapsable={false} style={styles.pickRow}>
-            <Pill label={page.mode === "custom" ? "Other dates…" : "Pick dates…"} on={page.mode === "custom"} onPress={openPicker} testID="map-settings-pick-dates" />
+            <WordButton label={page.mode === "custom" ? "Other dates…" : "Pick dates…"} onPress={openPicker} testID="map-settings-pick-dates" />
           </View>
         </Section>
 
@@ -172,7 +172,7 @@ export function MapSettings({
         </Section>
 
         <View style={styles.foot}>
-          <Pill label="Restore defaults" onPress={page.resetLook} testID="map-settings-reset" />
+          <WordButton label="Restore defaults" onPress={page.resetLook} testID="map-settings-reset" />
           <Text style={styles.note}>Kept on your account, so the map opens the same way on every computer and phone.</Text>
         </View>
       </ScrollView>
@@ -275,7 +275,7 @@ function Choices<T extends string>({
   testID,
 }: {
   label: string;
-  options: ReadonlyArray<{ value: T; label: string; leading?: ReactNode }>;
+  options: ReadonlyArray<{ value: T; label: string }>;
   value: T | null;
   onChange: (value: T) => void;
   testID?: string;
@@ -284,40 +284,18 @@ function Choices<T extends string>({
   return (
     <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={label} testID={testID}>
       {options.map((o) => (
-        <Pill key={o.value} label={o.label} on={o.value === value} role="radio" leading={o.leading} onPress={() => onChange(o.value)} testID={testID ? `${testID}-${o.value}` : undefined} />
+        <LoopChoice key={o.value} label={o.label} on={o.value === value} onPress={() => onChange(o.value)} testID={testID ? `${testID}-${o.value}` : undefined} />
       ))}
     </View>
   );
 }
 
-function Pill({
-  label,
-  on = false,
-  role = "button",
-  leading,
-  onPress,
-  testID,
-}: {
-  label: string;
-  on?: boolean;
-  role?: "button" | "radio";
-  leading?: ReactNode;
-  onPress: () => void;
-  testID?: string;
-}) {
+/** An action that opens or resets something: plain words you press. */
+function WordButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole={role}
-      accessibilityLabel={label}
-      accessibilityState={role === "radio" ? { checked: on } : undefined}
-      aria-checked={role === "radio" ? on : undefined}
-      style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.pill, on ? styles.pillOn : hovered ? styles.pillHover : null]}
-      testID={testID}
-    >
-      {leading}
-      <Text style={[styles.pillText, on && styles.pillTextOn]} numberOfLines={1}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID}>
+      <Text style={styles.pillText} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -372,20 +350,8 @@ const makeStyles = (colors: Colors) =>
     sectionBody: { paddingBottom: space.x2, gap: 4 },
     choices: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingVertical: 4 },
     pickRow: { flexDirection: "row" },
-    pill: {
-      height: 28,
-      paddingHorizontal: 10,
-      borderRadius: radii.sm,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.lineStrong,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-    },
-    pillOn: { backgroundColor: colors.text, borderColor: colors.text },
     pillHover: { backgroundColor: colors.surface3 },
     pillText: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: colors.text },
-    pillTextOn: { color: colors.pageSurface },
     find: { paddingHorizontal: space.x4, paddingBottom: space.x3, gap: 4 },
     hit: { paddingVertical: 6, paddingHorizontal: 8, borderRadius: radii.sm, gap: 2 },
     hitTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },

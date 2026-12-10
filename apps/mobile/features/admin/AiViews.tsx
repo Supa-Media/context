@@ -6,7 +6,7 @@
 
 import { useMemo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Pill, Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { StatusWords, Text, TextField, space, statusToneOf, useThemedStyles, type Colors } from "../design";
 import { Panel, useCompact } from "./AdminKit";
 import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
 import {
@@ -124,7 +124,7 @@ function Reach({ row }: { row: AiNoteRow }) {
   return (
     <View style={styles.pills}>
       {reachOf(row).map((who) => (
-        <Pill key={who} tone="neutral">{who === "tex" ? "Tex" : "Every AI"}</Pill>
+        <StatusWords key={who} tone="quiet" variant="pill">{who === "tex" ? "Tex" : "Every AI"}</StatusWords>
       ))}
     </View>
   );
@@ -138,7 +138,7 @@ function Proved({ tests }: { tests: readonly AiNoteRow[] }) {
 
 function Quality({ row, read }: { row: JobRow; read?: ScoresRead }) {
   const quality = jobQuality(row, read);
-  return <Pill tone={quality.tone === "none" ? "neutral" : quality.tone}>{quality.label}</Pill>;
+  return <StatusWords tone={statusToneOf(quality.tone === "none" ? "neutral" : quality.tone)} variant="pill">{quality.label}</StatusWords>;
 }
 
 // -- Needs attention ------------------------------------------------------------
@@ -168,20 +168,20 @@ export function AttentionView({ needs, scores, onOpen, onView }: {
       key: `untested-${row.job.key}`,
       title: row.job.label,
       why: "No test list grades this job",
-      trailing: <Pill tone="neutral">No test yet</Pill>,
+      trailing: <StatusWords tone="quiet" variant="pill">No test yet</StatusWords>,
       onPress: () => onView("tests"),
     })),
     ...needs.noSetup.map((row) => ({
       key: `nosetup-${row.job.key}`,
       title: row.job.label,
       why: `No setup note at ai/production/${row.job.key}.md`,
-      trailing: <Pill tone="neutral">No setup</Pill>,
+      trailing: <StatusWords tone="quiet" variant="pill">No setup</StatusWords>,
     })),
     ...needs.unproved.map((skill) => ({
       key: `unproved-${skill.path}`,
       title: skill.title,
       why: "No test list covers this skill",
-      trailing: <Pill tone="neutral">Skill</Pill>,
+      trailing: <StatusWords tone="quiet" variant="pill">Skill</StatusWords>,
       onPress: () => onOpen(skill),
     })),
   ];
@@ -406,7 +406,7 @@ export function ResultsTable({ rows, query, onQuery, onOpen }: { rows: readonly 
         {found.length === 0 ? <Group label={rows.length === 0 ? "No rounds scored yet" : "Nothing matches"} /> : null}
         {found.slice(0, SHOWN).map((row, index) => {
           const passed = row.goodEnough === "yes" || row.goodEnough === "true";
-          const score = row.score === null ? <Text variant="meta">in the note</Text> : <Pill tone={passed ? "ok" : "warn"}>{`${row.score}${row.gates ? ` · gates ${row.gates}` : ""}`}</Pill>;
+          const score = row.score === null ? <Text variant="meta">in the note</Text> : <StatusWords tone={passed ? "ok" : "waiting"} variant="pill">{`${row.score}${row.gates ? ` · gates ${row.gates}` : ""}`}</StatusWords>;
           return (
             <Row
               key={row.path}

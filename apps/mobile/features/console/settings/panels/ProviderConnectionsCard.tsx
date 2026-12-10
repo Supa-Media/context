@@ -6,7 +6,7 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../../../design/components/Button";
 import { Card } from "../../../design/components/Card";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -111,8 +111,8 @@ function AppLine({ row, workspaceId, divided }: { row: AppRow; workspaceId: stri
         )}
       </View>
       <View style={styles.actions}>
-        {row.state === "reconnect" ? <Pill tone="warn">Reconnect needed</Pill> : null}
-        {row.state === "connected" ? <Pill tone="ok">Connected</Pill> : null}
+        {row.state === "reconnect" ? <StatusWords tone="waiting" variant="pill">Reconnect needed</StatusWords> : null}
+        {row.state === "connected" ? <StatusWords tone="ok" variant="pill">Connected</StatusWords> : null}
         {row.state === "not_connected" || row.state === "reconnect" ? (
           <Button
             label={opening ? "Opening…" : row.state === "reconnect" ? "Reconnect" : "Connect"}
