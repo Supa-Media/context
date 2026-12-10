@@ -42,18 +42,18 @@ import { WorkspaceMark } from "./WorkspaceMark";
  * the one door on a pointer layout. The breadcrumb's head still names the
  * workspace you are in, so nothing that said "where am I" was lost.
  *
- * ## A phone draws the same list as a bottom sheet
+ * ## A phone opens the same card under its button
  *
  * `trigger="phone"` is the top-left account slot of the phone shell (owner,
- * 2026-09-27, the phone artboards, screen 9): your avatar, or — for the
- * homepage's visitor — a "Sign in" pill in the same place. Pressing it opens
- * these same rows as a bottom sheet (`AccountSheet`, redrawn 2026-11-06): your
- * name and the sun, four buttons for Settings, Meetings, Tex and Trash, your
- * workspaces with the current one ticked, then the rest and Sign out; for a
- * visitor, Sign in and Create workspace. It replaced two things that had
- * forked: the phone's own `AccountBlock` menu (Meetings, Settings, Sign out)
- * and the chip row of workspaces above the path (`ContextStrip`), since
- * switching workspaces lives here now.
+ * 2026-09-27, the phone artboards, screen 9): the workspace's mark, or, for
+ * the homepage's visitor, a "Sign in" pill in the same place. Pressing it
+ * opens the same `AccountCard` a pointer gets, under the button, with no
+ * bottom sheet (the approved mock, Dec 10): your workspaces with the current
+ * one swiped, Shared with me, New workspace, then Settings, Meetings and Tex
+ * (a phone has no right rail), Invite, Trash and Sign out. Rows are words
+ * only and stand 44 tall for a thumb. It replaced two things that had forked:
+ * the phone's own `AccountBlock` menu and the chip row of workspaces above
+ * the path (`ContextStrip`), since switching workspaces lives here now.
  *
  * ## What it keeps
  *
@@ -169,8 +169,8 @@ export function SwitcherMenu({
    */
   shared?: { unseen: number; onOpen: () => void; /** You are on @shared: its row is ticked, no workspace's is. */ here?: boolean };
   /**
-   * `"phone"`: the top-left account slot, opening a bottom sheet — see the
-   * header. A visitor who is not signed in sees a "Sign in" pill there.
+   * `"phone"`: the top-left account slot, opening the card under it, see
+   * the header. A visitor who is not signed in sees a "Sign in" pill there.
    */
   trigger?: "row" | "avatar" | "phone";
   /**

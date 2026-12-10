@@ -19,8 +19,8 @@ import { createRoot } from "react-dom/client";
  *
  *  1. **No letter, no ring.** With nothing chosen the mark is the Supa mark
  *     on the name's colour (the shared face, UI/UX guide 3-components), and a
- *     photo fills the round mark with no status ring around it (Sayo, Dec 10:
- *     no dots or rings on pictures).
+ *     photo fills the round mark with no status ring around it (the approved
+ *     mock, Dec 10: no dots or rings on pictures).
  *
  *  2. **NOTHING HERE NEEDS A CONVEX CLIENT.** This is the property that was
  *     got wrong first and is a product bug rather than a testing one: the first
