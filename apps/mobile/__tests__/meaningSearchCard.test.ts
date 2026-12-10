@@ -39,7 +39,7 @@ function mount(status: MeaningSearchStatus | undefined, onSet?: (on: boolean) =>
 }
 
 const text = () => host?.textContent ?? "";
-const switches = () => [...document.body.querySelectorAll('[role="checkbox"]')];
+const switches = () => [...document.body.querySelectorAll('[role="switch"]')];
 
 async function press(label: string): Promise<void> {
   const node = [...document.body.querySelectorAll("[aria-label]")].find(
@@ -80,17 +80,17 @@ describe("the switch", () => {
   test("off takes two presses, and says what it deletes in between", async () => {
     const set = jest.fn(async (_on: boolean) => {});
     mount({ state: "on", canChange: true }, set);
-    await press("Turn search by meaning off");
+    await press("Search by meaning");
     expect(set).not.toHaveBeenCalled();
     expect(text()).toContain("The fingerprints are deleted");
-    await press("Turn search by meaning off");
+    await press("Search by meaning");
     expect(set).toHaveBeenCalledWith(false);
   });
 
   test("on is one press", async () => {
     const set = jest.fn(async (_on: boolean) => {});
     mount({ state: "off", canChange: true }, set);
-    await press("Turn search by meaning on");
+    await press("Search by meaning");
     expect(set).toHaveBeenCalledWith(true);
   });
 

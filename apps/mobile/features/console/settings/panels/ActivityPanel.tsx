@@ -1,8 +1,8 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Icon } from "../../../design/components/Icon";
 import { FormError } from "../../../design/components/Input";
+import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { FaceView } from "../../faces/PersonFace";
@@ -142,17 +142,7 @@ export function ActivityPanel({
           )}
 
           {page.hiddenRoutine > 0 || showRoutine ? (
-            <Pressable
-              role="checkbox"
-              aria-checked={showRoutine}
-              accessibilityLabel="Show routine sign-ins"
-              onPress={() => setShowRoutine((was) => !was)}
-              style={styles.routine}
-              testID="activity-show-routine"
-            >
-              <View style={[styles.box, showRoutine ? styles.boxOn : null]}>
-                {showRoutine ? <Icon name="check" size={12} color={styles.boxTick.color} /> : null}
-              </View>
+            <View style={styles.routine}>
               <Text variant="rowSub" style={styles.routineText}>
                 {showRoutine
                   ? "Show routine sign-ins"
@@ -160,7 +150,8 @@ export function ActivityPanel({
                       page.hiddenRoutineToday ? " today" : ""
                     }, all by Context keeping you signed in)`}
               </Text>
-            </Pressable>
+              <Switch style={{ alignSelf: "center" }} value={showRoutine} onValueChange={setShowRoutine} label="Show routine sign-ins" testID="activity-show-routine" />
+            </View>
           ) : null}
         </>
       )}
@@ -305,17 +296,6 @@ const makeStyles = (colors: Colors) =>
     when: { color: colors.muted, flexShrink: 0, marginTop: 2 },
     routine: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 },
     routineText: { color: colors.text2, flexShrink: 1 },
-    box: {
-      width: 18,
-      height: 18,
-      borderRadius: 4,
-      borderWidth: 1.5,
-      borderColor: colors.muted,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    boxOn: { borderColor: colors.accent, backgroundColor: colors.accent },
-    boxTick: { color: colors.surface },
     more: { alignSelf: "flex-start", marginTop: 2 },
     moreText: { color: colors.accent, textDecorationLine: "underline" },
     noteList: { marginTop: 6, gap: 2 },
