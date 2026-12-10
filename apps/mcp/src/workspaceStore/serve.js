@@ -215,6 +215,20 @@ function treeListing(store, fields) {
 }
 
 /**
+ * A note read by its path, with its clocks beside the text (`dateFacts.js` `dates`, clocks only): the read's date
+ * header lines without a second call (`notes/addedDates.js`). The reader was judged before the read was asked.
+ */
+function withReadClocks(store, fields, answer) {
+  if (answer?.served !== true || !answer.markdown || fields?.byPath !== true || typeof fields.path !== "string" || typeof store.facts?.dates !== "function") return answer;
+  try {
+    const dates = store.facts.dates({ path: fields.path, clocksOnly: true }, () => true)?.dates;
+    return dates ? { ...answer, clocks: { created: dates.created ?? null, saved: dates.saved ?? null } } : answer;
+  } catch {
+    return answer;
+  }
+}
+
+/**
  * A note facts ask (`workspaceStore/facts.js`), judged like a read: the reader's audience, scope and row tokens over
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
@@ -597,7 +611,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await serveCollabCommit(store, fields));
       case "ws.collab.read":
         // A note's Markdown and its editing history's text in one call (`collabRead.js`); `{served: false}` sends it back.
-        return Response.json(await serveCollabRead(store, fields));
+        return Response.json(withReadClocks(store, fields, await serveCollabRead(store, fields)));
       case "ws.collab.readMany":
         // Up to fifty of those reads in one call (`collabRead.js`), for `/files/read-many`.
         return Response.json(await serveCollabReadMany(store, fields));
