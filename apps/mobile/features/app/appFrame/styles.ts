@@ -491,7 +491,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     borderWidth: 1,
     borderColor: colors.lineStrong,
   },
-  toggleCellOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  toggleCellOn: { backgroundColor: colors.text2, borderColor: colors.text2 },
   toggleDoc: { width: 8, height: 11, borderRadius: 1, backgroundColor: colors.line },
   /** The room the status node spreads into. `minWidth: 0` so a long path clips. */
   statusFill: { flex: 1, minWidth: 0 },
