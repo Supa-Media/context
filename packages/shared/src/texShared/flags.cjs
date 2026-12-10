@@ -129,6 +129,7 @@ const FLAGS = Object.freeze({
     description: "A new personal workspace opens with three starter notes (What I'm working on, People, Ask Tex) beside its folders, in Tex's words for a Tex sign-up.",
     added: "2026-12-09",
     expires: "2027-03-08",
+    staff: true,
   },
 });
 
