@@ -227,7 +227,7 @@ const makeStyles = (colors: Colors) =>
     quiet: { color: colors.text2 },
     bold: { fontWeight: "600" },
     /** The swipe is a touch wider than the word, so it reads as marked. */
-    current: { flexShrink: 1, paddingHorizontal: space.x1 },
+    current: { flexShrink: 1, paddingHorizontal: space.x1, alignSelf: "center" },
     danger: { color: colors.critText },
     /** "yours", "3 left": at the row's far edge, as the mock has it. */
     detail: { marginLeft: "auto", paddingLeft: space.x2 },
