@@ -94,6 +94,15 @@ describe("the switch", () => {
     expect(set).toHaveBeenCalledWith(true);
   });
 
+  test("a plain on or off is not repeated beside the switch", () => {
+    mount({ state: "on", canChange: true }, async () => {});
+    expect(text()).not.toContain("On");
+    act(() => root!.unmount());
+    host?.remove();
+    mount({ state: "waiting", canChange: true }, async () => {});
+    expect(text()).toContain("Starting soon");
+  });
+
   test("a member reads the state and gets no switch", () => {
     mount({ state: "on", canChange: false });
     expect(switches()).toHaveLength(0);
