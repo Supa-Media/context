@@ -20,6 +20,7 @@ import { MachinesCard } from "./panels/MachinesCard";
 import { AppVersionCard } from "./panels/AppVersionCard";
 import { BlockedPeopleCard } from "./panels/BlockedPeopleCard";
 import { SignInEmailsCard } from "./panels/SignInEmailsCard";
+import { GoogleSignInCard } from "./panels/GoogleSignInCard";
 import { AccountSafetyCard } from "./panels/AccountSafetyCard";
 import { ProviderConnectionsCard } from "./panels/ProviderConnectionsCard";
 import { PhoneCard } from "./panels/PhoneCard";
@@ -258,6 +259,8 @@ export function AccountSection({
       <View style={styles.spaced}>
         <SignInEmailsCard />
       </View>
+      {/* The Google account this one signs in with, when the one sign-in attached one (step 3). */}
+      <GoogleSignInCard />
       {/* The phone, which changes only after an emailed code (Dev2, 2026-10-12). */}
       <View style={styles.spaced}>
         <PhoneCard />

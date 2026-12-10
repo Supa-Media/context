@@ -152,6 +152,7 @@ jest.mock("@convex-dev/auth/react", () => ({
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { LoginScreen } = require("../features/auth/LoginScreen") as typeof import("../features/auth/LoginScreen");
+const { GoogleSignInScreen } = require("../features/auth/oneSignIn/GoogleSignInScreen") as typeof import("../features/auth/oneSignIn/GoogleSignInScreen");
 const { DevSignInScreen } = require("../features/auth/DevSignInScreen") as typeof import("../features/auth/DevSignInScreen");
 const { ConsentScreen } = require("../features/consent/ConsentScreen") as typeof import("../features/consent/ConsentScreen");
 const { AdminChrome } = require("../features/admin/AdminPane") as typeof import("../features/admin/AdminPane");
@@ -224,6 +225,8 @@ const ROUTES: Record<string, Coverage> = {
   ...Object.fromEntries(["privacy.tsx", "support.tsx", "terms.tsx", "download.tsx", "not-me.tsx", "stop-new-email.tsx"].map((file) => [file, { kind: "screen" as const, mount: () => createElement(requireRoute(file)) }])),
   "authorize.tsx": { kind: "screen", mount: () => createElement(ConsentScreen) },
   "(auth)/login.tsx": { kind: "screen", mount: () => createElement(LoginScreen) },
+  // `/login/google` with no `g` in this suite: its plain-words "ended" step, in the one sign-in's frame.
+  "(auth)/login/google.tsx": { kind: "screen", mount: () => createElement(GoogleSignInScreen) },
   "(auth)/dev-sign-in.tsx": { kind: "screen", mount: () => createElement(DevSignInScreen) },
   /*
     `/join/<token>` is `/login` with the invite on top (`JoinScreen`). Mounted

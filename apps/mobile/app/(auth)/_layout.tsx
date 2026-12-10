@@ -4,6 +4,7 @@ import { useConvexAuth } from "convex/react";
 import { useColors } from "../../features/design/theme";
 import { landAfterSignIn } from "../../features/auth/landing";
 import { resolveAuthRoute } from "../../features/auth/redirect";
+import { authBounceHeld } from "../../features/auth/oneSignIn/authBounce";
 
 /**
  * The sign-in group. A session that already exists has no business here, so it
@@ -23,7 +24,9 @@ export default function AuthLayout() {
   const decision = resolveAuthRoute(useConvexAuth(), next);
 
   if (decision.action === "wait") return null;
-  if (decision.action === "redirect") return <Land href={decision.href} />;
+  // The one sign-in may still be asking for a name (or Google's emailed proof) once the session exists; it lands
+  // the person itself when done (`features/auth/oneSignIn/authBounce.ts`).
+  if (decision.action === "redirect" && !authBounceHeld()) return <Land href={decision.href} />;
 
   return (
     <Stack
