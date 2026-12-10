@@ -36,7 +36,7 @@ export function Banner({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const glyphColor = tone === "neutral" ? colors.muted : toneText(colors, tone);
-  const oneLine = title === undefined && !compact;
+  const oneLine = !compact && (title === undefined || children === undefined || children === null);
   const body = typeof children === "string" ? <Text style={[styles.body, compact && styles.bodyPhone]}>{children}</Text> : children;
   const actionUnder = compact && action !== undefined && action !== null;
   return (
@@ -76,7 +76,8 @@ const makeStyles = (colors: Colors) => {
     body: { fontSize: pointerType.meta, lineHeight: 18, color: colors.text2 },
     bodyPhone: { fontSize: pointerType.ui, lineHeight: 20 },
     actionUnder: { marginTop: 6, alignSelf: "flex-start" },
-    actionWide: { alignSelf: "center" },
+    // The action keeps its 44 touch box but does not make a one-line banner taller.
+    actionWide: { alignSelf: "center", marginVertical: -12 },
   });
   return {
     ...base,
