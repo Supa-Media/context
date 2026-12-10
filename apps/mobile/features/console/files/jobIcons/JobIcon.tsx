@@ -1,10 +1,10 @@
 import { memo } from "react";
 import { View } from "react-native";
 import { G, Path, Svg } from "react-native-svg";
-import type { DrawnJob } from "./geometry";
+import type { DrawnJob, DrawnPlace } from "./geometry";
 import { useColors, useScheme } from "../../../design/theme";
 import { darkLandingColors, lightLandingColors, texColors } from "../../../design/tokens/landingColors";
-import { JOB_ICON_VIEW_BOX, inkFor, jobStrokes } from "./geometry";
+import { JOB_ICON_VIEW_BOX, inkFor, jobStrokes, placeStrokes } from "./geometry";
 import { JOB_LABEL } from "@context/shared/src/folderRoles.cjs";
 
 /** Archive's box on a grey copy, as a share of the drawing: the boards' 13 in 18. */
@@ -114,3 +114,22 @@ function Drawing({ job, size, ink, testID }: { job: DrawnJob; size: number; ink:
     </Svg>
   );
 }
+
+/** A place in the file list that is not a folder (Trash), drawn and inked like a built-in folder's job icon. */
+export const PlaceIcon = memo(function PlaceIcon({ place, size, testID }: { place: DrawnPlace; size: number; testID?: string }) {
+  const scheme = useScheme();
+  const ink = texColors[scheme].ink;
+  const { width, dryWidth, dryOpacity } = inkFor(size);
+  return (
+    <Svg width={size} height={size} viewBox={JOB_ICON_VIEW_BOX} fill="none" {...(testID === undefined ? {} : { testID })}>
+      <G stroke={ink} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {placeStrokes(place).map((stroke, index) => (
+          <G key={index}>
+            <Path d={stroke.d} strokeWidth={width} />
+            {dryWidth === undefined ? null : <Path d={stroke.dry} strokeWidth={dryWidth} opacity={dryOpacity} />}
+          </G>
+        ))}
+      </G>
+    </Svg>
+  );
+});

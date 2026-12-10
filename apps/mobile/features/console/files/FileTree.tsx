@@ -3,13 +3,12 @@ import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { HereMark } from "../../design/components/HereMark";
-import { Icon } from "../../design/components/Icon";
 import { Reveal } from "../../design/components/Reveal";
 import { useArrivals } from "../../design/useArrivals";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useHoverTitle } from "../../design/useHoverTitle";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import type { DragModifier } from "./dnd";
 import type { SyncMark } from "./pendingMarks";
 import type { PickGesture } from "./selection";
@@ -276,7 +275,6 @@ function FileRow({
   /** An agent read or wrote this row (or something under it) just now. */
   agent: AgentMarkKind | null;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const sheetRow = row.kind === "file" && isSheetPath(row.path);
   const name = sheetRow ? row.label.replace(/\.csv$/i, "") : row.label;
@@ -329,22 +327,12 @@ function FileRow({
         {...interactions.pressableProps}
       >
         {/*
-          A folder gets a chevron and a file gets an empty box of the same
-          width, so every name in the tree starts on one vertical line. A file
-          with no reserved box would hang its name under its folder's chevron,
-          which reads as a second level of indent that is not there.
+          No chevron (the approved mock, Dec 9): a folder row opens and closes
+          on press, and its name says open or closed to a screen reader
+          (`describeRow`). Every name starts on one line after the glyph box.
         */}
-        <View style={styles.chevron}>
-          {row.kind === "folder" ? (
-            <Icon
-              name={row.expanded ? "chevronDown" : "chevronRight"}
-              size={10}
-              color={colors.chromeMuted}
-            />
-          ) : null}
-        </View>
         {/*
-          The folder's own glyph, between its chevron and its name. A file gets
+          The folder's own glyph, before its name. A file gets
           the same empty box, so the names still start on one line: the box is
           the reserved space, and a file has nothing to draw in it.
         */}
@@ -424,9 +412,9 @@ function isNoteRow(row: TreeRow): boolean {
   return row.kind === "file" && isTextFilePath(row.path);
 }
 
-/** The canvas's indent: 8pt of leading padding, 12pt more per level. */
+/** The mock's indent: 8pt of leading padding, 18pt more per level, so a child's glyph sits under its folder's name. */
 function indentFor(depth: number): number {
-  return 8 + 12 * depth;
+  return 8 + 18 * depth;
 }
 
 function noopPath(_path: string): void {}
@@ -568,7 +556,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   nodeSelectedLabel: { color: colors.text, fontWeight: "600" },
   /** Something new under a name: the name is bold, not dotted (UI guide: no dots). */
   labelNew: { color: colors.text, fontWeight: "600" },
-  chevron: { width: 10, alignItems: "center", justifyContent: "center" },
   /** The folder's glyph: 16pt of room, with the gap after it the name needs. */
   glyph: { width: 16, marginRight: 4, alignItems: "center", justifyContent: "center" },
   /** Shrinks before the sync mark after it does — a long name ellipsises, the mark stays. */
