@@ -160,7 +160,7 @@ export function AddBotForm({
       </View>
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
       <View style={styles.actions}>
-        <Button label={busy ? "Adding…" : "Add bot"} kind="primary" size="sm" disabled={busy} onPress={() => void add()} testID="area-panel-add-bot-save" />
+        <Button label={busy ? "Adding…" : "Add bot"} kind="primary" size="sm" disabled={busy} style={{ alignSelf: "center" }} onPress={() => void add()} testID="area-panel-add-bot-save" />
         <Pressable role="button" onPress={onCancel} style={styles.ghost} testID="area-panel-add-bot-cancel">
           <Text variant="treeMeta" style={styles.link}>Cancel</Text>
         </Pressable>
@@ -195,7 +195,7 @@ export function PromptBox({ title, text, testID, copyWord = "Copy prompt" }: { t
         <Pressable role="button" aria-expanded={open} onPress={() => setOpen(!open)} style={styles.flex} testID={`${testID}-toggle`}>
           <Text variant="treeMeta" style={styles.heading}>{title}</Text>
         </Pressable>
-        <Button label={said === "Copied" ? "Copied" : copyWord} kind="primary" size="sm" onPress={() => void copy()} testID={`${testID}-copy`} />
+        <Button label={said === "Copied" ? "Copied" : copyWord} kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void copy()} testID={`${testID}-copy`} />
       </View>
       {said !== null && said !== "Copied" ? <Text variant="treeMeta" role="alert" style={styles.problem}>{said}</Text> : null}
       <Text variant="treeMeta" selectable style={styles.promptText} numberOfLines={open ? undefined : 2} testID={`${testID}-text`}>

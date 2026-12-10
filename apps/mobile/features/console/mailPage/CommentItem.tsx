@@ -139,6 +139,7 @@ export function CommentItem({
       kind="quiet"
       size={wide ? "sm" : "lg"}
       label="Open in note"
+      style={{ alignSelf: "center" }}
       onPress={() => onOpenNote(item.path, item.thread)}
       testID="comment-open-note"
     />
@@ -265,7 +266,7 @@ export function CommentItem({
         label={resolved ? "Reopen" : "Resolve"}
         leading={resolved ? undefined : <Icon name="check" size={16} color={colors.ok} />}
         onPress={() => void write(resolved ? "reopened" : "resolved")}
-        style={resolved ? styles.reopen : undefined}
+        style={resolved ? styles.reopen : { alignSelf: "center" }}
         testID={resolved ? "comment-reopen" : "comment-resolve"}
       />
     </View>
@@ -312,5 +313,5 @@ const makeStyles = (colors: Colors) =>
     problem: { color: colors.critText },
     composer: { flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x4, paddingTop: space.x2 },
     composerPhone: { paddingBottom: space.x4 },
-    reopen: { marginLeft: "auto" },
+    reopen: { marginLeft: "auto", alignSelf: "center" },
   });

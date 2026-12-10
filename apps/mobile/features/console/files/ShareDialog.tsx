@@ -423,7 +423,7 @@ export function ShareDialog({
                   size={compact ? "lg" : "md"}
                   leading={<Icon name="link" size={16} color={colors.text} />}
                   onPress={() => copyAndClose({ kind: openLink === undefined ? "team" : "link", path })}
-                  style={compact ? { flexGrow: 1, flexBasis: 0 } : undefined}
+                  style={compact ? { flexGrow: 1, flexBasis: 0, alignSelf: "center" } : { alignSelf: "center" }}
                   testID={openLink === undefined ? "share-copy-link" : "share-open-link"}
                 />
                 <Button
@@ -431,7 +431,7 @@ export function ShareDialog({
                   kind="primary"
                   size={compact ? "lg" : "md"}
                   onPress={onClose}
-                  style={compact ? { flexGrow: 1, flexBasis: 0 } : undefined}
+                  style={compact ? { flexGrow: 1, flexBasis: 0, alignSelf: "center" } : { alignSelf: "center" }}
                   testID="share-done"
                 />
               </View>

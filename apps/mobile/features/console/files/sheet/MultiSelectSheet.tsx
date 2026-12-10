@@ -50,7 +50,7 @@ export function MultiSelectSheet({
             {rowLabel === "" ? count : `${rowLabel} · ${count}`}
           </Text>
         </View>
-        <Button label="Done" kind="primary" size="md" onPress={done} testID="sheet-multiselect-done" />
+        <Button label="Done" kind="primary" size="md" style={{ alignSelf: "center" }} onPress={done} testID="sheet-multiselect-done" />
       </View>
       <TextInput
         value={typed}

@@ -124,7 +124,7 @@ export function ShortLinkRow({
                   testID="share-short-link-name"
                 />
               </View>
-              <Button label="Claim" kind="quiet" size="sm" disabled={!wellFormed || busy} onPress={claim} testID="share-short-link-claim" />
+              <Button label="Claim" kind="quiet" size="sm" disabled={!wellFormed || busy} style={{ alignSelf: "center" }} onPress={claim} testID="share-short-link-claim" />
             </View>
             {share.audience !== "anyone" ? null : (
               <Text variant="meta" style={[metaStyle, { marginTop: 6 }]} testID="share-short-link-warning">

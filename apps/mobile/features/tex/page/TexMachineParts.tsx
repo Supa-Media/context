@@ -133,7 +133,7 @@ export function Button({
       size="md"
       disabled={disabled}
       onPress={onPress}
-      style={grow ? { flexGrow: 1 } : undefined}
+      style={grow ? { flexGrow: 1, alignSelf: "center" } : { alignSelf: "center" }}
       testID={testID}
     />
   );

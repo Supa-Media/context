@@ -31,7 +31,7 @@ export function SetupStepsCard({ steps, prompt }: { steps: SetupSteps; prompt: s
       </Text>
       <Step n={1} done={copied === true} center>
         <View style={styles.copyRow}>
-          <Button label={copied === true ? "Copied" : "Copy setup prompt"} kind={copied === true ? "quiet" : "primary"} size="sm" onPress={() => void copy()} testID="bot-setup-prompt-copy" />
+          <Button label={copied === true ? "Copied" : "Copy setup prompt"} kind={copied === true ? "quiet" : "primary"} size="sm" style={{ alignSelf: "center" }} onPress={() => void copy()} testID="bot-setup-prompt-copy" />
           <Pressable role="button" aria-expanded={open} onPress={() => setOpen(!open)} style={styles.link} testID="bot-setup-prompt-toggle">
             <Text variant="treeMeta" style={styles.linkWord}>
               {open ? "Hide the prompt" : "Show the prompt"}

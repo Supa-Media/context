@@ -335,7 +335,7 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
       ) : (
         <View style={styles.write}>
           <TextField label={`Mail ${bot.name}`} labelHidden size="sm" containerStyle={styles.flexField} value={text} onChangeText={setText} onSubmitEditing={go} accessibilityLabel={`Mail ${bot.name}`} placeholder={`Mail ${bot.name}…`} testID="bot-panel-input" />
-          <Button label="Send" kind="primary" size="sm" onPress={go} testID="bot-panel-send" />
+          <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={go} testID="bot-panel-send" />
         </View>
       )}
       <Text variant="treeMeta" style={styles.muted} testID="bot-panel-mail-note">

@@ -353,7 +353,7 @@ function RowAction({
 }
 
 function HomeButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  return <Button kind="quiet" size="md" label={label} onPress={onPress} testID={testID} />;
+  return <Button kind="quiet" size="md" label={label} style={{ alignSelf: "center" }} onPress={onPress} testID={testID} />;
 }
 
 function CopyButton({ text, label, testID }: { text: string; label: string; testID?: string }) {

@@ -129,7 +129,7 @@ export function PanelRoutines({ tools }: { tools: PanelRoutinesTools }) {
             <>
               <View style={styles.emptyActions}>
                 {tools.pulseOn === undefined ? null : (
-                  <Button label="Turn on pulse checks" kind="primary" size="sm" onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
+                  <Button label="Turn on pulse checks" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
                 )}
                 <Pressable hitSlop={8} role="button" onPress={() => setAdding(blankDraft())} style={styles.add} testID="area-panel-routine-add">
                   <Text variant="treeMeta" style={styles.addWord}>+ Add routine</Text>
@@ -144,7 +144,7 @@ export function PanelRoutines({ tools }: { tools: PanelRoutinesTools }) {
       {routines.length > 0 && canEdit && tools.pulseOn !== undefined && tools.pulseIsOn !== true ? (
         <View style={styles.empty}>
           <View style={styles.emptyActions}>
-            <Button label="Turn on pulse checks" kind="primary" size="sm" onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
+            <Button label="Turn on pulse checks" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
           </View>
           <Text variant="treeMeta" style={styles.muted}>{pulseLine(tools.pulse, tools.areaName)}</Text>
         </View>

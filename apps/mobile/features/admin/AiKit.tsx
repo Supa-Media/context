@@ -43,13 +43,14 @@ export function PageHead({ crumbs = [], title, sub, actions, testID }: {
 }
 
 /** The quiet, outlined button beside a `Primary`. */
-export function Quiet({ label, onPress, disabled = false, testID }: {
+export function Quiet({ label, onPress, disabled = false, style, testID }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  style?: ViewStyle;
   testID?: string;
 }) {
-  return <Button label={label} kind="quiet" size="md" disabled={disabled} onPress={onPress} testID={testID} />;
+  return <Button label={label} kind="quiet" size="md" disabled={disabled} onPress={onPress} style={style} testID={testID} />;
 }
 
 /** A link in running text or a cell: the accent, one line. */

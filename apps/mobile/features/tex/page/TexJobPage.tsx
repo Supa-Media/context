@@ -212,8 +212,8 @@ export function TexJobPage(props: TexJobPageProps) {
               style={[pageStyles(colors).input, styles.input, field]}
               testID="tex-steer-input"
             />
-            <Button label="Send" kind="quiet" size="md" onPress={send} disabled={!canSend} testID="tex-steer-send" />
-            <Button label="Stop" kind="quiet" size="md" onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
+            <Button label="Send" kind="quiet" size="md" style={{ alignSelf: "center" }} onPress={send} disabled={!canSend} testID="tex-steer-send" />
+            <Button label="Stop" kind="quiet" size="md" style={{ alignSelf: "center" }} onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
           </View>
         ) : null}
 

@@ -894,7 +894,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     lineHeight: 23,
   },
   actions: { flexDirection: "row", gap: 9 },
-  action: { flex: 1 },
+  action: { flex: 1, alignSelf: "stretch" },
   // The transcript disclosure keeps its own box: it reports expanded state, which the shared Button does not.
   toggleBox: {
     flex: 1,

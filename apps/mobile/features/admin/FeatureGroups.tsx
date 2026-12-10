@@ -55,8 +55,8 @@ export function TesterGroupsPanel({ groups }: { groups: Group[] }) {
               style={[styles.field, fieldFont]}
               testID="admin-group-create-field"
             />
-            <LinkButton label="Make group" disabled={busy || name.trim() === ""} onPress={() => void submit()} testID="admin-group-create-button" />
-            <LinkButton label="Cancel" onPress={close} testID="admin-group-create-cancel" />
+            <LinkButton label="Make group" disabled={busy || name.trim() === ""} style={{ alignSelf: "center" }} onPress={() => void submit()} testID="admin-group-create-button" />
+            <LinkButton label="Cancel" style={{ alignSelf: "center" }} onPress={close} testID="admin-group-create-cancel" />
           </View>
           {problem === null ? null : <Text variant="meta" style={styles.problem}>{problem}</Text>}
         </Row>

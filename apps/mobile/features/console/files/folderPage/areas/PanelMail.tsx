@@ -148,7 +148,7 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
             style={[styles.input, fieldFont]}
             testID="area-panel-mail-input"
           />
-          <Button label="Send" kind="primary" size="sm" onPress={() => void start()} testID="area-panel-mail-send" />
+          <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void start()} testID="area-panel-mail-send" />
         </View>
       ) : null}
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}

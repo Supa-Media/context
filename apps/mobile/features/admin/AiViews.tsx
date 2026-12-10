@@ -39,7 +39,7 @@ const changed = (row: AiNoteRow) => (row.updatedAt === null ? "" : relativeTime(
 
 /** The page's one filled button size: the console's mini, in the accent. */
 export function Primary({ label, onPress, disabled = false, testID }: { label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
-  return <Button label={label} kind="primary" size="md" disabled={disabled} onPress={onPress} testID={testID} />;
+  return <Button label={label} kind="primary" size="md" disabled={disabled} onPress={onPress} style={{ alignSelf: "center" }} testID={testID} />;
 }
 
 function Find({ noun, count, value, onChange, action }: { noun: string; count: number; value: string; onChange: (value: string) => void; action?: ReactNode }) {

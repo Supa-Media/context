@@ -6,7 +6,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View, type ViewStyle } from "react-native";
 import { Button, fonts, leading, radii, space, useColors, useThemedStyles, Text, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { useFieldFont } from "../design/fieldFont";
@@ -62,8 +62,8 @@ export function Row({ children, testID }: { children: ReactNode; testID?: string
 }
 
 /** A blue word that does something, such as "+ New group". */
-export function LinkButton({ label, onPress, disabled = false, testID }: { label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
-  return <Button label={label} kind="quiet" size="sm" disabled={disabled} onPress={onPress} testID={testID} />;
+export function LinkButton({ label, onPress, disabled = false, style, testID }: { label: string; onPress: () => void; disabled?: boolean; style?: ViewStyle; testID?: string }) {
+  return <Button label={label} kind="quiet" size="sm" disabled={disabled} onPress={onPress} style={style} testID={testID} />;
 }
 
 /** Off, Testers, Everyone: one control, every part the same size, blue only on the one that is on. */
@@ -208,8 +208,8 @@ export function ChipLine({
               style={[styles.field, fieldFont]}
               testID={`${testID}-field`}
             />
-            <LinkButton label="Add" disabled={busy || words === ""} onPress={() => void submit()} testID={`${testID}-button`} />
-            <LinkButton label="Cancel" onPress={close} testID={`${testID}-cancel`} />
+            <LinkButton label="Add" disabled={busy || words === ""} style={{ alignSelf: "center" }} onPress={() => void submit()} testID={`${testID}-button`} />
+            <LinkButton label="Cancel" style={{ alignSelf: "center" }} onPress={close} testID={`${testID}-cancel`} />
           </View>
           {shown.length === 0 ? null : (
             <View style={styles.suggestions}>

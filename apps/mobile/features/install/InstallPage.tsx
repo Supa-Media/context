@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Linking, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions } from "react-native";
+import { Linking, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Link } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { writeClipboard } from "../design/clipboard";
@@ -101,7 +101,7 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
               <RNText style={styles.agentTitle}>{AGENT_CARD_TITLE}</RNText>
               <RNText style={styles.small}>{AGENT_CARD_LEAD}</RNText>
             </View>
-            <CopyButton text={agentInstructions(tab)} label="Copy instructions" primary testID="install-agent-copy" />
+            <CopyButton text={agentInstructions(tab)} label="Copy instructions" primary style={{ alignSelf: "center" }} testID="install-agent-copy" />
           </View>
           <Pressable onPress={() => setShowPrompt((v) => !v)} accessibilityRole="button" testID="install-agent-toggle">
             <RNText style={[styles.small, styles.link]}>{showPrompt ? "Hide them" : "Show them"}</RNText>
@@ -165,7 +165,7 @@ function Code({ lines, narrow }: { lines: readonly string[]; narrow: boolean }) 
   );
 }
 
-function CopyButton({ text, label, primary = false, small = false, testID }: { text: string; label: string; primary?: boolean; small?: boolean; testID?: string }) {
+function CopyButton({ text, label, primary = false, small = false, style, testID }: { text: string; label: string; primary?: boolean; small?: boolean; style?: ViewStyle; testID?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (await writeClipboard(text)) {
@@ -178,6 +178,7 @@ function CopyButton({ text, label, primary = false, small = false, testID }: { t
       label={copied ? "Copied" : label}
       kind={primary ? "primary" : "quiet"}
       size={small ? "sm" : "md"}
+      style={style}
       onPress={() => void copy()}
       testID={testID}
     />

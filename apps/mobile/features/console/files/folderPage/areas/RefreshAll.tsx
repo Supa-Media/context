@@ -68,6 +68,7 @@ export function RefreshAllButton(props: RefreshAllProps) {
         label={running ? "Sending…" : "Refresh all"}
         kind="quiet"
         size="sm"
+        style={{ alignSelf: "center" }}
         onPress={() => void run()}
         disabled={running}
         accessibilityLabel="Ask every bot here to refresh its setup, name and logo"

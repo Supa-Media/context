@@ -118,7 +118,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
           <Text variant="treeMeta" style={[styles.muted, styles.trail]} numberOfLines={1}>{`${trail} / ${areaTitle(seat.name)}`}</Text>
         )}
         {top !== undefined ? null : (
-          <Button label="Open area" kind="primary" size="sm" onPress={() => onOpen(seat.folder)} accessibilityLabel={`Open ${areaTitle(seat.name)}`} style={{ marginLeft: 30 }} testID="area-panel-open" />
+          <Button label="Open area" kind="primary" size="sm" onPress={() => onOpen(seat.folder)} accessibilityLabel={`Open ${areaTitle(seat.name)}`} style={{ marginLeft: 30, alignSelf: "center" }} testID="area-panel-open" />
         )}
       </View>
       {problem === null ? null : (
@@ -133,7 +133,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
             {metric?.name ?? (onPick === undefined ? "No metric yet" : "No metric")}
           </Text>
           {onPick === undefined ? null : (
-            <Button label={metric === undefined ? "Pick a metric" : "Change"} kind="quiet" size="sm" onPress={() => onPick(seat)} accessibilityLabel={metric === undefined ? "Pick a metric" : "Change metric"} testID="area-panel-pick" />
+            <Button label={metric === undefined ? "Pick a metric" : "Change"} kind="quiet" size="sm" style={{ alignSelf: "center" }} onPress={() => onPick(seat)} accessibilityLabel={metric === undefined ? "Pick a metric" : "Change metric"} testID="area-panel-pick" />
           )}
         </View>
         {metric === undefined ? null : (
@@ -168,7 +168,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
           <View style={styles.proposed} testID="area-panel-proposed">
             <Text variant="treeMeta" style={styles.muted}>Proposed target, not agreed yet.</Text>
             {!canEdit ? null : (
-              <Button label="Mark agreed" kind="quiet" size="sm" onPress={agree} accessibilityLabel="Mark the target agreed" testID="area-panel-agree" />
+              <Button label="Mark agreed" kind="quiet" size="sm" style={{ alignSelf: "center" }} onPress={agree} accessibilityLabel="Mark the target agreed" testID="area-panel-agree" />
             )}
           </View>
         )}

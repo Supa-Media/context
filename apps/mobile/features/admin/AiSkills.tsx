@@ -159,6 +159,7 @@ export function AiSkills(props: AiScreenProps & { skill: string | null }) {
       <Primary label="Create skill" onPress={createSkill} disabled={newName.trim() === "" || busy !== null} testID="admin-ai-skill-new-create" />
       <Quiet
         label="Cancel"
+        style={{ alignSelf: "center" }}
         onPress={() => {
           setCreating(false);
           setNewName("");

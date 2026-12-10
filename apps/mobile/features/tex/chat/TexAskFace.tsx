@@ -221,6 +221,7 @@ export function AskButton({
       kind={variant === "primary" ? "primary" : "quiet"}
       size="md"
       disabled={disabled === true}
+      style={{ alignSelf: "center" }}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
       testID={testID}

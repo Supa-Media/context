@@ -227,7 +227,7 @@ export function RoutineEditor({
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-cancel">
               <Text variant="treeMeta" style={styles.muted}>Cancel</Text>
             </Pressable>
-            <Button label="Create and write the job" kind="primary" size="sm" onPress={() => void create()} disabled={busy || name.trim() === ""} testID="area-panel-routine-create" />
+            <Button label="Create and write the job" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void create()} disabled={busy || name.trim() === ""} testID="area-panel-routine-create" />
           </>
         ) : (
           <>

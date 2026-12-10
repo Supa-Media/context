@@ -123,7 +123,7 @@ export function RestoreButton({ trashed, wide = false }: { trashed: TrashedView;
       leading={<Icon name="undo" size={wide ? 18 : 14} color={colors.ink} />}
       disabled={disabled}
       onPress={trashed.onRestore}
-      style={wide ? { alignSelf: "stretch" } : undefined}
+      style={wide ? { alignSelf: "stretch" } : { alignSelf: "center" }}
       testID={wide ? "trashed-restore-wide" : "trashed-restore"}
     />
   );

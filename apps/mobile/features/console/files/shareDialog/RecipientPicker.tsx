@@ -175,7 +175,7 @@ export function RecipientPicker({
               ? grant.line(picked, role)
               : pickedLine(picked.kind === "group" ? "group" : picked.kind === "invite" ? "invite" : "person")}
           </Text>
-          <Button label="Share" kind="primary" size="sm" disabled={grant?.busy === true} onPress={commit} testID="share-submit" />
+          <Button label="Share" kind="primary" size="sm" disabled={grant?.busy === true} style={{ alignSelf: "center" }} onPress={commit} testID="share-submit" />
         </View>
       )}
 

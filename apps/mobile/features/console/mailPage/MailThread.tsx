@@ -443,7 +443,7 @@ export function MailThread({
           </Text>
         </View>
         {combined !== undefined ? null : (
-        <Button kind="quiet" size="sm" label="Open note" onPress={() => onOpenNote(path)} testID="mail-open-note" />
+        <Button kind="quiet" size="sm" label="Open note" style={{ alignSelf: "center" }} onPress={() => onOpenNote(path)} testID="mail-open-note" />
         )}
         {onClose !== undefined ? (
           <Pressable

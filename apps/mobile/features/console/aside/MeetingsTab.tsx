@@ -227,6 +227,7 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
                   setArming(false);
                   void meetings.discard(id);
                 }}
+                style={{ alignSelf: "center" }}
                 testID="aside-meeting-discard-confirm"
               />
             ) : (
@@ -571,6 +572,7 @@ function Stranded({ record }: { record: MeetingRecord }) {
                 ? () => void meetings.retryFinalize(record.session.id)
                 : () => void meetings.retry(record.session.id)
             }
+            style={{ alignSelf: "center" }}
             testID="aside-meeting-retry"
           />
         )}
@@ -578,6 +580,7 @@ function Stranded({ record }: { record: MeetingRecord }) {
           label="Copy note"
           variant="dialog"
           onPress={copy}
+          style={{ alignSelf: "center" }}
           testID="aside-meeting-copy"
         />
       </View>
