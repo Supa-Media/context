@@ -116,7 +116,7 @@ export function DataPage({
           {metrics.length === 0 ? (
             <Text style={styles.none}>No metrics yet. A metric is a note in {name}/metrics with a formula over the datasets below.</Text>
           ) : (
-            <MetricRows metrics={metrics} compact={compact} onOpen={onMetric ?? onOpen} selected={selected} header phoneLine="usedAndInputs" />
+            <MetricRows metrics={metrics} compact={compact} onOpen={onMetric ?? onOpen} selected={selected} phoneLine="usedAndInputs" />
           )}
           <SectionHead title="Sources" compact={compact} />
           {cards.length === 0 ? (

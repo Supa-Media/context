@@ -73,7 +73,7 @@ function DesktopRow({ metric, onOpen, selected, asFiles }: { metric: MetricView;
       onPress={() => onOpen(metric.path)}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      style={[styles.row, (hovered || selected) && styles.rowHover]}
+      style={[styles.row, hovered && styles.rowHover, selected && styles.rowSelected]}
       testID="metric-row"
     >
       {asFiles ? (
@@ -139,6 +139,7 @@ const makeStyles = (colors: Colors) =>
     table: { borderTopWidth: 1, borderTopColor: colors.line, marginBottom: 26 },
     row: { flexDirection: "row", alignItems: "center", gap: 16, height: 44, borderBottomWidth: 1, borderBottomColor: colors.line, paddingHorizontal: 4 },
     rowHover: { backgroundColor: colors.chipFill },
+    rowSelected: { backgroundColor: colors.rowSelected },
     headRow: { height: 30 },
     headCell: { fontSize: pointerType.meta, lineHeight: 16, color: colors.chromeMuted, fontWeight: "400" },
     name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

@@ -6,6 +6,7 @@
  * panel's Expand opens the note itself (`onOpen`).
  */
 
+import { useConsoleNav } from "../../ConsoleNavContext";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii, space } from "../../../design/tokens";
@@ -17,9 +18,10 @@ import type { MetricView } from "./views";
 
 export function MetricPanel({ metric, onOpen, onClose }: { metric: MetricView; onOpen: (path: string) => void; onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
+  const nav = useConsoleNav();
   return (
     <View testID="metric-panel">
-      <PanelHead where={metric.name} parent={null} onShow={onOpen} onExpand={() => onOpen(metric.path)} onNewTab={null} onClose={onClose} />
+      <PanelHead where={metric.name} parent={null} onShow={onOpen} onExpand={() => onOpen(metric.path)} onNewTab={nav === null ? null : () => nav.follow(metric.path, "background")} onClose={onClose} />
       <Text style={styles.name} role="heading" aria-level={3}>
         {metric.name}
       </Text>

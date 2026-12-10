@@ -54,7 +54,10 @@ export function PageHead({
         {compact || actions === undefined || actions === null ? null : <View style={[styles.buttons, withStatus && styles.buttonsTop]}>{actions}</View>}
       </View>
       {compact ? (
-        actions === undefined || actions === null ? <View style={styles.phoneGap} /> : <View style={styles.phoneButtons}>{actions}</View>
+        <>
+          {lede === undefined || lede === null || lede === "" ? null : <Text style={[styles.lede, styles.ledeCompact]}>{lede}</Text>}
+          {actions === undefined || actions === null ? <View style={styles.phoneGap} /> : <View style={styles.phoneButtons}>{actions}</View>}
+        </>
       ) : lede === undefined || lede === null || lede === "" ? (
         <View style={withStatus ? styles.gapWithStatus : styles.gap} />
       ) : (
@@ -78,6 +81,7 @@ const makeStyles = (colors: Colors) =>
     phoneButtons: { flexDirection: "row", gap: 8, marginTop: 10, marginBottom: 14 },
     phoneGap: { height: 14 },
     lede: { fontSize: pointerType.lede, lineHeight: 20, color: colors.muted, marginTop: 6, marginBottom: 26 },
+    ledeCompact: { marginTop: 6, marginBottom: 0 },
     ledeWithStatus: { marginTop: 10, marginBottom: 22 },
     gap: { height: 26 },
     gapWithStatus: { height: 22 },
