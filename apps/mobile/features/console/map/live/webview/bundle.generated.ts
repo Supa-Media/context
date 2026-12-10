@@ -9,7 +9,6 @@
 
 /** Every file in this repository that went into the bundle, by SHA-256. */
 export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
-  "../context/packages/shared/src/displayText.cjs": "e17e34ce77bea235296d3f8806505f19391e1bb1019212f47fc2772797b65d50",
   "apps/mobile/features/console/faces/botIdentity.ts": "5cd78e606dc001a14a6dc8add323d4fc80d3fa02522161676fc922651c6de547",
   "apps/mobile/features/console/faces/defaultFace.ts": "d972b3dc29783816949cc83822f3c9c927d78c0c1a5cabbb7c5dcde5b1dd7662",
   "apps/mobile/features/console/faces/faceLogo.ts": "cebe3d642ae8b0be944765770d2c743cb0449b2cb6cf773d1c33f408b5275762",
@@ -51,7 +50,8 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/map/live/webview/entry.ts": "2b5a304a2fc06ca8f00cc99e06ec8baa526f6733e3778323c9927e00145e8f73",
   "apps/mobile/features/console/map/live/webview/guest.ts": "2e888eee072032103976049c2bd6d06f89d5d7fa634972ca38418cebbb2d5773",
   "apps/mobile/features/console/map/live/webview/protocol.ts": "f8b5da9629fc6e5d851124dfb55f405b57308015f7c1c9d51e1ca19d1403c7d7",
-  "apps/mobile/features/design/tokens/colors.ts": "1249299cd09102051d2305280ac29760358ca8edc65d7a5c57588b9e7d799b96"
+  "apps/mobile/features/design/tokens/colors.ts": "1249299cd09102051d2305280ac29760358ca8edc65d7a5c57588b9e7d799b96",
+  "packages/shared/src/displayText.cjs": "e17e34ce77bea235296d3f8806505f19391e1bb1019212f47fc2772797b65d50"
 };
 
 /** Every npm package that went into the bundle, at the version it was built from. */
