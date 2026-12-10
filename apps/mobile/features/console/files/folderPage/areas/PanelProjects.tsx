@@ -16,6 +16,7 @@ import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, StatusDot, type Face } from "../Glyphs";
+import { groupLabel } from "../../listBlock/words";
 import type { StatusTone } from "../StatusPill";
 import { restLine, servesWhere, type AreaProject, type AreaProjects } from "./areaProjects";
 import { areaTitle } from "./seat";
@@ -72,7 +73,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
           >
             {({ hovered }: HoverState) => (
               <>
-                <StatusDot tone={toneOf(project)} />
+                <StatusDot tone={toneOf(project)}>{groupLabel("status", project.status)}</StatusDot>
                 <Text variant="tree" style={styles.name} numberOfLines={1}>
                   {project.name}
                 </Text>

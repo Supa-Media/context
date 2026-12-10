@@ -67,10 +67,10 @@ describe("Pill (no pills: the owner, 2026-12-08)", () => {
     expect(byTestId("with").querySelectorAll("[aria-hidden='true']").length).toBe(0);
   });
 
-  test("each tone gets the owner's mark: underline on track and waiting, highlighter blocked, none otherwise", () => {
-    expect(statusMark("ok")).toBe("underline");
-    expect(statusMark("waiting")).toBe("underline");
-    expect(statusMark("blocked")).toBe("marker");
+  test("each tone gets the approved mock's mark: a thin line on track and waiting, a swipe blocked, none otherwise", () => {
+    expect(statusMark("ok")).toBe("statusLine");
+    expect(statusMark("waiting")).toBe("statusLine");
+    expect(statusMark("blocked")).toBe("swipe");
     expect(statusMark("done")).toBeNull();
     expect(statusMark("quiet")).toBeNull();
     expect(statusMark("yours")).toBeNull();

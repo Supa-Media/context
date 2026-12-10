@@ -37,7 +37,7 @@ import { ChooseGroup } from "./ChooseGroup";
 import type { ItemActions } from "./items";
 import { dropValue, type FolderGroup, type FolderItem } from "./model";
 import type { StatusBand } from "./statuses";
-import { toneColor, type StatusTone } from "./StatusPill";
+import type { StatusTone } from "./StatusPill";
 import { projectsLook } from "./projectsLook";
 
 /**
@@ -340,7 +340,8 @@ function Column({
   const done = tone === "done";
   const shown = done && !showAll ? group.items.slice(0, DONE_SHOWN) : group.items;
   const hidden = group.items.length - shown.length;
-  const tint = tone === "not-started" ? colors.muted : toneColor(colors, tone);
+  // Heads are plain words in ink (grey when done or not started): blue never marks a status (the approved pages mock).
+  const tint = tone === "not-started" || tone === "done" ? colors.muted : colors.text;
   const card = (item: FolderItem) => (
     <BoardCard
       key={item.path}
@@ -360,7 +361,7 @@ function Column({
         count={group.items.length}
         lead={lead}
         tint={tint}
-        rule={tone === "not-started" ? colors.lineStrong : tint}
+        rule={colors.lineStrong}
         end={end}
         {...(splitOn ? { onDrop: (path: string) => split?.(path, { before: null, onHeader: true, groupEmpty: empty }) } : {})}
         testID={`${testID}-head`}

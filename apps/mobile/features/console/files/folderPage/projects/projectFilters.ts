@@ -146,13 +146,15 @@ export interface ProjectHealth {
 }
 
 /**
- * A project's health word: no status, then stalled, then at risk, then "No update Nd", else on track. A project is
+ * A project's health words, which always say why (the approved pages mock, 2026-12-09): no status, then blocked
+ * (stalled, with its risk), then at risk (with the risk), then "No update Nd", else on track. A project is
  * made by its id, not its status, so one that has none (or lost it) is on the List saying so, for its owner to fix.
  */
 export function healthOf(item: Pick<ProjectRow, "status" | "properties" | "updatedAt">, now: number): ProjectHealth {
   if (item.status.trim() === "") return { tone: "warn", label: "No status" };
-  if (lower(item.status) === "stalled") return { tone: "crit", label: "Stalled" };
-  if (said(item.properties.risk) !== "") return { tone: "warn", label: "At risk" };
+  const risk = said(item.properties.risk);
+  if (lower(item.status) === "stalled") return { tone: "crit", label: `Blocked: ${risk === "" ? "no reason written" : risk}` };
+  if (risk !== "") return { tone: "warn", label: `At risk: ${risk}` };
   const days = item.updatedAt === null ? 0 : daysBetween(item.updatedAt, now);
   if (days >= STALE_DAYS) return { tone: "warn", label: `No update ${days}d` };
   return { tone: "ok", label: "On track" };

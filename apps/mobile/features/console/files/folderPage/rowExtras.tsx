@@ -3,11 +3,12 @@
  * 2026-10-10, board 11: "I almost want the list view to look exactly like the
  * notes view, just with some thin extras").
  *
- * A row that is a task gets a small status dot in its icon's place (a ring
- * for Not started, half for In progress, full for Done), and after its name a
+ * A row that is a task gets its status words in its icon's place, saying why
+ * (`statusWhy`: "Waiting on Lin", "Blocked: no data", "On track", "Done";
+ * no ring or dot, the approved pages mock 2026-12-09), and after its name a
  * grey "3/9" when it has parts and the face of whoever owns it. A finished
  * one is drawn in grey. A row with no status is a project item all the same,
- * with an empty dashed circle for its dot (the owner, 2026-10-14: "all items
+ * with an empty dashed circle for its words (the owner, 2026-10-14: "all items
  * in project folders should have statuses and be treated like an project item
  * with no status if status is not set unless it explicitly has status:note").
  * Only a row that says `status: note` is a note, and keeps its icon; the
@@ -36,16 +37,16 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { OwnerFace, StatusDot, type Face } from "./Glyphs";
+import { OwnerFace, type Face } from "./Glyphs";
 import type { StatusTone } from "./StatusPill";
+import { statusWhy } from "./statusWhy";
 import { ownerChoiceFor, textOf, type OwnerChoice } from "./items";
 import { NEW_FRONT_NOTE, type FolderItem } from "./model";
 import { PropertyValue } from "./PropertyValue";
 import type { StatusMenuSection } from "./statuses";
 import { ownersOf, percentOf, priorityOf, priorityWord } from "./taskProps";
 import { projectsLook } from "./projectsLook";
-import { Pill } from "../../../design/components/Pill";
-import { ProjectStatusMark, spokenStatus } from "./projects/StatusMark";
+import { StatusWords } from "../../../design/components/StatusWords";
 
 /** What one row adds to its plain self: `null` tone for a row with no status. */
 export interface RowExtra {
@@ -149,24 +150,26 @@ function soleOwner(item: FolderItem): string | null {
 export function useRowTrailShows(extra: RowExtra | null | undefined): boolean {
   const edit = useRowEdit();
   if (extra == null) return false;
-  if (extra.progress !== null || extra.faces.length > 0 || extra.area !== undefined) return true;
+  if (extra.progress !== null || extra.faces.length > 0 || extra.area !== undefined || isItem(extra)) return true;
   if (projectsLook.redesign && isItem(extra) && extra.item !== undefined) return true;
   return edit !== null && isItem(extra) && extra.item !== undefined;
 }
 
-/** A task's status dot, in its row's icon slot; for a writer, the button to its status menu. */
-export function RowExtraLead({ extra }: { extra: RowExtra | null }) {
+/** A task's status words, saying why, first in the row's trail; they open the status menu for a writer. */
+export function RowStatusWhy({ extra }: { extra: RowExtra | null }) {
   const styles = useThemedStyles(makeStyles);
   const edit = useRowEdit();
   const item = extra?.item;
-  // A project on the Projects page shows its ring, filled to its percent (`projects/StatusMark.tsx`).
-  const ring = projectsLook.redesign && item !== undefined && (extra?.tone != null || extra?.unset === true);
-  const dot = ring ? (
-    <ProjectStatusMark item={item} tone={extra?.tone ?? null} />
-  ) : extra?.tone != null ? (
-    <StatusDot tone={extra.tone} />
+  // Every row's status says why (the approved pages mock, Sayo 2026-12-09): no ring, no bare group word.
+  const why = extra?.tone != null && item !== undefined ? statusWhy(item.status, extra.tone, item.properties) : null;
+  const dot = why !== null ? (
+    <StatusWords tone={why.tone} variant="treeMeta" testID="folder-row-status-words">
+      {why.words}
+    </StatusWords>
   ) : extra?.unset === true ? (
-    <View style={styles.unset} testID="folder-row-status-unset" />
+    <StatusWords tone="quiet" variant="treeMeta" testID="folder-row-status-unset">
+      No status
+    </StatusWords>
   ) : null;
   if (edit === null || item === undefined || dot === null) {
     return <View style={styles.lead}>{dot}</View>;
@@ -182,7 +185,6 @@ export function RowExtraLead({ extra }: { extra: RowExtra | null }) {
         noteWord={edit.noteWord}
         savesTo={item.creates ? NEW_FRONT_NOTE : null}
         onChoose={(value) => edit.onChoose(item, "status", value)}
-        {...(ring ? { spokenAs: spokenStatus(item, extra?.tone ?? null) } : {})}
         lead={dot}
         glyph
         testID="folder-row-status"
@@ -233,6 +235,7 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
     );
   return (
     <View style={styles.trail} testID="folder-row-extras">
+      {isItem(extra) ? <RowStatusWhy extra={extra} /> : null}
       {extra.area === undefined ? null : <AreaTag area={extra.area} onArea={onArea} />}
       {typeof redesignPercent(extra) === "number" && !narrow ? (
         // A project's own `percent:`, drawn as the row's progress always is.
@@ -252,8 +255,8 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
       )}
       {faces}
       {projectsLook.redesign && item !== undefined && isItem(extra) && priorityOf(item.properties) !== null ? (
-        // A project with a priority says it in a flat Pill, "P1" (Dev, 2026-12-08).
-        <Pill flat testID="folder-row-priority">{priorityWord(priorityOf(item.properties))}</Pill>
+        // A project with a priority says it in plain words, "P1" (Dev, 2026-12-08).
+        <StatusWords tone="quiet" variant="pill" testID="folder-row-priority">{priorityWord(priorityOf(item.properties))}</StatusWords>
       ) : null}
     </View>
   );
@@ -293,8 +296,8 @@ const FACE = 20;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The dot is 15pt, in the icon's 16pt slot.
-    lead: { width: 15, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    // The status words (or the 15pt ring of a row with no status) sit in the icon's slot.
+    lead: { minWidth: 15, alignItems: "flex-start", justifyContent: "center", flexShrink: 0 },
     trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
     count: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     faces: { flexDirection: "row", alignItems: "center" },
@@ -302,7 +305,7 @@ const makeStyles = (colors: Colors) =>
     areaWord: { color: colors.text2 },
     noArea: { color: colors.chromeMuted },
     overlap: { marginLeft: -4 },
-    // A status not set yet: the dot's own ring, dashed (StatusDot is 15pt).
+    // A status not set yet: a dashed ring, 15pt, where the words go.
     unset: { width: 15, height: 15, borderRadius: radii.pill, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.chromeMuted },
     // Where a face goes once somebody owns it: the face's own size, dashed.
     nobody: { width: FACE, height: FACE, borderRadius: radii.pill, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },

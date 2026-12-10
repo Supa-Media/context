@@ -253,7 +253,7 @@ export function PropertyValue({
 
   const hidden = quiet && !hovered && !focused && menu === null && !picking;
   return (
-    <View ref={trigger} collapsable={false}>
+    <View ref={trigger} collapsable={false} style={glyph ? styles.glyphWrap : undefined}>
       {glyph ? (
         <Pressable
           onPress={open}
@@ -348,7 +348,9 @@ const makeStyles = (colors: Colors) =>
     unset: { color: colors.chromeMuted },
     hover: { color: colors.accentText },
     quiet: { opacity: 0 },
-    glyph: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, cursor: "pointer" as never },
+    glyph: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, cursor: "pointer" as never, flexShrink: 1, minWidth: 0 },
+    /** A glyph's words (status words saying why) give way to their row rather than push past it. */
+    glyphWrap: { flexShrink: 1, minWidth: 0 },
     glyphHover: { opacity: 0.7 },
     owner: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
     shrink: { flexShrink: 1 },

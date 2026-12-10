@@ -189,6 +189,12 @@ export const darkColors = {
   critText: "#F5B0A4",
   critBorder: "rgba(240,140,124,0.24)",
   critWash: "rgba(240,140,124,0.09)",
+  /**
+   * The status marks as the approved pages mock draws them (Sayo, Dec 9, artifact "Context pages, drawn to the
+   * guide"): the amber of the waiting underline, and the solid swipe behind a blocked or failed status. Status only.
+   */
+  statusWarn: "#DFAC52",
+  critSwipe: "#7A2E24",
 
   /**
    * Iris — "somebody else's access" — `graphColors.shared`'s family, as a
@@ -494,6 +500,8 @@ export const lightColors: Colors = {
   critText: "#962E21",
   critBorder: "rgba(178,58,43,0.28)",
   critWash: "rgba(178,58,43,0.08)",
+  statusWarn: "#C27C0E",
+  critSwipe: "#F7B3A8",
 
   sharedWash: "rgba(106,70,184,0.10)",
   sharedText: "#55329E",

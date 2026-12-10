@@ -41,7 +41,7 @@ import type { MenuItem } from "../menu";
 import { groupLabel } from "../listBlock/words";
 import { ChooseGroup } from "./ChooseGroup";
 import { GROUPS, GROUP_LABELS, moveStatus, placeStatus, type StatusGroup, type StatusList, type UndeclaredStatus } from "./statuses";
-import { StatusPill, toneColor } from "./StatusPill";
+import { StatusGroupWords, toneColor } from "./StatusPill";
 import type { StatusEdits, StatusPlan } from "./useStatusEdits";
 
 type Typing = { kind: "add"; group: StatusGroup } | { kind: "rename"; word: string };
@@ -276,7 +276,7 @@ function InUse({
   return (
     <View style={styles.inUseRow} testID="statuses-in-use-row">
       <View style={styles.inUseWord}>
-        <StatusPill value={each.word} tone={each.group ?? "unplaced"} />
+        <StatusGroupWords value={each.word} tone={each.group ?? "unplaced"} />
         <Text variant="treeMeta" style={styles.foot}>
           {each.group === null ? `${notes} · no group` : `${notes} · reads as ${GROUP_LABELS[each.group]}`}
         </Text>
@@ -344,7 +344,7 @@ function Row({
   };
   return (
     <View style={styles.row} testID="statuses-row">
-      <StatusPill value={word} tone={group} />
+      <StatusGroupWords value={word} tone={group} />
       <View ref={trigger} collapsable={false} style={styles.more}>
         <Pressable
           role="button"

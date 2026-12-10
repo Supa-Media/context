@@ -161,8 +161,9 @@ async function press(node: HTMLElement) {
   });
 }
 
-const dotOf = (node: Element) => node.querySelector('[data-testid^="status-dot-"]')?.getAttribute("data-testid") ?? null;
-const dots = () => document.querySelectorAll('[data-testid^="status-dot-"]');
+/** A task's status words in its row (`folder-row-status-words`), or null where it has none. */
+const dotOf = (node: Element) => node.querySelector('[data-testid="folder-row-status-words"]')?.textContent ?? null;
+const dots = () => document.querySelectorAll('[data-testid="folder-row-status-words"]');
 const rowNamed = (name: string) => all("folder-row").find((node) => strip(node.getAttribute("aria-label")).startsWith(name))!;
 
 describe("a folder whose children have statuses", () => {
@@ -170,14 +171,15 @@ describe("a folder whose children have statuses", () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
     expect(one("folder-view-list").getAttribute("aria-selected")).toBe("true");
     // A project in progress serving no area says so, quietly, after its name (the owner, 2026-11-25).
-    expect(all("folder-row").map((node) => strip(node.textContent))).toEqual(["appNo area", "do this", "webNo area", "loose"]);
+    // The status words say why at the row's end (the approved pages mock, 2026-12-09).
+    expect(all("folder-row").map((node) => strip(node.textContent))).toEqual(["appWaiting: no one namedNo area", "do thisNo status", "webOn trackNo area", "looseNo status"]);
     // Nothing declared, so active and paused are In progress words.
-    expect(dotOf(rowNamed("web"))).toBe("status-dot-in-progress");
-    expect(dotOf(rowNamed("app"))).toBe("status-dot-in-progress");
-    // A folder with nothing but its placeholder and a plain note are notes, not "No status" tasks.
+    expect(dotOf(rowNamed("web"))).toBe("On track");
+    expect(dotOf(rowNamed("app"))).toBe("Waiting: no one named");
+    // A folder with nothing but its placeholder and a plain note have no status words of their own, only a quiet
+    // "No status" where the empty circle was (no ring: the approved pages mock, 2026-12-09).
     expect(dotOf(rowNamed("do this"))).toBeNull();
     expect(dotOf(rowNamed("loose"))).toBeNull();
-    expect(strip(document.body.textContent)).not.toContain("No status");
   });
 
   test("a card's status menu offers the folder's statuses in their groups", async () => {
@@ -214,7 +216,7 @@ describe("a folder whose children have statuses", () => {
 
   test("a member reads the same List with no control on it", async () => {
     const view = await mount(entry("folder", "projects"), PROJECTS, host(null));
-    expect(dotOf(rowNamed("web"))).toBe("status-dot-in-progress");
+    expect(dotOf(rowNamed("web"))).toBe("On track");
     expect(dots()).toHaveLength(2);
     expect(strip(view.container.textContent)).not.toContain("Set status");
     // Placing the folder's words is not theirs either.
@@ -386,7 +388,7 @@ describe("a folder of folders nobody has tracked yet", () => {
     expect(dots()).toHaveLength(0);
     // The owner, 2026-10-14: "all items in project folders should have statuses".
     expect(all("folder-row-status-unset")).toHaveLength(2);
-    expect(all("folder-row-icon")).toHaveLength(0);
+    expect(all("folder-row-icon")).toHaveLength(2);
     expect(writes).toEqual([]);
   });
 

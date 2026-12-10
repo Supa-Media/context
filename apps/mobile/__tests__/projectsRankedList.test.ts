@@ -171,7 +171,7 @@ describe("the list by priority", () => {
   // Sabotage: hide the ok pill again and the first "On track" goes missing.
   test("every row has its health pill, On track included, and Updated says today or Nd", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["On track", "At risk", "Stalled", "No update 3d", "No update 20d", "No status"]);
+    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["On track", "At risk: Supplier is late", "Blocked: no reason written", "No update 3d", "No update 20d", "No status"]);
     expect(testIds(container, "projects-updated").map((node) => node.textContent)).toEqual(["1d", "2d", "1d", "3d", "20d"]);
     expect(testIds(container, "projects-priority").map((node) => node.textContent)).toEqual(["P0", "P1", "P2", "–", "–", "–"]);
   });
@@ -244,20 +244,17 @@ describe("the list by priority", () => {
     expect(container.textContent).toContain("80%");
   });
 
-  test("each project leads with its ring: filled to its percent, the pause mark when stalled, dotted when it has no status", async () => {
-    projectsLook.redesign = true;
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(testIds(container, "status-ring-80")).toHaveLength(1);
-    expect(testIds(container, "status-mark-stalled")).toHaveLength(1);
-    expect(testIds(container, "status-mark-unset")).toHaveLength(1);
-    expect(container.querySelector('[data-testid^="status-dot-"]')).toBeNull();
-    expect(container.querySelector('[aria-label="in progress, 80%"]')).not.toBeNull();
-  });
-
-  test("outside the Projects page a row keeps the plain status dot", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
-    expect(container.querySelector('[data-testid^="status-dot-"]')).not.toBeNull();
+  // Sayo, 2026-12-09, the approved pages mock: status says why, and no half-moon ring. Sabotage: draw the ring again.
+  test("each project says its health in words that say why, never a ring or a bare group word", async () => {
+    for (const redesign of [true, false]) {
+      projectsLook.redesign = redesign;
+      const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+      expect(container.querySelector('[data-testid^="status-ring-"], [data-testid^="status-mark-"]')).toBeNull();
+      const words = testIds(container, "projects-health").map((node) => node.textContent);
+      expect(words.length).toBeGreaterThan(0);
+      for (const said of words) expect(said).not.toMatch(/^(In progress|To do|Active|Stalled|At risk)$/);
+      container.remove();
+    }
   });
 
   test("a filter that matches nothing says so", async () => {
