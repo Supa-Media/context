@@ -36,6 +36,8 @@ export function LoopChoice({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
+      // The pick reaches a browser as well as a native screen reader: react-native-web drops accessibilityState.selected.
+      aria-pressed={on}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
       {...(testID === undefined ? {} : { testID })}

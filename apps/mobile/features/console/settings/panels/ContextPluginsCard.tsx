@@ -11,8 +11,6 @@ import {
   CONTEXT_LEAD,
   contextCountLabel,
   contextEmptyNote,
-  contextMetaLine,
-  contextToolLine,
   filterContextPlugins,
   manageBlocker,
   settingsErrorNote,
@@ -145,8 +143,31 @@ function ContextPluginRow({
   onToggle?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const tools = contextToolLine(plugin);
+  const control = canManage ? (
+    <Switch
+      value={plugin.enabled}
+      /*
+        The plugin, not the verb and not the state: `checked` carries the
+        state, and a name that repeats it goes stale the moment somebody flicks
+        it. While a write is in flight the name gains a word rather than losing
+        one: the control is disabled, and "dimmed" on its own does not say
+        whether anything is happening.
+      */
+      label={busy ? `${plugin.name}, saving\u2026` : plugin.name}
+      disabled={busy || onToggle === undefined}
+      onValueChange={() => onToggle?.()}
+      testID={`context-plugin-toggle-${plugin.id}`}
+    />
+  ) : (
+    <StatusWords tone={plugin.enabled ? "ok" : "quiet"}>{plugin.enabled ? "On" : "Off"}</StatusWords>
+  );
 
+  /*
+    The mock's settings row: the name and its control on one line, one muted
+    line under it. The consequence stays on the row in both states (property 2
+    above), as the hint under that; the id, version and tool names live in the
+    plugin's own page and in what an AI client lists, not here.
+  */
   return (
     <View testID={`context-plugin-${plugin.id}`}>
       <Row divided style={styles.pluginRow}>
@@ -154,47 +175,15 @@ function ContextPluginRow({
           <Row style={styles.titleRow}>
             <Grow>
               <Text variant="rowTitle">{plugin.name}</Text>
+              <Text variant="rowSub" style={styles.line} numberOfLines={2}>
+                {plugin.description}
+              </Text>
             </Grow>
-            <StatusWords tone={plugin.enabled ? "ok" : "quiet"}>{plugin.enabled ? "On" : "Off"}</StatusWords>
+            {control}
           </Row>
-
-          <Text variant="treeMeta" style={styles.meta}>
-            {contextMetaLine(plugin)}
-          </Text>
-
-          <Text variant="rowSub" style={styles.line}>
-            {plugin.description}
-          </Text>
-
-          {tools ? (
-            <Text variant="rowSub" style={styles.line}>
-              {tools}
-            </Text>
-          ) : null}
-
           <Text variant="hint" style={styles.close}>
             {switchConsequence(plugin)}
           </Text>
-
-          {canManage ? (
-            <View style={styles.action}>
-              <Switch
-                value={plugin.enabled}
-                /*
-                  The plugin, not the verb and not the state: `checked` carries
-                  the state, and a name that repeats it goes stale the moment
-                  somebody flicks it. While a write is in flight the name gains
-                  a word rather than losing one — the control is disabled, and
-                  "dimmed" on its own does not say whether anything is
-                  happening.
-                */
-                label={busy ? `${plugin.name}, saving\u2026` : plugin.name}
-                disabled={busy || onToggle === undefined}
-                onValueChange={() => onToggle?.()}
-                testID={`context-plugin-toggle-${plugin.id}`}
-              />
-            </View>
-          ) : null}
         </Grow>
       </Row>
     </View>

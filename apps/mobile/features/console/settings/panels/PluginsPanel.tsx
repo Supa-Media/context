@@ -5,6 +5,7 @@ import { Grow, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
 import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
+import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -178,17 +179,11 @@ export function PluginsPanel({
           />
         </View>
         {PLUGIN_FILTERS.map((entry) => (
-          <Button
+          <LoopChoice
             key={entry.value}
             label={entry.label}
-            variant="mini"
-            style={filter === entry.value ? styles.filterActive : undefined}
-            // A leading glyph as well as the tint: the accent is the same hue
-            // links use, which is not a safe distinguisher on its own — the
-            // rule `AppearancePanel`'s own chips follow.
-            leading={
-              filter === entry.value ? <Text style={styles.check}>{"\u2713 "}</Text> : undefined
-            }
+            // The pick is the ink loop and the heavier word, the mock's choice (as Appearance draws it): no chip, no tint.
+            on={filter === entry.value}
             accessibilityLabel={
               filter === entry.value ? `${entry.label}, showing` : `Show ${entry.label}`
             }
@@ -775,8 +770,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // instead of a horizontal scroller.
   toolbar: { flexWrap: "wrap", alignItems: "center", gap: space.x2 },
   queryBox: { flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0 },
-  filterActive: { backgroundColor: colors.accentDim, borderColor: colors.accent },
-  check: { color: colors.accentText },
   action: { marginTop: 13, alignItems: "flex-start" },
   hint: { marginTop: 12 },
   group: { marginTop: 11 },
