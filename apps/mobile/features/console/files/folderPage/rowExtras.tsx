@@ -199,7 +199,8 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
   const edit = useRowEdit();
   const onArea = useContext(RowExtrasContext)?.onArea;
   const shows = useRowTrailShows(extra);
-  // On a phone the project's name needs the room, so the redesign's percent is left to the Board.
+  // On a phone the project's name needs the room, so the redesign's percent and the area tag are left
+  // to the Board and the panel (Mock Verifier #674: at 390 the name was cut to 'conte…').
   const narrow = useWindowDimensions().width < 640;
   if (extra === null || !shows) return null;
   const item = extra.item;
@@ -236,7 +237,7 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
   return (
     <View style={styles.trail} testID="folder-row-extras">
       {isItem(extra) ? <RowStatusWhy extra={extra} /> : null}
-      {extra.area === undefined ? null : <AreaTag area={extra.area} onArea={onArea} />}
+      {extra.area === undefined || narrow ? null : <AreaTag area={extra.area} onArea={onArea} />}
       {typeof redesignPercent(extra) === "number" && !narrow ? (
         // A project's own `percent:`, drawn as the row's progress always is.
         <Text variant="treeMeta" style={styles.count} aria-label={`${redesignPercent(extra)}% done`} testID="folder-row-percent">
