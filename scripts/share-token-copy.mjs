@@ -23,16 +23,34 @@
  * revoke reaches the object as the row's absence. A share with no `entryNoteId` is left out and counted: its link keeps
  * resolving through Convex, which still answers every link until the readers switch (step 4). Nothing reads the
  * object's rows to answer a link yet, and `shares.tokens-in-objects` stays off.
+ *
+ * The copy's epoch (`at`) is the time the export was taken, not the time the job runs: the object keeps a copy only if
+ * no newer copy is held (`held > at` refuses), so ordering by apply time would let an older export applied later win
+ * and bring back a share deleted after the snapshot (an account or workspace teardown). It comes from `--at <ms|ISO>`
+ * or from the export file's own modification time, and an export older than `--max-age-hours` (default 24) is refused.
+ *
+ * Handling the export: `noteShares.token` is the raw token on legacy rows, so a Convex snapshot export is a dump of
+ * live share tokens (and of the sign-in tables). Export it to a path outside this repo, readable only by you
+ * (`umask 077`, then `chmod 600`), delete it after the run, and never commit, upload or attach it. The job refuses an
+ * export inside the repo unless git ignores it, and warns when the export is readable by others.
+ *
+ * Exit codes: 0 only when every chosen workspace was kept (or the run was a dry run). Any `refused`, `no_gateway`,
+ * `over_cap`, `older`, or any kept row the object could not index (`unindexed` > 0) exits 1, so a scheduler cannot
+ * report a partial copy as clean. Only counts are printed, never ids.
  */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { pathToFileURL } from "node:url";
 
 /** The most live shares one workspace's copy carries (`shareTokens.js` `MAX_SHARE_ROWS`); past it the copy is refused whole. */
 export const SHARES_CAP = 5000;
 const DOOR_PATH = "/internal/workspace-store";
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/** An export older than this is refused unless `--max-age-hours` says otherwise. */
+export const DEFAULT_MAX_AGE_HOURS = 24;
 const LEGACY_TOKEN = /^[0-9a-f]{64}$/;
 const OBJECT_TOKEN = /^cst1\.[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{43}$/;
 
@@ -103,30 +121,69 @@ export function planCopy(shares, now) {
 }
 
 function parseArgs(argv) {
-  const args = { apply: false, export: null, workspace: null };
+  const args = { apply: false, export: null, workspace: null, at: null, maxAgeHours: DEFAULT_MAX_AGE_HOURS };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--apply") args.apply = true;
     else if (a === "--dry-run") args.apply = false;
     else if (a === "--export") args.export = argv[++i];
     else if (a === "--workspace") args.workspace = argv[++i];
+    else if (a === "--at") args.at = argv[++i];
+    else if (a === "--max-age-hours") args.maxAgeHours = Number(argv[++i]);
     else throw new Error(`unknown argument ${a}`);
   }
   if (!args.export) throw new Error("--export <snapshot.zip | folder | documents.jsonl> is required");
+  if (!Number.isFinite(args.maxAgeHours) || args.maxAgeHours <= 0) throw new Error("--max-age-hours must be a positive number");
   return args;
 }
 
-function convexRun(name, payload) {
-  execFileSync("npx", ["convex", "run", name, JSON.stringify(payload)], { stdio: ["ignore", "ignore", "inherit"] });
+/** `--at` as epoch ms (a number or an ISO time), or null. */
+export function parseAt(value) {
+  if (value === null || value === undefined) return null;
+  const ms = /^\d+$/.test(String(value)) ? Number(value) : Date.parse(String(value));
+  if (!Number.isFinite(ms) || ms <= 0) throw new Error("--at must be epoch milliseconds or an ISO time");
+  return ms;
 }
 
-async function sendWorkspace(workspaceId, rows, at, env) {
+const inside = (root, path) => {
+  const rel = relative(root, resolve(path));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+
+function gitIgnores(path) {
+  try {
+    execFileSync("git", ["-C", REPO_ROOT, "check-ignore", "-q", resolve(path)], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The export's read time: `--at` when given, else the export file's modification time (when the snapshot was written,
+ * as long as it was not copied or touched since; pass `--at` if unsure).
+ */
+export function exportReadAt(path, explicit, now) {
+  const at = explicit ?? Math.floor(statSync(path).mtimeMs);
+  if (at > now + 60_000) throw new Error("the export's read time is in the future; check --at or the file's time");
+  return at;
+}
+
+function convexRun(name, payload) {
+  execFileSync("npx", ["convex", "run", name, JSON.stringify(payload)], { cwd: REPO_ROOT, stdio: ["ignore", "ignore", "inherit"] });
+}
+
+/**
+ * Send one workspace's whole live set with epoch `at`. Answers `{ outcome, unindexed }`; `outcome` is `kept`,
+ * `older` (the object holds a newer copy), `refused` or `no_gateway`.
+ */
+async function sendWorkspace(workspaceId, rows, at, env, deps) {
   const origin = env.STORAGE_MOVER_ORIGIN?.replace(/\/$/, "");
   const secret = env.GATEWAY_SECRET;
-  if (!origin || !secret) return "no_gateway";
+  if (!origin || !secret) return { outcome: "no_gateway", unindexed: 0 };
   const ticket = randomBytes(32).toString("hex");
-  convexRun("functions/texStoreTickets:mint", { hashedTicket: sha256Hex(ticket), workspaceId, owners: [`person:${workspaceId}`], now: Date.now() });
-  const response = await fetch(`${origin}${DOOR_PATH}`, {
+  deps.mint("functions/texStoreTickets:mint", { hashedTicket: sha256Hex(ticket), workspaceId, owners: [`person:${workspaceId}`], now: Date.now() });
+  const response = await deps.fetch(`${origin}${DOOR_PATH}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${secret}`,
@@ -137,29 +194,47 @@ async function sendWorkspace(workspaceId, rows, at, env) {
     },
     body: JSON.stringify({ rows, at }),
   });
-  if (!response.ok) return "refused";
+  if (!response.ok) return { outcome: "refused", unindexed: 0 };
   const answer = await response.json().catch(() => null);
-  if (answer === null || typeof answer.error === "string") return "refused";
-  return answer.kept === true ? "kept" : "older";
+  if (answer === null || typeof answer.error === "string" || answer.served === false) return { outcome: "refused", unindexed: 0 };
+  if (answer.kept !== true) return { outcome: "older", unindexed: 0 };
+  return { outcome: "kept", unindexed: Number.isInteger(answer.unindexed) ? answer.unindexed : 0 };
 }
 
-export async function main(argv = process.argv.slice(2), env = process.env) {
+export async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
+  const io = { mint: deps.mint ?? convexRun, fetch: deps.fetch ?? fetch, now: deps.now ?? Date.now, warn: deps.warn ?? ((m) => console.error(m)) };
   const args = parseArgs(argv);
   if (!existsSync(args.export)) throw new Error(`no such export: ${args.export}`);
-  const now = Date.now();
-  const plan = planCopy(readShareDocuments(args.export), now);
+  if (inside(REPO_ROOT, args.export) && !gitIgnores(args.export)) {
+    throw new Error("the export is inside the repo and git does not ignore it; a snapshot export holds live share tokens, keep it outside the repo");
+  }
+  if ((statSync(args.export).mode & 0o077) !== 0) {
+    io.warn("warning: the export is readable by other users; chmod 600 it (it holds live share tokens) and delete it after the run");
+  }
+  const now = io.now();
+  const at = exportReadAt(args.export, parseAt(args.at), now);
+  const ageHours = (now - at) / 3_600_000;
+  if (ageHours > args.maxAgeHours) {
+    throw new Error(`the export is ${ageHours.toFixed(1)} h old, older than ${args.maxAgeHours} h; take a fresh export (a stale one can bring back deleted shares)`);
+  }
+  // Liveness is judged at the export's read time: that is the set the snapshot held.
+  const plan = planCopy(readShareDocuments(args.export), at);
   const chosen = args.workspace ? plan.workspaces.filter((w) => w.workspaceId === args.workspace) : plan.workspaces;
+  const timing = { exportReadAt: new Date(at).toISOString(), exportAgeHours: Number(ageHours.toFixed(2)) };
   if (!args.apply) {
-    console.log(JSON.stringify({ mode: "dry_run", ...plan.counts, workspacesChosen: chosen.length }));
+    console.log(JSON.stringify({ mode: "dry_run", ...plan.counts, workspacesChosen: chosen.length, ...timing }));
     return 0;
   }
   const outcomes = {};
+  let unindexed = 0;
   for (const workspace of chosen) {
-    const outcome = workspace.over ? "over_cap" : await sendWorkspace(workspace.workspaceId, workspace.rows, now, env);
-    outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
+    const answer = workspace.over ? { outcome: "over_cap", unindexed: 0 } : await sendWorkspace(workspace.workspaceId, workspace.rows, at, env, io);
+    outcomes[answer.outcome] = (outcomes[answer.outcome] ?? 0) + 1;
+    unindexed += answer.unindexed;
   }
-  console.log(JSON.stringify({ mode: "apply", ...plan.counts, workspacesChosen: chosen.length, outcomes }));
-  return 0;
+  const clean = Object.keys(outcomes).every((k) => k === "kept") && unindexed === 0;
+  console.log(JSON.stringify({ mode: "apply", ...plan.counts, workspacesChosen: chosen.length, ...timing, outcomes, unindexed }));
+  return clean ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
