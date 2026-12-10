@@ -391,6 +391,8 @@ edited`, `a filed meeting offers no second editor of its own`,
 the last one being the fixture and the demo console, which are desktop-width
 consoles with no `+` in that corner at all.
 
+Dec 9 2026, owner: the floating + goes; New meeting and Resume live at the top of the Meetings panel, opened from the rail's calendar icon; the file list's New menu makes notes, folders, drawings and tables.
+
 ### The phone has a meter, and it always did
 
 **The claim that was never checked.** `capture/level.ts` argued that a level

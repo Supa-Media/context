@@ -32,6 +32,7 @@ import {
 } from "../../meetings/resume";
 import { useMeetingsSnapshot, useTick } from "../../meetings/useMeetings";
 import { MeetingLists } from "./MeetingLists";
+import { MeetingStarts } from "./MeetingStarts";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { useFieldFont } from "../../design/fieldFont";
 
@@ -79,6 +80,8 @@ export function MeetingsTab({
   onOpenNote,
   onJoin = null,
   pastFrom = null,
+  onNewMeeting = null,
+  resume = null,
 }: {
   /**
    * Open a finished meeting's note in the console, by its href.
@@ -95,7 +98,12 @@ export function MeetingsTab({
    * Past then lists this device's recordings alone.
    */
   pastFrom?: readonly PastWorkspace[] | null;
+  /** Start a meeting, from the top of the list; `null` hides it. */
+  onNewMeeting?: (() => void) | null;
+  /** Carry on a meeting that just stopped (`resumeRowFor`); `null` hides the row. */
+  resume?: { detail: string; onResume: () => void } | null;
 }) {
+  const styles = useThemedStyles(makeStyles);
   const snapshot = useMeetingsSnapshot();
   const live = snapshot.live;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -136,14 +144,14 @@ export function MeetingsTab({
     );
   }
 
+  // New meeting and Resume, at the top of the list only (see `MeetingStarts`).
   return (
-    <MeetingLists
-      records={snapshot.records}
-      onOpenRecord={setOpenId}
-      onOpenNote={onOpenNote}
-      onJoin={onJoin}
-      pastFrom={pastFrom}
-    />
+    <View style={styles.listFrame}>
+      <MeetingStarts onNewMeeting={onNewMeeting} resume={resume} />
+      <View style={styles.listBody}>
+        <MeetingLists records={snapshot.records} onOpenRecord={setOpenId} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} />
+      </View>
+    </View>
   );
 }
 
@@ -604,6 +612,8 @@ function Stranded({ record }: { record: MeetingRecord }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     body: { paddingBottom: space.x4 },
+    listFrame: { flex: 1, minHeight: 0 },
+    listBody: { flex: 1, minHeight: 0 },
     liveFrame: { flex: 1, minHeight: 0 },
     liveScroll: { flex: 1 },
     liveBody: { paddingBottom: space.x4, paddingHorizontal: space.x4, paddingTop: space.x2 },

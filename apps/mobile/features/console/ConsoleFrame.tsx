@@ -81,7 +81,6 @@ import {
   consoleSyncSheet,
 } from "./layout/sheets";
 import { consoleBarDialogs } from "./layout/barDialogs";
-import { consoleCreateButton } from "./layout/createButton";
 import { consolePalette } from "./layout/palette";
 import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
@@ -351,7 +350,7 @@ export function ConsoleFrame({
   }, [actionsEntry]);
 
   const {
-    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, startMeetingFlow, meetingSheet, startMeeting,
+    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, meetingSheet, startMeeting,
     joinMeeting, canCreate, openAsideAt, approvals, resumeRow, voiceHost,
   } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true });
 
@@ -449,7 +448,7 @@ export function ConsoleFrame({
     shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
-  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen });
+  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, onNewMeeting: startMeeting, resume: resumeRow });
   // An account's own surface, and a visitor has no account.
   const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere, inline: settingsInline }) : null;
   return (
@@ -655,10 +654,6 @@ export function ConsoleFrame({
           toolbar already owns the safe area. See `ToastHost`.
         */}
         <ToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
-
-        {consoleCreateButton({
-          data, phone, startMeetingFlow, resumeRow, setBarDialog, joinMeeting, mailOpen: mailRoute?.open === true,
-        })}
 
         {/*
           The panel, opened by anything above the frame that cannot reach

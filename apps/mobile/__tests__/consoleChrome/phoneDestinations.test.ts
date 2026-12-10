@@ -85,70 +85,25 @@ describe("the phone reaches a destination with nothing opened first", () => {
     app.unmount();
   });
 
-  test("the + is in the corner of a pointer console, on every route it has", () => {
+  test("a pointer console draws no floating +, on a folder page or on the map", () => {
     /*
-      THE MOUNT, WHICH IS THE HALF NO UNIT TEST OF THE BUTTON CAN SEE.
-
-      `CreateButton` has its own tests for what it draws and what its menu
-      offers. Those pass just as happily if nothing in the product ever renders
-      it — which is exactly the defect being guarded here, and the one the
-      microphone it replaced actually shipped: the corner was drawn by
-      `NoteEditor`, so it existed on a note and nowhere else. The owner's words
-      are the requirement: *"it should show up all the time, even when on a
-      folder page, and not just show up when on a note."*
-
-      So this asserts the *layout* draws it, at a context route with no note
-      selected — which is a folder page, and the state a console arrives in.
+      The corner's + went on Dec 9 2026. Its two rows that were not files, New
+      meeting and Resume, are at the top of the Meetings panel instead
+      (`asidePanelRender.test.ts`), and the file rows are the file list's own
+      New menu. So the desktop layout mounts nothing in the corner, on any route,
+      and the corner holds no second control beside the microphone either.
     */
     mockConsoleState.pathname = "/console/@nora";
-    const app = mountConsole(1280);
-    expect(app.find("console-create")).not.toBeNull();
-    app.unmount();
-  });
+    const folder = mountConsole(1280);
+    expect(folder.find("console-create")).toBeNull();
+    expect(folder.find("voice-button")).toBeNull();
+    folder.unmount();
 
-  test("...and on Map, which has no file tree and no note at all", () => {
     // Restored by `afterEach`, not here: see the note there.
     mockConsoleState.pathname = "/console/map";
-    const app = mountConsole(1280);
-    expect(app.find("console-create")).not.toBeNull();
-    app.unmount();
-  });
-
-  test("pressing it offers everything a console starts", () => {
-    const app = mountConsole(1280);
-    app.press(app.find("console-create"));
-
-    // The menu is a `Menu`, which react-native-web portals out of the tree.
-    for (const label of ["New meeting", "New note", "New drawing", "New folder"]) {
-      expect([label, document.body.textContent?.includes(label)]).toEqual([label, true]);
-    }
-    app.unmount();
-  });
-
-  /**
-   * Chat was removed from the console entirely (Dev2, 2026-10-10: "remove chat
-   * from the sidebar entirely"), so no row offers one.
-   */
-  test("no conversation is offered", () => {
-    const app = mountConsole(1280);
-    app.press(app.find("console-create"));
-
-    expect(document.body.textContent).not.toContain("New chat");
-    expect(document.body.textContent).toContain("New note");
-    app.unmount();
-  });
-
-  test("and the corner holds no second control: the microphone is not drawn beside it", () => {
-    /*
-      One corner, one control. `oneMicrophone.test.ts` holds the editor's half
-      through the real editor; this is the one that can see both at once,
-      because it mounts the console that supplies the `+` and the note that
-      used to supply the microphone.
-    */
-    const app = mountConsole(1280);
-    expect(app.find("console-create")).not.toBeNull();
-    expect(app.find("voice-button")).toBeNull();
-    app.unmount();
+    const map = mountConsole(1280);
+    expect(map.find("console-create")).toBeNull();
+    map.unmount();
   });
 
   test("a phone draws no floating + at all, because its bottom row carries one", () => {

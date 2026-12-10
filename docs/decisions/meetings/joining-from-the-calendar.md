@@ -52,6 +52,8 @@ column, and it pushed the tree down and back. Of four placements (project files
 meeting already starts and which is on every console page. Putting it back in
 the sidebar is the reversal; `__tests__/meetingsJoin.test.ts` holds the pill.
 
+Dec 9 2026, owner: the floating + went, and with it the pill that sat on its line. Until the card at the rail's calendar icon lands, the next meeting is joined from the Meetings panel's Today list, whose Join is the shared outline Button.
+
 **Which events are meetings.** Timed, not cancelled, not declined, and with a
 call link or another person on it. Holds, birthdays and all-day blocks are not
 offered. A meeting two of the person's accounts were both invited to shows

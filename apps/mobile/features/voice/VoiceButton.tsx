@@ -136,9 +136,10 @@ export function VoiceButton({
    *    `oneMicrophone.test.ts` exists for; the key has since gone and the
    *    condition has not, because what it protects is the corner rather than the
    *    glyph.
-   *  - **The console at every pointer density**, because the corner is the `+`
-   *    now (`features/console/CreateButton.tsx`) and there is one corner. The
-   *    microphone did not lose its door in the trade: "Dictate here" is on the
+   *  - **The console at every pointer density**, because the corner is kept
+   *    empty of a floating control (the `+` that took it went on Dec 9 2026)
+   *    and there is one corner. The microphone did not lose its door in the
+   *    trade: "Dictate here" is on the
    *    note's own context menu, where the caret is, and `startDictation` is how
    *    it reaches this component.
    *

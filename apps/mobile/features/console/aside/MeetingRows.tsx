@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
@@ -31,7 +32,7 @@ export function MeetingRow({
   testID,
 }: {
   when: string;
-  /** `now` draws the column in the accent: the meeting the row's pill is filled for. */
+  /** `now` draws the column in ink, heavier: the meeting next up. */
   whenTone?: "muted" | "now";
   title: string;
   /** Draw `end` without hover: the meeting next up. */
@@ -80,34 +81,25 @@ export function MeetingRow({
   );
 }
 
-/** The small Join pill: filled for the meeting next up, outlined for the rest. */
+/**
+ * The row's Join: the shared outline Button, the same for every meeting. It was
+ * a pill, filled in the pale purple for the meeting next up; the guide allows
+ * one solid button per view and never that fill (the owner's mock, Dec 9 2026).
+ * `filled` is kept so callers need not change, and draws nothing different.
+ */
 export function JoinPill({
   label,
-  filled,
   onPress,
   accessibilityLabel,
   testID,
 }: {
   label: string;
-  filled: boolean;
+  filled?: boolean;
   onPress: () => void;
   accessibilityLabel: string;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable
-      onPress={onPress}
-      role="button"
-      accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.pill, filled && styles.pillFilled, pressed && styles.pressed]}
-      testID={testID}
-    >
-      <Text variant="mini" style={filled ? styles.pillFilledLabel : styles.pillLabel}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+  return <Button kind="quiet" size="sm" label={label} onPress={onPress} accessibilityLabel={accessibilityLabel} testID={testID} />;
 }
 
 /** The open-note mark at the end of a past row, shown on hover. */
@@ -161,18 +153,9 @@ const makeStyles = (colors: Colors) =>
     },
     rowHover: { backgroundColor: colors.surface3 },
     when: { width: 64, color: colors.muted, fontVariant: ["tabular-nums"] },
-    whenNow: { color: colors.accentText, fontWeight: "600" },
+    // In ink, heavier: blue is only for where you are, never for status (the guide).
+    whenNow: { color: colors.text, fontWeight: "600" },
     title: { flex: 1, minWidth: 0, color: colors.text, fontWeight: "400" },
-    pill: {
-      paddingVertical: 1,
-      paddingHorizontal: 10,
-      borderRadius: radii.pill,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.lineStrong,
-    },
-    pillFilled: { backgroundColor: colors.accent, borderColor: colors.accent },
-    pillLabel: { color: colors.text },
-    pillFilledLabel: { color: colors.ink },
     square: {
       width: 24,
       height: 24,

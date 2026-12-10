@@ -18,8 +18,8 @@ import { BrowsePane } from "../console/panes/BrowsePane";
 import { ContextStrip, CurrentContextPill } from "../console/ContextStrip";
 import { ShareDialog } from "../console/files/ShareDialog";
 import { NavBandProvider } from "../console/NavBand";
-import { CreateButton } from "../console/CreateButton";
 import { AsidePanel } from "../console/aside/AsidePanel";
+import { seedMeetingJoin } from "./MeetingJoinFixture";
 import { meetings } from "../meetings/controller";
 import { fakeGateway } from "../meetings/fakeGateway";
 import { notesOnlyRecorder } from "../meetings/capture";
@@ -113,13 +113,19 @@ export function fixtureTabs(count: number | null): TabsState {
 
 export function AppFrameVisualFixture({
   panel = false,
-  fakeMeeting = panel,
+  meetingsList = false,
+  fakeMeeting = panel && !meetingsList,
   onOpenNote = null,
   shape,
-  resume = null,
   aside: asideOverride,
 }: {
   panel?: boolean;
+  /**
+   * `?panel=meetings-list`: the Meetings panel open beside the note on today's
+   * list, with New meeting and Resume at its top, instead of a meeting running.
+   * Seeds the calendar store and the Past list as `MeetingJoinFixture` does.
+   */
+  meetingsList?: boolean;
   /**
    * The right panel's contents, instead of `AsidePanel`. For `TexChatFixture`, which
    * needs the Tex tab fed by a fake chat (`AsidePanel` reaches the network itself).
@@ -141,13 +147,14 @@ export function AppFrameVisualFixture({
    * exactly as the artboards draw it.
    */
   shape?: { data?: (data: ConsoleData) => ConsoleData; tabs?: TabsState };
-  /** The `+`'s Resume meeting row, as `console/_layout` builds it. `null` draws none. */
-  resume?: { detail: string; onResume: () => void } | null;
 }) {
   const fixtureData = useE2EFixtureConsoleData();
   const data = shape?.data === undefined ? fixtureData : shape.data(fixtureData);
   const tabs = shape?.tabs ?? TABS;
   useFakeMeeting(fakeMeeting);
+  useEffect(() => {
+    if (meetingsList) seedMeetingJoin("panel-new");
+  }, [meetingsList]);
   const mapOpen = useMapRoute()?.open === true;
   /*
     A context, not the landing route.
@@ -404,36 +411,19 @@ export function AppFrameVisualFixture({
             <AsidePanel
               started={1}
               onOpenNote={onOpenNote}
+              {...(meetingsList
+                ? {
+                    onJoin: () => {},
+                    onNewMeeting: () => {},
+                    resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
+                  }
+                : {})}
             />
           ) : undefined)
         }
       >
         <BrowsePane data={data} />
         {panel ? <OpenAside /> : null}
-        {/*
-          THE CORNER, WHICH THE LAYOUT OWNS AND THIS FIXTURE REPLACES.
-
-          `console/_layout` mounts `CreateButton` inside the frame's editor
-          region — that is what makes it independent of whether a note is open
-          — so a board that left it out would screenshot the one corner of the
-          console that changed, with the control missing. `compact` is passed
-          exactly as the layout passes it: a phone's seven keys already carry
-          both verbs, and the component draws nothing there.
-        */}
-        <CreateButton
-          compact={phone}
-          resume={resume}
-          onNewMeeting={() => {}}
-          onNewNote={() => {}}
-          onNewDrawing={() => {}}
-          onNewSheet={() => {}}
-          onNewFolder={() => {}}
-          /*
-            Offered on this board, because the question it is gated on in the
-            product — does this context have a model key — has no answer here
-            and the row is what a reviewer is looking at.
-          */
-        />
         {sharing ? (
           <ShareDialog
             path="1-projects/context-lc.md"

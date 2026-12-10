@@ -148,9 +148,11 @@ function mountHome(width = 1280) {
 describe("the homepage is the console's frame", () => {
   test("the console's own controls are on it", () => {
     const home = mountHome();
-    for (const id of ["account-switcher", "browse-read", "browse-share", "console-status", "console-create"]) {
+    for (const id of ["account-switcher", "browse-read", "browse-share", "console-status"]) {
       expect({ id, drawn: home.find(id) !== null }).toEqual({ id, drawn: true });
     }
+    // The corner's + went on Dec 9 2026; its meeting and resume rows are at the top of the Meetings panel.
+    expect(home.find("console-create")).toBeNull();
     // The console's workspace name, at the foot where the app has it.
     expect(home.find("account-switcher")!.getAttribute("aria-label")).toMatch(/^Visitor, in @context/);
   });
@@ -397,9 +399,8 @@ describe("the homepage is the console's frame", () => {
   });
 
   test("nothing on it asks the server anything", async () => {
-    const home = mountHome();
+    mountHome();
     await act(async () => {});
-    home.press(home.find("console-create"));
     await act(async () => {});
     expect(mockServer).toEqual([]);
   });

@@ -25,11 +25,13 @@ export interface VoiceHost {
   /** Opens the meeting's own destination sheet. See `VoiceSheet`. */
   onRecordMeeting: () => void;
   /**
-   * Whether this console draws the `+` in the corner the microphone used to own.
+   * Whether this console draws a floating control in the corner the microphone
+   * used to own.
    *
-   * True in the real console at every pointer density — `CreateButton` is
-   * mounted by the layout there, and two floating controls in one corner is the
-   * defect `oneMicrophone.test.ts` exists for, with a different glyph on it.
+   * True in the real console at every pointer density. The corner's `+` went on
+   * Dec 9 2026, and the corner stays empty rather than taking the microphone
+   * back: two floating controls in one corner is the defect
+   * `oneMicrophone.test.ts` exists for. Dictation is on the note's context menu.
    *
    * **It is a fact the host publishes rather than a density the editor
    * derives**, and that distinction is load-bearing: `E2EFixtureScreen` and the

@@ -223,7 +223,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const tabs = first(params.tabs);
     return (
       <AppFrameVisualFixture
-        panel={first(params.panel) === "meetings"}
+        panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
+        meetingsList={first(params.panel) === "meetings-list"}
         shape={{
           ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
           // The empty states drawn in the real window: a missing note, and nothing open (guide 7).
