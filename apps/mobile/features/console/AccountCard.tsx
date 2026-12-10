@@ -166,7 +166,7 @@ export function AccountCard({
                         <View style={styles.leading}>{row.leading}</View>
                       )}
                       {row.checked === true ? (
-                        <SketchBox look="marker" color={colors.hintBorder} seed={row.label} style={styles.current}>
+                        <SketchBox look="marker" color={colors.hereWash} opaque seed={row.label} style={styles.current}>
                           {words}
                         </SketchBox>
                       ) : (
