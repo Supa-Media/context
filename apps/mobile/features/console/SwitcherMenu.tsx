@@ -399,8 +399,8 @@ export function SwitcherMenu({
     ...(onSignOut && canReport
       ? [{ id: "feedback", label: "Send feedback", leading: glyph("bug"), testID: "switcher-feedback" }]
       : []),
-    // Until the file list ends with Trash (the mock), the card keeps the way to it.
-    ...((phoneNamed || !phone) && trash !== undefined
+    // A pointer layout's file list ends with Trash (#677, the approved mock); the phone's card keeps it.
+    ...(phoneNamed && trash !== undefined
       ? [{ id: "trash", label: "Trash", leading: glyph("trash"), testID: "switcher-trash" }]
       : []),
     ...(whatsNew
