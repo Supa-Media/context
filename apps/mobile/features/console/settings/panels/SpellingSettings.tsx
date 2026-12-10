@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
 import { Switch } from "../../../design/components/Switch";

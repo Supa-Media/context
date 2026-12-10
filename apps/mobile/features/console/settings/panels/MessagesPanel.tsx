@@ -201,7 +201,6 @@ function WhatsCopied({
   backup: ReturnType<typeof useBackupStatus>;
   files: MessagesBackupFiles | undefined;
 }) {
-  const styles = useThemedStyles(makeStyles);
   if (files === undefined || backup.setFiles === null) {
     return (
       <Text variant="paneSub" testID="messages-files-outdated">
