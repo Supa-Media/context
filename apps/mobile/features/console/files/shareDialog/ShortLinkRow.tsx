@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles } from "../../../design/theme";
@@ -123,16 +124,7 @@ export function ShortLinkRow({
                   testID="share-short-link-name"
                 />
               </View>
-              <Pressable
-                accessibilityLabel="Claim"
-                aria-disabled={!wellFormed || busy}
-                disabled={!wellFormed || busy}
-                testID="share-short-link-claim"
-                style={[styles.footButton, styles.smallButton, (!wellFormed || busy) && { opacity: 0.45 }]}
-                onPress={claim}
-              >
-                <Text style={styles.footLabel}>Claim</Text>
-              </Pressable>
+              <Button label="Claim" kind="quiet" size="sm" disabled={!wellFormed || busy} onPress={claim} testID="share-short-link-claim" />
             </View>
             {share.audience !== "anyone" ? null : (
               <Text variant="meta" style={[metaStyle, { marginTop: 6 }]} testID="share-short-link-warning">

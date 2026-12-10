@@ -18,6 +18,7 @@
 
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType, radii, space, touchType } from "../../../../design/tokens";
@@ -117,9 +118,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
           <Text variant="treeMeta" style={[styles.muted, styles.trail]} numberOfLines={1}>{`${trail} / ${areaTitle(seat.name)}`}</Text>
         )}
         {top !== undefined ? null : (
-          <Pressable onPress={() => onOpen(seat.folder)} role="button" accessibilityLabel={`Open ${areaTitle(seat.name)}`} style={styles.openButton} testID="area-panel-open">
-            <Text variant="treeMeta" style={styles.openWord}>Open area</Text>
-          </Pressable>
+          <Button label="Open area" kind="primary" size="sm" onPress={() => onOpen(seat.folder)} accessibilityLabel={`Open ${areaTitle(seat.name)}`} style={{ marginLeft: 30 }} testID="area-panel-open" />
         )}
       </View>
       {problem === null ? null : (
@@ -134,9 +133,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
             {metric?.name ?? (onPick === undefined ? "No metric yet" : "No metric")}
           </Text>
           {onPick === undefined ? null : (
-            <Pressable onPress={() => onPick(seat)} role="button" accessibilityLabel={metric === undefined ? "Pick a metric" : "Change metric"} style={styles.pick} testID="area-panel-pick">
-              <Text variant="treeMeta" style={styles.pickWord}>{metric === undefined ? "Pick a metric" : "Change"}</Text>
-            </Pressable>
+            <Button label={metric === undefined ? "Pick a metric" : "Change"} kind="quiet" size="sm" onPress={() => onPick(seat)} accessibilityLabel={metric === undefined ? "Pick a metric" : "Change metric"} testID="area-panel-pick" />
           )}
         </View>
         {metric === undefined ? null : (
@@ -171,9 +168,7 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
           <View style={styles.proposed} testID="area-panel-proposed">
             <Text variant="treeMeta" style={styles.muted}>Proposed target, not agreed yet.</Text>
             {!canEdit ? null : (
-              <Pressable onPress={agree} role="button" accessibilityLabel="Mark the target agreed" style={styles.pick} testID="area-panel-agree">
-                <Text variant="treeMeta" style={styles.pickWord}>Mark agreed</Text>
-              </Pressable>
+              <Button label="Mark agreed" kind="quiet" size="sm" onPress={agree} accessibilityLabel="Mark the target agreed" testID="area-panel-agree" />
             )}
           </View>
         )}
@@ -285,8 +280,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     title: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600" },
     // Under the name, as the prototype draws it.
-    openButton: { alignSelf: "flex-start", marginLeft: 30, paddingVertical: space.x1, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
-    openWord: { color: colors.surface, fontWeight: "600" },
     close: { padding: space.x1, borderRadius: radii.sm },
     problem: { color: colors.critText },
     // A hairline between sections, as the prototype draws them.
@@ -296,8 +289,6 @@ const makeStyles = (colors: Colors) =>
     trail: { marginLeft: 30, marginTop: -space.x2 },
     metricHead: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     metricName: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
-    pick: { paddingVertical: 2, paddingHorizontal: space.x2, borderRadius: radii.sm, backgroundColor: colors.accentDim },
-    pickWord: { color: colors.accentText, fontWeight: "600" },
     noData: { color: colors.muted },
     // Wraps the goal under the value in a narrow panel instead of running off its edge.
     valueLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },

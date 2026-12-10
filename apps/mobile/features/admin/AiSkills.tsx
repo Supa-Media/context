@@ -370,7 +370,7 @@ function SkillPanel({
         <View style={styles.confirm} testID="admin-ai-skill-confirm">
           <OneWay testID="admin-ai-skill-warning">{`Tex stops reading ${row.title} from the next text.`}</OneWay>
           <View style={styles.buttons}>
-            <Quiet label="Turn off" tone="crit" disabled={busy} onPress={onTexOff} testID="admin-ai-skill-tex-off" />
+            <Quiet label="Turn off" disabled={busy} onPress={onTexOff} testID="admin-ai-skill-tex-off" />
             <Quiet label="Keep" onPress={onKeep} testID="admin-ai-skill-tex-keep" />
           </View>
         </View>

@@ -34,6 +34,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
@@ -416,26 +417,23 @@ export function ShareDialog({
                   just gone public copied the one that showed their reader
                   nothing.
                 */}
-                <Pressable
-                  accessibilityLabel="Copy link"
-                  testID={openLink === undefined ? "share-copy-link" : "share-open-link"}
-                  style={[styles.footButton, compact && styles.footButtonCompact]}
+                <Button
+                  label="Copy link"
+                  kind="quiet"
+                  size={compact ? "lg" : "md"}
+                  leading={<Icon name="link" size={16} color={colors.text} />}
                   onPress={() => copyAndClose({ kind: openLink === undefined ? "team" : "link", path })}
-                >
-                  <Icon name="link" size={16} color={colors.text} />
-                  <Text style={[styles.footLabel, compact && styles.footLabelCompact]}>Copy link</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityLabel="Done"
-                  role="button"
-                  testID="share-done"
-                  style={[styles.footButton, styles.footPrimary, compact && styles.footButtonCompact]}
+                  style={compact ? { flexGrow: 1, flexBasis: 0 } : undefined}
+                  testID={openLink === undefined ? "share-copy-link" : "share-open-link"}
+                />
+                <Button
+                  label="Done"
+                  kind="primary"
+                  size={compact ? "lg" : "md"}
                   onPress={onClose}
-                >
-                  <Text style={[styles.footLabel, styles.footPrimaryLabel, compact && styles.footLabelCompact]}>
-                    Done
-                  </Text>
-                </Pressable>
+                  style={compact ? { flexGrow: 1, flexBasis: 0 } : undefined}
+                  testID="share-done"
+                />
               </View>
             )}
           </Pressable>

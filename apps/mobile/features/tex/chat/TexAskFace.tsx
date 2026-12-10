@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { useFieldFont } from "../../design/fieldFont";
@@ -214,20 +215,16 @@ export function AskButton({
   accessibilityLabel: string;
   testID: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const primary = variant === "primary";
   return (
-    <Pressable
+    <Button
+      label={label}
+      kind={variant === "primary" ? "primary" : "quiet"}
+      size="md"
+      disabled={disabled === true}
       onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: disabled === true }}
-      style={[styles.button, primary ? styles.buttonPrimary : styles.buttonGhost, disabled === true && styles.buttonDisabled]}
       testID={testID}
-    >
-      <Text style={[styles.buttonText, primary ? styles.buttonTextPrimary : styles.buttonTextGhost]}>{label}</Text>
-    </Pressable>
+    />
   );
 }
 
@@ -325,13 +322,6 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x3,
       paddingBottom: space.x3,
     },
-    button: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: radii.sm, borderWidth: 1 },
-    buttonPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
-    buttonGhost: { backgroundColor: "transparent", borderColor: "transparent" },
-    buttonDisabled: { opacity: 0.5 },
-    buttonText: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600" },
-    buttonTextPrimary: { color: colors.ink },
-    buttonTextGhost: { color: colors.muted },
     sending: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x3, paddingBottom: space.x3 },
     sendingText: { fontSize: pointerType.meta, color: colors.muted },
     footer: { paddingHorizontal: space.x3, paddingBottom: 10 },

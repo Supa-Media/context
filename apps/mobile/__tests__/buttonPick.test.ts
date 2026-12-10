@@ -76,3 +76,22 @@ describe("Button, the owner's 11:33 PM pick", () => {
     expect(css(byTestId("b")).backgroundColor).toBe(rgb(lightPalette.crit));
   });
 });
+
+describe("Button, finished for the callers moved onto it (UI guide row 2)", () => {
+  test("a button that opens a menu says so", () => {
+    mount(createElement(Button, { kind: "quiet", label: "Choose group", hasPopup: "menu", onPress: () => {}, testID: "b" }));
+    expect(byTestId("b").getAttribute("aria-haspopup")).toBe("menu");
+  });
+
+  test("a plain button carries no popup noise", () => {
+    mount(createElement(Button, { kind: "quiet", label: "Copy link", onPress: () => {}, testID: "b" }));
+    expect(byTestId("b").hasAttribute("aria-haspopup")).toBe(false);
+  });
+
+  test("the press reaches the caller with its event, so a menu can open where it was pressed", () => {
+    let got: unknown = null;
+    mount(createElement(Button, { kind: "quiet", label: "More", onPress: (event) => { got = event; }, testID: "b" }));
+    act(() => byTestId("b").click());
+    expect(got).not.toBeNull();
+  });
+});

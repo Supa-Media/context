@@ -17,6 +17,7 @@ import type { JobDetail, JobStep } from "./texPageTypes";
 import { useTexJob } from "./useTexPage";
 import { TexHistoryLines } from "../history/TexHistoryLines";
 import { radii } from "../../design/tokens/radii";
+import { Button } from "../../design/components/Button";
 
 type LiveFrame = Extract<Frame, { running: true }>;
 
@@ -211,27 +212,8 @@ export function TexJobPage(props: TexJobPageProps) {
               style={[pageStyles(colors).input, styles.input, field]}
               testID="tex-steer-input"
             />
-            <Pressable
-              accessibilityRole="button"
-              onPress={send}
-              disabled={!canSend}
-              style={styles.button}
-              testID="tex-steer-send"
-            >
-              <T size={13} weight="500">
-                Send
-              </T>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void page.act({ type: "stop", job: id })}
-              style={styles.button}
-              testID="tex-stop"
-            >
-              <T size={13} weight="500" tone="crit">
-                Stop
-              </T>
-            </Pressable>
+            <Button label="Send" kind="quiet" size="md" onPress={send} disabled={!canSend} testID="tex-steer-send" />
+            <Button label="Stop" kind="quiet" size="md" onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
           </View>
         ) : null}
 
@@ -301,13 +283,4 @@ const makeStyles = (colors: Colors) =>
     },
     steer: { flexDirection: "row", gap: 8, alignItems: "center" },
     input: { flex: 1, minWidth: 0 },
-    button: {
-      height: 36,
-      borderRadius: radii.sm,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface,
-      justifyContent: "center",
-    },
   });

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { leading, pointerType as t, radii } from "../tokens";
 import { useScheme, useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
@@ -89,6 +89,12 @@ const heroLabel: Record<HeroVariant, TextVariant> = {
 
 const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 44 };
 const GLYPH: Record<ButtonSize, number> = { sm: 14, md: 16, lg: 18 };
+/** What each size adds above and below to reach a 44 touch target. */
+const TOUCH_SLOP: Record<ButtonSize, { top: number; bottom: number }> = {
+  sm: { top: 8, bottom: 8 },
+  md: { top: 4, bottom: 4 },
+  lg: { top: 0, bottom: 0 },
+};
 /** One corner for every size: 10 (the owner, 2026-12-08, 11:33 PM ET: "a regular solid button, 10 corners"). */
 const radiusOf = (_size: ButtonSize) => radii.control;
 
@@ -108,7 +114,8 @@ export const DialogButtonSizeContext = createContext<ButtonSize | null>(null);
 export interface ButtonProps {
   /** The words; for `kind="icon"` it is what the button announces instead. */
   label: string;
-  onPress?: () => void;
+  /** Gets the press event, so a button that opens a menu can anchor it where it was pressed. */
+  onPress?: (event: GestureResponderEvent) => void;
   kind?: ButtonKind;
   size?: ButtonSize;
   tone?: "danger";
@@ -124,6 +131,8 @@ export interface ButtonProps {
   style?: ViewStyle;
   /** Defaults to `label`; set it when the label alone is not self-describing. */
   accessibilityLabel?: string;
+  /** "menu" when the button opens a menu, so a screen reader says so. */
+  hasPopup?: "menu" | "dialog";
   testID?: string;
 }
 
@@ -147,6 +156,7 @@ function SizedButton({
   leading,
   style,
   accessibilityLabel,
+  hasPopup,
   testID,
 }: ButtonProps & { shape: Shape }) {
   const styles = useThemedStyles(makeSizedStyles);
@@ -167,8 +177,13 @@ function SizedButton({
       role="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
+      {...(hasPopup === undefined
+        ? {}
+        : ({ "aria-haspopup": hasPopup } as unknown as { "aria-haspopup": string }))}
       disabled={disabled}
       onPress={onPress}
+      // Every press target is 44 on touch; the drawing may be smaller (UI guide, 3-components).
+      hitSlop={TOUCH_SLOP[drawn]}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}

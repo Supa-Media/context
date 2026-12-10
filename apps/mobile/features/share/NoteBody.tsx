@@ -375,7 +375,7 @@ function ButtonRow({ runs }: { runs: readonly Inline[] }) {
         };
         // The app's rule for an action row: one primary, the rest links.
         return index === 0 ? (
-          <Button key={index} label={run.text} variant="accent" onPress={follow} testID="note-button" />
+          <Button key={index} label={run.text} kind="primary" onPress={follow} testID="note-button" />
         ) : (
           <TextLink key={index} label={run.text} onPress={follow} testID="note-button" />
         );

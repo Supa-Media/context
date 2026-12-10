@@ -13,6 +13,7 @@ import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import { useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
@@ -195,11 +196,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         {/* Refresh is mail to the bot: with no webhook and no check-ins nothing would reach it. */}
         {canWrite && health?.state !== "not set up" ? (
           <View style={styles.refreshBox}>
-            <Pressable onPress={() => void refresh()} disabled={refreshing} style={[styles.smallButton, refreshing && styles.dim]} accessibilityLabel={`Ask ${bot.name} to refresh its setup, name and logo`} testID="bot-panel-refresh">
-              <Text variant="treeMeta" style={styles.smallWord}>
-                {refreshing ? "Sending…" : "Refresh"}
-              </Text>
-            </Pressable>
+            <Button label={refreshing ? "Sending…" : "Refresh"} kind="quiet" size="sm" onPress={() => void refresh()} disabled={refreshing} accessibilityLabel={`Ask ${bot.name} to refresh its setup, name and logo`} testID="bot-panel-refresh" />
             {lastRefreshed !== undefined ? (
               <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-refreshed">
                 {`Refreshed ${timeLabel(lastRefreshed)}`}
@@ -334,15 +331,11 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
   return (
     <View style={styles.composer} testID="bot-panel-composer">
       {hasMine ? (
-        <Pressable onPress={go} style={styles.smallButton} testID="bot-panel-open-mail">
-          <Text variant="treeMeta" style={styles.smallWord}>{`Open your mail with ${bot.name}`}</Text>
-        </Pressable>
+        <Button label={`Open your mail with ${bot.name}`} kind="quiet" size="sm" onPress={go} testID="bot-panel-open-mail" />
       ) : (
         <View style={styles.write}>
           <TextField label={`Mail ${bot.name}`} labelHidden size="sm" containerStyle={styles.flexField} value={text} onChangeText={setText} onSubmitEditing={go} accessibilityLabel={`Mail ${bot.name}`} placeholder={`Mail ${bot.name}…`} testID="bot-panel-input" />
-          <Pressable role="button" onPress={go} style={styles.send} testID="bot-panel-send">
-            <Text variant="treeMeta" style={styles.sendWord}>Send</Text>
-          </Pressable>
+          <Button label="Send" kind="primary" size="sm" onPress={go} testID="bot-panel-send" />
         </View>
       )}
       <Text variant="treeMeta" style={styles.muted} testID="bot-panel-mail-note">
@@ -369,9 +362,6 @@ const makeStyles = (colors: Colors) =>
     lockRow: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingBottom: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
     lock: { flexGrow: 1, flexShrink: 1, color: colors.muted },
     refreshBox: { alignItems: "flex-end", gap: 2, flexShrink: 0 },
-    dim: { opacity: 0.6 },
-    smallButton: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
-    smallWord: { color: colors.text, fontWeight: "600" },
     tabs: { flexDirection: "row", gap: space.x1 },
     tab: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.pill },
     tabOn: { backgroundColor: colors.chipFill },
@@ -386,6 +376,4 @@ const makeStyles = (colors: Colors) =>
     composer: { gap: space.x1, paddingTop: space.x3, borderTopWidth: 1, borderTopColor: colors.line },
     write: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     flexField: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    send: { paddingVertical: 4, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
-    sendWord: { color: colors.surface, fontWeight: "600" },
   });

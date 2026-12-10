@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, radii, space } from "../../../../design/tokens";
@@ -30,11 +31,7 @@ export function SetupStepsCard({ steps, prompt }: { steps: SetupSteps; prompt: s
       </Text>
       <Step n={1} done={copied === true} center>
         <View style={styles.copyRow}>
-          <Pressable role="button" onPress={() => void copy()} style={copied === true ? styles.outline : styles.primary} testID="bot-setup-prompt-copy">
-            <Text variant="treeMeta" style={copied === true ? styles.outlineWord : styles.primaryWord}>
-              {copied === true ? "Copied" : "Copy setup prompt"}
-            </Text>
-          </Pressable>
+          <Button label={copied === true ? "Copied" : "Copy setup prompt"} kind={copied === true ? "quiet" : "primary"} size="sm" onPress={() => void copy()} testID="bot-setup-prompt-copy" />
           <Pressable role="button" aria-expanded={open} onPress={() => setOpen(!open)} style={styles.link} testID="bot-setup-prompt-toggle">
             <Text variant="treeMeta" style={styles.linkWord}>
               {open ? "Hide the prompt" : "Show the prompt"}
@@ -126,10 +123,6 @@ const makeStyles = (colors: Colors) =>
     stepBody: { flex: 1, minWidth: 0, gap: space.x1 },
     stepText: { color: colors.text2, flexShrink: 1 },
     copyRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x3 },
-    primary: { paddingVertical: 4, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
-    primaryWord: { color: colors.surface, fontWeight: "600" },
-    outline: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
-    outlineWord: { color: colors.text, fontWeight: "600" },
     promptBox: { maxHeight: 200, borderRadius: radii.sm, backgroundColor: colors.chipFill },
     link: { alignSelf: "flex-start", paddingVertical: 2 },
     linkWord: { color: colors.muted, textDecorationLine: "underline" },

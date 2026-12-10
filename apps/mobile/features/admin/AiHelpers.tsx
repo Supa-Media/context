@@ -132,7 +132,6 @@ export function AiHelpers(props: AiScreenProps & { helper: string | null }) {
                   <View style={styles.buttons}>
                     <Quiet
                       label="Allow"
-                      tone="crit"
                       onPress={() => {
                         const key = pending;
                         setPending(null);

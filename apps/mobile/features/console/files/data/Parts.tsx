@@ -5,8 +5,9 @@
  * 12.5 are 12; 10.5 is 11) and radii are the app's tokens.
  */
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -38,9 +39,8 @@ export function SectionLink({ label, onPress }: { label: string; onPress: () => 
 }
 
 /**
- * The board's `.btn`: 32 high, secondary (a quiet fill and hairline) or
- * primary (the accent), or a square one for ⋯. On a phone, 38 high and
- * stretched, as the board's header buttons are.
+ * The board's `.btn`, drawn by the shared Button: 32 high (38 on a phone, where
+ * it stretches), secondary (`quiet`) or primary, or a square one for ⋯.
  */
 export function DataButton({
   label,
@@ -60,28 +60,31 @@ export function DataButton({
   square?: boolean;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const [hovered, setHovered] = useState(false);
+  const size = compact ? "lg" : "md";
+  const style = compact ? (square ? { flexGrow: 0, flexBasis: 44 } : { flexGrow: 1, flexBasis: 0 }) : undefined;
+  if (square) {
+    return (
+      <Button
+        label={label}
+        kind="icon"
+        size={size}
+        icon={() => leading}
+        onPress={(event) => onPress({ x: event.nativeEvent.pageX ?? 0, y: event.nativeEvent.pageY ?? 0 })}
+        style={style}
+        testID={testID}
+      />
+    );
+  }
   return (
-    <Pressable
-      role="button"
-      accessibilityLabel={label}
+    <Button
+      label={label}
+      kind={kind === "pri" ? "primary" : "quiet"}
+      size={size}
+      leading={leading}
       onPress={(event) => onPress({ x: event.nativeEvent.pageX ?? 0, y: event.nativeEvent.pageY ?? 0 })}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
+      style={style}
       testID={testID}
-      style={({ pressed }) => [
-        styles.btn,
-        kind === "pri" ? styles.pri : styles.sec,
-        compact && styles.btnCompact,
-        square && (compact ? styles.squareCompact : styles.square),
-        hovered && styles.hover,
-        pressed && styles.pressed,
-      ]}
-    >
-      {leading}
-      {square ? null : <Text style={[styles.btnLabel, kind === "pri" && styles.priLabel, compact && styles.btnLabelCompact]} numberOfLines={1}>{label}</Text>}
-    </Pressable>
+    />
   );
 }
 
@@ -196,16 +199,6 @@ const makeStyles = (colors: Colors) =>
       gap: 6,
       flexShrink: 0,
     },
-    btnCompact: { height: 38, borderRadius: radii.card, flexGrow: 1, flexBasis: 0, paddingHorizontal: 8 },
-    square: { width: 32, paddingHorizontal: 0 },
-    squareCompact: { flexGrow: 0, flexBasis: 44, width: 44, paddingHorizontal: 0 },
-    sec: { backgroundColor: colors.chipFill, borderWidth: 1, borderColor: colors.line },
-    pri: { backgroundColor: colors.accent },
-    hover: { opacity: 0.9 },
-    pressed: { opacity: 0.82 },
-    btnLabel: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text },
-    btnLabelCompact: { fontSize: touchType.ui, lineHeight: 20 },
-    priLabel: { color: colors.ink },
     value: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text, flexShrink: 0 },
     valueCompact: { fontSize: touchType.ui, lineHeight: 20 },
     met: { color: colors.okText },

@@ -7,7 +7,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { fonts, leading, radii, space, useColors, useThemedStyles, Text, type Colors } from "../design";
+import { Button, fonts, leading, radii, space, useColors, useThemedStyles, Text, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { useFieldFont } from "../design/fieldFont";
 import { useCompact } from "./AdminKit";
@@ -62,15 +62,8 @@ export function Row({ children, testID }: { children: ReactNode; testID?: string
 }
 
 /** A blue word that does something, such as "+ New group". */
-export function LinkButton({ label, onPress, disabled = false, quiet = false, testID }: { label: string; onPress: () => void; disabled?: boolean; quiet?: boolean; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable role="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} testID={testID} style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.link, hovered && styles.linkHover, disabled && styles.disabled]}>
-      <Text variant="meta" style={quiet ? styles.quietText : styles.linkText}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+export function LinkButton({ label, onPress, disabled = false, testID }: { label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
+  return <Button label={label} kind="quiet" size="sm" disabled={disabled} onPress={onPress} testID={testID} />;
 }
 
 /** Off, Testers, Everyone: one control, every part the same size, blue only on the one that is on. */
@@ -216,7 +209,7 @@ export function ChipLine({
               testID={`${testID}-field`}
             />
             <LinkButton label="Add" disabled={busy || words === ""} onPress={() => void submit()} testID={`${testID}-button`} />
-            <LinkButton label="Cancel" quiet onPress={close} testID={`${testID}-cancel`} />
+            <LinkButton label="Cancel" onPress={close} testID={`${testID}-cancel`} />
           </View>
           {shown.length === 0 ? null : (
             <View style={styles.suggestions}>
@@ -259,11 +252,8 @@ const makeStyles = (colors: Colors) =>
     sectionTitle: { fontSize: pointerType.lede, lineHeight: leading(pointerType.lede, 1.4), fontWeight: "700" },
     rows: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     row: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.x4, gap: space.x3, minWidth: 0 },
-    link: { paddingHorizontal: 4, paddingVertical: 2, borderRadius: radii.sm },
     linkHover: { backgroundColor: colors.surface3 },
     linkText: { color: colors.accent, fontWeight: "500" },
-    quietText: { color: colors.muted },
-    disabled: { opacity: 0.45 },
     switch: { flexDirection: "row", alignSelf: "flex-start", borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, padding: 2, gap: 2 },
     switchWide: { alignSelf: "stretch" },
     segment: { height: 28, paddingHorizontal: 14, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },

@@ -1,5 +1,6 @@
 import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Pressable, View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import type { IconName } from "../../../design/components/icons/names";
 import { Text } from "../../../design/components/Text";
@@ -251,26 +252,18 @@ export function GeneralAccess({
               : goingPublicLine(name, entryKind)}
           </Text>
           <View style={styles.confirmActions}>
-            <Pressable
-              accessibilityLabel="Cancel"
-              style={[styles.footButton, styles.smallButton, styles.ghostButton]}
-              onPress={() => setConfirming(null)}
-            >
-              <Text style={[styles.footLabel, { color: colors.text2 }]}>Cancel</Text>
-            </Pressable>
-            <Pressable
+            <Button label="Cancel" kind="quiet" size="sm" onPress={() => setConfirming(null)} />
+            <Button
+              label={confirming === "team" ? "Open to all users" : "Create link"}
+              kind="primary"
+              size="sm"
               accessibilityLabel={confirming === "team" ? "Open to all users" : "Create link"}
               testID={confirming === "team" ? "share-confirm-all-users-yes" : "share-confirm-public-yes"}
-              style={[styles.footButton, styles.smallButton, styles.footPrimary]}
               onPress={() => {
                 setConfirming(null);
                 onSetScope?.(scope, confirming);
               }}
-            >
-              <Text style={[styles.footLabel, styles.footPrimaryLabel]}>
-                {confirming === "team" ? "Open to all users" : "Create link"}
-              </Text>
-            </Pressable>
+            />
           </View>
         </View>
       )}

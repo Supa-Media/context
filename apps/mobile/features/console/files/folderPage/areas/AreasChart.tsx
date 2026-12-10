@@ -30,6 +30,7 @@ import { MailCounts, useBotMail } from "./botHealth";
 import { useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -548,11 +549,7 @@ function EmptyBox({ seat, ctx, big = false }: { seat: Seat; ctx: Ctx; big?: bool
         </Text>
       </Pressable>
       {ctx.onAssign === null ? null : (
-        <Pressable onPress={() => ctx.onAssign?.(seat)} role="button" style={styles.assign} testID={`area-assign-${seat.folder}`}>
-          <Text variant="tree" style={styles.assignText}>
-            Assign owner
-          </Text>
-        </Pressable>
+        <Button label="Assign owner" kind="quiet" size="sm" onPress={() => ctx.onAssign?.(seat)} style={{ marginLeft: 24 }} testID={`area-assign-${seat.folder}`} />
       )}
     </View>
   );
@@ -654,8 +651,6 @@ const makeStyles = (colors: Colors) =>
     emptyName: { flexDirection: "row", alignItems: "center", gap: 8 },
     ring: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     emptyTitle: { color: colors.muted },
-    assign: { alignSelf: "flex-start", marginLeft: 24, paddingVertical: 4, paddingHorizontal: 10, borderRadius: radii.sm, backgroundColor: colors.chipFill },
-    assignText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text, fontWeight: "600" },
 
     ghost: {
       height: 44,

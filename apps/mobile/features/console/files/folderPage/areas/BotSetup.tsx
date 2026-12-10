@@ -17,6 +17,7 @@
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
+import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -149,14 +150,9 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
 
 /** Its setup prompt, copied from a button beside the webhook's own while it works. */
 function CopyPrompt({ text }: { text: string }) {
-  const styles = useThemedStyles(makeStyles);
   const [said, setSaid] = useState<string | null>(null);
   return (
-    <Pressable role="button" onPress={() => void writeClipboard(text).then((ok) => setSaid(ok ? "Copied" : "Couldn't copy"))} style={styles.button} testID="bot-setup-copy">
-      <Text variant="treeMeta" style={styles.buttonWord}>
-        {said ?? "Copy setup prompt"}
-      </Text>
-    </Pressable>
+    <Button label={said ?? "Copy setup prompt"} kind="quiet" size="sm" onPress={() => void writeClipboard(text).then((ok) => setSaid(ok ? "Copied" : "Couldn't copy"))} testID="bot-setup-copy" />
   );
 }
 
@@ -164,7 +160,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { gap: space.x2, paddingBottom: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
     eyebrow: { color: colors.muted },
-    button: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
     buttonWord: { color: colors.text, fontWeight: "600" },
     muted: { color: colors.muted },
     problem: { color: colors.critText },

@@ -293,21 +293,7 @@ function Face({ name, square = false }: { name: string; square?: boolean }) {
 
 /** The board's Cut off and Remove: red words in a red outline, quieter than a filled button. */
 export function CutButton({ label, disabled, testID, onPress }: { label: string; disabled: boolean; testID: string; onPress: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.cut, pressed && styles.cutPressed, disabled && styles.cutDisabled]}
-      testID={testID}
-    >
-      <Text variant="mini" style={styles.cutText}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+  return <Button kind="quiet" size="md" label={label} disabled={disabled} testID={testID} onPress={onPress} />;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -351,9 +337,5 @@ const makeStyles = (colors: Colors) =>
     divided: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     pressed: { backgroundColor: colors.rowSelected },
     foot: { paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-    cut: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radii.md, borderWidth: 1, borderColor: colors.critBorder },
-    cutPressed: { backgroundColor: colors.critWash },
-    cutDisabled: { opacity: 0.5 },
-    cutText: { color: colors.critText, fontWeight: "600" },
     flex: { flex: 1, minWidth: 0 },
   });

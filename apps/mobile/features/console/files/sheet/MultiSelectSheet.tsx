@@ -9,6 +9,7 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -49,11 +50,7 @@ export function MultiSelectSheet({
             {rowLabel === "" ? count : `${rowLabel} · ${count}`}
           </Text>
         </View>
-        <Pressable accessibilityRole="button" onPress={done} style={[styles.done, { backgroundColor: colors.accent }]} testID="sheet-multiselect-done">
-          <Text variant="body" style={[styles.doneText, { color: colors.ground }]}>
-            Done
-          </Text>
-        </Pressable>
+        <Button label="Done" kind="primary" size="md" onPress={done} testID="sheet-multiselect-done" />
       </View>
       <TextInput
         value={typed}
@@ -115,8 +112,6 @@ const makeStyles = (colors: Colors) =>
     titles: { flex: 1, gap: 2 },
     title: { color: colors.text, fontWeight: "600" },
     muted: { color: colors.muted },
-    done: { height: 34, paddingHorizontal: space.x3, borderRadius: radii.card, justifyContent: "center" },
-    doneText: { fontWeight: "600" },
     field: {
       height: 44,
       paddingHorizontal: space.x3,
