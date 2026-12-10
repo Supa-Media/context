@@ -73,6 +73,8 @@
     }
   ],
   "reviewed": {
+    "apps/mobile/features/console/SwitcherMenu.tsx": "The account and workspace menu's one owner: which rows it offers, at both densities. It passed 700 when AccountSheet and AccountCard (330 and the pointer card) were deleted and their rows moved here as MenuItems for the shared Menu (UI guide 3-components and 4, the account menu); the drawing is the shared Menu's.",
+    "apps/mobile/features/console/ContextStrip.tsx": "The phone's workspace strip, at 790 lines before this change; it grew by about thirty to draw the strip as plain words with the current one highlighted (UI guide 4) and to open its long-press menu from the word's rect.",
     "apps/mobile/features/console/ConsoleFrame.tsx": "The console's one composition, at 700 lines before this change; it grew by ten (one hook, one state, the button ref and its rect passed through) so the note's ••• menu opens from its button (UI guide 3-components, Menu). The menu itself is the shared Menu; nothing of it lives here.",
     "apps/mobile/__tests__/browseShare.test.ts": "One subject, sharing from the browse pane; it passed 700 when its share menus moved onto the shared Menu, which portals to the page, so each case now finds menu rows on document.body (UI guide 3-components, Menu).",
     "apps/mobile/__tests__/contextStrip.test.ts": "One subject, the phone's workspace strip and its long-press menu; it passed 700 when that menu moved onto the shared Menu, opened from the chip's rect and portalled to the page (UI guide 3-components, Menu).",
