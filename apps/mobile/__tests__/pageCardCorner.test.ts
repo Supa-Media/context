@@ -27,9 +27,8 @@ describe("the note card", () => {
     expect(Number(styles.topCard.marginRight) + space.x3).toBe(styles.editorCard.marginRight);
   });
 
-  it("sits on the chrome, not on the page's own colour, so its edges can be seen", () => {
+  it("sits on the chrome; on paper that is the page's own paper, and the hairlines draw its edges", () => {
     expect(styles.body.backgroundColor).toBe(lightColors.chromeSurface);
-    expect(lightColors.chromeSurface).not.toBe(lightColors.pageSurface);
   });
 
   it("has no rule on the folded tree's strip beside the card's own edge", () => {

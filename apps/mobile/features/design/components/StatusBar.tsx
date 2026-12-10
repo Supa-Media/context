@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { layout, space } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
@@ -98,8 +99,12 @@ export function StatusBar({
       testID={testID}
     >
       <View style={styles.group}>
-        {leading.map((segment) => (
-          <Segment key={segment.id} segment={segment} />
+        {leading.map((segment, at) => (
+          <Fragment key={segment.id}>
+            {/* One quiet "·" between facts, as the mock writes "Saved · 61 words". */}
+            {at > 0 ? <Text variant="statusBar" aria-hidden style={styles.sep}>·</Text> : null}
+            <Segment segment={segment} />
+          </Fragment>
         ))}
       </View>
       <View style={styles.spacer} />
@@ -153,6 +158,7 @@ function Segment({ segment }: { segment: StatusBarSegment }) {
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   pressable: { flexShrink: 1, cursor: "pointer" },
+  sep: { color: colors.chromeMuted },
 
   bar: {
     height: layout.statusBarHeight,
@@ -162,7 +168,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     gap: space.x3,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.chromeSurface,
     // Fixed height, so anything that does not fit is cut rather than allowed
     // to spill into the editor above.
     overflow: "hidden",

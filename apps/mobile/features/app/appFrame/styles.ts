@@ -630,9 +630,10 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
       A flat strip on the paper ground with a hairline on its top edge: the
       phone's bottom bar, drawn as a rule rather than a floating object
       (guide section 5 and R15). Opaque, so the document scrolls under its
-      top edge and not through the keys.
+      top edge and not through the keys. The page's own ground, so the bar
+      and the note read as one sheet of paper in both themes.
     */
-    backgroundColor: colors.ground,
+    backgroundColor: colors.pageSurface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
   },

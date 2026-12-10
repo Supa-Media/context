@@ -1,3 +1,4 @@
+import { atName } from "../format";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { Dot } from "../../design/components/Dot";
@@ -125,6 +126,12 @@ export function NoteLimitChip({
  * save there is checked by re-reading first, and "degrade honestly" (see
  * CLAUDE.md) means somebody has to be able to see which one they got.
  */
+/** The workspace as people write it everywhere else, "@supa"; its display name where it has no slug. */
+function workspaceWords(context: ReturnType<typeof selectedContext>): string | null {
+  if (context === null || context === undefined) return null;
+  return context.slug ? atName(context.slug) : context.displayName;
+}
+
 export function Status({
   data,
   onOpenSync,
@@ -144,7 +151,7 @@ export function Status({
     // The workspace's name, on the right of the bar (the mock). The provider
     // and bucket are no longer drawn here: the bucket's name is in the
     // segment's tooltip and in Settings → Storage.
-    storageLabel: selectedContext(data)?.displayName ?? null,
+    storageLabel: workspaceWords(selectedContext(data)),
     // How much of this context is in the hosted index, on every console route
     // rather than only in settings — which is the whole of what made a stuck
     // backfill and a working one look the same. `null` for a member, for a

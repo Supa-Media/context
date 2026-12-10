@@ -495,8 +495,8 @@ export const lightColors: Colors = {
   sharedBorder: "rgba(106,70,184,0.30)",
 
   /** See the note above: the CTA fill is dark here, and its ink is white. */
-  /** See `darkColors.chromeSurface`: the page stays lighter than its chrome. */
-  chromeSurface: "#F4F1EA",
+  /** On paper the chrome is the page's own paper, split by hairlines (Sayo's approved mock, Dec 9). */
+  chromeSurface: "#FFFDF9",
   pageSurface: "#FFFDF9",
   /** The tile behind Claude Code's mark on a mail face (`console/faces/ClaudeFace.tsx`). */
   claudeTile: "#F6E7DF",

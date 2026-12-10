@@ -373,7 +373,7 @@ describe("the storage pill on a binding with no bucket", () => {
   */
   test("the strip names the workspace — no provider code, never 'undefined' — for a folder binding", () => {
     const bare = mountConsole({ storage: FOLDER_STORAGE });
-    expect(bare.text()).toContain("Nora");
+    expect(bare.text()).toContain("@nora");
     expect(bare.text()).not.toContain("S3");
     expect(bare.text()).not.toContain("undefined");
     bare.unmount();
@@ -396,7 +396,7 @@ describe("the storage pill on a binding with no bucket", () => {
 describe("the storage pill on every other binding", () => {
   test("the strip names the workspace, with no provider · bucket code in it", () => {
     const app = mountConsole({});
-    expect(app.text()).toContain("Nora");
+    expect(app.text()).toContain("@nora");
     expect(app.text()).not.toContain("R2 · example-bucket");
     app.unmount();
   });

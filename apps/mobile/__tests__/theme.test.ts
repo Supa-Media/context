@@ -529,17 +529,16 @@ describe("the frame's surfaces", () => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 
-  test.each([
-    ["light", lightColors],
-    ["dark", darkColors],
-  ])("in %s, the page is lighter than its chrome", (_name, palette) => {
-    expect(relLum(palette.pageSurface)).toBeGreaterThan(relLum(palette.chromeSurface));
+  // On paper the window is one sheet split by hairlines (Sayo's approved mock, Dec 9); at night the page stays lighter.
+  test("in light, the chrome is the page's own paper", () => {
+    expect(lightColors.chromeSurface).toBe(lightColors.pageSurface);
   });
 
-  test.each([
-    ["light", lightColors],
-    ["dark", darkColors],
-  ])("in %s, they are far enough apart to read as two planes", (_name, palette) => {
+  test("in dark, the page is lighter than its chrome", () => {
+    expect(relLum(darkColors.pageSurface)).toBeGreaterThan(relLum(darkColors.chromeSurface));
+  });
+
+  test.each([["dark", darkColors]])("in %s, they are far enough apart to read as two planes", (_name, palette) => {
     // Not a WCAG threshold — this is two greys next to each other, where the
     // eye needs far less than text does. 1.04 is roughly the point at which a
     // large flat area stops looking like a rendering artefact.

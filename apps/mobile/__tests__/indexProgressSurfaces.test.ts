@@ -575,7 +575,7 @@ describe("A MEMBER SEES NO PERCENTAGE ON ANY SURFACE", () => {
     // empty bar.
     // The right of the bar is the workspace's name now, not "R2 · bucket" (the
     // mock); the storage code is no longer drawn.
-    expect(strip).toContain("Nora");
+    expect(strip).toContain("@nora");
   });
 });
 
