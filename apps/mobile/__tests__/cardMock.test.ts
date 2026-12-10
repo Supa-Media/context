@@ -3,7 +3,7 @@
  */
 
 /**
- * The shared Card is drawn to Sayo's approved mock ("Context pages, drawn to
+ * The shared Card is drawn to the approved mock ("Context pages, drawn to
  * the guide", Dec 9, 2026): a hairline edge in `lineStrong`, corner 10 on
  * every width, the page's paper (`surface`) inside, padding 12 x 14, no
  * shadow. Not the old tinted `surface2` box with a 16 corner on a phone.
