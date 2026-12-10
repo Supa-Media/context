@@ -140,7 +140,6 @@ export function ExplorerFoot({
           hoverStyle={styles.matchHover}
           testID="explorer-activity"
         >
-          <View style={styles.activityDot} aria-hidden />
           <Text variant="treeMeta" numberOfLines={1} style={styles.footGrow}>
             {activityLabel}
           </Text>
