@@ -555,9 +555,14 @@ export function decorationsFor(state: EditorState): DecorationSet {
       hides.push(hideMark.range(glyph.from, glyph.to));
       continue;
     }
+    // A glyph that ends in a space covers the space after its marker; see `listGlyphs`.
+    const spaced = state.doc.sliceString(glyph.to - 1, glyph.to) === " ";
     hides.push(
       Decoration.replace({
-        widget: glyph.kind === "bullet" ? new BulletWidget() : new TaskWidget(glyph.checked),
+        widget:
+          glyph.kind === "bullet"
+            ? new BulletWidget(spaced)
+            : new TaskWidget(glyph.checked, spaced),
       }).range(glyph.from, glyph.to),
     );
   }

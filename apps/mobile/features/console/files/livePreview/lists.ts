@@ -251,14 +251,20 @@ export function listGlyphs(state: EditorState, frontEnd = 0): ListGlyph[] {
           glyphs.push({ kind: "gone", from: node.from, to: task.from });
           return;
         }
-        glyphs.push({ kind: "bullet", from: node.from, to: node.to });
+        // The glyph takes the space after the marker too, so the drawn bullet is exactly 2ch.
+        glyphs.push({
+          kind: "bullet",
+          from: node.from,
+          to: swallowTrailingSpace(state.doc, node.to),
+        });
         return;
       }
       if (node.name !== "TaskMarker") return;
       glyphs.push({
         kind: "task",
         from: node.from,
-        to: node.to,
+        // Takes the space after `[ ]` as well, so the drawn box is 4ch with its space.
+        to: swallowTrailingSpace(state.doc, node.to),
         checked: isTicked(state.doc, node.from, node.to),
       });
     },

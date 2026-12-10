@@ -103,6 +103,12 @@ export const textStyles = `
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+/*
+  The caret buffers CodeMirror puts beside a hidden mark are inline images, and a
+  line may break at an image, so a comma after a link could start the next line.
+  Out of flow they stay where they are for the caret but offer no break.
+*/
+:is(#root, .cm-lp-root) .cm-content img.cm-widgetBuffer { position: absolute; }
 .cm-lp-code {
   font-family: var(--lp-mono);
   font-size: 0.92em;
@@ -397,6 +403,10 @@ export const textStyles = `
   text-indent: 0;
   color: var(--lp-muted);
 }
+/* The bullet's space, drawn as 1ch so the text after it clears the marker. */
+.cm-lp-bullet-spaced {
+  padding-right: 1ch;
+}
 /*
   The checkbox, and the reason it is drawn rather than written.
 
@@ -421,6 +431,10 @@ export const textStyles = `
   /* The press is the whole point; the system callout is the other thing that
      answers a long press over it. */
   -webkit-touch-callout: none;
+}
+/* The checkbox's space, drawn as 1ch: the box is 3ch, so the total is 4ch. */
+.cm-lp-task-spaced {
+  padding-right: 1ch;
 }
 .cm-lp-task-box {
   position: relative;

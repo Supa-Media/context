@@ -160,15 +160,15 @@ describe("a list is drawn as a list", () => {
 
   test("a bullet is drawn as a bullet", () => {
     expect(glyphs("- one\n- two")).toEqual([
-      ["-", "bullet"],
-      ["-", "bullet"],
+      ["- ", "bullet"],
+      ["- ", "bullet"],
     ]);
   });
 
   test("`*` and `+` are bullets too", () => {
     expect(glyphs("* one\n+ two")).toEqual([
-      ["*", "bullet"],
-      ["+", "bullet"],
+      ["* ", "bullet"],
+      ["+ ", "bullet"],
     ]);
   });
 
@@ -185,9 +185,9 @@ describe("a list is drawn as a list", () => {
     // A task's `- ` is hidden, not drawn as a bullet: the box is the only marker.
     expect(glyphs("- [ ] todo\n- [x] done")).toEqual([
       ["- ", "gone"],
-      ["[ ]", "box:off"],
+      ["[ ] ", "box:off"],
       ["- ", "gone"],
-      ["[x]", "box:on"],
+      ["[x] ", "box:on"],
     ]);
   });
 
@@ -212,9 +212,9 @@ describe("a list is drawn as a list", () => {
     const doc = "- [ ] todo\n- [x] done";
     const drawn: [string, string][] = [
       ["- ", "gone"],
-      ["[ ]", "box:off"],
+      ["[ ] ", "box:off"],
       ["- ", "gone"],
-      ["[x]", "box:on"],
+      ["[x] ", "box:on"],
     ];
     expect(glyphs(doc, 3)).toEqual(drawn); // caret inside the first marker
     expect(glyphs(doc, doc.length)).toEqual(drawn); // caret on the second line
@@ -224,15 +224,15 @@ describe("a list is drawn as a list", () => {
   test("a plain bullet beside a task is still drawn", () => {
     expect(glyphs("- [ ] todo\n- plain")).toEqual([
       ["- ", "gone"],
-      ["[ ]", "box:off"],
-      ["-", "bullet"],
+      ["[ ] ", "box:off"],
+      ["- ", "bullet"],
     ]);
   });
 
   test("a selection across the whole document does not undraw them either", () => {
     // Select All used to strip every marker in the note back to source.
     const doc = "- one\n  still one";
-    expect(glyphs(doc, [0, doc.length])).toEqual([["-", "bullet"]]);
+    expect(glyphs(doc, [0, doc.length])).toEqual([["- ", "bullet"]]);
   });
 });
 
@@ -298,7 +298,7 @@ describe("a finished task is drawn as finished", () => {
     // marker and has nothing to do with the brackets after it.
     const doc = "- [-] dropped\n\nelsewhere";
     const state = stateFor(doc, doc.length);
-    expect(listGlyphs(state)).toEqual([{ kind: "bullet", from: 0, to: 1 }]);
+    expect(listGlyphs(state)).toEqual([{ kind: "bullet", from: 0, to: 2 }]);
   });
 
   test("it stays struck through with the caret on its own line", () => {
