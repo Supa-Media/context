@@ -60,6 +60,8 @@ import { noteTargetsFor } from "./layout/noteTargets";
 import { useConsoleAside } from "./layout/useConsoleAside";
 import { consoleTopTrailing } from "./layout/topTrailing";
 import { NoteActionsSheet } from "./layout/NoteActionsSheet";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { noteActionItems } from "./layout/noteActions";
 import {
   consoleAsidePanel,
@@ -323,6 +325,9 @@ export function ConsoleFrame({
     sheet cannot disagree about whether there is anything behind it.
   */
   const [actionsOpen, setActionsOpen] = useState(false);
+  // The ••• button's rect, so the sheet opens from the button that was pressed.
+  const actionsButton = useMenuAnchor();
+  const [actionsAt, setActionsAt] = useState<Anchor | undefined>(undefined);
   /*
     A note's only. A folder page draws its own ••• under its title (board 07,
     `PhoneFolderHead`), so a second one in the corner was two buttons for one
@@ -515,7 +520,11 @@ export function ConsoleFrame({
         }
         topTrailing={consoleTopTrailing({
           phone, showMeetings, data, insideContext, current, router,
-          onOpenActions: actionsEntry === null ? undefined : () => setActionsOpen(true),
+          onOpenActions: actionsEntry === null ? undefined : () => {
+            actionsButton.measure(setActionsAt);
+            setActionsOpen(true);
+          },
+          actionsRef: actionsButton.ref,
         })}
         // Search is on the right rail where there is one (Dev2, 2026-11-20).
         onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
@@ -621,6 +630,7 @@ export function ConsoleFrame({
           <NoteActionsSheet
             data={data}
             entry={actionsEntry}
+            {...(actionsAt === undefined ? {} : { anchor: actionsAt })}
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
             onDismiss={() => setActionsOpen(false)}

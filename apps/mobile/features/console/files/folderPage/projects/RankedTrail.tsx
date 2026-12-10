@@ -6,6 +6,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Pill } from "../../../../design/components/Pill";
+import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -47,7 +48,7 @@ export function RankedTrail({
   repos: readonly string[] | undefined;
   /** The pull requests sheet's index by project id (`sheetPrs.ts`): counted before the `prs:` line, as the panel lists them. */
   sheet?: ReadonlyMap<string, readonly PrWritten[]>;
-  onLinks: (refs: PrWritten[], x: number, y: number) => void;
+  onLinks: (refs: PrWritten[], anchor: Anchor) => void;
   done: boolean;
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
@@ -141,7 +142,7 @@ export function RankedTrail({
 }
 
 /** "3 PRs", pressed to open them on GitHub (Dev2, 2026-12-07): one opens at once, several ask which. */
-function PrCount({ refs, onPress }: { refs: PrWritten[]; onPress: (refs: PrWritten[], x: number, y: number) => void }) {
+function PrCount({ refs, onPress }: { refs: PrWritten[]; onPress: (refs: PrWritten[], anchor: Anchor) => void }) {
   const styles = useThemedStyles(makeStyles);
   const ref = useRef<View>(null);
   const [hovered, setHovered] = useState(false);
@@ -150,7 +151,7 @@ function PrCount({ refs, onPress }: { refs: PrWritten[]; onPress: (refs: PrWritt
   return (
     <Pressable
       ref={ref}
-      onPress={() => ref.current?.measureInWindow((x, y, _width, height) => onPress(refs, x, y + height + 4))}
+      onPress={() => ref.current?.measureInWindow((x, y, width, height) => onPress(refs, { x, y, width, height }))}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       role={one === null ? "button" : "link"}

@@ -348,15 +348,15 @@ describe("the new sheet UI of 2026-11-24", () => {
     const { changes } = mount();
     press(handle(1));
     await settle();
-    const menu = $('[data-testid="sheet-row-menu"]') as HTMLElement;
-    expect(menu.textContent).toContain("Row 2");
-    press(buttonWithText(menu, "Insert row above") as HTMLElement);
+    const menu = $('[data-testid="menu-root"]') as HTMLElement;
+    expect(menu.textContent).toContain("Insert row below");
+    press($('[data-testid="menu-item-above"]') as HTMLElement);
     expect(changes).toEqual(["name,renews:date,amount:usd,paid:checkbox\nNetflix,2026-12-01,$15,true\n,,,\nGym,2026-12-09,40,false\n"]);
     press(handle(2));
     await settle();
-    const del = $('[data-testid="sheet-row-delete"]') as HTMLElement;
-    press(del);
+    press($('[data-testid="menu-item-delete"]') as HTMLElement);
     expect(changes).toHaveLength(1);
+    const del = $('[data-testid="menu-item-deleteNow"]') as HTMLElement;
     expect(del.textContent).toBe("Delete row 3 and its values");
     press(del);
     expect(changes.at(-1)).toBe("name,renews:date,amount:usd,paid:checkbox\nNetflix,2026-12-01,$15,true\n,,,\n");
@@ -378,7 +378,7 @@ describe("the new sheet UI of 2026-11-24", () => {
   test("a read-only sheet has no row menu", () => {
     mount({ readOnly: true });
     press(handle(0));
-    expect($('[data-testid="sheet-row-menu"]')).toBeNull();
+    expect($('[data-testid="menu-root"]')).toBeNull();
   });
 
   test("a sort shows as a chip that flips on a press and clears on its ✕", async () => {
@@ -432,8 +432,8 @@ describe("the new sheet UI of 2026-11-24", () => {
     mount();
     press($$('[data-testid="sheet-calc"]')[0]);
     await settle();
-    const menu = $('[data-testid="sheet-calc-menu"]') as HTMLElement;
-    expect(Array.from(menu.querySelectorAll('[role="button"]')).map((b) => b.textContent)).toEqual(["None", "Count2", "Empty0", "Filled2"]);
+    const menu = $('[data-testid="menu-root"]') as HTMLElement;
+    expect(Array.from(menu.querySelectorAll('[data-testid^="menu-item-"]')).map((b) => b.textContent)).toEqual(["None", "Count2", "Empty0", "Filled2"]);
   });
 
   test("on a phone a tap on the selected cell edits it, and a line says so until then", () => {

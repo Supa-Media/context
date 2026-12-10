@@ -94,11 +94,11 @@ describe("Storage render", () => {
   it("draws the encryption rollout: pill, key, files done, the failed workspace's Retry", () => {
     const html = page.render!(data());
     expect(html).toContain("Backup encryption");
-    expect(html).toContain('pill warn">Paused');
+    expect(html).toMatch(/<span class="stw warn"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">Paused<\/span><\/span>/);
     expect(html).toContain("Encrypted 1");
     expect(html).toContain("Needs attention 1");
     expect(html).toContain("2,404 of 3,880");
-    expect(html).toContain("@studio-ops: Kept stopping partway. Retry picks up where it left off");
+    expect(html).toMatch(/<div class="banner"[^>]*><span class="tx">@studio-ops: <span class="stw bad"><svg class="mk mk-marker"[\s\S]*?<\/svg><span class="w">Kept stopping partway\. Retry picks up where it left off<\/span><\/span><\/span>/);
     expect(html).toContain('data-act="retry" data-id="w3">Retry');
     expect(html).toContain('data-act="resume">Resume');
   });
@@ -144,8 +144,8 @@ describe("Storage acts", () => {
     const html = page.render!(data({ report: busy }));
     expect(html).toContain('<span class="sub">Copying…</span>');
     expect(html).not.toContain('data-act="askmove" data-id="w3"');
-    expect(html).toContain("Last try: its object and bucket differ");
-    expect(html).toContain("Last try: &lt;b&gt;odd&lt;/b&gt;");
+    expect(html).toContain("Failed: its object and bucket differ");
+    expect(html).toContain("Failed: &lt;b&gt;odd&lt;/b&gt;");
   });
 
   it("a stopped move says so and offers Try again to its own target; a copy with gaps says so and offers Copy again", () => {
@@ -173,7 +173,7 @@ describe("Storage acts", () => {
       workspaces: [{ ...report.workspaces[1], lastMove: { to: "dual" as const, state: "failed" as const, reason: "FAILED", at } }],
     };
     const html = page.render!(data({ report: failed }));
-    expect(html).toContain("Last try: the move failed");
+    expect(html).toContain("Failed: the move failed");
     expect(html).toContain('data-act="again" data-id="w2" data-to="dual">Copy again');
     expect(html).not.toContain('data-act="askmove" data-id="w2"');
   });
@@ -201,7 +201,7 @@ describe("Storage acts", () => {
         },
       }),
     );
-    expect(html).toContain("Last try: not copied yet");
+    expect(html).toContain("Failed: not copied yet");
     expect(html).toContain('data-act="askmove" data-id="w2">Switch reads');
     expect(html).not.toContain("Copied with gaps");
   });

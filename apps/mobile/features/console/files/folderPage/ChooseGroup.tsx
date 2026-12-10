@@ -10,11 +10,13 @@
  * and somebody who may not change the list is not given it at all.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
+import { useMenuAnchor } from "../../../design/components/menuAnchor";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import { useColors } from "../../../design/theme";
 import type { MenuItem } from "../menu";
 import { GROUPS, GROUP_LABELS, type StatusGroup } from "./statuses";
@@ -32,22 +34,23 @@ export function ChooseGroup({
   onEditList: (() => void) | null;
 }) {
   const colors = useColors();
-  const trigger = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const trigger = useMenuAnchor();
+  const [menu, setMenu] = useState<{ anchor?: Anchor } | null>(null);
   const items: MenuItem<ChoiceId>[] = [
     ...GROUPS.map((group) => ({ id: `to:${group}` as const, label: GROUP_LABELS[group] })),
     ...(onEditList === null ? [] : [{ id: "edit" as const, label: "Rename or merge…", separatorBefore: true }]),
   ];
   const open = () => {
-    setMenu({ x: 0, y: 0 });
-    trigger.current?.measureInWindow?.((x, y, _width, height) => setMenu({ x, y: y + height + 4 }));
+    setMenu({});
+    trigger.measure((anchor) => setMenu({ anchor }));
   };
   return (
-    <View ref={trigger} collapsable={false}>
+    <View ref={trigger.ref} collapsable={false}>
       <Button
         label="Choose group"
         kind="quiet"
         size="sm"
+        hasPopup="menu"
         onPress={open}
         accessibilityLabel={`Choose a group for ${word}`}
         trailing={<Icon name="chevronDown" size={12} color={colors.warnText} />}
@@ -56,7 +59,7 @@ export function ChooseGroup({
       {menu === null ? null : (
         <Menu<ChoiceId>
           items={items}
-          {...(menu.x === 0 && menu.y === 0 ? {} : { anchor: menu })}
+          {...(menu.anchor === undefined ? {} : { anchor: menu.anchor })}
           title={`Put ${word} in`}
           onDismiss={() => setMenu(null)}
           onSelect={(id) => {

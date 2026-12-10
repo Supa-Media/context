@@ -27,6 +27,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
+import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
@@ -131,9 +132,9 @@ export function RankedList(props: RankedListProps) {
   const measured = densityOf(drawn > 0 ? drawn : page);
   const density: ListDensity = measured === "wide" && page < NARROW_BELOW ? "mid" : measured;
   const wide = density === "wide";
-  const [links, setLinks] = useState<{ item: FolderItem; refs: PrWritten[]; x: number; y: number } | null>(null);
+  const [links, setLinks] = useState<{ item: FolderItem; refs: PrWritten[]; anchor: Anchor } | null>(null);
   const repos = props.repos;
-  const [menu, setMenu] = useState<{ kind: "filter" | "group"; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ kind: "filter" | "group"; anchor: Anchor } | null>(null);
   const filtering = filter.owner.length + filter.status.length + filter.area.length > 0;
   const [quick, setQuick] = useState<ProjectQuick>("active");
   const doneWords = props.doneWords;
@@ -215,8 +216,8 @@ export function RankedList(props: RankedListProps) {
   ));
   const tools = (
     <View style={styles.tools}>
-      <Anchored label="Filter" filtering={filtering} onOpen={(x, y) => setMenu({ kind: "filter", x, y })} testID="projects-filter" />
-      <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(x, y) => setMenu({ kind: "group", x, y })} testID="projects-group" />
+      <Anchored label="Filter" filtering={filtering} onOpen={(anchor) => setMenu({ kind: "filter", anchor })} testID="projects-filter" />
+      <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(anchor) => setMenu({ kind: "group", anchor })} testID="projects-group" />
     </View>
   );
 
@@ -261,7 +262,7 @@ export function RankedList(props: RankedListProps) {
             // The repository only where they differ; one with none known opens the project instead.
             ...(ref.repo === null ? { detail: "Open the project" } : new Set(links.refs.map((each) => each.repo)).size > 1 ? { detail: ref.repo.split("/")[1]! } : {}),
           }))}
-          anchor={{ x: links.x, y: links.y }}
+          anchor={links.anchor}
           title="Pull requests"
           onSelect={(id: string) => {
             const ref = links.refs[Number(id)];
@@ -276,7 +277,7 @@ export function RankedList(props: RankedListProps) {
       {menu === null ? null : (
         <Menu
           items={menuItems}
-          anchor={{ x: menu.x, y: menu.y }}
+          anchor={menu.anchor}
           title={menu.kind === "group" ? "Group" : "Filter"}
           onSelect={(id: string) => {
             pick(id);
@@ -314,11 +315,11 @@ export function RankedList(props: RankedListProps) {
                   repos={repos}
                   {...(props.lifecycleSource === undefined ? {} : { lifecycleSource: props.lifecycleSource })}
                   {...(props.sheet === undefined ? {} : { sheet: props.sheet })}
-                  onLinks={(refs, x, y) => {
+                  onLinks={(refs, anchor) => {
                     // One pull request opens on GitHub at once; several ask which (a project with none known opens the panel).
                     const url = refs.length === 1 ? prUrl(refs[0]!) : null;
                     if (url !== null) void Linking.openURL(url).catch(() => {});
-                    else setLinks({ item, refs, x, y });
+                    else setLinks({ item, refs, anchor });
                   }}
                   done={isDone(item.status)}
                   open={props.openPath === item.path}
@@ -359,7 +360,7 @@ function fallbackRow(item: FolderItem): FileEntry {
   };
 }
 
-function Anchored({ label, filtering, onOpen, testID }: { label: string; filtering: boolean; onOpen: (x: number, y: number) => void; testID: string }) {
+function Anchored({ label, filtering, onOpen, testID }: { label: string; filtering: boolean; onOpen: (anchor: Anchor) => void; testID: string }) {
   const ref = useRef<View>(null);
   return (
     <View ref={ref}>
@@ -368,7 +369,7 @@ function Anchored({ label, filtering, onOpen, testID }: { label: string; filteri
         kind="quiet"
         size="sm"
         trailing={filtering ? <Text variant="meta">•</Text> : undefined}
-        onPress={() => ref.current?.measureInWindow((x, y) => onOpen(x, y + 24))}
+        onPress={() => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }))}
         testID={testID}
       />
     </View>
@@ -412,7 +413,7 @@ function RankedRow({
   lifecycleSource?: FolderListSource;
   sheet?: ReadonlyMap<string, readonly PrWritten[]>;
   /** "N PRs" pressed, at that point of the window. */
-  onLinks: (refs: PrWritten[], x: number, y: number) => void;
+  onLinks: (refs: PrWritten[], anchor: Anchor) => void;
   /** A finished project: it carries no health, since nothing is late about work that is done. */
   done: boolean;
   open: boolean;

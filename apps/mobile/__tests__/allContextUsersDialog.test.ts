@@ -97,6 +97,17 @@ function press(node: HTMLElement | null): void {
   });
 }
 
+/**
+ * A menu trigger measures itself on a zero-delay timer and opens the shared
+ * `Menu` at its rect, so the menu is there once that timer has run.
+ */
+async function pressMenu(node: HTMLElement | null): Promise<void> {
+  press(node);
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 0));
+  });
+}
+
 function type(value: string): void {
   const input = document.body.querySelector<HTMLInputElement>('[aria-label="Share with"]');
   if (input === null) throw new Error("no field");
@@ -107,8 +118,8 @@ function type(value: string): void {
 }
 
 /** The menu's positions, in order, by their test ids. */
-function positions(): string[] {
-  press(byId("share-audience"));
+async function positions(): Promise<string[]> {
+  await pressMenu(byId("share-audience"));
   return [...document.body.querySelectorAll<HTMLElement>('[data-testid^="share-audience-"]')].map((node) =>
     node.getAttribute("data-testid")!.slice("share-audience-".length),
   );
@@ -173,9 +184,9 @@ describe("a members grant is the Members position", () => {
 });
 
 describe("the menu", () => {
-  test("four positions, widest last, with one line each", () => {
+  test("four positions, widest last, with one line each", async () => {
     mount(MEMBERS_LIST);
-    expect(positions()).toEqual(["private", "members", "team", "anyone"]);
+    expect(await positions()).toEqual(["private", "members", "team", "anyone"]);
     expect(text("share-audience-private")).toContain("Only owners of @context-lc can open it");
     expect(text("share-audience-members")).toContain("All 4 members can open it");
     expect(text("share-audience-team")).toContain("All Context users");
@@ -183,9 +194,9 @@ describe("the menu", () => {
     expect(text("share-audience-anyone")).toContain("without signing in");
   });
 
-  test("an ordinary workspace keeps its three", () => {
+  test("an ordinary workspace keeps its three", async () => {
     mount({ ...TEAM_LIST }, { context: { slug: "field-notes", kind: "shared", viewerIsOwner: true } });
-    expect(positions()).toEqual(["private", "team", "anyone"]);
+    expect(await positions()).toEqual(["private", "team", "anyone"]);
     expect(text("share-audience-team")).toContain("Everyone in @field-notes");
   });
 });
@@ -200,9 +211,9 @@ describe("All Context users", () => {
     expect(byId("share-see-members")).toBeNull();
   });
 
-  test("All Context users asks first, in place, and only the yes widens", () => {
+  test("All Context users asks first, in place, and only the yes widens", async () => {
     const { onSetScope } = mount(MEMBERS_LIST);
-    press(byId("share-audience"));
+    await pressMenu(byId("share-audience"));
     press(byId("share-audience-team"));
     expect(onSetScope).not.toHaveBeenCalled();
     expect(text("share-access")).toContain("Not open to them yet");
@@ -213,17 +224,17 @@ describe("All Context users", () => {
     expect(onSetScope).toHaveBeenCalledWith("members", "team");
   });
 
-  test("leaving it never asks", () => {
+  test("leaving it never asks", async () => {
     const { onSetScope } = mount(ACCOUNTS_LIST, TEAM_ACCESS);
-    press(byId("share-audience"));
+    await pressMenu(byId("share-audience"));
     press(byId("share-audience-members"));
     expect(onSetScope).toHaveBeenCalledWith("team", "members");
   });
 
-  test("narrowing a link to it never asks", () => {
+  test("narrowing a link to it never asks", async () => {
     const link = { shareId: "s1", entryPath: "2-areas/roadmap/q4-roadmap.md", audience: "anyone", recipient: "anyone" } as unknown as NoteShare;
     const { onSetScope } = mount(TEAM_LIST, { shares: [link], access: { visibility: "team", exception: false, members: MEMBERS } });
-    press(byId("share-audience"));
+    await pressMenu(byId("share-audience"));
     press(byId("share-audience-team"));
     expect(onSetScope).toHaveBeenCalledWith("anyone", "team");
     expect(byId("share-confirm-all-users")).toBeNull();

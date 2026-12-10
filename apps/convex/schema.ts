@@ -38,6 +38,7 @@ import { phoneCheckSkipTables } from "./functions/lib/schema/phoneCheckSkips";
 import { texStyleTables } from "./functions/lib/schema/texStyle";
 import { meetingJoinTables } from "./functions/lib/schema/meetingJoin";
 import { renderPassTables } from "./functions/lib/schema/renderPasses";
+import { googleSignInTables } from "./functions/lib/schema/googleSignIns";
 import { sheetSourceTables } from "./functions/lib/schema/sheetSources";
 import { transcriptionConsentTables } from "./functions/lib/schema/transcriptionConsent";
 import { spellingTables } from "./functions/lib/schema/spelling";
@@ -151,6 +152,7 @@ const schema = defineSchema({
   ...texStyleTables,
   ...meetingJoinTables,
   ...renderPassTables,
+  ...googleSignInTables,
   ...sheetSourceTables,
   ...transcriptionConsentTables,
   ...spellingTables,

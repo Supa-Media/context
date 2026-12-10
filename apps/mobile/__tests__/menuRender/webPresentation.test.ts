@@ -4,8 +4,8 @@
 
 /**
  * The web build picks its presentation on the window, not the bundle — the
- * same `Menu.web` module serves both a phone-width sheet and a desktop-width
- * popover — and Cancel stays centred on both.
+ * same `Menu.web` module serves a phone-width popover and a desktop-width
+ * popover, and there is no bottom sheet on the web at either width.
  *
  * Split out of `menuRender.test.ts`; see `fixtures.ts` in this folder for the
  * module-level rationale and the mounting harness these tests share.
@@ -13,30 +13,21 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { act } from "react";
-import { DESKTOP, PHONE, darkColors, layout, mountSheet, mountWeb, mounted, styleOf } from "./fixtures";
+import { DESKTOP, PHONE, darkColors, layout, mountWeb, mounted, styleOf } from "./fixtures";
 
-describe("the web build picks its presentation on the window, not the bundle", () => {
+describe("the web build opens a menu from its button, at every width", () => {
   /**
-   * The bug this section exists for.
-   *
-   * `Menu.tsx`'s sheet is reachable only from a native build, and this product
-   * reaches phones as a **web** build. So for the whole of this branch a long
-   * press on a phone browser — which does raise `contextmenu`, correctly — opened
-   * the 28px pointer popover: the exact mis-tap beside "Delete forever…" that the
-   * sheet was written to prevent. `Explorer` was already passing
-   * `platform: "touch"` at that width, so the *items* were right and only the
-   * chrome was wrong, which is the kind of half-correct that survives review.
-   *
-   * The rule is `Palette`'s, deliberately: native is always the sheet (module
-   * resolution decides that), and the browser asks the window.
+   * The rule (UI guide 3-components, row "Menu"): a menu opens from the button
+   * you pressed, on desktop and on a phone, and is never a sheet from the
+   * bottom. The window decides how big the rows are, not what shape the menu is.
    */
-  test("a phone-width viewport gets the sheet, not the popover", () => {
+  test("a phone-width viewport gets the compact popover, not a sheet", () => {
     const menu = mountWeb(PHONE, "touch");
 
-    expect(menu.find("menu-sheet")).not.toBeNull();
-    expect(menu.find("menu-root")).toBeNull();
-    // The visible way out, on a sheet whose last row is destructive.
-    expect(menu.find("menu-item-cancel")).not.toBeNull();
+    expect(menu.find("menu-root")).not.toBeNull();
+    expect(menu.find("menu-sheet")).toBeNull();
+    // No Cancel row and no scrim: the popover closes on an outside press.
+    expect(menu.find("menu-item-cancel")).toBeNull();
     expect(menu.find("menu-title")?.textContent).toBe("plan.md");
   });
 
@@ -45,9 +36,25 @@ describe("the web build picks its presentation on the window, not the bundle", (
 
     // The row that must not be mis-tapped, and the one directly under it.
     expect(styleOf(menu.find("menu-item-delete")!, "min-height")).toBe("44px");
-    expect(styleOf(menu.find("menu-item-cancel")!, "min-height")).toBe("44px");
+    expect(styleOf(menu.find("menu-item-open")!, "min-height")).toBe("44px");
     // And nothing is pinned to the pointer height that caused this.
     expect(styleOf(menu.find("menu-item-delete")!, "height")).not.toBe("28px");
+  });
+
+  test("a compact popover is at least 240 wide and never wider than the window less its margins", () => {
+    const menu = mountWeb(PHONE, "touch");
+    const width = Number.parseFloat(styleOf(menu.find("menu-root")!, "width"));
+    expect(width).toBeGreaterThanOrEqual(240);
+    expect(width).toBeLessThanOrEqual(PHONE.width - 16);
+  });
+
+  test("a compact popover opens from the button's rect: below it, left-aligned to it", () => {
+    const button = { x: 40, y: 60, width: 90, height: 32 };
+    const menu = mountWeb(PHONE, "touch", button);
+
+    expect(styleOf(menu.find("menu-root")!, "left")).toBe("40px");
+    // The button's bottom edge plus the 4px gap.
+    expect(styleOf(menu.find("menu-root")!, "top")).toBe("96px");
   });
 
   test("a desktop-width viewport gets the compact popover, with its chords", () => {
@@ -55,38 +62,39 @@ describe("the web build picks its presentation on the window, not the bundle", (
 
     expect(menu.find("menu-root")).not.toBeNull();
     expect(menu.find("menu-sheet")).toBeNull();
-    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("28px");
+    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("32px");
     expect(menu.text()).toContain("⌘D");
   });
 
   test("the switch is the layout token, not a number typed into the component", () => {
     const narrow = mountWeb({ width: layout.narrowBreakpoint - 1, height: 844 }, "touch");
-    expect(narrow.find("menu-sheet")).not.toBeNull();
+    expect(narrow.find("menu-root")).not.toBeNull();
+    expect(styleOf(narrow.find("menu-item-delete")!, "min-height")).toBe("44px");
     while (mounted.length > 0) mounted.pop()?.();
 
     const wide = mountWeb({ width: layout.narrowBreakpoint, height: 844 }, "web");
     expect(wide.find("menu-root")).not.toBeNull();
+    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("32px");
   });
 
   /**
    * `menu.ts` omits `shortcut` at compact density, so normally there is nothing
    * to draw. This is the other end of that promise: handed the *pointer* list
-   * at a phone width — which is what a mismatch between the two breakpoints
-   * would produce — the sheet still prints no chord, because a column of chords
-   * nobody can type costs a fifth of the width of a phone.
+   * at a phone width, the compact popover still prints no chord, because a
+   * column of chords nobody can type costs a fifth of the width of a phone.
    */
-  test("the sheet prints no chords even when handed some", () => {
+  test("the compact popover prints no chords even when handed some", () => {
     const menu = mountWeb(PHONE, "web");
 
-    expect(menu.find("menu-sheet")).not.toBeNull();
+    expect(menu.find("menu-root")).not.toBeNull();
     for (const glyph of ["⌘", "⇧", "⌫", "Ctrl+"]) expect(menu.text()).not.toContain(glyph);
   });
 
   /**
-   * A submenu on a phone is a second page, not a popover hanging off the side
-   * of another popover: there is nowhere to hang one and no hover to open it.
+   * A submenu on a phone is a second page inside the same popover, not a second
+   * panel: there is nowhere to hang one and no hover to open it.
    */
-  test("a submenu on the sheet pushes a page rather than a second panel", () => {
+  test("a submenu on the compact popover pushes a page with a back row", () => {
     const menu = mountWeb(PHONE, "touch");
 
     const parent = menu.find("menu-item-visibility");
@@ -98,18 +106,18 @@ describe("the web build picks its presentation on the window, not the bundle", (
     });
 
     expect(menu.find("menu-sub")).toBeNull();
-    expect(menu.find("menu-item-back")).not.toBeNull();
+    expect(menu.find("menu-root")).not.toBeNull();
+    expect(menu.find("menu-back")).not.toBeNull();
     expect(menu.labels()).toEqual([
       "Visibility",
       "Make private",
       "Share with the team",
       "Use the folder's setting",
-      "Cancel",
     ]);
   });
 
-  /** The same danger promise the native sheet makes, from the web bundle. */
-  test("a destructive row on the web sheet keeps the critical colour", () => {
+  /** The same danger promise the native menu makes, from the web bundle. */
+  test("a destructive row on the compact popover keeps the critical colour", () => {
     const menu = mountWeb(PHONE, "touch");
     const danger = menu.find("menu-label-delete");
     const ordinary = menu.find("menu-label-open");
@@ -118,29 +126,5 @@ describe("the web build picks its presentation on the window, not the bundle", (
     expect(styleOf(danger!, "color").replace(/\s/g, "")).toBe(
       `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.critText.slice(at, at + 2), 16)).join(",")})`,
     );
-  });
-});
-
-describe("Cancel stays centred", () => {
-  /*
-    A regression this file did not catch, found by looking at the sheet.
-
-    Stacking a `detail` under a label means wrapping the two in a column, and
-    the obvious `flex: 1` on that column fills the row — at which point the
-    row's `justifyContent: "center"` has nothing left to centre and Cancel
-    silently left-aligns. It is the one row on this sheet that is centred on
-    purpose, and both conditions have to hold, so both are asserted: the row
-    centres, and nothing inside it grows to swallow the space it centres in.
-  */
-  test("on the native sheet", () => {
-    const sheet = mountSheet();
-    expect(styleOf(sheet.find("menu-item-cancel")!, "justify-content")).toBe("center");
-    expect(styleOf(sheet.find("menu-labels-cancel")!, "flex-grow")).not.toBe("1");
-  });
-
-  test("and on the web sheet", () => {
-    const menu = mountWeb(PHONE, "touch");
-    expect(styleOf(menu.find("menu-item-cancel")!, "justify-content")).toBe("center");
-    expect(styleOf(menu.find("menu-labels-cancel")!, "flex-grow")).not.toBe("1");
   });
 });

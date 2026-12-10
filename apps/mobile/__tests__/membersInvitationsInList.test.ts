@@ -70,7 +70,8 @@ test("with nothing sent there is no empty invitations card", () => {
 });
 
 const click = (host: HTMLElement, testID: string) =>
-  act(() => (host.querySelector(`[data-testid="${testID}"]`) as HTMLElement).click());
+  // A menu's options portal to the page (UI guide 3-components, Menu), so look there too.
+  act(() => ((host.querySelector(`[data-testid="${testID}"]`) ?? document.body.querySelector(`[data-testid="${testID}"]`)) as HTMLElement).click());
 
 function withActions(options: { iAmOwner?: boolean; coOwnersAllowed?: boolean } = {}): { view: MembersView; calls: string[] } {
   const calls: string[] = [];
@@ -106,7 +107,7 @@ test("a role is a menu in the artboard's words, and changing it calls setRole", 
   expect(host.querySelector('[data-testid="member-role-u2"]')?.textContent).toContain("Can edit");
   click(host, "member-role-u2");
   await act(async () => {
-    (host.querySelector('[data-testid="member-role-u2-option-member"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="member-role-u2-option-member"]') as HTMLElement).click();
   });
   expect(calls).toEqual(["role u2 member"]);
 });
@@ -168,7 +169,7 @@ test("the owner hands over to a co-owner after a red Confirm, or steps them down
   });
   click(host, "member-role-u3");
   await act(async () => {
-    (host.querySelector('[data-testid="member-role-u3-option-member"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="member-role-u3-option-member"]') as HTMLElement).click();
   });
   expect(calls).toEqual(["hand-over u3", "owner-role u3 member"]);
 });
@@ -178,10 +179,10 @@ test("a co-owner sees no co-owner choices on others, and can step themself down"
   const host = mountSection(v);
   expect(host.querySelector('[data-testid="member-role-u1"]')).toBeNull();
   click(host, "member-role-u2");
-  expect(host.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
+  expect(document.body.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
   click(host, "member-role-u3");
   await act(async () => {
-    (host.querySelector('[data-testid="member-role-u3-option-step-down"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="member-role-u3-option-step-down"]') as HTMLElement).click();
   });
   expect(calls).toEqual(["owner-role u3 editor"]);
 });
@@ -189,5 +190,5 @@ test("a co-owner sees no co-owner choices on others, and can step themself down"
 test("a personal workspace offers no Co-owner…", () => {
   const host = mountSection(withActions({ coOwnersAllowed: false }).view);
   click(host, "member-role-u2");
-  expect(host.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
+  expect(document.body.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
 });

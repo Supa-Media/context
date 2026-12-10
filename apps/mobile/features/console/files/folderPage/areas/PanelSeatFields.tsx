@@ -14,10 +14,12 @@
  * a pop-up.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
 import { Icon, type IconName } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
+import { anchorFromEvent } from "../../../../design/components/menuAnchor";
+import type { Anchor as Rect } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
@@ -59,7 +61,7 @@ export interface PanelSeatTools {
 
 export type PanelWrite = (patch: Partial<SeatEdit>, cards?: readonly Card[]) => void;
 
-type Anchor = { x: number; y: number } | null;
+type Anchor = Rect | null;
 const NOBODY = "__nobody__";
 const ADD_BOT = "__add_bot__";
 
@@ -269,15 +271,11 @@ function unique(words: readonly string[]): string[] {
 function DropValue({ editable, label, onOpen, testID, children }: { editable: boolean; label: string; onOpen: (anchor: Anchor) => void; testID: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const node = useRef<View>(null);
   if (!editable) return <View style={styles.drop}>{children}</View>;
   return (
-    <View ref={node} collapsable={false} style={styles.dropWrap}>
+    <View collapsable={false} style={styles.dropWrap}>
       <Pressable
-        onPress={() => {
-          if (node.current?.measureInWindow === undefined) onOpen(null);
-          else node.current.measureInWindow((x, y, _width, height) => onOpen({ x, y: y + height + 4 }));
-        }}
+        onPress={(event) => onOpen(anchorFromEvent(event) ?? null)}
         role="button"
         aria-haspopup="menu"
         accessibilityLabel={label}

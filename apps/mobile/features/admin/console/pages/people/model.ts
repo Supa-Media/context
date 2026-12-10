@@ -185,9 +185,10 @@ export type PeopleData = {
 /** The data once it has loaded, for the acts that need it. */
 export type ReadyPeopleData = PeopleData & { people: ConsolePeople };
 
+/** Each status's words and mark: only what needs a staff member carries one (the guide's "health only when it needs attention"). */
 export const STATUS: Record<Status, [string, string]> = {
-  acct: ["Signed up", "ok"],
-  waiting: ["Waiting", "acc"],
+  acct: ["Signed up", ""],
+  waiting: ["Waiting on staff", "warn"],
   in: ["Let in", "team"],
   invited: ["Invited", ""],
   removed: ["Removed", ""],
@@ -196,7 +197,7 @@ export const STATUS: Record<Status, [string, string]> = {
 };
 
 export const INVITE_TEXT: Record<InviteRow["status"], string> = {
-  pending: "Not used yet",
+  pending: "Waiting on them to join",
   expired: "Expired",
   cancelled: "Cancelled",
   revoked: "Revoked",

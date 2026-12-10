@@ -19,10 +19,10 @@
  *
  * ## Menus live inside this modal
  *
- * Every menu is drawn by `ShareMenu`, as a sibling of the card inside this
- * one `Modal`: a popover under its trigger on a pointer layout, a sheet on a
- * phone. The app's `Menu` portals to the page, which a modal paints over on
- * the web, and opens a second native modal on iOS, which is a known problem.
+ * Every menu is the shared `Menu` (UI guide 3-components, "Menu"), opened from
+ * the trigger the person pressed, at that trigger's rect. `Menu` portals to the
+ * page on the web, where a modal can paint over it, and opens its own native
+ * modal on iOS; both are to be checked against this dialog on each platform.
  *
  * ## Nothing here decides authorization
  *
@@ -32,10 +32,13 @@
  * **absent, not disabled**.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
+import { Menu } from "../../design/components/Menu";
+import { useMenuAnchor } from "../../design/components/menuAnchor";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { densityFor } from "../../app/frame";
@@ -57,10 +60,11 @@ import { addGrant, hasAccounts, hasMembers, peopleOf, type GrantWrite } from "./
 import { domainRow, grantLine, pickOf, reachingOf } from "./shareDialog/grantMode";
 import { GrantRows } from "./shareDialog/GrantRows";
 import { contextHandle } from "../privacy/audience";
-import { ShareMenu, type MenuAnchor, type ShareMenuItem } from "./shareDialog/ShareMenu";
+import type { ShareMenuItem } from "./shareDialog/ShareMenu";
+import type { MenuItem } from "./menuItem";
 import { makeStyles } from "./shareDialog/styles";
 
-type OpenMenu = { id: string; title?: string; items: ShareMenuItem[]; anchor: MenuAnchor | null };
+type OpenMenu = { id: string; title?: string; items: ShareMenuItem[]; anchor: Anchor };
 
 export function ShareDialog({
   path,
@@ -118,15 +122,11 @@ export function ShareDialog({
   const [help, setHelp] = useState(false);
 
   /*
-    Open at once, then move under the trigger once it has been measured.
-    `measureInWindow` answers asynchronously on every host, and a menu that
-    waited for it would answer a press a frame late.
+    The menu opens from its trigger: measure the trigger, then open the shared
+    `Menu` at its rect (UI guide 3-components, "Menu").
   */
   const showMenu: ShowMenu = (spec, measure) => {
-    setMenu({ ...spec, anchor: null });
-    measure((anchor) =>
-      setMenu((current) => (current?.id === spec.id ? { ...current, anchor } : current)),
-    );
+    measure((anchor) => setMenu({ ...spec, anchor }));
   };
 
   /**
@@ -440,13 +440,31 @@ export function ShareDialog({
         </Pressable>
 
         {menu === null ? null : (
-          <ShareMenu
-            items={menu.items}
+          <Menu
+            items={menu.items.map(
+              (item): MenuItem<string> => ({
+                id: item.id,
+                label: item.label,
+                detail: item.detail,
+                checked: item.checked,
+                danger: item.danger,
+                disabled: item.disabled,
+                separatorBefore: item.separatorBefore,
+                testID: item.testID ?? `share-menu-${item.id}`,
+                leading:
+                  item.icon === undefined ? undefined : (
+                    <Icon name={item.icon} size={16} color={item.danger ? colors.crit : colors.muted} />
+                  ),
+              }),
+            )}
             anchor={menu.anchor}
-            compact={compact}
             title={menu.title}
-            testID={`share-menu-${menu.id}`}
-            onClose={() => setMenu(null)}
+            onSelect={(id) => {
+              const item = menu.items.find((one) => one.id === id);
+              setMenu(null);
+              item?.onPress();
+            }}
+            onDismiss={() => setMenu(null)}
           />
         )}
         {advanced?.overlay}
@@ -460,24 +478,20 @@ function MoreButton({
   onOpen,
 }: {
   open: boolean;
-  onOpen: (measure: (done: (anchor: MenuAnchor) => void) => void) => void;
+  onOpen: (measure: (done: (anchor: Anchor) => void) => void) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const ref = useRef<View>(null);
+  const trigger = useMenuAnchor();
   return (
     <Pressable
-      ref={ref}
+      ref={trigger.ref}
       accessibilityLabel="More sharing options"
       aria-haspopup="menu"
       aria-expanded={open}
       testID="share-more"
       style={[styles.iconButton, open && styles.iconButtonOn]}
-      onPress={() =>
-        onOpen((done) =>
-          ref.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height })),
-        )
-      }
+      onPress={() => onOpen(trigger.measure)}
     >
       <Icon name="more" size={18} color={colors.muted} />
     </Pressable>

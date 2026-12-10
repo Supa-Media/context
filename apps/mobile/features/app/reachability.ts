@@ -544,7 +544,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
         surface: "Settings… on a context's own menu, opened by a long press",
         control: {
           file: "features/console/ContextRowMenu.tsx",
-          contains: ["onPress={() => onSelect(item.route!)}"],
+          contains: ["if (route !== undefined) onSelect(route);"],
         },
         navigation: [
           {
