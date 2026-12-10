@@ -34,7 +34,7 @@ export function IconButton({
       {...(menu ? { ariaHasPopup: "menu" as const, ariaExpanded: on } : {})}
       testID={testID}
     >
-      <Icon name={icon} size={15} color={on ? colors.text : colors.text2} />
+      <Icon name={icon} size={15} color={on ? colors.text : colors.chromeMuted} />
     </PressRow>
   );
 }

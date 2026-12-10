@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../design/components/Icon";
+import { Switch } from "../design/components/Switch";
 import { Text } from "../design/components/Text";
 import { radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -53,18 +54,12 @@ export function StudioTransport({ player, rows, total }: { player: StudioPlayer;
           ),
         )}
       </View>
-      <Pressable
-        onPress={() => player.setLoop(!player.loop)}
-        accessibilityRole="switch"
-        aria-checked={player.loop}
-        accessibilityLabel="Loop"
-        style={[styles.loop, player.loop ? styles.loopOn : null]}
-        testID="studio-loop"
-      >
-        <Text variant="rowSub" style={player.loop ? styles.loopTextOn : styles.loopText}>
+      <View style={styles.loop}>
+        <Text variant="rowSub" style={styles.loopText}>
           Loop
         </Text>
-      </Pressable>
+        <Switch style={{ alignSelf: "center" }} value={player.loop} onValueChange={player.setLoop} label="Loop" testID="studio-loop" />
+      </View>
     </View>
   );
 }
@@ -82,8 +77,6 @@ const makeStyles = (colors: Colors) =>
     tick: { position: "absolute", top: 0, width: 20, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" },
     tickMark: { width: 2, height: 14, borderRadius: 1, backgroundColor: colors.muted },
     tickPlayed: { backgroundColor: colors.accent },
-    loop: { height: 44, paddingHorizontal: space.x4, borderRadius: radii.xl, alignItems: "center", justifyContent: "center" },
-    loopOn: { backgroundColor: colors.accentDim },
+    loop: { flexDirection: "row", height: 44, alignItems: "center", gap: space.x2 },
     loopText: { color: colors.text2 },
-    loopTextOn: { color: colors.accentText, fontWeight: "600" },
   });

@@ -529,17 +529,18 @@ describe("the frame's surfaces", () => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 
-  test.each([
-    ["light", lightColors],
-    ["dark", darkColors],
-  ])("in %s, the page is lighter than its chrome", (_name, palette) => {
-    expect(relLum(palette.pageSurface)).toBeGreaterThan(relLum(palette.chromeSurface));
+  // The approved mock (Dec 9): on paper the window is one sheet split by hairlines; at night the page is the
+  // darkest ground and the chrome a step lighter (Dev2, Dec 10: "change darkmode colors to match the mock").
+  test("in light, the chrome is the page's own paper", () => {
+    expect(lightColors.chromeSurface).toBe(lightColors.pageSurface);
   });
 
-  test.each([
-    ["light", lightColors],
-    ["dark", darkColors],
-  ])("in %s, they are far enough apart to read as two planes", (_name, palette) => {
+  test("in dark, the page is the window's ground, darker than its chrome", () => {
+    expect(darkColors.pageSurface).toBe(darkColors.ground);
+    expect(relLum(darkColors.pageSurface)).toBeLessThan(relLum(darkColors.chromeSurface));
+  });
+
+  test.each([["dark", darkColors]])("in %s, they are far enough apart to read as two planes", (_name, palette) => {
     // Not a WCAG threshold — this is two greys next to each other, where the
     // eye needs far less than text does. 1.04 is roughly the point at which a
     // large flat area stops looking like a rendering artefact.
@@ -548,15 +549,15 @@ describe("the frame's surfaces", () => {
 });
 
 /**
- * A pointer layout's card is its page, as before. The phone has no card of its
- * own now: it draws the desktop palette (see the next block).
+ * A card sits a step off the page, as the mock draws it (the approved mock, Dec 9): on paper that step is a
+ * hairline on the same paper, at night a lighter ground, the chrome's. The phone draws the desktop palette.
  */
 describe("one card per pointer layout", () => {
   test.each([
     ["light", lightColors],
     ["dark", darkColors],
-  ])("in %s (pointer), a card is the page, as before", (_name, palette) => {
-    expect(palette.cardSurface).toBe(palette.pageSurface);
+  ])("in %s (pointer), a card is the chrome's ground", (_name, palette) => {
+    expect(palette.cardSurface).toBe(palette.chromeSurface);
   });
 });
 

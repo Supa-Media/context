@@ -7,8 +7,8 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { Icon } from "../../design/components/Icon";
+import { useThemedStyles, type Colors } from "../../design/theme";
+import { Switch } from "../../design/components/Switch";
 import type { CommentEmail } from "./useCommentEmail";
 import { INBOX_TABS, type InboxTab } from "./commentInbox";
 import { MAIL_VIEWS, type MailView } from "./model";
@@ -56,22 +56,12 @@ export function InboxTabs({ tab, unread, comments, onTab }: { tab: InboxTab; unr
  */
 export function EmailToggle({ email }: { email: CommentEmail }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
     <View style={styles.emailRow}>
-      <Pressable
-        role="switch"
-        aria-checked={email.on}
-        accessibilityLabel="Email me unread comments"
-        onPress={email.toggle}
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.email, hovered && styles.emailHover]}
-        testID="mail-comment-email"
-      >
-        <View style={[styles.box, email.on && styles.boxOn]}>{email.on ? <Icon name="check" size={11} color={colors.surface} /> : null}</View>
-        <Text variant="treeMeta" style={email.on ? styles.emailOn : styles.emailWord}>
-          Email me unread comments
-        </Text>
-      </Pressable>
+      <Text variant="treeMeta" style={styles.emailWord}>
+        Email me unread comments
+      </Text>
+      <Switch style={{ alignSelf: "center" }} value={email.on} onValueChange={() => email.toggle()} label="Email me unread comments" testID="mail-comment-email" />
     </View>
   );
 }
@@ -112,13 +102,8 @@ export function MailPills({ view, owed, onView }: { view: MailView; owed: number
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     count: { color: colors.text2, fontWeight: "600" },
-    emailRow: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: space.x3 },
-    email: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingVertical: space.x1, paddingHorizontal: space.x1, borderRadius: radii.control },
-    emailHover: { backgroundColor: colors.chrome },
+    emailRow: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2, paddingHorizontal: space.x3 },
     emailWord: { fontSize: pointerType.label, color: colors.muted },
-    emailOn: { fontSize: pointerType.label, color: colors.text2 },
-    box: { width: 14, height: 14, borderRadius: 3, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
-    boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
     // One row under the tabs, as the artboard draws it: 6px apart, 10px inside, so all five fit a 360px list.
     pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: space.x4, paddingTop: space.x3 },
     pill: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingHorizontal: 10, paddingVertical: 3, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },

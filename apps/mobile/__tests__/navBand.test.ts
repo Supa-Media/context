@@ -352,6 +352,7 @@ describe("the band's two rows", () => {
     const headHeight = Number.parseFloat(getComputedStyle(headMark).height);
     expect(headHeight).toBeLessThan(stripHeight);
 
-    expect(getComputedStyle(headMark).boxShadow).toBe("none");
+    // Flat: the head carries no shadow of its own (guide section 5).
+    expect(["", "none"]).toContain(getComputedStyle(headMark).boxShadow);
   });
 });

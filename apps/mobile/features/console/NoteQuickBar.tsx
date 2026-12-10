@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../design/components/Icon";
 import { radii, space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import type { NoteActionId } from "./layout/noteActions";
 
 /** What the note bar can offer: a note's own actions. */
@@ -84,11 +84,12 @@ export function NoteQuickBar({
   );
 }
 
-const FIELD_HEIGHT = 50;
-/** A round key, inside the capsule's 3pt rim: the 44pt touch floor. */
+/** The bar's one row: the same height as the search field beside it on Home (guide section 5). */
+const FIELD_HEIGHT = 44;
+/** A key: the 44pt touch floor. */
 const KEY = 44;
 
-const makeStyles = (colors: Colors, shadows: Shadows) =>
+const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // Takes the bar's room so the compose button stays at the far end.
     row: { flex: 1, flexDirection: "row", alignItems: "center" },
@@ -98,10 +99,11 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       gap: space.x1,
       height: FIELD_HEIGHT,
       paddingHorizontal: (FIELD_HEIGHT - KEY) / 2,
-      borderRadius: radii.pill,
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
+      // A hairline box with corner 10, flat: no fill, no shadow (guide section 3, TextField).
+      borderRadius: radii.control,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.lineStrong,
     },
-    key: { width: KEY, height: KEY, alignItems: "center", justifyContent: "center", borderRadius: KEY / 2 },
+    key: { width: KEY, height: KEY, alignItems: "center", justifyContent: "center", borderRadius: radii.control },
     pressed: { backgroundColor: colors.surface2 },
   });

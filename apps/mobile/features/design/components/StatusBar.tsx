@@ -1,5 +1,6 @@
+import { Fragment } from "react";
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
-import { fonts, layout, radii, space } from "../tokens";
+import { layout, space } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
 
@@ -24,10 +25,9 @@ import { Text } from "./Text";
  *    full sentence lives in `detail`, which is a tooltip on web and is what a
  *    screen reader is handed everywhere.
  *
- * The type is `treeMeta`'s scale in the mono face: these are numbers and
- * machine states sitting beside each other, and proportional digits jittering
- * as a word count ticks over is the sort of movement a person notices at the
- * edge of vision while trying to write.
+ * The type is the sans `statusBar` variant at 12, muted: plain facts, not
+ * keys or machine states. Warn and crit keep their tones, so a problem is
+ * never a grey footnote.
  */
 
 export type StatusBarTone = "quiet" | "ok" | "warn" | "crit";
@@ -44,19 +44,6 @@ export interface StatusBarSegment {
   text: string;
   tone: StatusBarTone;
   detail?: string;
-  /** Drawn in the mono face — a key rather than a phrase. */
-  mono?: boolean;
-  /**
-   * A 6pt pip in front of the words.
-   *
-   * For the one segment that is a *health* claim rather than a measurement:
-   * where the notes live, and whether that binding is working. The canvas
-   * draws it there and nowhere else, and the reason it is a flag rather than
-   * derived from `tone` is that every segment has a tone — a pip on each of
-   * them is a row of lights, which is the opposite of a status bar you can
-   * read at a glance.
-   */
-  pip?: boolean;
   /**
    * Makes the segment a button. For the sync segments only — "2 notes need
    * you" is a statement that has to lead somewhere a person can answer it, and
@@ -76,7 +63,8 @@ export interface StatusBarSegment {
  */
 const toneColorFor = (colors: Colors): Record<StatusBarTone, string> => ({
   quiet: colors.muted,
-  ok: colors.okText,
+  // "Saved" is the ordinary state: muted like every other fact, not green.
+  ok: colors.muted,
   warn: colors.warnText,
   crit: colors.critText,
 });
@@ -111,8 +99,12 @@ export function StatusBar({
       testID={testID}
     >
       <View style={styles.group}>
-        {leading.map((segment) => (
-          <Segment key={segment.id} segment={segment} />
+        {leading.map((segment, at) => (
+          <Fragment key={segment.id}>
+            {/* One quiet "·" between facts, as the mock writes "Saved · 61 words". */}
+            {at > 0 ? <Text variant="statusBar" aria-hidden style={styles.sep}>·</Text> : null}
+            <Segment segment={segment} />
+          </Fragment>
         ))}
       </View>
       <View style={styles.spacer} />
@@ -136,7 +128,7 @@ function Segment({ segment }: { segment: StatusBarSegment }) {
 
   const label = (
     <Text
-      variant={segment.mono === true ? "treeMetaMono" : "treeMeta"}
+      variant="statusBar"
       numberOfLines={1}
       accessibilityLabel={segment.detail ? `${segment.text}. ${segment.detail}` : segment.text}
       style={[styles.segment, { color: toneColor[segment.tone] }]}
@@ -161,29 +153,12 @@ function Segment({ segment }: { segment: StatusBarSegment }) {
     );
   }
 
-  if (segment.pip !== true) return label;
-
-  /*
-    The pip is `aria-hidden` and the words are unchanged: it repeats the tone
-    the text already carries, for a reader who is scanning rather than reading.
-    A pip that said something the sentence did not would be a status only a
-    sighted reader gets.
-  */
-  return (
-    <View style={styles.pipped}>
-      <View
-        style={[styles.pip, { backgroundColor: toneColor[segment.tone] }]}
-        aria-hidden
-      />
-      {label}
-    </View>
-  );
+  return label;
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  pipped: { flexDirection: "row", alignItems: "center", gap: 5 },
   pressable: { flexShrink: 1, cursor: "pointer" },
-  pip: { width: 6, height: 6, borderRadius: radii.pill },
+  sep: { color: colors.chromeMuted },
 
   bar: {
     height: layout.statusBarHeight,
@@ -193,7 +168,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     gap: space.x3,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.chromeSurface,
     // Fixed height, so anything that does not fit is cut rather than allowed
     // to spill into the editor above.
     overflow: "hidden",
@@ -208,7 +183,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   spacer: { flexGrow: 1, flexShrink: 0 },
   segment: {
-    fontFamily: fonts.mono,
     flexShrink: 1,
   },
 });
