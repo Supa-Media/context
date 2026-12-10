@@ -181,7 +181,7 @@ export function ConsoleBottomBar({
           style={({ pressed }) => [styles.compose, pressed ? styles.composePressed : null]}
           testID="notes-bar-compose"
         >
-          <Icon name="compose" size={22} color={colors.ink} />
+          <Icon name="compose" size={22} color={colors.text} />
         </Pressable>
       )}
     </View>
