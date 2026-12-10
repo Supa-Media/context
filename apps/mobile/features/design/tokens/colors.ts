@@ -157,6 +157,8 @@ export const darkColors = {
   accent: "#8A9BF2",
   accentDim: "rgba(138,155,242,0.13)",
   accentText: "#8A9BF2",
+  /** A link's words: link blue, no underline until hover or focus (Sayo, Dec 8; UI guide 3-components, TextLink). */
+  link: "#657CE6",
 
   ok: "#82C98E",
   okText: "#A6DBAE",
@@ -465,6 +467,8 @@ export const lightColors: Colors = {
   accent: "#2A45CF",
   accentDim: "rgba(42,69,207,0.10)",
   accentText: "#2A45CF",
+  /** A link's words: link blue, no underline until hover or focus (Sayo, Dec 8; UI guide 3-components, TextLink). */
+  link: "#3B5BDB",
 
   ok: "#3E7A4E",
   okText: "#2C5C39",
