@@ -227,12 +227,13 @@ export const darkColors = {
    * They cannot be spelled `surface`/`surface2` at the call site, because those
    * two move in **opposite directions** in the two palettes — `surface2` is a
    * darker tint on paper and a lighter one on graphite — and the rule here is
-   * the same in both: **the page is lighter than the chrome around it**, the way
-   * paper is lighter than the desk. Naming the roles rather than the tints is
-   * what lets one assignment be right in both themes.
+   * set by Sayo's approved mock (Dec 9; Dev2 Dec 10, "change darkmode colors to
+   * match the mock"): on paper the chrome is the page's own paper, and at night
+   * the page is the window's darkest ground with the chrome a step lighter.
+   * Naming the roles rather than the tints keeps one assignment right in both.
    */
   chromeSurface: "#191715",
-  pageSurface: "#201E1B",
+  pageSurface: "#100F0E",
   /** The tile behind Claude Code's mark on a mail face (`console/faces/ClaudeFace.tsx`). */
   claudeTile: "#3A2A23",
   /** Claude Code's own mark, a touch lighter on the dark tile. */
@@ -249,7 +250,7 @@ export const darkColors = {
    * layout it is `pageSurface`, the page lighter than the chrome it lies on.
    * A phone draws this same palette (`phoneColors.ts`).
    */
-  cardSurface: "#201E1B",
+  cardSurface: "#191715",
   /**
    * A menu that opens over the page with a head of its own (the Areas seat
    * menu): the approved prototype's `.st-menu`, a white card in light and the
