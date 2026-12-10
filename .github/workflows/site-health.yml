@@ -1,5 +1,5 @@
 # Are published websites still drawn, and drawn with their own look? Asked
-# from outside, the way a visitor asks, every hour and right after each
+# from outside, the way a visitor asks, once a day and right after each
 # production deploy, which `deploy-production.yml` starts (a `workflow_run`
 # trigger never fires on a run dispatched with GITHUB_TOKEN). See
 # `scripts/health-check-sites.mjs` for what it checks and why.
@@ -16,7 +16,9 @@ name: Site Health
 
 on:
   schedule:
-    - cron: "23 * * * *"
+    # Once a day at 08:23 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was hourly. Each production deploy
+    # still starts it.
+    - cron: "23 8 * * *"
   workflow_dispatch:
 
 # Least privilege: this reads public addresses and writes nothing.
