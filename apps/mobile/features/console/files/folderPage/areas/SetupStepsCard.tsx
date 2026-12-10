@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
+import { Banner } from "../../../../design/components/Banner";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, radii, space } from "../../../../design/tokens";
@@ -100,15 +101,10 @@ function Step({ n, done = false, center = false, children }: { n: number; done?:
 
 /** The bot this panel saw failing is working again: the steps are done. */
 export function SetupDone({ words }: { words: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   return (
-    <View style={styles.done} testID="bot-setup-done">
-      <Icon name="checkCircle" size={16} color={colors.okText} />
-      <Text variant="treeMeta" style={styles.doneWord}>
-        {`${words} You're all set.`}
-      </Text>
-    </View>
+    <Banner tone="ok" testID="bot-setup-done" icon={({ size, color }) => <Icon name="checkCircle" size={size} color={color} />}>
+      {`${words} You're all set.`}
+    </Banner>
   );
 }
 
@@ -135,6 +131,4 @@ const makeStyles = (colors: Colors) =>
     linkWord: { color: colors.muted, textDecorationLine: "underline" },
     promptText: { color: colors.text2, padding: space.x2 },
     problem: { color: colors.critText },
-    done: { flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x3, borderRadius: radii.card, borderWidth: 1, borderColor: colors.okBorder, backgroundColor: colors.okWash },
-    doneWord: { color: colors.okText, fontWeight: "600", flexShrink: 1 },
   });

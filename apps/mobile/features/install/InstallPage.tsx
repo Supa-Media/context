@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Linking, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions } from "react-native";
 import { Link } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
+import { Banner } from "../design/components/Banner";
 import { writeClipboard } from "../design/clipboard";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { fonts, leading, pointerType as t } from "../design/tokens";
@@ -79,7 +80,7 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
         </View>
 
         {section.aside ? (
-          <View style={styles.aside}>
+          <Banner tone="warn" style={{ marginTop: 20 }}>
             <RNText style={styles.small}>
               {section.aside}
               {section.asideLinks?.map((link, i) => (
@@ -91,7 +92,7 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
                 </RNText>
               ))}
             </RNText>
-          </View>
+          </Banner>
         ) : null}
 
         <View style={styles.agent} testID="install-agent">
@@ -237,7 +238,6 @@ const makeStyles = (colors: Colors) =>
     codeText: { flex: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },
     codeWrap: { overflowWrap: "anywhere" } as object,
     codeCopy: { flexShrink: 0 },
-    aside: { marginTop: 20, padding: 12, borderRadius: radii.sm, backgroundColor: colors.warnWash },
     agent: { marginTop: 28, padding: 18, gap: 10, borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
     agentHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
     agentTitle: { fontFamily: fonts.body, fontSize: t.h3, fontWeight: "600", color: colors.text },

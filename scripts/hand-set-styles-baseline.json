@@ -284,7 +284,7 @@
   "apps/mobile/features/meetings/components/ThisMachineCard.tsx": {"pill":2},
   "apps/mobile/features/meetings/components/Waveform.tsx": {"radius":1},
   "apps/mobile/features/meetings/LiveMeetingScreen.tsx": {"pill":9,"icon":1},
-  "apps/mobile/features/meetings/MeetingNoteScreen.tsx": {"radius":1,"icon":14},
+  "apps/mobile/features/meetings/MeetingNoteScreen.tsx": {"radius":1,"icon":8},
   "apps/mobile/features/onboarding/redesign/ConnectionsStep.tsx": {"pill":1},
   "apps/mobile/features/onboarding/redesign/DryRunStep.tsx": {"pill":2},
   "apps/mobile/features/onboarding/redesign/ForkStep.tsx": {"shadow":1},
