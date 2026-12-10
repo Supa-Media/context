@@ -99,6 +99,7 @@ const FLAGS = Object.freeze({
     description: "Making or revoking a share sends its workspace's live shares, with only a hash of each link, to the workspace object. Nothing reads them yet.",
     added: "2026-12-10",
     expires: "2027-03-09",
+    staff: true,
   },
   "files.tree-copy-stopped": {
     label: "Tree copy stopped",

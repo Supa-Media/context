@@ -145,6 +145,7 @@ describe("a flag on for staff in code", () => {
       "notes.app-visibility-in-objects",
       "shares.granted-in-objects",
       "shares.shared-with-me-in-objects",
+      "shares.tokens-in-objects",
     ]);
   });
 });
