@@ -144,9 +144,11 @@ describe("the account card and the top bar do not overlap", () => {
     expect(app.find("switcher-community")).toBeNull();
     // Trash left the tree's foot for the card.
     expect(app.find("explorer-trash")).toBeNull();
+    // Meetings and Tex live in the right rail on a pointer layout (the approved mock, Dec 10).
     const ids = order();
-    expect(ids.indexOf("switcher-meetings")).toBeGreaterThan(-1);
-    expect(ids.indexOf("switcher-settings")).toBeLessThan(ids.indexOf("switcher-meetings"));
+    expect(ids).not.toContain("switcher-meetings");
+    expect(ids).not.toContain("switcher-tex");
+    expect(ids.indexOf("switcher-settings")).toBeLessThan(ids.indexOf("switcher-feedback"));
 
     app.unmount();
     setFeedbackAvailable(false);
@@ -175,7 +177,14 @@ describe("Tex in the account menu", () => {
       node.getAttribute("data-testid"),
     );
 
-  for (const [name, width, trigger] of [["phone", 390, "account-menu"], ["pointer", 1440, "account-switcher"]] as const) {
+  test("a pointer card has no Tex row: Tex is on the right rail (the approved mock)", () => {
+    const app = mountConsole(1440);
+    app.press(app.find("account-switcher"));
+    expect(app.find("switcher-tex")).toBeNull();
+    app.unmount();
+  });
+
+  for (const [name, width, trigger] of [["phone", 390, "account-menu"]] as const) {
     test(`a ${name} offers Tex right after Meetings, and it opens /tex`, () => {
       const app = mountConsole(width);
       app.press(app.find(trigger));
@@ -295,12 +304,15 @@ describe("search", () => {
  * every density, and the panel never opens.
  */
 describe("Meetings in the switcher opens the right panel", () => {
-  test("a pointer layout opens the panel on Meetings", () => {
+  test("a pointer layout opens the panel on Meetings from the rail, not the card", () => {
     const app = mountConsole(1440);
     expect(app.find("aside-panel")).toBeNull();
 
     app.press(app.find("account-switcher"));
-    app.press(app.find("switcher-meetings"));
+    expect(app.find("switcher-meetings")).toBeNull();
+    app.press(app.find("account-card-scrim"));
+    // The rail's own button while the panel is shut (`AsideStrip`).
+    app.press(app.find("aside-strip-meetings"));
 
     expect(app.find("aside-panel")).not.toBeNull();
     expect(app.find("aside-meetings")).not.toBeNull();

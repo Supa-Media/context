@@ -44,6 +44,8 @@ export interface AccountCardRow {
    * (guide section 4, "bold names instead of dots").
    */
   badge?: boolean;
+  /** Quieter words in the workspace group: Shared with me, New workspace (the mock's text2). */
+  muted?: boolean;
   testID: string;
 }
 
@@ -66,7 +68,7 @@ export interface AccountCardAnchor {
 }
 
 /** Never narrower than this, however narrow the sidebar was dragged. */
-export const CARD_MIN_WIDTH = 260;
+export const CARD_MIN_WIDTH = 250;
 /** The gap between the card and the button it came from. */
 const LIFT = 6;
 
@@ -143,7 +145,7 @@ export function AccountCard({
                       numberOfLines={1}
                       style={[
                         styles.label,
-                        section.quiet === true ? styles.quiet : null,
+                        section.quiet === true || row.muted === true ? styles.quiet : null,
                         row.badge === true ? styles.bold : null,
                         row.danger === true ? styles.danger : null,
                       ]}
@@ -173,7 +175,7 @@ export function AccountCard({
                         words
                       )}
                       {row.detail === undefined ? null : (
-                        <Text variant="treeMeta" numberOfLines={1}>
+                        <Text variant="treeMeta" numberOfLines={1} style={styles.detail}>
                           {row.detail}
                         </Text>
                       )}
@@ -196,31 +198,33 @@ const makeStyles = (colors: Colors) =>
      */
     card: {
       position: "absolute",
-      paddingVertical: space.x2,
+      padding: 6,
       borderWidth: 1,
       borderColor: colors.lineStrong,
       borderRadius: radii.xl,
-      backgroundColor: colors.surface3,
+      backgroundColor: colors.surface2,
       boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
       overflow: "hidden",
     },
     scroll: { flexGrow: 0, flexShrink: 1 },
-    sections: { paddingHorizontal: space.x1 },
-    rule: { height: 1, backgroundColor: colors.line, marginVertical: space.x1, marginHorizontal: space.x2 },
+    sections: {},
+    rule: { height: 1, backgroundColor: colors.lineStrong, marginVertical: 6, marginHorizontal: space.x1 },
     row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: space.x3,
-      minHeight: 34,
+      gap: 10,
+      minHeight: 32,
       paddingHorizontal: space.x2,
-      paddingVertical: space.x1,
+      paddingVertical: 6,
     },
     rowHover: { backgroundColor: colors.surface2 },
-    leading: { width: 18, alignItems: "center", justifyContent: "center" },
+    leading: { width: 20, alignItems: "center", justifyContent: "center" },
     label: { flexShrink: 1, fontWeight: "400" },
     quiet: { color: colors.text2 },
-    bold: { fontWeight: "700" },
+    bold: { fontWeight: "600" },
     /** The swipe is a touch wider than the word, so it reads as marked. */
     current: { flexShrink: 1, paddingHorizontal: space.x1 },
     danger: { color: colors.critText },
+    /** "yours", "3 left": at the row's far edge, as the mock has it. */
+    detail: { marginLeft: "auto", paddingLeft: space.x2 },
   });

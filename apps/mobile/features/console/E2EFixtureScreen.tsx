@@ -351,6 +351,11 @@ export function E2EFixtureScreen({
               */
               onOpenContext={openContext}
               onOpenSettings={openSettings}
+              // The rows the real card carries, so a shot shows the whole menu (the approved mock).
+              onNewWorkspace={() => {}}
+              onInviteFriends={() => {}}
+              inviteDetail="3 left"
+              onSignOut={() => {}}
             />
           </View>
         )}

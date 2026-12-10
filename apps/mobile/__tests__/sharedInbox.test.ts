@@ -193,13 +193,13 @@ function menu(shared?: { unseen: number; onOpen: () => void }) {
 }
 
 describe("the account menu row", () => {
-  test("says @shared and nothing else; something new is said in the button and bolds the row, no dot", () => {
+  test("says Shared with me on the pointer card; something new is said in the button and bolds the row, no dot", () => {
     const opened: string[] = [];
     const ui = menu({ unseen: 2, onOpen: () => opened.push("open") });
     expect(ui.find("account-switcher-activity")).toBeNull();
     expect(ui.find("account-switcher")!.getAttribute("aria-label")).toContain("something new in @shared");
     ui.press("account-switcher");
-    expect(ui.find("switcher-shared")!.textContent).toBe("@shared");
+    expect(ui.find("switcher-shared")!.textContent).toBe("Shared with me");
     expect(ui.find("switcher-shared-dot")).toBeNull();
     ui.press("switcher-shared");
     expect(opened).toEqual(["open"]);
@@ -210,7 +210,7 @@ describe("the account menu row", () => {
     const seen = menu({ unseen: 0, onOpen: () => {} });
     expect(seen.find("account-switcher-activity")).toBeNull();
     seen.press("account-switcher");
-    expect(seen.find("switcher-shared")!.textContent).toBe("@shared");
+    expect(seen.find("switcher-shared")!.textContent).toBe("Shared with me");
     expect(seen.find("switcher-shared-dot")).toBeNull();
     live.pop()!();
 

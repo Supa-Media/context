@@ -49,3 +49,22 @@ describe("a sheet's person cell", () => {
     expect(host.textContent).toContain("Ada Lovelace");
   });
 });
+
+describe("a bot with no logo", () => {
+  const bot = { name: "Hermes", src: null } as unknown as import("../features/console/faces/botIdentity").BotIdentity;
+
+  test("draws the Supa mark on a tile, not its first letter", () => {
+    const { BotAvatar } =
+      require("../features/console/faces/BotAvatar") as typeof import("../features/console/faces/BotAvatar");
+    const host = mount(createElement(BotAvatar, { bot, size: 20 }));
+    expect(host.querySelector('[data-testid="bot-avatar-drawn"]')).not.toBeNull();
+    expect(host.textContent).toBe("");
+  });
+
+  test("in the editor's DOM, too", () => {
+    const { botNode } = require("../features/console/faces/faceDom") as typeof import("../features/console/faces/faceDom");
+    const node = botNode(bot, "cm-cmt-av");
+    expect(node.querySelector("img")).not.toBeNull();
+    expect(node.textContent).toBe("");
+  });
+});

@@ -1,6 +1,6 @@
 import { defaultFace } from "./defaultFace";
 import { faceFor } from "./faceStore";
-import { botInitial, type BotIdentity } from "./botIdentity";
+import type { BotIdentity } from "./botIdentity";
 
 /**
  * A person's face as plain DOM, for the editor's comment cards and typing
@@ -73,7 +73,8 @@ export function robotNode(className: string): HTMLElement {
 }
 
 /**
- * A bot's face as plain DOM: the logo its card names, else its initial on a tile, never the robot (Seyi, 2026-12-03:
+ * A bot's face as plain DOM: the logo its card names, else the Supa mark on its name's ground (never a letter tile,
+ * Sayo, Dec 10), never the robot (Seyi, 2026-12-03:
  * "i need pictures and names"). `bot` is `botIdentityFor(name)`. Built with `createElement` and properties only, for the
  * reason `faceNode` gives.
  */
@@ -82,15 +83,16 @@ export function botNode(bot: BotIdentity, className: string): HTMLElement {
   box.className = className;
   box.setAttribute("aria-hidden", "true");
   box.style.overflow = "hidden";
+  const img = document.createElement("img");
+  img.alt = "";
+  img.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block;";
   if (bot.src !== null) {
-    const img = document.createElement("img");
-    img.alt = "";
     img.src = bot.src;
-    img.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block;";
-    box.appendChild(img);
-    return box;
+  } else {
+    const fallback = defaultFace(bot.name);
+    img.src = fallback.logo;
+    box.style.background = fallback.ground;
   }
-  box.textContent = botInitial(bot.name);
-  box.style.cssText += "display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px;";
+  box.appendChild(img);
   return box;
 }

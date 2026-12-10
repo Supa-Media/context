@@ -230,14 +230,17 @@ export function SwitcherMenu({
     every label starts on one edge (Dev2, 2026-11-06); the pointer card keeps
     its 14pt glyphs. One list of rows either way, so only the size forks.
   */
+  /*
+    The pointer card's rows are words alone, as the approved mock draws them
+    (Sayo, Dec 10): a picture leads a workspace, and nothing leads an action.
+    The phone's sheet keeps its glyphs, so every label starts on one edge.
+  */
   const glyph = (name: Parameters<typeof Icon>[0]["name"]) =>
     phone ? (
       <SlotIcon>
         <Icon name={name} size={19} />
       </SlotIcon>
-    ) : (
-      <Icon name={name} size={14} />
-    );
+    ) : undefined;
   const workspaces: AccountCardRow[] = [
     /*
       The claim entry takes the **pinned top slot**, which is `railGroup`'s own
@@ -288,16 +291,18 @@ export function SwitcherMenu({
     ...(shared
       ? [{
           id: "shared",
-          label: "@shared",
+          // The mock's words on the pointer card; the phone keeps its @shared row.
+          label: phone ? "@shared" : "Shared with me",
+          muted: !phone,
           // Bold while something is new, and said in the name for a screen reader.
           accessibilityLabel: sharedNew ? `@shared, ${shared.unseen} new` : undefined,
           badge: sharedNew,
           checked: shared.here === true,
-          leading: (
-            <View style={phone ? [styles.phoneSlot, styles.phoneSlotSolid] : styles.sharedMark}>
-              <Icon name="tray" size={phone ? 16 : 14} />
+          leading: phone ? (
+            <View style={[styles.phoneSlot, styles.phoneSlotSolid]}>
+              <Icon name="tray" size={16} />
             </View>
-          ),
+          ) : undefined,
           testID: "switcher-shared",
         }]
       : []),
@@ -305,13 +310,12 @@ export function SwitcherMenu({
       ? [{
           id: "new",
           label: "New workspace",
+          muted: !phone,
           leading: phone ? (
             <View style={[styles.phoneSlot, styles.phoneSlotDashed]}>
               <Icon name="plus" size={16} />
             </View>
-          ) : (
-            <Icon name="plus" size={14} />
-          ),
+          ) : undefined,
           testID: "switcher-new",
         }]
       : []),
@@ -331,10 +335,15 @@ export function SwitcherMenu({
     ...(onOpenSettings
       ? [{ id: "settings", label: "Settings", leading: glyph("gear"), testID: "switcher-settings" }]
       : []),
-    ...(onOpenMeetings
+    /*
+      Meetings and Tex live in the right rail on a pointer layout (Steve,
+      Dec 9; the approved mock), so only the phone, which has no rail, keeps
+      them here.
+    */
+    ...(phone && onOpenMeetings
       ? [{ id: "meetings", label: "Meetings", leading: glyph("calendar"), testID: "switcher-meetings" }]
       : []),
-    ...(onOpenTex && data.contexts.some(isOwnWorkspace)
+    ...(phone && onOpenTex && data.contexts.some(isOwnWorkspace)
       ? [{ id: "tex", label: "Tex", leading: glyph("chat"), testID: "switcher-tex" }]
       : []),
     /*
@@ -352,9 +361,6 @@ export function SwitcherMenu({
       pointer layout's tree lost its Trash row too (Dev2, 2026-10-18), so the
       card behind your name is where Trash is there as well.
     */
-    ...((phoneNamed || !phone) && trash !== undefined
-      ? [{ id: "trash", label: "Trash", leading: glyph("trash"), testID: "switcher-trash" }]
-      : []),
     ...(chaos === null
       ? []
       : [{
@@ -382,6 +388,9 @@ export function SwitcherMenu({
           testID: "switcher-appearance",
         }]
       : []),
+    ...(onInviteFriends
+      ? [{ id: "invite", label: "Invite friends", detail: inviteDetail, leading: glyph("mail"), testID: "switcher-invite" }]
+      : []),
     /*
       Signed in only — `onSignOut` is the card's own word for that — and only
       where this build can send a report at all. Every layout: the pointer top
@@ -390,8 +399,9 @@ export function SwitcherMenu({
     ...(onSignOut && canReport
       ? [{ id: "feedback", label: "Send feedback", leading: glyph("bug"), testID: "switcher-feedback" }]
       : []),
-    ...(onInviteFriends
-      ? [{ id: "invite", label: "Invite friends", detail: inviteDetail, leading: glyph("mail"), testID: "switcher-invite" }]
+    // Until the file list ends with Trash (the mock), the card keeps the way to it.
+    ...((phoneNamed || !phone) && trash !== undefined
+      ? [{ id: "trash", label: "Trash", leading: glyph("trash"), testID: "switcher-trash" }]
       : []),
     ...(whatsNew
       ? [{
@@ -431,11 +441,17 @@ export function SwitcherMenu({
       : []),
   ];
 
-  const sections: AccountCardSection[] = [
-    { key: "workspaces", rows: workspaces },
-    { key: "places", rows: places, quiet: true },
-    { key: "exits", rows: exits, quiet: true },
-  ];
+  // One quiet group under one hairline on the pointer card, as the mock draws it; the phone's sheet keeps two.
+  const sections: AccountCardSection[] = phone
+    ? [
+        { key: "workspaces", rows: workspaces },
+        { key: "places", rows: places, quiet: true },
+        { key: "exits", rows: exits, quiet: true },
+      ]
+    : [
+        { key: "workspaces", rows: workspaces },
+        { key: "places", rows: [...places, ...exits], quiet: true },
+      ];
 
   const open = (event: GestureResponderEvent) => {
     /*
@@ -666,5 +682,4 @@ const makeStyles = (colors: Colors) =>
     phoneSlotSolid: { borderStyle: "solid" },
     phoneSlotDashed: { borderStyle: "dashed" },
     /** A workspace mark's square, so @shared's label lines up with theirs. */
-    sharedMark: { width: 18, height: 18, alignItems: "center", justifyContent: "center" },
   });
