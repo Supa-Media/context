@@ -63,6 +63,14 @@ describe("Status words replace Pill and Dot (no pills: the owner, 2026-12-08)", 
     expect(words.textContent).toBe("Live");
   });
 
+  test("status words keep the mock's weights in every variant: marked 500, grey 400", () => {
+    mount(createElement(StatusWords, { tone: "waiting", variant: "pill", testID: "marked", children: "Waiting on Lin" }));
+    mount(createElement(StatusWords, { tone: "done", variant: "pill", testID: "grey", children: "Done" }));
+    const words = (id: string) => Array.from(byTestId(id).querySelectorAll("*")).find((n) => n.textContent === (id === "marked" ? "Waiting on Lin" : "Done") && n.children.length === 0) as HTMLElement;
+    expect(css(words("marked")).fontWeight).toBe("500");
+    expect(css(words("grey")).fontWeight).toBe("400");
+  });
+
   test("the old tones map onto the guide's marks", () => {
     expect(statusToneOf("ok")).toBe("ok");
     expect(statusToneOf("warn")).toBe("waiting");

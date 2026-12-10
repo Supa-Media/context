@@ -85,12 +85,14 @@ const makeStyles = (colors: Colors) =>
     // The underline is drawn 6 in from each side and 3 up from the bottom: the box carries most of that room (4 a side), so the
     // line runs nearly the words' full width and neighbouring statuses keep a gap.
     box: { alignSelf: "flex-start", paddingHorizontal: 4, paddingBottom: 4, maxWidth: "100%", gap: 6 },
-    ok: { color: colors.text, flexShrink: 1 },
-    waiting: { color: colors.text, flexShrink: 1 },
-    blocked: { color: colors.text, flexShrink: 1 },
-    done: { color: colors.chromeMuted, flexShrink: 1 },
-    quiet: { color: colors.text2, flexShrink: 1 },
-    yours: { color: colors.accentText, flexShrink: 1 },
+    // The guide's weights (3-components mock): marked words 500, plain grey words 400, whatever the variant's own
+    // weight (the old Pill callers pass `pill`, which is 600 and read heavier than the mock's plain words).
+    ok: { color: colors.text, flexShrink: 1, fontWeight: "500" },
+    waiting: { color: colors.text, flexShrink: 1, fontWeight: "500" },
+    blocked: { color: colors.text, flexShrink: 1, fontWeight: "500" },
+    done: { color: colors.chromeMuted, flexShrink: 1, fontWeight: "400" },
+    quiet: { color: colors.text2, flexShrink: 1, fontWeight: "400" },
+    yours: { color: colors.accentText, flexShrink: 1, fontWeight: "500" },
   });
 
 /** The five tones the retired Pill and Dot took, onto the status marks (the UI/UX guide, section 2). */
