@@ -128,9 +128,15 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
 export function More({ children, onPress, testID, style }: { children: ReactNode; onPress: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={[{ paddingTop: 10, alignSelf: "flex-start" }, style]}>
-      <T size={13} tone="link">
-        {children}
-      </T>
+      {(state) => {
+        // Pressable on the web also reports hover and focus.
+        const { hovered, focused } = state as typeof state & { hovered?: boolean; focused?: boolean };
+        return (
+          <T size={13} tone="link" style={hovered || focused ? { textDecorationLine: "underline" } : undefined}>
+            {children}
+          </T>
+        );
+      }}
     </Pressable>
   );
 }
