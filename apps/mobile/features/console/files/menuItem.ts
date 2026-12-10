@@ -77,6 +77,20 @@ export interface MenuItem<Id extends string = MenuActionId> {
   disabled?: boolean;
   /** Items after this one start a new visual group. */
   separatorBefore?: boolean;
+  /**
+   * The label in semibold: where you are, or where something new is. The account
+   * menu's workspaces use it instead of a tick or a dot (UI guide 4, "The account
+   * menu"). A row that is only a verb never sets it.
+   */
+  strong?: boolean;
+  /**
+   * Where you are: the row is drawn over the blue highlighter swipe (`colors.here`),
+   * not a tick or a dot. The account menu's current workspace uses it (UI guide 4,
+   * "The account menu"). Its label stays `text`, at the weight `strong` says.
+   */
+  here?: boolean;
+  /** Spoken instead of `label`, when the row says more than its words (a workspace that changed). */
+  accessibilityLabel?: string;
   /** A submenu (Visibility ▸). Only ever one level deep. */
   items?: MenuItem<Id>[];
   /**

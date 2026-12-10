@@ -3,14 +3,14 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ContextRowMenu } from "./ContextRowMenu";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
-import { Dot } from "../design/components/Dot";
 import { Icon } from "../design/components/Icon";
+import { SketchBox } from "../design/components/sketch/SketchBox";
 import { useMenuAnchor } from "../design/components/menuAnchor";
 import type { Anchor } from "../design/components/popoverPlacement";
 import { Text } from "../design/components/Text";
 import { gradient } from "../design/css";
 import { layout, pointerType as t, radii, space } from "../design/tokens";
-import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { offerOwnContext } from "../onboarding/route";
 import { stripEntries, toneForKind } from "./strip";
 import { atName } from "./format";
@@ -58,6 +58,14 @@ import type { ConsoleContext } from "./types";
  * it is a permanent verb and an accent on it would be an advertisement on every
  * screen of every session. `rail.ts` and `app-and-console.md` argue both; this
  * is the same decision on a second surface, not a new one.
+ *
+ * ## Plain words, not pills
+ *
+ * The contexts are drawn as words on the row, with no filled capsule behind
+ * them (UI guide 4, "The account menu": no pill, no chip, no dot on a
+ * workspace). Where you are is the same name in semibold; a pill that is a
+ * control (the breadcrumb's head, `CurrentContextPill`) keeps its own surface.
+ * The target stays 44pt, so the words are as easy to hit as the pills were.
  *
  * ## Three things about the drawing that are rules rather than styling
  *
@@ -223,7 +231,6 @@ export function ContextStrip({
               }
               current={context.slug === currentSlug}
               pinned={context.pinned === true}
-              leading={<Dot tone={toneForKind(context)} />}
               onPress={() => onOpen(context.slug)}
               onLongPress={(anchor) => setMenu({ slug: context.slug, anchor })}
               testID={`context-strip-${context.slug}`}
@@ -512,9 +519,12 @@ export function Pill({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   // The rect is what the context menu hangs from, so the pill measures itself
   // on a long press and hands that over.
   const trigger = useMenuAnchor();
+  // The strip's words carry no surface; the breadcrumb's head keeps its own.
+  const plain = !head;
   return (
     <Pressable
       ref={trigger.ref}
@@ -540,6 +550,8 @@ export function Pill({
       <View
         style={[
           styles.pill,
+          plain && styles.plain,
+          !plain && styles.raised,
           /*
             Before `current`, deliberately. The lit treatment has to win the
             background when you are standing in the pinned context, or the row
@@ -548,10 +560,10 @@ export function Pill({
             and the label colour, which `pillPinned` sets and `pillCurrent`
             does not touch — so the pill still reads as violet while lit.
           */
-          pinned && styles.pillPinned,
-          current && styles.pillCurrent,
-          accented && styles.pillAccent,
-          pressed && styles.pillPressed,
+          pinned && !plain && styles.pillPinned,
+          current && !plain && styles.pillCurrent,
+          accented && !plain && styles.pillAccent,
+          pressed && (plain ? styles.plainPressed : styles.pillPressed),
           /*
             Last, though it does not have to win over anything here to be
             correct: `pillHead` sets size, radius and shadow, `pillCurrent`
@@ -571,6 +583,16 @@ export function Pill({
         the same on the control whose job is telling them apart — see the file
         comment.
       */}
+      {plain && current ? (
+        // Where you are, on the strip: the blue highlighter swipe behind the
+        // name (UI guide 4, "The account menu"), seeded by the name so it keeps
+        // one drawing.
+        <SketchBox look="marker" color={colors.here} seed={`here:${label}`}>
+          <Text variant="wsSwitch">
+            {label}
+          </Text>
+        </SketchBox>
+      ) : (
       <Text
         variant={head ? "mono" : "wsSwitch"}
         style={[
@@ -584,6 +606,7 @@ export function Pill({
       >
         {label}
       </Text>
+      )}
       </View>
       )}
     </Pressable>
@@ -702,9 +725,20 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     paddingHorizontal: space.x2,
     borderRadius: radii.md,
     backgroundColor: colors.chrome,
-    boxShadow: shadows.floating,
   },
+  /** The lift a switcher pill has. Not on `plain`, which is words on the glass. */
+  raised: { boxShadow: shadows.floating },
   pillPressed: { backgroundColor: colors.chromePressed },
+  /**
+   * The strip's words: no surface, no radius, no shadow. The row is plain
+   * text on the glass, and a press dims the word rather than filling it.
+   */
+  plain: {
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    paddingHorizontal: space.x1,
+  },
+  plainPressed: { opacity: 0.6 },
   /**
    * The breadcrumb's head — the same pill, drawn quieter. See `Pill`'s file
    * comment for the measurement and the full argument; this is the four
@@ -750,7 +784,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
    * border and the label are what go on saying whose context it is.
    */
   pillPinned: {
-    backgroundColor: colors.sharedWash,
     borderColor: colors.sharedBorder,
   },
   pillPinnedLabel: { color: colors.sharedText },

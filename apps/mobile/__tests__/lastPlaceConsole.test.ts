@@ -336,14 +336,14 @@ async function mountConsole(): Promise<Mounted> {
   return {
     find,
     pills: () => {
-      if (find("menu-sheet") === null) press("account-menu");
+      if (find("menu-root") === null) press("account-menu");
       return [...document.body.querySelectorAll<HTMLElement>('[data-testid^="switcher-context-"]')]
         .map((node) => node.dataset.testid!.slice("switcher-context-".length));
     },
     press,
     // A phone switches in the account sheet (owner, 2026-09-27): slot, then row.
     open: (slug: string) => {
-      if (find("menu-sheet") === null) press("account-menu");
+      if (find("menu-root") === null) press("account-menu");
       press(`switcher-context-${slug}`);
     },
   };
@@ -445,8 +445,8 @@ describe("choosing a workspace on a phone goes back to where you were in it", ()
     const app = await mountConsole();
 
     expect(app.pills()).toEqual(["nora", "supa", "acme"]);
-    // The one you are in is ticked rather than lifted out.
-    expect(app.find("switcher-context-nora")!.getAttribute("aria-checked")).toBe("true");
+    // The one you are in is drawn in semibold, not ticked (UI guide 4).
+    expect(app.find("switcher-context-nora")!.getAttribute("aria-checked")).toBeNull();
   });
 
   test("…and a log that remembers nothing does not change it either", async () => {

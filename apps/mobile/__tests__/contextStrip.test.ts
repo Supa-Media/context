@@ -665,7 +665,7 @@ describe("the ends of the list", () => {
    *
    * SABOTAGE: accented both. Fails here.
    */
-  test("the claim is accented and the create is not", () => {
+  test("the claim is accented and the create is not, and both are plain words", () => {
     const strip = mountStrip({
       contexts: [context({ slug: "acme", kind: "shared", role: "member" })],
       currentSlug: "acme",
@@ -673,16 +673,17 @@ describe("the ends of the list", () => {
       onCreateWorkspace: () => {},
     });
     /*
-      Read off the **mark**, which is where the fill now is: the pressable is
-      the target and draws nothing (see `a pill's mark is smaller than the thumb
-      that presses it`). Same assertion, on the element that actually paints —
-      and the `not.toBe` still catches two transparent backgrounds, because it
-      would then be comparing one colour to itself.
+      The strip draws words, not pills (UI guide 4): no surface behind either
+      entry. What tells them apart is the colour of the words, read off the
+      element that holds exactly that text.
     */
-    const claim = styleOf(strip.need("mark-context-strip-claim"), "background-color");
-    const create = styleOf(strip.need("mark-context-strip-create"), "background-color");
+    const words = (id: string, text: string) =>
+      Array.from(strip.need(id).querySelectorAll<HTMLElement>("*")).find((node) => node.textContent === text)!;
+    const claim = styleOf(words("mark-context-strip-claim", "Claim your @name"), "color");
+    const create = styleOf(words("mark-context-strip-create", "New workspace"), "color");
     expect(claim).not.toBe(create);
-    expect(claim).not.toBe("rgba(0, 0, 0, 0)");
+    expect(styleOf(strip.need("mark-context-strip-claim"), "background-color")).toBe("rgba(0, 0, 0, 0)");
+    expect(styleOf(strip.need("mark-context-strip-create"), "background-color")).toBe("rgba(0, 0, 0, 0)");
   });
 
   test("nothing is offered where there is nowhere to send anybody", () => {

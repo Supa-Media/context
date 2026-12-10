@@ -5,6 +5,7 @@ import { radii, space } from "../tokens";
 import { ROW_HEIGHT, TOUCH_ROW_MIN_HEIGHT, DETAIL_BLOCK } from "./menuGeometry";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon } from "./Icon";
+import { SketchBox } from "./sketch/SketchBox";
 import { Text } from "./Text";
 
 /**
@@ -73,6 +74,8 @@ export function Row({
   leading,
   touch,
   danger = false,
+  strong = false,
+  here = false,
   shortcut,
   submenu = false,
   checked,
@@ -95,6 +98,10 @@ export function Row({
   leading?: ReactNode;
   touch: boolean;
   danger?: boolean;
+  /** Semibold label, `MenuItem.strong`. */
+  strong?: boolean;
+  /** Where you are: a blue highlighter swipe behind the label, `MenuItem.here`. */
+  here?: boolean;
   shortcut?: string;
   submenu?: boolean;
   /**
@@ -168,14 +175,27 @@ export function Row({
         beside it and pushing the chord and the chevron off the edge.
       */}
       <View style={styles.labelColumn} testID={`menu-labels-${id}`}>
-        <Text
-          variant={touch ? "body" : "tree"}
-          numberOfLines={1}
-          testID={`menu-label-${id}`}
-          style={[styles.label, danger && styles.dangerLabel, lit && !touch && styles.labelLit]}
-        >
-          {label}
-        </Text>
+        {here ? (
+          <SketchBox look="marker" color={colors.here} seed={`here:${label}`} style={styles.hereBox}>
+            <Text
+              variant={touch ? "body" : "tree"}
+              numberOfLines={1}
+              testID={`menu-label-${id}`}
+              style={[styles.label, styles.hereLabel, strong && styles.strongLabel, danger && styles.dangerLabel, lit && !touch && styles.labelLit]}
+            >
+              {label}
+            </Text>
+          </SketchBox>
+        ) : (
+          <Text
+            variant={touch ? "body" : "tree"}
+            numberOfLines={1}
+            testID={`menu-label-${id}`}
+            style={[styles.label, strong && styles.strongLabel, danger && styles.dangerLabel, lit && !touch && styles.labelLit]}
+          >
+            {label}
+          </Text>
+        )}
         {detail === undefined ? null : (
           <Text variant="treeMeta" numberOfLines={2} testID={`menu-detail-${id}`}>
             {detail}
@@ -222,6 +242,9 @@ export function ItemRow({
     <Row
       id={item.id}
       label={item.label}
+      accessibilityLabel={item.accessibilityLabel}
+      strong={item.strong === true}
+      here={item.here === true}
       detail={item.detail}
       value={item.value}
       leading={item.leading}
@@ -273,6 +296,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowLit: { backgroundColor: colors.accentDim },
   rowHover: { backgroundColor: colors.surface3 },
   label: { flexShrink: 1 },
+  strongLabel: { fontWeight: "600" },
+  /** Where you are: the label stays `text`, the swipe behind it is `colors.here`. */
+  hereLabel: { color: colors.text },
+  /** The swipe hugs the word rather than the column it sits in. */
+  hereBox: { alignSelf: "flex-start" },
   /**
    * The label and its detail, stacked.
    *

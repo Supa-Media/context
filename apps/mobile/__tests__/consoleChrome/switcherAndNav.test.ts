@@ -83,10 +83,11 @@ describe("every context this account can reach is on the screen", () => {
     expect(reachable(app)).toBe(0);
 
     app.press(app.find("account-menu"));
-    expect(app.find("menu-sheet")).not.toBeNull();
+    expect(app.find("menu-root")).not.toBeNull();
     expect(app.find("switcher-context-harbor-choir")).not.toBeNull();
-    // The one you are in is ticked; "yours" marks your own.
-    expect(app.find("switcher-context-nora")!.getAttribute("aria-checked")).toBe("true");
+    // The one you are in is semibold, with no tick; "yours" marks your own.
+    expect(app.find("switcher-context-nora")!.getAttribute("aria-checked")).toBeNull();
+    expect(app.find("menu-check-ctx:nora")).toBeNull();
 
     app.unmount();
   });
@@ -337,55 +338,52 @@ describe("Meetings in the switcher opens the right panel", () => {
 });
 
 /**
- * THE PHONE'S ACCOUNT SHEET (Dev2, 2026-11-06: "this looks awful").
+ * THE PHONE'S ACCOUNT MENU (UI guide 3-components, "Menu"; UI guide 4, "The
+ * account menu").
  *
- * Its rows started at three different edges because the tick sat between a
- * workspace's mark and its name, a changed workspace said "changed" on a
- * second line, and the places ran down the same list as everything else.
+ * It is the shared `Menu` opened from the account button, with no bottom
+ * sheet. The four place buttons sit in its header above the workspaces; the
+ * current workspace is drawn in semibold with no tick; a changed workspace is
+ * semibold too, never a second line of words.
  *
- * SABOTAGE: draw the tick before the label in `AccountSheet`'s row and the
- * first test fails; feed the sheet `sheetItems`-style details again ("changed")
- * and the second does; put the Cancel row back and the third does.
+ * SABOTAGE: put the tick back on the current workspace and the first test
+ * fails; feed the menu "changed" as a detail line and the second does; draw
+ * the places below the workspaces and the second does.
  */
-describe("the phone's account sheet", () => {
+describe("the phone's account menu", () => {
   const within = (app: ReturnType<typeof mountConsole>, id: string) =>
-    app.find("menu-sheet")!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    app.find("menu-root")!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-  test("the tick is at the row's right edge, after the name", () => {
+  test("the current workspace has no tick: its name is the one drawn in semibold", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
     const row = within(app, "switcher-context-nora")!;
-    expect(row.getAttribute("aria-checked")).toBe("true");
-    const label = within(app, "sheet-label-ctx:nora")!;
-    const tick = within(app, "sheet-tick-ctx:nora")!;
-    expect(label.textContent).toContain("@nora");
-    // The tick follows the name, and is the last thing in the row.
-    expect(label.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.lastElementChild).toBe(tick);
+    expect(row.getAttribute("aria-checked")).toBeNull();
+    expect(within(app, "menu-check-ctx:nora")).toBeNull();
+    expect(within(app, "menu-label-ctx:nora")!.textContent).toContain("@nora");
     app.unmount();
   });
 
   test("Settings, Meetings, Tex and Trash are buttons above the workspaces", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
-    const ids = Array.from(app.find("menu-sheet")!.querySelectorAll('[data-testid^="switcher-"]')).map((node) =>
+    const ids = Array.from(app.find("menu-root")!.querySelectorAll('[data-testid^="switcher-"]')).map((node) =>
       node.getAttribute("data-testid"),
     );
     const firstWorkspace = ids.findIndex((id) => id!.startsWith("switcher-context-"));
     expect(ids.indexOf("switcher-settings")).toBeLessThan(firstWorkspace);
     expect(ids.indexOf("switcher-meetings")).toBeLessThan(firstWorkspace);
-    // A changed workspace is a dot, never a second line of words.
-    expect(app.find("menu-sheet")!.textContent).not.toContain("changed");
+    // A changed workspace is semibold, never a second line of words.
+    expect(app.find("menu-root")!.textContent).not.toContain("changed");
     app.unmount();
   });
 
-  test("no Cancel row; the sun beside your name switches the look", () => {
+  test("no Cancel row; Light or Dark mode is a row of the menu", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
     expect(app.find("menu-item-cancel")).toBeNull();
-    const sun = within(app, "switcher-appearance")!;
-    expect(sun.getAttribute("aria-label")).toMatch(/^(Light|Dark) mode$/);
-    expect(sun.textContent).toBe("");
+    const look = within(app, "switcher-appearance")!;
+    expect(look.getAttribute("aria-label")).toMatch(/^(Light|Dark) mode$/);
     app.unmount();
   });
 });

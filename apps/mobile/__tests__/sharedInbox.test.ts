@@ -46,8 +46,6 @@ const { SharedSidebar } =
   require("../features/console/shared/SharedSidebar") as typeof import("../features/console/shared/SharedSidebar");
 const { SwitcherMenu } =
   require("../features/console/SwitcherMenu") as typeof import("../features/console/SwitcherMenu");
-const { phoneSheetParts } =
-  require("../features/console/AccountSheet") as typeof import("../features/console/AccountSheet");
 type SharedItem = import("../features/console/shared/sharedInbox").ShareItem;
 type ConsoleData = import("../features/console/types").ConsoleData;
 type ConsoleContext = import("../features/console/types").ConsoleContext;
@@ -193,17 +191,17 @@ function menu(shared?: { unseen: number; onOpen: () => void }) {
 }
 
 describe("the account menu row", () => {
-  test("says @shared and nothing else; something new dots it and the closed button", () => {
+  test("says @shared and nothing else; something new is said in the button's name, and no dot is drawn", () => {
     const opened: string[] = [];
     const ui = menu({ unseen: 2, onOpen: () => opened.push("open") });
-    expect(ui.find("account-switcher-activity")).not.toBeNull();
+    expect(ui.find("account-switcher-activity")).toBeNull();
     expect(ui.find("account-switcher")!.getAttribute("aria-label")).toContain("something new in @shared");
     ui.press("account-switcher");
     expect(ui.find("switcher-shared")!.textContent).toBe("@shared");
-    expect(ui.find("switcher-shared-dot")).not.toBeNull();
+    expect(ui.find("switcher-shared-dot")).toBeNull();
     ui.press("switcher-shared");
     expect(opened).toEqual(["open"]);
-    expect(ui.find("account-card")).toBeNull();
+    expect(ui.find("menu-root")).toBeNull();
   });
 
   test("nothing new: the row stays, no dots; no prop, no row", () => {
@@ -217,21 +215,6 @@ describe("the account menu row", () => {
     const none = menu(undefined);
     none.press("account-switcher");
     expect(none.find("switcher-shared")).toBeNull();
-  });
-
-  test("on the phone's sheet it is @shared too, among the workspaces, with no detail line", () => {
-    const parts = (unseen: number) =>
-      phoneSheetParts([
-        {
-          key: "workspaces",
-          rows: [{ id: "shared", label: "@shared", badge: unseen > 0, testID: "switcher-shared" }],
-        },
-      ]);
-    expect(parts(0).workspaces.map((row) => row.label)).toEqual(["@shared"]);
-    expect(parts(0).workspaces[0]!.detail).toBeUndefined();
-    // New is the dot at the row's right edge (`AccountSheet`), not a word.
-    expect(parts(1).workspaces[0]!.badge).toBe(true);
-    expect(parts(1).workspaces[0]!.detail).toBeUndefined();
   });
 });
 

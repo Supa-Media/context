@@ -1,8 +1,11 @@
-import { useRef, useState } from "react";
-import { StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { PressRow } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
+import { Menu } from "../design/components/Menu";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { Text } from "../design/components/Text";
 import { useColors, useScheme, useThemedStyles, type Colors } from "../design/theme";
 import { setAppearance } from "../design/appearance";
@@ -13,13 +16,7 @@ import { openFeedback } from "../feedback/request";
 import { useCanSendFeedback } from "../feedback/transport";
 import { offerOwnContext } from "../onboarding/route";
 import { Avatar } from "./AccountBlock";
-import { AccountSheet, phoneSheetParts, SHEET_MARK, SlotIcon } from "./AccountSheet";
-import {
-  AccountCard,
-  type AccountCardAnchor,
-  type AccountCardRow,
-  type AccountCardSection,
-} from "./AccountCard";
+import type { MenuItem } from "./files/menuItem";
 import { atName } from "./format";
 import { isOwnWorkspace, railGroup } from "./rail";
 import { useTrashRoute } from "./trash/TrashRouteContext";
@@ -28,6 +25,61 @@ import { useVaultRoute } from "./vault/route";
 import { selectedContext, type ConsoleData } from "./types";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
 import { WorkspaceMark } from "./WorkspaceMark";
+
+/** One row of the account menu, as the lists below build them. */
+interface AccountRow {
+  id: string;
+  label: string;
+  /** Spoken instead of `label`, when the row says more than its words. */
+  accessibilityLabel?: string;
+  /** Quiet text at the right: "yours", "3 left", "week 12". */
+  detail?: string;
+  /** A workspace's mark, or an icon. */
+  leading?: ReactNode;
+  /** You are here: the workspace you are in, drawn over the blue highlighter swipe. */
+  here?: boolean;
+  danger?: boolean;
+  /** Something new here: drawn in semibold. */
+  badge?: boolean;
+  testID: string;
+}
+
+/** The place buttons the phone's menu draws in its header, in this order. */
+const SHEET_PLACES = ["settings", "meetings", "tex", "vault", "trash"] as const;
+
+/** The phone's mark slot: a workspace mark's size, so every label starts on one edge. */
+const SHEET_MARK = 28;
+
+/** A glyph sized for the phone's slot, for rows that have no workspace mark. */
+function SlotIcon({ children }: { children: ReactNode }) {
+  return <View style={{ width: SHEET_MARK, height: SHEET_MARK, alignItems: "center", justifyContent: "center" }}>{children}</View>;
+}
+
+/** The shared Menu's row for one of the account rows. */
+function itemFrom(row: AccountRow): MenuItem<string> {
+  return {
+    id: row.id,
+    label: row.label,
+    ...(row.accessibilityLabel === undefined ? {} : { accessibilityLabel: row.accessibilityLabel }),
+    ...(row.detail === undefined ? {} : { value: row.detail }),
+    ...(row.leading === undefined ? {} : { leading: row.leading }),
+    ...(row.danger === true ? { danger: true } : {}),
+    ...(row.here === true ? { here: true } : {}),
+    ...(row.badge === true ? { strong: true } : {}),
+    testID: row.testID,
+  };
+}
+
+/** Rows in order, with a separator before the first row of each group that follows another. */
+function groups(...sections: AccountRow[][]): MenuItem<string>[] {
+  const out: MenuItem<string>[] = [];
+  for (const rows of sections) {
+    rows.forEach((row, index) => {
+      out.push({ ...itemFrom(row), ...(index === 0 && out.length > 0 ? { separatorBefore: true } : {}) });
+    });
+  }
+  return out;
+}
 
 /**
  * The account button at the foot of the sidebar, and the workspace switcher
@@ -44,18 +96,22 @@ import { WorkspaceMark } from "./WorkspaceMark";
  * the one door on a pointer layout. The breadcrumb's head still names the
  * workspace you are in, so nothing that said "where am I" was lost.
  *
- * ## A phone draws the same list as a bottom sheet
+ * ## Both layouts open the shared `Menu` from their button
  *
  * `trigger="phone"` is the top-left account slot of the phone shell (owner,
  * 2026-09-27, the phone artboards, screen 9): your avatar, or — for the
  * homepage's visitor — a "Sign in" pill in the same place. Pressing it opens
- * these same rows as a bottom sheet (`AccountSheet`, redrawn 2026-11-06): your
- * name and the sun, four buttons for Settings, Meetings, Tex and Trash, your
- * workspaces with the current one ticked, then the rest and Sign out; for a
- * visitor, Sign in and Create workspace. It replaced two things that had
- * forked: the phone's own `AccountBlock` menu (Meetings, Settings, Sign out)
- * and the chip row of workspaces above the path (`ContextStrip`), since
- * switching workspaces lives here now.
+ * these rows as the shared `Menu` from that button (UI guide 3-components,
+ * "Menu"; no bottom sheet): the four place buttons (Settings, Meetings, Tex,
+ * Vault, Trash) in the menu's header, your workspaces, then the rest and Sign
+ * out; for a visitor, Sign in and Create workspace. The current workspace is
+ * drawn in semibold, with no tick, and so is one with something new in it
+ * (UI guide 4, "The account menu").
+ *
+ * The pointer layout's `"row"` trigger opens the same `Menu` from its own rect.
+ * It replaced two things that had forked: the phone's own `AccountBlock` menu
+ * (Meetings, Settings, Sign out) and the chip row of workspaces above the path
+ * (`ContextStrip`), since switching workspaces lives here now.
  *
  * ## What it keeps
  *
@@ -171,8 +227,8 @@ export function SwitcherMenu({
    */
   shared?: { unseen: number; onOpen: () => void; /** You are on @shared: its row is ticked, no workspace's is. */ here?: boolean };
   /**
-   * `"phone"`: the top-left account slot, opening a bottom sheet — see the
-   * header. A visitor who is not signed in sees a "Sign in" pill there.
+   * `"phone"`: the top-left account slot, opening the shared menu from it — see
+   * the header. A visitor who is not signed in sees a "Sign in" pill there.
    */
   trigger?: "row" | "avatar" | "phone";
   /**
@@ -189,9 +245,12 @@ export function SwitcherMenu({
   const mail = useMailRoute();
   const vault = useVaultRoute();
   const chaosView = useChaosView();
-  const triggerRef = useRef<View>(null);
-  const [anchor, setAnchor] = useState<AccountCardAnchor | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  /*
+    The button's rect, read when it is pressed: the shared `Menu` hangs from
+    it (UI guide 3-components, "Menu"). Null while the menu is closed.
+  */
+  const button = useMenuAnchor();
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
   const iconFor = useWorkspaceIcons();
   const canReport = useCanSendFeedback();
   const current = selectedContext(data) ?? undefined;
@@ -213,17 +272,15 @@ export function SwitcherMenu({
   });
 
   /*
-    Something moved in a workspace you are not looking at. The dot hangs off
-    each one's mark in the card, and once off your avatar so it is visible
-    with the card closed — the job the foot row's marks used to do.
+    Something moved in a workspace you are not looking at. It is drawn in
+    semibold in the menu, and said in the trigger's name.
   */
   const elsewhere = group.contexts.some(
     (context) => context.hasNewActivity === true && context.slug !== current?.slug,
   );
-  // The avatar's dot also means an unread week of What's new, or something
-  // newly shared with you.
+  // Something new in @shared, or an unread week of What's new: said in the
+  // trigger's name, and drawn as a semibold row in the menu. No dot.
   const sharedNew = (shared?.unseen ?? 0) > 0;
-  const dotted = elsewhere || whatsNew?.unread === true || sharedNew;
 
   const phone = trigger === "phone";
   /*
@@ -239,7 +296,7 @@ export function SwitcherMenu({
     ) : (
       <Icon name={name} size={14} />
     );
-  const workspaces: AccountCardRow[] = [
+  const workspaces: AccountRow[] = [
     /*
       The claim entry takes the **pinned top slot**, which is `railGroup`'s own
       rule: it is the placeholder for exactly the row that would be there.
@@ -264,6 +321,10 @@ export function SwitcherMenu({
         personal workspace you own.
       */
       detail: isOwnWorkspace(context) ? "yours" : undefined,
+      /*
+        Where you are, and what has moved elsewhere, are both the name in
+        semibold: no tick, no dot on the mark (UI guide 4).
+      */
       leading: (
         <View style={styles.markSlot}>
           <WorkspaceMark
@@ -272,12 +333,10 @@ export function SwitcherMenu({
             icon={iconFor(context)}
             size={phone ? SHEET_MARK : undefined}
           />
-          {!phone && context.hasNewActivity && context.slug !== current?.slug ? (
-            <View style={styles.newDot} aria-hidden />
-          ) : null}
         </View>
       ),
-      checked: context.slug === current?.slug && shared?.here !== true,
+      here: context.slug === current?.slug && shared?.here !== true,
+      badge: context.hasNewActivity === true && context.slug !== current?.slug,
       testID: `switcher-context-${context.slug}`,
     })),
     /*
@@ -293,7 +352,7 @@ export function SwitcherMenu({
           // What's new's dot, and on a phone its "new": only while something is.
           accessibilityLabel: sharedNew ? `@shared, ${shared.unseen} new` : undefined,
           badge: sharedNew,
-          checked: shared.here === true,
+          here: shared.here === true,
           leading: (
             <View style={phone ? [styles.phoneSlot, styles.phoneSlotSolid] : styles.sharedMark}>
               <Icon name="tray" size={phone ? 16 : 14} />
@@ -324,7 +383,7 @@ export function SwitcherMenu({
       ? `Chaos ${shownScore(chaosResult.score)} · ${chaosResult.word ?? chaosWord(chaosResult.score)}`
       : null;
 
-  const places: AccountCardRow[] = [
+  const places: AccountRow[] = [
     /*
       Settings heads the group (Dev2, 2026-10-18): it is the row people come
       to this card for most.
@@ -407,7 +466,7 @@ export function SwitcherMenu({
       : []),
   ];
 
-  const exits: AccountCardRow[] = [
+  const exits: AccountRow[] = [
     ...(onLeaveContext
       ? [{ id: "leave", label: `Leave ${label}`, danger: true, testID: "switcher-leave" }]
       : []),
@@ -425,33 +484,16 @@ export function SwitcherMenu({
     ...(onCreateAccount
       ? [{ id: "signup", label: "Create workspace", leading: glyph("plus"), testID: "switcher-create-account" }]
       : []),
+    // Not red: UI guide 4 draws Sign out as a quiet row, last.
     ...(onSignOut
-      ? [{ id: "signout", label: "Sign out", leading: glyph("signOut"), danger: true, testID: "switcher-sign-out" }]
+      ? [{ id: "signout", label: "Sign out", leading: glyph("signOut"), testID: "switcher-sign-out" }]
       : []),
   ];
 
-  const sections: AccountCardSection[] = [
-    { key: "workspaces", rows: workspaces },
-    { key: "places", rows: places },
-    { key: "exits", rows: exits },
-  ];
-
-  const open = (event: GestureResponderEvent) => {
-    /*
-      Opened at the press point at once, then moved onto the button's own box.
-      `measureInWindow` answers asynchronously on the web, and a card that
-      waited for it would be a press that visibly did nothing for a frame.
-    */
-    const { pageX, pageY } = event.nativeEvent;
-    setAnchor({ x: pageX, y: pageY, width: 0, height: 0 });
-    triggerRef.current?.measureInWindow((x, y, width, height) => {
-      setAnchor((was) => (was === null ? was : { x, y, width, height }));
-    });
-  };
+  const open = () => button.measure(setAnchor);
 
   const select = (id: string) => {
     setAnchor(null);
-    setSheetOpen(false);
     if (id.startsWith("ctx:")) onOpenContext(id.slice(4));
     else if (id === "meetings") onOpenMeetings?.();
     else if (id === "tex") onOpenTex?.();
@@ -474,6 +516,47 @@ export function SwitcherMenu({
     else if (id === "appearance") void setAppearance(scheme === "dark" ? "light" : "dark");
   };
 
+  /*
+    The phone's place buttons are not rows, so they go in the menu's header;
+    everything else is a row, in the order the card always had.
+  */
+  const placeRows = phone ? places.filter((row) => (SHEET_PLACES as readonly string[]).includes(row.id)) : [];
+  const listed = phone ? [...places.filter((row) => !placeRows.includes(row)), ...exits] : [...places, ...exits];
+  const items = groups(workspaces, listed);
+  const header =
+    placeRows.length === 0 ? undefined : (
+      <View style={styles.places}>
+        {placeRows.map((row) => (
+          <PressRow
+            key={row.id}
+            accessibilityLabel={row.accessibilityLabel ?? row.label}
+            onPress={() => select(row.id)}
+            radius={radii.control}
+            style={styles.place}
+            hoverStyle={styles.placeHover}
+            testID={row.testID}
+          >
+            {row.leading}
+            <Text numberOfLines={1} style={styles.placeLabel}>
+              {row.label}
+            </Text>
+          </PressRow>
+        ))}
+      </View>
+    );
+
+  const menu =
+    anchor === null ? null : (
+      <Menu
+        anchor={anchor}
+        title={data.viewer.name}
+        items={items}
+        {...(header === undefined ? {} : { header })}
+        onSelect={select}
+        onDismiss={() => setAnchor(null)}
+      />
+    );
+
   if (trigger === "phone") {
     /*
       A visitor who is not signed in: the slot says what it offers. This is
@@ -485,83 +568,67 @@ export function SwitcherMenu({
     const named = phoneNamed && current !== undefined;
     return (
       <>
-        <PressRow
-          accessibilityLabel={
-            signedOut
-              ? "Sign in or join"
-              : `${current !== undefined ? `${atName(current.slug)} — workspaces and account` : `${data.viewer.name} — account menu`}${elsewhere ? ", another workspace has changed" : ""}${
-                  whatsNew?.unread ? ", what's new is unread" : ""
-                }${sharedNew ? ", something new in @shared" : ""}`
-          }
-          onPress={() => setSheetOpen(true)}
-          radius={radii.pill}
-          style={signedOut ? styles.signInTarget : named ? styles.phoneNamedTarget : styles.phoneTarget}
-          hoverStyle={styles.hover}
-          ariaHasPopup="menu"
-          ariaExpanded={sheetOpen}
-          testID="account-menu"
-        >
-          {signedOut ? (
-            <View style={styles.signInPill} testID="account-sign-in-pill">
-              <Text variant="rowTitle" style={styles.signInText}>
-                Sign in
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.markSlot}>
-              {/*
-                The workspace you are in, not your face (owner, 2026-10-01):
-                the path row's workspace mark went with the path, and this is
-                where it went. The sheet behind it is still the account's.
-              */}
-              {current !== undefined ? (
-                <WorkspaceMark
-                  label={atName(current.slug)}
-                  tone={current.status}
-                  icon={iconFor(current)}
-                  size={named ? 24 : PHONE_MARK}
-                />
-              ) : (
-                <Avatar initial={data.viewer.initial} />
-              )}
-              {dotted ? (
-                <View style={[styles.newDot, styles.avatarDot]} aria-hidden testID="account-switcher-activity" />
-              ) : null}
-            </View>
-          )}
-          {!signedOut && named ? (
-            <>
-              <Text style={styles.phoneName} numberOfLines={1} testID="account-menu-name">
-                {atName(current!.slug)}
-              </Text>
-              <Icon name="chevronDown" size={14} color={colors.muted} />
-            </>
-          ) : null}
-        </PressRow>
-        {sheetOpen ? (
-          <AccountSheet
-            {...phoneSheetParts(sections)}
-            title={data.viewer.name}
-            onSelect={select}
-            onDismiss={() => setSheetOpen(false)}
-          />
-        ) : null}
+        {/* The wrapper is what the menu hangs from: the button's own rect. */}
+        <View ref={button.ref}>
+          <PressRow
+            accessibilityLabel={
+              signedOut
+                ? "Sign in or join"
+                : `${current !== undefined ? `${atName(current.slug)} — workspaces and account` : `${data.viewer.name} — account menu`}${elsewhere ? ", another workspace has changed" : ""}${
+                    whatsNew?.unread ? ", what's new is unread" : ""
+                  }${sharedNew ? ", something new in @shared" : ""}`
+            }
+            onPress={open}
+            radius={radii.pill}
+            style={signedOut ? styles.signInTarget : named ? styles.phoneNamedTarget : styles.phoneTarget}
+            hoverStyle={styles.hover}
+            ariaHasPopup="menu"
+            ariaExpanded={anchor !== null}
+            testID="account-menu"
+          >
+            {signedOut ? (
+              <View style={styles.signInPill} testID="account-sign-in-pill">
+                <Text variant="rowTitle" style={styles.signInText}>
+                  Sign in
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.markSlot}>
+                {/*
+                  The workspace you are in, not your face (owner, 2026-10-01):
+                  the path row's workspace mark went with the path, and this is
+                  where it went. The menu behind it is the account's.
+                */}
+                {current !== undefined ? (
+                  <WorkspaceMark
+                    label={atName(current.slug)}
+                    tone={current.status}
+                    icon={iconFor(current)}
+                    size={named ? 24 : PHONE_MARK}
+                  />
+                ) : (
+                  <Avatar initial={data.viewer.initial} />
+                )}
+              </View>
+            )}
+            {!signedOut && named ? (
+              <>
+                <Text style={styles.phoneName} numberOfLines={1} testID="account-menu-name">
+                  {atName(current!.slug)}
+                </Text>
+                <Icon name="chevronDown" size={14} color={colors.muted} />
+              </>
+            ) : null}
+          </PressRow>
+        </View>
+        {menu}
       </>
     );
   }
 
-  const avatar = (
-    <View style={styles.markSlot}>
-      <Avatar initial={data.viewer.initial} size={trigger === "row" ? 28 : 18} />
-      {dotted ? (
-        <View style={[styles.newDot, styles.avatarDot]} aria-hidden testID="account-switcher-activity" />
-      ) : null}
-    </View>
-  );
-
   return (
     <>
-      <View ref={triggerRef} style={trigger === "row" ? styles.foot : null} testID="account-foot">
+      <View ref={button.ref} style={trigger === "row" ? styles.foot : null} testID="account-foot">
         <PressRow
           accessibilityLabel={`${data.viewer.name}, in ${label}: workspaces and account${
             elsewhere ? ", another workspace has changed" : ""
@@ -574,7 +641,9 @@ export function SwitcherMenu({
           ariaExpanded={anchor !== null}
           testID="account-switcher"
         >
-          {avatar}
+          <View style={styles.markSlot}>
+            <Avatar initial={data.viewer.initial} size={trigger === "row" ? 28 : 18} />
+          </View>
           {trigger === "row" ? (
             <View style={styles.names}>
               <Text variant="rowTitle" numberOfLines={1}>
@@ -591,16 +660,7 @@ export function SwitcherMenu({
         </PressRow>
       </View>
 
-      {anchor === null ? null : (
-        <AccountCard
-          anchor={anchor}
-          name={data.viewer.name}
-          initial={data.viewer.initial}
-          sections={sections}
-          onSelect={select}
-          onDismiss={() => setAnchor(null)}
-        />
-      )}
+      {menu}
     </>
   );
 }
@@ -678,20 +738,19 @@ const makeStyles = (colors: Colors) =>
     phoneSlotDashed: { borderStyle: "dashed" },
     /** A workspace mark's square, so @shared's label lines up with theirs. */
     sharedMark: { width: 18, height: 18, alignItems: "center", justifyContent: "center" },
-    /**
-     * The activity dot, straddling the mark's leading top corner, ringed in
-     * the surface behind it so it reads as a mark *on* the square.
-     */
-    newDot: {
-      position: "absolute",
-      top: -2,
-      left: -2,
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-      borderWidth: 1.5,
-      borderColor: colors.chromeSurface,
+    /** The phone menu's header: the place buttons, a row of three or more across the top. */
+    places: { flexDirection: "row", gap: space.x2, paddingHorizontal: space.x2, paddingBottom: space.x2 },
+    place: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 62,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingHorizontal: space.x1,
+      borderRadius: radii.control,
+      backgroundColor: colors.surface3,
     },
-    avatarDot: { left: undefined, right: -2, width: 8, height: 8, borderRadius: 4 },
+    placeHover: { backgroundColor: colors.chromePressed },
+    placeLabel: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.text },
   });

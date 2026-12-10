@@ -100,13 +100,15 @@ test("closing it catches up, and the line goes back to the note count", async ({
   ).toBeVisible();
 });
 
-test("another context that has moved carries a dot, and pays no width for it", async ({
+test("another context that has moved is said in the button and drawn in semibold, with no dot", async ({
   page,
 }) => {
   // `town-choir` is the fixture's shared context, and the one the meeting
   // was actually about: you work in your own all day and cannot see that the
-  // shared one moved. The account button says so with its card closed.
-  await expect(page.getByTestId("account-switcher-activity")).toBeVisible();
+  // shared one moved. The account button says so with its menu closed (no dot:
+  // UI guide 4, the name is drawn in semibold in the menu instead).
+  await expect(page.getByTestId("account-switcher-activity")).toHaveCount(0);
+  await expect(page.getByTestId("account-switcher")).toHaveAttribute("aria-label", /another workspace has changed/);
   await page.getByTestId("account-switcher").click();
 
   const marked = page.getByTestId("switcher-context-town-choir");
@@ -118,8 +120,8 @@ test("another context that has moved carries a dot, and pays no width for it", a
   await expect(marked).toHaveAttribute("aria-label", "@town-choir, which has changed");
   await expect(quiet).toHaveAttribute("aria-label", "@kim");
 
-  // The dot is absolutely positioned over the mark, so a marked row must be
-  // exactly the size of an unmarked one.
+  // A marked row must be exactly the size of an unmarked one: the change is
+  // the name's weight, which takes no width.
   const a = await marked.boundingBox();
   const b = await quiet.boundingBox();
   if (a === null || b === null) throw new Error("nothing drawn");

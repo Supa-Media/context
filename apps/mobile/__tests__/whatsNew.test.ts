@@ -209,7 +209,7 @@ const consoleData = {
 } as unknown as ConsoleData;
 
 describe("the account menu row", () => {
-  test("an unread week dots the row and the closed button; opening it asks for the panel", () => {
+  test("an unread week is said in the button's name and drawn in semibold, with no dot; opening it asks for the panel", () => {
     const opened: string[] = [];
     const ui = mount(
       createElement(SwitcherMenu, {
@@ -220,16 +220,16 @@ describe("the account menu row", () => {
         whatsNew: { week: 5, unread: true, onOpen: () => opened.push("open") },
       }),
     );
-    expect(ui.find("account-switcher-activity")).not.toBeNull();
+    expect(ui.find("account-switcher-activity")).toBeNull();
     expect(ui.find("account-switcher")!.getAttribute("aria-label")).toContain("what's new is unread");
     ui.press("account-switcher");
     const row = ui.find("switcher-whats-new")!;
     expect(row.textContent).toContain("What's new");
     expect(row.textContent).toContain("week 5");
-    expect(ui.find("switcher-whats-new-dot")).not.toBeNull();
+    expect(ui.find("switcher-whats-new-dot")).toBeNull();
     ui.press("switcher-whats-new");
     expect(opened).toEqual(["open"]);
-    expect(ui.find("account-card")).toBeNull();
+    expect(ui.find("menu-root")).toBeNull();
   });
 
   test("a read week keeps the row and loses both dots; no week, no row", () => {

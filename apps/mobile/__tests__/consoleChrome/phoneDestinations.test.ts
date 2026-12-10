@@ -307,12 +307,12 @@ describe("the phone reaches a destination with nothing opened first", () => {
     expect(Number.parseFloat(box.height)).toBeGreaterThanOrEqual(layout.minTouchTarget);
 
     /*
-      The row is the account sheet's now (owner, 2026-09-27, screen 9): the
-      phone's slot opens the desktop card's rows as a bottom sheet, so it is
-      the card's `switcher-sign-out` rather than the old popover's.
+      The row is the account menu's now (owner, 2026-09-27, screen 9): the
+      phone's slot opens the shared `Menu` from its own button, with the
+      same rows as the pointer layout, so it is `switcher-sign-out`.
     */
     app.press(trigger);
-    expect(document.body.querySelector('[data-testid="menu-sheet"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="menu-root"]')).not.toBeNull();
     const signOut = document.body.querySelector<HTMLElement>('[data-testid="switcher-sign-out"]');
     expect(signOut).not.toBeNull();
     expect(signOut!.textContent).toContain("Sign out");

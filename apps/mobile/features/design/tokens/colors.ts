@@ -157,6 +157,8 @@ export const darkColors = {
   accent: "#8A9BF2",
   accentDim: "rgba(138,155,242,0.13)",
   accentText: "#8A9BF2",
+  /** The blue highlighter swipe behind "where you are" (the current workspace, the open note): guide section 4, "where you are". */
+  here: "#2E45BF",
 
   ok: "#82C98E",
   okText: "#A6DBAE",
@@ -465,6 +467,8 @@ export const lightColors: Colors = {
   accent: "#2A45CF",
   accentDim: "rgba(42,69,207,0.10)",
   accentText: "#2A45CF",
+  /** The blue highlighter swipe behind "where you are" (the current workspace, the open note): guide section 4, "where you are". */
+  here: "#C3CDFA",
 
   ok: "#3E7A4E",
   okText: "#2C5C39",

@@ -7,15 +7,15 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 /**
- * The account button at the foot of the sidebar, and the card it opens.
+ * The account button at the foot of the sidebar, and the menu it opens.
  *
  * Discord's shape, asked for by the owner on 2026-09-26 in place of the title
  * bar's workspace chip and the recent-workspace marks at the tree's foot. The
- * list behind it is unchanged — `routeReachability` and `meetingsEntry` hold
- * each row's destination — so this holds what is new: the button carries *you*,
- * the card says who you are before it lists anything, the workspace you are in
- * is the checked one, activity elsewhere shows with the card closed, and the
- * card stays inside the window.
+ * menu is the shared `Menu`, opened from the button (UI guide 3-components,
+ * "Menu"; UI guide 4, "The account menu"). So this holds: the button carries
+ * *you*, the menu says who you are before it lists anything, the workspace you
+ * are in is drawn in semibold with no tick, and activity elsewhere is said in
+ * the button's name rather than dotted.
  */
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -26,8 +26,6 @@ jest.mock("react-native-safe-area-context", () => ({
 
 const { SwitcherMenu } =
   require("../features/console/SwitcherMenu") as typeof import("../features/console/SwitcherMenu");
-const { cardPlacement, CARD_MIN_WIDTH } =
-  require("../features/console/AccountCard") as typeof import("../features/console/AccountCard");
 type ConsoleData = import("../features/console/types").ConsoleData;
 type ConsoleContext = import("../features/console/types").ConsoleContext;
 
@@ -96,7 +94,7 @@ describe("the account button", () => {
     expect(button.getAttribute("aria-label")).toBe("@ada, in @supa: workspaces and account");
   });
 
-  test("the card opens with who you are, then the workspaces, then the way out", () => {
+  test("the menu opens with who you are, then the workspaces, then the way out", () => {
     const signedOut: string[] = [];
     const ui = mount(
       createElement(SwitcherMenu, {
@@ -107,9 +105,9 @@ describe("the account button", () => {
         onSignOut: () => signedOut.push("out"),
       }),
     );
-    expect(ui.find("account-card")).toBeNull();
+    expect(ui.find("menu-root")).toBeNull();
     ui.press("account-switcher");
-    const card = ui.find("account-card")!;
+    const card = ui.find("menu-root")!;
     const text = card.textContent ?? "";
     // No per-account email address under the name (Dev, 2026-12-01).
     expect(text).not.toContain("@context.lc");
@@ -118,16 +116,17 @@ describe("the account button", () => {
 
     ui.press("switcher-sign-out");
     expect(signedOut).toEqual(["out"]);
-    expect(ui.find("account-card")).toBeNull();
+    expect(ui.find("menu-root")).toBeNull();
   });
 
-  test("the workspace you are in is the checked one, and yours is marked", () => {
+  test("the workspace you are in has no tick, and yours is marked", () => {
     const ui = mount(
       createElement(SwitcherMenu, { data: data([ada, supa], "supa"), label: "@supa", onOpenContext: () => {} }),
     );
     ui.press("account-switcher");
-    expect(ui.find("switcher-context-supa")!.getAttribute("aria-checked")).toBe("true");
-    expect(ui.find("switcher-context-ada")!.getAttribute("aria-checked")).toBe("false");
+    // UI guide 4: the current name is the highlighted one, never a checkmark.
+    expect(ui.find("switcher-context-supa")!.getAttribute("aria-checked")).toBeNull();
+    expect(ui.find("menu-check-ctx:supa")).toBeNull();
     expect(ui.find("switcher-context-ada")!.textContent).toContain("yours");
   });
 
@@ -143,13 +142,14 @@ describe("the account button", () => {
     ui.press("account-switcher");
     ui.press("switcher-context-supa");
     expect(opened).toEqual(["supa"]);
-    expect(ui.find("account-card")).toBeNull();
+    expect(ui.find("menu-root")).toBeNull();
   });
 
-  test("activity in another workspace shows on the closed button", () => {
+  test("activity in another workspace is said in the button's name, with no dot", () => {
     const quiet = mount(
       createElement(SwitcherMenu, { data: data([ada, supa], "ada"), label: "@ada", onOpenContext: () => {} }),
     );
+    expect(quiet.find("account-switcher")!.getAttribute("aria-label")).not.toContain("has changed");
     expect(quiet.find("account-switcher-activity")).toBeNull();
     live.pop()!();
 
@@ -160,7 +160,8 @@ describe("the account button", () => {
         onOpenContext: () => {},
       }),
     );
-    expect(busy.find("account-switcher-activity")).not.toBeNull();
+    expect(busy.find("account-switcher")!.getAttribute("aria-label")).toContain("another workspace has changed");
+    expect(busy.find("account-switcher-activity")).toBeNull();
     live.pop()!();
 
     // Activity where you already are is not news.
@@ -171,7 +172,7 @@ describe("the account button", () => {
         onOpenContext: () => {},
       }),
     );
-    expect(here.find("account-switcher-activity")).toBeNull();
+    expect(here.find("account-switcher")!.getAttribute("aria-label")).not.toContain("has changed");
   });
 
   test("somebody with no name yet gets the faceless figure, not a question mark", () => {
@@ -182,8 +183,7 @@ describe("the account button", () => {
     const ui = mount(createElement(SwitcherMenu, { data: visitor, label: "@supa", onOpenContext: () => {} }));
     expect(ui.find("account-switcher")!.querySelector('[data-testid="avatar-anonymous"]')).not.toBeNull();
     ui.press("account-switcher");
-    const card = ui.find("account-card")!;
-    expect(card.querySelector('[data-testid="avatar-anonymous"]')).not.toBeNull();
+    const card = ui.find("menu-root")!;
     expect(card.textContent).not.toContain("?");
 
     live.pop()!();
@@ -193,29 +193,5 @@ describe("the account button", () => {
     // A named person is their face (drawn, when they chose none), never a letter.
     expect(named.find("avatar-anonymous")).toBeNull();
     expect(named.find("avatar-face")).not.toBeNull();
-  });
-});
-
-describe("cardPlacement: the card stays inside the window", () => {
-  const view = { width: 1440, height: 900 };
-
-  test("from the bottom left it rises, at least as wide as the button", () => {
-    const box = cardPlacement({ x: 0, y: 840, width: 300, height: 52 }, view);
-    expect(box).toEqual({ left: 8, width: 300, maxHeight: 826, bottom: 66 });
-  });
-
-  test("a narrow sidebar still gets a card wide enough to read", () => {
-    const box = cardPlacement({ x: 12, y: 840, width: 180, height: 52 }, view);
-    expect(box.width).toBe(CARD_MIN_WIDTH);
-  });
-
-  test("near the right edge it is pulled back in", () => {
-    const box = cardPlacement({ x: 1400, y: 840, width: 0, height: 0 }, view);
-    expect(box.left + box.width).toBeLessThanOrEqual(view.width - 8);
-  });
-
-  test("from the top of the window it opens downward", () => {
-    const box = cardPlacement({ x: 0, y: 10, width: 260, height: 40 }, view);
-    expect("top" in box && box.top).toBe(56);
   });
 });
