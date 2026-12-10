@@ -564,7 +564,8 @@ export function SwitcherMenu({
     );
   }
 
-  const avatar = <Avatar initial={data.viewer.initial} size={trigger === "row" ? 28 : 18} />;
+  // Your face, then your handle over the workspace you are in, with no chevron or dot (the approved mock).
+  const avatar = <Avatar initial={data.viewer.initial} size={trigger === "row" ? 24 : 18} />;
 
   return (
     <>
@@ -591,9 +592,6 @@ export function SwitcherMenu({
                 {label}
               </Text>
             </View>
-          ) : null}
-          {trigger === "row" ? (
-            <Icon name="chevronUp" size={12} color={colors.chromeMuted} />
           ) : null}
         </PressRow>
       </View>
