@@ -5,7 +5,6 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../../../design/components/Button";
-import { Card } from "../../../design/components/Card";
 import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -47,11 +46,11 @@ export function ProviderConnectionsCard({ workspaceId, bare = false }: { workspa
           </Text>
         </>
       )}
-      <Card>
+      <View>
         {rows.map((row, index) => (
           <AppLine key={row.app} row={row} workspaceId={workspaceId} divided={index > 0} />
         ))}
-      </Card>
+      </View>
     </View>
   );
 }

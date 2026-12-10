@@ -20,12 +20,12 @@ import { useNoteWriter } from "./useAiNote";
 const DEFAULT_HELPER = "mail-checker";
 
 const COLUMNS: readonly Column[] = [
-  { label: "HELPER AGENT", flex: 1.2 },
-  { label: "CALLED BY", flex: 1 },
-  { label: "CAN DO", flex: 1.4 },
-  { label: "NEEDS A PERSON FOR", flex: 1 },
-  { label: "STATE", width: 110 },
-  { label: "TOOLS", flex: 1.6 },
+  { label: "Helper agent", flex: 1.2 },
+  { label: "Called by", flex: 1 },
+  { label: "Can do", flex: 1.4 },
+  { label: "Needs a person for", flex: 1 },
+  { label: "State", width: 110 },
+  { label: "Tools", flex: 1.6 },
 ];
 
 /** What each helper does, as its panel says it. */
@@ -93,9 +93,9 @@ export function AiHelpers(props: AiScreenProps & { helper: string | null }) {
           <View style={styles.section}>
             <StatStrip
               stats={[
-                { label: "PROMPT", value: sizeLabel(note?.size ?? null) ?? "no note yet" },
-                { label: "TOOLS", value: String(selected.tools.length), sub: tools },
-                { label: "STATE", value: selected.state === "running" ? "Running" : "Not built yet", tone: selected.state === "running" ? "ok" : "neutral" },
+                { label: "Prompt", value: sizeLabel(note?.size ?? null) ?? "no note yet" },
+                { label: "Tools", value: String(selected.tools.length), sub: tools },
+                { label: "State", value: selected.state === "running" ? "Running" : "Not built yet", tone: selected.state === "running" ? "ok" : "neutral" },
               ]}
               testID="admin-ai-helper-stats"
             />

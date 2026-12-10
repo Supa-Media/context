@@ -50,8 +50,9 @@ export function previewWorkflowBases(text) {
 /** The Worker kinds deploy-preview.yml deploys, from `--name "context-<kind>-pr$PR"`. */
 export function deployedWorkers(workflowText) {
   const here = [...workflowText.matchAll(/wrangler deploy\b[^\n]*--name "context-([a-z]+)-pr\$PR"/g)].map((m) => m[1]);
-  // The preview's Tex Worker, context-agent-pr<N>, is deployed by Supa-Media/tex and deleted by this cleanup.
-  const fromTex = /gh workflow run deploy-agent-preview\.yml -R Supa-Media\/tex\b/.test(workflowText) ? ["agent"] : [];
+  // The preview's Tex Worker, context-agent-pr<N>, is deployed by Supa-Media/tex (started by scripts/tex-run.mjs) and
+  // deleted by this cleanup.
+  const fromTex = /scripts\/tex-run\.mjs --workflow deploy-agent-preview\.yml\b/.test(workflowText) ? ["agent"] : [];
   return [...new Set([...here, ...fromTex])];
 }
 

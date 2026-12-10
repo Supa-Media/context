@@ -412,6 +412,8 @@ jobs:
           node --test scripts/wait-durable-object-home.test.mjs
           # The deploy order's /health waits (docs/deploy-order.md).
           node --test scripts/wait-health.test.mjs
+          # The preview's wait on Supa-Media/tex, which waits out GitHub's rate limit (Hermes t_g0bi).
+          node --test scripts/tex-run.test.mjs
           # A Lab version's search change, opened by Supa-Media/tex's promote as a pull request here.
           node --test scripts/search-promote-pr.test.mjs
           # The required gate each workflow ends with (docs/decisions/repository-and-review.md).

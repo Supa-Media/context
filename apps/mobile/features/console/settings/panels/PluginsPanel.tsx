@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
@@ -347,12 +347,12 @@ function InstalledPlugins({ view, query }: { view: ManagedInstallsView; query: s
 
   if (view.state === "failed") {
     return (
-      <Card style={styles.group} testID="plugins-installed-failed">
+      <View style={styles.group} testID="plugins-installed-failed">
         <Text variant="rowTitle">Couldn&apos;t read what Context installed</Text>
         <Text variant="rowSub" style={styles.lead}>
           {installsFailureNote(view.reason)}
         </Text>
-      </Card>
+      </View>
     );
   }
 
@@ -365,7 +365,7 @@ function InstalledPlugins({ view, query }: { view: ManagedInstallsView; query: s
   );
 
   return (
-    <Card style={styles.group} testID="plugins-installed">
+    <View style={styles.group} testID="plugins-installed">
       <Row style={styles.head}>
         <Grow>
           <Text variant="rowTitle">
@@ -398,7 +398,7 @@ function InstalledPlugins({ view, query }: { view: ManagedInstallsView; query: s
           </Row>
         ))
       )}
-    </Card>
+    </View>
   );
 }
 
@@ -449,14 +449,14 @@ function VaultInventory({
   if (view.state === "withheld") {
     return (
       <View testID="plugins-withheld">
-        <Card>
+        <View>
           <Text variant="rowTitle">Only an owner can read this</Text>
           <Text variant="rowSub" style={styles.lead}>
             A plugin inventory names every plugin in this context&apos;s bucket and what each one
             would be able to reach, so it is the owner&apos;s to read. Ask an owner of this
             context if you need it.
           </Text>
-        </Card>
+        </View>
       </View>
     );
   }
@@ -464,7 +464,7 @@ function VaultInventory({
   if (view.state === "idle") {
     return (
       <View testID="plugins-idle">
-        <Card>
+        <View>
           <Text variant="rowTitle">Check what these plugins can do here</Text>
           <Text variant="rowSub" style={styles.lead}>
             Context opens each plugin&apos;s manifest and bundle — the ones it installed under{" "}
@@ -486,7 +486,7 @@ function VaultInventory({
               of your bucket that belongs to another program.
             </Text>
           </Hint>
-        </Card>
+        </View>
       </View>
     );
   }
@@ -494,13 +494,13 @@ function VaultInventory({
   if (view.state === "loading") {
     return (
       <View testID="plugins-loading">
-        <Card>
+        <View>
           <Text variant="rowTitle">Reading your plugins</Text>
           <Text variant="rowSub" style={styles.lead}>
             Each bundle is read, never executed. Results appear as they land, so one large plugin
             does not hold up the rest of the list.
           </Text>
-        </Card>
+        </View>
       </View>
     );
   }
@@ -527,7 +527,7 @@ function VaultInventory({
   if (inventory.found === 0) {
     return (
       <View testID="plugins-empty">
-        <Card>
+        <View>
           <Text variant="rowTitle">No plugins in this bucket</Text>
           <Text variant="rowSub" style={styles.lead}>
             Context looked in both places it keeps them:{" "}
@@ -536,7 +536,7 @@ function VaultInventory({
             syncs here and you expected plugins, check that your sync includes the{" "}
             <Text variant="mono">.obsidian</Text> folder — some sync tools exclude it by default.
           </Text>
-        </Card>
+        </View>
       </View>
     );
   }
@@ -588,7 +588,7 @@ function VaultInventory({
 
   return (
     <View testID="plugins-ready">
-      <Card>
+      <View>
         <Row style={styles.head}>
           <Grow>
             <Text variant="rowTitle">
@@ -614,18 +614,18 @@ function VaultInventory({
             );
           })}
         </View>
-      </Card>
+      </View>
 
       {filtered && shown.length === 0 ? (
-        <Card style={styles.group} testID="plugins-no-match">
+        <View style={styles.group} testID="plugins-no-match">
           <Text variant="rowSub">
             {`Nothing in this vault matches "${query.trim()}". The registry search above looks past it.`}
           </Text>
-        </Card>
+        </View>
       ) : null}
 
       {groupPlugins(shown).map((group) => (
-        <Card key={group.verdict} style={styles.group}>
+        <View key={group.verdict} style={styles.group}>
           <Row style={styles.head}>
             <Grow>
               <Text variant="listGroup">{verdictHeading(group.verdict)}</Text>
@@ -642,7 +642,7 @@ function VaultInventory({
               onOpen={() => onDetail(plugin.id)}
             />
           ))}
-        </Card>
+        </View>
       ))}
 
       <Hint style={styles.hint}>

@@ -100,11 +100,11 @@ export function TimingPanel({ timing }: { timing: TimingBreakdown }) {
       <Text style={styles.panelTitle}>
         {`Search took ${seconds(timing.total)}, from sending it to the answer arriving`}
       </Text>
-      <Text style={styles.eyebrow}>Run at the same time</Text>
+      <Text variant="eyebrow" style={styles.eyebrow}>Run at the same time</Text>
       {lane("Has your words", timing.words, "words")}
       {lane("Same topic", timing.meaning, "meaning")}
       {lane("Getting there and back", timing.travel, "travel")}
-      {timing.workspaces.length > 1 ? <Text style={styles.eyebrow}>By workspace</Text> : null}
+      {timing.workspaces.length > 1 ? <Text variant="eyebrow" style={styles.eyebrow}>By workspace</Text> : null}
       {timing.workspaces.length > 1
         ? timing.workspaces.map((each) =>
             lane(`@${each.slug}${each.slowest ? " · slowest" : ""}`, each.ms, each.slowest ? "slowest" : "workspace"),
@@ -227,7 +227,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.surface2,
     },
     panelTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
-    eyebrow: { fontFamily: fonts.body, fontSize: pointerType.label, fontWeight: "600", color: colors.muted, textTransform: "uppercase", marginTop: space.x1 },
+    eyebrow: { marginTop: space.x1 },
     lane: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     laneLabel: { width: 170, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.text2 },
     track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surface3, overflow: "hidden" },

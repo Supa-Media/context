@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from "react";
 import { useConvex } from "convex/react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { CopyField } from "../../../design/components/CopyField";
 import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
@@ -170,19 +170,19 @@ export function DomainPanel({
   }
   if (settings === undefined) {
     return (
-      <Card>
+      <View>
         <Text variant="rowSub">Loading…</Text>
-      </Card>
+      </View>
     );
   }
   if (!settings.available) {
     return (
-      <Card testID="domain-unavailable">
+      <View testID="domain-unavailable">
         <Text variant="rowTitle">Domains aren't available here</Text>
         <Text variant="rowSub" style={styles.sub}>
           This deployment isn't set up to serve custom domains.
         </Text>
-      </Card>
+      </View>
     );
   }
 
@@ -192,11 +192,11 @@ export function DomainPanel({
       {domain !== null ? (
         <DomainCard domain={domain} actions={actions} view={view} />
       ) : !settings.paying && Platform.OS !== "web" ? (
-        <Card><Text variant="rowTitle">No domain connected</Text>
+        <View><Text variant="rowTitle">No domain connected</Text>
           <Text variant="rowSub">{`Links from this workspace open at context.lc/@${handle}/…`}</Text>
-        </Card>
+        </View>
       ) : !settings.paying ? (
-        <Card testID="domain-upsell">
+        <View testID="domain-upsell">
           <Row>
             <Grow>
               <Text variant="rowTitle">Use your own domain</Text>
@@ -207,16 +207,16 @@ export function DomainPanel({
               </Text>
             </Grow>
           </Row>
-        </Card>
+        </View>
       ) : actions !== undefined ? (
         <ConnectForm actions={actions} />
       ) : (
-        <Card>
+        <View>
           <Text variant="rowTitle">No domain connected</Text>
           <Text variant="rowSub" style={styles.sub}>
             {`Links from this workspace open at context.lc/@${handle}/…`}
           </Text>
-        </Card>
+        </View>
       )}
       {actions === undefined ? (
         <Text variant="foot" style={styles.foot}>
@@ -263,7 +263,7 @@ function ConnectForm({ actions }: { actions: DomainActions }) {
   }
 
   return (
-    <Card testID="domain-connect">
+    <View testID="domain-connect">
       <TextField
         label="Domain"
         placeholder="docs.acme.com"
@@ -307,7 +307,7 @@ function ConnectForm({ actions }: { actions: DomainActions }) {
         testID="domain-connect-button"
       />
       {formError !== undefined ? <FormError headline={formError} style={styles.formError} /> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -325,7 +325,7 @@ function DomainCard({
   const owner = actions !== undefined;
 
   return (
-    <Card testID="domain-card">
+    <View testID="domain-card">
       <Row>
         <Grow>
           <Text variant="rowTitle" selectable numberOfLines={1} role="status">
@@ -394,7 +394,7 @@ function DomainCard({
       ) : null}
 
       {owner && domain.status !== "removing" ? <RemoveRow domain={domain} actions={actions} /> : null}
-    </Card>
+    </View>
   );
 }
 

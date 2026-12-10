@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Card } from "../../design/components/Card";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
@@ -32,7 +31,7 @@ export function OldCopiesRow({ summary, onOpen }: { summary: OldCopiesSummary; o
         Old copies
       </Text>
       <Pressable accessibilityRole="button" onPress={onOpen} testID="old-copies-open">
-        <Card>
+        <View>
           <View style={styles.line}>
             <View style={styles.grow}>
               <Text variant="rowTitle">{oldCopiesTitle(summary)}</Text>
@@ -42,7 +41,7 @@ export function OldCopiesRow({ summary, onOpen }: { summary: OldCopiesSummary; o
             </View>
             <Icon name="chevronRight" size={14} />
           </View>
-        </Card>
+        </View>
       </Pressable>
     </View>
   );
@@ -94,17 +93,17 @@ export function OldCopiesPage({
         </Text>
       </View>
 
-      <Card>
+      <View>
         <Text variant="rowTitle">{oldCopiesTitle(summary)}</Text>
         <Text variant="rowSub" style={styles.sub}>
           {oldCopiesFrom(summary)}
         </Text>
-      </Card>
+      </View>
 
       <Text variant="eyebrow" style={styles.head}>
         Choose
       </Text>
-      <Card>
+      <View>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: !armed }}
@@ -138,7 +137,7 @@ export function OldCopiesPage({
             </Text>
           </View>
         </Pressable>
-      </Card>
+      </View>
       {error === null ? null : (
         <Text variant="error" style={styles.foot}>
           {error}

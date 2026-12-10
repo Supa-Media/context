@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -85,7 +85,7 @@ export function MeetingJoinSettingsView({
       <Text variant="paneSub" style={styles.sub}>
         Meetings on these calendars show Join and take notes. Nothing records until you press it.
       </Text>
-      <Card>
+      <View>
         {calendars.length === 0 ? (
           <Row>
             <Grow>
@@ -135,7 +135,7 @@ export function MeetingJoinSettingsView({
             testID="meeting-join-ask"
           />
         </Row>
-      </Card>
+      </View>
       {problem ? (
         <Text variant="hint" style={styles.problem} testID="meeting-join-unsaved">
           Couldn't save that. Check your connection and try again.

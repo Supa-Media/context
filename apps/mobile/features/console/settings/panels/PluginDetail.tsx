@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -114,7 +113,7 @@ export function PluginDetail({
         </Text>
       </View>
 
-      <Card>
+      <View>
         <Text variant="paneTitle" role="heading" aria-level={3}>
           {plugin.name}
         </Text>
@@ -135,14 +134,14 @@ export function PluginDetail({
             {from}
           </Text>
         ) : null}
-      </Card>
+      </View>
 
       {/*
         The scan, whole. It is one card rather than loose lines under the name
         because it is one claim — what reading this bundle found — and the
         floor under it (`FLOOR_NOTE`, on the list) applies to all of it.
       */}
-      <Card style={styles.group}>
+      <View style={styles.group}>
         <Text variant="listGroup">{verdictHeading(plugin.verdict)}</Text>
         <Text variant="rowSub" style={styles.line}>
           {verdictBlurb(plugin.verdict)}
@@ -205,13 +204,13 @@ export function PluginDetail({
         <Text variant="hint" style={styles.close}>
           {route ?? pending}
         </Text>
-      </Card>
+      </View>
 
-      <Card style={styles.group}>
+      <View style={styles.group}>
         <PluginRuntimeCard plugin={plugin} view={runtime} grants={grants} />
         <PluginGrantCard plugin={plugin} view={grants} runtime={runtime} />
         <PluginManagedCard plugin={plugin} view={browse} />
-      </Card>
+      </View>
     </View>
   );
 }

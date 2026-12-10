@@ -1,5 +1,4 @@
 import { StyleSheet, View } from "react-native";
-import { Card } from "../../../design/components/Card";
 import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
@@ -65,7 +64,7 @@ export function PremiumIncludes({ status }: { status: PremiumStatus }) {
   const paying = premiumStateOf(status.status) === "premium";
 
   return (
-    <Card style={styles.card} testID="premium-includes">
+    <View style={styles.card} testID="premium-includes">
       <Text variant="eyebrow">What Premium includes</Text>
       {premiumIncludeRows(status).map((row) => (
         <View key={row.key} style={styles.row}>
@@ -78,7 +77,7 @@ export function PremiumIncludes({ status }: { status: PremiumStatus }) {
           </Text>
         </View>
       ))}
-    </Card>
+    </View>
   );
 }
 

@@ -403,7 +403,7 @@ const makeStyles = (colors: Colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
-    phoneHeadName: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase", color: colors.muted },
+    phoneHeadName: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.muted },
     block: { paddingVertical: 10, gap: 4 },
     blockName: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 },
     blockTitle: { flexShrink: 1, minWidth: 0, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600", color: colors.text },

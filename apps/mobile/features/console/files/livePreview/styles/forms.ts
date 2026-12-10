@@ -86,8 +86,6 @@ export const formStyles = `
 .cm-lp-form-kind {
   font-family: var(--lp-mono);
   font-size: 0.72em;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--lp-muted);
 }
 .cm-lp-form-dest { font-size: 0.82em; color: var(--lp-muted); }
@@ -114,15 +112,12 @@ export const formStyles = `
 */
 .cm-lp-form-label {
   /*
-    Small, spaced and upper-case: a field name is a label rather than a
-    sentence, and at 0.85em in sentence case it read as body copy that happened
-    to be grey — the note's own prose and the form's chrome in the same voice.
+    Small and semibold, in sentence case: a field name is a label rather than a
+    sentence, never all capitals (the UI/UX guide, call 5).
     The name itself is still verbatim; see drawField.
   */
   font-size: 0.76em;
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--lp-muted);
 }
 /*
@@ -133,8 +128,7 @@ export const formStyles = `
 */
 .cm-lp-form-required {
   font-weight: 500;
-  /* Not upper-cased with the name: it is a note about the field, not part of
-     what the field is called. */
+  /* A note about the field, not part of what the field is called. */
   text-transform: none;
   letter-spacing: 0.02em;
   color: var(--lp-muted);
@@ -233,7 +227,7 @@ textarea.cm-lp-form-input { resize: vertical; min-height: 5em; }
   Its own padding and no margin, because the card is now edge-to-edge bands
   separated by rules (see .cm-lp-form) rather than one padded box — a margin
   here would inset the rule and leave the rows flush against the border. The
-  title takes the same small upper-case voice as a field label, so the two
+  title takes the same small label voice as a field label, so the two
   headings inside one card agree.
 */
 /*
@@ -251,8 +245,6 @@ textarea.cm-lp-form-input { resize: vertical; min-height: 5em; }
 .cm-lp-form-responses-title {
   font-weight: 600;
   font-size: 0.76em;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--lp-muted);
   margin: 0 var(--form-gutter) 10px;
 }

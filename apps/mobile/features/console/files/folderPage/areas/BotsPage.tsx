@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
-import { pointerType, radii, space } from "../../../../design/tokens";
+import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
@@ -158,7 +158,7 @@ export function BotsPage(props: BotsPageProps) {
       ) : null}
       {[...groups].map(([key, list]) => (
         <View key={key} style={styles.group}>
-          <Text variant="treeMeta" style={styles.groupTitle}>
+          <Text variant="eyebrow" style={styles.groupTitle}>
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </Text>
           {list.map((each) => (
@@ -257,7 +257,7 @@ const makeStyles = (colors: Colors) =>
     page: { gap: space.x2 },
     muted: { color: colors.muted },
     group: { gap: 2, marginTop: space.x2 },
-    groupTitle: { color: colors.muted, textTransform: "uppercase", letterSpacing: 0.4, fontSize: pointerType.meta, marginBottom: space.x1 },
+    groupTitle: { marginBottom: space.x1 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 52, paddingVertical: 6, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     rowOn: { backgroundColor: colors.chipFill },
     rowText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

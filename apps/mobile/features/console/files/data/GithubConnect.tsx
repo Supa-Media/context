@@ -61,7 +61,7 @@ export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; o
         </Text>
       </View>
       <View style={styles.eyebrowRow}>
-        <Text style={shared.section}>IT FILLS THREE DATASETS</Text>
+        <Text variant="eyebrow">It fills three datasets</Text>
         <Text style={styles.eyebrowRight}>in data/github/</Text>
       </View>
       <View style={styles.sets}>
@@ -105,7 +105,6 @@ export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; o
 
 /** Board 02c. `firstRun`: the owner has just connected, so the first sync is still to come. */
 export function GithubRepos({ flow, firstRun = false, onClose }: { flow: GithubFlow; firstRun?: boolean; onClose: () => void }) {
-  const shared = useThemedStyles(connectStyles);
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [repos, setRepos] = useState<GithubRepo[] | null>(null);
@@ -159,7 +158,7 @@ export function GithubRepos({ flow, firstRun = false, onClose }: { flow: GithubF
         <Text style={[styles.connectedText, { color: colors.okText }]}>● Connected</Text>
         <Text style={styles.connectedBy}>· read-only, by you</Text>
       </View>
-      <Text style={shared.section}>REPOSITORIES TO READ</Text>
+      <Text variant="eyebrow">Repositories to read</Text>
       <View style={styles.repos} testID="github-repos">
         {repos === null ? (
           <Text style={styles.empty}>Asking GitHub…</Text>

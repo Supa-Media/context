@@ -6,7 +6,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { suggestDestinationFolders } from "@context/communications";
 import { Button } from "../../../design/components/Button";
 import { TextLink } from "../../../design/components/TextLink";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { FormError, TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { pointerType as t, space } from "../../../design/tokens";
@@ -97,7 +97,7 @@ export function MeetingsDestination({
           folders={folders}
         />
       ) : (
-        <Card>
+        <View>
           <Row>
             <Grow>
               <Text variant="rowTitle">
@@ -113,7 +113,7 @@ export function MeetingsDestination({
               ? "Meetings are offered your own workspace first, so the folder is a setting on a personal workspace rather than on a shared one."
               : `Only the owner of ${slug} can change where its meetings land.`}
           </Text>
-        </Card>
+        </View>
       )}
 
       <Text variant="foot" style={styles.second}>
@@ -171,7 +171,7 @@ function MeetingsDestinationLive({
   };
 
   return (
-    <Card>
+    <View>
       <Row>
         <Grow>
           <Text variant="rowTitle">Default folder in your workspace</Text>
@@ -260,7 +260,7 @@ function MeetingsDestinationLive({
       {failure === null ? null : (
         <FormError headline="That folder did not save" next={failure} style={styles.failure} />
       )}
-    </Card>
+    </View>
   );
 }
 
