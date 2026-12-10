@@ -1,6 +1,7 @@
 import { copyTargetFor } from "../files/shareDialog/copyTarget";
 import type { Dispatch, SetStateAction } from "react";
 import { Menu } from "../../design/components/Menu";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { writeClipboard } from "../../design/clipboard";
 import { useCopyNoteText } from "../files/useCopyNoteText";
 import { runMenuAction, type ActionContext, type Dialog } from "../files/actions";
@@ -18,19 +19,23 @@ import { PAGE_VIEW_AVAILABLE } from "../files/pageView/PageView";
 import { setPageAsText, usePageAsText } from "../files/pageView/pageText";
 
 /**
- * The ••• sheet over the open note — see `noteActions.ts` for which rows and
- * why. This draws them with the shared `Menu` (a bottom sheet at phone width)
- * and runs each one through the operation the tree's menu already runs.
+ * The ••• menu over the open note — see `noteActions.ts` for which rows and
+ * why. This draws them with the shared `Menu`, opened from the ••• button on
+ * every width (no bottom sheet), and runs each one through the operation the
+ * tree's menu already runs.
  */
 export function NoteActionsSheet({
   data,
   entry,
+  anchor,
   contextLabel,
   setBarDialog,
   onDismiss,
 }: {
   data: ConsoleData;
   entry: FileEntry;
+  /** The ••• button's rect: the menu opens from it (UI guide 3-components, Menu). */
+  anchor?: Anchor;
   contextLabel: string;
   /** The console's `barDialog` setter — a visitor's Share is a copy there. */
   setBarDialog: Dispatch<SetStateAction<Dialog>>;
@@ -69,6 +74,7 @@ export function NoteActionsSheet({
   return (
     <Menu<NoteActionId>
       items={items}
+      {...(anchor === undefined ? {} : { anchor })}
       title={displayName(entry.name)}
       onSelect={run}
       onDismiss={onDismiss}

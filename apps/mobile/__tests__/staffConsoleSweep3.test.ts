@@ -78,7 +78,7 @@ describe("Storage: the moving table", () => {
         { workspaceId: "w1", slug: "leo", kind: "personal", home: "bucket", notes: null, since: null, lastMove: { to: "dual", state: "failed", reason: null, at: 0 } },
       ]),
     );
-    const reason = html.indexOf("Last try: the move failed");
+    const reason = html.indexOf("Failed: the move failed");
     const button = html.indexOf('data-act="askmove" data-id="w1"');
     expect(reason).toBeGreaterThan(-1);
     expect(reason).toBeLessThan(button);

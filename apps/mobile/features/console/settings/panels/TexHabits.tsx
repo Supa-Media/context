@@ -4,7 +4,7 @@ import { useConvex } from "convex/react";
 import type { Id } from "@context/convex/_generated/dataModel";
 
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { ChoiceGroup, TextField } from "../../../design/components/Input";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
@@ -113,7 +113,7 @@ export function TexHabitsView({
   const toggle = (which: "quiet" | "pings") => setOpen((now) => (now === which ? null : which));
 
   return (
-    <Card testID="tex-habits">
+    <View testID="tex-habits">
       <SwitchRow title="Check-ins" line="Tex texts you at 10, 2 and 6 if something needs you" value={habits.checkins} onChange={(on) => onSet("checkins", on)} id="checkins" />
       <Divider />
       <Row>
@@ -181,7 +181,7 @@ export function TexHabitsView({
           {problem}
         </Text>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

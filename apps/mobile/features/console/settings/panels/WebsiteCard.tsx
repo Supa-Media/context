@@ -2,7 +2,7 @@ import { createContext, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import type { WebsiteStateView } from "@context/shared";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { CopyField } from "../../../design/components/CopyField";
 import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
@@ -36,9 +36,9 @@ export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: s
   }
   if (state === undefined) {
     return (
-      <Card>
+      <View>
         <Text variant="rowSub">Loading…</Text>
-      </Card>
+      </View>
     );
   }
 
@@ -47,7 +47,7 @@ export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: s
   const open = () => void Linking.openURL(address.url).catch(() => undefined);
   return (
     <View>
-      <Card testID="website-card">
+      <View testID="website-card">
         <Row>
           <Grow>
             <Text variant="rowTitle">Website</Text>
@@ -70,7 +70,7 @@ export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: s
             <OpenButton onPress={open} />
           </Row>
         ) : null}
-      </Card>
+      </View>
       {actions === undefined ? (
         <Text variant="foot" style={styles.block}>
           Only an owner of this workspace can change its website.

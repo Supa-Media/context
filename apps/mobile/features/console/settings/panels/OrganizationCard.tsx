@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -56,7 +56,7 @@ export function OrganizationCard({ workspaceId }: { workspaceId: string }) {
       <Text variant="rowSub" style={styles.sub}>
         {ORGANIZATION_INTRO}
       </Text>
-      <Card>
+      <View>
         {card.domains.map((row, index) => (
           <Row key={row.domain} divided={index > 0}>
             <Grow>
@@ -131,7 +131,7 @@ export function OrganizationCard({ workspaceId }: { workspaceId: string }) {
             <Button label="Add a domain" onPress={() => setAdding(true)} testID="organization-add" />
           </Row>
         )}
-      </Card>
+      </View>
       {error === null ? null : (
         <Text variant="error" role="alert" style={styles.error}>
           {error}

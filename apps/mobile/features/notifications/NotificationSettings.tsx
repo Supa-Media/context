@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Linking, Platform, View } from "react-native";
 import { Button } from "../design/components/Button";
 import { TextLink } from "../design/components/TextLink";
-import { Card } from "../design/components/Card";
 import { Text } from "../design/components/Text";
 import { enableNotifications } from "./device";
 import type { RegistrationState } from "./register";
@@ -13,7 +12,7 @@ export function NotificationSettings() {
   const [settingsFailed, setSettingsFailed] = useState(false);
   if (Platform.OS !== "ios") return null;
   return (
-    <Card>
+    <View>
       <Text variant="rowTitle">Notifications</Text>
       <Text variant="rowSub">
         Allow notifications on this device. You can keep using Context without them
@@ -39,6 +38,6 @@ export function NotificationSettings() {
       {state === "denied" ? <Text variant="foot" role="status">Notifications are off. You can allow them in system settings.</Text> : null}
       {state === "failed" ? <Text variant="foot" role="status">Registration did not finish. Check your connection and try again on a physical device.</Text> : null}
       {settingsFailed ? <Text variant="foot" role="status">Open Settings on your device and select Context.</Text> : null}
-    </Card>
+    </View>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Card, Grow, Row } from "../../design/components/Card";
+import { Grow, Row } from "../../design/components/Card";
 import { CopyField } from "../../design/components/CopyField";
 import { Text } from "../../design/components/Text";
 import { leading } from "../../design/tokens";
@@ -104,7 +104,7 @@ export function ConnectClients({
   const counts = connectedCountsByProvider(clients);
 
   return (
-    <Card>
+    <View>
       <Text variant="eyebrow" style={styles.eyebrow}>
         Pick your app
       </Text>
@@ -126,7 +126,7 @@ export function ConnectClients({
           }
         />
       ))}
-    </Card>
+    </View>
   );
 }
 

@@ -1,16 +1,17 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
-import { densityFor } from "../../app/frame";
+import { StyleSheet, View, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 
 /**
- * `.card` — surface-2, hairline border, 12px radius, 17/18 padding.
+ * A card: a group of facts on a page, never the page itself (UI guide,
+ * 3-components "A group of facts"; Sayo's approved mock, Dec 9, 2026).
  *
- * The compact card takes `radii.sheet`, the outer 16 of the one nesting family
- * (Dec 4, 2026, Radius A) that desktop and phone now share. The default card
- * takes `radii.card`, the container 10. A compact card is the widest thing on
- * its screen, so it takes the outer corner.
+ * The mock's `.card`: a hairline edge in `lineStrong`, corner 10 on every
+ * width, the page's own paper (`surface`) inside, padding 12 × 14, and no
+ * shadow. It is not a tinted box: the edge says where the group starts and
+ * ends, the paper stays the page's. Settings pages and whole screens are not
+ * cards (R10): they are flat rows on the page.
  */
 export function Card({
   children,
@@ -29,9 +30,8 @@ export function Card({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const compact = densityFor(useWindowDimensions().width) === "compact";
   return (
-    <View style={[styles.card, compact && styles.cardCompact, style]} testID={testID}>
+    <View style={[styles.card, style]} testID={testID}>
       {children}
     </View>
   );
@@ -82,13 +82,12 @@ export function Grow({
 const makeStyles = (colors: Colors) => StyleSheet.create({
   card: {
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.lineStrong,
     borderRadius: radii.card,
-    backgroundColor: colors.surface2,
-    paddingVertical: 17,
-    paddingHorizontal: 18,
+    backgroundColor: colors.surface,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
-  cardCompact: { borderRadius: radii.sheet },
   row: {
     flexDirection: "row",
     alignItems: "center",

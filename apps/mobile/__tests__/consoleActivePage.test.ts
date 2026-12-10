@@ -1,6 +1,6 @@
 /**
  * The staff console's Active people page (SUPA-188): the leave-out-staff switch counts what the scorecard's Active
- * humans (non-staff) counts, staff carry a pill only when shown, a handle from the database is escaped, and the empty
+ * humans (non-staff) counts, staff carry a status word only when shown, a handle from the database is escaped, and the empty
  * and 90-day states say why.
  */
 import { beforeEach, describe, expect, it } from "@jest/globals";
@@ -39,11 +39,11 @@ describe("Active people page", () => {
     expect(html).toContain("@&lt;b&gt;x&lt;/b&gt;");
   });
 
-  it("shows staff, with a pill, when Everyone is picked", () => {
+  it("shows staff, as a quiet status word, when Everyone is picked", () => {
     S.f = { who: "all" };
     const html = renderActive(data());
     expect(html).toContain('<div class="v">4</div>');
-    expect(html).toContain("@crew</span> <span class=\"pill \">staff</span>");
+    expect(html).toContain('@crew</span> <span class="stw"><span class="w">staff</span></span>');
     expect(html).toContain("staff included");
   });
 

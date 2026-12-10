@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { Text } from "../design/components/Text";
 import { layout, pointerType as t, radii, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
@@ -196,10 +198,9 @@ type AccountMenuActionId = "meetings" | "settings" | "signOut";
  * See `AccountBlock`'s own doc comment for why this replaced two adjacent
  * pressables — this is the "how". `Menu`/`Menu.web` are generic in their own
  * id union (`features/console/files/menu.ts`'s `MenuItem<Id>`) for exactly
- * this: the sheet and the popover both already exist, both already pick the
- * right one for the width, and reusing them is the point rather than a third
+ * this: the shared popover already exists, and reusing it is the point rather than a third
  * menu idiom (`ContextRowMenu` is the file tree's own bespoke one, and this is
- * not a file's menu).
+ * not a file's menu). It opens from the avatar on every width.
  */
 function AccountMenuTrigger({
   name,
@@ -219,22 +220,14 @@ function AccountMenuTrigger({
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
   /**
-   * Where the popover appears, on a pointer.
-   *
-   * Touch ignores this entirely (`Menu.web.tsx` picks the sheet under
-   * `layout.narrowBreakpoint`, and `Menu.tsx`'s native sheet never reads
-   * `anchor` at all) — it matters only for the collapsed pointer rail's
-   * `compact`, where this button sits in whatever slot holds it rather than
-   * in a fixed corner. Measured at press time rather than carried from
-   * layout, the same way `Explorer.tsx` and `TabStrip.tsx` capture a row's
-   * position for their own context menus: a value computed once at render and
-   * reused across presses would still be right the first time and stale after
-   * anything around it scrolls.
+   * The menu opens from the avatar's own rect, on a pointer and on a phone
+   * (UI guide 3-components, Menu). Measured at press time rather than carried
+   * from layout: a value computed once at render and reused across presses
+   * would still be right the first time and stale after anything around it
+   * scrolls.
    */
-  const triggerRef = useRef<View>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | undefined>(
-    undefined,
-  );
+  const trigger = useMenuAnchor();
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
 
   const items: MenuItem<AccountMenuActionId>[] = [];
   if (onOpenMeetings !== undefined) {
@@ -261,16 +254,14 @@ function AccountMenuTrigger({
   return (
     <>
       <View
-        ref={triggerRef}
+        ref={trigger.ref}
         // Measurement only: an unstyled `View` sizes to its one child, so
         // this adds no second box around the 44×44 pressable below.
       >
         <PressRow
           accessibilityLabel={`${name} — account menu`}
           onPress={() => {
-            triggerRef.current?.measureInWindow((x, y, _width, height) => {
-              setAnchor({ x, y: y + height });
-            });
+            trigger.measure(setAnchor);
             setOpen(true);
           }}
           radius={radii.pill}

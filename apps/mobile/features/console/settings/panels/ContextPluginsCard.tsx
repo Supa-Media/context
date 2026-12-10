@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Dot } from "../../../design/components/Dot";
 import { FormError } from "../../../design/components/Input";
 import { Hint } from "../../../design/components/Field";
@@ -64,12 +64,12 @@ export function ContextPluginsCard({
 
   if (view.state === "loading") {
     return (
-      <Card testID="context-plugins-loading">
+      <View testID="context-plugins-loading">
         <Text variant="rowTitle">Reading this context&apos;s plugins</Text>
         <Text variant="rowSub" style={styles.lead}>
           One small file beside your notes records which of them you have turned off.
         </Text>
-      </Card>
+      </View>
     );
   }
 
@@ -89,7 +89,7 @@ export function ContextPluginsCard({
   const settings = settingsErrorNote(view.settingsError);
 
   return (
-    <Card testID="context-plugins" style={styles.card}>
+    <View testID="context-plugins" style={styles.card}>
       <Row style={styles.head}>
         <Grow>
           <Text variant="listGroup">From Context</Text>
@@ -129,7 +129,7 @@ export function ContextPluginsCard({
           <Text variant="hint">{blocker}</Text>
         </Hint>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

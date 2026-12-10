@@ -17,8 +17,8 @@ import type { MenuItem } from "../../menu";
 import { cleanTag, parseDueText } from "./taskWords";
 import { SketchBox } from "../../../../design/components/sketch/SketchBox";
 
-/** Where a menu opens: under its button, or null for wherever the menu puts itself (a sheet on a phone). */
-export type Anchor = { readonly x: number; readonly y: number } | null;
+/** Where a menu opens: its button's rect (`width`/`height`), or null for wherever the menu puts itself. */
+export type Anchor = { readonly x: number; readonly y: number; readonly width?: number; readonly height?: number } | null;
 
 /** How many of the project's tags are offered at once. */
 const SUGGESTED = 6;

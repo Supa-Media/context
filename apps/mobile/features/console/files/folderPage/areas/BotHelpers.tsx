@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
-import { pointerType, radii, space } from "../../../../design/tokens";
+import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { Face } from "../Glyphs";
 import { HelperFace } from "../../../faces/HelperFace";
@@ -24,7 +24,7 @@ export function BotHelpers({ helpers, botFace, now, open }: { helpers: readonly 
   const ended = helpers.filter((each) => !isLive(each));
   return (
     <View style={styles.section} testID="bot-panel-helpers">
-      <Text variant="treeMeta" style={styles.title}>
+      <Text variant="eyebrow" style={styles.title}>
         Helpers
       </Text>
       {live.length === 0 ? (
@@ -100,7 +100,7 @@ function HelperRow({ helper, botFace, now, open }: { helper: Helper; botFace: Fa
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { gap: 2 },
-    title: { color: colors.muted, textTransform: "uppercase", letterSpacing: 0.4, fontSize: pointerType.meta, marginBottom: space.x1 },
+    title: { marginBottom: space.x1 },
     muted: { color: colors.muted },
     row: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     hover: { backgroundColor: colors.chipFill },

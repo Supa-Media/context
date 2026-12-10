@@ -2,6 +2,8 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Icon, type IconName } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
+import { useMenuAnchor } from "../../../design/components/menuAnchor";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { isApplePlatform } from "../../../design/applePlatform";
 import { describeBinding } from "../../../design/keymap";
@@ -100,28 +102,25 @@ export function ExplorerToolbar({
     startDataSource(files);
   }, [dataSource, rootListed, here, files]);
   const [open, setOpen] = useState<"new" | "view" | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | undefined>(undefined);
-  const newRef = useRef<View>(null);
-  const viewRef = useRef<View>(null);
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
+  const newAt = useMenuAnchor();
+  const viewAt = useMenuAnchor();
 
   /** A query from ⌘K's Tab is narrowing the tree. */
   const filtering = query !== "";
 
   /**
-   * Open a menu under its own button.
+   * Open a menu from its own button's rect (UI guide 3-components, Menu).
    *
-   * Measured at press time, as `CreateButton` does and for its reason: the
-   * anchor is a hint, `measureInWindow` answers asynchronously (and never
-   * under jsdom), so the menu opens outside the callback and `Menu` falls
-   * back to its own margin when no measurement landed.
+   * Measured at press time: the anchor is a hint, `measureInWindow` answers
+   * asynchronously (and never under jsdom), so the menu opens outside the
+   * callback and `Menu` falls back to its own margin when no measurement
+   * landed.
    */
   const openMenu = useCallback((which: "new" | "view") => {
-    const ref = which === "new" ? newRef : viewRef;
-    ref.current?.measureInWindow((x, y, _width, height) => {
-      setAnchor({ x, y: y + height + 4 });
-    });
     setOpen(which);
-  }, []);
+    (which === "new" ? newAt : viewAt).measure(setAnchor);
+  }, [newAt, viewAt]);
 
   const dismiss = useCallback(() => {
     setOpen(null);
@@ -242,7 +241,7 @@ export function ExplorerToolbar({
           buttons, so while it is open New and View step aside for it.
         */}
         {files.canEdit && !(inBar && filtering) ? (
-          <View ref={newRef}>
+          <View ref={newAt.ref}>
             <IconButton
               label="New"
               icon="plus"
@@ -254,7 +253,7 @@ export function ExplorerToolbar({
           </View>
         ) : null}
         {inBar && filtering ? null : (
-          <View ref={viewRef}>
+          <View ref={viewAt.ref}>
             <IconButton
               label="View options"
               icon="more"

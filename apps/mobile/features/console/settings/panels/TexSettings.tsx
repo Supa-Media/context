@@ -4,7 +4,7 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Switch } from "../../../design/components/Switch";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -51,7 +51,7 @@ function ThisMac() {
   const thisMac = useThisMac();
   if (thisMac === null) return null;
   return (
-    <Card style={styles.mac} testID="tex-this-mac">
+    <View style={styles.mac} testID="tex-this-mac">
       <Row>
         <Grow>
           <Text variant="rowTitle">Let Tex use this Mac</Text>
@@ -78,7 +78,7 @@ function ThisMac() {
           </Row>
         </View>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

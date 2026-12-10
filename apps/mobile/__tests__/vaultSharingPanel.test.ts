@@ -156,11 +156,22 @@ afterEach(() => {
   container.remove();
 });
 
-const find = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+/*
+  The level menu is the shared `Menu`, which portals to the page, so a row is
+  looked for in the container and then on `document.body`.
+*/
+const find = (id: string) =>
+  container.querySelector<HTMLElement>(`[data-testid="${id}"]`) ??
+  document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 function press(id: string) {
   const el = find(id);
   if (el === null) throw new Error(`no ${id}`);
   act(() => el.click());
+}
+/** A level trigger measures itself on a zero-delay timer, then its menu opens. */
+async function pressMenu(id: string) {
+  press(id);
+  await flush();
 }
 function type(id: string, text: string) {
   const field = find(id);
@@ -278,7 +289,7 @@ describe("the People section", () => {
     const { actions, calls } = fakes([owned]);
     act(() => root.render(createElement(VaultList, { actions, now: NOW, layoutWidth: 1100 })));
     await flush();
-    press("vault-level-@supa-leads");
+    await pressMenu("vault-level-@supa-leads");
     press("vault-level-@supa-leads-see");
     await flush();
     expect(calls).toContainEqual(["give", owned.entryId, "@supa-leads", "see"]);

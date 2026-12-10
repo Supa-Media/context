@@ -4,14 +4,15 @@
  * Average, Min and Max above a rule, a date also has Latest. Each choice shows
  * its figure on the right, so a person sees what they are picking. A view
  * choice for this session, like sort and filter.
+ *
+ * The shared `Menu` (UI guide 3-components, Menu), anchored under the footer
+ * cell it opens from.
  */
 
-import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../../../design/components/Text";
-import { radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { Popover, type Anchor } from "./Popover";
+import { Menu } from "../../../design/components/Menu";
+import type { MenuItem } from "../menuItem";
 import { calcsFor, calcValue, type CalcKind, type SheetColumn, type SheetData } from "./sheetModel";
+import type { Anchor } from "./Popover";
 
 export function CalcMenu({
   current,
@@ -31,49 +32,25 @@ export function CalcMenu({
   onPick: (kind: CalcKind) => void;
   onClose: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { figures, counts } = calcsFor(column.type);
-  const row = (kind: CalcKind) => {
-    const on = kind === current;
-    return (
-      <Pressable
-        key={kind}
-        accessibilityRole="button"
-        accessibilityState={{ selected: on }}
-        onPress={() => {
-          onPick(kind);
-          onClose();
-        }}
-        style={[styles.row, on && { backgroundColor: colors.accentDim }]}
-        testID={`sheet-calc-${kind}`}
-      >
-        <Text variant="tree" style={[styles.text, on && styles.accent]}>
-          {kind}
-        </Text>
-        <Text variant="tree" style={[styles.figure, on && styles.accent]}>
-          {kind === "None" ? "" : calcValue(kind, sheet, column, shown)}
-        </Text>
-      </Pressable>
-    );
-  };
+  const row = (kind: CalcKind, separatorBefore: boolean): MenuItem<CalcKind> => ({
+    id: kind,
+    label: kind,
+    checked: kind === current,
+    ...(separatorBefore ? { separatorBefore } : {}),
+    ...(kind === "None" ? {} : { value: String(calcValue(kind, sheet, column, shown)) }),
+  });
+  const items: MenuItem<CalcKind>[] = [
+    ...figures.map((kind) => row(kind, false)),
+    ...counts.map((kind, index) => row(kind, index === 0 && figures.length > 1)),
+  ];
   return (
-    <Popover anchor={anchor} width={200} onDismiss={onClose} testID="sheet-calc-menu">
-      <View style={styles.body}>
-        {figures.map(row)}
-        {figures.length > 1 ? <View style={styles.rule} /> : null}
-        {counts.map(row)}
-      </View>
-    </Popover>
+    <Menu<CalcKind>
+      items={items}
+      {...(anchor === null ? {} : { anchor: { x: anchor.x, y: anchor.bottom } })}
+      sheet={{ items }}
+      onSelect={onPick}
+      onDismiss={onClose}
+    />
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    body: {},
-    row: { height: 30, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x2, borderRadius: radii.sm },
-    text: { color: colors.text, flex: 1 },
-    accent: { color: colors.accentText },
-    figure: { color: colors.muted, fontVariant: ["tabular-nums"] },
-    rule: { height: 1, backgroundColor: colors.line, marginVertical: space.x1 },
-  });

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { Grow, Row } from "../../../design/components/Card";
 import { Icon } from "../../../design/components/Icon";
-import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
-import { pointerType, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { leading, pointerType, radii, space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import {
   SPELLING_LANGUAGES,
   forgetWord,
@@ -16,7 +16,6 @@ import {
   subscribeSpelling,
 } from "../../files/spelling/store";
 import { settingsSectionLabel } from "../sections";
-import { FlatRow, Group, PageLede, PageTitle } from "./FlatRows";
 
 /**
  * Settings › Writing. Show Markdown first (owner, 2026-11-08: a regular editor
@@ -25,108 +24,113 @@ import { FlatRow, Group, PageLede, PageTitle } from "./FlatRows";
  * fixes, the dictionary's language, and the words the person added with
  * a way to take each back.
  *
- * Drawn as the settings home is (R10): one column, flat rows, sentence-case
- * group headings, no cards. Reads and writes `spelling/store.ts`, which shows a
- * change at once and saves it on the account (`useSpellingSync`), so the page
- * and every open note agree without waiting on the server.
+ * Reads and writes `spelling/store.ts`, which shows a change at once and saves
+ * it on the account (`useSpellingSync`), so the page and every open note agree
+ * without waiting on the server.
  */
 export function SpellingSettings() {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const spelling = useSyncExternalStore(subscribeSpelling, getSpelling, getSpelling);
   const words = [...spelling.words].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 
   return (
-    <View style={styles.page}>
-      <PageTitle>{settingsSectionLabel("spelling")}</PageTitle>
-      <PageLede>How notes look while you write, on every device you sign in on.</PageLede>
+    <View>
+      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+        {settingsSectionLabel("spelling")}
+      </Text>
+      <Text variant="paneSub" style={styles.sub}>
+        How notes look while you write, on every device you sign in on.
+      </Text>
 
-      <Group title="Editor">
-        <FlatRow
-          icon="brackets"
-          title={<Text variant="rowTitle">Show Markdown</Text>}
-          sub={
-            <Text variant="rowSub">Show symbols like ** and # where you are typing. Off, bold is just bold.</Text>
-          }
-          control={
-            <Switch
-              value={spelling.showMarkdown}
-              onValueChange={setShowMarkdown}
-              label="Show Markdown"
-              testID="writing-show-markdown"
-            />
-          }
-        />
-      </Group>
+      <View style={styles.card}>
+        <Row>
+          <Grow>
+            <Text variant="rowTitle">Show Markdown</Text>
+            <Text variant="rowSub" style={styles.rowSub}>
+              Show symbols like ** and # where you are typing. Off, bold is just bold.
+            </Text>
+          </Grow>
+          <Switch
+            value={spelling.showMarkdown}
+            onValueChange={setShowMarkdown}
+            label="Show Markdown"
+            testID="writing-show-markdown"
+          />
+        </Row>
+      </View>
 
-      <Group title="Spelling">
-        <FlatRow
-          icon="checkCircle"
-          title={<Text variant="rowTitle">Check spelling</Text>}
-          sub={
-            <Text variant="rowSub">
+      <View>
+        <Row>
+          <Grow>
+            <Text variant="rowTitle">Check spelling</Text>
+            <Text variant="rowSub" style={styles.rowSub}>
               Fixes for misspelled words: right-click a word to see them. Nothing is underlined.
             </Text>
-          }
-          control={
-            <Switch
-              value={spelling.enabled}
-              onValueChange={setSpellingEnabled}
-              label="Check spelling"
-              testID="spelling-enabled"
-            />
-          }
-        />
-        <FlatRow
-          divided
-          icon="globe"
-          title={<Text variant="rowTitle">Language</Text>}
-          sub={<Text variant="rowSub">Which English the dictionary spells.</Text>}
-          control={
-            <View style={styles.choices} role="radiogroup" aria-label="Language" testID="spelling-language">
-              {SPELLING_LANGUAGES.map((option) => (
-                <LoopChoice
-                  key={option.key}
-                  label={option.label}
-                  on={option.key === spelling.language}
-                  onPress={() => setSpellingLanguage(option.key)}
-                  testID={`spelling-language-${option.key}`}
-                />
-              ))}
-            </View>
-          }
-        />
-      </Group>
-
-      <Group title="Your dictionary">
-        <Text variant="paneSub">
-          {words.length === 0
-            ? "Words you add from a word's right-click menu show up here. Nothing yet."
-            : "Words you added. They are never offered a fix, in any workspace."}
-        </Text>
-        {words.length === 0 ? null : (
-          <View style={styles.words} testID="spelling-words">
-            {words.map((word) => (
-              <View key={word.toLowerCase()} style={styles.word}>
-                <Text style={styles.wordText} numberOfLines={1}>
-                  {word}
-                </Text>
+          </Grow>
+          <Switch
+            value={spelling.enabled}
+            onValueChange={setSpellingEnabled}
+            label="Check spelling"
+            testID="spelling-enabled"
+          />
+        </Row>
+        <Row divided>
+          <Grow>
+            <Text variant="rowTitle">Language</Text>
+            <Text variant="rowSub" style={styles.rowSub}>
+              Which English the dictionary spells.
+            </Text>
+          </Grow>
+          <View style={styles.track} role="radiogroup" aria-label="Language" testID="spelling-language">
+            {SPELLING_LANGUAGES.map((option) => {
+              const on = option.key === spelling.language;
+              return (
                 <Pressable
-                  onPress={() => forgetWord(word)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${word} from your dictionary`}
-                  hitSlop={8}
-                  style={styles.remove}
-                  testID={`spelling-forget-${word.toLowerCase()}`}
+                  key={option.key}
+                  role="radio"
+                  aria-checked={on}
+                  onPress={() => setSpellingLanguage(option.key)}
+                  style={[styles.chip, on && styles.chipOn]}
+                  testID={`spelling-language-${option.key}`}
                 >
-                  <Icon name="close" size={12} color={colors.muted} />
+                  <Text style={[styles.label, on && styles.labelOn]}>{option.label}</Text>
                 </Pressable>
-              </View>
-            ))}
+              );
+            })}
           </View>
-        )}
-      </Group>
-
+        </Row>
+        <Row divided style={styles.wordsRow}>
+          <Grow>
+            <Text variant="rowTitle">Your dictionary</Text>
+            <Text variant="rowSub" style={styles.rowSub}>
+              {words.length === 0
+                ? "Words you add from a word's right-click menu show up here. Nothing yet."
+                : "Words you added. They are never offered a fix, in any workspace."}
+            </Text>
+            {words.length === 0 ? null : (
+              <View style={styles.words} testID="spelling-words">
+                {words.map((word) => (
+                  <View key={word.toLowerCase()} style={styles.word}>
+                    <Text style={styles.wordText} numberOfLines={1}>
+                      {word}
+                    </Text>
+                    <Pressable
+                      onPress={() => forgetWord(word)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${word} from your dictionary`}
+                      hitSlop={6}
+                      style={styles.remove}
+                      testID={`spelling-forget-${word.toLowerCase()}`}
+                    >
+                      <Icon name="close" size={12} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Grow>
+        </Row>
+      </View>
       {spelling.status === "failed" ? (
         <Text variant="hint" style={styles.problem} testID="spelling-offline">
           The dictionary couldn't load, so your browser's own checker is on for now.
@@ -138,11 +142,50 @@ export function SpellingSettings() {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    page: { width: "100%", maxWidth: 600, alignSelf: "center", gap: space.x6 },
-    choices: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, flexShrink: 0 },
-    words: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x4, rowGap: space.x2 },
-    word: { flexDirection: "row", alignItems: "center", gap: 4, maxWidth: 240 },
-    wordText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
-    remove: { padding: 2 },
-    problem: { color: colors.muted },
+    head: { marginBottom: 4 },
+    sub: { marginBottom: space.x3, maxWidth: 546 },
+    rowSub: { marginTop: 2, maxWidth: 520 },
+    card: { marginBottom: space.x3 },
+    wordsRow: { alignItems: "flex-start" },
+    track: {
+      flexDirection: "row",
+      gap: 2,
+      padding: 2,
+      borderRadius: radii.lg,
+      backgroundColor: colors.chipFill,
+      flexShrink: 0,
+    },
+    chip: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 5 },
+    chipOn: {
+      backgroundColor: colors.surface,
+      boxShadow: `0 0 0 1px ${colors.line}, 0 1px 2px rgba(0,0,0,.06)`,
+    },
+    label: {
+      fontSize: pointerType.meta,
+      lineHeight: leading(pointerType.meta, 1.55),
+      fontWeight: "500",
+      color: colors.muted,
+    },
+    labelOn: { color: colors.text },
+    words: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: space.x2 },
+    word: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      maxWidth: 240,
+      paddingLeft: 10,
+      paddingRight: 4,
+      paddingVertical: 3,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
+    },
+    wordText: {
+      flexShrink: 1,
+      fontSize: pointerType.meta,
+      lineHeight: leading(pointerType.meta, 1.55),
+      color: colors.text,
+    },
+    remove: { padding: 3, borderRadius: radii.pill },
+    problem: { marginTop: space.x2, color: colors.muted },
   });

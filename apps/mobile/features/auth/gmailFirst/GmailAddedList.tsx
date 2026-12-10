@@ -15,7 +15,7 @@ export function GmailAddedList({ gmails, mainEmail }: { gmails: readonly string[
   if (gmails.length === 0) return null;
   return (
     <View style={styles.box} testID="gmail-added-list">
-      <Text style={styles.cap}>Added</Text>
+      <Text variant="eyebrow" style={styles.cap}>Added</Text>
       {gmails.map((address, index) => (
         <View key={address} style={[styles.row, index > 0 && styles.rule]} testID="gmail-added-row">
           <View style={styles.dot} />
@@ -42,10 +42,6 @@ const makeStyles = (colors: Colors) =>
     cap: {
       paddingTop: 10,
       paddingBottom: space.x1,
-      fontSize: t.meta,
-      color: colors.muted,
-      textTransform: "uppercase",
-      letterSpacing: 0.5,
     },
     row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
     rule: { borderTopWidth: 1, borderTopColor: colors.line },

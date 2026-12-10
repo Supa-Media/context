@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Row } from "../../../design/components/Card";
+import { Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { FormError } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -107,7 +107,7 @@ function KeyExportCard({
   const { label: copyLabel, copy } = useCopy(text, "Copy");
 
   return (
-    <Card>
+    <View>
       <Text variant="rowSub">
         This document opens every note this workspace has ever encrypted, entirely on its
         own — the offline decryptor (
@@ -181,7 +181,7 @@ function KeyExportCard({
           </Hint>
         </View>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

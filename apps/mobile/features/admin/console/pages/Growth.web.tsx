@@ -102,9 +102,9 @@ function nudge(people: PersonLike[] | undefined): string {
   return `<div class="needs">${nudges(people, Date.now())
     .map(
       (n) =>
-        `<div class="need"><span class="tx">${esc(n.label)}</span><span class="chips">${
+        `<div class="need"><span class="tx" style="flex:none;white-space:nowrap">${esc(n.label)}</span><span class="chips">${
           n.people.length
-            ? n.people.map((p) => `<button class="pill acc" data-act="person" data-id="${esc(p.id)}">${esc(firstName(p))}</button>`).join("")
+            ? n.people.map((p) => `<button class="link" data-act="person" data-id="${esc(p.id)}">${esc(firstName(p))}</button>`).join("")
             : '<span class="sub">nobody</span>'
         }</span></div>`,
     )

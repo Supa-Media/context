@@ -291,7 +291,7 @@ describe("Trash, the file list's last row (Steve, Dec 9; the approved mock)", ()
     mount([], true, false, route(false, calls));
     const row = byId("explorer-trash");
     expect(row).not.toBeNull();
-    expect(row!.textContent).toBe("Trash");
+    expect(row!.textContent).toBe("trash");
     const add = byId("explorer-add-folder");
     if (add !== null) {
       expect(row!.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -123,7 +123,7 @@ describe("the activity panel", () => {
     expect(plain(rows[0]?.textContent)).toContain("Sam invited somebody");
   });
 
-  test("Anyone opens to the people in the trail, and picking one keeps their rows", () => {
+  test("Anyone opens to the people in the trail, and picking one keeps their rows", async () => {
     const now = Date.now();
     const container = mountTrail([
       { eventId: "a", action: "file.write", actorUserId: "u1", paths: ["x.md"], at: now },
@@ -134,8 +134,13 @@ describe("the activity panel", () => {
     act(() => {
       (container.querySelector('[data-testid="activity-who"]') as HTMLElement).click();
     });
+    // The trigger measures itself on a zero-delay timer; the shared `Menu` then
+    // portals its rows to the page.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
     act(() => {
-      (container.querySelector('[data-testid="activity-who-option-Finance"]') as HTMLElement).click();
+      (document.body.querySelector('[data-testid="activity-who-option-Finance"]') as HTMLElement).click();
     });
     expect(rows()).toHaveLength(1);
     expect(plain(rows()[0]?.textContent)).toContain("Finance edited y");

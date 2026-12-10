@@ -3,6 +3,8 @@ import { StyleSheet } from "react-native";
 import type { CastPaceName } from "@context/shared";
 import { Icon } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
+import { anchorFromEvent } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { PressRow } from "../design/components/PressRow";
 import { radii } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -31,7 +33,7 @@ export function StudioMoreMenu({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
   const select = (id: StudioMoreId) => {
     const choice = studioMoreChoice(id);
     if (choice?.kind === "sounds") onSounds();
@@ -44,12 +46,7 @@ export function StudioMoreMenu({
         accessibilityLabel="Frame, pace and sounds"
         ariaHasPopup="menu"
         ariaExpanded={anchor !== null}
-        onPress={(event) =>
-          setAnchor({
-            x: event.nativeEvent.pageX ?? 0,
-            y: event.nativeEvent.pageY ?? 0,
-          })
-        }
+        onPress={(event) => setAnchor(anchorFromEvent(event) ?? { x: 0, y: 0 })}
         radius={radii.lg}
         style={[styles.button, anchor !== null || soundsOpen ? styles.on : null]}
         hoverStyle={styles.on}

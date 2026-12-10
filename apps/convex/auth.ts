@@ -6,10 +6,9 @@ import { limitEmailCodeSends } from "./functions/lib/emailCodeSends";
 import { userWithSignInEmail } from "./functions/lib/signInEmails";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { scheduleSignupAlert } from "./functions/signupAlerts";
-import { scheduleXConversion } from "./functions/xConversions";
-import { scheduleMetaConversion } from "./functions/metaConversions";
-import { scheduleSignupChannel } from "./functions/signupChannels";
+import { afterAccountCreated } from "./functions/lib/oneSignIn/accountCreated";
+import { GOOGLE_PROVIDER } from "./functions/lib/oneSignIn/rules";
+import { googleSignIn } from "./functions/lib/oneSignIn/provider";
 import { checkCode } from "./functions/phoneCodes";
 import { LINK_SIGN_IN_PROVIDER, SIGN_IN_CODE_LENGTH, checkLinkCode, linkSignIn } from "./functions/textSignIn";
 import { REVIEWER_PASSWORD_PROVIDER_ID, passwordAccount } from "./functions/lib/reviewerPassword";
@@ -49,16 +48,9 @@ const supaAuth = createSupaAuth({
   // An address added on Account settings signs in to that account rather than
   // making a new one (`functions/lib/schema/signInEmails.ts`).
   findUserByEmail: async (ctx, email) => (await userWithSignInEmail(ctx as never, email)) as never,
-  onUserCreated: async (ctx, { userId }) => {
-    await scheduleSignupAlert(ctx as never, { kind: "account", userId: userId as Id<"users"> });
-    await scheduleXConversion(ctx as never, { kind: "account", userId: userId as Id<"users"> });
-    await scheduleMetaConversion(ctx as never, { kind: "account", userId: userId as Id<"users"> });
-    // Its sign-up channel, from an invitation or the waitlist row's first touch (`functions/signupChannels.ts`).
-    await scheduleSignupChannel(ctx as never, userId as Id<"users">);
-    // The first accounts are Premium at no charge (`functions/lib/billing/founding.ts`).
-    // Scheduled, not inline, so nothing in it can fail a sign-in.
-    await ctx.scheduler.runAfter(0, internal.functions.foundingPremium.catchUp, {});
-  },
+  // Its sign-up channel comes from an invitation or the waitlist row's first touch (`functions/signupChannels.ts`);
+  // the first accounts are Premium at no charge (`functions/lib/billing/founding.ts`). All in `afterAccountCreated`.
+  onUserCreated: async (ctx, { userId }) => await afterAccountCreated(ctx as never, userId as Id<"users">),
   // Signing in with a phone (Dev2, 2026-10-09). The app texts the code
   // (`functions/phoneSignIn.ts`), `checkCode` checks it, and `signInUser` names the
   // account: the one holding the phone, or a new one for a phone staff let in
@@ -146,6 +138,12 @@ const supaAuth = createSupaAuth({
         const userId = await spendRenderPass(ctx as never, params.pass);
         return userId === null ? null : { userId: userId as never };
       },
+    },
+    // Sign-in step 3's Google (`functions/oneSignIn.ts`): a Google sign-in this browser started, finished with
+    // whatever proof its row asks for. Refuses everything unless CONTEXT_ONE_SIGNIN is "on".
+    {
+      id: GOOGLE_PROVIDER,
+      authorize: async (params, ctx) => (await googleSignIn(ctx as never, params)) as never,
     },
   ],
   testEmail: [...reviewerTestEmail(), ...directoryReviewTestEmail()],
