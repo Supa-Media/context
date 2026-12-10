@@ -20,12 +20,31 @@ import { StaffFactorGate } from "../StaffFactorGate";
 import { ensureFontsLoaded } from "../../design/fonts.web";
 import { CONSOLE_CSS } from "./consoleCss";
 import { esc, fitCharts, ic, lgOpen, seg, shut } from "./kit";
+import { pencil } from "./marks";
 import { ROW, SECTIONS, hashForOldPath, windowedNow } from "./pages/registry";
 import { useNeeds } from "./pages/needs.web";
 import { FDEF, S, closeProps, focus, focusKey, getVersion, go, onScrollTop, parse, phone, render, runUndo, sel, setD, setQ, store, subscribe, toastState } from "./state";
 import type { ConsolePage, Need } from "./types";
 
 export const STAFF_CONSOLE_TITLE = "Staff console";
+
+/** Each page's one line under its title (the mock's page heading). */
+const PAGE_LINES: Record<string, string> = {
+  home: "What changed in the window, and what needs you.",
+  people: "Everyone with an account, and how they got in.",
+  reports: "What people reported, newest first.",
+  growth: "Where new people come from, and who stays.",
+  usage: "What people open and press.",
+  active: "Who was active, and on how many days.",
+  turns: "Every answer Tex gave, with what it cost.",
+  costs: "What AI cost, by person and by part.",
+  storage: "Every workspace's notes, files and objects.",
+  search: "How search indexes stand, and how well search answers.",
+  lines: "The phone lines Tex texts from.",
+  credentials: "Keys the gateway holds, and when they were set.",
+  flags: "Features on for everyone, and who tries the rest.",
+  settings: "How the console itself behaves.",
+};
 
 type Theme = "auto" | "light" | "dark";
 const THEMES: Array<[Theme, string, string]> = [
@@ -315,11 +334,12 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
       rows
         .map((r) => {
           const nd = needs.filter((n) => n.to.p === r.key).length;
-          return `<button class="rowi" aria-current="${S.p === r.key}" data-act="go" data-p="${r.key}">${ic(r.icon)}<span class="nm">${r.name}</span>${nd ? `<span class="ct hot">${nd}</span>` : ""}</button>`;
+          return `<button class="rowi" aria-current="${S.p === r.key}" data-act="go" data-p="${r.key}">${ic(r.icon)}<span class="nm">${S.p === r.key ? `<span class="here">${pencil("marker", r.name)}<span class="w">${r.name}</span></span>` : r.name}</span>${nd ? `<span class="ct hot">${nd}</span>` : ""}</button>`;
         })
         .join(""),
   ).join("");
-  const crumb = `<button data-act="go" data-p="${S.p}">${row.name}</button>` + (page.crumb ? page.crumb(data) : "");
+  // The page's name is its own heading now; the bar keeps only the parts under it (Jobs / Check-in).
+  const crumb = page.crumb ? page.crumb(data).replace(/^\s*<span class="sep">[^<]*<\/span>/, "") : "";
   const pageFailed = failed.current?.p === S.p ? failed.current.why : null;
   let body: string | null = null;
   if (page.render) {
@@ -329,7 +349,10 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
       body = failedHtml(row.name, error instanceof Error ? error.message : String(error));
     }
   }
-  const html = body != null ? (win ? `<div class="winrow tools">${wseg}</div>` : "") + body : null;
+  // The page's own heading, as on every page of the approved mock: a Libron title, its one line, and the time window
+  // as plain words on the title's line.
+  const head = `<div class="phead"><h1>${esc(row.name)}</h1>${win ? wseg : ""}</div>${PAGE_LINES[S.p] ? `<p class="desc">${PAGE_LINES[S.p]}</p>` : ""}`;
+  const html = body != null ? head + body : null;
   const pr = S.x && page.props ? page.props(data, S.x) : null;
   const theme = store.get<Theme>("theme", "auto");
   const sideHidden = S.sideHidden && !phone();
@@ -357,7 +380,6 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
         </nav>
         <div className="crumb" id="crumb" dangerouslySetInnerHTML={{ __html: crumb }} />
         <span className="spacer" />
-        <div className="seg winseg" id="winTop" role="group" aria-label="Window" hidden={!win} dangerouslySetInnerHTML={{ __html: win ? wseg.replace(/^<div class="seg"[^>]*>|<\/div>$/g, "") : "" }} />
         <div
           className="thm"
           role="radiogroup"
@@ -381,7 +403,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
               <div className="pgin" id="pgin" key={"h-" + S.p} dangerouslySetInnerHTML={{ __html: html }} />
             ) : (
               <div className="pgin" id="pgin" key={"l-" + S.p}>
-                {win ? <div className="winrow tools" dangerouslySetInnerHTML={{ __html: wseg }} /> : null}
+                <div dangerouslySetInnerHTML={{ __html: head }} />
                 {page.Legacy ? (
                   <Guard key={S.d} fallback={<div className="banner" role="alert"><b>{row.name} could not load.</b></div>}>
                     <page.Legacy />

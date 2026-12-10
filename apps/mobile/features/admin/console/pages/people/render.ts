@@ -3,6 +3,7 @@
  * and wording. Every value from the database goes through `esc` (kit) or a helper that does.
  */
 import { S } from "../../state";
+import { face } from "../../marks";
 import { ic, esc, money, plural, pill, sw, panel, confirmBox, pop } from "../../kit";
 import {
   CAME_LABEL,
@@ -115,7 +116,7 @@ function actCell(r: Row, tv: TexView): string {
 function persCell(r: Row): string {
   const head =
     r.k === "acct"
-      ? `<span class="who"><span class="av">${esc((r.name || "?")[0])}</span><span style="min-width:0"><span class="nm">${hl(r.name)}</span> <span class="sub">${esc(r.sub)}</span></span></span>`
+      ? `<span class="who">${face(24)}<span style="min-width:0"><span class="nm">${hl(r.name)}</span> <span class="sub">${esc(r.sub)}</span></span></span>`
       : `<span class="nm">${hl(r.name)}</span>${r.st === "in" && !r.told ? " " + pill("not told", "warn") : ""}${r.why ? `<div class="sub ponly">${hl(r.why)}</div>` : ""}`;
   return `${head}<div class="ponly" style="margin-top:2px">${pill(...STATUS[r.st])}</div>`;
 }
@@ -361,7 +362,7 @@ function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): strin
     ? `<div class="ppb"><div class="row"><span style="flex:1">Their mail inbox takes mail from anyone</span><button class="ghost" data-act="mailclose" data-id="${esc(p.userId)}">Known senders only</button></div></div>`
     : "";
   const sub = `${p.handle ? esc("@" + p.handle) + " · " : ""}joined ${esc(isoDay(p.joinedAt))}${p.test ? " · test user" : ""}`;
-  return `<div class="pph"><span class="av">${esc((name || "?")[0])}</span><h3 tabindex="-1">${esc(name)}<div class="sub">${sub}</div></h3><button class="ib sm" data-act="close" aria-label="Close">${ic("x")}</button></div>
+  return `<div class="pph">${face(28)}<h3 tabindex="-1">${esc(name)}<div class="sub">${sub}</div></h3><button class="ib sm" data-act="close" aria-label="Close">${ic("x")}</button></div>
  <div class="ppb"><div class="h">Email</div>${p.emails.map((e, i) => `<div class="row"><span style="flex:1;overflow-wrap:anywhere">${esc(e)}</span>${i ? "" : pill("mail goes here")}</div>`).join("")}</div>
  <div class="ppb"><div class="row"><span class="h" style="flex:1">Phone</span>${editing ? "" : `<button class="link" data-act="phone">${p.phone ? "Change" : "Add"}</button>`}</div>${
    editing
