@@ -297,6 +297,7 @@ export function E2EFixtureScreen({
                   onNewWorkspace={() => {}}
                   onInviteFriends={() => {}}
                   inviteDetail="3 left"
+                  shared={{ unseen: 0, onOpen: () => {} }}
                   onSignOut={() => {}}
                 />
               ) : (

@@ -371,6 +371,14 @@ describe("the phone's account card", () => {
     app.unmount();
   });
 
+  test("a finger's rows stand at Menu's 44 touch floor", () => {
+    const app = mountConsole(390);
+    app.press(app.find("account-menu"));
+    const row = within(app, "switcher-settings")!;
+    expect(getComputedStyle(row).minHeight).toBe("44px");
+    app.unmount();
+  });
+
   test("the workspaces come first, then Settings and Meetings as words, with no Cancel row", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));

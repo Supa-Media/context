@@ -107,11 +107,14 @@ export function AccountCard({
   sections,
   onSelect,
   onDismiss,
+  touch = false,
 }: {
   anchor: AccountCardAnchor;
   sections: AccountCardSection[];
   onSelect: (id: string) => void;
   onDismiss: () => void;
+  /** Opened by a finger (the phone): rows rise to Menu's 44 touch floor. */
+  touch?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const view = useWindowDimensions();
@@ -158,7 +161,7 @@ export function AccountCard({
                       accessibilityLabel={row.accessibilityLabel ?? row.label}
                       onPress={() => onSelect(row.id)}
                       radius={radii.sm}
-                      style={styles.row}
+                      style={touch ? [styles.row, styles.rowTouch] : styles.row}
                       hoverStyle={styles.rowHover}
                       ariaChecked={row.checked}
                       testID={row.testID}
@@ -216,6 +219,8 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2,
       paddingVertical: 6,
     },
+    /** Menu's touch floor (PR 661): a thumb lands where it aims. */
+    rowTouch: { minHeight: 44 },
     rowHover: { backgroundColor: colors.surface2 },
     leading: { width: 20, alignItems: "center", justifyContent: "center" },
     label: { flexShrink: 1, fontWeight: "400" },

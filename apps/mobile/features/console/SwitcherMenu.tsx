@@ -521,7 +521,7 @@ export function SwitcherMenu({
         </View>
         {/* The same box as the pointer's, opened under its button: no bottom sheet (the approved mock, PR 661). */}
         {anchor === null ? null : (
-          <AccountCard anchor={anchor} sections={sections} onSelect={select} onDismiss={() => setAnchor(null)} />
+          <AccountCard anchor={anchor} sections={sections} onSelect={select} onDismiss={() => setAnchor(null)} touch />
         )}
       </>
     );
