@@ -23,7 +23,7 @@ export interface MetricView {
   readonly state: TargetState;
   readonly parts: readonly Part[];
   readonly period: string;
-  /** "Velocity", or null: drawn "Not used yet". */
+  /** "Velocity", or null: the row's Used by cell is left blank. */
   readonly usedBy: string | null;
   /** "Stripe + Cloudflare": the sources it reads, as the phone's line and the area picker say. */
   readonly inputs: string;
@@ -31,6 +31,8 @@ export interface MetricView {
   readonly inputPaths: readonly { label: string; path: string | null }[];
   /** The source folders it reads. */
   readonly reads: readonly string[];
+  /** The metric note's raw formula, as its front matter writes it: the side panel shows it. */
+  readonly formula: string;
 }
 
 export function metricView(
@@ -72,5 +74,6 @@ export function metricView(
       return { label: `${input.source}/${input.dataset}.csv`, path: dataset === undefined || dataset.computed ? null : dataset.path };
     }),
     reads: inputs.map((input) => bySlug(input.source)?.folder ?? input.source),
+    formula: metric.formula,
   };
 }

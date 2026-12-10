@@ -137,13 +137,12 @@ describe("a flag on for staff in code", () => {
     expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual([]);
   });
 
-  test("the flags launched to staff: shared with me, share cards, granted notes and visibility in objects (reads launched to everyone, 2026-12-02; saves, 2026-12-07; the trash list, 2026-12-09), Projects PR state (Steve Jobs, 2026-12-06), the project lifecycle (Seyi, 2026-12-07; on for everyone since, Dev2), and the starter notes (SUPA-205, Steve Jobs, 2026-12-09)", async () => {
+  test("the flags launched to staff: shared with me, share cards, granted notes and visibility in objects (reads launched to everyone, 2026-12-02; saves, 2026-12-07; the trash list, 2026-12-09), Projects PR state (Steve Jobs, 2026-12-06), the project lifecycle (Seyi, 2026-12-07; on for everyone since, Dev2), and the starter notes (SUPA-205, Steve Jobs, 2026-12-09; on for everyone since, Sayo, 2026-12-10)", async () => {
     const real = createRequire(import.meta.url)("../../../packages/shared/src/texShared/flags.cjs") as { FLAGS: Record<string, { staff?: boolean }> };
     const staffFirst = Object.entries(real.FLAGS).filter(([, flag]) => flag.staff === true).map(([id]) => id).sort();
     expect(staffFirst).toEqual([
       "files.share-cards-in-objects",
       "notes.app-visibility-in-objects",
-      "notes.starter-notes",
       "shares.granted-in-objects",
       "shares.shared-with-me-in-objects",
     ]);

@@ -83,11 +83,14 @@ export function MeaningSearchCardView({
         </View>
         {canPress ? (
           <View style={styles.toggle}>
-            <Text variant="rowSub" style={armed ? styles.armedText : null}>
-              {word}
-            </Text>
+            {working || armed || (status.state !== "on" && status.state !== "off") ? (
+              <Text variant="rowSub" style={armed ? styles.armedText : null}>
+                {word}
+              </Text>
+            ) : null}
             {working ? <ActivityIndicator color={colors.text2} size="small" /> : null}
-            <Switch style={{ alignSelf: "center" }}
+            <Switch
+              style={{ alignSelf: "center" }}
               value={on}
               disabled={working}
               onValueChange={() => (on ? off.press() : run(true))}

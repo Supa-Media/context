@@ -92,12 +92,12 @@ describe("Switch colours", () => {
     ["dark", darkColors],
   ];
 
-  test.each(cases)("%s off: an outline in lineStrong with a muted knob and no fill", (scheme, colors) => {
+  test.each(cases)("%s off: an outline in ink with an ink knob and no fill", (scheme, colors) => {
     mount(createElement(ThemeProvider, { scheme: scheme as "light" | "dark", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
     const style = getComputedStyle(track());
-    expect(rgba(style.borderTopColor)).toBe(rgba(colors.lineStrong));
+    expect(rgba(style.borderTopColor)).toBe(rgba(colors.text));
     expect(rgba(style.backgroundColor)).toBe(rgba("rgba(0,0,0,0)"));
-    expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.muted));
+    expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.text));
   });
 
   test.each(cases)("%s on: ink-filled track with a paper knob", (scheme, colors) => {

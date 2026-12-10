@@ -169,6 +169,17 @@ export const DELIBERATELY_UNREACHABLE: readonly RouteReachability[] = [
     marker: "the link in a friend's invite email",
   },
   {
+    route: "/login/google",
+    file: "app/(auth)/login/google.tsx",
+    reachable: false,
+    reason:
+      "Where Google's sign-in callback sends the browser (sign-in step 3). The Convex site's " +
+      "`/auth/google/callback` lands here with the attempt's id; it signs nobody in without the key " +
+      "the starting browser kept, so a control in the app would have no attempt to open. The way in " +
+      "is Continue with Google on `/login`.",
+    marker: "where Google's sign-in callback sends the browser",
+  },
+  {
     route: "/render",
     file: "app/render.tsx",
     reachable: false,

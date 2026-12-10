@@ -578,6 +578,8 @@ describe("every route is reachable, or says why not", () => {
         `/invite/[token]`: the token is in one email and nowhere else.
       */
       "/join/[token]",
+      // Where Google's sign-in callback lands (sign-in step 3, behind CONTEXT_ONE_SIGNIN); the way in is `/login`.
+      "/login/google",
       // Account-safety links mailed with a one-time token (Dev2, 2026-10-12).
       "/not-me",
       "/note/[...address]",

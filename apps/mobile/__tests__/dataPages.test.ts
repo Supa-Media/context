@@ -33,6 +33,8 @@ import type { FolderListSource, ListNote } from "../features/console/files/listB
 import type { FileEntry, FolderListing } from "../features/console/files/types";
 import { ThemeProvider } from "../features/design/theme";
 import { DataPage } from "../features/console/files/data/DataPage";
+import { MetricPanel } from "../features/console/files/data/MetricPanel";
+import { useState } from "react";
 import { SourcePage } from "../features/console/files/data/SourcePage";
 import { MetricNoteView } from "../features/console/files/data/MetricNoteView";
 import { metricViews } from "../features/console/files/data/DataPage";
@@ -268,5 +270,52 @@ describe("reading big sheets once", () => {
     await draw({ source: first.source, nesting: world({ listings: at(2000) }).nesting });
     expect(reads).toBe(2);
     expect(rowsText(node)[0]).toContain("3.0%");
+  });
+});
+
+/**
+ * The desktop side panel's rule, as DataFolderPage runs it: a metric row's first press shows its panel, a second
+ * press on the same row opens its note. The harness holds the same `peek` state; DataFolderPage itself needs a host.
+ */
+function PeekData({ w, onOpen }: { w: World; onOpen: (path: string) => void }) {
+  const ws = useDataWorkspace("data", w.source, w.nesting, NOW);
+  const [peek, setPeek] = useState<string | null>(null);
+  const metrics = metricViews(ws);
+  const pick = (path: string) => (peek === path ? onOpen(path) : setPeek(path));
+  const peeked = metrics.find((metric) => metric.path === peek);
+  return h(
+    "div",
+    null,
+    h(DataPage, { folder: "data", compact: false, ws, now: NOW, actions: {}, onOpen, onMetric: pick, selected: peeked?.path ?? null }),
+    peeked === undefined ? null : h(MetricPanel, { metric: peeked, onOpen, onClose: () => setPeek(null) }),
+  );
+}
+
+describe("the metric side panel", () => {
+  const evalCi = { path: "data/eval-ci/about.md", properties: { source: "push", name: "Eval CI" } };
+  const listed = {
+    data: listing("data", [entry("data/eval-ci", "folder"), entry("data/metrics", "folder")]),
+    "data/eval-ci": listing("data/eval-ci", [entry("data/eval-ci/about.md"), entry("data/eval-ci/bench-runs.csv")]),
+    "data/metrics": listing("data/metrics", [entry(METRIC.path)]),
+  };
+
+  test("a first press shows the panel with the formula; a second press opens the note", async () => {
+    const opened: string[] = [];
+    const node = await mount(
+      h(PeekData, { w: world({ notes: [evalCi, METRIC], listings: listed, readBody: async () => ({ text: BENCH, encrypted: false }) }), onOpen: (path: string) => opened.push(path) }),
+    );
+    expect(node.querySelector('[data-testid="metric-panel"]')).toBeNull();
+    const row = node.querySelector('[data-testid="metric-row"]') as HTMLElement;
+    await act(async () => {
+      row.click();
+    });
+    const panel = node.querySelector('[data-testid="metric-panel"]') as HTMLElement | null;
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain("sum(eval-ci/bench-runs.errors) / sum(eval-ci/bench-runs.requests)");
+    expect(opened).toEqual([]);
+    await act(async () => {
+      (node.querySelector('[data-testid="metric-row"]') as HTMLElement).click();
+    });
+    expect(opened).toEqual([METRIC.path]);
   });
 });

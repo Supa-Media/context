@@ -43,7 +43,7 @@ export function OptionRow({ option, on, first, phone, onPick }: { option: Metric
           </Text>
         )}
       </View>
-      <Spark series={option.series} target={null} state="unknown" compact={phone} />
+      <Spark series={option.series} target={null} compact={phone} />
       <Text style={[styles.value, phone && styles.valuePhone, (option.shown === "Hidden" || option.shown === "—" || option.shown === "…") && styles.quietValue]} numberOfLines={1}>
         {option.shown}
       </Text>
