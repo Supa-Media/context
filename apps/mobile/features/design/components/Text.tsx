@@ -337,6 +337,18 @@ const variantsFor = (colors: Colors) => ({
     textTransform: "uppercase",
     color: colors.muted,
   },
+  /**
+   * A group heading on a phone page ("Today", "Previous 7 days"): sentence
+   * case, muted, semibold, no tracking. `eyebrow` stays the uppercase label
+   * everywhere else; this is the phone's home-page heading (Sayo's mock).
+   */
+  sectionHead: {
+    fontFamily: fonts.body,
+    fontSize: t.ui,
+    lineHeight: leading(t.ui, 1.4),
+    fontWeight: "600",
+    color: colors.muted,
+  },
   /** `.check`. */
   check: {
     fontFamily: fonts.body,
