@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
+import { type ReactNode } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { FormError } from "../../design/components/Input";
+import { FormError, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { fonts, leading, pointerType as t, radii } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -15,7 +15,6 @@ import {
 } from "../name";
 import type { OnboardingController } from "../useOnboarding";
 import { HeardChips } from "./HeardChips";
-import { useFieldFont } from "../../design/fieldFont";
 
 /**
  * A-03 — claim your handle.
@@ -54,8 +53,6 @@ export function NameStep({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
-  const [focused, setFocused] = useState(false);
   const { name, setName, nameStatus: status, claiming, claimFailure } = controller;
   const rejection = claimFailure?.nameRejection;
   const feedback =
@@ -68,51 +65,49 @@ export function NameStep({
   return (
     <View>
       {/*
-        A-03's field: the `@` inside the box, and "✓ Available" at its end
-        rather than on a line of its own — the answer sits where the question
-        was typed. Every other answer (taken, reserved, malformed, a refusal
-        from the server) still gets the full sentence under the field, because
-        those are the ones that need explaining.
+        A-03's field, on the shared TextField: the `@` inside the box, and
+        "✓ Available" at its end rather than on a line of its own — the answer
+        sits where the question was typed. A refusal (taken, reserved,
+        malformed, or from the server) is the field's error: a red edge and
+        the sentence under it. A still-checking line stays a status below.
       */}
-      <View style={[styles.box, focused && styles.boxFocused, feedback?.tone === "crit" && styles.boxError]}>
-        <Text style={[styles.at, fieldFont]} aria-hidden>
-          @
-        </Text>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="yourname"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          maxLength={NAME_MAX_LENGTH}
-          editable={!claiming}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onSubmitEditing={() => {
-            if (controller.canClaim) void controller.claim();
-          }}
-          accessibilityLabel="Your handle"
-          aria-describedby="welcome-name-hint"
-          aria-invalid={feedback?.tone === "crit"}
-          style={[styles.input, fieldFont]}
-          testID="welcome-name"
-        />
-        {available ? (
-          <Text style={styles.available} role="status" testID="welcome-name-available">
-            ✓ Available
+      <TextField
+        label="Your handle"
+        labelHidden
+        containerStyle={styles.field}
+        leading={
+          <Text style={styles.at} aria-hidden>
+            @
           </Text>
-        ) : null}
-      </View>
-      <Text variant="foot" style={styles.hint} nativeID="welcome-name-hint">
-        {`Lowercase letters, numbers and hyphens. ${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters.`}
-      </Text>
+        }
+        trailing={
+          available ? (
+            <Text style={styles.available} role="status" testID="welcome-name-available">
+              ✓ Available
+            </Text>
+          ) : null
+        }
+        hint={`Lowercase letters, numbers and hyphens. ${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters.`}
+        error={feedback?.tone === "crit" ? feedback.message : undefined}
+        value={name}
+        onChangeText={setName}
+        placeholder="yourname"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username"
+        maxLength={NAME_MAX_LENGTH}
+        editable={!claiming}
+        onSubmitEditing={() => {
+          if (controller.canClaim) void controller.claim();
+        }}
+        style={styles.input}
+        testID="welcome-name"
+      />
 
-      {feedback && !available ? (
+      {feedback && !available && feedback.tone !== "crit" ? (
         <Text
-          variant={feedback.tone === "crit" ? "error" : "rowSub"}
-          role={feedback.tone === "crit" ? "alert" : "status"}
+          variant="rowSub"
+          role="status"
           style={styles.feedback}
           testID="welcome-name-feedback"
         >
@@ -172,31 +167,11 @@ function Consequence({ label, value, first = false }: { label: string; value: st
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    box: {
-      marginTop: 10,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.md,
-      backgroundColor: colors.well,
-      paddingHorizontal: 14,
-    },
-    boxFocused: { borderColor: colors.accent },
-    boxError: { borderColor: colors.crit },
+    field: { marginTop: 10 },
     at: { fontFamily: fonts.mono, fontSize: t.lede, color: colors.muted },
-    input: {
-      flex: 1,
-      minWidth: 0,
-      paddingVertical: 12,
-      fontFamily: fonts.mono,
-      fontSize: t.lede,
-      color: colors.text,
-      outlineStyle: "none",
-    } as object,
+    // The handle is typed in mono, as the preview below shows it; the box is the shared one.
+    input: { fontFamily: fonts.mono },
     available: { fontSize: t.meta, fontWeight: "600", color: colors.okText },
-    hint: { marginTop: 6, color: colors.muted },
     feedback: { marginTop: 8 },
     consequences: {
       marginTop: 22,

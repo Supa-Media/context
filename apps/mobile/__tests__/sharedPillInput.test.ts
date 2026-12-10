@@ -150,6 +150,21 @@ describe("TextField", () => {
     expect(byTestId("field").getAttribute("aria-label")).toBe("Search");
   });
 
+  test("a trailing answer sits inside the box, after the words", () => {
+    mount(
+      createElement(TextField, {
+        label: "Your handle",
+        labelHidden: true,
+        trailing: createElement("span", { "data-testid": "answer" }, "✓ Available"),
+        testID: "field",
+      }),
+    );
+    const answer = byTestId("answer");
+    const field = byTestId("field");
+    expect(field.parentElement?.contains(answer)).toBe(true);
+    expect(parseFloat(css(field).paddingRight)).toBeGreaterThanOrEqual(8);
+  });
+
   test("the label sits above in sentence case, not the uppercase eyebrow (the guide, 3-components)", () => {
     const box = mount(createElement(TextField, { label: "Workspace name", testID: "field" }));
     const label = box.querySelector("[id='field-label']") as HTMLElement;

@@ -56,6 +56,11 @@ export interface TextFieldProps extends TextInputProps {
   size?: InputSize;
   /** A glyph inside the box, before the words: a search field's magnifier. */
   leading?: ReactNode;
+  /**
+   * A short answer inside the box, after the words: a handle field's
+   * "✓ Available", where the question was typed. The words stop short of it.
+   */
+  trailing?: ReactNode;
 }
 
 export type InputSize = "sm" | "md" | "lg";
@@ -77,6 +82,7 @@ export function TextField({
   containerStyle,
   size: asked = "lg",
   leading,
+  trailing,
   ...props
 }: TextFieldProps) {
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -84,6 +90,8 @@ export function TextField({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
+  // The words stop where the trailing answer starts; its width is only known once drawn.
+  const [trailingWidth, setTrailingWidth] = useState(0);
   const labelId = testID ? `${testID}-label` : undefined;
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
@@ -122,6 +130,14 @@ export function TextField({
           {leading}
         </View>
       ) : null}
+      {trailing ? (
+        <View
+          style={[styles.trailing, { height: INPUT_HEIGHT[size] }]}
+          onLayout={(event) => setTrailingWidth(event.nativeEvent.layout.width)}
+        >
+          {trailing}
+        </View>
+      ) : null}
       <TextInput
         {...props}
         testID={testID}
@@ -148,6 +164,7 @@ export function TextField({
           styles[size],
           props.multiline ? styles[`${size}Multi` as const] : styles[`${size}One` as const],
           leading ? styles.withLeading : null,
+          trailing ? { paddingRight: trailingWidth + 8 } : null,
           focused && styles.inputFocused,
           error !== undefined && styles.inputError,
           props.style,
@@ -526,6 +543,14 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     zIndex: 1,
   },
   withLeading: { paddingLeft: 30 },
+  trailing: {
+    position: "absolute",
+    right: 0,
+    top: 0,
+    paddingRight: 14,
+    justifyContent: "center",
+    zIndex: 1,
+  },
   /*
     Focus darkens the edge to ink, the same 1px (the guide's mock: no glow, no
     blue ring). An error turns the edge red and says the fix below.
