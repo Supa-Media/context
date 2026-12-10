@@ -19,6 +19,7 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
+import { DelegateBar, type SeatIO } from "./DelegateBar";
 import { threadOf, type Thread } from "./areaMail";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
 import { botsFolder } from "./seat";
@@ -63,6 +64,8 @@ export interface BotsPageProps {
   hooks?: readonly HookRow[];
   /** How its area routines ran, for each bot's health. */
   routineState?: RoutineStateNow;
+  /** The reader's delegate seat (`DelegateBar.tsx`); absent where the gateway can't be asked. */
+  seat?: SeatIO;
 }
 
 /** The mail notes the page reads in full: the open bot's own, none while only the list shows. */
@@ -93,7 +96,7 @@ export function useThreads(paths: readonly string[], read: BotsPageProps["read"]
 }
 
 export function BotsPage(props: BotsPageProps) {
-  const { hooks, routineState = null, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace } = props;
+  const { hooks, routineState = null, seat, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace } = props;
   const styles = useThemedStyles(makeStyles);
   // A bot with a saved webhook is reached by it, whatever its card says (`bots.ts` `withHooks`); every bot's health, for
   // everyone who can see the page (Dev, 2026-11-27: "see the health of each bot at a glance, even if I dont own the bot").
@@ -148,6 +151,8 @@ export function BotsPage(props: BotsPageProps) {
   return (
     <BotLookupsScope lookups={lookups}>
     <View style={styles.page} testID="areas-bots-view">
+      {/* The reader's own seat, above the list (placement A, SUPA-194); drawn only while the seat is on for them. */}
+      {seat !== undefined && me !== undefined ? <DelegateBar io={seat} faceOf={faceOf} /> : null}
       {canEdit && create !== undefined && me !== undefined && bots.length > 0 ? (
         <AnyRefreshAll bots={bots} notes={notes} me={me} create={create} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
       ) : null}

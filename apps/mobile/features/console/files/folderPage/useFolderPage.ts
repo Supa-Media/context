@@ -23,6 +23,7 @@
  * `setProperty` reads, changes one line and writes against the version read.
  */
 
+import type { SeatIO } from "./areas/DelegateBar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
 import { isProjectsFolder } from "./model";
@@ -35,6 +36,8 @@ import type { ProjectLifecycleHost } from "./projects/LifecycleStatus";
 /** What a folder page is handed to read and change properties with. */
 export interface FolderPageHost {
   readonly source: FolderListSource;
+  /** The reader's delegate seat, for the bots page's bar (`areas/DelegateBar.tsx`); absent where the gateway can't be asked. */
+  readonly seat?: SeatIO;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
   /** The workspace's people: the owners offered where there is no server to search (`FolderListSource.searchOwners`). */

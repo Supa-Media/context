@@ -5,6 +5,7 @@ import type { FolderPageHost } from "../console/files/folderPage/FolderPage";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { useColors } from "../design/theme";
+import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared
@@ -43,10 +44,28 @@ const NOTES: ListNote[] = [
 const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({ kind, path, name, visibility: "team", inherited: "team", exception: false, readOnly: false });
 const LISTING: FolderListing = { path: "bots", folderDefault: "team", entries: CARDS.map(([slug]) => entry("folder", `bots/${slug}`, slug)), truncated: false, manifestUsable: true };
 
+/** The reader's own bots, as `/files/seat` lists them (`live/seatRoute.js`); `?seat=off` draws the page with the seat off. */
+const MINE = CARDS.filter(([, , whose]) => whose === "@ada").map(([slug, name]) => ({ name, mail: slug }));
+
 export function BotsPageFixture() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const [notes, setNotes] = useState(NOTES);
+  const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
+  const [seat, setSeat] = useState<SeatState>(seatOn ? { on: true, seat: "Grok Bot", dead_letter: "", bots: MINE } : { on: false });
+  const seatIO = useMemo<SeatIO>(
+    () => ({
+      load: async () => seat,
+      set: async (field, bot) => {
+        const next = { ...seat, [field]: bot ?? "" };
+        setSeat(next);
+        return next;
+      },
+    }),
+    // Read once: the bar keeps its own copy after a set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const host = useMemo<FolderPageHost>(() => {
     const write = (path: string, changes: readonly (readonly [string, unknown])[]) =>
       setNotes((was) => {
@@ -58,6 +77,7 @@ export function BotsPageFixture() {
       });
     return {
       workspaceId: "ws_fixture",
+      seat: seatIO,
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
@@ -69,7 +89,7 @@ export function BotsPageFixture() {
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
       },
     } as unknown as FolderPageHost;
-  }, [notes]);
+  }, [notes, seatIO]);
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
       <View style={styles.inner}>

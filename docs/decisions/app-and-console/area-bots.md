@@ -496,7 +496,14 @@ Every area that person owns is reached through the seat, so this reverses
   person's (`principals.js` `ownedBot`). `manage area { seat, dead_letter }`
   sets the connection's own person's card and takes no area. A write that
   changes `delegate:` or `dead_letter:` on someone else's person card is
-  refused (`tools/notes/personSeat.js` `seatChangeRefusal`).
+  refused (`tools/notes/personSeat.js` `seatChangeRefusal`), from an agent's
+  `write` and from the app's own save (`live/noteWriteRoute.js`) alike.
+- **The bots page shows it (placement A, Seyi and Steve Jobs, Dec 9 2026).**
+  A card above the bot list, "Your delegate" and "Missed asks go to", each a
+  dropdown of the reader's own bots (`areas/DelegateBar.tsx`). It reads and
+  sets through `POST /files/seat` (`live/seatRoute.js`), which runs
+  `toolSetSeat`, so the app and an agent share one guard and one flag; it is
+  drawn only while `CONTEXT_DELEGATE_SEAT` is on for the reader.
 - **No new area delegates.** `manage area { delegate: "<bot>" }` is refused
   with the fix; `delegate: null` still takes an old line away.
-- Tests: `apps/mcp/test/delegateSeat.test.mjs`.
+- Tests: `apps/mcp/test/delegateSeat.test.mjs`, `apps/mcp/test/delegateBar.test.mjs`.
