@@ -31,6 +31,29 @@ export function seatStateOf(body: unknown): SeatState | null {
   return { on: true, seat: word(raw.seat), dead_letter: word(raw.dead_letter), bots };
 }
 
+/**
+ * The seat route walks the reader's own bot cards, so on a cold console load it can pass the mail
+ * routes' 8 s budget: the desktop bar's asks were cancelled at 8 s while the phone's answered 200.
+ * Give it its own budget, and retry a failed ask. A real `on: false` is an answer, never retried;
+ * a 401/403 is the console grant's answer, which a retry cannot change, so it is final too.
+ */
+export const SEAT_TIMEOUT_MS = 20_000;
+
+export async function loadSeatState(
+  ask: () => Promise<{ status: number; body: unknown } | null>,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
+  attempts = 3,
+): Promise<SeatState | null> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const answer = await ask().catch(() => null);
+    if (answer !== null && (answer.status === 401 || answer.status === 403)) return null;
+    const state = seatStateOf(answer?.body ?? null);
+    if (state !== null) return state;
+    if (attempt + 1 < attempts) await wait(400 * (attempt + 1));
+  }
+  return null;
+}
+
 export function useSeatIO(workspaceId: string | undefined): SeatIO | undefined {
   const latest = useConsoleGrant();
   const grant = useRef(latest);
@@ -41,9 +64,9 @@ export function useSeatIO(workspaceId: string | undefined): SeatIO | undefined {
     const id = workspaceId as Id<"workspaces">;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
     return {
-      load: async () => seatStateOf((await askMailGatewayFor({ url, token, body: {} }).catch(() => null))?.body ?? null),
+      load: () => loadSeatState(() => askMailGatewayFor({ url, token, body: {}, timeoutMs: SEAT_TIMEOUT_MS })),
       set: async (field: SeatField, bot: string | null) => {
-        const answer = await askMailGatewayFor({ url, token, body: { [field]: bot } }).catch(() => null);
+        const answer = await askMailGatewayFor({ url, token, body: { [field]: bot }, timeoutMs: SEAT_TIMEOUT_MS }).catch(() => null);
         const state = answer?.status === 200 ? seatStateOf(answer.body) : null;
         if (state !== null) return state;
         const said = answer?.body !== null && typeof answer?.body === "object" ? (answer.body as { message?: unknown }).message : undefined;
