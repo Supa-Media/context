@@ -191,6 +191,13 @@ export function workspaceClient(env, workspaceId) {
       entry: async ({ noteId, kind }) => await ask("ws.share.entry", { noteId, kind }),
       list: async ({ path }) => await ask("ws.share.list", { path }),
     },
+    // Share links with only their token's hash (`shareTokens.js`): the copy Convex sends, a revoke, and an open.
+    shareTokens: {
+      replace: async ({ rows, at }) => await ask("ws.shares.replace", { rows, at }),
+      remove: async ({ tokenHashes }) => await ask("ws.shares.remove", { tokenHashes }),
+      open: async ({ tokenHash, reader = null, path = null }) => await ask("ws.shares.open", { tokenHash, ...(reader ? { reader } : {}), ...(path ? { path } : {}) }),
+      digest: async () => await ask("ws.shares.digest"),
+    },
     // An outsider's grant judged in this object (`grantView.js`): the row it reaches, the names held, and a folder's children.
     grants: {
       view: async ({ userId, emails, noteId = null, path = null, list = false }) =>

@@ -284,6 +284,7 @@ test/texAsks.test.mjs
 test/texNotes.test.mjs
 test/workspaceAccessRows.test.mjs
 test/shareReads.test.mjs
+test/shareTokensInObjects.test.mjs
 test/accessWrite.test.mjs
 test/noteVisibilityOp.test.mjs
 test/accessPending.test.mjs

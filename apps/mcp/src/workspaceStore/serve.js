@@ -27,6 +27,7 @@ import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, applyAccess } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
+import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
@@ -277,7 +278,7 @@ function pathsTouched(rows, ids, incoming = []) {
  */
 export async function serveWorkspaceStore(store, request, timing = {}) {
   const op = opOf(request);
-  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isTokenIndexCall(op))) {
+  if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isTokenIndexCall(op) || isShareIndexCall(op))) {
     // A note's text written or removed reaches the word index by its own triggers (`searchIndex.js`).
     return serveTexStore(store.objects, request);
   }
@@ -290,6 +291,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   const { rows } = store;
   // An old refresh token's index object (`workspaceStore/tokenIndex.js`): never a workspace, so it pins none.
   if (isTokenIndexCall(op) && store.sql) return serveTokenIndex(store.sql, op, fields);
+  // An old share link's index object (`workspaceStore/shareIndex.js`): never a workspace, so it pins none.
+  if (isShareIndexCall(op) && store.sql) return serveShareIndex(store.sql, op, fields);
   // A person object's calls (`workspaceStore/access.js`): the personal workspace's reach, shares and connections.
   if (isPersonCall(op) && store.person) {
     const answered = await servePersonCall(store, op, fields);
@@ -321,6 +324,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // The share reads the share links and dialog make, unfiltered (`serveShares.js`).
     const share = shareCall(store, op, fields);
     if (share !== null) return share;
+    // Share links held here with only their token's hash (`shareTokens.js`).
+    const shareToken = await shareTokenCall(store, op, fields);
+    if (shareToken !== null) return shareToken;
     // An outsider's grant, judged here from this object's own grant rows (`grantView.js`).
     const grant = await grantCall(store, op, fields);
     if (grant !== null) return grant;

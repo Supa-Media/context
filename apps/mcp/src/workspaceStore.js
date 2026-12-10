@@ -42,6 +42,8 @@ import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
 import { tokenIndexClient } from "./workspaceStore/tokenIndex.js";
+import { shareIndexClient } from "./workspaceStore/shareIndex.js";
+import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
@@ -171,6 +173,10 @@ export class WorkspaceStore {
       marks: workspaceMarks(sql),
       // Who each note and folder is open to, and the rules rendered from it (`workspaceStore/accessRows.js`).
       access: workspaceAccess(sql),
+      // Share links with only their token's hash (`workspaceStore/shareTokens.js`).
+      shareTokens: workspaceShareTokens(sql),
+      // Every old link it keeps is findable from its hash alone (`workspaceStore/shareIndex.js`).
+      indexShare: async (hash, workspaceId) => await shareIndexClient(this.env, hash)?.set(workspaceId),
       handles: workspaceHandles(sql),
       // The storage binding, sealed so this object cannot read it (`workspaceStore/bindingRows.js`).
       binding: bindingRows(sql),

@@ -228,7 +228,7 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
       }
       const role = await grantRole(ctx, node._id, userId);
       const locator = item.itemKind === "folder" ? { folder: String(node._id) } : { noteId: item.noteId };
-      push({ fromWorkspaceId: String(from), ...locator, role, at: now }, `${from}:${JSON.stringify(locator)}`);
+      push({ fromWorkspaceId: String(from), ...locator, role, ...displayOf(item, "grant"), at: now }, `${from}:${JSON.stringify(locator)}`);
       continue;
     }
     const node = await liveNodeAt(ctx, from, item.entryPath);
@@ -237,9 +237,21 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
       continue;
     }
     const locator = node.kind === "folder" ? { folder: String(node._id) } : { noteId: node.noteId as string };
-    push({ fromWorkspaceId: String(from), ...locator, role: "view", at: now }, `${from}:${JSON.stringify(locator)}`);
+    push({ fromWorkspaceId: String(from), ...locator, role: "view", ...displayOf(item, "share"), at: now }, `${from}:${JSON.stringify(locator)}`);
   }
   return { rows, skipped };
+}
+
+/**
+ * What the Shared with me list shows beside a row, display only (projects/off-convex, step 2): who shared it, when,
+ * and whether it came by a share or a grant. Never a token (`access.js` `checkSharedRow` refuses one).
+ */
+function displayOf(item: { sharedBy?: unknown; createdAt?: unknown }, via: "share" | "grant"): Row {
+  return {
+    ...(typeof item.sharedBy === "string" && item.sharedBy !== "" ? { sharedBy: item.sharedBy } : {}),
+    ...(typeof item.createdAt === "number" && Number.isSafeInteger(item.createdAt) && item.createdAt >= 0 ? { sharedAt: item.createdAt } : {}),
+    via,
+  };
 }
 
 /** The strongest role a row grants `userId` directly: `edit` if any grant on it says so, else `view`. */

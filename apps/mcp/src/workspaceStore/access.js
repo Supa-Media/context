@@ -288,7 +288,7 @@ export function checkChatReachRow(row) {
 
 /**
  * One note or folder shared with the person by name from another workspace: `{fromWorkspaceId, noteId | folder, role,
- * at}`. Exactly one of `noteId` (a note's id) or `folder` (a folder row's id). A locator, not a permission: the
+ * sharedBy?, sharedAt?, via?, at}`. Exactly one of `noteId` (a note's id) or `folder` (a folder row's id). A locator, not a permission: the
  * workspace object still judges every read through its own share rows.
  */
 export function checkSharedRow(row) {
@@ -301,7 +301,23 @@ export function checkSharedRow(row) {
   if (hasFolder && !text(row.folder, 128)) refuse("not a folder id");
   if (!SHARE_ROLES.includes(row.role)) refuse("not a share role");
   if (!clock(row.at)) refuse("a row needs its writer's clock");
-  return { fromWorkspaceId: row.fromWorkspaceId, ...(hasNote ? { noteId: row.noteId } : { folder: row.folder }), role: row.role, at: row.at };
+  // Display only, for the Shared with me list (projects/off-convex, step 2): who shared it, when, and whether by a
+  // link to them or a grant. Never a token, and none of the three decides a read.
+  const display = {};
+  if (row.sharedBy !== undefined && row.sharedBy !== null) {
+    if (!id(row.sharedBy)) refuse("not a sharer");
+    display.sharedBy = row.sharedBy;
+  }
+  if (row.sharedAt !== undefined && row.sharedAt !== null) {
+    if (!clock(row.sharedAt)) refuse("not a share date");
+    display.sharedAt = row.sharedAt;
+  }
+  if (row.via !== undefined && row.via !== null) {
+    if (row.via !== "share" && row.via !== "grant") refuse("a shared row came by a share or a grant");
+    display.via = row.via;
+  }
+  if (Object.hasOwn(row, "token")) refuse("a shared row never carries a token");
+  return { fromWorkspaceId: row.fromWorkspaceId, ...(hasNote ? { noteId: row.noteId } : { folder: row.folder }), role: row.role, ...display, at: row.at };
 }
 
 /** A shared row's key: the workspace it is from and the one thing it names. */
