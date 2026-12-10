@@ -91,3 +91,27 @@ test("a pasted paragraph asks its words as written, inside what the object takes
   }
   assert.equal(toMatchExpression('NEAR(a b)').includes("NEAR("), false);
 });
+
+// The any-word retry leaves out the words that only say how a question is asked, while one word is not one of them:
+// any of the words is a match, so "the" alone matched nearly every chunk and the workspace object ranked its whole
+// table (production, 2026-12-09: most of a search's p95 in the largest workspaces).
+// Sabotage record (temporary local edits, reverted): `toRelaxedMatchExpression` asks every word again -> the first
+// two assertions fail; it asks the content words even for a question of filler alone -> "what is this" fails.
+test("the any-word retry asks a question's content words, not its filler", () => {
+  const relaxed = toRelaxedMatchExpression("how do i run the benchmarks");
+  for (const filler of ['"how"', '"do"', '"i"', '"the"', '"the"*']) assert.equal(relaxed.includes(filler), false, `${filler} in ${relaxed}`);
+  assert.ok(relaxed.includes('"run"') && relaxed.includes('"benchmarks"'), relaxed);
+  // A question of filler alone still asks its words: they are all it has.
+  assert.ok(toRelaxedMatchExpression("what is this").includes('"what"'));
+
+  const sqlite = db({
+    ...NOTES,
+    "resources/benchmarks.md": "# Benchmarks\n\nHow to run them: pnpm bench.",
+    "inbox/filler.md": "# Inbox\n\nThe one that is how it was.",
+  });
+  const any = found(sqlite, toRelaxedMatchExpression("how do i run the benchmarks"));
+  assert.equal(any.includes("inbox/filler.md"), false, "a note holding only filler is no match");
+  assert.ok(any.includes("resources/benchmarks.md"));
+  // Still a superset of the strict half: a note holding every word holds every content word.
+  for (const path of found(sqlite, toTypingMatchExpression("run the benchmarks"))) assert.ok(found(sqlite, toRelaxedMatchExpression("run the benchmarks")).includes(path), path);
+});
