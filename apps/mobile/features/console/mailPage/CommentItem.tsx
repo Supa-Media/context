@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text as Span, View } from "react-native";
 import { Text } from "../../design/components/Text";
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -134,11 +135,14 @@ export function CommentItem({
     </>
   );
   const openNote = (
-    <Pressable onPress={() => onOpenNote(item.path, item.thread)} accessibilityRole="link" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.openNote, !wide && styles.touch, hovered && styles.hover]} testID="comment-open-note">
-      <Text variant="treeMeta" style={[styles.openWord, !wide && styles.touchWord]}>
-        Open in note
-      </Text>
-    </Pressable>
+    <Button
+      kind="quiet"
+      size={wide ? "sm" : "lg"}
+      label="Open in note"
+      style={{ alignSelf: "center" }}
+      onPress={() => onOpenNote(item.path, item.thread)}
+      testID="comment-open-note"
+    />
   );
   const overduePill =
     overdue !== null ? (
@@ -256,15 +260,15 @@ export function CommentItem({
           sendTestID="comment-send"
         />
       )}
-      <Pressable
+      <Button
+        kind="quiet"
+        size="lg"
+        label={resolved ? "Reopen" : "Resolve"}
+        leading={resolved ? undefined : <Icon name="check" size={16} color={colors.ok} />}
         onPress={() => void write(resolved ? "reopened" : "resolved")}
-        accessibilityRole="button"
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.resolve, !wide && styles.resolvePhone, hovered && styles.hover, resolved && styles.reopen]}
+        style={resolved ? styles.reopen : { alignSelf: "center" }}
         testID={resolved ? "comment-reopen" : "comment-resolve"}
-      >
-        {resolved ? null : <Icon name="check" size={16} color={colors.ok} />}
-        <Text style={[styles.resolveWord, !wide && styles.resolveWordPhone]}>{resolved ? "Reopen" : "Resolve"}</Text>
-      </Pressable>
+      />
     </View>
   ) : null;
 
@@ -288,8 +292,6 @@ const makeStyles = (colors: Colors) =>
     hover: { backgroundColor: colors.chrome },
     quiet: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
     quietWord: { color: colors.text2 },
-    openNote: { paddingVertical: space.x1, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
-    openWord: { color: colors.text },
     // A phone's action row is touch-sized: 44px rows and 16px words (ui-spec, global rules).
     touch: { minHeight: 44, justifyContent: "center", borderRadius: radii.control },
     touchWord: { fontSize: touchType.ui },
@@ -298,7 +300,7 @@ const makeStyles = (colors: Colors) =>
     overdueWord: { color: colors.warnText, fontWeight: "600" },
     phoneHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
     back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
-    backWord: { color: colors.accent, fontSize: touchType.ui },
+    backWord: { color: colors.noteLink, fontSize: touchType.ui },
     phoneTitle: { fontSize: touchType.h3, fontWeight: "700", color: colors.text },
     phoneMeta: { fontSize: pointerType.ui },
     phoneActions: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x2, flexWrap: "wrap" },
@@ -311,9 +313,5 @@ const makeStyles = (colors: Colors) =>
     problem: { color: colors.critText },
     composer: { flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x4, paddingTop: space.x2 },
     composerPhone: { paddingBottom: space.x4 },
-    resolve: { height: 42, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
-    resolvePhone: { height: 44 },
-    reopen: { marginLeft: "auto" },
-    resolveWord: { fontWeight: "600", color: colors.text, fontSize: pointerType.ui },
-    resolveWordPhone: { fontSize: pointerType.lede },
+    reopen: { marginLeft: "auto", alignSelf: "center" },
   });

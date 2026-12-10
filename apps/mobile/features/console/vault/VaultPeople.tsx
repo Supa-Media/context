@@ -10,7 +10,7 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { Button } from "../../design/components/Button";
 import { TextField } from "../../design/components/Input";
@@ -89,7 +89,7 @@ export function VaultPeople({
           <Text variant="rowTitle">{client.name ?? "An AI"}</Text>
           {` · ${vaultClientLine(client, entry.proxy?.uses, now)}`}
         </Text>
-        <CutButton label="Cut off" disabled={busy} testID={`vault-cut-${client.by ?? "you"}-${client.id}`} onPress={() => onCutOff(client.id, client.by)} />
+        <CutButton label="Cut off" disabled={busy} style={{ alignSelf: "center" }} testID={`vault-cut-${client.by ?? "you"}-${client.id}`} onPress={() => onCutOff(client.id, client.by)} />
       </View>
     ));
 
@@ -111,7 +111,7 @@ export function VaultPeople({
             {index === 0 || confirming === row.to ? null : (
               <View style={styles.controls}>
                 <LevelMenu row={row} busy={busy} onChange={(next) => void onGive(row.to, next)} />
-                <CutButton label="Remove" disabled={busy} testID={`vault-take-${row.to}`} onPress={() => setConfirming(row.to)} />
+                <CutButton label="Remove" disabled={busy} style={{ alignSelf: "center" }} testID={`vault-take-${row.to}`} onPress={() => setConfirming(row.to)} />
               </View>
             )}
           </View>
@@ -216,7 +216,7 @@ export function VaultPeople({
               containerStyle={styles.flex}
               testID="vault-give-input"
             />
-            <Button label="Share" variant={picked ? "dialogPrimary" : "dialog"} disabled={busy || picked === null} onPress={() => void give()} testID="vault-give" />
+            <Button label="Share" variant={picked ? "dialogPrimary" : "dialog"} disabled={busy || picked === null} style={{ alignSelf: "center" }} onPress={() => void give()} testID="vault-give" />
           </View>
           {suggestions.length > 0 ? (
             <View style={styles.list} testID="vault-give-suggestions">
@@ -308,22 +308,8 @@ function Face({ name, square = false }: { name: string; square?: boolean }) {
 }
 
 /** The board's Cut off and Remove: red words in a red outline, quieter than a filled button. */
-export function CutButton({ label, disabled, testID, onPress }: { label: string; disabled: boolean; testID: string; onPress: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.cut, pressed && styles.cutPressed, disabled && styles.cutDisabled]}
-      testID={testID}
-    >
-      <Text variant="mini" style={styles.cutText}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+export function CutButton({ label, disabled, testID, style, onPress }: { label: string; disabled: boolean; testID: string; style?: ViewStyle; onPress: () => void }) {
+  return <Button kind="quiet" size="md" label={label} disabled={disabled} style={style} testID={testID} onPress={onPress} />;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -366,9 +352,5 @@ const makeStyles = (colors: Colors) =>
     divided: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     pressed: { backgroundColor: colors.rowSelected },
     foot: { paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-    cut: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radii.md, borderWidth: 1, borderColor: colors.critBorder },
-    cutPressed: { backgroundColor: colors.critWash },
-    cutDisabled: { opacity: 0.5 },
-    cutText: { color: colors.critText, fontWeight: "600" },
     flex: { flex: 1, minWidth: 0 },
   });

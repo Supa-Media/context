@@ -150,7 +150,7 @@ function PlaceHead({ place, busy, go }: { place: SlotPlace; busy: number; go: Vi
           </T>
         )}
         {machine ? (
-          <T size={13} weight="500" tone="accent">
+          <T size={13} tone="link">
             Settings ›
           </T>
         ) : null}

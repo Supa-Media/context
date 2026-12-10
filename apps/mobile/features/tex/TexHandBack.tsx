@@ -28,7 +28,8 @@ export function DoneButton({ state, onPress }: { state: HandBack; onPress: () =>
   return (
     <View style={styles.doneRow}>
       <Button
-        variant="accent"
+        kind="primary"
+        size="lg"
         label={idle ? "Done, hand back to Tex" : state === "sending" ? "Handing back…" : "Handed back"}
         leading={<Icon name="checkCircle" size={18} color={colors.ground} />}
         disabled={!idle}
@@ -95,7 +96,7 @@ export function TexTakesOver() {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     doneRow: { paddingHorizontal: 10, paddingVertical: 10 },
-    done: { width: "100%", minHeight: 48, justifyContent: "center" },
+    done: { width: "100%" },
     over: { pointerEvents: "none", position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
     ring: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2 },
     toast: {

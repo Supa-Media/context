@@ -36,6 +36,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Reveal } from "../../../design/components/Reveal";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { FileEntry } from "../types";
@@ -758,9 +759,7 @@ export function FolderPage({
           </Text>
         </Reveal>
         {boardLike && skipped > 0 ? (
-          <Text variant="treeMeta" style={styles.aside} onPress={() => choose("list")} role="link" testID="folder-skipped">
-            {skipped === 1 ? "1 other file is in the List" : `${skipped} other files are in the List`}
-          </Text>
+          <TextLink label={skipped === 1 ? "1 other file is in the List" : `${skipped} other files are in the List`} onPress={() => choose("list")} testID="folder-skipped" />
         ) : null}
       </PanelBeside>
     </>
@@ -781,7 +780,6 @@ const makeStyles = (colors: Colors) =>
     // About a short column of cards, so the page does not collapse and grow back.
     waiting: { minHeight: 240 },
     aside: { paddingVertical: space.x2, color: colors.muted },
-    link: { color: colors.text2, textDecorationLine: "underline" },
     problem: { marginTop: space.x2, color: colors.critText },
     saving: { marginTop: space.x2, color: colors.muted },
   });

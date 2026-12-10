@@ -5,6 +5,7 @@ import { ScreenScroll } from "../app/Screen";
 import { useOptionalLocalSearchParams } from "../app/useOptionalLocalSearchParams";
 import { layout, pointerType as t, radii, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { MeetingRow, RowDivider } from "./components/MeetingRow";
@@ -342,16 +343,14 @@ function Empty({ onStart }: { onStart: () => void }) {
         Start a meeting and type as it happens. Your notes and the transcript
         become one Markdown note in your own bucket — nobody else holds a copy.
       </Text>
-      <Pressable
+      <Button
+        label="Start a meeting"
+        kind="primary"
+        size="lg"
         onPress={onStart}
-        accessibilityRole="button"
         accessibilityLabel="Start recording a meeting"
-        style={({ pressed }) => [styles.emptyCta, pressed && styles.chipPressed]}
-      >
-        <Text variant="mini" style={styles.recordChipLabel}>
-          Start a meeting
-        </Text>
-      </Pressable>
+        style={styles.emptyCta}
+      />
     </View>
   );
 }
@@ -392,19 +391,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     overflow: "hidden",
   },
   grow: { flex: 1, minWidth: 0, gap: 3 },
-  recordChipLabel: { color: colors.ink, fontSize: t.ui },
-  chipPressed: { opacity: 0.8 },
   quiet: { height: 120 },
   empty: { gap: 12, paddingVertical: 24, alignItems: "flex-start" },
   emptyBody: { maxWidth: 420 },
-  emptyCta: {
-    height: 44,
-    paddingHorizontal: 20,
-    borderRadius: radii.pill,
-    backgroundColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 4,
-  },
+  emptyCta: { marginTop: 4 },
   unreadable: { paddingTop: 4 },
 });

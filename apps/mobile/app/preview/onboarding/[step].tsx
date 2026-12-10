@@ -100,7 +100,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x5,
     },
     link: { textDecorationLine: "none" },
-    linkText: { color: colors.accent, fontSize: t.meta, fontFamily: fonts.body, fontWeight: "600" },
+    linkText: { color: colors.noteLink, fontSize: t.meta, fontFamily: fonts.body },
     badge: {
       color: colors.warn,
       letterSpacing: tracking(11.5, 0.08),

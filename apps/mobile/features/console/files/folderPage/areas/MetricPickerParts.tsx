@@ -101,10 +101,10 @@ export function EmptyPicker({ phone, onConnect, onNewMetric }: { phone: boolean;
       </Text>
       <View style={styles.emptyButtons}>
         {onConnect === undefined ? null : (
-          <DataButton label="Connect a source" kind="pri" leading={<PlusGlyph size={12} color={colors.ink} />} onPress={onConnect} testID="metric-picker-connect" />
+          <DataButton label="Connect a source" kind="pri" leading={<PlusGlyph size={12} color={colors.ink} />} onPress={onConnect} compact={phone} testID="metric-picker-connect" />
         )}
         {onNewMetric === undefined ? null : (
-          <DataButton label="New metric" leading={<PlusGlyph size={12} color={colors.text} />} onPress={onNewMetric} testID="metric-picker-empty-new" />
+          <DataButton label="New metric" leading={<PlusGlyph size={12} color={colors.text} />} onPress={onNewMetric} compact={phone} testID="metric-picker-empty-new" />
         )}
       </View>
       {onConnect === undefined && onNewMetric === undefined ? (
@@ -133,7 +133,7 @@ const makeStyles = (colors: Colors) =>
     value: { width: 64, textAlign: "right", fontSize: pointerType.ui, fontWeight: "600", color: colors.text, flexShrink: 0 },
     valuePhone: { width: 72, fontSize: pointerType.lede },
     quietValue: { color: colors.muted, fontWeight: "500" },
-    newWord: { fontSize: pointerType.ui, fontWeight: "600", color: colors.accentText },
+    newWord: { fontSize: pointerType.ui, color: colors.noteLink },
 
     seg: { flexDirection: "row", padding: 2, height: 34, borderRadius: radii.sm + 2, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.chipFill, flexShrink: 0 },
     segPhone: { height: 44 },

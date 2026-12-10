@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Linking, Pressable, type StyleProp, type TextStyle } from "react-native";
+import { Linking, type StyleProp, type TextStyle } from "react-native";
 import { useConvexAuth } from "convex/react";
-import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { ReportDialog } from "./ReportDialog";
 import { reportMailto, type ReportPerson, type ReportTarget } from "./model";
@@ -56,11 +55,7 @@ export function ReportPageLink({
   };
   return (
     <>
-      <Pressable accessibilityRole="link" accessibilityLabel="Report this page" onPress={press} testID="report-page">
-        <Text variant="body" style={style}>
-          Report
-        </Text>
-      </Pressable>
+      <TextLink label="Report" accessibilityLabel="Report this page" onPress={press} testID="report-page" style={style} />
       {open ? <ReportDialog target={target} person={null} onClose={() => setOpen(false)} /> : null}
     </>
   );

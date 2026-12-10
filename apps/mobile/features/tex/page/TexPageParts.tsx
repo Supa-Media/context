@@ -5,6 +5,7 @@ import { fonts, texPageType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
+import { TextLink } from "../../design/components/TextLink";
 
 /**
  * The pieces every part of the Tex page is built from, each one the mock's
@@ -43,7 +44,7 @@ export function Figure({ mood, size, testID }: { mood: Mood; size: number; testI
   );
 }
 
-type Tone = "text" | "text2" | "muted" | "accent" | "warn" | "crit" | "ok";
+type Tone = "text" | "text2" | "muted" | "accent" | "link" | "warn" | "crit" | "ok";
 
 /** One run of type. `serif` is the reading face, as the mock's thoughts and headings are set. */
 export function T({
@@ -76,7 +77,7 @@ export function T({
   testID?: string;
 }) {
   const colors = useColors();
-  const color = { text: colors.text, text2: colors.text2, muted: colors.muted, accent: colors.accent, warn: colors.warn, crit: colors.crit, ok: colors.ok }[tone];
+  const color = { text: colors.text, text2: colors.text2, muted: colors.muted, accent: colors.accent, link: colors.noteLink, warn: colors.warn, crit: colors.crit, ok: colors.ok }[tone];
   return (
     <RNText
       numberOfLines={numberOfLines}
@@ -116,7 +117,7 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
       accessibilityRole="link"
       onPress={onPress}
       testID={testID}
-      style={{ color: colors.accent, fontWeight: "500" }}
+      style={{ color: colors.noteLink }}
     >
       {children}
     </RNText>
@@ -127,9 +128,15 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
 export function More({ children, onPress, testID, style }: { children: ReactNode; onPress: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={[{ paddingTop: 10, alignSelf: "flex-start" }, style]}>
-      <T size={13} tone="accent">
-        {children}
-      </T>
+      {(state) => {
+        // Pressable on the web also reports hover and focus.
+        const { hovered, focused } = state as typeof state & { hovered?: boolean; focused?: boolean };
+        return (
+          <T size={13} tone="link" style={hovered || focused ? { textDecorationLine: "underline" } : undefined}>
+            {children}
+          </T>
+        );
+      }}
     </Pressable>
   );
 }
@@ -153,11 +160,7 @@ export function JobRow({ title, right, onPress, testID }: { title: string; right
 export function Back({ onPress, label = "‹ Tex", testID = "tex-back" }: { onPress: () => void; label?: string; testID?: string }) {
   return (
     <View style={{ flexDirection: "row" }}>
-      <Pressable accessibilityRole="link" onPress={onPress} testID={testID}>
-        <T size={14} weight="500" tone="accent">
-          {label}
-        </T>
-      </Pressable>
+      <TextLink label={label} onPress={onPress} testID={testID} />
     </View>
   );
 }

@@ -280,8 +280,8 @@ const makeStyles = (colors: Colors) =>
     code: { fontFamily: fonts.mono, fontSize: pointerType.ui, color: colors.text },
     strike: { textDecorationLine: "line-through" },
     mark: { backgroundColor: colors.markWash, color: colors.text },
-    link: { color: colors.accentText, textDecorationLine: "underline" },
-    linkMissing: { color: colors.chromeMuted, textDecorationLine: "underline", textDecorationStyle: "dotted" },
+    link: { color: colors.noteLink },
+    linkMissing: { color: colors.chromeMuted },
     caretName: {
       alignSelf: "flex-start",
       marginTop: 2,

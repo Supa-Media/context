@@ -41,7 +41,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
   /** "Names with “avo”" and Clear, while ⌘K's Tab narrows the tree: plain text, no box. */
   narrowed: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingLeft: space.x2 },
   narrowedText: { flexShrink: 1, minWidth: 0 },
-  narrowedClear: { color: colors.accent, fontWeight: "600" },
+  narrowedClear: { color: colors.noteLink },
   tools: { flexDirection: "row", alignItems: "center", gap: 6 },
   iconButton: {
     // The mock's square glyph button: 26, a hairline, corner 6 (radii.md).

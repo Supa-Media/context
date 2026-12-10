@@ -19,9 +19,11 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { makeSigningKey } from "@context/shared/src/botHooks.cjs";
 import { writeClipboard } from "../../../../design/clipboard";
+import { Button } from "../../../../design/components/Button";
 import { TextField } from "../../../../design/components/Input";
+import { TextLink } from "../../../../design/components/TextLink";
 import { Text } from "../../../../design/components/Text";
-import { fonts, radii, space } from "../../../../design/tokens";
+import { fonts, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 
 /** One saved webhook as the list answers it: never the address or a secret. */
@@ -137,18 +139,12 @@ export function BotHookView({
           <Text variant="tree" numberOfLines={1} testID="area-panel-hook-saved">{`Webhook at ${row.host}`}</Text>
           {canEdit ? (
             <View style={styles.actions}>
-              <Pressable role="button" onPress={() => void onTest()} style={styles.button} testID="area-panel-hook-test">
-                <Text variant="treeMeta" style={styles.linkWord}>Send a test</Text>
-              </Pressable>
+              <Button label="Send a test" kind="quiet" size="sm" onPress={() => void onTest()} testID="area-panel-hook-test" />
               {row.canReplace && !editing ? (
-                <Pressable role="button" onPress={() => setEditing(true)} style={styles.button} testID="area-panel-hook-replace">
-                  <Text variant="treeMeta" style={styles.linkWord}>Replace</Text>
-                </Pressable>
+                <Button label="Replace" kind="quiet" size="sm" onPress={() => setEditing(true)} testID="area-panel-hook-replace" />
               ) : null}
               {row.canReplace && remove !== undefined && !editing && !confirming ? (
-                <Pressable role="button" onPress={() => setConfirming(true)} style={styles.button} testID="area-panel-hook-remove">
-                  <Text variant="treeMeta" style={styles.linkWord}>Remove webhook</Text>
-                </Pressable>
+                <Button label="Remove webhook" kind="quiet" size="sm" onPress={() => setConfirming(true)} testID="area-panel-hook-remove" />
               ) : null}
               {extra}
             </View>
@@ -157,12 +153,8 @@ export function BotHookView({
             <View style={styles.confirm} testID="area-panel-hook-remove-confirm">
               <Text variant="treeMeta" style={styles.muted}>{`Remove ${label}'s webhook? Context stops calling it, and ${label} finds new mail only when it checks in.`}</Text>
               <View style={styles.actions}>
-                <Pressable role="button" onPress={() => void onRemove()} disabled={busy} style={styles.danger} testID="area-panel-hook-remove-yes">
-                  <Text variant="treeMeta" style={styles.dangerWord}>Remove</Text>
-                </Pressable>
-                <Pressable role="button" onPress={() => setConfirming(false)} style={styles.button} testID="area-panel-hook-remove-no">
-                  <Text variant="treeMeta" style={styles.linkWord}>Keep it</Text>
-                </Pressable>
+                <Button label="Remove" kind="quiet" size="sm" onPress={() => void onRemove()} disabled={busy} testID="area-panel-hook-remove-yes" />
+                <Button label="Keep it" kind="quiet" size="sm" onPress={() => setConfirming(false)} testID="area-panel-hook-remove-no" />
               </View>
             </View>
           ) : null}
@@ -172,9 +164,7 @@ export function BotHookView({
       {row === null && !canEdit ? <Text variant="treeMeta" style={styles.muted}>No webhook yet.</Text> : null}
       {row === null && canEdit && !editing ? (
         <View style={styles.saved}>
-          <Pressable role="button" onPress={() => setEditing(true)} style={styles.link} testID="area-panel-hook-by-hand">
-            <Text variant="treeMeta" style={styles.mutedLink}>Set the webhook up by hand</Text>
-          </Pressable>
+          <TextLink tone="quiet" label="Set the webhook up by hand" onPress={() => setEditing(true)} testID="area-panel-hook-by-hand" />
         </View>
       ) : null}
       {showForm ? (
@@ -204,9 +194,7 @@ export function BotHookView({
             testID="area-panel-hook-header"
           />
           <Text variant="treeMeta" style={styles.muted}>Saved sealed. Nobody can read it back, you included.</Text>
-          <Pressable role="button" onPress={() => void onSave()} disabled={busy || address.trim() === ""} style={[styles.save, address.trim() === "" && styles.off]} testID="area-panel-hook-save">
-            <Text variant="treeMeta" style={styles.saveWord}>{row === null ? "Save webhook" : "Replace webhook"}</Text>
-          </Pressable>
+          <Button label={row === null ? "Save webhook" : "Replace webhook"} kind="primary" size="sm" onPress={() => void onSave()} disabled={busy || address.trim() === ""} testID="area-panel-hook-save" />
         </View>
       ) : null}
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
@@ -263,20 +251,13 @@ const makeStyles = (colors: Colors) =>
     box: { gap: space.x1 },
     saved: { gap: space.x2 },
     actions: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-    button: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
     link: { paddingVertical: 2 },
     linkWord: { color: colors.text, fontWeight: "600" },
     form: { gap: space.x1 },
-    save: { alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
-    off: { opacity: 0.5 },
-    saveWord: { color: colors.surface, fontWeight: "600" },
     key: { gap: 2, paddingVertical: space.x1, borderTopWidth: 1, borderTopColor: colors.line },
     strong: { color: colors.text, fontWeight: "600" },
     mono: { fontFamily: fonts.mono, color: colors.text },
     muted: { color: colors.muted },
-    mutedLink: { color: colors.muted, textDecorationLine: "underline" },
     problem: { color: colors.critText },
     confirm: { gap: space.x1 },
-    danger: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.critText },
-    dangerWord: { color: colors.critText, fontWeight: "600" },
   });

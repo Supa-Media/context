@@ -5,6 +5,8 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { T, useWide } from "./TexPageParts";
 import type { DotTone } from "./texMachineFormat";
 import { radii } from "../../design/tokens/radii";
+import { Button as SharedButton } from "../../design/components/Button";
+import { TextLink } from "../../design/components/TextLink";
 
 /**
  * The few pieces the machine screens add to the Tex page's own parts, each the
@@ -125,27 +127,16 @@ export function Button({
   grow?: boolean;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const tone = look === "danger" ? colors.crit : look === "quiet" ? colors.muted : look === "primary" ? colors.ink : colors.text;
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
+    <SharedButton
+      label={label}
+      kind={look === "primary" ? "primary" : "quiet"}
+      size="md"
       disabled={disabled}
+      onPress={onPress}
+      style={grow ? { flexGrow: 1, alignSelf: "center" } : { alignSelf: "center" }}
       testID={testID}
-      style={[
-        styles.btn,
-        look === "primary" ? styles.primary : null,
-        look === "quiet" ? styles.quiet : null,
-        grow ? { flexGrow: 1 } : null,
-        disabled ? { opacity: 0.5 } : null,
-      ]}
-    >
-      <T size={13} weight={look === "primary" ? "600" : "500"} line={1} style={{ color: tone }} numberOfLines={1}>
-        {label}
-      </T>
-    </Pressable>
+    />
   );
 }
 
@@ -244,13 +235,17 @@ export function Glyph({ glyph, color, size = 15 }: { glyph: MachineGlyph; color:
 
 /** A link word on the right of a row: "How to add it", "Change", "Review". */
 export function RowLink({ label, onPress, tone = "accent", testID }: { label: string; onPress: () => void; tone?: "accent" | "crit"; testID?: string }) {
-  return (
-    <Pressable accessibilityRole="link" onPress={onPress} testID={testID} hitSlop={8}>
-      <T size={13} weight="500" tone={tone} numberOfLines={1}>
-        {label}
-      </T>
-    </Pressable>
-  );
+  // A removal stays red: it is a warning, not a link, so it keeps its own colour.
+  if (tone === "crit") {
+    return (
+      <Pressable accessibilityRole="link" onPress={onPress} testID={testID} hitSlop={8}>
+        <T size={13} weight="500" tone={tone} numberOfLines={1}>
+          {label}
+        </T>
+      </Pressable>
+    );
+  }
+  return <TextLink label={label} onPress={onPress} testID={testID} />;
 }
 
 /** `›` at a row's end. */
@@ -276,20 +271,6 @@ const makeStyles = (colors: Colors) =>
     },
     stepEnd: { width: 30, alignItems: "center", justifyContent: "center", height: 28 },
     stepValue: { minWidth: 30, paddingHorizontal: 4, alignItems: "center", borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.line, height: 28, justifyContent: "center" },
-    btn: {
-      height: 36,
-      paddingHorizontal: 12,
-      borderRadius: radii.sm,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface,
-      alignItems: "center",
-      justifyContent: "center",
-      flexDirection: "row",
-      gap: 7,
-    },
-    primary: { backgroundColor: colors.accent, borderColor: colors.accent },
-    quiet: { borderColor: "transparent", backgroundColor: "transparent" },
     notice: {
       flexDirection: "row",
       gap: 10,

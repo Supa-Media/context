@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { leading, pointerType as t, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 
@@ -19,9 +20,7 @@ export function ResumeNotice({ slug, onLater }: { slug: string | null; onLater: 
         {slug === null ? "Your name is claimed" : `@${slug} is yours`}, but it has nowhere to keep
         notes yet. Pick up where you left off.
       </Text>
-      <Text role="link" style={styles.later} onPress={onLater} testID="welcome-resume-later">
-        I'll do this later
-      </Text>
+      <TextLink label="I'll do this later" onPress={onLater} testID="welcome-resume-later" style={styles.later} />
     </View>
   );
 }
@@ -35,9 +34,5 @@ const makeStyles = (colors: Colors) =>
     text: { fontSize: t.ui, lineHeight: leading(t.ui, 1.5), color: colors.text },
     later: {
       alignSelf: "flex-start",
-      fontSize: t.ui,
-      fontWeight: "600",
-      color: colors.accent,
-      textDecorationLine: "underline",
     },
   });

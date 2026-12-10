@@ -1,4 +1,5 @@
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import { contextHandle, type AudienceContext } from "../../privacy/audience";
@@ -136,16 +137,15 @@ export function GrantRows({
           </Text>
         </View>
         {peopleOf(list).map((entry) => row(entry, false))}
-        <Pressable
-          accessibilityLabel="Give this its own list"
-          role="button"
-          testID="share-grants-own"
+        <Button
+          label={`Give this ${list.kind === "folder" ? "folder" : "note"} its own list`}
+          kind="quiet"
+          size="sm"
           disabled={grants.saving}
-          style={[styles.footButton, styles.smallButton, { alignSelf: "flex-start", marginTop: 6 }]}
           onPress={() => onWrite(ownCopy(list))}
-        >
-          <Text style={styles.footLabel}>{`Give this ${list.kind === "folder" ? "folder" : "note"} its own list`}</Text>
-        </Pressable>
+          style={{ marginTop: 6 }}
+          testID="share-grants-own"
+        />
       </View>
     );
   }

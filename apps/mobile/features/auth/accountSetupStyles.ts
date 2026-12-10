@@ -29,5 +29,5 @@ export const makeAccountSetupStyles = (colors: Colors) =>
     error: { marginTop: space.x3 },
     primaryRow: { marginTop: space.x4, alignSelf: "stretch" },
     row: { marginTop: space.x4, flexDirection: "row", flexWrap: "wrap", gap: space.x3 },
-    signOut: { marginTop: space.x6, color: colors.muted, textDecorationLine: "underline" },
+    signOut: { marginTop: space.x6 },
   });

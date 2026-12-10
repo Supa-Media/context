@@ -9,8 +9,9 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { TextField } from "../../../design/components/Input";
+import { TextLink } from "../../../design/components/TextLink";
 import { Text } from "../../../design/components/Text";
 import { pointerType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -105,9 +106,9 @@ export function ShopifyForm({
         testID="connect-shopify-make"
       />
       {busy ? null : (
-        <Pressable onPress={() => onOwnApp(store.trim(), null, "asked")} accessibilityRole="button" testID="connect-shopify-own-app">
-          <Text style={styles.other}>Use your store's own app instead (client ID and secret)</Text>
-        </Pressable>
+        <View style={styles.otherRow}>
+          <TextLink tone="quiet" label="Use your store's own app instead (client ID and secret)" onPress={() => onOwnApp(store.trim(), null, "asked")} testID="connect-shopify-own-app" style={styles.other} />
+        </View>
       )}
     </>
   );
@@ -117,5 +118,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     can: { gap: 4 },
     canLine: { fontSize: pointerType.meta, lineHeight: 16, color: colors.text },
-    other: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, textDecorationLine: "underline", textAlign: "right" },
+    otherRow: { alignItems: "flex-end" },
+    other: { fontSize: pointerType.meta, lineHeight: 16 },
   });

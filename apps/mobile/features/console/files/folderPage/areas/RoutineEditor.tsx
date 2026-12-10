@@ -7,8 +7,10 @@
 
 import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
+import { TextLink } from "../../../../design/components/TextLink";
 import { Switch } from "../../../../design/components/Switch";
 import { Text } from "../../../../design/components/Text";
 import { useFieldFont } from "../../../../design/fieldFont";
@@ -226,15 +228,11 @@ export function RoutineEditor({
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-cancel">
               <Text variant="treeMeta" style={styles.muted}>Cancel</Text>
             </Pressable>
-            <Pressable hitSlop={8} role="button" onPress={() => void create()} disabled={busy || name.trim() === ""} style={[styles.primary, (busy || name.trim() === "") && styles.primaryOff]} testID="area-panel-routine-create">
-              <Text variant="treeMeta" style={styles.primaryWord}>Create and write the job</Text>
-            </Pressable>
+            <Button label="Create and write the job" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void create()} disabled={busy || name.trim() === ""} testID="area-panel-routine-create" />
           </>
         ) : (
           <>
-            <Pressable hitSlop={8} role="link" onPress={onOpen} style={styles.link} testID="area-panel-routine-open">
-              <Text variant="treeMeta" style={styles.linkWord}>Open the job ›</Text>
-            </Pressable>
+            <TextLink label="Open the job ›" onPress={() => onOpen?.()} style={styles.openJob} testID="area-panel-routine-open" />
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-done">
               <Text variant="treeMeta" style={styles.doneWord}>Done</Text>
             </Pressable>
@@ -290,10 +288,7 @@ const makeStyles = (colors: Colors) =>
     step: { width: 24, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.lineStrong },
     foot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space.x1 },
     // "Open area"'s button.
-    primary: { alignSelf: "flex-start", paddingVertical: space.x1, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
-    primaryOff: { opacity: 0.4 },
-    primaryWord: { color: colors.surface, fontWeight: "600" },
     link: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    linkWord: { color: colors.accentText, fontWeight: "600" },
+    openJob: { alignSelf: "flex-start", fontSize: pointerType.meta, lineHeight: 16 },
     doneWord: { color: colors.text, fontWeight: "600" },
   });

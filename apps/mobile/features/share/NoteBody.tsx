@@ -375,7 +375,7 @@ function ButtonRow({ runs }: { runs: readonly Inline[] }) {
         };
         // The app's rule for an action row: one primary, the rest links.
         return index === 0 ? (
-          <Button key={index} label={run.text} variant="accent" onPress={follow} testID="note-button" />
+          <Button key={index} label={run.text} kind="primary" style={{ alignSelf: "center" }} onPress={follow} testID="note-button" />
         ) : (
           <TextLink key={index} label={run.text} onPress={follow} testID="note-button" />
         );
@@ -471,7 +471,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     fontSize: t.meta,
     color: colors.text,
   },
-  link: { color: colors.codeKey, textDecorationLine: "underline" },
+  link: { color: colors.noteLink },
   emoji: { width: 20, height: 20, marginBottom: -3 },
   kbd: {
     fontFamily: fonts.mono,

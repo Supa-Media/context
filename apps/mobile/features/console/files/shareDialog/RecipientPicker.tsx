@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Pressable, TextInput, View } from "react-native";
-import { PressRow } from "../../../design/components/Button";
+import { Button, PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
@@ -175,15 +175,7 @@ export function RecipientPicker({
               ? grant.line(picked, role)
               : pickedLine(picked.kind === "group" ? "group" : picked.kind === "invite" ? "invite" : "person")}
           </Text>
-          <Pressable
-            accessibilityLabel="Share"
-            testID="share-submit"
-            disabled={grant?.busy === true}
-            style={[styles.footButton, styles.smallButton, styles.footPrimary]}
-            onPress={commit}
-          >
-            <Text style={[styles.footLabel, styles.footPrimaryLabel]}>Share</Text>
-          </Pressable>
+          <Button label="Share" kind="primary" size="sm" disabled={grant?.busy === true} style={{ alignSelf: "center" }} onPress={commit} testID="share-submit" />
         </View>
       )}
 

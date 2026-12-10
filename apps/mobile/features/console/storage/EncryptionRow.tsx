@@ -92,5 +92,5 @@ const makeStyles = (colors: Colors) =>
       marginVertical: 2,
     },
     fill: { height: "100%", backgroundColor: colors.accent },
-    link: { color: colors.accentText },
+    link: { color: colors.noteLink },
   });

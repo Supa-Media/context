@@ -9,7 +9,8 @@
 
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
-import { Pill, Text, space, useThemedStyles, type Colors, type PillTone } from "../design";
+import { Button, Pill, Text, space, useThemedStyles, type Colors, type PillTone } from "../design";
+import { TextLink } from "../design/components/TextLink";
 import { useCompact } from "./AdminKit";
 import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
 import type { SetupStatus } from "./aiModel";
@@ -30,9 +31,7 @@ export function PageHead({ crumbs = [], title, sub, actions, testID }: {
     <View style={styles.head} testID={testID}>
       <View style={styles.headLeft}>
         {crumbs.map((crumb) => (
-          <Pressable key={crumb.label} role="link" onPress={crumb.onPress} hitSlop={6}>
-            <Text variant="meta" numberOfLines={1}>{`${crumb.label} ›`}</Text>
-          </Pressable>
+          <TextLink key={crumb.label} label={`${crumb.label} ›`} onPress={crumb.onPress} />
         ))}
         <Text variant="paneTitle" role="heading" aria-level={1} numberOfLines={1} style={styles.title}>{title}</Text>
         {sub ? <Text variant="meta" numberOfLines={1} style={styles.headSub}>{sub}</Text> : null}
@@ -43,38 +42,19 @@ export function PageHead({ crumbs = [], title, sub, actions, testID }: {
 }
 
 /** The quiet, outlined button beside a `Primary`. */
-export function Quiet({ label, onPress, disabled = false, tone = "neutral", testID }: {
+export function Quiet({ label, onPress, disabled = false, style, testID }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  /** `crit` for the one-way step's own button, drawn in bold red per the console's rule. */
-  tone?: "neutral" | "crit";
+  style?: ViewStyle;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable
-      role="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.quiet, tone === "crit" && styles.quietCrit, disabled && styles.off]}
-      testID={testID}
-    >
-      <Text variant="mini" numberOfLines={1} style={tone === "crit" ? styles.critStrong : styles.strong}>{label}</Text>
-    </Pressable>
-  );
+  return <Button label={label} kind="quiet" size="md" disabled={disabled} onPress={onPress} style={style} testID={testID} />;
 }
 
 /** A link in running text or a cell: the accent, one line. */
 export function LinkText({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable role="link" onPress={onPress} hitSlop={4} testID={testID}>
-      <Text variant="meta" numberOfLines={1} style={styles.link}>{label}</Text>
-    </Pressable>
-  );
+  return <TextLink label={label} onPress={onPress} testID={testID} />;
 }
 
 /** Board 9's "Next:" line: a rule on the left, the step, and where to do it. */
@@ -246,12 +226,8 @@ const makeStyles = (colors: Colors) =>
     title: { flexShrink: 1 },
     headSub: { flexShrink: 1 },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    quiet: { borderRadius: 8, borderWidth: 1, borderColor: colors.line, paddingVertical: 7, paddingHorizontal: 12, backgroundColor: colors.surface },
-    quietCrit: { borderColor: colors.crit },
-    off: { opacity: 0.4 },
     strong: { color: colors.text, fontWeight: "600" },
     critStrong: { color: colors.critText, fontWeight: "700" },
-    link: { color: colors.accentText, fontWeight: "600" },
     next: {
       flexDirection: "row",
       alignItems: "center",
