@@ -156,3 +156,12 @@ test("an export older than the window, or inside the repo and not ignored, is re
   const insideRepo = join(process.cwd(), "package.json");
   await assert.rejects(() => main(["--export", insideRepo], {}, { warn: () => {} }), /inside the repo/);
 });
+
+test("--apply with no workspace chosen exits 1", async () => {
+  const dir = exportFolder([share()]);
+  const d = door([]);
+  const r = await capture(() => main(["--export", dir, "--apply", "--workspace", "no-such-ws"], ENV, d.deps));
+  assert.equal(JSON.parse(r.out).workspacesChosen, 0);
+  assert.equal(d.calls.length, 0);
+  assert.equal(r.code, 1);
+});

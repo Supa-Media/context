@@ -232,7 +232,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, deps
     outcomes[answer.outcome] = (outcomes[answer.outcome] ?? 0) + 1;
     unindexed += answer.unindexed;
   }
-  const clean = Object.keys(outcomes).every((k) => k === "kept") && unindexed === 0;
+  const clean = chosen.length > 0 && Object.keys(outcomes).every((k) => k === "kept") && unindexed === 0;
   console.log(JSON.stringify({ mode: "apply", ...plan.counts, workspacesChosen: chosen.length, ...timing, outcomes, unindexed }));
   return clean ? 0 : 1;
 }
