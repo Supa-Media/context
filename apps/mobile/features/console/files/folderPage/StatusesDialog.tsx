@@ -33,6 +33,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -323,7 +324,7 @@ function Row({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const trigger = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   const items: MenuItem<RowId>[] = [
     { id: "rename", label: "Rename…" },
     ...(first ? [] : [{ id: "up" as const, label: "Move up" }]),
@@ -339,7 +340,7 @@ function Row({
   ];
   const open = () => {
     setMenu({ x: 0, y: 0 });
-    trigger.current?.measureInWindow?.((x, y, _width, height) => setMenu({ x, y: y + height + 4 }));
+    trigger.current?.measureInWindow?.((x, y, width, height) => setMenu({ x, y, width, height }));
   };
   return (
     <View style={styles.row} testID="statuses-row">

@@ -94,8 +94,13 @@ function mount(element: ReactElement, width = 390): Mounted {
     container.remove();
   });
 
+  /*
+    The strip's own rows are in `container`; the context menu is the shared
+    `Menu`, which portals to the page, so a menu row is found on `document.body`.
+  */
   const find = (testID: string) =>
-    container.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+    container.querySelector<HTMLElement>(`[data-testid="${testID}"]`) ??
+    document.body.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
   const need = (testID: string) => {
     const node = find(testID);
     if (node === null) throw new Error(`no element with testID ${testID}`);
@@ -132,6 +137,14 @@ function mount(element: ReactElement, width = 390): Mounted {
       });
       act(() => {
         node.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      });
+      /*
+        The pill measures itself before the menu opens, and react-native-web
+        answers `measureInWindow` on a zero-delay timer, so the menu is drawn
+        on the next tick rather than in the same act.
+      */
+      act(() => {
+        jest.advanceTimersByTime(0);
       });
     },
   };
@@ -515,7 +528,7 @@ describe("what is on the strip", () => {
    * MEASURED: this test failed, the floor test above stayed green — which is
    * the pair working: one holds the thumb, the other holds the eye.
    */
-  test("a pill's mark is smaller than the thumb that presses it, and squarer", () => {
+  test("a pill's mark is smaller than the thumb that presses it, and has no box round it", () => {
     const strip = mountStrip();
     const target = strip.need("context-strip-tess");
     const mark = target.querySelector<HTMLElement>('[data-testid="mark-context-strip-tess"]');
@@ -532,7 +545,7 @@ describe("what is on the strip", () => {
       property rather than as the number, because the number is the thing that
       is allowed to be tuned.
     */
-    const radius = Number.parseFloat(styleOf(mark!, "border-top-left-radius"));
+    const radius = Number.parseFloat(styleOf(mark!, "border-top-left-radius")) || 0;
     expect(radius).toBeLessThan(markHeight / 2);
   });
 
@@ -659,17 +672,11 @@ describe("the ends of the list", () => {
       onClaimContext: () => {},
       onCreateWorkspace: () => {},
     });
-    /*
-      Read off the **mark**, which is where the fill now is: the pressable is
-      the target and draws nothing (see `a pill's mark is smaller than the thumb
-      that presses it`). Same assertion, on the element that actually paints —
-      and the `not.toBe` still catches two transparent backgrounds, because it
-      would then be comparing one colour to itself.
-    */
-    const claim = styleOf(strip.need("mark-context-strip-claim"), "background-color");
-    const create = styleOf(strip.need("mark-context-strip-create"), "background-color");
-    expect(claim).not.toBe(create);
-    expect(claim).not.toBe("rgba(0, 0, 0, 0)");
+    // Flat (guide section 2): no fill on either; the claim's words are the accent blue, the create's plain ink.
+    const wordsOf = (id: string) => styleOf(Array.from(strip.need(`mark-${id}`).querySelectorAll("div")).find((n) => n.textContent?.length && n.children.length === 0) as HTMLElement, "color");
+    expect(wordsOf("context-strip-claim")).not.toBe(wordsOf("context-strip-create"));
+    expect(styleOf(strip.need("mark-context-strip-claim"), "background-color")).toBe("rgba(0, 0, 0, 0)");
+    expect(styleOf(strip.need("mark-context-strip-create"), "background-color")).toBe("rgba(0, 0, 0, 0)");
   });
 
   test("nothing is offered where there is nowhere to send anybody", () => {
@@ -699,9 +706,9 @@ describe("a long press opens the context's own menu", () => {
     jest.useFakeTimers();
     try {
       const strip = mountStrip();
-      expect(strip.find("context-menu")).toBeNull();
+      expect(strip.find("menu-root")).toBeNull();
       strip.longPress("context-strip-supa");
-      expect(strip.find("context-menu")).not.toBeNull();
+      expect(strip.find("menu-root")).not.toBeNull();
       // Reused rather than reimplemented: these are `contextMenuItems`' own
       // keys, so a second menu with a different list would fail here.
       expect(strip.find("context-menu-settings")).not.toBeNull();
@@ -715,19 +722,19 @@ describe("a long press opens the context's own menu", () => {
   });
 
   /**
-   * SABOTAGE: rendered the menu inside the `ScrollView` instead of beside it —
-   * the placement that looks right, and the one a horizontal scroller clips
-   * away to nothing on the web. Fails here.
+   * SABOTAGE: rendered the menu inside the `ScrollView` — the placement a
+   * horizontal scroller clips away to nothing on the web. The shared `Menu`
+   * portals to the page, so this fails if the menu is drawn inside it.
    */
   test("and it is not inside the scroller that would clip it", () => {
     jest.useFakeTimers();
     try {
       const strip = mountStrip();
       strip.longPress("context-strip-supa");
-      const menu = strip.need("context-menu");
+      const menu = strip.need("menu-root");
       const scroller = strip.need("context-strip-scroll");
       expect(scroller.contains(menu)).toBe(false);
-      expect(strip.need("context-strip").contains(menu)).toBe(true);
+      expect(document.body.contains(menu)).toBe(true);
     } finally {
       jest.useRealTimers();
     }
@@ -758,7 +765,7 @@ describe("a long press opens the context's own menu", () => {
       strip.longPress("context-strip-supa");
       strip.press("context-menu-settings");
       expect(chosen).toEqual([{ kind: "context", slug: "supa", view: "settings" }]);
-      expect(strip.find("context-menu")).toBeNull();
+      expect(strip.find("menu-root")).toBeNull();
     } finally {
       jest.useRealTimers();
     }
@@ -771,7 +778,7 @@ describe("a long press opens the context's own menu", () => {
       const strip = mountStrip({ onOpen: (slug) => opened.push(slug) });
       strip.press("context-strip-supa");
       expect(opened).toEqual(["supa"]);
-      expect(strip.find("context-menu")).toBeNull();
+      expect(strip.find("menu-root")).toBeNull();
     } finally {
       jest.useRealTimers();
     }

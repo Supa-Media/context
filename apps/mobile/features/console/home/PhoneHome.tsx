@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { fonts, layout, leading, pointerType, radii, space, touchType, tracking } from "../../design/tokens";
+import { fonts, layout, leading, pointerType, space, touchType, tracking } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
   buildHome,
@@ -275,13 +275,12 @@ const makeStyles = (colors: Colors) =>
       color: colors.text,
     },
     sub: { fontFamily: fonts.body, fontSize: pointerType.lede, color: colors.muted },
+    // A plain icon button: a 44pt press target with no filled circle behind it (Sayo's mock).
     roundButton: {
       width: 44,
       height: 44,
-      borderRadius: radii.pill,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: colors.cardSurface,
     },
     pressed: { opacity: 0.6 },
     tagged: {

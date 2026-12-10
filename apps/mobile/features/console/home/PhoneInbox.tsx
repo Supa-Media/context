@@ -4,7 +4,7 @@ import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { EmojiGlyph } from "../emoji/EmojiGlyph";
 import { RowOpeningBar } from "../files/RowOpening";
-import { fonts, layout, pointerType, radii, space, touchType } from "../../design/tokens";
+import { fonts, layout, pointerType, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { buildHome, type HomeOpened } from "./homeModel";
 import { Card, Section, type HoldPoint } from "./homeRows";
@@ -115,7 +115,7 @@ export function PhoneInbox({
   const recent = inbox.groups.filter((entry) => isRecent(entry.label));
   const older = inbox.groups.filter((entry) => !isRecent(entry.label));
   const group = (entry: InboxGroup) => (
-    <Section key={entry.label} label={entry.label}>
+    <Section key={entry.label} label={headingOf(entry.label)}>
       <Card>
         {entry.notes.map((note) => (
           <NoteRow
@@ -268,6 +268,9 @@ const PRELOAD_FOLDERS = 6;
 
 const RECENT_GROUPS = new Set(["Today", "Yesterday", "Previous 7 Days", "Previous 30 Days"]);
 
+/** A group's heading in sentence case ("Previous 7 days"); the model's label is unchanged. */
+const headingOf = (label: string) => label.replace(" Days", " days");
+
 function NoteRow({
   note,
   lede,
@@ -277,7 +280,7 @@ function NoteRow({
   opening,
 }: {
   note: InboxNote;
-  /** Its first line; `undefined` while it is being read. */
+  /** Its first line; `undefined` while it is being read, drawn as nothing until it is. */
   lede: string | null | undefined;
   when: string;
   onPress: () => void;
@@ -285,9 +288,9 @@ function NoteRow({
   opening: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  // Rows come from any folder, so each says where, as Apple Notes' rows do.
+  // Rows come from any folder, so each says where: "Yesterday \u00B7 projects".
   const folder = note.folder || "Top level";
+  const meta = [when, folder].filter((part) => part !== "").join(" \u00B7 ");
   return (
     <Pressable
       onPress={onPress}
@@ -300,25 +303,14 @@ function NoteRow({
       <Text style={styles.rowTitle} numberOfLines={1}>
         {note.title}
       </Text>
-      {lede === undefined ? (
-        // Still being read: the date, then a quiet bar where the line will be.
-        <View style={styles.rowLoading}>
-          {when === "" ? null : <Text style={[styles.rowSub, styles.rowWhen]}>{when}</Text>}
-          <View style={styles.ledeLoading} testID="phone-inbox-lede-loading" />
-        </View>
-      ) : (
-        <Text style={styles.rowSub} numberOfLines={1}>
-          {when === "" ? null : <Text style={styles.rowWhen}>{when}</Text>}
-          {when === "" || !lede ? "" : "  "}
-          {lede ?? ""}
+      {lede ? (
+        <Text style={styles.rowLede} numberOfLines={1}>
+          {lede}
         </Text>
-      )}
-      <View style={styles.rowFolder}>
-        <Icon name="folder" size={13} color={colors.muted} />
-        <Text style={[styles.rowSub, styles.filedPlace]} numberOfLines={1}>
-          {folder}
-        </Text>
-      </View>
+      ) : null}
+      <Text style={styles.rowSub} numberOfLines={1}>
+        {meta}
+      </Text>
       {opening ? <RowOpeningBar /> : null}
     </Pressable>
   );
@@ -380,38 +372,29 @@ const makeStyles = (colors: Colors) =>
       color: colors.text,
     },
     sub: { fontFamily: fonts.body, fontSize: pointerType.lede, color: colors.muted },
+    // A plain icon button: a 44pt press target with no filled circle behind it (Sayo's mock).
     roundButton: {
       width: 44,
       height: 44,
-      borderRadius: radii.pill,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: colors.cardSurface,
     },
     pressed: { opacity: 0.6 },
     // The row runs to the screen's edges, so a folder half off the side says it scrolls.
     folderRow: { marginHorizontal: -layout.readingMargin, flexGrow: 0 },
     folders: { flexDirection: "row", gap: 7, paddingHorizontal: layout.readingMargin },
     dot: { width: 52, alignItems: "center", gap: 6 },
-    dotCircle: {
-      width: 46,
-      height: 46,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.cardSurface,
-    },
+    // The place's icon with no circle behind it (Sayo's mock): a 44pt press target, plain.
+    dotCircle: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
     dotEmoji: { fontSize: touchType.h3, lineHeight: 26, textAlign: "center" },
     dotName: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted, maxWidth: 58, textAlign: "center" },
-    row: { paddingHorizontal: space.x4, paddingVertical: space.x3, gap: 2, minHeight: 60, justifyContent: "center" },
+    // A flat hairline row: the list's rule runs under it (`Card`); no fill, no radius.
+    row: { paddingHorizontal: space.x1, paddingVertical: space.x3, gap: 3, minHeight: 60, justifyContent: "center" },
     rowPressed: { backgroundColor: colors.rowSelected },
     rowTitle: { fontFamily: fonts.body, fontSize: touchType.body, fontWeight: "600", color: colors.text },
-    rowSub: { fontFamily: fonts.body, fontSize: pointerType.lede, color: colors.muted },
-    rowWhen: { fontWeight: "600", color: colors.text },
-    rowLoading: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 20 },
-    ledeLoading: { flex: 1, maxWidth: 180, height: 10, borderRadius: radii.pill, backgroundColor: colors.rowSelected },
+    rowSub: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.muted },
+    rowLede: { fontFamily: fonts.body, fontSize: pointerType.lede, color: colors.text2 },
     downloaded: { flexDirection: "row", alignItems: "center", gap: 6 },
-    rowFolder: { flexDirection: "row", alignItems: "center", gap: 4 },
     filedRow: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     filedText: { flex: 1, minWidth: 0, gap: 2 },
     filedWhere: { flexDirection: "row", alignItems: "center", gap: 4 },
@@ -419,5 +402,5 @@ const makeStyles = (colors: Colors) =>
     empty: { gap: space.x2, paddingTop: space.x2 },
     emptyTitle: { fontFamily: fonts.body, fontSize: touchType.h3, fontWeight: "700", color: colors.text },
     loading: { gap: space.x3 },
-    loadingCard: { height: 92, borderRadius: radii.sheet, backgroundColor: colors.cardSurface },
+    loadingCard: { height: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   });

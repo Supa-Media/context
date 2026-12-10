@@ -17,6 +17,8 @@ import { appOf } from "@context/shared/src/botApps.cjs";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Menu } from "../../../../design/components/Menu";
+import { anchorFromEvent } from "../../../../design/components/menuAnchor";
+import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
@@ -88,6 +90,7 @@ export function AddBotForm({
   const [name, setName] = useState("");
   const [whose, setWhose] = useState<string>(people[0] ?? "");
   const [menu, setMenu] = useState(false);
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const add = async () => {
@@ -137,7 +140,7 @@ export function AddBotForm({
       <Text variant="treeMeta" style={styles.muted} testID="area-panel-add-bot-why">{appOf(app)?.why ?? ""}</Text>
       <View style={styles.row}>
         <Text variant="tree" style={styles.key}>Whose</Text>
-        <Pressable role="button" aria-haspopup="menu" accessibilityLabel="Whose bot" onPress={() => setMenu(true)} style={styles.pick} testID="area-panel-add-bot-whose">
+        <Pressable role="button" aria-haspopup="menu" accessibilityLabel="Whose bot" onPress={(event) => { setAnchor(anchorFromEvent(event)); setMenu(true); }} style={styles.pick} testID="area-panel-add-bot-whose">
           <Text variant="tree" style={whose === "" ? styles.muted : styles.value} numberOfLines={1}>{whose === "" ? "Pick a person" : label(whose)}</Text>
         </Pressable>
       </View>
@@ -169,6 +172,7 @@ export function AddBotForm({
       {menu ? (
         <Menu<string>
           items={items}
+          {...(anchor === undefined ? {} : { anchor })}
           title="Whose bot"
           onSelect={(id) => {
             setMenu(false);

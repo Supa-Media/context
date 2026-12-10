@@ -3,12 +3,14 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ContextRowMenu } from "./ContextRowMenu";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
-import { Dot } from "../design/components/Dot";
 import { Icon } from "../design/components/Icon";
+import { HereMark } from "../design/components/HereMark";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { Text } from "../design/components/Text";
 import { gradient } from "../design/css";
-import { layout, pointerType as t, radii, space } from "../design/tokens";
-import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { layout, pointerType as t, space } from "../design/tokens";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { offerOwnContext } from "../onboarding/route";
 import { stripEntries, toneForKind } from "./strip";
 import { atName } from "./format";
@@ -82,14 +84,10 @@ import type { ConsoleContext } from "./types";
  *
  * ## The menu is outside the scroller, and that is not a detail
  *
- * A long press opens `ContextRowMenu` — the same menu the rail opens on a
- * right-click, reused rather than reimplemented, so Open / Settings… / Leave
- * are one list with one set of rules about when Leave is offered. It is
- * rendered as a child of the strip's root rather than of the pill, because the
- * pills live in a horizontally scrolling view: a dropdown inside that view is
- * clipped by it, which on the web is a menu that simply does not appear.
- * Anchored to the strip it drops below the whole row, which is also where a
- * thumb already is.
+ * A long press opens `ContextRowMenu` from the pill that was pressed: the pill
+ * measures its own rect and the shared `Menu` hangs from it. The menu is
+ * portalled out of the pills' horizontal scroller by `Menu` itself, so nothing
+ * here has to lift it out of the scroller any more.
  */
 export function ContextStrip({
   contexts,
@@ -141,7 +139,7 @@ export function ContextStrip({
   const styles = useThemedStyles(makeStyles);
   // One menu at a time: opening a second closes the first, which is what every
   // menu bar does. The rail holds the same one answer for the same reason.
-  const [menuSlug, setMenuSlug] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ slug: string; anchor: Anchor } | null>(null);
 
   const claim =
     onClaimContext !== undefined && offerOwnContext({ contexts, loading });
@@ -149,7 +147,7 @@ export function ContextStrip({
   const ordered = stripEntries(contexts, currentSlug, recent, { claim, create });
   if (ordered === null) return null;
 
-  const menuContext = contexts.find((context) => context.slug === menuSlug) ?? null;
+  const menuContext = menu === null ? null : contexts.find((context) => context.slug === menu.slug) ?? null;
 
   /*
     A landmark, because on a phone this is *the* navigation and nothing else is.
@@ -225,9 +223,8 @@ export function ContextStrip({
               }
               current={context.slug === currentSlug}
               pinned={context.pinned === true}
-              leading={<Dot tone={toneForKind(context)} />}
               onPress={() => onOpen(context.slug)}
-              onLongPress={() => setMenuSlug(context.slug)}
+              onLongPress={(anchor) => setMenu({ slug: context.slug, anchor })}
               testID={`context-strip-${context.slug}`}
             />
           </Fragment>
@@ -271,13 +268,10 @@ export function ContextStrip({
       */}
       <View style={styles.fade} pointerEvents="none" aria-hidden testID="context-strip-fade" />
 
-      {/*
-        Anchored to the strip, not to the pill — a dropdown inside the
-        horizontal scroller is clipped by it. See the file comment.
-      */}
-      {menuContext === null ? null : (
+      {menuContext === null || menu === null ? null : (
         <ContextRowMenu
           slug={menuContext.slug}
+          anchor={menu.anchor}
           // The role, not the row's position: every workspace is "shared" under
           // this arrangement and some of them are yours, so a section-derived
           // answer offers Leave on a workspace you own and the press comes back
@@ -286,18 +280,18 @@ export function ContextStrip({
           // Open and nothing else, for the reasons in `contextMenuItems`.
           pinned={menuContext.pinned === true}
           onSelect={(target) => {
-            setMenuSlug(null);
+            setMenu(null);
             onSelect(target);
           }}
           onLeave={
             onLeaveContext
               ? () => {
-                  setMenuSlug(null);
+                  setMenu(null);
                   onLeaveContext(menuContext.id);
                 }
               : undefined
           }
-          onDismiss={() => setMenuSlug(null)}
+          onDismiss={() => setMenu(null)}
         />
       )}
     </View>
@@ -334,8 +328,7 @@ export function ContextStrip({
  * the pill off the strip without its menu would have taken
  * `/console/[slug]/settings` off the phone entirely, which is the class of
  * regression the reachability registry exists for. Same menu, same rules about
- * when Leave is offered, anchored to this row for the reason the strip anchors
- * its own: a dropdown inside a horizontal scroller is clipped by it.
+ * when Leave is offered, hung from this row's rect like the strip's.
  */
 export function CurrentContextPill({
   context,
@@ -352,7 +345,7 @@ export function CurrentContextPill({
   onLeaveContext?: (contextId: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   /*
     A read of the shared cache, so the photo the foot row already fetched is
     drawn here without asking for it again.
@@ -385,9 +378,9 @@ export function CurrentContextPill({
           switcher chip made when its `Dot` became a `WorkspaceMark`. The
           canvas draws it on both: `Phone-Note` opens with `[S] @seyi`.
 
-          `toneForKind`'s answer is still in here, because `WorkspaceMark`
-          takes a tone and paints itself with it — so a workspace whose storage
-          is in trouble is still the thing your eye lands on.
+          The storage tone is no longer drawn on the mark (guide section 2: no
+          rings or dots on avatars), so the picture is the same whatever state
+          the workspace is in; the state is said in words where it matters.
         */
         leading={
           <WorkspaceMark
@@ -398,31 +391,32 @@ export function CurrentContextPill({
         }
         head
         onPress={onOpenRoot}
-        onLongPress={() => setMenuOpen(true)}
+        onLongPress={(anchor) => setMenu(anchor)}
         testID={`nav-context-${context.slug}`}
       />
-      {menuOpen ? (
+      {menu === null ? null : (
         <ContextRowMenu
           slug={context.slug}
+          anchor={menu}
           // The role, not a position: every workspace is "shared" and some are
           // yours, so a section-derived answer offers Leave on one you own and
           // the press comes back `OWNER_CANNOT_LEAVE`. Same rule as the strip's.
           canLeave={context.role !== "owner"}
           onSelect={(target) => {
-            setMenuOpen(false);
+            setMenu(null);
             onSelect(target);
           }}
           onLeave={
             onLeaveContext
               ? () => {
-                  setMenuOpen(false);
+                  setMenu(null);
                   onLeaveContext(context.id);
                 }
               : undefined
           }
-          onDismiss={() => setMenuOpen(false)}
+          onDismiss={() => setMenu(null)}
         />
-      ) : null}
+      )}
     </View>
   );
 }
@@ -512,19 +506,24 @@ export function Pill({
   head?: boolean;
   leading?: React.ReactNode;
   onPress: () => void;
-  onLongPress?: () => void;
+  /** Receives this pill's rect, which the context menu hangs from. */
+  onLongPress?: (anchor: Anchor) => void;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  // The rect is what the context menu hangs from, so the pill measures itself
+  // on a long press and hands that over.
+  const trigger = useMenuAnchor();
   return (
     <Pressable
+      ref={trigger.ref}
       role="button"
       accessibilityLabel={accessibilityLabel}
       // The lit pill is a *selected* control rather than a differently coloured
       // one, so a screen reader is told the same thing the colour says.
       aria-selected={current || undefined}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={onLongPress === undefined ? undefined : () => trigger.measure(onLongPress)}
       testID={testID}
       /*
         The **target**, which draws nothing. `accountAvatar`'s rule — "what a
@@ -544,17 +543,15 @@ export function Pill({
             Before `current`, deliberately. The lit treatment has to win the
             background when you are standing in the pinned context, or the row
             stops answering "where am I" for the one context most likely to be
-            mistaken for somewhere else. What survives either way is the border
-            and the label colour, which `pillPinned` sets and `pillCurrent`
-            does not touch — so the pill still reads as violet while lit.
+            mistaken for somewhere else. What survives either way is the label
+            colour, which `pillPinnedLabel` sets and `pillCurrent` does not
+            touch — so the name still reads as violet while lit.
           */
-          pinned && styles.pillPinned,
           current && styles.pillCurrent,
-          accented && styles.pillAccent,
           pressed && styles.pillPressed,
           /*
             Last, though it does not have to win over anything here to be
-            correct: `pillHead` sets size, radius and shadow, `pillCurrent`
+            correct: `pillHead` sets size and padding, `pillCurrent`
             sets only `backgroundColor`, and the two never touch the same
             property (checked — swapping this order changes nothing
             `navBand.test.ts` or any other suite can see). Kept last anyway so
@@ -571,26 +568,44 @@ export function Pill({
         the same on the control whose job is telling them apart — see the file
         comment.
       */}
+      {current && !head ? (
+        <HereMark seed={`strip:${label}`}>
       <Text
-        variant={head ? "mono" : "wsSwitch"}
-        style={[
-          // Before `current` for the reason the fill is: being lit changes the
-          // ground, and this is what keeps the violet reading after it has.
-          pinned && styles.pillPinnedLabel,
-          current && styles.pillCurrentLabel,
-          accented && styles.pillAccentLabel,
-          head && styles.pillHeadLabel,
-        ]}
-      >
-        {label}
-      </Text>
+          variant={head ? "mono" : "wsSwitch"}
+          style={[
+            // Before `current` for the reason the fill is: being lit changes the
+            // ground, and this is what keeps the violet reading after it has.
+            pinned && styles.pillPinnedLabel,
+            current && styles.pillCurrentLabel,
+            accented && styles.pillAccentLabel,
+            head && styles.pillHeadLabel,
+          ]}
+        >
+          {label}
+        </Text>
+        </HereMark>
+      ) : (
+      <Text
+          variant={head ? "mono" : "wsSwitch"}
+          style={[
+            // Before `current` for the reason the fill is: being lit changes the
+            // ground, and this is what keeps the violet reading after it has.
+            pinned && styles.pillPinnedLabel,
+            current && styles.pillCurrentLabel,
+            accented && styles.pillAccentLabel,
+            head && styles.pillHeadLabel,
+          ]}
+        >
+          {label}
+        </Text>
+      )}
       </View>
       )}
     </Pressable>
   );
 }
 
-const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
+const makeStyles = (colors: Colors) => StyleSheet.create({
   /**
    * The band, which is the first row of the navigation band.
    *
@@ -624,16 +639,14 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     position: "relative",
   },
   /**
-   * `CurrentContextPill`'s root, and `position: relative` is the whole of it.
+   * `CurrentContextPill`'s root. Its menu is portalled by the shared `Menu`, so
+   * it needs no positioned ancestor here.
    *
-   * `ContextRowMenu` positions itself absolutely, so it needs a positioned
-   * ancestor or it escapes to the nearest one — which, in the navigation band,
-   * is the horizontal scroller the pill sits inside, and a dropdown inside that
-   * is clipped by it. `flexShrink: 0` for the pills' own reason: this sits in a
+   * `flexShrink: 0` for the pills' own reason: this sits in a
    * scrolling row beside the path segments and must not compress when the path
    * is long.
    */
-  currentAnchor: { position: "relative", flexShrink: 0 },
+  currentAnchor: { flexShrink: 0 },
   scroll: { flexGrow: 0 },
   /** Tighter than `space.x2`: the gap is the other half of "more of them fit". */
   row: {
@@ -672,28 +685,15 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     justifyContent: "center",
   },
   /**
-   * What somebody sees: smaller than the target and squarer than a stadium.
+   * What somebody sees: a plain word, with no object around it.
    *
-   * A pill lying on the note, the same object the toggle and the capsule beside
-   * it are: `chrome` fill, a floating shadow, a full radius. **"The top row has
-   * no surface of its own, so anything on it that is not drawn as an object has
-   * nothing behind it" was true of this row when it floated in `AppFrame`'s own
-   * `topBarCompact`, and it stopped being true when the strip moved inside the
-   * scroller** (`docs/decisions/app-and-console.md`, "The contexts moved into
-   * the scroller") — row one now sits above the pane's own surface, which is
-   * why `head` (below) can drop this shadow without floating over nothing. The
-   * switcher pill keeps it regardless: it is still read at a glance while
-   * scrolling past whatever is under it, which is exactly the case a floating
-   * mark is for.
+   * Flat, as the approved mock draws the phone (guide section 2 and R15): no
+   * fill, no border, no shadow, no capsule. The target around it is what a
+   * thumb hits, and the words are what a reader reads. Pressing gives a quiet
+   * opacity change rather than a fill.
    *
-   * The owner asked for both, off a real recording — "smaller and squarer" so
-   * more workspaces are on screen at once — and the horizontal saving is where
-   * that is actually paid: `space.x2` of padding instead of `space.x3`, and a
-   * tighter gap on the row, which is what puts another context on the glass at
-   * 390pt rather than the two points of height.
-   *
-   * `radii.md` rather than `radii.pill` is the "squarer" half. A stadium reads
-   * as a *button*; a rounded rectangle reads as a tab, which is what this is.
+   * `space.x2` of padding and a tight gap keep more contexts on the glass at
+   * 390pt, which is the reason the strip was made smaller in the first place.
    */
   pill: {
     flexShrink: 0,
@@ -702,60 +702,38 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     gap: 6,
     height: layout.stripPill,
     paddingHorizontal: space.x2,
-    borderRadius: radii.md,
-    backgroundColor: colors.chrome,
-    boxShadow: shadows.floating,
   },
-  pillPressed: { backgroundColor: colors.chromePressed },
+  pillPressed: { opacity: 0.82 },
   /**
-   * The breadcrumb's head — the same pill, drawn quieter. See `Pill`'s file
-   * comment for the measurement and the full argument; this is the four
-   * property changes it comes down to. Applied last in the style array so it
-   * wins over `pill`'s own sizing rather than merging with it.
+   * The breadcrumb's head: the same plain word, drawn quieter. See `Pill`'s file
+   * comment for the measurement and the full argument; this is the size change
+   * it comes down to.
    */
   pillHead: {
     height: layout.crumbPill,
     paddingHorizontal: 6,
-    borderRadius: radii.xs,
-    // Not merely omitted: `pill` sets one, and a later array entry must say
-    // "none" to actually remove it rather than leaving it standing.
-    boxShadow: "none",
   },
   /** 11px mono, matching the leaf beside it — see `Pill`'s file comment. */
   pillHeadLabel: { fontSize: t.label, fontWeight: "600", color: colors.accentText },
   /**
-   * Where you are.
+   * Where you are: the blue highlighter wash behind the words, the one blue
+   * that means "where you are" (guide section 4). A flat wash, no radius.
    *
-   * Filled rather than outlined, because the strip is read at a glance while
-   * scrolling and a border is the first thing that stops being visible at that
-   * speed. It is also always the first pill (`stripOrder`), so the two signals
-   * agree and neither has to carry it alone.
+   * It is also always the first pill (`stripOrder`), so the two signals agree
+   * and neither has to carry it alone.
    */
-  pillCurrent: { backgroundColor: colors.accentDim },
-  pillCurrentLabel: { color: colors.accentText },
-  /** The claim entry only. See the file comment for why not "New workspace". */
-  pillAccent: { backgroundColor: colors.accentDim },
+  pillCurrent: {},
+  pillCurrentLabel: { color: colors.text, fontWeight: "600" },
+  /** The claim entry only: blue words, no fill. See the file comment for why not "New workspace". */
   pillAccentLabel: { color: colors.accentText },
 
   /**
-   * The pinned context's pill, in the palette's existing "somebody else's
-   * access" pair rather than in a colour invented for it.
-   *
-   * `sharedWash`/`sharedText` are the violet `ContinuityDemo` and the map
-   * already use for exactly this meaning, and `tokens.ts` carries both in each
-   * palette — which is the whole reason this needed no new token: a hardcoded
-   * `#D8C9FF` is legible on the dark ground and invisible on the light one, and
-   * that mistake is already recorded there.
-   *
-   * A border as well as a fill, because the fill is the half that loses: a lit
-   * pinned pill takes `pillCurrent`'s accent ground on top of this one, and the
-   * border and the label are what go on saying whose context it is.
+   * The pinned context's name, in the palette's existing "somebody else's
+   * access" violet. Words only: a tinted box would be a status box, which the
+   * guide does not allow, and the violet on the words is what still says whose
+   * context it is.
    */
-  pillPinned: {
-    backgroundColor: colors.sharedWash,
-    borderColor: colors.sharedBorder,
-  },
-  pillPinnedLabel: { color: colors.sharedText },
+  pillPinnedLabel: { color: colors.text2 },
 
   /**
    * The rule before the pinned pill. A phone's whole separation budget.

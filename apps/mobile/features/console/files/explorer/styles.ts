@@ -44,8 +44,9 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
   narrowedClear: { color: colors.accent, fontWeight: "600" },
   tools: { flexDirection: "row", alignItems: "center", gap: 6 },
   iconButton: {
-    width: 28,
-    height: 28,
+    // The mock's square glyph button: 26, a hairline, corner 6 (radii.md).
+    width: 26,
+    height: 26,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radii.md,
@@ -95,9 +96,11 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     borderRadius: radii.sm,
   },
   addFolderHover: { backgroundColor: colors.surface3 },
-  addFolderSlot: { width: 10 },
   addFolderGlyph: { width: 16, marginRight: 4, alignItems: "center", justifyContent: "center" },
   addFolderLabel: { color: colors.muted },
+  /** Trash, the list's last row: a name like the tree's, and the open one bold on the highlighter. */
+  trashLabel: { color: colors.text2 },
+  trashLabelOpen: { color: colors.text, fontWeight: "600" },
   matchOn: { backgroundColor: colors.accentDim },
   matchDetail: { opacity: 0.85 },
 
@@ -122,13 +125,6 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
   /** The same box, as a control: a row rather than a stack of one. */
   footPress: { flexDirection: "row", alignItems: "center" },
   footGrow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  /** The one spot of petrol in the column, and only while something is new. */
-  activityDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
   /**
    * The list, floating over the tree and anchored to the line that opened it.
    *

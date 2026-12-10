@@ -12,6 +12,9 @@ import { makeStyles } from "./styles";
 import type { ExplorerState } from "./useExplorer";
 import { useChatHomeTitles, withChatHomeTitles, withChatIcons } from "../chatHomeTitles";
 import { useLeaveFullPages } from "../../layout/leaveFullPage";
+import { useTrashRoute } from "../../trash/TrashRouteContext";
+import { PlaceIcon } from "../jobIcons/JobIcon";
+import { HereMark } from "../../../design/components/HereMark";
 
 /**
  * The scrolling body of the column: the tree, or the flat ranked list a
@@ -59,6 +62,7 @@ export function ExplorerTree({
   const colors = useColors();
   const titles = useChatHomeTitles();
   const leaveFullPages = useLeaveFullPages();
+  const trash = useTrashRoute();
   return (
     <ScrollView
       style={styles.scroll}
@@ -134,6 +138,40 @@ export function ExplorerTree({
         keyboard list or the row model. Not drawn while a filter has taken the
         tree's place, or while the root is still loading.
       */}
+      {/*
+        Trash, the file list's last row (Steve, Dec 9; the approved mock draws
+        it after archive, Tex blue like the built-in folders). Like "Add a
+        folder" it is not a row of the tree: it opens the Trash page. Where it
+        is open its name sits on the "where you are" highlighter. Not drawn
+        while a filter has taken the tree's place, or before the root loads.
+      */}
+      {trash === undefined || files.loading || matches !== null ? null : (
+        <PressRow
+          accessibilityLabel="Trash"
+          selected={trash.open}
+          onPress={trash.open ? trash.closeTrash : trash.openTrash}
+          radius={radii.sm}
+          style={styles.addFolder}
+          hoverStyle={styles.addFolderHover}
+          testID="explorer-trash"
+        >
+          <View style={styles.addFolderGlyph}>
+            <PlaceIcon place="trash" size={16} />
+          </View>
+          {trash.open ? (
+            <HereMark seed="trash" testID="explorer-trash-here">
+              <Text variant="tree" style={styles.trashLabelOpen}>
+                trash
+              </Text>
+            </HereMark>
+          ) : (
+            <Text variant="tree" style={styles.trashLabel}>
+              trash
+            </Text>
+          )}
+        </PressRow>
+      )}
+
       {onAddFolder === undefined || files.loading || matches !== null ? null : (
         <PressRow
           accessibilityLabel="Add a folder"
@@ -143,7 +181,6 @@ export function ExplorerTree({
           hoverStyle={styles.addFolderHover}
           testID="explorer-add-folder"
         >
-          <View style={styles.addFolderSlot} />
           <View style={styles.addFolderGlyph}>
             <Icon name="folderPlus" size={14} color={colors.muted} />
           </View>

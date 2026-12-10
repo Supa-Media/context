@@ -5,6 +5,7 @@ import { AccountBlock } from "../console/AccountBlock";
 import { atName } from "../console/format";
 import { ConsoleBottomBar } from "../console/ConsoleBottomBar";
 import { useMapRoute } from "../console/map/live/MapRouteContext";
+import { TrashRouteProvider, type TrashRoute } from "../console/trash/TrashRouteContext";
 import { SaveMark } from "../console/SaveMark";
 import { SwitcherMenu } from "../console/SwitcherMenu";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
@@ -12,10 +13,7 @@ import { selectedContext } from "../console/types";
 import { Explorer } from "../console/files/Explorer";
 import { TabStrip } from "../console/files/TabStrip";
 import type { TabsState } from "../console/files/tabs";
-import { statusSegments } from "../console/files/status";
-import { describeIndexProgress } from "../console/search/fastSearch";
-import { storagePillLabel } from "../console/storage/pill";
-import { StatusBar } from "../design/components/StatusBar";
+import { Status } from "../console/layout/chrome";
 import { BrowsePane } from "../console/panes/BrowsePane";
 import { ContextStrip, CurrentContextPill } from "../console/ContextStrip";
 import { ShareDialog } from "../console/files/ShareDialog";
@@ -194,6 +192,19 @@ export function AppFrameVisualFixture({
     the failure this file's own header names.
   */
   const phone = densityFor(useWindowDimensions().width) === "compact";
+  /*
+    The console layout hands the sidebar a Trash route (`ConsoleFrame`), so the
+    tree ends on its Trash row; without one this board drew a sidebar the
+    product never shows. Opening it here only marks the row: the page itself
+    has its own fixture.
+  */
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trashRoute: TrashRoute = {
+    open: trashOpen,
+    workspaceId: "fixture",
+    openTrash: () => setTrashOpen(true),
+    closeTrash: () => setTrashOpen(false),
+  };
 
   return (
     /*
@@ -210,6 +221,7 @@ export function AppFrameVisualFixture({
       and a board that omitted it could not show the one control the artboard
       leads with.
     */
+    <TrashRouteProvider value={trashRoute}>
     <NavBandProvider
       nodes={{
         contexts: (
@@ -331,17 +343,7 @@ export function AppFrameVisualFixture({
           the pane above it are.
         */
         status={
-          <StatusBar
-            segments={statusSegments({
-              editor: data.files.editor,
-              conflictCheck: data.files.editor.conflictCheck,
-              storageLabel: storagePillLabel(data.storage),
-              index: describeIndexProgress(data.fastSearch.status),
-              now: Date.now(),
-              sync: data.files.sync,
-            })}
-            testID="console-status"
-          />
+          <Status data={data} />
         }
         /*
           THE REAL SEVEN KEYS, NOT THE WORD "TOOLBAR".
@@ -464,6 +466,7 @@ export function AppFrameVisualFixture({
         ) : null}
       </AppFrame>
     </NavBandProvider>
+    </TrashRouteProvider>
   );
 }
 

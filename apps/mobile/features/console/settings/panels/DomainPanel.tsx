@@ -8,6 +8,8 @@ import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, Notice, TextField } from "../../../design/components/Input";
 import { Menu } from "../../../design/components/Menu";
+import { useMenuAnchor } from "../../../design/components/menuAnchor";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import type { MenuItem } from "../../files/menu";
 import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
@@ -418,6 +420,8 @@ function HomepageRow({
 }) {
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
+  const homepage = useMenuAnchor();
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | undefined>();
   const current = choices.find((choice) => choice.slug === domain.homeSlug);
@@ -467,7 +471,10 @@ function HomepageRow({
             {summary}
           </Text>
         </Grow>
-        <Button variant="mini" label="Change" onPress={() => setOpen(true)} testID="domain-homepage" />
+        {/* Measurement only: the menu opens from this button's own rect. */}
+        <View ref={homepage.ref} collapsable={false}>
+          <Button variant="mini" label="Change" onPress={() => { homepage.measure(setAnchor); setOpen(true); }} testID="domain-homepage" />
+        </View>
       </Row>
       {failure !== undefined ? <FormError headline={failure} style={styles.formError} /> : null}
       {open ? (
@@ -477,6 +484,7 @@ function HomepageRow({
             choices.length === 0 ? "Give a note shared with anyone a short name, and it appears here." : undefined
           }
           items={items}
+          {...(anchor === undefined ? {} : { anchor })}
           onSelect={(id) => void choose(id === "" ? null : id)}
           onDismiss={() => setOpen(false)}
         />

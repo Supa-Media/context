@@ -76,7 +76,7 @@ export default function NoteLinkRoute() {
   if (address === null) {
     return (
       <DeadLinkScreen
-        title="That note link is not one we can read"
+        title="Link not readable"
         /*
           The example is built by the grammar rather than spelled out, so the
           shape somebody is shown cannot drift from the one that just rejected
@@ -103,8 +103,8 @@ function SignedInNoteLink({ address }: { address: NoteAddress }) {
   if (target.kind === "none" && !invitations?.some((invitation) => invitation.slug === address.slug)) {
     return (
       <DeadLinkScreen
-        title="This note isn't open to you"
-        detail={`Your account can't open this note in @${address.slug}. It may have been moved, or not shared with you. Ask whoever sent it, or Tex in the chat, to share it with you.`}
+        title="No access"
+        detail={`Your account can't open this note in @${address.slug}. Ask whoever sent it, or Tex in the chat, to share it with you.`}
       />
     );
   }

@@ -291,6 +291,16 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.label, 1.55),
     color: colors.muted,
   },
+  /**
+   * The desktop status bar's words: sans, meta size (12), muted. Facts, not
+   * labels, so no tracking and no mono face (the mock's bar is prose).
+   */
+  statusBar: {
+    fontFamily: fonts.body,
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.4),
+    color: colors.muted,
+  },
   /** `.note h3`. */
   noteTitle: {
     fontFamily: fonts.display,
@@ -319,6 +329,18 @@ const variantsFor = (colors: Colors) => ({
     fontFamily: fonts.body,
     fontSize: t.meta,
     lineHeight: leading(t.meta, 1.5),
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  /**
+   * A group heading on a phone page ("Today", "Previous 7 days"): sentence
+   * case, muted, semibold, no tracking. `eyebrow` stays the uppercase label
+   * everywhere else; this is the phone's home-page heading (Sayo's mock).
+   */
+  sectionHead: {
+    fontFamily: fonts.body,
+    fontSize: t.ui,
+    lineHeight: leading(t.ui, 1.4),
     fontWeight: "600",
     color: colors.muted,
   },

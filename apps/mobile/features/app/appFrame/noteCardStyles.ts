@@ -6,9 +6,15 @@ import type { Colors } from "../../design/theme";
 const NO_DRAG_REGION = { WebkitAppRegion: "no-drag" } as unknown as ViewStyle;
 
 /** The note card's insets from the tree, the window's top and the panel, as the mock draws them. */
-export const CARD_LEFT = 8;
-const CARD_TOP = 4;
-const CARD_RIGHT = 6;
+/*
+  Flat, not a floating card (Sayo's approved mock, Dev2 "yes" 9:00 PM ET Dec 9, and Dev2 9:04 PM ET "the whole app
+  in the style of those mocks"): the page sits on the window's ground with no inset, split from the tree and the
+  rail by the same hairlines. This reverses Dev2's Nov 20 "the page is a card on the chrome"; the one-line outline
+  rule of Nov 21 still holds.
+*/
+export const CARD_LEFT = 0;
+const CARD_TOP = 0;
+const CARD_RIGHT = 0;
 
 /** The frame's row with the right panel beside it, and the note card, spread into `makeStyles`. */
 export const noteCardStyles = (colors: Colors) =>

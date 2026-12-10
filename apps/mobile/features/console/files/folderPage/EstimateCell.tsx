@@ -13,10 +13,12 @@
  * first estimate is set from the row's right-click menu or the side panel.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
+import { anchorFromEvent } from "../../../design/components/menuAnchor";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -39,8 +41,7 @@ export function estimateLabel(estimate: Estimate | null): string {
 
 export function EstimateCell({ item, actions }: { item: FolderItem; actions: ItemActions }) {
   const styles = useThemedStyles(makeStyles);
-  const node = useRef<View>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null | undefined>(undefined);
+  const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined);
   const estimate = estimateOf(item.properties);
   const edit = actions.onChoose;
   if (edit === null)
@@ -57,12 +58,9 @@ export function EstimateCell({ item, actions }: { item: FolderItem; actions: Ite
     );
   const open = anchor !== undefined;
   return (
-    <View ref={node} collapsable={false} style={styles.cell}>
+    <View collapsable={false} style={styles.cell}>
       <Pressable
-        onPress={() => {
-          setAnchor(null);
-          node.current?.measureInWindow?.((x, y, _width, height) => setAnchor({ x, y: y + height + 4 }));
-        }}
+        onPress={(event) => setAnchor(anchorFromEvent(event) ?? null)}
         role="button"
         aria-haspopup="menu"
         aria-expanded={open}

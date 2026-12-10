@@ -72,6 +72,7 @@ import type { ActionCtx } from "./_generated/server";
 import { hashToken } from "./functions/lib/crypto";
 import { logIngest } from "./functions/lib/ingestLog";
 import { DEV_SIGN_IN_PATH, devSignInCodeHandler, devSignInRoute } from "./functions/lib/devSignInRoute";
+import { withOneSignInRoutes } from "./functions/lib/oneSignIn/routes";
 import {
   badRequest,
   json,
@@ -723,7 +724,6 @@ http.route({ path: "/api/sheets/rows", method: "POST", handler: sheetRows });
 /** A persona code for a supa.media developer behind Cloudflare Access; previews and staging only, 404 elsewhere. */
 export const devSignInCode = devSignInRoute(devSignInCodeHandler);
 http.route({ path: DEV_SIGN_IN_PATH, method: "POST", handler: devSignInCode });
-
 export const gatewayUsage = gatewayRoute(signals.gatewayUsageHandler);
 /** The hourly Context usage run's read (`functions/usagePeople.ts`). */
 export const gatewayUsageExport = gatewayRoute(gatewayUsageExportHandler);
@@ -997,4 +997,4 @@ http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWor
 /* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`), a bot's helpers, and a person's own onboarding state for their Tex (`texOnboarding.ts`). */
 for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES, ...sessions.STAGING_PERSONA_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
 
-export default http;
+export default withOneSignInRoutes(http); // with sign-in step 3's Google round trip, 404 unless CONTEXT_ONE_SIGNIN is on
