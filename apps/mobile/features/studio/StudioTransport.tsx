@@ -38,7 +38,7 @@ export function StudioTransport({ player, rows, total }: { player: StudioPlayer;
       </Text>
       <View style={styles.track} accessibilityLabel={`Scene position ${castTimeLabel(player.time)}`}>
         <View style={styles.rule}>
-          <View style={[styles.fill, { width: `${progress * 100}%` }]} />
+          <View style={[styles.fill, { width: `${progress * 100}%` }]} testID="studio-progress" />
         </View>
         {rows.map((row) =>
           row.at === null ? null : (
@@ -72,11 +72,12 @@ const makeStyles = (colors: Colors) =>
     square: { width: 44, height: 44, borderRadius: radii.xl, alignItems: "center", justifyContent: "center" },
     time: { width: 92, color: colors.muted },
     track: { flex: 1, height: 44, justifyContent: "center" },
-    rule: { height: 6, borderRadius: 3, backgroundColor: colors.lineStrong, overflow: "hidden" },
-    fill: { height: 6, backgroundColor: colors.accent },
+    rule: { height: 2, borderRadius: 1, backgroundColor: colors.lineStrong, overflow: "hidden" },
+    // Ink, as the mock draws progress: no blue fill (guide, Dec 9 rebuild).
+    fill: { height: 2, backgroundColor: colors.text },
     tick: { position: "absolute", top: 0, width: 20, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" },
     tickMark: { width: 2, height: 14, borderRadius: 1, backgroundColor: colors.muted },
-    tickPlayed: { backgroundColor: colors.accent },
+    tickPlayed: { backgroundColor: colors.text },
     loop: { flexDirection: "row", height: 44, alignItems: "center", gap: space.x2 },
     loopText: { color: colors.text2 },
   });
