@@ -2,6 +2,7 @@ import { useMapFolderCount } from "../map/live/mapCounts";
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
+import { HereMark } from "../../design/components/HereMark";
 import { Icon } from "../../design/components/Icon";
 import { Reveal } from "../../design/components/Reveal";
 import { useArrivals } from "../../design/useArrivals";
@@ -28,7 +29,7 @@ import { isTextFilePath } from "@context/shared/src/fileKinds.cjs";
  * The folder tree.
  *
  * `.tnode` from `docs/design/console-mockup.html`: a 13px indent per level, a
- * quiet trailing marker, the selected row washed in accent.
+ * quiet trailing marker, the open note's name on the "where you are" highlighter.
  *
  * ## Why the markers look the way they do
  *
@@ -278,6 +279,7 @@ function FileRow({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const sheetRow = row.kind === "file" && isSheetPath(row.path);
+  const name = sheetRow ? row.label.replace(/\.csv$/i, "") : row.label;
   // Only while the live map is open, and only on a top folder: see `mapCounts.ts`.
   const mapCount = useMapFolderCount(workspaceId, row.kind === "folder" && row.depth === 0 ? row.path : null);
   const interactions = useRowInteractions({
@@ -304,23 +306,6 @@ function FileRow({
     >
       {/* A folder dropped here goes above or below this row: `TreeDropLine`. */}
       {drop === "above" || drop === "below" ? <TreeDropLine side={drop} left={indentFor(row.depth) + 16} /> : null}
-      {/*
-        THE SELECTED ROW'S ACCENT BAR.
-
-        A 2×14 stub at the row's leading edge, at the column's own margin
-        rather than at the name's indent, so every selected row marks the same
-        vertical line however deep it sits. That is the whole reason it is
-        drawn here, on the row, instead of as a left border on `PressRow`: a
-        border would move inward with `paddingLeft` and a file five levels down
-        would mark a different line than its folder.
-
-        It replaces tinting the label: selection used to be `accentDim` behind
-        `accentText`, which recoloured the *name* — and a tree is a list of
-        names, so the one you have open was the one drawn in a different hue
-        from every other. The canvas keeps the name in `text` and moves the
-        accent out of it.
-      */}
-      {row.selected ? <View style={styles.selectedBar} aria-hidden /> : null}
       <PressRow
         accessibilityLabel={withAgentMark(
           marked
@@ -338,7 +323,6 @@ function FileRow({
           { paddingLeft: indentFor(row.depth) },
         ])}
         hoverStyle={styles.nodeHover}
-        selectedStyle={styles.nodeSelected}
         // Unconditional: `useRowInteractions` already returns nothing to
         // spread when there is no menu, and one copy of that rule is the point
         // — a second one here is the copy that would drift.
@@ -376,13 +360,22 @@ function FileRow({
             />
           )}
         </View>
-        <Text
-          variant="tree"
-          numberOfLines={1}
-          style={[styles.label, row.selected && styles.nodeSelectedLabel]}
-        >
-          {sheetRow ? row.label.replace(/\.csv$/i, "") : row.label}
-        </Text>
+        {/*
+          The open note's name sits on the "where you are" highlighter
+          (`HereMark`), drawn behind the name only. Its own row is not washed:
+          the UI guide keeps the row plain and marks the name.
+        */}
+        {row.selected ? (
+          <HereMark seed={row.path} testID="tree-here">
+            <Text variant="tree" numberOfLines={1} style={[styles.label, styles.nodeSelectedLabel]}>
+              {name}
+            </Text>
+          </HereMark>
+        ) : (
+          <Text variant="tree" numberOfLines={1} style={[styles.label, marked && styles.labelNew]}>
+            {name}
+          </Text>
+        )}
         {/* A sheet's name without its extension, and `.csv` after it in grey, so it reads apart from a note. */}
         {sheetRow ? (
           <Text variant="treeMeta" style={styles.sheetExt} testID="tree-sheet-ext">
@@ -398,16 +391,12 @@ function FileRow({
         */}
         {sync === null ? null : <SyncMarkDot mark={sync} />}
         {/*
-          The activity mark: 5pt of petrol at the trailing edge, and the whole
-          of what this feature adds to the tree.
-
-          Inside the pressable, like the sync dot and for the same reason: it
-          changes nothing and pressing it should open the row. After the sync
-          dot because the two answer different questions and the order is the
-          order of urgency — "your edit has not landed" is about you and now,
+          Something under this row is new to you: its name is drawn bold, not
+          with a dot (UI guide: no coloured dots). The accessibility label
+          still says ", new". After the sync mark because the order is the
+          order of urgency: "your edit has not landed" is about you and now,
           "somebody else changed this" is about them and earlier.
         */}
-        {marked ? <View style={styles.newDot} aria-hidden /> : null}
         {/*
           The agent mark, last: it is about somebody else's tool and the
           last few minutes, the least urgent of the three. Its words are in
@@ -556,22 +545,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     position: "relative",
   },
 
-  /** See its use site. `left: 8` is the column's margin, not the row's indent. */
-  selectedBar: {
-    position: "absolute",
-    /*
-      Above the row's own pressable, which is a *later* sibling in the tree and
-      would otherwise paint over it — an absolutely positioned element with no
-      stacking context of its own still follows document order.
-    */
-    zIndex: 1,
-    left: 8,
-    top: 7,
-    width: 2,
-    height: 14,
-    borderRadius: radii.pill,
-    backgroundColor: colors.accent,
-  },
   /**
    * The folder a drop would go into: a wash on the whole row.
    *
@@ -591,31 +564,17 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   nodeGrow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   nodeHover: { backgroundColor: colors.surface3 },
-  /** A neutral lift, not an accent wash — the bar carries the accent. */
-  nodeSelected: { backgroundColor: colors.rowSelected },
-  /** The name you are reading is the emphasised one: weight, not hue. */
-  nodeSelectedLabel: { color: colors.text, fontWeight: "500" },
+  /** The open note's name: in `text` and heavier, on the `HereMark` highlighter. */
+  nodeSelectedLabel: { color: colors.text, fontWeight: "600" },
+  /** Something new under a name: the name is bold, not dotted (UI guide: no dots). */
+  labelNew: { color: colors.text, fontWeight: "600" },
   chevron: { width: 10, alignItems: "center", justifyContent: "center" },
   /** The folder's glyph: 16pt of room, with the gap after it the name needs. */
   glyph: { width: 16, marginRight: 4, alignItems: "center", justifyContent: "center" },
   /** Shrinks before the sync mark after it does — a long name ellipsises, the mark stays. */
-  label: { flexShrink: 1, minWidth: 0 },
+  label: { flexShrink: 1, minWidth: 0, color: colors.text2 },
   sheetExt: { color: colors.chromeMuted, marginLeft: "auto", paddingLeft: 6 },
 
-  /**
-   * Something under this row is new to you.
-   *
-   * 5pt, petrol, and never a number. A count here would have to be a count of
-   * things the reader may not all be able to see, and the one honest number —
-   * the one in the foot line — is already one press away.
-   */
-  newDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginLeft: space.x2,
-    backgroundColor: colors.accent,
-  },
   /** The live map's count on a top folder, in the tree's quiet meta type, tabular so it does not jitter. */
   mapCount: { marginLeft: space.x2, color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
 
