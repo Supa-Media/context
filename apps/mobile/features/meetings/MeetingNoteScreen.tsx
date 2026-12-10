@@ -895,11 +895,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   actions: { flexDirection: "row", gap: 9 },
   action: { flex: 1, alignSelf: "stretch" },
-  // The shared Button's lg padding is 18. Three of these in a phone's equal
-  // thirds leave "Copy note" 15px short and it draws as "Copy ..."; this row
-  // keeps the flush padding the bespoke boxes had, so all three labels fit at
-  // 390 as they did before the swap. Invisible at a pointer width, where the
-  // boxes are hundreds of points wide and the label is centred either way.
   actionFlush: { flex: 1, alignSelf: "stretch", paddingHorizontal: 0 },
   // The transcript disclosure keeps its own box: it reports expanded state, which the shared Button does not.
   toggleBox: {
