@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Grow, Row } from "../../../design/components/Card";
 import { Icon, type IconName } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
-import { leading, pointerType, space } from "../../../design/tokens";
+import { fonts, leading, pointerType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 
 /**
@@ -93,12 +93,16 @@ export function FlatRow({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    /* Libron 600 at the title size, the note page's own title (UI guide 1, "title"). */
     title: {
-      fontSize: pointerType.h2,
-      lineHeight: leading(pointerType.h2, 1.3),
+      fontFamily: fonts.reading,
+      fontSize: pointerType.title,
+      lineHeight: leading(pointerType.title, 1.3),
+      fontWeight: "600",
       color: colors.text,
     },
-    lede: { marginTop: 2, marginBottom: 0 },
+    /* Pulled up under the title: the page's groups are 24 apart, its title and line 8. */
+    lede: { marginTop: -space.x4, marginBottom: 0 },
     group: { gap: space.x2 },
     heading: {
       fontSize: pointerType.ui,
