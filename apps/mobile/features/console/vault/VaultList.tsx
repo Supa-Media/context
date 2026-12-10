@@ -520,7 +520,7 @@ function VaultDetail({
                 <Text variant="rowTitle">{client.name ?? "An AI"}</Text>
                 <Text variant="rowSub">{vaultClientLine(client, proxy.uses, now)}</Text>
               </View>
-              <CutButton label="Cut off" disabled={busy} testID={`vault-cut-${client.id}`} onPress={() => onCutOff(entry.entryId, client.id)} />
+              <CutButton label="Cut off" disabled={busy} style={{ alignSelf: "center" }} testID={`vault-cut-${client.id}`} onPress={() => onCutOff(entry.entryId, client.id)} />
             </View>
           ))}
           {refused.map((no) => (

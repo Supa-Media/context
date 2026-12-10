@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Linking, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions } from "react-native";
+import { Linking, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Link } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { writeClipboard } from "../design/clipboard";
+import { Button } from "../design/components/Button";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { fonts, leading, pointerType as t } from "../design/tokens";
 import { PLATFORM_ORIGIN } from "../site/host";
@@ -100,7 +101,7 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
               <RNText style={styles.agentTitle}>{AGENT_CARD_TITLE}</RNText>
               <RNText style={styles.small}>{AGENT_CARD_LEAD}</RNText>
             </View>
-            <CopyButton text={agentInstructions(tab)} label="Copy instructions" primary testID="install-agent-copy" />
+            <CopyButton text={agentInstructions(tab)} label="Copy instructions" primary style={{ alignSelf: "center" }} testID="install-agent-copy" />
           </View>
           <Pressable onPress={() => setShowPrompt((v) => !v)} accessibilityRole="button" testID="install-agent-toggle">
             <RNText style={[styles.small, styles.link]}>{showPrompt ? "Hide them" : "Show them"}</RNText>
@@ -164,8 +165,7 @@ function Code({ lines, narrow }: { lines: readonly string[]; narrow: boolean }) 
   );
 }
 
-function CopyButton({ text, label, primary = false, small = false, testID }: { text: string; label: string; primary?: boolean; small?: boolean; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
+function CopyButton({ text, label, primary = false, small = false, style, testID }: { text: string; label: string; primary?: boolean; small?: boolean; style?: ViewStyle; testID?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (await writeClipboard(text)) {
@@ -174,26 +174,19 @@ function CopyButton({ text, label, primary = false, small = false, testID }: { t
     }
   };
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      label={copied ? "Copied" : label}
+      kind={primary ? "primary" : "quiet"}
+      size={small ? "sm" : "md"}
+      style={style}
       onPress={() => void copy()}
-      style={[styles.btn, primary ? styles.btnPrimary : null, small ? styles.btnSmall : null]}
       testID={testID}
-    >
-      <RNText style={[styles.btnText, primary ? styles.btnTextPrimary : null, small ? styles.btnTextSmall : null]}>
-        {copied ? "Copied" : label}
-      </RNText>
-    </Pressable>
+    />
   );
 }
 
 function DownloadButton({ link }: { link: InstallLink }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable accessibilityRole="link" onPress={() => openDownload(link.href)} style={[styles.btn, link.primary ? styles.btnPrimary : null]}>
-      <RNText style={[styles.btnText, link.primary ? styles.btnTextPrimary : null]}>{link.label}</RNText>
-    </Pressable>
-  );
+  return <Button label={link.label} kind={link.primary ? "primary" : "quiet"} onPress={() => openDownload(link.href)} />;
 }
 
 /** The router redirects these to the newest release; they are not app routes. */
@@ -227,12 +220,6 @@ const makeStyles = (colors: Colors) =>
     small: { fontFamily: fonts.body, fontSize: t.ui, lineHeight: leading(t.ui, 1.45), color: colors.muted },
     link: { color: colors.accent },
     buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
-    btn: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: colors.surface, alignSelf: "flex-start" },
-    btnPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
-    btnSmall: { paddingVertical: 3, paddingHorizontal: 8, borderRadius: radii.sm, backgroundColor: colors.surface2 },
-    btnText: { fontFamily: fonts.body, fontSize: t.lede, color: colors.text },
-    btnTextPrimary: { color: colors.ink, fontWeight: "600" },
-    btnTextSmall: { fontSize: t.meta, color: colors.text2 },
     code: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2, borderRadius: radii.sm, paddingVertical: 10, paddingLeft: 12, paddingRight: 8 },
     codeText: { flex: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },
     codeWrap: { overflowWrap: "anywhere" } as object,

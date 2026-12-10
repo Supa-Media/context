@@ -6,7 +6,7 @@
 
 import { useMemo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Pill, Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { Button, Pill, Text, TextField, space, useThemedStyles, type Colors } from "../design";
 import { Panel, useCompact } from "./AdminKit";
 import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
 import {
@@ -39,12 +39,7 @@ const changed = (row: AiNoteRow) => (row.updatedAt === null ? "" : relativeTime(
 
 /** The page's one filled button size: the console's mini, in the accent. */
 export function Primary({ label, onPress, disabled = false, testID }: { label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable role="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[styles.primary, disabled && styles.primaryOff]} testID={testID}>
-      <Text variant="mini" style={styles.primaryLabel}>{label}</Text>
-    </Pressable>
-  );
+  return <Button label={label} kind="primary" size="md" disabled={disabled} onPress={onPress} style={{ alignSelf: "center" }} testID={testID} />;
 }
 
 function Find({ noun, count, value, onChange, action }: { noun: string; count: number; value: string; onChange: (value: string) => void; action?: ReactNode }) {
@@ -429,9 +424,6 @@ export function ResultsTable({ rows, query, onQuery, onOpen }: { rows: readonly 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    primary: { backgroundColor: colors.accent, borderRadius: radii.sm, paddingVertical: 8, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
-    primaryOff: { opacity: 0.4 },
-    primaryLabel: { color: colors.ink, fontWeight: "700" },
     findRow: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     find: { flex: 1 },
     tiles: { flexDirection: "row", flexWrap: "wrap", gap: space.x3 },

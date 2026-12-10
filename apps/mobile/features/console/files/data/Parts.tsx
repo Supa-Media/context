@@ -5,7 +5,7 @@
  * 12.5 are 12; 10.5 is 11) and radii are the app's tokens.
  */
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
@@ -41,7 +41,7 @@ export function SectionLink({ label, onPress }: { label: string; onPress: () => 
 /**
  * A data page's button: the shared `Button` (solid primary, or the 1px outline for the rest) at the
  * place's size, 36 on a desktop and 44 on a phone, stretched in a row there. A square one is only its
- * glyph, drawn as an outline box.
+ * glyph, drawn with the shared icon Button (muted at rest, text and name on hover, 44 touch).
  */
 export function DataButton({
   label,
@@ -61,35 +61,34 @@ export function DataButton({
   square?: boolean;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const [hovered, setHovered] = useState(false);
-  if (!square) {
+  const size = compact ? "lg" : "md";
+  const style = compact ? (square ? { flexGrow: 0, flexBasis: 44 } : { flexGrow: 1, flexBasis: 0 }) : undefined;
+  if (square) {
     return (
       <Button
         label={label}
-        kind={kind === "pri" ? "primary" : "quiet"}
-        size={compact ? "lg" : "md"}
-        {...(leading === undefined ? {} : { leading })}
-        onPress={() => onPress({ x: 0, y: 0 })}
-        {...(testID === undefined ? {} : { testID })}
-        {...(compact ? { style: { flexGrow: 1, flexBasis: 0 } } : {})}
+        kind="icon"
+        size={size}
+        icon={() => leading}
+        onPress={(event) => onPress({ x: event.nativeEvent.pageX ?? 0, y: event.nativeEvent.pageY ?? 0 })}
+        style={style}
+        testID={testID}
       />
     );
   }
   return (
-    <Pressable
-      role="button"
-      accessibilityLabel={label}
+    <Button
+      label={label}
+      kind={kind === "pri" ? "primary" : "quiet"}
+      size={size}
+      leading={leading}
       onPress={(event) => onPress({ x: event.nativeEvent.pageX ?? 0, y: event.nativeEvent.pageY ?? 0 })}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
+      style={style}
       testID={testID}
-      style={({ pressed }) => [styles.square, compact && styles.squareCompact, hovered && styles.hover, pressed && styles.pressed]}
-    >
-      {leading}
-    </Pressable>
+    />
   );
 }
+
 
 /**
  * A metric's recent periods as a muted trend, at the board's 48 × 16 (18 on a phone). Always the
@@ -190,9 +189,6 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       flexShrink: 0,
     },
-    squareCompact: { width: 44, height: 44 },
-    hover: { opacity: 0.9 },
-    pressed: { opacity: 0.82 },
     value: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text, flexShrink: 0, fontVariant: ["tabular-nums"] },
     valueCompact: { fontSize: touchType.ui, lineHeight: 20 },
     hiddenValue: { color: colors.muted, fontWeight: "500" },

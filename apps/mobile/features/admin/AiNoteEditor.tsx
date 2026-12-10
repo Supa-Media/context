@@ -130,8 +130,8 @@ export function AiNoteEditor({
           {isSkill && row ? <Pill tone={proved.length > 0 ? "ok" : "neutral"}>{proved.length > 0 ? `proved by ${proved.map((test) => test.name).join(", ")}` : "no test covers it"}</Pill> : null}
         </View>
         <View style={styles.actions}>
-          {target !== null ? <Button label="Open in notes" onPress={() => onOpenInNotes(target)} testID="admin-ai-editor-open" /> : null}
-          <Button label={savedOnce && !dirty ? "Done" : "Cancel"} onPress={() => onClose(savedOnce)} testID="admin-ai-editor-cancel" />
+          {target !== null ? <Button label="Open in notes" style={{ alignSelf: "center" }} onPress={() => onOpenInNotes(target)} testID="admin-ai-editor-open" /> : null}
+          <Button label={savedOnce && !dirty ? "Done" : "Cancel"} style={{ alignSelf: "center" }} onPress={() => onClose(savedOnce)} testID="admin-ai-editor-cancel" />
           <Primary label={busy ? "Saving…" : "Save"} disabled={!dirty || busy || state.kind !== "ready" || state.readOnly} onPress={() => void onSave()} testID="admin-ai-editor-save" />
         </View>
       </View>

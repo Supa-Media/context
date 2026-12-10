@@ -7,6 +7,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
+import { Button } from "../../design/components/Button";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -141,17 +142,15 @@ export function MailMessage({
               {children}
             </View>
             {hovered && onReply !== undefined ? (
-              <Pressable
-                onPress={onReply}
-                accessibilityRole="button"
+              <Button
+                kind="quiet"
+                size="sm"
+                label="Reply in thread"
                 accessibilityLabel="Reply in a thread"
+                onPress={onReply}
                 style={styles.replyKey}
                 testID="mail-reply-in-thread"
-              >
-                <Text variant="treeMeta" style={styles.replyWord}>
-                  Reply in thread
-                </Text>
-              </Pressable>
+              />
             ) : null}
           </>
         )}
@@ -275,6 +274,5 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.line,
       backgroundColor: colors.cardSurface,
     },
-    replyWord: { color: colors.text, fontWeight: "600" },
     repliesWord: { color: colors.accent, fontWeight: "700", flexShrink: 0 },
   });
