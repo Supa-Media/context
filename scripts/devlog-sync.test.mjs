@@ -278,7 +278,7 @@ test("the sync workflow is off until the owner turns it on, and can only write d
   const sync = workflow("devlog-sync.yml");
   assert.match(sync, /\n    if: \$\{\{ vars\.DEVLOG_SYNC == 'on' \}\}\n/);
   assert.match(sync, /permissions:\n  contents: write\n\n/);
-  assert.match(sync, /schedule:\n    - cron: "\d+ \* \* \* \*"/);
+  assert.match(sync, /schedule:\n(?:    #.*\n)*    - cron: "\d+ \d+ \* \* \*"/); // once a day (Seyi, 2026-12-10)
   assert.match(sync, /workflow_dispatch:/);
   assert.match(
     sync,

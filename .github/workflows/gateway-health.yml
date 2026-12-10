@@ -34,11 +34,10 @@ name: Gateway Health
 
 on:
   schedule:
-    # Every 15 minutes. GitHub delays scheduled runs under load and may drop
-    # them entirely, so this is a floor on detection time, never a guarantee —
-    # it is uptime monitoring good enough to catch an outage in minutes, not a
-    # replacement for a paid monitor with an SLA.
-    - cron: "*/15 * * * *"
+    # Once a day at 06:13 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was every 15 minutes.
+    # GitHub delays scheduled runs under load and may drop them entirely, so this is a floor on detection time, never
+    # a guarantee, and not a replacement for a paid monitor with an SLA.
+    - cron: "13 6 * * *"
   workflow_dispatch:
     inputs:
       origin:

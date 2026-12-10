@@ -1,4 +1,4 @@
-# Is any MCP call slower than its bar? Every hour over the last day, and 20
+# Is any MCP call slower than its bar? Once a day over the last day, and 20
 # minutes after each production deploy, read production's own server-side timings and go red when
 # a call's median crosses its budget (`scripts/mcp-speed-budgets.mjs`, which
 # holds the bars and why). Names and times only, never a path, a word or a
@@ -7,7 +7,8 @@ name: MCP Speed Budgets
 
 on:
   schedule:
-    - cron: "41 * * * *"
+    # Once a day at 10:41 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was hourly. It reads the last day.
+    - cron: "41 10 * * *"
   workflow_run:
     workflows: ["Deploy to Production"]
     types: [completed]
