@@ -87,11 +87,11 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
   /*
     The Trash page is `?trash=1` on this page, in the document slot, as
     the map is (`trash/TrashRouteContext.tsx`): the file list's last row
-    on a pointer layout (the approved mock, #677), and on a phone a row of the @name menu on Inbox,
+    on a pointer layout (the approved mock, PR 677), and on a phone a row of the @name menu on Inbox,
     since Folders left its Trash line off for board 2 (2026-10-17).
   */
   {
-    // The file list's last row on a pointer layout again (Steve, Dec 9; the approved mock, #677).
+    // The file list's last row on a pointer layout again (Steve, Dec 9; the approved mock, PR 677).
     surface: "the Trash page, from Trash, the file list's last row",
     control: {
       file: "features/console/files/explorer/ExplorerTree.tsx",

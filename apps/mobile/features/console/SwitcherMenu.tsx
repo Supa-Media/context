@@ -372,7 +372,7 @@ export function SwitcherMenu({
     ...(onSignOut && canReport
       ? [{ id: "feedback", label: "Send feedback", leading: glyph("bug"), testID: "switcher-feedback" }]
       : []),
-    // A pointer layout's file list ends with Trash (#677, the approved mock); the phone's card keeps it.
+    // A pointer layout's file list ends with Trash (PR 677, the approved mock); the phone's card keeps it.
     ...(phoneNamed && trash !== undefined
       ? [{ id: "trash", label: "Trash", leading: glyph("trash"), testID: "switcher-trash" }]
       : []),
@@ -519,7 +519,7 @@ export function SwitcherMenu({
           ) : null}
         </PressRow>
         </View>
-        {/* The same box as the pointer's, opened under its button: no bottom sheet (the approved mock, #661). */}
+        {/* The same box as the pointer's, opened under its button: no bottom sheet (the approved mock, PR 661). */}
         {anchor === null ? null : (
           <AccountCard anchor={anchor} sections={sections} onSelect={select} onDismiss={() => setAnchor(null)} />
         )}

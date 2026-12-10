@@ -383,13 +383,13 @@ describe("the homepage is the console's frame", () => {
     switcher, drawn as a "Sign in" pill for a visitor, and it opens the same
     rows as a bottom sheet (screen 9).
   */
-  test("a phone visitor's account slot is a Sign in pill opening the same sheet", async () => {
+  test("a phone visitor's account slot is a Sign in pill opening the same card", async () => {
     const home = mountHome(390);
     const pill = home.find("account-sign-in-pill");
     expect(pill).not.toBeNull();
     expect(pill!.textContent).toContain("Sign in");
     home.press(home.find("account-menu"));
-    expect(home.find("menu-sheet")).not.toBeNull();
+    expect(home.find("account-card")).not.toBeNull();
     // Invite-only: one row, "Sign in or join", and no "Create workspace".
     expect(home.find("switcher-sign-in")!.textContent).toContain("Sign in or join");
     expect(home.find("switcher-create-account")).toBeNull();
