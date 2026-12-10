@@ -195,7 +195,7 @@ test("the kind line can't be stepped around: a card with no kind: person is stil
 test("a person card is never relayed live while the seat is on, so no peer's editor commits another's seat edit", async () => {
   const { enqueueLiveRelay, heldFromLiveRelay } = await import("../src/presenceRoom/liveRelay.js");
   assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "on" }, "areas/people/wren.md"), true);
-  assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "@seyi" }, "2-areas/people/wren.md"), true);
+  assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "@wren" }, "2-areas/people/wren.md"), true);
   assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "on" }, "areas/product/about.md"), false);
   assert.equal(heldFromLiveRelay({}, "areas/people/wren.md"), false, "with the seat off, person cards relay as before");
   assert.equal(heldFromLiveRelay({ CONTEXT_DELEGATE_SEAT: "off" }, "areas/people/wren.md"), false);
