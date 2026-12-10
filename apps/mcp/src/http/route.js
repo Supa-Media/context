@@ -66,6 +66,7 @@ import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
 import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
+import { SEAT_PATH, handleSeat } from "../live/seatRoute.js";
 import { handleLiveTicket, LIVE_TICKET_PATH } from "../live/ticket.js";
 import { FILE_OP_PATHS, handleFileOp } from "../live/fileOpsRoute.js";
 import { handleInbox } from "../ingestion/inboxRoute.js";
@@ -315,6 +316,8 @@ export async function route(request, env, ctx) {
     const mailNotesRoute = path === MAIL_NOTES_PATH;
     // The Areas page's metric readings, worked out from the sheets the reader may read (`live/metricsRoute.js`).
     const metricsRoute = path === METRICS_PATH;
+    // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
+    const seatRoute = path === SEAT_PATH;
     // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
     const grantRoute = GRANT_PATHS.has(path);
     if (
@@ -336,6 +339,7 @@ export async function route(request, env, ctx) {
       trashListRoute ||
       mailNotesRoute ||
       metricsRoute ||
+      seatRoute ||
       grantRoute ||
       appRoute ||
       texPageRoute ||
@@ -463,6 +467,11 @@ export async function route(request, env, ctx) {
       if (trashListRoute) return handleTrashList(request, store, session);
       if (mailNotesRoute) return handleMailNotes(request, store, session);
       if (metricsRoute) return handleMetrics(request, store, session);
+      if (seatRoute) {
+        // The seat is the session's own person's (`personSeat.js` reads who from the actor).
+        store.actor = actorFor(session);
+        return handleSeat(request, store, session);
+      }
       if (noteWriteRoute) {
         // The save's change is recorded as this person's, from the app (`activity/record.js`).
         store.actor = actorFor(session);

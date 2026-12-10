@@ -141,7 +141,7 @@ export async function askMailGateway(options: {
 }
 
 /** As `askMailGateway`, with the status: `{status, body}` of the last answer, or null where none came. */
-async function askMailGatewayFor(options: {
+export async function askMailGatewayFor(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   body: Record<string, unknown>;

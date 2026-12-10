@@ -435,6 +435,7 @@ export function AreasView(props: AreasViewProps) {
           {...(handle === undefined ? {} : { workspace: handle })}
           {...(hooks === undefined ? {} : { hooks })}
           routineState={routineState}
+          {...(host?.seat === undefined ? {} : { seat: host.seat })}
         />
       ) : view === "chart" ? (
         <AreasChart

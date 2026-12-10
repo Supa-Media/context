@@ -59,6 +59,7 @@ import { useHomeView } from "../../home/homeView";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
+import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
 
 /** Filed today before `activity.md` has answered: nothing, one array so Inbox does not redraw. */
 const NO_ENTRIES: readonly InboxActivity[] = [];
@@ -162,6 +163,8 @@ export function BrowseDocument({
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
   const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // project comments and lifecycle, on for everyone
+  // The bots page's delegate bar asks the gateway, which knows whether the seat is on for this reader (SUPA-194).
+  const seat = useSeatIO(data.visitor !== undefined ? undefined : current?.id);
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
@@ -176,9 +179,10 @@ export function BrowseDocument({
               .flatMap((member) => [member.name ?? "", member.email ?? ""])
               .filter((word) => word !== ""),
             ...(tasks === undefined ? {} : { tasks }),
+            ...(seat === undefined ? {} : { seat }),
             ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
           },
-    [folderLists, current?.id, current?.kind, people, memberNames, tasks, editing, commentsHost, lifecycleHost],
+    [folderLists, current?.id, current?.kind, people, memberNames, tasks, seat, editing, commentsHost, lifecycleHost],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.

@@ -414,3 +414,24 @@ test("an agent's change to a project's priority lands at once", { skip }, withBu
   // The app's old answering door is gone with the proposals.
   assert.notEqual((await send(w, `/@${SLUG}/files/proposals`, { export: true })).status, 200);
 }));
+
+test("the app's save is held by the delegate seat's guard: another person's seat is not changed from the app (SUPA-194)", { skip }, withBucket(async () => {
+  const w = await world();
+  w.env.CONTEXT_DELEGATE_SEAT = "on";
+  const CARD_KEY = "notes/0199a000-0000-7000-8000-000000000020.md";
+  const card = '---\nkind: person\nholder: "@bob"\ndelegate: Rex\n---\n\n# Bob\n';
+  w.object.store.rows.put([
+    { id: "d-people", path: "areas/people", kind: "folder", at: 5 },
+    { id: "f-bob", path: "areas/people/bob.md", kind: "file", at: 6, storageKey: CARD_KEY, noteId: "0199a000-0000-7000-8000-000000000020", etag: "e-bob" },
+  ]);
+  await w.object.store.objects.put(CARD_KEY, card);
+  const first = await open(w, "areas/people/bob.md");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const refused = await save(w, { path: "areas/people/bob.md", text: card.replace("delegate: Rex", "delegate: Quill"), expectedEtag: first.body.etag });
+  assert.equal(refused.status, 403, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, "SEAT_READ_ONLY");
+  assert.equal(await stored(w, CARD_KEY), card, "nothing was written");
+  // The rest of the card is any editor's to change, as before.
+  const edited = await save(w, { path: "areas/people/bob.md", text: card.replace("# Bob", "# Bob B."), expectedEtag: first.body.etag });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+}));
