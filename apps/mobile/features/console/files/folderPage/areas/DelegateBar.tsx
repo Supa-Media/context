@@ -41,8 +41,8 @@ export const SEAT_FIELDS: readonly { field: SeatField; label: string }[] = [
 
 const NOTE_ID = "__note";
 
-/** The menu for one field: the reader's own bots, the one set now checked, then why no one else's is there. */
-export function seatItems(state: SeatState, field: SeatField, faceOf: (who: string) => Face): MenuItem<string>[] {
+/** The menu for one field, as the mock draws it: the reader's own bots, the one set now checked, then why no one else's is there. */
+export function seatItems(state: SeatState, field: SeatField): MenuItem<string>[] {
   const now = (field === "seat" ? state.seat : state.dead_letter) ?? "";
   const bots = state.bots ?? [];
   return [
@@ -50,14 +50,13 @@ export function seatItems(state: SeatState, field: SeatField, faceOf: (who: stri
       id: bot.name,
       label: bot.name,
       checked: bot.name.toLowerCase() === now.toLowerCase(),
-      leading: <OwnerFace face={faceOf(bot.name)} size={18} />,
       testID: `seat-${field}-${bot.mail}`,
     })),
     { id: NOTE_ID, label: bots.length === 0 ? "You have no bots yet" : "Only your own bots are listed", disabled: true, separatorBefore: bots.length > 0 },
   ];
 }
 
-export function DelegateBar({ io, faceOf }: { io: SeatIO; faceOf: (who: string) => Face }) {
+export function DelegateBar({ io, faceOf, compact = false }: { io: SeatIO; faceOf: (who: string) => Face; compact?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const [state, setState] = useState<SeatState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -79,7 +78,7 @@ export function DelegateBar({ io, faceOf }: { io: SeatIO; faceOf: (who: string) 
     <View style={styles.bar} testID="delegate-bar">
       <View style={styles.pairs}>
         {SEAT_FIELDS.map(({ field, label }) => (
-          <SeatDrop key={field} field={field} label={label} state={state} faceOf={faceOf} onChoose={(bot) => void choose(field, bot)} />
+          <SeatDrop key={field} compact={compact} field={field} label={label} state={state} faceOf={faceOf} onChoose={(bot) => void choose(field, bot)} />
         ))}
       </View>
       {problem === null ? null : (
@@ -91,7 +90,7 @@ export function DelegateBar({ io, faceOf }: { io: SeatIO; faceOf: (who: string) 
   );
 }
 
-function SeatDrop({ field, label, state, faceOf, onChoose }: { field: SeatField; label: string; state: SeatState; faceOf: (who: string) => Face; onChoose: (bot: string) => void }) {
+function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact: boolean; field: SeatField; label: string; state: SeatState; faceOf: (who: string) => Face; onChoose: (bot: string) => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const trigger = useRef<View>(null);
@@ -104,7 +103,7 @@ function SeatDrop({ field, label, state, faceOf, onChoose }: { field: SeatField;
   };
   return (
     <View style={styles.pair}>
-      <Text variant="treeMeta" style={styles.key}>
+      <Text variant="treeMeta" style={[styles.key, compact && styles.keyPhone]}>
         {label}
       </Text>
       <View ref={trigger}>
@@ -113,21 +112,21 @@ function SeatDrop({ field, label, state, faceOf, onChoose }: { field: SeatField;
           ariaHasPopup="menu"
           ariaExpanded={open}
           radius={radii.sm}
-          style={styles.drop}
+          style={[styles.drop, compact && styles.dropPhone]}
           hoverStyle={styles.dropOn}
           testID={`delegate-bar-${field}`}
           onPress={show}
         >
           {value === "" ? null : <OwnerFace face={faceOf(value)} size={18} />}
-          <Text variant="tree" numberOfLines={1} style={value === "" ? styles.none : undefined}>
+          <Text variant={compact ? "treeTouch" : "tree"} numberOfLines={1} style={value === "" ? styles.none : undefined}>
             {value === "" ? "None" : value}
           </Text>
-          <Icon name="chevronDown" size={14} color={colors.muted} />
+          <Icon name="chevronDown" size={12} color={colors.muted} />
         </PressRow>
       </View>
       {open ? (
         <Menu<string>
-          items={seatItems(state, field, faceOf)}
+          items={seatItems(state, field)}
           title={label}
           anchor={anchor}
           onSelect={(id) => {
@@ -143,11 +142,15 @@ function SeatDrop({ field, label, state, faceOf, onChoose }: { field: SeatField;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    bar: { gap: space.x1, paddingVertical: 10, paddingHorizontal: space.x3, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.chipFill },
+    bar: { gap: space.x1, paddingVertical: 10, paddingHorizontal: space.x3, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.surface2 },
     pairs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, rowGap: space.x1 },
     pair: { flexDirection: "row", alignItems: "center", gap: 6 },
-    key: { color: colors.muted },
+    // Baseline with the value beside it (UI/UX audit, Dec 9); on a phone the two lines line up under each other.
+    key: { color: colors.muted, lineHeight: 18 },
+    keyPhone: { minWidth: 118 },
     drop: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingHorizontal: 6 },
+    // A thumb's target (UI guide §5).
+    dropPhone: { minHeight: 44 },
     dropOn: { backgroundColor: colors.chipFill },
     none: { color: colors.muted },
     problem: { color: colors.warnText },

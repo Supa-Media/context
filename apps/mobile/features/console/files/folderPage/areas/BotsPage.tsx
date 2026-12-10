@@ -151,8 +151,9 @@ export function BotsPage(props: BotsPageProps) {
   return (
     <BotLookupsScope lookups={lookups}>
     <View style={styles.page} testID="areas-bots-view">
-      {/* The reader's own seat, above the list (placement A, SUPA-194); drawn only while the seat is on for them. */}
-      {seat !== undefined && me !== undefined ? <DelegateBar io={seat} faceOf={faceOf} /> : null}
+      {/* The reader's own seat, above the list (placement A, SUPA-194); drawn only while the seat is on for them. The
+          gateway knows who is reading, so the bar never waits on the owner search that names the "Yours" group. */}
+      {seat === undefined ? null : <DelegateBar io={seat} faceOf={faceOf} compact={compact} />}
       {canEdit && create !== undefined && me !== undefined && bots.length > 0 ? (
         <AnyRefreshAll bots={bots} notes={notes} me={me} create={create} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
       ) : null}
