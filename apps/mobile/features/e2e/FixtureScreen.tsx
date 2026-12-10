@@ -1,3 +1,4 @@
+import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
 import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
@@ -213,7 +214,15 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     return (
       <AppFrameVisualFixture
         panel={first(params.panel) === "meetings"}
-        shape={tabs === undefined ? undefined : { tabs: fixtureTabs(Number(tabs)) }}
+        shape={{
+          ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
+          // The empty states drawn in the real window: a missing note, and nothing open (guide 7).
+          ...(first(params.at) === "notfound"
+            ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: "1-projects/old-plan.md", notFound: "1-projects/old-plan.md" } }) }
+            : first(params.at) === "nothing"
+              ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: null } }) }
+              : {}),
+        }}
       />
     );
   }
