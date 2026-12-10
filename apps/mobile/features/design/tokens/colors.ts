@@ -82,6 +82,10 @@ export const darkColors = {
 
   /** A selected row in the file tree, under its accent bar. */
   rowSelected: "#2B2825",
+  /**
+   * Where you are: the blue highlighter behind the open note's name and the current workspace (UI guide 4-layout-and-panels).
+   */
+  here: "#2E45BF",
 
   /**
    * THE APPLICATION, AS DEPICTED INSIDE A PAGE THAT IS NOT IT.
@@ -416,6 +420,10 @@ export const lightColors: Colors = {
    * draws it two steps down.
    */
   rowSelected: "#E6E1D6",
+  /**
+   * Where you are: the blue highlighter behind the open note's name and the current workspace (UI guide 4-layout-and-panels).
+   */
+  here: "#C3CDFA",
 
   /** Identical to the dark palette's, deliberately — see its note. */
   appSurface: "#201E1B",
