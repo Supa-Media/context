@@ -277,6 +277,7 @@ export const darkColors = {
   hintBorder: "rgba(138,155,242,0.16)",
   hintText: "#B9C3F7",
   hintStrong: "#D6DCFA",
+  hereWash: "#2E45BF",
 
   /** Syntax tints in the note preview. */
   codeKey: "#A3B0F5",
@@ -526,6 +527,7 @@ export const lightColors: Colors = {
   hintBorder: "rgba(42,69,207,0.22)",
   hintText: "#2A45CF",
   hintStrong: "#18287A",
+  hereWash: "#C3CDFA",
 
   /** Syntax tints in the note preview. */
   codeKey: "#22389F",

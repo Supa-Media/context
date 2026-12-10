@@ -10,6 +10,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { Explorer } from "../features/console/files/Explorer";
+import { TrashRouteProvider, type TrashRoute } from "../features/console/trash/TrashRouteContext";
 import type { FileBrowser } from "../features/console/files/browser";
 import { emptyEditor } from "../features/console/files/editor";
 import { narrowTree } from "../features/console/files/treeFilter";
@@ -114,7 +115,7 @@ function browser(calls: string[] = []): FileBrowser {
   } as unknown as FileBrowser;
 }
 
-function mount(calls: string[] = [], canEdit = true, dataSource = false): HTMLElement {
+function mount(calls: string[] = [], canEdit = true, dataSource = false, trash?: TrashRoute): HTMLElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -127,11 +128,15 @@ function mount(calls: string[] = [], canEdit = true, dataSource = false): HTMLEl
       createElement(
         SafeAreaProvider,
         { initialMetrics: METRICS },
-        createElement(Explorer, {
-          files: { ...browser(calls), canEdit },
-          contextLabel: "@somebody",
-          dataSource,
-        }),
+        createElement(
+          TrashRouteProvider,
+          { value: trash },
+          createElement(Explorer, {
+            files: { ...browser(calls), canEdit },
+            contextLabel: "@somebody",
+            dataSource,
+          }),
+        ),
       ),
     );
   });
@@ -269,5 +274,43 @@ describe("New and View are menus", () => {
     press(byId("explorer-view"));
     expect(document.body.textContent).not.toContain("Custom order");
     expect(document.body.textContent).toContain("Collapse all folders");
+  });
+});
+
+describe("Trash, the file list's last row (Steve, Dec 9; the approved mock)", () => {
+  const route = (open: boolean, calls: string[]): TrashRoute => ({
+    open,
+    workspaceId: "ws",
+    openTrash: () => calls.push("openTrash"),
+    closeTrash: () => calls.push("closeTrash"),
+  });
+
+  // Sabotage: drop the row from ExplorerTree and the first expectation fails.
+  test("is drawn after the tree and before Add a folder, and opens the Trash page", () => {
+    const calls: string[] = [];
+    mount([], true, false, route(false, calls));
+    const row = byId("explorer-trash");
+    expect(row).not.toBeNull();
+    expect(row!.textContent).toBe("trash");
+    const add = byId("explorer-add-folder");
+    if (add !== null) {
+      expect(row!.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(byId("explorer-trash-here")).toBeNull();
+    press(row);
+    expect(calls).toEqual(["openTrash"]);
+  });
+
+  test("where it is open, its name sits on the where-you-are highlighter, and pressing it again closes it", () => {
+    const calls: string[] = [];
+    mount([], true, false, route(true, calls));
+    expect(byId("explorer-trash-here")).not.toBeNull();
+    press(byId("explorer-trash"));
+    expect(calls).toEqual(["closeTrash"]);
+  });
+
+  test("is not drawn where the layout has no Trash page", () => {
+    mount();
+    expect(byId("explorer-trash")).toBeNull();
   });
 });
