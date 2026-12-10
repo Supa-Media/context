@@ -72,12 +72,14 @@ describe("a phone", () => {
    * the tokens. What belongs here is only that the frame is the one spending
    * the number.
    */
-  test("the toolbar is inset from the side edges by the frame, not by its contents", () => {
+  test("the bottom bar runs the full width of the glass, with no side inset", () => {
+    // Guide section 5: a flat rule across the phone, not an inset pill. The keys
+    // inside it carry their own padding.
     const app = mountFrame(440);
     const band = app.find("bottom")!.parentElement!;
 
-    expect(Number.parseFloat(styleOf(band, "padding-left"))).toBe(layout.bottomBarInset);
-    expect(Number.parseFloat(styleOf(band, "padding-right"))).toBe(layout.bottomBarInset);
+    expect(Number.parseFloat(styleOf(band, "padding-left")) || 0).toBe(0);
+    expect(Number.parseFloat(styleOf(band, "padding-right")) || 0).toBe(0);
     app.unmount();
   });
 

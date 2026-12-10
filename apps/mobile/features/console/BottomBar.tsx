@@ -4,7 +4,7 @@ import { FocusRing } from "../design/components/FocusRing";
 import { Icon, type IconName } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { bottomBarGeometry, layout, pointerType as t, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { LONG_PRESS_MS } from "./files/rowInteractionContract";
 
 /**
@@ -44,6 +44,14 @@ import { LONG_PRESS_MS } from "./files/rowInteractionContract";
  * action here is. A toolbar that named a feature would be a second place that
  * feature's placement is decided, and the first one would stop being the only
  * one.
+ *
+ * ## Drawn flat now (guide section 5, phone chrome)
+ *
+ * The shape below was the pill this bar was first drawn as. The phone's look is
+ * flat: no fill, no radius and no shadow here, and the paper ground with a
+ * hairline on top comes from the frame's bottom slot (`appFrame/bottomEdge.tsx`).
+ * The geometry (targets, the inset, the rule) is unchanged and is what the prose
+ * below still describes.
  *
  * ## It is a pill lying on the note, not a bar ruled off from it
  *
@@ -464,7 +472,7 @@ function BottomBarButton({ action }: { action: BottomBarAction }): JSX.Element {
   );
 }
 
-const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
+const makeStyles = (colors: Colors) => StyleSheet.create({
   bar: {
     // The height is the token, not a number typed in here: `frame.ts` reserves
     // this much room along the bottom edge and the two must agree.
@@ -512,19 +520,12 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     alignSelf: "center",
     maxWidth: "100%",
     /*
-      A full pill, not a rounded rectangle. Measured off the reference, the
-      bar's horizontal extent narrows symmetrically at both ends — 87.7→352pt
-      at its top edge, widening to 52→387.7pt at its middle — which is a corner
-      radius of half its height. `radii.pill` is that at any height;
-      `radii.floating` (20) on a 66pt bar is a rectangle with the corners taken
-      off, which is a different object.
-
-      White fill and a soft shadow, and no border at all. The pale falloff at
-      the reference's edges is the shadow, not a hairline.
+      Flat, as the approved mock draws the phone's bottom edge (guide section 5):
+      no pill, no fill, no shadow. The paper ground and the hairline above it
+      come from the frame's own bottom slot (`bottomEdge.tsx`), so this row
+      draws nothing of its own.
     */
-    borderRadius: radii.pill,
-    backgroundColor: colors.chrome,
-    boxShadow: shadows.floating,
+    backgroundColor: "transparent",
   },
 
   /**
