@@ -11,6 +11,22 @@ import {
 } from "./figureGeometry";
 import { RoughInk } from "./RoughInk";
 
+/**
+ * The sign-in sketch's face (`face="sketch"`), in the full-size board's units: the box drawn tight around the calm #,
+ * how much bolder its lines are, and two eyes centred in the # middle square.
+ */
+const SKETCH_FACE = {
+  viewBox: "115 155 450 450",
+  boldness: 1.25,
+  x: 341,
+  y: 384,
+  outline: 7,
+  eyes: [
+    { cx: -33, cy: 0, rx: 32, ry: 35, r: 13 },
+    { cx: 33, cy: 1, rx: 30, ry: 33, r: 12 },
+  ],
+} as const;
+
 /** The thinnest line a small Tex draws, in screen pixels. */
 const SMALL_LINE_PX = 1.4;
 
@@ -28,6 +44,7 @@ export const Tex = memo(function Tex({
   size,
   scheme: forced,
   tug,
+  face = "googly",
   testID,
 }: {
   /** 0 (calm) to 100 (chaos). */
@@ -41,10 +58,16 @@ export const Tex = memo(function Tex({
    * stands as always. Nothing draws the pose since the app dropped Tex.
    */
   tug?: number;
+  /**
+   * "sketch" draws the calm # as the sign-in sketch has it (Sayo, 2026-12-08 "looks lovely"; 2026-12-09 on the first
+   * build: "whats with his eyes"): the # tight to its box and a little bolder, and both eyes centred in the middle
+   * square, white with ink outlines and ink pupils, kept out of the rough-ink grain. Only at chaos 0 and full size.
+   */
+  face?: "googly" | "sketch";
   testID?: string;
 }) {
   const system = useScheme();
-  const { ink, eye } = texColors[forced ?? system];
+  const { ink: calmInk, eye, pupil, sketchInk } = texColors[forced ?? system];
   const small = size !== undefined && size <= SMALL_FIGURE;
   const box = small ? SMALL_VIEW_BOX : VIEW_BOX;
   // A line SMALL_LINE_PX wide on screen, in the board's units.
@@ -60,6 +83,10 @@ export const Tex = memo(function Tex({
     [step, small, minStroke, pull],
   );
   const g = parts.googly;
+  const sketch = face === "sketch" && step === 0 && !small && pull === undefined;
+  const boldness = sketch ? SKETCH_FACE.boldness : 1;
+  // The sketch's # is the brighter Tex blue in dark too, as the sketch's dark stills draw it.
+  const ink = sketch ? sketchInk : calmInk;
   const side = size ?? "100%";
 
   return (
@@ -72,8 +99,8 @@ export const Tex = memo(function Tex({
       aria-hidden
       testID={testID}
     >
-      <Svg width={side} height={side} viewBox={parts.viewBox}>
-        <RoughInk rough={!small}>
+      <Svg width={side} height={side} viewBox={sketch ? SKETCH_FACE.viewBox : parts.viewBox}>
+        <RoughInk rough={!small && !sketch}>
           {parts.speckles.map((s, i) => (
             <Circle
               key={`s${i}`}
@@ -89,7 +116,7 @@ export const Tex = memo(function Tex({
               <Path
                 d={strand.d}
                 stroke={ink}
-                strokeWidth={strand.width}
+                strokeWidth={strand.width * boldness}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -97,7 +124,7 @@ export const Tex = memo(function Tex({
               <Path
                 d={strand.dry}
                 stroke={ink}
-                strokeWidth={strand.width * 0.45}
+                strokeWidth={strand.width * boldness * 0.45}
                 fill="none"
                 strokeLinecap="round"
                 opacity={0.7}
@@ -140,6 +167,7 @@ export const Tex = memo(function Tex({
               ))}
             </G>
           )}
+          {sketch ? null : (
           <G
             transform={`translate(${g.x} ${g.y}) scale(${g.scale})`}
             testID={testID === undefined ? undefined : `${testID}-googly`}
@@ -160,7 +188,18 @@ export const Tex = memo(function Tex({
               <Circle key={`p${i}`} cx={p.cx} cy={p.cy} r={p.r} fill={ink} />
             ))}
           </G>
+          )}
         </RoughInk>
+        {sketch ? (
+          <G transform={`translate(${SKETCH_FACE.x} ${SKETCH_FACE.y})`} testID={testID === undefined ? undefined : `${testID}-googly`}>
+            {SKETCH_FACE.eyes.map((e, i) => (
+              <Ellipse key={`w${i}`} cx={e.cx} cy={e.cy} rx={e.rx} ry={e.ry} fill={eye} stroke={pupil} strokeWidth={SKETCH_FACE.outline} />
+            ))}
+            {SKETCH_FACE.eyes.map((e, i) => (
+              <Circle key={`p${i}`} cx={e.cx} cy={e.cy} r={e.r} fill={pupil} />
+            ))}
+          </G>
+        ) : null}
       </Svg>
     </View>
   );
