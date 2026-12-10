@@ -50,6 +50,7 @@ export function ChooseGroup({
         label="Choose group"
         kind="quiet"
         size="sm"
+        hasPopup="menu"
         onPress={open}
         accessibilityLabel={`Choose a group for ${word}`}
         trailing={<Icon name="chevronDown" size={12} color={colors.warnText} />}

@@ -561,7 +561,7 @@ function AddLine({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} role="button" style={styles.addLine} testID="area-add">
       <Icon name="plus" size={12} color={colors.accentText} />
-      <Text variant="tree" style={{ color: colors.accentText }}>
+      <Text variant="tree" style={{ color: colors.noteLink }}>
         {label}
       </Text>
     </Pressable>

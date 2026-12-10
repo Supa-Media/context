@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { fonts, leading, pointerType as t, radii, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import type { EmailSignIn } from "./useEmailSignIn";
@@ -61,9 +62,7 @@ export function WaitlistResult({ flow }: { flow: EmailSignIn }) {
           Thanks, that helps.
         </Text>
       ) : null}
-      <Text variant="foot" role="link" style={styles.link} onPress={flow.changeEmail} testID="waitlist-change-email">
-        Use a different email
-      </Text>
+      <TextLink label="Use a different email" onPress={flow.changeEmail} testID="waitlist-change-email" style={styles.link} />
     </View>
   );
 }
@@ -86,5 +85,5 @@ const makeStyles = (colors: Colors) =>
     ask: { marginTop: space.x3, gap: space.x2 },
     send: { alignSelf: "flex-start" },
     thanks: { color: colors.muted },
-    link: { marginTop: space.x2, color: colors.accent, fontWeight: "600" },
+    link: { marginTop: space.x2 },
   });

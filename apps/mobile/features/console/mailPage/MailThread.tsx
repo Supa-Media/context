@@ -558,7 +558,7 @@ const makeStyles = (colors: Colors) =>
     },
     closed: { opacity: 0.55 },
     source: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: space.x2, paddingVertical: 1, borderRadius: radii.pill, backgroundColor: colors.accentDim },
-    sourceWord: { color: colors.accentText, fontWeight: "600" },
+    sourceWord: { color: colors.noteLink },
     thread: { flex: 1, minHeight: 0, minWidth: 0 },
     split: { flex: 1, flexDirection: "row", minHeight: 0 },
     head: {
@@ -585,7 +585,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2,
       borderRadius: radii.control,
     },
-    link: { color: colors.accent },
+    link: { color: colors.noteLink },
     title: { fontWeight: "700", fontSize: pointerType.body },
     muted: { color: colors.muted },
     grow: { flexGrow: 1, flexShrink: 1, gap: 2 },

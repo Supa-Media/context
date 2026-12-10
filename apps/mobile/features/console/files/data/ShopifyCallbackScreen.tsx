@@ -22,6 +22,7 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { CenteredScroll } from "../../../design/components/CenteredScroll";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { fonts, leading, pointerType as t } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
@@ -142,19 +143,15 @@ export function ShopifyCallbackScreen({ search }: { search?: string }) {
             {line}
           </Text>
           {phase.kind === "pending" && !auth.isLoading && !auth.isAuthenticated ? (
-            <Pressable accessibilityRole="link" onPress={() => router.push(`/login?next=${encodeURIComponent(SHOPIFY_CALLBACK_ROUTE)}` as never)} testID="shopify-callback-sign-in">
-              <Text style={[styles.action, { color: colors.text }]}>Sign in or sign up</Text>
-            </Pressable>
+            <TextLink label="Sign in or sign up" style={styles.action} onPress={() => router.push(`/login?next=${encodeURIComponent(SHOPIFY_CALLBACK_ROUTE)}` as never)} testID="shopify-callback-sign-in" />
           ) : null}
           {phase.kind === "pending" && auth.isAuthenticated && workspaces !== undefined && targets.length === 0 ? (
-            <Pressable accessibilityRole="link" onPress={() => router.push("/workspace/new" as never)} testID="shopify-callback-new-workspace">
-              <Text style={[styles.action, { color: colors.text }]}>Make a shared workspace</Text>
-            </Pressable>
+            <TextLink label="Make a shared workspace" style={styles.action} onPress={() => router.push("/workspace/new" as never)} testID="shopify-callback-new-workspace" />
           ) : null}
           {phase.kind === "pending" && auth.isAuthenticated
             ? targets.map((one) => (
                 <Pressable key={one.workspaceId} accessibilityRole="button" onPress={() => pick(one.workspaceId, one.slug)} testID={`shopify-callback-pick-${one.slug}`}>
-                  <Text style={[styles.action, { color: colors.text }]}>{one.displayName}</Text>
+                  <Text style={[styles.pick, { color: colors.text }]}>{one.displayName}</Text>
                 </Pressable>
               ))
             : null}
@@ -170,5 +167,6 @@ const makeStyles = (colors: Colors) =>
     wrap: { width: "100%", maxWidth: 520, marginHorizontal: "auto", paddingHorizontal: 28, paddingVertical: 56 },
     title: { fontFamily: fonts.display, fontWeight: "500", color: colors.text, fontSize: t.title, lineHeight: leading(t.title, 1.1) },
     sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    action: { marginTop: 18, fontSize: t.body, lineHeight: leading(t.body, 1.4), textDecorationLine: "underline" },
+    action: { marginTop: 18, fontSize: t.body, lineHeight: leading(t.body, 1.4) },
+    pick: { marginTop: 18, fontSize: t.body, lineHeight: leading(t.body, 1.4), color: colors.noteLink },
   });

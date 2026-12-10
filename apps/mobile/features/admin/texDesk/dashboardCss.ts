@@ -90,7 +90,8 @@ export const DASHBOARD_CSS = `
 .td-pop input{accent-color:${C.blue}}
 .td-pop .count{margin-left:auto;color:${C.ink3};font-size:13px}
 .td-pop .all{border-bottom:1px solid ${C.line};margin-bottom:4px}
-.td-clear{all:unset;cursor:pointer;color:${C.ink2};font-size:14px;padding:6px;text-decoration:underline;text-decoration-color:${C.hair};text-underline-offset:.2em}
+.td-clear{all:unset;cursor:pointer;color:${C.ink2};font-size:14px;padding:6px;text-decoration:none}
+.td-clear:hover,.td-clear:focus-visible{text-decoration:underline;text-decoration-color:${C.hair};text-underline-offset:.2em}
 .td-clear:hover{color:${C.ink}}
 .td-table-wrap{overflow-x:auto}
 .td-table{border-collapse:separate;border-spacing:3px;min-width:100%;font-size:14px}
@@ -120,8 +121,8 @@ export const DASHBOARD_CSS = `
 .td-foot{max-width:1240px;margin:0 auto;padding:24px 24px 40px;border-top:1px solid ${C.hair};font-size:14px;color:${C.ink2}}
 .td-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .td-select select{height:44px;font-size:15px;background-position:calc(100% - 17px) 19px,calc(100% - 12px) 19px}
-.td-link{all:unset;cursor:pointer;color:${C.blueDeep};font-weight:600;font-size:14px;text-decoration:underline;text-decoration-color:${C.bluePale};text-underline-offset:.2em}
-.td-link:hover{color:${C.ink}}
+.td-link{all:unset;cursor:pointer;color:${C.blueDeep};font-weight:400;font-size:14px;text-decoration:none}
+.td-link:hover,.td-link:focus-visible{color:${C.ink};text-decoration:underline;text-decoration-color:${C.bluePale};text-underline-offset:.2em}
 .td-btn{appearance:none;border:1.5px solid ${C.hair};background:#fff;color:${C.ink};border-radius:12px;min-height:44px;padding:0 16px;font:600 14px var(--sans);cursor:pointer}
 .td-btn:hover{border-color:${C.ink}}
 .td-btn:disabled{opacity:.5;cursor:default}

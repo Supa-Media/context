@@ -166,7 +166,7 @@ export function GithubRepos({ flow, firstRun = false, onClose }: { flow: GithubF
           <View style={styles.listFailed}>
             <Text style={styles.empty}>{listProblem}</Text>
             <Pressable onPress={retry} role="button" accessibilityLabel="Try again" style={styles.retry} testID="github-repos-retry">
-              <Text style={[styles.retryText, { color: colors.accent }]}>Try again</Text>
+              <Text style={[styles.retryText, { color: colors.noteLink }]}>Try again</Text>
             </Pressable>
           </View>
         ) : repos.length === 0 ? (

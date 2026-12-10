@@ -272,5 +272,5 @@ const makeStyles = (colors: Colors) =>
     helpers: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 1 },
     helperDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ok },
     addRow: { minHeight: 40, marginTop: space.x1 },
-    addWord: { color: colors.accent },
+    addWord: { color: colors.noteLink },
   });

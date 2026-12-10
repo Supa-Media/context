@@ -220,7 +220,7 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x5, paddingTop: space.x5, paddingBottom: space.x3 },
     headCompact: { paddingHorizontal: space.x4, paddingTop: space.x3 },
     headText: { flex: 1, minWidth: 0, gap: 2 },
-    back: { fontSize: pointerType.lede, fontWeight: "500", color: colors.accentText },
+    back: { fontSize: pointerType.lede, fontWeight: "500", color: colors.noteLink },
     close: { paddingHorizontal: 4 },
     closeGlyph: { fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1), color: colors.muted },
     body: { paddingHorizontal: space.x5, paddingBottom: space.x5, gap: space.x4 },

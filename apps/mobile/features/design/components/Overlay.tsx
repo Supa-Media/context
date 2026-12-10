@@ -189,7 +189,7 @@ export function Overlay({
           style={backLabel === undefined ? styles.close : styles.back}
           testID={testID ? `${testID}-back` : undefined}
         >
-          <Icon name="chevronLeft" size={16} color={colors.accent} />
+          <Icon name="chevronLeft" size={16} color={colors.noteLink} />
           {backLabel === undefined ? null : (
             <Text variant="rail" style={styles.backLabel} numberOfLines={1}>
               {backLabel}
@@ -453,7 +453,7 @@ const makeStyles = (colors: Colors) =>
       marginLeft: -space.x1,
       borderRadius: radii.md,
     },
-    backLabel: { color: colors.accent },
+    backLabel: { color: colors.noteLink },
     close: {
       width: layout.minTouchTarget,
       height: layout.minTouchTarget,

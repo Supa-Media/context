@@ -168,7 +168,7 @@ const makeStyles = (colors: Colors) =>
     detach: { width: 18, height: 18, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     rest: { alignSelf: "flex-start", paddingVertical: space.x1 },
     add: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    addWord: { color: colors.accentText, fontWeight: "600" },
+    addWord: { color: colors.noteLink },
     pop: { marginTop: space.x1, padding: space.x1, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, backgroundColor: colors.surface2, gap: 1 },
     choice: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28, paddingHorizontal: space.x2, borderRadius: radii.sm },
     filterField: { marginBottom: 2 },

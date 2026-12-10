@@ -7,6 +7,8 @@ import type { MenuItem } from "../files/menuItem";
 import { FormError } from "../../design/components/Input";
 import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
+import { pointerType as t } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { GOOGLE_REDIRECT_ORIGINS, type GoogleSyncServices } from "./google";
 import {
@@ -360,29 +362,25 @@ function GoogleAccountRow({
             {sentence}
             {offerReconnect ? " " : ""}
             {offerReconnect ? (
-              <Text
-                variant="rowSub"
-                role="button"
-                onPress={starting ? undefined : reconnect}
-                style={styles.reconnect}
+              <TextLink
+                onPress={reconnect}
+                disabled={starting}
+                style={{ fontSize: t.meta }}
                 accessibilityLabel={`Reconnect ${connection.email} with Google`}
                 testID={`reconnect-google-${connection.connectionId}`}
-              >
-                {starting ? "Opening Google…" : "Reconnect"}
-              </Text>
+                label={starting ? "Opening Google…" : "Reconnect"}
+              />
             ) : null}
             {offerAi ? " " : ""}
             {offerAi ? (
-              <Text
-                variant="rowSub"
-                role="button"
-                onPress={starting ? undefined : allowAi}
-                style={styles.reconnect}
+              <TextLink
+                onPress={allowAi}
+                disabled={starting}
+                style={{ fontSize: t.meta }}
                 accessibilityLabel={`Allow AI access to ${connection.email}`}
                 testID={`allow-ai-google-${connection.connectionId}`}
-              >
-                {starting ? "Opening Google…" : "Allow AI access"}
-              </Text>
+                label={starting ? "Opening Google…" : "Allow AI access"}
+              />
             ) : null}
           </Text>
         </View>
@@ -429,19 +427,15 @@ function GoogleAccountRow({
             {reconnectWarning(services)}
           </Text>
           <View style={styles.confirmActions}>
-            <Text
-              variant="rowTitle"
-              role="button"
+            <TextLink
               onPress={() => {
                 setWarning(false);
                 void goToGoogle();
               }}
-              style={styles.reconnect}
               accessibilityLabel={`Continue to Google to reconnect ${connection.email}`}
               testID={`continue-google-${connection.connectionId}`}
-            >
-              Continue to Google
-            </Text>
+              label="Continue to Google"
+            />
             <Text
               variant="rowTitle"
               role="button"
@@ -559,7 +553,6 @@ const makeStyles = (colors: Colors) =>
     rowSub: { marginTop: 2 },
     critText: { color: colors.critText, fontWeight: "700" },
     warnText: { color: colors.warnText },
-    reconnect: { color: colors.accent, fontWeight: "700", textDecorationLine: "underline" },
     services: { flexDirection: "row", gap: 6, alignItems: "center", flexShrink: 0 },
     serviceMark: {
       width: 26,

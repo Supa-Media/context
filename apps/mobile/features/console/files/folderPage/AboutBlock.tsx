@@ -36,6 +36,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { layout, motion, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { FolderListSource } from "../listBlock/model";
@@ -209,22 +210,7 @@ function FadeIn({ on, children }: { on: boolean; children: ReactNode }) {
 
 function Action({ label, onPress, accent = false, testID }: { label: string; onPress: () => void; accent?: boolean; testID: string }) {
   const styles = useThemedStyles(makeStyles);
-  const [hovered, setHovered] = useState(false);
-  return (
-    <Pressable
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      accessibilityRole="button"
-      hitSlop={8}
-      style={styles.action}
-      testID={testID}
-    >
-      <Text variant="treeMeta" style={[accent ? styles.accent : styles.quiet, hovered && styles.hovered]}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+  return <TextLink label={label} onPress={onPress} tone={accent ? "accent" : "quiet"} style={styles.action} testID={testID} />;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -239,7 +225,4 @@ const makeStyles = (colors: Colors) =>
     tap: { minHeight: 44, justifyContent: "center" },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x4, marginTop: space.x1 },
     action: { paddingVertical: 2 },
-    accent: { color: colors.accent, fontWeight: "600" },
-    quiet: { color: colors.chromeMuted },
-    hovered: { textDecorationLine: "underline" },
   });

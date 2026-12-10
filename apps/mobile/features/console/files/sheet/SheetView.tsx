@@ -717,7 +717,7 @@ const makeStyles = (colors: Colors) =>
     problemLine: { color: colors.chromeMuted },
     notice: { color: colors.text2, paddingVertical: space.x1 },
     muted: { color: colors.chromeMuted },
-    accent: { color: colors.accentText },
+    accent: { color: colors.noteLink },
     hiddenBar: { flexDirection: "row", alignItems: "center", gap: space.x2, marginBottom: space.x2 },
     // Focused after an edit so the keys keep working; the selected cell's ring already says where focus is.
     gridBox: { outlineStyle: "none" } as object,

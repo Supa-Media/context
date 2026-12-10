@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FormError } from "../../../design/components/Input";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
+import { pointerType as t } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { FaceView } from "../../faces/PersonFace";
 import { AgentIdentityFace } from "../../faces/AgentIdentityFace";
@@ -222,21 +224,18 @@ function ActivityRowView({ row, first }: { row: ActivityRow; first: boolean }) {
         )}
         {row.notes.length === 0 ? null : (
           <>
-            <Pressable
-              role="button"
-              aria-expanded={open}
+            <TextLink
               onPress={() => setOpen((was) => !was)}
-              style={styles.more}
+              style={[{ fontSize: t.meta }, styles.more]}
               testID={`audit-more-${row.key}`}
-            >
-              <Text variant="rowSub" style={styles.moreText}>
-                {open
+              label={
+                open
                   ? "Hide"
                   : counted
                     ? `See the ${row.notes.length} notes`
-                    : `Show all ${row.notes.length}`}
-              </Text>
-            </Pressable>
+                    : `Show all ${row.notes.length}`
+              }
+            />
             {open ? (
               <View style={styles.noteList} testID={`audit-notes-${row.key}`}>
                 {row.notes.map((name, index) => (
@@ -297,6 +296,5 @@ const makeStyles = (colors: Colors) =>
     routine: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 },
     routineText: { color: colors.text2, flexShrink: 1 },
     more: { alignSelf: "flex-start", marginTop: 2 },
-    moreText: { color: colors.accent, textDecorationLine: "underline" },
     noteList: { marginTop: 6, gap: 2 },
   });

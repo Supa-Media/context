@@ -21,6 +21,7 @@ import { makeSigningKey } from "@context/shared/src/botHooks.cjs";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
 import { TextField } from "../../../../design/components/Input";
+import { TextLink } from "../../../../design/components/TextLink";
 import { Text } from "../../../../design/components/Text";
 import { fonts, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -163,9 +164,7 @@ export function BotHookView({
       {row === null && !canEdit ? <Text variant="treeMeta" style={styles.muted}>No webhook yet.</Text> : null}
       {row === null && canEdit && !editing ? (
         <View style={styles.saved}>
-          <Pressable role="button" onPress={() => setEditing(true)} style={styles.link} testID="area-panel-hook-by-hand">
-            <Text variant="treeMeta" style={styles.mutedLink}>Set the webhook up by hand</Text>
-          </Pressable>
+          <TextLink tone="quiet" label="Set the webhook up by hand" onPress={() => setEditing(true)} testID="area-panel-hook-by-hand" />
         </View>
       ) : null}
       {showForm ? (
@@ -259,7 +258,6 @@ const makeStyles = (colors: Colors) =>
     strong: { color: colors.text, fontWeight: "600" },
     mono: { fontFamily: fonts.mono, color: colors.text },
     muted: { color: colors.muted },
-    mutedLink: { color: colors.muted, textDecorationLine: "underline" },
     problem: { color: colors.critText },
     confirm: { gap: space.x1 },
   });

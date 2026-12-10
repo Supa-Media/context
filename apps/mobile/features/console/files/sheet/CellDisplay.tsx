@@ -164,7 +164,7 @@ const makeStyles = (colors: Colors) =>
       textDecorationStyle: "wavy",
       textDecorationColor: colors.crit,
     } as unknown as TextStyle,
-    link: { color: colors.accentText, flexShrink: 1 },
+    link: { color: colors.noteLink, flexShrink: 1 },
     box: {
       width: 16,
       height: 16,

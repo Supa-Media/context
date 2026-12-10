@@ -253,7 +253,7 @@ const makeStyles = (colors: Colors) =>
     rows: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     row: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.x4, gap: space.x3, minWidth: 0 },
     linkHover: { backgroundColor: colors.surface3 },
-    linkText: { color: colors.accent, fontWeight: "500" },
+    linkText: { color: colors.noteLink },
     switch: { flexDirection: "row", alignSelf: "flex-start", borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, padding: 2, gap: 2 },
     switchWide: { alignSelf: "stretch" },
     segment: { height: 28, paddingHorizontal: 14, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },

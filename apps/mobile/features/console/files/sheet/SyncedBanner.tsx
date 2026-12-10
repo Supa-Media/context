@@ -6,8 +6,9 @@
  * button goes to the source's folder.
  */
 
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { LockGlyph } from "../data/Marks";
@@ -22,9 +23,7 @@ export function SyncedBanner({ name, compact, onOpenSource }: { name: string; co
       </View>
       <Text style={[styles.words, compact && styles.wordsPhone]}>{`Kept up to date by ${name}. Edits here are replaced at the next sync.`}</Text>
       {compact || onOpenSource === undefined ? null : (
-        <Pressable onPress={onOpenSource} role="link" accessibilityLabel={`${name} source`} hitSlop={6} testID="sheet-synced-source">
-          <Text style={styles.link}>{`${name} source`}</Text>
-        </Pressable>
+        <TextLink label={`${name} source`} style={styles.link} onPress={onOpenSource} testID="sheet-synced-source" />
       )}
     </View>
   );
@@ -48,5 +47,5 @@ const makeStyles = (colors: Colors) =>
     lockPhone: { marginTop: 3 },
     words: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.meta, lineHeight: 18, color: colors.text2 },
     wordsPhone: { fontSize: pointerType.ui, lineHeight: 20 },
-    link: { fontSize: pointerType.meta, lineHeight: 18, fontWeight: "500", color: colors.accentText },
+    link: { fontSize: pointerType.meta, lineHeight: 18 },
   });

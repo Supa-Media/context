@@ -14,6 +14,7 @@ import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { Text, space, useThemedStyles, type Colors } from "../design";
+import { TextLink } from "../design/components/TextLink";
 import { noteHref } from "../console/nav";
 import { useCompact } from "./AdminKit";
 import { AiNoteEditor } from "./AiNoteEditor";
@@ -167,9 +168,7 @@ export function Library({
           </Text>
           <View style={styles.showingActions}>
             {part.folder ? (
-              <Pressable role="link" onPress={() => openInNotes(part.folder!)} testID="admin-ai-open-folder">
-                <Text variant="meta" style={styles.link}>Open in notes</Text>
-              </Pressable>
+              <TextLink label="Open in notes" onPress={() => openInNotes(part.folder!)} testID="admin-ai-open-folder" />
             ) : null}
             <Primary label="Run tests" onPress={() => open(RUN_TESTS_URL)} testID="admin-ai-run" />
           </View>
@@ -233,5 +232,4 @@ const makeStyles = (colors: Colors) =>
     showingText: { flexShrink: 1 },
     showingActions: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     strong: { color: colors.text, fontWeight: "600" },
-    link: { color: colors.accentText },
   });

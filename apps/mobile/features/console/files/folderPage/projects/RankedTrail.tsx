@@ -183,7 +183,7 @@ const makeStyles = (colors: Colors) =>
     linksCellMid: { width: 48 },
     healthWords: { flexShrink: 1, minWidth: 0 },
     trailMid: { gap: space.x2 },
-    linkHover: { color: colors.text, textDecorationLine: "underline" },
+    linkHover: { color: colors.noteLink, textDecorationLine: "underline" },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
     warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
     /** A phone row's short bar and percent, the mock's 54-wide column. */

@@ -265,7 +265,7 @@ const makeStyles = (colors: Colors) =>
     actions: { flexDirection: "row", gap: space.x2, alignItems: "center" },
     primaryWord: { color: colors.surface, fontWeight: "600" },
     ghost: { paddingVertical: 4, paddingHorizontal: space.x2 },
-    link: { color: colors.accent },
+    link: { color: colors.noteLink },
     prompt: { gap: space.x2, marginTop: space.x2 },
     promptHead: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     flex: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

@@ -6,8 +6,9 @@
  */
 
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
+import { TextLink } from "../../../design/components/TextLink";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -31,11 +32,7 @@ export function SectionHead({ title, right, compact = false }: { title: string; 
 /** A quiet link on a section's head: "Open about.md". */
 export function SectionLink({ label, onPress }: { label: string; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable role="link" onPress={onPress} accessibilityLabel={label} style={styles.linkBox}>
-      <Text style={styles.link}>{label}</Text>
-    </Pressable>
-  );
+  return <TextLink label={label} onPress={onPress} style={styles.linkBox} />;
 }
 
 /**
@@ -175,20 +172,7 @@ const makeStyles = (colors: Colors) =>
     sect: { flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: 6, marginBottom: 10 },
     sectCompact: { marginTop: 8 },
     sectRight: { marginLeft: "auto", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    linkBox: { marginLeft: "auto" },
-    link: { fontSize: pointerType.meta, lineHeight: 16, color: colors.accentText, fontWeight: "500" },
-    // The square button: an outline box at the regular height, 36 (44 on a phone).
-    square: {
-      width: 36,
-      height: 36,
-      borderRadius: radii.control,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: "transparent",
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
+    linkBox: { marginLeft: "auto", fontSize: pointerType.meta, lineHeight: 16 },
     value: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text, flexShrink: 0, fontVariant: ["tabular-nums"] },
     valueCompact: { fontSize: touchType.ui, lineHeight: 20 },
     hiddenValue: { color: colors.muted, fontWeight: "500" },

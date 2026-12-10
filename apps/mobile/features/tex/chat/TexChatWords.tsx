@@ -49,7 +49,7 @@ export function TexChatWords({ text, mine, onOpenNote }: TexChatWordsProps) {
               key={index}
               onPress={() => openLink(piece.href)}
               accessibilityRole="link"
-              style={[styles.link, ink]}
+              style={[ink, styles.link]}
             >
               {piece.value}
             </Text>
@@ -159,7 +159,7 @@ function Runs({ content, ink, styles, open }: { content: ChatInline[]; ink: InkS
                 key={index}
                 onPress={() => openLink(run.href)}
                 accessibilityRole="link"
-                style={[styles.link, ink, marks]}
+                style={[ink, styles.link, marks]}
               >
                 {run.text}
               </Text>
@@ -201,14 +201,8 @@ const makeStyles = (colors: Colors) =>
     muted: { color: colors.muted },
     strong: { fontWeight: "600" },
     em: { fontStyle: "italic" },
-    link: { textDecorationLine: "underline" },
-    noteLink: {
-      color: colors.accentText,
-      fontWeight: "500",
-      // Inline text cannot take a border, so the note's accent underline is the nearest honest mark.
-      textDecorationLine: "underline",
-      textDecorationColor: colors.accentText,
-    },
+    link: { color: colors.noteLink },
+    noteLink: { color: colors.noteLink },
     code: {
       fontFamily: fonts.mono,
       fontSize: texChatType.small,
@@ -235,5 +229,5 @@ const makeStyles = (colors: Colors) =>
     cardText: { flex: 1, minWidth: 0 },
     cardTitle: { fontSize: texChatType.cardTitle, lineHeight: 18, fontWeight: "600", color: colors.text },
     cardFolder: { fontSize: texChatType.status, lineHeight: 15, color: colors.muted },
-    cardOpen: { fontSize: texChatType.small, fontWeight: "600", color: colors.accentText },
+    cardOpen: { fontSize: texChatType.small, color: colors.noteLink },
   });

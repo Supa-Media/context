@@ -232,7 +232,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
                   onPress={() => toggle(c.id)}
                   testID={`tex-checkin-${c.id}`}
                   right={
-                    <T size={13} tone="accent" style={{ opacity: current === c.id ? 0 : 1 }}>
+                    <T size={13} tone="link" style={{ opacity: current === c.id ? 0 : 1 }}>
                       Edit
                     </T>
                   }
@@ -267,7 +267,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
                 sub={looks}
                 onPress={() => setShowHow((v) => !v)}
                 testID="tex-checkins-looks"
-                right={<T size={13} tone="accent">Change</T>}
+                right={<T size={13} tone="link">Change</T>}
               />
             ) : null}
             {quiet ? (
@@ -276,7 +276,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
                 sub={quiet}
                 onPress={() => setShowHow((v) => !v)}
                 testID="tex-checkins-quiet"
-                right={<T size={13} tone="accent">Change</T>}
+                right={<T size={13} tone="link">Change</T>}
               />
             ) : null}
           </ListBox>

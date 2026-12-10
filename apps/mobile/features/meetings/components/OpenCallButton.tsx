@@ -1,8 +1,7 @@
-import { Linking, Pressable } from "react-native";
+import { Linking } from "react-native";
 
 import { Button } from "../../design/components/Button";
-import { Text } from "../../design/components/Text";
-import { useColors } from "../../design/theme";
+import { TextLink } from "../../design/components/TextLink";
 import { callName, openCallLabel } from "../join";
 import type { MeetingSession } from "../protocol";
 import { safeJoinUrl } from "@context/meetings/scheduled";
@@ -25,21 +24,16 @@ export function OpenCallButton({
   link?: boolean;
   testID?: string;
 }) {
-  const colors = useColors();
   const url = safeJoinUrl(session.source?.url ?? null);
   if (url === null) return null;
   if (link) {
     return (
-      <Pressable
-        onPress={() => void Linking.openURL(url).catch(() => {})}
-        role="link"
+      <TextLink
+        label={`${callName(url) ?? "Open the call"} ↗`}
         accessibilityLabel={openCallLabel(url)}
+        onPress={() => void Linking.openURL(url).catch(() => {})}
         testID={testID}
-      >
-        <Text variant="rowSub" style={{ color: colors.accentText }}>
-          {`${callName(url) ?? "Open the call"} ↗`}
-        </Text>
-      </Pressable>
+      />
     );
   }
   return (

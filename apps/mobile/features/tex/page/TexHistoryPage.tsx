@@ -86,7 +86,7 @@ function WhatTexSees({ source, chat }: Pick<ViewProps, "source" | "chat">) {
         ))}
       </ListBox>
       <Pressable accessibilityRole="button" onPress={() => setReread((n) => n + 1)} testID="tex-sees-reread">
-        <T size={13} tone="accent">
+        <T size={13} tone="link">
           Read it again
         </T>
       </Pressable>

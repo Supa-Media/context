@@ -6,6 +6,7 @@ import { T, useWide } from "./TexPageParts";
 import type { DotTone } from "./texMachineFormat";
 import { radii } from "../../design/tokens/radii";
 import { Button as SharedButton } from "../../design/components/Button";
+import { TextLink } from "../../design/components/TextLink";
 
 /**
  * The few pieces the machine screens add to the Tex page's own parts, each the
@@ -234,13 +235,17 @@ export function Glyph({ glyph, color, size = 15 }: { glyph: MachineGlyph; color:
 
 /** A link word on the right of a row: "How to add it", "Change", "Review". */
 export function RowLink({ label, onPress, tone = "accent", testID }: { label: string; onPress: () => void; tone?: "accent" | "crit"; testID?: string }) {
-  return (
-    <Pressable accessibilityRole="link" onPress={onPress} testID={testID} hitSlop={8}>
-      <T size={13} weight="500" tone={tone} numberOfLines={1}>
-        {label}
-      </T>
-    </Pressable>
-  );
+  // A removal stays red: it is a warning, not a link, so it keeps its own colour.
+  if (tone === "crit") {
+    return (
+      <Pressable accessibilityRole="link" onPress={onPress} testID={testID} hitSlop={8}>
+        <T size={13} weight="500" tone={tone} numberOfLines={1}>
+          {label}
+        </T>
+      </Pressable>
+    );
+  }
+  return <TextLink label={label} onPress={onPress} testID={testID} />;
 }
 
 /** `›` at a row's end. */

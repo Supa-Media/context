@@ -344,7 +344,7 @@ const makeStyles = (colors: Colors) =>
     // "Open area"'s button.
     // "+ Attach a project".
     add: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    addWord: { color: colors.accentText, fontWeight: "600" },
+    addWord: { color: colors.noteLink },
     budget: { gap: 6, paddingBottom: space.x2 },
     meter: { height: 3, borderRadius: 2 },
     meterTrack: { backgroundColor: colors.line, overflow: "hidden" },

@@ -139,7 +139,7 @@ export function TexChatRow(props: TexChatRowProps) {
               style={styles.inlineAction}
               testID={`tex-retry-${line.localId}`}
             >
-              <Text variant="meta" style={styles.accentText}>
+              <Text variant="meta" style={styles.linkText}>
                 Send again
               </Text>
             </Pressable>
@@ -471,7 +471,7 @@ const makeStyles = (colors: Colors) =>
     meta: { color: colors.muted },
     unsent: { color: colors.muted, fontStyle: "italic" },
     failed: { color: colors.critText },
-    accentText: { color: colors.accentText },
+    linkText: { color: colors.noteLink },
     inlineAction: { minHeight: 36, justifyContent: "center" },
     quote: {
       maxWidth: "100%",
