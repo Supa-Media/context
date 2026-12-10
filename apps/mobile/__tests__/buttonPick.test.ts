@@ -95,3 +95,22 @@ describe("Button, finished for the callers moved onto it (UI guide row 2)", () =
     expect(got).not.toBeNull();
   });
 });
+
+describe("A filled hero takes the primary's fill (UI guide: never #8A9BF2 as a fill)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { darkColors } = require("../features/design/tokens/colors") as typeof import("../features/design/tokens/colors");
+
+  test.each(["accent", "white", "decisionPrimary"] as const)("%s is cream on the dark board", (variant) => {
+    mount(createElement(ThemeProvider, { scheme: "dark", children: createElement(Button, { variant, label: "Claim @maya", onPress: () => {}, testID: "b" }) }));
+    const fill = css(byTestId("b")).backgroundColor;
+    expect(fill).toBe(rgb(darkColors.white));
+    expect(fill).not.toBe(rgb("#8A9BF2"));
+  });
+
+  test.each(["accent", "white", "decisionPrimary"] as const)("%s is Tex blue on paper", (variant) => {
+    mount(createElement(ThemeProvider, { scheme: "light", children: createElement(Button, { variant, label: "Continue", onPress: () => {}, testID: "b" }) }));
+    expect(css(byTestId("b")).backgroundColor).toBe(rgb(lightPalette.accent));
+  });
+});

@@ -288,6 +288,12 @@ function HeroButton({
 }: ButtonProps & { variant: HeroVariant }) {
   const styles = useThemedStyles(makeStyles);
   const hoverStyles = useThemedStyles(makeHoverStyles);
+  // A filled hero is the main action, so it takes the primary's fill: Tex blue
+  // on paper, cream on the dark board (the owner, 2026-12-08). `accent` alone
+  // was the pale #8A9BF2 on dark, which the UI guide never allows as a fill,
+  // and `white` alone was a black slab on paper.
+  const filled = variant === "accent" || variant === "white" || variant === "decisionPrimary";
+  const light = useScheme() !== "dark";
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -306,6 +312,7 @@ function HeroButton({
       style={({ pressed }) => [
         styles.base,
         styles[variant],
+        filled && (light ? styles.fillLight : styles.fillDark),
         hovered && hoverStyles[variant],
         pressed && styles.pressed,
         disabled && styles.disabled,
@@ -343,8 +350,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: 27,
     borderRadius: radii.cta,
     backgroundColor: colors.white,
-    boxShadow:
-      "0 2px 0 rgba(0,0,0,.4), 0 18px 44px -18px rgba(255,255,255,.28)",
   },
 
   /**
@@ -394,6 +399,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     backgroundColor: colors.white,
   },
 
+  fillLight: { backgroundColor: colors.accent, borderColor: colors.accent },
+  fillDark: { backgroundColor: colors.white, borderColor: colors.white },
+
   primaryLabel: { color: colors.ink },
   decisionLabel: { color: colors.text },
   ghostLabelHover: { color: colors.text },
@@ -405,12 +413,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
 const makeHoverStyles = (colors: Colors) => StyleSheet.create({
   /** The same lift `white` makes, without the glow it makes it with. */
   accent: { transform: [{ translateY: -1 }] },
-  white: {
-    // `.btn-white:hover{transform:translateY(-1px)}` plus the deeper glow.
-    transform: [{ translateY: -1 }],
-    boxShadow:
-      "0 2px 0 rgba(0,0,0,.4), 0 24px 54px -18px rgba(255,255,255,.38)",
-  },
+  /** The lift alone: a filled hero is the regular primary now, so it never glows. */
+  white: { transform: [{ translateY: -1 }] },
   ghost: {},
   // Identical hover for both halves of the consent pair, for the same reason
   // their resting state is identical.
