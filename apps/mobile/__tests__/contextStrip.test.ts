@@ -659,17 +659,8 @@ describe("the ends of the list", () => {
       onClaimContext: () => {},
       onCreateWorkspace: () => {},
     });
-    /*
-      Flat (guide section 2): no fill on either. The claim is told apart by its
-      words, which are the accent blue, and the create is the plain ink.
-    */
-    const wordsOf = (testID: string) => {
-      const mark = strip.need(`mark-${testID}`);
-      const words = Array.from(mark.querySelectorAll("div")).find(
-        (node) => node.textContent?.length && node.children.length === 0,
-      );
-      return styleOf(words as HTMLElement, "color");
-    };
+    // Flat (guide section 2): no fill on either; the claim's words are the accent blue, the create's plain ink.
+    const wordsOf = (id: string) => styleOf(Array.from(strip.need(`mark-${id}`).querySelectorAll("div")).find((n) => n.textContent?.length && n.children.length === 0) as HTMLElement, "color");
     expect(wordsOf("context-strip-claim")).not.toBe(wordsOf("context-strip-create"));
     expect(styleOf(strip.need("mark-context-strip-claim"), "background-color")).toBe("rgba(0, 0, 0, 0)");
     expect(styleOf(strip.need("mark-context-strip-create"), "background-color")).toBe("rgba(0, 0, 0, 0)");
