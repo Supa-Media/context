@@ -115,7 +115,7 @@ describe("a new managed bucket's first check", () => {
     }
   });
 
-  test("carries none while the owner does not have them", async () => {
+  test("carries them in the web words for every owner, with no flag set (on for everyone, 2026-12-10)", async () => {
     const t = setupTest();
     stubCloudflare();
     try {
@@ -124,7 +124,7 @@ describe("a new managed bucket's first check", () => {
       await t.action(internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId });
       const args = await verificationArgs(t);
       expect(args?.structure).toMatchObject({ template: "para", kind: "personal" });
-      expect(args?.structure?.starters).toBeUndefined();
+      expect(args?.structure?.starters).toBe("web");
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
