@@ -26,10 +26,7 @@ import { setCallAudioStorage, noteCallAudioShare } from "../features/meetings/ca
  *     that needs its share prompt does not spend the press on the call` fails.
  *  2. `joinStartInput` keeping the person themself among the guests. → `the
  *     meeting is named after the event, with its guests` fails.
- *  3. `NextUpPill` ignoring the running meeting. → `a meeting already recording
- *     takes the pill away` fails.
- *  4. `NextUpPill` ignoring its Not now set. → `Not now hides that meeting
- *     and no other` fails.
+ *  3, 4. (The next-up pill's two checks left with the pill, Dec 9 2026: the floating + it sat beside is gone.)
  *  5. `mergeAnswer` dropping the meetings kept for an unanswered calendar. →
  *     `a meeting from B is kept when B is in unanswered` fails.
  */
@@ -51,7 +48,6 @@ const { memoryStore } = require("../features/offline/memory") as typeof import("
 const { joinStartInput, startsWhen, openCallLabel } = require("../features/meetings/join") as typeof import("../features/meetings/join");
 const { setScheduledMeetings, clearScheduledMeetings, mergeAnswer } = require("../features/meetings/scheduled") as typeof import("../features/meetings/scheduled");
 const { MeetingLists } = require("../features/console/aside/MeetingLists") as typeof import("../features/console/aside/MeetingLists");
-const { NextUpPill, resetNextUpDismissals } = require("../features/meetings/components/NextUpPill") as typeof import("../features/meetings/components/NextUpPill");
 const { OpenCallButton } = require("../features/meetings/components/OpenCallButton") as typeof import("../features/meetings/components/OpenCallButton");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -219,65 +215,6 @@ describe("the live card's call button", () => {
     const session = { source: { kind: "unknown", url: "https://meet.google.com.evil.example/x" } } as never;
     const unmount = mount(createElement(OpenCallButton, { session, testID: "open-call" }));
     expect(document.body.querySelector('[data-testid="open-call"]')).toBeNull();
-    unmount();
-  });
-});
-
-describe("the next-up pill beside the +", () => {
-  afterEach(() => resetNextUpDismissals());
-
-  test("names a meeting four minutes away, with the join press", async () => {
-    await configure();
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
-    const joined: string[] = [];
-    const unmount = mount(createElement(NextUpPill, { onJoin: (m: CalendarEvent) => joined.push(m.id) }));
-    expect(document.body.textContent).toContain("Leadership Weekly");
-    expect(document.body.textContent).toContain("in 4 min · Google Meet");
-    expect(document.body.textContent).toContain("Join and take notes");
-    press("next-up-join");
-    expect(joined).toEqual(["nora@example.test:lw"]);
-    unmount();
-  });
-
-  test("says nothing about a meeting half an hour away", async () => {
-    await configure();
-    const later = Date.now() + 30 * 60_000;
-    setScheduledMeetings({
-      status: "ready",
-      meetings: [meeting({ startsAt: new Date(later).toISOString(), endsAt: new Date(later + 3_600_000).toISOString() })],
-      reconnect: [],
-    });
-    const unmount = mount(createElement(NextUpPill, { onJoin: () => {} }));
-    expect(document.body.querySelector('[data-testid="next-up"]')).toBeNull();
-    unmount();
-  });
-
-  test("Not now hides that meeting and no other", async () => {
-    await configure();
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
-    const unmount = mount(createElement(NextUpPill, { onJoin: () => {} }));
-    press("next-up-dismiss");
-    expect(document.body.querySelector('[data-testid="next-up"]')).toBeNull();
-    const soon = Date.now() + 6 * 60_000;
-    act(() => {
-      setScheduledMeetings({
-        status: "ready",
-        meetings: [meeting({ id: "nora@example.test:other", title: "Design review", startsAt: new Date(soon).toISOString(), endsAt: new Date(soon + 1_800_000).toISOString() })],
-        reconnect: [],
-      });
-    });
-    expect(document.body.textContent).toContain("Design review");
-    unmount();
-  });
-
-  test("a meeting already recording takes the pill away", async () => {
-    await configure();
-    await act(async () => {
-      await meetings.start({ title: "Something else" });
-    });
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
-    const unmount = mount(createElement(NextUpPill, { onJoin: () => {} }));
-    expect(document.body.querySelector('[data-testid="next-up"]')).toBeNull();
     unmount();
   });
 });

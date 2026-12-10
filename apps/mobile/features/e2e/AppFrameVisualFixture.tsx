@@ -19,6 +19,7 @@ import { ContextStrip, CurrentContextPill } from "../console/ContextStrip";
 import { ShareDialog } from "../console/files/ShareDialog";
 import { NavBandProvider } from "../console/NavBand";
 import { AsidePanel } from "../console/aside/AsidePanel";
+import { seedMeetingJoin } from "./MeetingJoinFixture";
 import { meetings } from "../meetings/controller";
 import { fakeGateway } from "../meetings/fakeGateway";
 import { notesOnlyRecorder } from "../meetings/capture";
@@ -112,12 +113,19 @@ export function fixtureTabs(count: number | null): TabsState {
 
 export function AppFrameVisualFixture({
   panel = false,
-  fakeMeeting = panel,
+  meetingsList = false,
+  fakeMeeting = panel && !meetingsList,
   onOpenNote = null,
   shape,
   aside: asideOverride,
 }: {
   panel?: boolean;
+  /**
+   * `?panel=meetings-list`: the Meetings panel open beside the note on today's
+   * list, with New meeting and Resume at its top, instead of a meeting running.
+   * Seeds the calendar store and the Past list as `MeetingJoinFixture` does.
+   */
+  meetingsList?: boolean;
   /**
    * The right panel's contents, instead of `AsidePanel`. For `TexChatFixture`, which
    * needs the Tex tab fed by a fake chat (`AsidePanel` reaches the network itself).
@@ -144,6 +152,9 @@ export function AppFrameVisualFixture({
   const data = shape?.data === undefined ? fixtureData : shape.data(fixtureData);
   const tabs = shape?.tabs ?? TABS;
   useFakeMeeting(fakeMeeting);
+  useEffect(() => {
+    if (meetingsList) seedMeetingJoin("panel-new");
+  }, [meetingsList]);
   const mapOpen = useMapRoute()?.open === true;
   /*
     A context, not the landing route.
@@ -400,6 +411,13 @@ export function AppFrameVisualFixture({
             <AsidePanel
               started={1}
               onOpenNote={onOpenNote}
+              {...(meetingsList
+                ? {
+                    onJoin: () => {},
+                    onNewMeeting: () => {},
+                    resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
+                  }
+                : {})}
             />
           ) : undefined)
         }

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { MeetingsTab } from "../console/aside/MeetingsTab";
 import { AsidePanel } from "../console/aside/AsidePanel";
-import { NextUpPill } from "../meetings/components/NextUpPill";
 import { MeetingsListScreen } from "../meetings/MeetingsListScreen";
 import { meetings } from "../meetings/controller";
 import type { CalendarEvent } from "../meetings/protocol";
@@ -16,7 +15,7 @@ import type { AskBefore } from "../meetings/joinPreferences";
  * Join and take notes, for screenshots (boards w1 and w2, 2026-10-27).
  *
  * `/e2e-fixture?screen=meeting-join&at=console|live|phone|panel-new`: `console` draws the
- * next-up pill above the Meetings tab's Today list, `live` the
+ * Meetings tab's Today list, `live` the
  * running card with its Open Google Meet button, `phone` the meetings list,
  * `settings` the Settings › Meetings card, `panel-new` the Meetings tab with
  * New meeting at its top and a Resume row under it (the floating + went, Dec 9 2026).
@@ -73,44 +72,54 @@ const PAST: MeetingRecord[] = [
   filed("p4", "Eli / Ada", 30, 6, "inbox/meetings/2026-10-20-eli-p4.md"),
 ];
 
+/**
+ * Sets the calendar store and the controller's snapshot for one view: today's
+ * meetings, and either the filed Past list or a running meeting. Also used by
+ * `AppFrameVisualFixture`'s `meetingsList`, so the full window draws the same
+ * Meetings panel the close-up does.
+ */
+export function seedMeetingJoin(view?: string): void {
+  setScheduledMeetings({ status: "ready", meetings: DAY, reconnect: view === "console" ? ["ada.personal@gmail.example"] : [] });
+  const live =
+    view === "live" || view === "panel-live"
+      ? ({
+          version: 1,
+          workspaceId: "ws1",
+          session: {
+            id: "m1",
+            title: DAY[0]!.title,
+            state: "recording",
+            startedAt: at(0),
+            recordedMs: 0,
+            attendees: [],
+            source: { kind: "meet", url: DAY[0]!.conferenceUrl, calendarEventId: DAY[0]!.id },
+            notes: view === "panel-live" ? "- [3:12] Kim owns the transparency page\n- [9:40] Ship the Q4 roadmap draft Friday" : "",
+            transcript:
+              view === "panel-live"
+                ? [
+                    { id: "s1", speaker: "Zay", text: "we can move onboarding to Monday", startMs: 751_000, endMs: 755_000 },
+                    { id: "s2", speaker: "Ada", text: "works for me, put it in the notes", startMs: 760_000, endMs: 764_000 },
+                  ]
+                : [],
+            notePath: null,
+            enhanced: null,
+            log: [],
+          },
+          acked: { notes: 0, transcript: 0, log: 0 },
+          destination: { kind: "personalInbox", contextSlug: "ada", folder: "inbox/meetings" },
+          runningSince: at(0),
+          updatedAt: 0,
+          attempts: 0,
+        } as unknown as MeetingRecord)
+      : null;
+  meetings.set({ ...meetings.snapshot, status: "ready", records: live === null ? PAST : [live], live } as typeof meetings.snapshot);
+}
+
 export function MeetingJoinFixture({ view }: { view?: string }) {
   const colors = useColors();
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    setScheduledMeetings({ status: "ready", meetings: DAY, reconnect: view === "console" ? ["ada.personal@gmail.example"] : [] });
-    const live =
-      view === "live" || view === "panel-live"
-        ? ({
-            version: 1,
-            workspaceId: "ws1",
-            session: {
-              id: "m1",
-              title: DAY[0]!.title,
-              state: "recording",
-              startedAt: at(0),
-              recordedMs: 0,
-              attendees: [],
-              source: { kind: "meet", url: DAY[0]!.conferenceUrl, calendarEventId: DAY[0]!.id },
-              notes: view === "panel-live" ? "- [3:12] Kim owns the transparency page\n- [9:40] Ship the Q4 roadmap draft Friday" : "",
-              transcript:
-                view === "panel-live"
-                  ? [
-                      { id: "s1", speaker: "Zay", text: "we can move onboarding to Monday", startMs: 751_000, endMs: 755_000 },
-                      { id: "s2", speaker: "Ada", text: "works for me, put it in the notes", startMs: 760_000, endMs: 764_000 },
-                    ]
-                  : [],
-              notePath: null,
-              enhanced: null,
-              log: [],
-            },
-            acked: { notes: 0, transcript: 0, log: 0 },
-            destination: { kind: "personalInbox", contextSlug: "ada", folder: "inbox/meetings" },
-            runningSince: at(0),
-            updatedAt: 0,
-            attempts: 0,
-          } as unknown as MeetingRecord)
-        : null;
-    meetings.set({ ...meetings.snapshot, status: "ready", records: live === null ? PAST : [live], live } as typeof meetings.snapshot);
+    seedMeetingJoin(view);
     setReady(true);
   }, [view]);
   if (!ready) return null;
@@ -131,9 +140,6 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
         ) : (
           <MeetingsTab onOpenNote={() => {}} onJoin={() => {}} />
         )}
-      </View>
-      <View style={{ flex: 1, position: "relative" }}>
-        <NextUpPill onJoin={() => {}} />
       </View>
     </View>
   );

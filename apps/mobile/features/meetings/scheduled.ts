@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { nextMeeting, NEXT_MEETING_LEAD_MS } from "@context/meetings/scheduled";
 
 import type { CalendarEvent } from "./protocol";
 import { tellShellUpcoming } from "./shellCalendar";
@@ -13,7 +12,7 @@ import { tellShellUpcoming } from "./shellCalendar";
  *
  * One store, filled by one source mounted beside `useMeetingsSetup` in the app
  * gate, and read by every surface that offers Join: the Meetings tab, the
- * next-up pill beside the console's +, the meetings list. A store rather than a hook per
+ * Meetings panel's Today list, the meetings list. A store rather than a hook per
  * surface so three surfaces are one read of Google, not three, and so a
  * surface needs no Convex client to render (the demo console and the render
  * tests have none).
@@ -86,11 +85,6 @@ export function useScheduledMeetings(): ScheduledMeetings {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-/** The meeting the next-up pill names now, or null. */
-export function useNextMeeting(now: number): CalendarEvent | null {
-  const { meetings } = useScheduledMeetings();
-  return nextMeeting(meetings, now === 0 ? Date.now() : now, NEXT_MEETING_LEAD_MS);
-}
 
 /** Set by the mounted source: ask Google again now, after a setting changed. */
 let refreshNow: (() => void) | null = null;
