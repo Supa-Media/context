@@ -5,8 +5,10 @@ import { useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
 
 /**
- * A secondary action drawn as the canvas draws one: accent, semibold,
- * underlined — "What is the difference?", "Change email →", "I'll do this
+ * A secondary action drawn as words: link blue (#3B5BDB on paper, #657CE6 on
+ * the dark board), semibold, with no underline until hover or keyboard focus
+ * (Sayo's pick, Dec 8; UI guide 3-components, "A way out or a lighter
+ * action") — "What is the difference?", "Change email →", "I'll do this
  * later".
  *
  * It exists because the alternative in use was `Button variant="ghost"`, which
@@ -69,7 +71,14 @@ export function TextLink({
       aria-disabled={disabled}
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={disabled ? undefined : onPress}
-      style={[styles.link, disabled && styles.disabled, style]}
+      // Text has no hover props in its types; react-native-web forwards these to the element.
+      {...({
+        onMouseEnter: () => setHovered(true),
+        onMouseLeave: () => setHovered(false),
+        onFocus: () => setFocused(true),
+        onBlur: () => setFocused(false),
+      } as object)}
+      style={[styles.link, (hovered || focused) && !disabled && styles.linkHover, disabled && styles.disabled, style]}
       testID={testID}
     >
       {label}
@@ -82,10 +91,11 @@ const makeStyles = (colors: Colors) =>
     link: {
       fontSize: t.ui,
       fontWeight: "600",
-      color: colors.accent,
-      textDecorationLine: "underline",
+      color: colors.link,
+      textDecorationLine: "none",
       paddingVertical: 8,
     },
+    linkHover: { textDecorationLine: "underline" },
     quietBox: { minHeight: 44, justifyContent: "center", alignSelf: "center" },
     quiet: { fontSize: t.ui, fontWeight: "500", color: colors.muted },
     quietHover: { color: colors.text2 },
