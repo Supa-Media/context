@@ -167,6 +167,7 @@ function SheetRow({
         quiet ? styles.quiet : null,
         changed ? styles.bold : null,
         row.danger === true ? styles.danger : null,
+        row.checked === true ? styles.labelHere : null,
       ]}
       testID={`sheet-label-${row.id}`}
     >
@@ -280,11 +281,13 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     rowHover: { backgroundColor: colors.surface3 },
     slot: { width: SHEET_MARK, height: SHEET_MARK, alignItems: "center", justifyContent: "center" },
     label: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: touchType.body, fontWeight: "400", color: colors.text },
+    /** Inside the swipe the name keeps its own size, so the mark fits the word. */
+    labelHere: { flex: 0 },
     inlineDetail: { fontSize: touchType.meta + 2, color: colors.muted },
     value: { flexShrink: 0, maxWidth: "45%", fontFamily: fonts.body, fontSize: touchType.ui - 1, color: colors.muted },
     danger: { color: colors.crit },
     quiet: { color: colors.text2 },
     bold: { fontWeight: "700" },
     /** The swipe is a touch wider than the word, so it reads as marked. */
-    current: { flexShrink: 1, minWidth: 0, paddingHorizontal: space.x1, marginRight: space.x2 },
+    current: { alignSelf: "center", flexShrink: 1, minWidth: 0, paddingHorizontal: space.x1, marginRight: space.x2 },
   });
