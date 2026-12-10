@@ -107,7 +107,7 @@ describe("while notes are coming down", () => {
 
   test("a row's first line shows once it has loaded, with no grey bar before it", async () => {
     // Dev2 2026-10-18: "if it's still being downloaded maybe we should have UI to show that it's loading".
-    // Sayo's mock drops the grey placeholder bar (flat rows): nothing is drawn where the line will be.
+    // The approved mock drops the grey placeholder bar (flat rows): nothing is drawn where the line will be.
     require("../features/console/home/noteLedes").forgetNoteLedes();
     let answer: (value: unknown) => void = () => {};
     const ledeSource = {

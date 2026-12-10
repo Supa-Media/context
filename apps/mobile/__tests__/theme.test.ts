@@ -529,7 +529,7 @@ describe("the frame's surfaces", () => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 
-  // Sayo's approved mock (Dec 9): on paper the window is one sheet split by hairlines; at night the page is the
+  // The approved mock (Dec 9): on paper the window is one sheet split by hairlines; at night the page is the
   // darkest ground and the chrome a step lighter (Dev2, Dec 10: "change darkmode colors to match the mock").
   test("in light, the chrome is the page's own paper", () => {
     expect(lightColors.chromeSurface).toBe(lightColors.pageSurface);
@@ -549,7 +549,7 @@ describe("the frame's surfaces", () => {
 });
 
 /**
- * A card sits a step off the page, as the mock draws it (Sayo's approved mock, Dec 9): on paper that step is a
+ * A card sits a step off the page, as the mock draws it (the approved mock, Dec 9): on paper that step is a
  * hairline on the same paper, at night a lighter ground, the chrome's. The phone draws the desktop palette.
  */
 describe("one card per pointer layout", () => {
