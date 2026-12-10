@@ -5,7 +5,7 @@ import { SketchMark } from "./sketch/SketchMark";
 
 /**
  * The "where you are" highlighter: a hand-drawn blue swipe behind the content
- * (`colors.here`), shared by the file tree and the account menu. The swipe sits
+ * (`colors.hereWash`), shared by the file tree and the account menu. The swipe sits
  * behind the name only, never across the row. `seed` names the thing drawn
  * round, so it keeps one drawing. UI guide 4-layout-and-panels.
  */
@@ -31,7 +31,7 @@ export function HereMark({
   return (
     <View onLayout={onLayout} testID={testID} style={[styles.wrap, style]}>
       {size === null ? null : (
-        <SketchMark look="marker" width={size.width} height={size.height} color={colors.here} seed={seed} />
+        <SketchMark look="marker" width={size.width} height={size.height} color={colors.hereWash} seed={seed} />
       )}
       {children}
     </View>
