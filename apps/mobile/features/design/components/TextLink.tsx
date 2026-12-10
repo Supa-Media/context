@@ -6,7 +6,7 @@ import { Text } from "./Text";
 
 /**
  * A secondary action drawn as words: link blue (#3B5BDB on paper, #657CE6 on
- * the dark board), semibold, with no underline until hover or keyboard focus
+ * the dark board), regular weight, with no underline until hover or keyboard focus
  * (Sayo's pick, Dec 8; UI guide 3-components, "A way out or a lighter
  * action") — "What is the difference?", "Change email →", "I'll do this
  * later".
@@ -90,7 +90,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     link: {
       fontSize: t.ui,
-      fontWeight: "600",
+      fontWeight: "400",
       color: colors.link,
       textDecorationLine: "none",
       paddingVertical: 8,
