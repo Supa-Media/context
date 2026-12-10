@@ -36,7 +36,7 @@ export interface HomeColors {
   hair: string;
   buttonLine: string;
   blue: string;
-  /** The highlighter behind the workspace you are in: the app's own blue wash (see `useHomeColors`). */
+  /** The highlighter behind the workspace you are in: `hereWash`, the guide's own blue (section 4). */
   highlight: string;
   danger: string;
   dangerWash: string;
@@ -55,7 +55,7 @@ function homeColorsFor(c: Colors): HomeColors {
       hair: c.line,
       buttonLine: c.lineStrong,
       blue: c.accentText,
-      highlight: c.hintBorder,
+      highlight: c.hereWash,
       danger: c.critText,
       dangerWash: c.critWash,
       tiles: { peach: c.warnWash, sage: c.okWash, butter: c.markWash, lilac: c.sharedWash, sky: c.hintWash, tint: c.chipFill },
@@ -244,7 +244,7 @@ function WorkspacePicker({
                   <SketchBox
                     look={here ? "marker" : null}
                     color={c.highlight}
-                    strength={2}
+                    opaque
                     seed={`workspace-here:${context.slug}`}
                     style={styles.markBox}
                   >

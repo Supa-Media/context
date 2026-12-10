@@ -29,8 +29,14 @@ export function SketchMark({
   color,
   seed,
   strength = 1,
+  opaque = false,
   testID,
 }: {
+  /**
+   * Draw a marker at the colour given, not see-through: for a swipe whose
+   * colour the guide names exactly, like `hereWash` (section 4).
+   */
+  opaque?: boolean;
   look: SketchLook;
   width: number;
   height: number;
@@ -45,7 +51,7 @@ export function SketchMark({
   const strokes = useMemo(() => sketchStrokes(look, width, height, seedOf(seed)), [look, width, height, seed]);
   if (strokes.length === 0) return null;
   const pencilWeight = dark ? 1.45 : 1;
-  const markerOpacity = dark ? 0.4 : 0.5;
+  const markerOpacity = opaque ? 1 : dark ? 0.4 : 0.5;
   const marker = strokes.filter((s) => s.pen === "marker");
   const pencil = strokes.filter((s) => s.pen === "pencil");
   const tape = strokes.filter((s) => s.pen === "tape");

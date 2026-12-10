@@ -1,7 +1,9 @@
-import { ScrollView, StyleSheet, useWindowDimensions } from "react-native";
-import { useState } from "react";
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
 import { useConvex } from "convex/react";
 import { Overlay } from "../../design/components/Overlay";
+import { Button } from "../../design/components/Button";
+import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 
 import { space } from "../../design/tokens";
@@ -54,7 +56,15 @@ export function SettingsOverlay({
   returned = null,
   startOnList = false,
   changeUsername = false,
+  inline = false,
 }: {
+  /**
+   * Draw settings as a page inside the window (explorer, rail and status bar
+   * stay), not as a full-window layer with its own "‹ Notes" bar (UI guide
+   * section 4 and R10, Sayo's next round, Dec 9). The caller mounts it where
+   * the note would be. Ignored on a phone, which pushes its own full page.
+   */
+  inline?: boolean;
   data: ConsoleData;
   section: SettingsSectionKey;
   /**
@@ -238,6 +248,41 @@ export function SettingsOverlay({
       <SellingSource workspaceId={current.id} onSelling={setSelling} />
     ) : null;
 
+  if (inline && !compact) {
+    return (
+      <InlineSettings onDismiss={onDismiss}>
+        {sellingSource}
+        {listing ? (
+          list
+        ) : (
+          <ScrollView
+            contentContainerStyle={styles.inlineBody}
+            keyboardShouldPersistTaps="handled"
+            testID="settings-pane"
+          >
+            <View style={styles.column}>
+              {/*
+                The way back is an outline button labelled with the parent,
+                inside the page's own column (R10), not a bar across the window.
+              */}
+              <Button
+                kind="quiet"
+                size="sm"
+                label="Settings"
+                accessibilityLabel="Back to settings"
+                leading={<Icon name="chevronLeft" size={14} color={styles.backGlyph.color} />}
+                onPress={() => setListing(true)}
+                style={styles.back}
+                testID="settings-overlay-back"
+              />
+              {body}
+            </View>
+          </ScrollView>
+        )}
+      </InlineSettings>
+    );
+  }
+
   return (
     <Overlay
       /*
@@ -263,8 +308,34 @@ export function SettingsOverlay({
   );
 }
 
+/**
+ * Settings as a page in the window. Esc leaves it, as it leaves every page
+ * opened over a note; the explorer and the path are the other ways out.
+ */
+function InlineSettings({ onDismiss, children }: { onDismiss: () => void; children: ReactNode }) {
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onDismiss();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onDismiss]);
+  return (
+    <View style={inlineStyles.page} testID="settings-overlay">
+      {children}
+    </View>
+  );
+}
+
+const inlineStyles = StyleSheet.create({ page: { flex: 1, minHeight: 0 } });
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     scope: { marginBottom: space.x2, color: colors.muted },
     body: { padding: space.x6, paddingBottom: space.x8 },
+    inlineBody: { flexGrow: 1, paddingHorizontal: space.x6, paddingTop: space.x6, paddingBottom: space.x8 },
+    column: { width: "100%", maxWidth: 600, alignSelf: "center" },
+    back: { alignSelf: "flex-start", marginBottom: space.x4 },
+    backGlyph: { color: colors.text2 },
   });

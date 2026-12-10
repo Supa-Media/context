@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type ComponentProps,
   type Dispatch,
@@ -255,6 +256,24 @@ export function ConsoleFrame({
     because it also decides which of the two the bottom toolbar carries.
   */
   const phone = densityFor(width) === "compact";
+  /** Settings drawn as a page in the window: pointer widths, a person with an account. */
+  const settingsInline = !phone && visitor === undefined && openSettingsSection !== null;
+  /*
+    A page in the window is left the way any page is: by picking a note in
+    the explorer. The note's URL write keeps `?settings=` on purpose (see
+    `useNoteUrl`), so a different note while settings is drawn in its place
+    closes settings here.
+  */
+  const settingsOpenedOn = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!settingsInline) {
+      settingsOpenedOn.current = undefined;
+      return;
+    }
+    const here = data.files.selectedPath ?? null;
+    if (settingsOpenedOn.current === undefined) settingsOpenedOn.current = here;
+    else if (settingsOpenedOn.current !== here) router.setParams({ settings: undefined });
+  }, [settingsInline, data.files.selectedPath, router]);
   const insideContext = route.kind === "context";
   const browsing = route.kind === "context" && route.view === "browse";
   const sharedHere = onShared(route);
@@ -589,7 +608,14 @@ export function ConsoleFrame({
           })}
         >
           <EditorRegion browse={browsing || sharedHere} failure={data.failure} phone={phone}>
-            {children}
+            {/*
+              Settings opens inside the window at pointer widths, where the note
+              would be (R10, Sayo's round, Dec 9): the explorer, the rail and the
+              status bar stay, and there is no "‹ Notes" bar of its own.
+            */}
+            {settingsInline
+              ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere, inline: true })
+              : children}
           </EditorRegion>
         </NavBandProvider>
 
@@ -606,7 +632,7 @@ export function ConsoleFrame({
         })}
 
         {/* An account's own surfaces, and a visitor has no account. */}
-        {visitor === undefined
+        {visitor === undefined && !settingsInline
           ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
           : null}
 

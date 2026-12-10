@@ -15,6 +15,7 @@ export function SketchBox({
   color,
   seed,
   strength,
+  opaque,
   style,
   children,
   testID,
@@ -24,6 +25,8 @@ export function SketchBox({
   /** Text naming what is drawn round, so it keeps one drawing. */
   seed: string;
   strength?: number;
+  /** See `SketchMark`'s `opaque`. */
+  opaque?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
   testID?: string;
@@ -43,6 +46,7 @@ export function SketchBox({
           color={color}
           seed={seed}
           {...(strength === undefined ? {} : { strength })}
+          {...(opaque === undefined ? {} : { opaque })}
           {...(testID === undefined ? {} : { testID: `${testID}-mark-${look}` })}
         />
       ) : null}
