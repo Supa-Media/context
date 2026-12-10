@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+import { View } from "react-native";
 import { FrameIconButton } from "../../app/AppFrame";
 import { StagingPill } from "../../app/StagingNotice";
 import { ConsoleLiveMeeting } from "../ConsoleLiveMeeting";
@@ -18,6 +20,7 @@ import type { ConsoleRouter } from "./types";
 export function consoleTopTrailing({
   phone,
   onOpenActions,
+  actionsRef,
   showMeetings,
   data,
   insideContext,
@@ -30,6 +33,8 @@ export function consoleTopTrailing({
    * action this person may take, and the ••• is then not drawn.
    */
   onOpenActions: (() => void) | undefined;
+  /** The ••• button's own view, so the sheet opens from its rect (`NoteActionsSheet`). */
+  actionsRef?: RefObject<View | null>;
   showMeetings: () => void;
   data: ConsoleData;
   insideContext: boolean;
@@ -106,13 +111,15 @@ export function consoleTopTrailing({
         ••• alone here, the same round key as ‹ on the other side.
       */
       onOpenActions === undefined ? undefined : (
-        <FrameIconButton
-          label="Note actions"
-          icon="more"
-          grouped
-          onPress={onOpenActions}
-          testID="note-actions"
-        />
+        <View ref={actionsRef} collapsable={false}>
+          <FrameIconButton
+            label="Note actions"
+            icon="more"
+            grouped
+            onPress={onOpenActions}
+            testID="note-actions"
+          />
+        </View>
       )
     ) : (
       <>

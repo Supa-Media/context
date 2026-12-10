@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { floatingStackBottom, useBottomChromeHeight } from "../app/bottomChrome";
 import { registerCornerControl } from "../app/cornerControl";
 import { Icon, type IconName } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { radii } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import type { UsageButton } from "@context/shared";
@@ -94,42 +96,25 @@ export function CreateButton({
   */
   const bottom = floatingStackBottom(bottomInset, useBottomChromeHeight());
   const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | undefined>(undefined);
-  const buttonRef = useRef<View>(null);
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
+  const button = useMenuAnchor();
 
   /**
-   * The button's own top-right corner, not the point the pointer landed on.
+   * The menu opens from the button's own rect (UI guide 3-components, Menu),
+   * so `placeFrom` lands it flush with the button's edge and a gap above it,
+   * and flips it to the other side when the button sits at a window edge.
    *
-   * **This was `event.nativeEvent.pageX/pageY`, and the browser showed what
-   * that costs.** `place()` puts a popover's top-left at the anchor and flips
-   * rather than clips — so anchored at a press inside a 56pt button sitting
-   * against the bottom-right of the window, the menu flipped to *end* at the
-   * pointer: its lower half lay across the top half of the `+`, with the
-   * button drawn over it. Nothing measured that; a screenshot of the running
-   * board did.
-   *
-   * Anchoring on the trigger instead makes both flips land where the design
-   * draws them: the right edge flush with the button's, and the bottom edge
-   * `GAP` above it. `measureInWindow` at press time rather than a value kept
-   * from layout, exactly as `AccountBlock`'s menu trigger does it — anything
-   * that scrolls under a control makes a remembered position a stale one.
-   *
-   * Touch never reads it: `Menu` draws a sheet from the bottom edge there.
-   *
-   * **The menu opens outside the measurement, not inside its callback.**
-   * `measureInWindow` is the host's, it answers asynchronously, and under
-   * jsdom it never answers at all — so a version that opened the menu in the
-   * callback was a button that did nothing wherever the measurement did not
-   * land. `AccountBlock`'s trigger is written this way for the same reason:
-   * the anchor is a *hint*, and `Menu` falls back to its own margin without
-   * one.
+   * Measured at press time rather than kept from layout, the same way
+   * `AccountBlock`'s trigger does it: anything that scrolls under a control
+   * makes a remembered position a stale one. The menu opens outside the
+   * measurement, not inside its callback: `measureInWindow` answers
+   * asynchronously, and under jsdom never answers at all, so the anchor is a
+   * hint and `Menu` falls back to its own margin without one.
    */
   const press = useCallback(() => {
-    buttonRef.current?.measureInWindow((x, y, width) => {
-      setAnchor({ x: x + width, y: y - GAP });
-    });
     setOpen(true);
-  }, []);
+    button.measure(setAnchor);
+  }, [button]);
 
   const dismiss = useCallback(() => {
     setOpen(false);
@@ -142,9 +127,9 @@ export function CreateButton({
       compact
         ? undefined
         : registerCornerControl((answer) =>
-            buttonRef.current?.measureInWindow((x, y, width, height) => answer({ x, y, width, height })),
+            button.ref.current?.measureInWindow((x, y, width, height) => answer({ x, y, width, height })),
           ),
-    [compact],
+    [compact, button.ref],
   );
 
   const choose = useCallback(
@@ -170,7 +155,7 @@ export function CreateButton({
       <View style={styles.line}>
         {beside}
         <Pressable
-          ref={buttonRef}
+          ref={button.ref}
           onPress={press}
           role="button"
           accessibilityLabel="Create"
@@ -225,9 +210,6 @@ const CREATE_BUTTONS: Partial<Record<string, UsageButton>> = {
   "new-drawing": "new_drawing",
   "new-folder": "new_folder",
 };
-
-/** Air between the button and the menu it opens. `layout.floatingInset`'s. */
-const GAP = 12;
 
 const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({

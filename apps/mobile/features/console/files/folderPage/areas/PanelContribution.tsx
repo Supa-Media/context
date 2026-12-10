@@ -6,10 +6,12 @@
  * only when the area says one.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
+import { anchorFromEvent } from "../../../../design/components/menuAnchor";
+import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -24,8 +26,7 @@ export function contributionLabel(word: Contribution | null): string {
 export function PanelContribution({ value, canEdit, onSave }: { value: Contribution | null; canEdit: boolean; onSave: (next: Contribution | null) => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null | undefined>(undefined);
-  const node = useRef<View>(null);
+  const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined);
   const detail = CONTRIBUTIONS.find((c) => c.word === value)?.detail ?? "";
   const pick = (id: string) => {
     setAnchor(undefined);
@@ -35,12 +36,9 @@ export function PanelContribution({ value, canEdit, onSave }: { value: Contribut
   return (
     <View style={styles.block} testID="area-panel-contribution">
       {canEdit ? (
-        <View ref={node} collapsable={false} style={styles.row}>
+        <View collapsable={false} style={styles.row}>
           <Pressable
-            onPress={() => {
-              if (node.current?.measureInWindow === undefined) setAnchor(null);
-              else node.current.measureInWindow((x, y, _w, h) => setAnchor({ x, y: y + h + 4 }));
-            }}
+            onPress={(event) => setAnchor(anchorFromEvent(event) ?? null)}
             role="button"
             aria-haspopup="menu"
             accessibilityLabel={`How it helps the objective: ${contributionLabel(value)}`}

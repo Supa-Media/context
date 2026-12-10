@@ -16,6 +16,7 @@ import { ESTIMATES, ESTIMATE_HINTS, priorityWord, type Priority } from "../../fo
 import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
+import { GAP } from "../../../../design/components/popoverPlacement";
 import {
   CHIP_NAMES,
   chipWrite,
@@ -233,7 +234,7 @@ export function PropertyChips({
           current=""
           search={source.searchOwners}
           prefer={[]}
-          anchor={open.anchor}
+          anchor={open.anchor === null ? null : { x: open.anchor.x, y: open.anchor.y + (open.anchor.height ?? 0) + GAP }}
           savesTo={null}
           onChoose={(owner) => {
             setOpen(null);

@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Card } from "../../design/components/Card";
 import { Dot } from "../../design/components/Dot";
 import { Menu } from "../../design/components/Menu";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import type { MenuItem } from "../files/menuItem";
 import { FormError } from "../../design/components/Input";
 import { Icon, type IconName } from "../../design/components/Icon";
@@ -283,7 +284,7 @@ function GoogleAccountRow({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const triggerRef = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [warning, setWarning] = useState(false);
   const status = accountStatus(connection);
@@ -332,10 +333,11 @@ function GoogleAccountRow({
     if (id === "disconnect") setConfirming(true);
   };
   const openMenu = () => {
+    // The button's own rect: `Menu` places it flush with the button's end edge, under it.
     const fallback = { x: 0, y: 0 };
     setMenu(fallback);
     triggerRef.current?.measureInWindow?.((x, y, width, height) => {
-      setMenu({ x: x + width - 220, y: y + height + 4 });
+      setMenu({ x, y, width, height });
     });
   };
 

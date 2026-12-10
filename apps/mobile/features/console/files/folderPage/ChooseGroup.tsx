@@ -10,10 +10,12 @@
  * and somebody who may not change the list is not given it at all.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
+import { useMenuAnchor } from "../../../design/components/menuAnchor";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -34,19 +36,19 @@ export function ChooseGroup({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const trigger = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const trigger = useMenuAnchor();
+  const [menu, setMenu] = useState<{ anchor?: Anchor } | null>(null);
   const [hovered, setHovered] = useState(false);
   const items: MenuItem<ChoiceId>[] = [
     ...GROUPS.map((group) => ({ id: `to:${group}` as const, label: GROUP_LABELS[group] })),
     ...(onEditList === null ? [] : [{ id: "edit" as const, label: "Rename or merge…", separatorBefore: true }]),
   ];
   const open = () => {
-    setMenu({ x: 0, y: 0 });
-    trigger.current?.measureInWindow?.((x, y, _width, height) => setMenu({ x, y: y + height + 4 }));
+    setMenu({});
+    trigger.measure((anchor) => setMenu({ anchor }));
   };
   return (
-    <View ref={trigger} collapsable={false}>
+    <View ref={trigger.ref} collapsable={false}>
       <Pressable
         role="button"
         aria-haspopup="menu"
@@ -65,7 +67,7 @@ export function ChooseGroup({
       {menu === null ? null : (
         <Menu<ChoiceId>
           items={items}
-          {...(menu.x === 0 && menu.y === 0 ? {} : { anchor: menu })}
+          {...(menu.anchor === undefined ? {} : { anchor: menu.anchor })}
           title={`Put ${word} in`}
           onDismiss={() => setMenu(null)}
           onSelect={(id) => {

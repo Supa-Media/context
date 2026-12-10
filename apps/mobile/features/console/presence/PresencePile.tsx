@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 
 import { PressRow } from "../../design/components/Button";
 import { Menu } from "../../design/components/Menu";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -65,10 +66,10 @@ export function PresencePile({
   const styles = useThemedStyles(makeStyles);
   const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | undefined>(undefined);
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
   const openList = () => {
-    triggerRef.current?.measureInWindow((x, y, _width, height) => {
-      setAnchor({ x, y: y + height + 4 });
+    triggerRef.current?.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height });
     });
     setOpen(true);
   };

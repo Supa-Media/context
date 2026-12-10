@@ -9,7 +9,7 @@
 import type { ViewStyle } from "react-native";
 import type { MenuItem } from "../../console/files/menu";
 import { space } from "../tokens";
-import type { Box } from "./popoverPlacement";
+import { MARGIN, type Box } from "./popoverPlacement";
 
 /** Compact: this is a pointer target, and 44pt rows would make it a list. */
 export const ROW_HEIGHT = 28;
@@ -20,6 +20,19 @@ export const ROW_HEIGHT = 28;
 export const TOUCH_ROW_MIN_HEIGHT = 44;
 /** The hairline plus the air above and below it. */
 export const SEPARATOR_BLOCK = 1 + space.x1 * 2;
+/** The hairline plus the air a touch row's separator carries. */
+export const TOUCH_SEPARATOR_BLOCK = 1 + space.x2 * 2;
+/**
+ * The title heading above a compact menu's rows: its padding, and one line of
+ * body text. Measured against the 15px heading face the rows use.
+ */
+export const HEADING_BLOCK = space.x2 * 2 + 20;
+/** The muted second line under the heading, when there is one. */
+export const HEADING_DETAIL_BLOCK = 18;
+/** The back row a compact submenu page opens with, and the rule under it. */
+export const BACK_ROW_BLOCK = TOUCH_ROW_MIN_HEIGHT + TOUCH_SEPARATOR_BLOCK;
+/** The narrowest a compact menu is drawn: a thumb's worth of label beside its chevron. */
+export const COMPACT_MIN_WIDTH = 240;
 export const PADDING = 6;
 export const BORDER = 1;
 export const MIN_WIDTH = 200;
@@ -58,9 +71,28 @@ export const DETAIL_BLOCK = 18;
 /** A `leading` mark (a presence face, 24px) plus the row's gap after it. */
 export const LEADING_BLOCK = 24 + space.x3;
 
-/** The height one row occupies, which is not the same for every row. */
-export function rowHeight(item: MenuItem<string>): number {
-  return ROW_HEIGHT + (item.detail === undefined ? 0 : DETAIL_BLOCK);
+/**
+ * The height one row occupies, which is not the same for every row.
+ *
+ * A touch row is a *minimum*: its padding takes an ordinary single-line row
+ * past 44, so this is the floor and a row with a detail adds the detail's
+ * block on top of it. The box scrolls rather than trusting these numbers past
+ * its declared height, so they only need to be right enough to place the box.
+ */
+export function rowHeight(item: MenuItem<string>, touch = false): number {
+  const detail = item.detail === undefined ? 0 : DETAIL_BLOCK;
+  return touch ? TOUCH_ROW_MIN_HEIGHT + detail : ROW_HEIGHT + detail;
+}
+
+/** Where a compact menu's box is drawn wide: its widest row, at least `COMPACT_MIN_WIDTH`, inside the window. */
+export function compactWidthFor(items: readonly MenuItem<string>[], viewWidth: number): number {
+  return Math.max(0, Math.min(viewWidth - MARGIN * 2, Math.max(COMPACT_MIN_WIDTH, widthFor(items))));
+}
+
+/** The heading a compact menu draws above its rows, or none when it has no title. */
+export function headingFor(title: string | undefined, titleDetail: string | undefined): number {
+  if (title === undefined) return 0;
+  return HEADING_BLOCK + (titleDetail === undefined ? 0 : HEADING_DETAIL_BLOCK);
 }
 
 export function widthFor(items: readonly MenuItem<string>[]): number {
@@ -84,10 +116,11 @@ export function widthFor(items: readonly MenuItem<string>[]): number {
   return Math.min(MAX_WIDTH, Math.round(widest));
 }
 
-export function heightFor(items: readonly MenuItem<string>[]): number {
+export function heightFor(items: readonly MenuItem<string>[], touch = false): number {
+  const rule = touch ? TOUCH_SEPARATOR_BLOCK : SEPARATOR_BLOCK;
   const rules = items.filter((item) => item.separatorBefore === true).length;
-  const rows = items.reduce((total, item) => total + rowHeight(item), 0);
-  return PADDING * 2 + BORDER * 2 + rows + rules * SEPARATOR_BLOCK;
+  const rows = items.reduce((total, item) => total + rowHeight(item, touch), 0);
+  return PADDING * 2 + BORDER * 2 + rows + rules * rule;
 }
 
 /** How far below the top of the box a given row's own top edge sits. */

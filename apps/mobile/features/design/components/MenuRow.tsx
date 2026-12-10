@@ -8,10 +8,10 @@ import { Icon } from "./Icon";
 import { Text } from "./Text";
 
 /**
- * The browser menu's rows, shared by its two presentations — the popover at
- * the pointer and the sheet from the bottom (`Menu.web.tsx`, `MenuSheet.tsx`).
- * Extracted from `Menu.web.tsx` so each presentation is a file of its own;
- * nothing here decides which one is drawn.
+ * The menu's rows, shared by its presentations: the wide popover and the
+ * compact popover on the web (`Menu.web.tsx`), and the native menu (`Menu.tsx`).
+ * Every presentation opens from its button (UI guide 3-components, row "Menu");
+ * nothing here decides where the box goes or how big it is.
  */
 
 /* -------------------------------------------------------------------------- */

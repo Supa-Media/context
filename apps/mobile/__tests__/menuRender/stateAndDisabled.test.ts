@@ -184,8 +184,8 @@ describe("a disabled row is present, dimmed, and does not fire", () => {
   ];
 
   test("it is still in the list", () => {
-    // The sheet appends its own Cancel row — see the top of this file.
-    expect(mountSheet(ITEMS).labels()).toEqual(["Archive", "Reopen closed", "Cancel"]);
+    // A menu draws no Cancel row; a disabled row stays in the list.
+    expect(mountSheet(ITEMS).labels()).toEqual(["Archive", "Reopen closed"]);
   });
 
   test("pressing it dispatches nothing", () => {
