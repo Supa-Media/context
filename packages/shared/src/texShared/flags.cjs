@@ -94,6 +94,12 @@ const FLAGS = Object.freeze({
     expires: "2027-02-26",
     staff: true,
   },
+  "shares.tokens-in-objects": {
+    label: "Share links copied into objects",
+    description: "Making or revoking a share sends its workspace's live shares, with only a hash of each link, to the workspace object. Nothing reads them yet.",
+    added: "2026-12-10",
+    expires: "2027-03-09",
+  },
   "files.tree-copy-stopped": {
     label: "Tree copy stopped",
     description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",

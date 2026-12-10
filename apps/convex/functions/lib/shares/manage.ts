@@ -17,6 +17,7 @@ import { formatInvitee, type Invitee } from "../invitees";
 import { scheduleCardRender } from "../../shareCard";
 import { getMembership, requireWorkspaceRole } from "../workspaceAuth";
 import { MAX_SHARES_RETURNED, isLive, shareNotFound } from "./standing";
+import { queueShareObjectCopy } from "./objectCopy";
 
 /**
  * How a share's audience is shown to its owner.
@@ -191,6 +192,8 @@ export async function revokeShareHandler(
       recipient: describeAudience(share.recipientKind, share.recipient),
     },
   });
+  // The object's copy loses the row, so the link dies there too (`shareObjectCopy.ts`, behind its flag).
+  await queueShareObjectCopy(ctx, share.workspaceId, userId);
 
   return null;
 }

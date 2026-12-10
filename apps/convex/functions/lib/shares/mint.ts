@@ -69,6 +69,7 @@ import { ConvexError, v } from "convex/values";
 import type { ObjectType } from "convex/values";
 import { requireAuthId } from "../signedIn";
 import type { MutationCtx } from "../../../_generated/server";
+import { queueShareObjectCopy } from "./objectCopy";
 import type { Id } from "../../../_generated/dataModel";
 import { recordAudit } from "../audit";
 import { findName } from "../nameClaims";
@@ -241,6 +242,7 @@ export async function createShareHandler(
   });
 
   await scheduleCardRender(ctx, shareId);
+  await queueShareObjectCopy(ctx, args.workspaceId, userId);
   return { token };
 }
 
@@ -385,6 +387,7 @@ export async function mintTeamShare(
     });
 
     await scheduleCardRender(ctx, shareId);
+    await queueShareObjectCopy(ctx, args.workspaceId, userId);
     return { token };
   }
 }

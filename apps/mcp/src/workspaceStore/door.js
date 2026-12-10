@@ -16,6 +16,7 @@ import { mcpEntry } from "../mcp/mcpEntryPoint.js";
 import { BINDING_OPS } from "./bindingRows.js";
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
+import { SHARE_INDEX_OPS } from "./shareTokens.js";
 import { countDoorCall, meterDoorResponse } from "../observability/callCounts.js";
 
 export const WORKSPACE_STORE_PATH = "/internal/workspace-store";
@@ -25,7 +26,8 @@ const CALL = "x-tex-call";
  * and `ws.binding.put` keeps one (`bindingRows.js`). The control plane only ever clears it. `person.texting.open`
  * opens a text's session: the control plane writes the texting record, never a session (`personTexting.js`).
  */
-const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN]);
+// An old share link's index (`shareIndex.js`) is written by the workspace object itself, never through the door.
+const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET]);
 
 function opOf(call) {
   try {

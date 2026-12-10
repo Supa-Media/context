@@ -208,6 +208,7 @@ import type * as functions_agentGrant from "../functions/agentGrant.js";
 import type * as functions_providers from "../functions/providers.js";
 import type * as functions_provisioning from "../functions/provisioning.js";
 import type * as functions_shareCard from "../functions/shareCard.js";
+import type * as functions_shareObjectCopy from "../functions/shareObjectCopy.js";
 import type * as functions_sharedInbox from "../functions/sharedInbox.js";
 import type * as functions_sheetSources from "../functions/sheetSources.js";
 import type * as functions_sharedTitles from "../functions/sharedTitles.js";
@@ -523,6 +524,7 @@ declare const fullApi: ApiFromModules<{
   "functions/providers": typeof functions_providers;
   "functions/provisioning": typeof functions_provisioning;
   "functions/shareCard": typeof functions_shareCard;
+  "functions/shareObjectCopy": typeof functions_shareObjectCopy;
   "functions/sharedInbox": typeof functions_sharedInbox;
   "functions/sheetSources": typeof functions_sheetSources;
   "functions/sharedTitles": typeof functions_sharedTitles;
