@@ -297,16 +297,15 @@ function DesktopFrame({ selected, children }: { selected: string; children?: Rea
       View as never,
       {
         style: {
+          // Flat on the window, as the app draws it since #681: hairlines to the tree and under the tab row, no card.
           flex: 1,
-          marginTop: 44,
-          marginBottom: 34,
-          marginRight: 52,
-          borderRadius: 10,
-          borderWidth: 1,
+          marginTop: 40,
+          borderLeftWidth: 1,
+          borderTopWidth: 1,
           borderColor: colors.line,
           backgroundColor: colors.surface,
           overflow: "hidden",
-          paddingTop: 96,
+          paddingTop: 72,
           alignItems: "center",
         },
       },
