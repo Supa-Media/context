@@ -28,7 +28,8 @@ function consoleVars(c: Colors, series: readonly string[], s: Shadows): string {
     text: c.text, text2: c.text2, muted: c.muted, dim: c.chromeMuted,
     accent: c.accent, "accent-dim": c.accentDim, team: c.markTeam,
     ok: c.ok, "ok-wash": c.okWash, warn: c.warn, "warn-wash": c.warnWash, bad: c.crit, "bad-wash": c.critWash,
-    c1: c.accent, c2: series[2]!, c3: series[4]!, c4: c.warn, c5: c.markTeam, c6: c.chromeMuted,
+    // Chart series in ink and greys (the mock's quiet sparklines): hue belongs to status, and blue only to where you are.
+    c1: c.text2, c2: c.muted, c3: c.chromeMuted, c4: c.lineStrong, c5: c.tapeWash, c6: c.surface3,
     shadow: s.window, rising: s.rising, scrim: c.scrim,
     // The mock's paper: the page sits flat on the ground; one solid button (Tex blue on paper, cream on graphite).
     ground: c.ground, s1: c.surface, solid: c === lightColors ? c.accent : c.white, onsolid: c.ink,
@@ -57,6 +58,11 @@ ${ROOT_VARS}
 .sc{margin:0;background:var(--s1);color:var(--text);font-family:var(--f);font-size:var(--t-ui);line-height:1.4;overflow:hidden}
 .sc button,.sc select,.sc input,.sc textarea{font:inherit;color:inherit}
 .sc button{cursor:pointer}
+.sc select{appearance:none;-webkit-appearance:none;height:36px;border:1px solid var(--line2);border-radius:var(--r-container);padding:0 30px 0 10px;color:var(--text);font-size:var(--t-ui);background:linear-gradient(45deg,transparent 50%,var(--muted) 50%) calc(100% - 16px) 50%/5px 5px no-repeat,linear-gradient(135deg,var(--muted) 50%,transparent 50%) calc(100% - 11px) 50%/5px 5px no-repeat}
+/* A filter you turn on or off: plain words, circled in pencil when on (R9). */
+.sc .tgw{position:relative;isolation:isolate;border:none;background:none;padding:4px 8px;color:var(--text2);font-size:var(--t-ui);white-space:nowrap}
+.sc .tgw[aria-pressed=true]{color:var(--text);font-weight:600}
+.sc svg.mk-loop{left:-2px;top:-2px;width:calc(100% + 4px);height:calc(100% + 4px)}.sc svg.mk-loop path{stroke:var(--text)}
 .sc a{color:var(--accent);text-decoration:none}.sc a:hover{text-decoration:underline}
 .sc :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sc .pop{position:relative;display:inline-block}.sc .pop>.pb{display:none;position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:200px;background:var(--page);border:1px solid var(--line);border-radius:var(--r-container);box-shadow:var(--shadow);padding:8px 10px;text-align:left;flex-direction:column;gap:4px;font-size:var(--t-ui);white-space:nowrap}.sc .pop:hover>.pb,.sc .pop:focus-within>.pb{display:flex}.sc .pb .pr{display:flex;justify-content:space-between;gap:14px}
@@ -123,10 +129,10 @@ ${ROOT_VARS}
 .sc td .ghost,.sc td .primary{height:28px;padding:0 10px;font-size:var(--t-meta)}
 .sc .link{border:none;background:none;padding:0;color:var(--accent);font-size:var(--t-ui);text-align:left}
 .sc .link:hover{text-decoration:underline}
-.sc .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-.sc .kpi{border:1px solid var(--line2);border-radius:var(--r-container);padding:12px 14px;background:var(--s1);min-width:0;text-align:left;display:flex;flex-direction:column}
-.sc button.kpi{cursor:pointer}.sc button.kpi:hover{background:var(--s2)}
-.sc button.kpi[aria-pressed=true]{border-color:var(--text)}
+.sc .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 28px}
+.sc .kpi{border:none;border-bottom:1px solid var(--line);padding:6px 2px 12px;background:none;min-width:0;text-align:left;display:flex;flex-direction:column}
+.sc button.kpi{cursor:pointer}.sc button.kpi:hover{border-bottom-color:var(--muted)}
+.sc button.kpi[aria-pressed=true]{border-bottom:1.4px solid var(--text)}
 .sc .kpi .l{font-size:var(--t-meta);color:var(--muted);display:flex;align-items:center;gap:6px}
 .sc .kpi .l svg{width:14px;height:14px;margin-left:auto;color:var(--dim)}
 .sc .kpi .v{font-size:var(--t-h2);font-weight:600;font-variant-numeric:tabular-nums;margin:1px 0;letter-spacing:-.01em}
@@ -203,7 +209,7 @@ ${ROOT_VARS}
 .sc .fun{display:flex;flex-direction:column;gap:6px}
 .sc .fun .r{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:var(--t-ui)}
 .sc .fun .tr{height:16px;background:var(--chip);border-radius:4px;position:relative}
-.sc .fun .bb{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--accent)}
+.sc .fun .bb{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--text2)}
 .sc .fun .t{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 .sc .share{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--chip)}
 .sc .share i{display:block;height:100%}
@@ -250,7 +256,10 @@ ${ROOT_VARS}
 .sc button.card:hover{border-color:var(--line2);background:var(--s2)}
 .sc .card[aria-selected=true]{border-color:var(--text)}
 .sc .card .t{font-weight:600}
-.sc .list{display:flex;flex-direction:column;gap:8px}
+.sc .list{display:flex;flex-direction:column;gap:0}
+.sc .list>.card{border:none;border-bottom:1px solid var(--line);background:none;padding:10px 6px}
+.sc .list>button.card:hover{background:var(--s2)}
+.sc .list>.card[aria-selected=true]{background:var(--s2)}
 .sc .bub{max-width:88%;background:var(--s3);border-radius:var(--r-outer) var(--r-outer) var(--r-outer) 4px;padding:7px 10px;font-size:var(--t-ui);overflow-wrap:anywhere;align-self:flex-start}
 .sc .bub.tex{align-self:flex-end;background:var(--accent-dim);border-radius:var(--r-outer) var(--r-outer) 4px var(--r-outer)}
 .sc .thr{display:flex;flex-direction:column;gap:6px}
@@ -268,12 +277,12 @@ ${ROOT_VARS}
 .sc .tl .it{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:var(--t-ui)}
 .sc .tl .it:last-child{border-bottom:none}
 .sc .tgt{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.sc .tgt .g{border:1px solid var(--line2);border-radius:var(--r-container);padding:12px 14px;background:var(--s1)}
+.sc .tgt .g{border:none;border-bottom:1px solid var(--line);padding:6px 2px 12px;background:none}
 .sc .tgt .g .l{font-size:var(--t-meta);color:var(--dim)}
 .sc .tgt .g .v{font-size:var(--t-h3);font-weight:600;font-variant-numeric:tabular-nums}
 /* Active people: a person active days out of the window (pages/Active.web.tsx). */
 .sc .dbar{display:inline-block;width:84px;height:6px;border-radius:var(--r-pill);background:var(--chip);position:relative;vertical-align:middle}
-.sc .dbar i{position:absolute;inset:0 auto 0 0;border-radius:var(--r-pill);background:var(--accent)}
+.sc .dbar i{position:absolute;inset:0 auto 0 0;border-radius:var(--r-pill);background:var(--text2)}
 .sc .tgt .meter{height:6px;border-radius:3px;background:var(--chip);position:relative;margin-top:6px}
 .sc .tgt .meter i{position:absolute;inset:0 auto 0 0;border-radius:3px}
 .sc .tgt .meter b{position:absolute;top:-3px;width:2px;height:12px;background:var(--text2)}

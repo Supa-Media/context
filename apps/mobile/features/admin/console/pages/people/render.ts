@@ -3,7 +3,7 @@
  * and wording. Every value from the database goes through `esc` (kit) or a helper that does.
  */
 import { S } from "../../state";
-import { face } from "../../marks";
+import { face, pencil } from "../../marks";
 import { ic, esc, money, plural, pill, sw, panel, confirmBox, pop } from "../../kit";
 import {
   CAME_LABEL,
@@ -78,7 +78,7 @@ export function highlight(text: string, query: string): string {
 const hl = (t: string) => highlight(t, S.q);
 
 const tog = (act: string, on: boolean, label: string, v?: string) =>
-  `<button class="ghost" aria-pressed="${on}" data-act="${act}"${v != null ? ` data-v="${v}"` : ""} style="${on ? "border-color:var(--accent);color:var(--accent)" : ""}">${label}</button>`;
+  `<button class="tgw" aria-pressed="${on}" data-act="${act}"${v != null ? ` data-v="${v}"` : ""}>${on ? pencil("loop", label) : ""}${label}</button>`;
 
 function bulkActions(nLet: number, nTell: number, nRm: number): string {
   if (S.confirm === "letin") return confirmBox(`Let ${plural(nLet, "person", "people")} in? Each gets one email or text.`, "Let in", "letin");

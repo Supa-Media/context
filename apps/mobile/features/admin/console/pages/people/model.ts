@@ -197,7 +197,7 @@ export const STATUS: Record<Status, [string, string]> = {
 };
 
 export const INVITE_TEXT: Record<InviteRow["status"], string> = {
-  pending: "Not used yet",
+  pending: "Waiting on them to join",
   expired: "Expired",
   cancelled: "Cancelled",
   revoked: "Revoked",
