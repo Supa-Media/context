@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { MessagesBackupFiles } from "@context/desktop-bridge";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -54,7 +54,7 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
       <Text variant="eyebrow" style={[styles.eyebrow, styles.spaced]}>
         Who reads them
       </Text>
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">Only you, and AIs you connected with private access</Text>
@@ -64,7 +64,7 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
           </Grow>
         </Row>
         {owned && workspaceId !== null ? <ReadHistory workspaceId={workspaceId} /> : null}
-      </Card>
+      </View>
 
       <Text variant="hint" style={styles.foot}>
         Turning the backup off stops copying and keeps what's already there.
@@ -107,7 +107,7 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
   const progress = progressLines(here.enabled, here.view, { now: Date.now(), lastCopiedAt: backup.status.lastSyncedAt });
   return (
     <View style={styles.stack}>
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">Back up Messages from this Mac</Text>
@@ -142,7 +142,7 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
             />
           ) : null}
         </Row>
-      </Card>
+      </View>
       {/* The backup sends with this Mac's own grant: unconnected is why nothing is copied. */}
       {here.enabled && here.view.phase === "not_connected" ? <ThisMachineCard focus="chats" /> : null}
       <WhatsCopied backup={backup} files={here.view.files} />
@@ -166,7 +166,7 @@ function YourCopy({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
       <Text variant="eyebrow" style={[styles.eyebrow, styles.spaced]}>
         Your copy
       </Text>
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">Download messages</Text>
@@ -196,7 +196,7 @@ function YourCopy({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
             />
           )}
         </Row>
-      </Card>
+      </View>
     </View>
   );
 }
@@ -224,7 +224,7 @@ function WhatsCopied({
       <Text variant="eyebrow" style={[styles.eyebrow, styles.spaced]}>
         What's copied
       </Text>
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">Pictures and documents</Text>
@@ -255,7 +255,7 @@ function WhatsCopied({
             testID="messages-videos-switch"
           />
         </Row>
-      </Card>
+      </View>
     </View>
   );
 }

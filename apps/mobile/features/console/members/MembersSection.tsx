@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Card, Grow, Row } from "../../design/components/Card";
+import { Grow, Row } from "../../design/components/Card";
 import { Hint } from "../../design/components/Field";
 import { ChoiceGroup, FormError, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
@@ -119,7 +119,7 @@ export function MembersSection({
         <InviteForm invite={actions.invite} shareBackWith={shareBackWith ?? []} />
       ) : null}
 
-      <Card style={styles.list}>
+      <View style={styles.list}>
         {view.members.length === 0 ? (
           <Row>
             <Grow>
@@ -158,7 +158,7 @@ export function MembersSection({
           />
         ))}
 
-      </Card>
+      </View>
 
       {actions === undefined && view.readOnlyReason !== undefined ? (
         <Text variant="foot" style={styles.readOnly}>
@@ -435,7 +435,7 @@ function InviteForm({
   }
 
   return (
-    <Card style={styles.spaced} testID="members-invite-form">
+    <View style={styles.spaced} testID="members-invite-form">
 
       {/*
         The people who shared with you first. Reciprocity is the highest-
@@ -518,7 +518,7 @@ function InviteForm({
           </Text>
         </Hint>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

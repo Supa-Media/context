@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Card } from "../../design/components/Card";
 import { Dot } from "../../design/components/Dot";
 import { Menu } from "../../design/components/Menu";
 import type { MenuItem } from "../files/menuItem";
@@ -220,7 +219,7 @@ function GoogleCardBody({
 
   return (
     <View>
-      <Card style={styles.card}>
+      <View style={styles.card}>
         {empty && !(actions && !loading) ? (
           <View style={styles.row}>
             <Text variant="rowSub">
@@ -239,7 +238,7 @@ function GoogleCardBody({
           />
         ))}
         {google ? <GoogleAddRow google={google} first={empty} /> : null}
-      </Card>
+      </View>
 
       {google?.state.kind === "failed" ? (
         <View style={styles.failure}>

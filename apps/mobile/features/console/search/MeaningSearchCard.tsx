@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Card } from "../../design/components/Card";
 import { Icon } from "../../design/components/Icon";
 import { Hint } from "../../design/components/Field";
 import { FormError, Notice } from "../../design/components/Input";
@@ -52,12 +51,12 @@ export function MeaningSearchCardView({
 
   if (status === undefined) {
     return (
-      <Card>
+      <View>
         <View style={styles.head}>
           <ActivityIndicator color={colors.text2} size="small" />
           <Text variant="rowSub">Loading…</Text>
         </View>
-      </Card>
+      </View>
     );
   }
 
@@ -74,7 +73,7 @@ export function MeaningSearchCardView({
   const progress = meaningProgress(status);
 
   return (
-    <Card testID="meaning-search-card">
+    <View testID="meaning-search-card">
       <View style={styles.head}>
         <View style={styles.headText}>
           <Text variant="rowTitle">{MEANING_CARD_TITLE}</Text>
@@ -134,7 +133,7 @@ export function MeaningSearchCardView({
           {meaningReadOnlyNote(demo)}
         </Text>
       )}
-    </Card>
+    </View>
   );
 }
 

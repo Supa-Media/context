@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { Pill } from "../../../design/components/Pill";
@@ -235,7 +235,7 @@ export function PluginGrantCard({
       </Row>
 
       {open && canApprove ? (
-        <Card style={styles.form} testID={`plugin-approve-${plugin.id}`}>
+        <View style={styles.form} testID={`plugin-approve-${plugin.id}`}>
           <Text variant="rowTitle">What may it do?</Text>
           <Text variant="rowSub" style={styles.lead}>
             Everything starts at reading. Anything that changes your notes is off until you turn
@@ -330,7 +330,7 @@ export function PluginGrantCard({
               one, or leave it unapproved.
             </Text>
           ) : null}
-        </Card>
+        </View>
       ) : null}
     </View>
   );

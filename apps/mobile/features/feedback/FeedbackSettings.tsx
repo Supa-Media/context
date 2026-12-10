@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useConvexAuth } from "convex/react";
 import { Button } from "../design/components/Button";
-import { Card, Grow, Row } from "../design/components/Card";
+import { Grow, Row } from "../design/components/Card";
 import { Switch } from "../design/components/Switch";
 import { Text } from "../design/components/Text";
 import { space } from "../design/tokens";
@@ -60,7 +60,7 @@ export function FeedbackSettings({ workspaceId = null, endpoint = null }: { work
         account to every device you sign in on.
       </Text>
 
-      <Card>
+      <View>
         <SettingRow
           first
           title="Crash reports"
@@ -92,10 +92,10 @@ export function FeedbackSettings({ workspaceId = null, endpoint = null }: { work
             testID="privacy-recordings"
           />
         ) : null}
-      </Card>
+      </View>
 
       {isAuthenticated && workspaceId !== null ? (
-        <Card style={styles.texCard}>
+        <View style={styles.texCard}>
           <SettingRow
             first
             title="Share finished Tex conversations"
@@ -105,7 +105,7 @@ export function FeedbackSettings({ workspaceId = null, endpoint = null }: { work
             onChange={changeSharing}
             testID="privacy-tex-conversations"
           />
-        </Card>
+        </View>
       ) : null}
 
       {failed ? (

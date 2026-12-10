@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Card, Grow, Row } from "../../design/components/Card";
+import { Grow, Row } from "../../design/components/Card";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles } from "../../design/theme";
 import { Confirm } from "../files/Dialogs";
@@ -260,7 +260,7 @@ export function StorageMigrationCard({
   const [confirming, setConfirming] = useState(false);
   const row = storageMigrationRow(state);
   return (
-    <Card testID="settings-storage-migration">
+    <View testID="settings-storage-migration">
       <Row divided style={styles.row}>
         <Grow style={styles.grow}>
           <Text variant="rowTitle">{STORAGE_MIGRATION_TITLE}</Text>
@@ -284,7 +284,7 @@ export function StorageMigrationCard({
           }}
         />
       ) : null}
-    </Card>
+    </View>
   );
 }
 

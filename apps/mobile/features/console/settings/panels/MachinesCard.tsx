@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -60,7 +60,7 @@ export function MachinesCard() {
         Every Mac approved to capture into one of your contexts. Revoking one does
         not sign it out of anything else.
       </Text>
-      <Card>
+      <View>
         {machines.map((machine, index) => (
           <Row key={machine.grantId} divided={index > 0}>
             <Grow>
@@ -78,7 +78,7 @@ export function MachinesCard() {
             />
           </Row>
         ))}
-      </Card>
+      </View>
     </View>
   );
 }

@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { TextField } from "../../../design/components/Input";
 import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
@@ -82,7 +82,7 @@ export function SignInEmailsCard() {
       <Text variant="rowSub" style={styles.sub}>
         {EMAILS_INTRO}
       </Text>
-      <Card>
+      <View>
         {emails === undefined ? (
           <Row>
             <ActivityIndicator color={colors.text2} size="small" />
@@ -178,7 +178,7 @@ export function SignInEmailsCard() {
             />
           </Row>
         )}
-      </Card>
+      </View>
       {error === null ? null : (
         <Text variant="error" role="alert" style={styles.error}>
           {error}

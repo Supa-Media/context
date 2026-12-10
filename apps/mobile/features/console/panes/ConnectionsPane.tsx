@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { Card, Grow, Row } from "../../design/components/Card";
+import { Grow, Row } from "../../design/components/Card";
 import { CopyField } from "../../design/components/CopyField";
 import { Hint } from "../../design/components/Field";
 import { Pill } from "../../design/components/Pill";
@@ -87,7 +87,7 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
         description="One URL for every AI tool, across everything you can reach. Each client gets its own grant — revoking one leaves the others working."
       />
 
-      <Card style={styles.endpointCard}>
+      <View style={styles.endpointCard}>
         <Text variant="eyebrow" style={styles.eyebrow}>
           Your endpoint
         </Text>
@@ -134,13 +134,13 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
             </Hint>
           </View>
         )}
-      </Card>
+      </View>
 
       <View style={styles.spaced}>
         <ConnectClients endpoint={connectEndpoint} clients={data.clients} />
       </View>
 
-      <Card style={styles.spaced}>
+      <View style={styles.spaced}>
         <Row style={styles.clientsHead}>
           <Grow>
             <Text variant="rowTitle">Connected clients</Text>
@@ -165,7 +165,7 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
         {data.clients.map((client) => (
           <ClientRow key={client.id} client={client} />
         ))}
-      </Card>
+      </View>
 
       <View style={styles.members}>
         <MembersSection
