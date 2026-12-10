@@ -6,14 +6,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../../design/components/Button";
+import { Icon } from "../../design/components/Icon";
+import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { fonts, pointerType as t, radii, space } from "../../design/tokens";
+import { radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { pluginWorkNote, type RuntimeView } from "./runtime";
 import { densityFor } from "../../app/frame";
@@ -199,12 +200,15 @@ export function PluginSuggestDialog({ runtime }: { runtime?: RuntimeView }) {
                 {modal.pluginId}
               </Text>
             </View>
-            <TextInput
-              style={styles.input}
+            <TextField
+              label="Search"
+              labelHidden
+              size="md"
+              leading={<Icon name="search" size={16} color={colors.muted} />}
+              containerStyle={styles.searchField}
               value={query}
               onChangeText={setQuery}
               placeholder={modal.placeholder || "Search"}
-              placeholderTextColor={colors.muted}
               autoFocus
               autoCapitalize="none"
               autoCorrect={false}
@@ -281,15 +285,7 @@ const makeStyles = (colors: Colors) =>
     },
     head: { paddingHorizontal: space.x3, paddingTop: space.x3 },
     who: { color: colors.muted },
-    input: {
-      fontFamily: fonts.body,
-      fontSize: t.body,
-      color: colors.text,
-      paddingHorizontal: space.x3,
-      paddingVertical: space.x3,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
+    searchField: { paddingHorizontal: space.x3, paddingVertical: space.x3 },
     list: { maxHeight: 320 },
     row: { paddingHorizontal: space.x3, paddingVertical: space.x2 },
     rowActive: { backgroundColor: colors.accentDim },

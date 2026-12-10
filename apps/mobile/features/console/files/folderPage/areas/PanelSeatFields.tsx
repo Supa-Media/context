@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
 import { Icon, type IconName } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
@@ -387,11 +388,12 @@ export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: bool
 
 function NewRule({ onDone }: { onDone: (text: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [text, setText] = useState("");
-  const fieldFont = useFieldFont(pointerType.meta);
   return (
-    <TextInput
+    <TextField
+      label="Approval rule"
+      labelHidden
+      size="md"
       value={text}
       onChangeText={setText}
       onBlur={() => onDone(text)}
@@ -399,8 +401,7 @@ function NewRule({ onDone }: { onDone: (text: string) => void }) {
       autoFocus
       accessibilityLabel="New approval rule"
       placeholder="e.g. Spending over $20 needs the owner's approval."
-      placeholderTextColor={colors.muted}
-      style={[styles.input, styles.inputFocused, styles.rule, fieldFont]}
+      style={styles.rule}
       testID="area-panel-rule-new"
     />
   );

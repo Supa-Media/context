@@ -6,10 +6,10 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { fonts, leading, radii, space, useColors, useThemedStyles, Text, type Colors } from "../design";
+import { Pressable, StyleSheet, View } from "react-native";
+import { leading, radii, space, useThemedStyles, Text, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
-import { useFieldFont } from "../design/fieldFont";
+import { TextField } from "../design/components/Input";
 import { useCompact } from "./AdminKit";
 import { messageFor } from "./SecretDialogs";
 
@@ -171,8 +171,6 @@ export function ChipLine({
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const words = typed.trim().toLowerCase();
@@ -200,7 +198,11 @@ export function ChipLine({
       {open ? (
         <View style={styles.addWrap}>
           <View style={styles.addRow}>
-            <TextInput
+            <TextField
+              label={addLabel}
+              labelHidden
+              size="sm"
+              containerStyle={styles.addField}
               accessibilityLabel={addLabel}
               autoFocus
               value={typed}
@@ -208,11 +210,9 @@ export function ChipLine({
               onSubmitEditing={() => void submit()}
               onKeyPress={(e) => (e.nativeEvent.key === "Escape" ? close() : undefined)}
               placeholder={placeholder}
-              placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}
               editable={!busy}
-              style={[styles.field, fieldFont]}
               testID={`${testID}-field`}
             />
             <LinkButton label="Add" disabled={busy || words === ""} onPress={() => void submit()} testID={`${testID}-button`} />
@@ -282,20 +282,7 @@ const makeStyles = (colors: Colors) =>
     addChip: { height: CHIP, paddingHorizontal: 10, justifyContent: "center", borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, borderRadius: radii.pill },
     addWrap: { position: "relative", zIndex: 5, flexShrink: 1, minWidth: 0 },
     addRow: { flexDirection: "row", alignItems: "center", gap: space.x1, height: CHIP },
-    field: {
-      height: 28,
-      width: 220,
-      maxWidth: "100%",
-      flexShrink: 1,
-      paddingHorizontal: 10,
-      borderWidth: 1,
-      borderColor: colors.accent,
-      borderRadius: radii.sm,
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      outlineStyle: "none",
-    } as object,
+    addField: { width: 220, maxWidth: "100%", flexShrink: 1 },
     suggestions: {
       marginTop: 4,
       width: 220,

@@ -124,18 +124,34 @@ export function RoutineEditor({
   return (
     <View style={styles.box} testID={adding ? "area-panel-routine-new" : `area-panel-routine-edit-${path ?? ""}`}>
       <Field label="Name">
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          onBlur={commitName}
-          onSubmitEditing={commitName}
-          autoFocus={adding}
-          accessibilityLabel="Routine name"
-          placeholder="e.g. Pipeline check"
-          placeholderTextColor={colors.muted}
-          style={[styles.input, fieldFont, !adding && styles.inputQuiet]}
-          testID="area-panel-routine-name"
-        />
+        {adding ? (
+          <TextField
+            label="Routine name"
+            labelHidden
+            size="md"
+            value={name}
+            onChangeText={setName}
+            onBlur={commitName}
+            onSubmitEditing={commitName}
+            autoFocus
+            accessibilityLabel="Routine name"
+            placeholder="e.g. Pipeline check"
+            testID="area-panel-routine-name"
+          />
+        ) : (
+          // Editing keeps the quiet look: the name reads as the routine's text until it is focused, not as a box.
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            onBlur={commitName}
+            onSubmitEditing={commitName}
+            accessibilityLabel="Routine name"
+            placeholder="e.g. Pipeline check"
+            placeholderTextColor={colors.muted}
+            style={[styles.input, fieldFont, styles.inputQuiet]}
+            testID="area-panel-routine-name"
+          />
+        )}
       </Field>
       <Field label="Repeats">
         <View style={styles.chips} role="radiogroup" aria-label="Repeats">

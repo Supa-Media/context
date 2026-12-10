@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { MAX_INSTRUCTION_CHARS } from "@context/meetings/summary";
 import { Button } from "../../../design/components/Button";
+import { TextField } from "../../../design/components/Input";
 import { place } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { useDismissOnOutside } from "../../../design/useDismissOnOutside";
-import { useFieldFont } from "../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { radii, space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { Shadows } from "../../../design/tokens/shadows";
 import type { MeetingSummary } from "../../../meetings/useMeetingSummary";
 
@@ -34,8 +34,6 @@ const TRIGGER_TESTID = "browse-redo";
  */
 export function RedoSummary({ summary }: { summary: MeetingSummary }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont();
   const view = useWindowDimensions();
   const trigger = useRef<View>(null);
   const [open, setOpen] = useState(false);
@@ -90,17 +88,18 @@ export function RedoSummary({ summary }: { summary: MeetingSummary }) {
             testID={PANEL_TESTID}
             style={[styles.panel, box === null ? null : { left: box.left, top: box.top, width: box.width }]}
           >
-            <TextInput
+            <TextField
+              label="What should change"
+              optional
+              size="md"
               autoFocus
               value={instruction}
               onChangeText={(text) => setInstruction(text.slice(0, MAX_INSTRUCTION_CHARS))}
               onSubmitEditing={redo}
-              placeholder="What should change? (optional)"
-              placeholderTextColor={colors.muted}
+              placeholder="What should change?"
               accessibilityLabel="What should change"
               maxLength={MAX_INSTRUCTION_CHARS}
               autoCorrect={false}
-              style={[styles.field, fieldFont]}
               testID="browse-redo-instruction"
             />
             <View style={styles.chips}>
@@ -144,17 +143,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       borderRadius: radii.xl,
       backgroundColor: colors.surface3,
       boxShadow: shadows.floating,
-    },
-    field: {
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      height: 32,
-      paddingHorizontal: 8,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      backgroundColor: "transparent",
     },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: space.x1 },
     chip: { paddingHorizontal: space.x2, paddingVertical: space.x1, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm },

@@ -149,4 +149,24 @@ describe("TextField", () => {
     expect(css(byTestId("field")).paddingLeft).toBe(px(30));
     expect(byTestId("field").getAttribute("aria-label")).toBe("Search");
   });
+
+  test("the label sits above in sentence case, not the uppercase eyebrow (the guide, 3-components)", () => {
+    const box = mount(createElement(TextField, { label: "Workspace name", testID: "field" }));
+    const label = box.querySelector("[id='field-label']") as HTMLElement;
+    expect(label.textContent).toBe("Workspace name");
+    expect(css(label).textTransform).not.toBe("uppercase");
+  });
+
+  // jsdom and React Native Web spell one colour two ways: rgb(1, 2, 3) and rgba(1,2,3,1.00).
+  const rgb = (value: string) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).join(",");
+
+  test("focus darkens the edge to ink, an error turns it the red of its fix line", () => {
+    mount(createElement(TextField, { label: "Handle", testID: "field" }));
+    const field = byTestId("field");
+    act(() => field.focus());
+    expect(rgb(css(field).borderTopColor)).toBe(rgb(css(field).color));
+    mount(createElement(TextField, { label: "Handle", error: "A handle can't have spaces.", testID: "bad" }));
+    const note = document.querySelector("[id='bad-note']") as HTMLElement;
+    expect(rgb(css(byTestId("bad")).borderTopColor)).toBe(rgb(css(note).color));
+  });
 });

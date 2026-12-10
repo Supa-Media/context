@@ -27,8 +27,9 @@ export const makeStyles = (colors: Colors) =>
     view: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingVertical: space.x1, borderBottomWidth: 2, borderBottomColor: "transparent" },
     viewOn: { borderBottomColor: colors.text },
     viewWordOn: { color: colors.text, fontWeight: "700" },
-    search: { flexDirection: "row", alignItems: "center", marginHorizontal: space.x4, marginTop: space.x3, marginBottom: space.x1, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, paddingHorizontal: space.x3 },
-    searchInput: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text },
+    // The shared TextField draws the box; this row only places it and the clear button.
+    search: { flexDirection: "row", alignItems: "center", gap: space.x1, marginHorizontal: space.x4, marginTop: space.x3, marginBottom: space.x1 },
+    searchField: { flex: 1, minWidth: 0 },
     searchClear: { paddingHorizontal: space.x1 },
     chip: { alignSelf: "flex-start", marginTop: 4, paddingHorizontal: space.x2, paddingVertical: 1, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },
     chipWord: { color: colors.muted, fontWeight: "600" },

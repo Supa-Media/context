@@ -16,14 +16,12 @@ import { FocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
 /**
- * Editable counterparts to `Field` — same eyebrow label, same near-black well,
- * but you can type in them.
- *
- * The mockup has no forms in it (it is a console screenshot, not a signup
- * flow), so the shape here is the one the sign-in screen already established:
- * uppercase eyebrow label, a `--well` input with a `--line-strong` hairline
- * that turns accent-blue on focus. Nothing new is invented; the tokens are the
- * same ones every other surface uses.
+ * Editable counterparts to `Field`: a plain box, 48 tall at `lg`, a 1px edge and
+ * 10 corners, the label above in sentence case and help below (the guide,
+ * 3-components, "Text input", approved 2026-12-09).
+ * Focus darkens the edge to ink; an error turns it red. Every form field in
+ * the app is this one; a raw `TextInput` is only for where people write
+ * (a note title, a composer, a sheet cell).
  */
 
 export interface TextFieldProps extends TextInputProps {
@@ -108,11 +106,11 @@ export function TextField({
       */}
       {labelHidden ? null : (
         <View style={styles.labelRow}>
-          <Text variant="eyebrow" nativeID={labelId}>
+          <Text variant="meta" nativeID={labelId} style={styles.label}>
             {label}
           </Text>
           {optional ? (
-            <Text variant="eyebrow" style={styles.optional}>
+            <Text variant="meta" style={styles.optional}>
               optional
             </Text>
           ) : null}
@@ -158,7 +156,7 @@ export function TextField({
       />
       </View>
       {error !== undefined ? (
-        <Text variant="error" role="alert" nativeID={describedBy} style={styles.note}>
+        <Text variant="meta" role="alert" nativeID={describedBy} style={[styles.note, styles.errorNote]}>
           {error}
         </Text>
       ) : hint ? (
@@ -480,7 +478,13 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     gap: 6,
     marginBottom: 6,
   },
-  optional: { color: colors.heroDim, textTransform: "lowercase" },
+  /*
+    The label sits above the box in sentence case, the size of the help line
+    under it and a step darker (the guide, 3-components, "Text input": "the
+    label above, help below"). It used to be the uppercase eyebrow.
+  */
+  label: { fontWeight: "600", color: colors.text2 },
+  optional: { color: colors.heroDim },
   box: { position: "relative" },
   input: {
     borderWidth: 1,
@@ -491,7 +495,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     fontFamily: fonts.body,
     color: colors.text,
     /*
-      The accent hairline is the focus mark. The browser's own ring would be a
+      The ink edge is the focus mark. The browser's own ring would be a
       second frame inside it, which the owner ruled out for every field
       (2026-10-14, "not needed ever"); only `outlineStyle: "none"` stops
       Safari's as well as Chrome's.
@@ -522,9 +526,14 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     zIndex: 1,
   },
   withLeading: { paddingLeft: 30 },
-  inputFocused: { borderColor: colors.accent },
-  inputError: { borderColor: colors.crit },
+  /*
+    Focus darkens the edge to ink, the same 1px (the guide's mock: no glow, no
+    blue ring). An error turns the edge red and says the fix below.
+  */
+  inputFocused: { borderColor: colors.text },
+  inputError: { borderColor: colors.critText },
   note: { marginTop: 6 },
+  errorNote: { color: colors.critText },
 
   groupHint: { marginTop: 6 },
   options: { marginTop: 10, gap: 8 },

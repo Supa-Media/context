@@ -80,8 +80,7 @@ export function MetricBuilderDialog({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
-  const formatFont = useFieldFont(pointerType.ui);
-  const set = (patch: Partial<MetricDraft>) => setDraft((was) => ({ ...was, ...patch }));
+  const set =(patch: Partial<MetricDraft>) => setDraft((was) => ({ ...was, ...patch }));
 
   const path = metricPathFor(metricsFolder, draft.name, taken);
   const metric = useMemo(() => metricOf({ path, properties: { metric: draft.name, formula: draft.formula, every: draft.every, format: draft.format } }), [path, draft]);
@@ -144,15 +143,16 @@ export function MetricBuilderDialog({
           </View>
           <View style={styles.shownAs}>
             <Text style={styles.settingLabel}>Shown as</Text>
-            <TextInput
+            <TextField
+              label="Shown as"
+              labelHidden
+              size="sm"
               value={draft.format}
               onChangeText={(format) => set({ format })}
               placeholder="0"
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Shown as"
               autoCapitalize="none"
               autoCorrect={false}
-              style={[styles.formatInput, formatFont]}
+              style={styles.formatInput}
               testID="metric-format"
             />
           </View>
@@ -386,17 +386,7 @@ const makeStyles = (colors: Colors) =>
     segmentText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text2 },
     segmentTextOn: { color: colors.text, fontWeight: "600" },
     shownAs: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6 },
-    formatInput: {
-      width: 64,
-      height: 28,
-      paddingHorizontal: 8,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.xs,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      textAlign: "center",
-    },
+    formatInput: { width: 64, textAlign: "center" },
     inputWrap: { paddingHorizontal: 12, paddingVertical: 10, zIndex: 3 },
     formulaInput: { fontFamily: fonts.mono, fontSize: pointerType.ui, lineHeight: 20, color: colors.text, minHeight: 24, padding: 0, outlineStyle: "none" } as never,
     popover: {

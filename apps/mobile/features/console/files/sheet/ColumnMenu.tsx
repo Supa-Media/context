@@ -11,18 +11,18 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Switch } from "../../../design/components/Switch";
 import { densityFor } from "../../../app/frame";
+import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
-import { pointerType, radii, space } from "../../../design/tokens";
+import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { Popover, type Anchor } from "./Popover";
 import { canWrap, COLUMN_TYPE_ORDER, TYPE_GLYPH, TYPE_LABEL, type ColumnType, type SheetColumn } from "./sheetModel";
 
 /** How far one press of the phone's width − or + moves it. */
 export const WIDTH_STEP = 40;
-import { useFieldFont } from "../../../design/fieldFont";
 
 export interface ColumnMenuActions {
   onRename: (to: string) => void;
@@ -53,7 +53,6 @@ export function ColumnMenu({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont(pointerType.ui);
   const colors = useColors();
   const [name, setName] = useState(column.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -77,10 +76,9 @@ export function ColumnMenu({
   return (
     <Popover anchor={anchor} width={240} maxHeight={480} onDismiss={onClose} testID="sheet-column-menu">
       <View style={styles.body}>
-        <Text variant="meta" style={styles.label}>
-          Column name
-        </Text>
-        <TextInput
+        <TextField
+          label="Column name"
+          size="md"
           value={name}
           onChangeText={(value) => {
             setName(value);
@@ -89,9 +87,7 @@ export function ColumnMenu({
           onBlur={rename}
           onSubmitEditing={rename}
           editable={!readOnly}
-          accessibilityLabel="Column name"
           autoFocus={!readOnly}
-          style={[styles.field, fieldFont]}
           testID="sheet-column-name"
         />
         {readOnly ? null : (
@@ -214,18 +210,7 @@ function Item({ label, danger = false, onPress }: { label: string; danger?: bool
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     body: { gap: space.x1, padding: space.x1 },
-    label: { color: colors.chromeMuted, paddingHorizontal: space.x1 },
     section: { color: colors.chromeMuted, paddingHorizontal: space.x1, marginTop: space.x1 },
-    field: {
-      height: 30,
-      paddingHorizontal: space.x2,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      color: colors.text,
-      backgroundColor: colors.ground,
-      fontSize: pointerType.ui,
-    } as object,
     types: { flexDirection: "row", flexWrap: "wrap" },
     type: {
       width: "50%",

@@ -14,11 +14,10 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
-import { useFieldFont } from "../../design/fieldFont";
+import { Pressable, ScrollView, View } from "react-native";
+import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { pointerType } from "../../design/tokens";
-import { useColors, useThemedStyles } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import { groupsFor, waitingCount, type MailView } from "./model";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { useBotFaces } from "./useBotFaces";
@@ -66,8 +65,6 @@ export function MailPage({
   fixture?: { load: () => Promise<{ notes: MailNoteRow[]; complete: boolean }>; io: MailNoteIO; ask?: CommentsAsk };
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(compact ? 16 : pointerType.ui);
   const { state, conversations, refresh, markSeen } = useConversations(route, fixture?.load);
   const appIO = useMailIO(route.workspaceId);
   const io = fixture?.io ?? appIO;
@@ -338,16 +335,18 @@ export function MailPage({
   );
   const search = (
     <View style={styles.search}>
-      <TextInput
+      <TextField
+        label="Search Agent Mail"
+        labelHidden
+        size="md"
+        containerStyle={styles.searchField}
         value={query}
         onChangeText={(next) => {
           setQuery(next);
           setFocus(null);
         }}
         placeholder={compact ? "Search mail and comments" : "Search mail and comments, or from:name"}
-        placeholderTextColor={colors.muted}
         accessibilityLabel="Search Agent Mail"
-        style={[styles.searchInput, fieldFont]}
         testID="mail-search"
       />
       {query !== "" ? (

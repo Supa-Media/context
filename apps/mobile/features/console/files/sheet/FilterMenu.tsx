@@ -11,9 +11,10 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
-import { pointerType, radii, space } from "../../../design/tokens";
+import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { Popover, type Anchor } from "./Popover";
 import {
@@ -27,7 +28,6 @@ import {
   type SheetData,
   type SheetFilter,
 } from "./sheetModel";
-import { useFieldFont } from "../../../design/fieldFont";
 import { densityFor } from "../../../app/frame";
 
 export function FilterMenu({
@@ -49,7 +49,6 @@ export function FilterMenu({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont(pointerType.ui);
   const colors = useColors();
   const [column, setColumn] = useState<SheetColumn | null>(
     () => (editing ? (sheet.columns.find((c) => c.name === editing.column) ?? null) : null),
@@ -160,21 +159,19 @@ export function FilterMenu({
             })}
           </View>
         ) : (
-          <View style={styles.typed}>
-            <TextInput
-              autoFocus
-              value={value}
-              onChangeText={setValue}
-              onSubmitEditing={() => {
-                if (value.trim() !== "") add({ column: current.name, op: chosen, value: value.trim() });
-              }}
-              placeholder={current.type === "date" ? "YYYY-MM-DD" : "Value, then Enter"}
-              placeholderTextColor={colors.chromeMuted}
-              accessibilityLabel="Filter value"
-              style={[styles.field, phone && styles.fieldPhone, fieldFont, { outlineColor: colors.accent } as object]}
-              testID="sheet-filter-value"
-            />
-          </View>
+          <TextField
+            label="Filter value"
+            size="md"
+            containerStyle={styles.typed}
+            autoFocus
+            value={value}
+            onChangeText={setValue}
+            onSubmitEditing={() => {
+              if (value.trim() !== "") add({ column: current.name, op: chosen, value: value.trim() });
+            }}
+            placeholder={current.type === "date" ? "YYYY-MM-DD" : "Value, then Enter"}
+            testID="sheet-filter-value"
+          />
         )}
         {editing === undefined && (!opTakesValue(chosen) || isChoice(current.type)) ? null : (
           <View style={styles.foot}>
@@ -224,7 +221,6 @@ const makeStyles = (colors: Colors) =>
     body: { gap: 2 },
     note: { color: colors.muted, paddingHorizontal: space.x1, paddingVertical: space.x1 },
     opPhone: { height: 34, paddingHorizontal: space.x3 },
-    fieldPhone: { height: 44, borderRadius: radii.control },
     buttonPhone: { height: 46, flex: 1, alignItems: "center", borderRadius: radii.control, backgroundColor: colors.surface3 },
     submitPhone: { marginLeft: space.x2, backgroundColor: colors.accentDim },
     heading: { color: colors.chromeMuted, paddingHorizontal: space.x2, paddingVertical: space.x1 },
@@ -239,16 +235,6 @@ const makeStyles = (colors: Colors) =>
     ops: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingVertical: space.x1 },
     op: { height: 26, justifyContent: "center", paddingHorizontal: space.x2, borderRadius: radii.sm, backgroundColor: colors.chipFill },
     typed: { gap: space.x1, paddingTop: space.x1 },
-    field: {
-      height: 30,
-      paddingHorizontal: space.x2,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      color: colors.text,
-      backgroundColor: colors.ground,
-      fontSize: pointerType.ui,
-    } as object,
     add: { height: 28, justifyContent: "center", paddingHorizontal: space.x2 },
     foot: { flexDirection: "row", alignItems: "center", paddingTop: space.x1 },
     submit: { marginLeft: "auto" },
