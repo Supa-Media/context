@@ -71,6 +71,16 @@ about 200 ms a call) and a local copy of the same queries.
   one a caller can time. For a team caller it would be made exactly when a note they may not read holds every word
   they typed, which is the existence of that note told by a stopwatch. A private-scope caller may read every row, so
   there is nothing for the second call to tell. A team search runs the retry beside the strict half, as before.
+- **The any-word retry asks content words, not filler** (2026-12-09, `toRelaxedMatchExpression`). Any of the words
+  is a match, so "the", "how" or "what" alone (and "the"* as a prefix) matched nearly every chunk, and the object
+  ranked its whole table. In production that retry was most of search's p95 (4.7 s against a 2 s target): a search
+  asks every workspace at once, the largest one answered at 2.1 s p50 and 6.8 s p95, and calls that ran the retry
+  were 787 ms p50 and 6.9 s p95 against 263 ms and 2.8 s for calls that skipped it. The filler words
+  (`FILLER_WORDS` and the one- and two-letter ones) are now left out of the retry while one word is not filler; a
+  question of filler alone asks its words. It is still a superset of the strict half, since a chunk holding every
+  word holds every content word. Locally (20,000 chunks) a question with filler went from 85 to 92 ms a call to 5 to
+  46 ms; questions without filler are unchanged, and search-hard's word answers are the same lists. Reversing it
+  makes `searchWordsRevamp.test.mjs`'s filler test fail.
 
 Locally (4,000 notes, 16,000 chunks) a search's call went from 115 to 334 ms down to 53 to 165 ms.
 `apps/mcp/test/searchSpeedEquality.test.mjs` answers a fixed set of queries both ways and fails on any difference in
