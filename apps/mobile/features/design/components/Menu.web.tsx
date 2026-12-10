@@ -569,7 +569,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     borderWidth: BORDER,
     borderColor: colors.lineStrong,
     borderRadius: radii.xl,
-    backgroundColor: colors.surface3,
+    backgroundColor: colors.surface2,
     // The floating elevation token, so light and dark carry the same weight (UI guide mock: --cx-shadow-floating).
     boxShadow: shadows.floating,
     overflow: "hidden",

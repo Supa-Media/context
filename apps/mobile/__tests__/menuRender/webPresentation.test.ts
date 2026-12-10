@@ -62,7 +62,7 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     expect(menu.find("menu-root")).not.toBeNull();
     expect(menu.find("menu-sheet")).toBeNull();
-    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("28px");
+    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("32px");
     expect(menu.text()).toContain("⌘D");
   });
 
@@ -74,7 +74,7 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     const wide = mountWeb({ width: layout.narrowBreakpoint, height: 844 }, "web");
     expect(wide.find("menu-root")).not.toBeNull();
-    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("28px");
+    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("32px");
   });
 
   /**

@@ -12,7 +12,7 @@ import { space } from "../tokens";
 import { MARGIN, type Box } from "./popoverPlacement";
 
 /** Compact: this is a pointer target, and 44pt rows would make it a list. */
-export const ROW_HEIGHT = 28;
+export const ROW_HEIGHT = 32;
 /**
  * The thumb target, and the floor rather than the aim: the padding takes an
  * ordinary single-line row past it, and this keeps a short label honest.
@@ -35,7 +35,7 @@ export const BACK_ROW_BLOCK = TOUCH_ROW_MIN_HEIGHT + TOUCH_SEPARATOR_BLOCK;
 export const COMPACT_MIN_WIDTH = 240;
 export const PADDING = 6;
 export const BORDER = 1;
-export const MIN_WIDTH = 200;
+export const MIN_WIDTH = 250;
 export const MAX_WIDTH = 340;
 /**
  * Roughly the advance width of the 13px UI face, used to size the box to its

@@ -29,7 +29,7 @@ import { Text } from "./Text";
  *
  * `touch` changes density and nothing else:
  *
- *  - **height** — a fixed 28px, because the popover's placement arithmetic
+ *  - **height** — a fixed 32px (the approved mock's row), because the popover's placement arithmetic
  *    imposes it, against a 44pt *minimum* that the label is allowed to exceed.
  *  - **no chord column.** `menu.ts` omits `shortcut` entirely at compact
  *    density, so on a phone there is normally nothing to draw; this is the
@@ -249,8 +249,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowPointer: {
     gap: space.x3,
     height: ROW_HEIGHT,
-    paddingHorizontal: 10,
-    borderRadius: radii.sm,
+    // The approved mock's row (3-components, Menu): 6 × 8 padding, corner 6.
+    paddingHorizontal: space.x2,
+    borderRadius: radii.md,
   },
   rowTouch: {
     gap: space.x3,
@@ -298,7 +299,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   chevron: { marginLeft: "auto" },
   separator: {
     height: 1,
-    backgroundColor: colors.line,
+    backgroundColor: colors.lineStrong,
     marginVertical: space.x1,
   },
   separatorTouch: { marginVertical: space.x2 },
