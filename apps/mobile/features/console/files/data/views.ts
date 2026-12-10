@@ -23,7 +23,7 @@ export interface MetricView {
   readonly state: TargetState;
   readonly parts: readonly Part[];
   readonly period: string;
-  /** "Velocity", or null: drawn "Not used yet". */
+  /** "Velocity", or null: the row's Used by cell is left blank. */
   readonly usedBy: string | null;
   /** "Stripe + Cloudflare": the sources it reads, as the phone's line and the area picker say. */
   readonly inputs: string;

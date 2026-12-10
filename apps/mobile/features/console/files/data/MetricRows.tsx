@@ -100,7 +100,7 @@ function DesktopRow({ metric, onOpen, selected, asFiles }: { metric: MetricView;
         </Text>
       ) : (
         <Text style={[styles.used, metric.usedBy === null && styles.unused]} numberOfLines={1}>
-          {metric.usedBy ?? "Not used yet"}
+          {metric.usedBy ?? ""}
         </Text>
       )}
     </Pressable>
@@ -114,7 +114,7 @@ function PhoneRow({ metric, onOpen, line, asFiles }: { metric: MetricView; onOpe
     metric.problem !== null && metric.parts.length === 0
       ? metric.problem
       : line === "used"
-        ? (used ?? "Not used yet")
+        ? (used ?? "")
         : [used, metric.inputs].filter((part) => part !== null && part !== "").join(" · ");
   return (
     <Pressable role="button" accessibilityLabel={`${metric.name}, ${metric.shown}`} onPress={() => onOpen(metric.path)} style={styles.phoneRow} testID="metric-row">

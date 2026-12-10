@@ -128,6 +128,11 @@ export const METRICS: readonly { slug: string; props: Record<string, string>; bo
   },
   { slug: "error-rate", props: { metric: "Error rate", formula: "sum(eval-ci/bench-runs.errors) / sum(eval-ci/bench-runs.requests)", every: "day", format: "0.0%" }, body: "" },
   { slug: "p95-latency", props: { metric: "p95 latency", formula: "p95(eval-ci/bench-runs.p95 ms)", every: "day", format: "0" }, body: "" },
+  { slug: "check-time", props: { metric: "Check time", formula: "median(github/workflow-runs.finished - started)", every: "7 days", format: "duration" }, body: "" },
+  { slug: "deploys-week", props: { metric: "Production deploys / week", formula: "count(github/deploys.sha where environment = production)", every: "week", format: "0" }, body: "" },
+  { slug: "ai-spend-month", props: { metric: "AI spend / month", formula: "sum(cloudflare/ai-spend.usd)", every: "month", format: "$0" }, body: "" },
+  { slug: "revenue-month", props: { metric: "Revenue / month", formula: "sum(stripe/revenue.usd)", every: "month", format: "$0" }, body: "" },
+  { slug: "requests-day", props: { metric: "Bench requests / day", formula: "sum(eval-ci/bench-runs.requests)", every: "day", format: "0" }, body: "" },
 ];
 
 export const ABOUTS: Record<string, { props: Record<string, string | string[]>; lede?: string; updatedAt: number }> = {
@@ -155,6 +160,9 @@ export const AREAS: Record<string, string> = {
   Finance: "Revenue per AI dollar · target over $5",
   MCP: "Error rate · target under 1%",
   "Search quality": "p95 latency · target under 1000",
+  "PR checks": "Check time · target under 10 min",
+  Deploys: "Production deploys / week · target over 5",
+  Operations: "AI spend / month · target under $1500",
 };
 
 export const SHEETS: Record<string, string> = {

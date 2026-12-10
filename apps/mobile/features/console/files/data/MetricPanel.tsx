@@ -44,11 +44,13 @@ export function MetricPanel({ metric, onOpen, onClose }: { metric: MetricView; o
             </Value>
           </Row>
         )}
-        <Row label="Used by" testID="metric-panel-used">
-          <Value editable={false} onOpen={() => {}} label="Used by" testID="metric-panel-used-value">
-            <Text style={[styles.value, metric.usedBy === null && styles.muted]}>{metric.usedBy ?? "Not used yet"}</Text>
-          </Value>
-        </Row>
+        {metric.usedBy === null ? null : (
+          <Row label="Used by" testID="metric-panel-used">
+            <Value editable={false} onOpen={() => {}} label="Used by" testID="metric-panel-used-value">
+              <Text style={styles.value}>{metric.usedBy}</Text>
+            </Value>
+          </Row>
+        )}
       </View>
       <SectionHead title="Formula" />
       <View style={styles.formulaBox}>
@@ -69,7 +71,6 @@ const makeStyles = (colors: Colors) =>
     path: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, marginTop: space.x1, marginBottom: space.x4 },
     rows: { marginBottom: space.x2 },
     value: { fontSize: pointerType.ui, lineHeight: 20, color: colors.text, fontVariant: ["tabular-nums"] },
-    muted: { color: colors.muted },
     formulaBox: {
       borderWidth: 1,
       borderColor: colors.line,

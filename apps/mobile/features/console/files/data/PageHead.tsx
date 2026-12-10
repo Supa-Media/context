@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { StatusWords, type StatusTone } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
-import { pointerType, touchType } from "../../../design/tokens";
+import { fonts, pointerType, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { Status } from "./words";
 
@@ -70,8 +70,8 @@ const makeStyles = (colors: Colors) =>
     rowCentre: { alignItems: "center", minHeight: 40 },
     rowTop: { alignItems: "flex-start" },
     titleBox: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    title: { fontSize: pointerType.h2, lineHeight: 30, fontWeight: "600", letterSpacing: -0.4, color: colors.text },
-    titleCompact: { fontSize: touchType.h2, lineHeight: 28 },
+    title: { fontFamily: fonts.reading, fontSize: pointerType.title, lineHeight: 36, fontWeight: "600", letterSpacing: -0.3, color: colors.text },
+    titleCompact: { fontSize: touchType.h2, lineHeight: 30 },
     status: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 1 },
     buttons: { flexDirection: "row", gap: 8, flexShrink: 0 },
     buttonsTop: { marginTop: 2 },

@@ -15,6 +15,7 @@ import { Text } from "../../../design/components/Text";
 import { pointerType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { baseName } from "../paths";
+import { areaTitle } from "../folderPage/areas/seat";
 import { DatabaseGlyph, PlusGlyph } from "./Marks";
 import { MetricRows } from "./MetricRows";
 import { PageHead } from "./PageHead";
@@ -95,7 +96,7 @@ export function DataPage({
   return (
     <View testID="data-page">
       <PageHead
-        title={name}
+        title={areaTitle(name)}
         actions={actions.connect === undefined && actions.newMetric === undefined ? null : buttons}
         lede={DATA_LEDE}
         compact={compact}
@@ -111,13 +112,13 @@ export function DataPage({
         </View>
       ) : (
         <>
-          <SectionHead title="Metrics" right={compact ? null : "Worked out from the datasets below, as you read"} compact={compact} />
+          <SectionHead title="Metrics" compact={compact} />
           {metrics.length === 0 ? (
             <Text style={styles.none}>No metrics yet. A metric is a note in {name}/metrics with a formula over the datasets below.</Text>
           ) : (
             <MetricRows metrics={metrics} compact={compact} onOpen={onMetric ?? onOpen} selected={selected} header phoneLine="usedAndInputs" />
           )}
-          <SectionHead title="Sources" right={compact ? null : `Each sync adds rows to plain CSV sheets in ${name}/`} compact={compact} />
+          <SectionHead title="Sources" compact={compact} />
           {cards.length === 0 ? (
             <Text style={styles.none}>No sources yet. A source is a folder in {name}/ with its sheets.</Text>
           ) : (
