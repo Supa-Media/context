@@ -314,12 +314,13 @@ export function SettingsOverlay({
  */
 function InlineSettings({ onDismiss, children }: { onDismiss: () => void; children: ReactNode }) {
   useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    // Web only, and only where the document can be listened to (a phone has neither).
+    if (Platform.OS !== "web" || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) onDismiss();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onDismiss]);
   return (
     <View style={inlineStyles.page} testID="settings-overlay">
