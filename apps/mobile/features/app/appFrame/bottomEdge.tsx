@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { layout } from "../../design/tokens";
 import type { Regions } from "../frame";
 import { PanelToggle } from "./seams";
 import type { FrameStyles } from "./styles";
@@ -128,7 +127,8 @@ export function frameBottomBar({
         style={[
           styles.bottomBar,
           {
-            paddingTop: layout.floatingInset,
+            // Flat: no float inset above the keys, so the hairline sits on the bar's own top edge.
+            paddingTop: 0,
             paddingBottom: chromeGap,
             /*
               The sliver of note showing either side, from here rather than
@@ -146,7 +146,8 @@ export function frameBottomBar({
               place it lives, and a second spelling of it is how the two
               drift.
             */
-            paddingHorizontal: layout.bottomBarInset,
+            // Full width: the bar is a rule across the glass, not an inset pill.
+            paddingHorizontal: 0,
           },
         ]}
         /*

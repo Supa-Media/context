@@ -2,13 +2,13 @@ import { Fragment, useEffect, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useFieldFont } from "../../design/fieldFont";
+import { Switch } from "../../design/components/Switch";
 import { texPageType } from "../../design/tokens";
 import { Ghost, Hint, ListBox, ListRow, More, pageStyles, SubPage, T, useNow } from "./TexPageParts";
 import { day, isWhenField, whenField } from "./texPageFormat";
 import type { ViewProps } from "./TexPageBody";
 import { useTexList } from "./useTexPage";
 import type { AboutLine, CheckIn, Routine, TexSwitches } from "./texPageTypes";
-import { radii } from "../../design/tokens/radii";
 
 /**
  * The three pages a person edits from the Tex page: Routines, Check-ins and
@@ -101,16 +101,12 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
                 testID={`tex-routine-${r.id}`}
                 right={
                   <View style={styles.actions}>
-                    <Pressable
-                      accessibilityRole="switch"
-                      aria-checked={on}
-                      accessibilityLabel={r.title}
-                      onPress={() => void toggle(r, !on)}
-                      style={[styles.tog, on ? styles.togOn : styles.togOff]}
+                    <Switch style={{ alignSelf: "center" }}
+                      value={on}
+                      onValueChange={(next) => void toggle(r, next)}
+                      label={r.title}
                       testID={`tex-routine-toggle-${r.id}`}
-                    >
-                      <View style={[styles.knob, on ? styles.knobOn : styles.knobOff]} />
-                    </Pressable>
+                    />
                     <Pressable accessibilityRole="button" onPress={() => void remove(r.id)} style={styles.rm} testID={`tex-routine-remove-${r.id}`}>
                       <T size={13} tone="crit">
                         Remove
@@ -134,7 +130,6 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
 type CheckinEdit = { when: string; what: string } | "gone";
 
 export function CheckinsPage({ source, page, chat, group }: ViewProps) {
-  const styles = useThemedStyles(makeStyles);
   const { read } = useTexList(source, chat, "checkins", page.changes);
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
   const [edits, setEdits] = useState<Record<string, CheckinEdit>>({});
@@ -299,16 +294,12 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
                 sub={row.sub}
                 testID={`tex-switch-${row.name}`}
                 right={
-                  <Pressable
-                    accessibilityRole="switch"
-                    aria-checked={on}
-                    accessibilityLabel={row.title}
-                    onPress={() => void flipSwitch(row.name, !on)}
-                    style={[styles.tog, on ? styles.togOn : styles.togOff]}
+                  <Switch style={{ alignSelf: "center" }}
+                    value={on}
+                    onValueChange={(next) => void flipSwitch(row.name, next)}
+                    label={row.title}
                     testID={`tex-switch-toggle-${row.name}`}
-                  >
-                    <View style={[styles.knob, on ? styles.knobOn : styles.knobOff]} />
-                  </Pressable>
+                  />
                 }
               />
             );
@@ -482,12 +473,6 @@ function FactEditor({ text, onSave, onRemove, testID }: { text: string; onSave: 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     actions: { flexDirection: "row", alignItems: "center", gap: 12 },
-    tog: { width: 38, height: 22, borderRadius: radii.card, flexShrink: 0 },
-    togOn: { backgroundColor: colors.accent },
-    togOff: { backgroundColor: colors.lineStrong },
-    knob: { position: "absolute", top: 3, width: 16, height: 16, borderRadius: radii.sm, backgroundColor: colors.surface },
-    knobOn: { right: 3 },
-    knobOff: { left: 3 },
     rm: { paddingLeft: 4 },
     form: { gap: 10, paddingTop: 4, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
     field: { gap: 4 },

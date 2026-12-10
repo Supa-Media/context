@@ -220,7 +220,7 @@ describe("what an empty folder is told", () => {
 
   test("the owner, who can see everything, is told it is empty", () => {
     const view = mount({ listing: listing([]), canSetVisibility: true });
-    expect(view.container.textContent).toContain("nothing in it yet");
+    expect(view.container.textContent).toContain("Nothing here yet");
   });
 });
 
@@ -246,7 +246,7 @@ describe("the folder's placeholder", () => {
 
   test("a folder holding nothing else is empty, and the sentence is the owner's", () => {
     const view = mount({ listing: listing([file("README.md")]), canSetVisibility: true });
-    expect(view.container.textContent).toContain("nothing in it yet");
+    expect(view.container.textContent).toContain("Nothing here yet");
   });
 
   /**

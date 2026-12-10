@@ -311,7 +311,7 @@ describe("who the page renders for", () => {
     // The same screen as any address that does not exist — not a refusal
     // that confirms there is something here to be refused.
     expect(has(container, "dead-link")).toBe(true);
-    expect(container.textContent).toContain("That link did not go anywhere");
+    expect(container.textContent).toContain("Link not found");
     expect(container.textContent).not.toContain("Staff console");
     expect(has(container, "admin-pane")).toBe(false);
     expect(has(container, "admin-stat-accounts")).toBe(false);

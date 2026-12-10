@@ -17,10 +17,9 @@ import { createRoot } from "react-dom/client";
  * Four properties are worth guarding, and the first two are the ones a render
  * test can see that nothing else can.
  *
- *  1. **Status survives the icon.** The mark's fill is `tone` — a workspace
- *     whose storage is in trouble is the thing your eye lands on — and a photo
- *     covers the fill. It is inset so the tone stays as the ring around it, and
- *     an emoji is drawn *on* the fill rather than instead of it.
+ *  1. **The icon is flat.** The mark is a hairline frame with no fill and no
+ *     ring (guide section 2). `tone` is not drawn, so a failing workspace and a
+ *     healthy one draw the same picture; a photo fills the frame inside it.
  *
  *  2. **NOTHING HERE NEEDS A CONVEX CLIENT.** This is the property that was
  *     got wrong first and is a product bug rather than a testing one: the first
@@ -175,15 +174,14 @@ describe("what the mark draws", () => {
     expect(container.textContent).toBe("");
   });
 
-  test("the photo does not fill the square, so the status ring survives", async () => {
+  test("the photo sits inside its hairline frame", async () => {
     const ctx = await held("nora", "icon-inset.png");
     const container = mount(createElement(Mark, { ctx }));
     const mark = container.firstElementChild as HTMLElement;
     const photo = mark.firstElementChild as HTMLElement;
     /*
-      16 inside 18. The point of margin either side is what keeps `tone` visible
-      once a photo covers the fill, and without it a workspace whose bucket is
-      failing looks exactly like one that is fine.
+      16 inside 18: the photo sits inside the hairline frame that is the mark's
+      only edge (guide section 2, flat, no rings).
 
       Compared as *different* rather than read as pixels: react-native-web emits
       atomic class names and injects no stylesheet under jsdom, so there is no
@@ -197,7 +195,7 @@ describe("what the mark draws", () => {
     expect(widthClass(photo)).not.toBe(widthClass(mark));
   });
 
-  test("the tone still reaches the mark when a photo covers its fill", async () => {
+  test("the storage status is not drawn on the mark (no ring, no fill)", async () => {
     const base = await held("nora", "icon-tone.png");
     const fill = (status: ConsoleContext["status"]) => {
       const container = mount(
@@ -212,8 +210,9 @@ describe("what the mark draws", () => {
       const mark = container.firstElementChild as HTMLElement;
       return Array.from(mark.classList).find((name) => name.startsWith("r-backgroundColor-"));
     };
-    // A failing bucket and a healthy one are still two different marks.
-    expect(fill("crit")).not.toBe(fill("ok"));
+    // A failing bucket and a healthy one draw the same picture: the status is
+    // said in words where it matters, not as colour on the avatar.
+    expect(fill("crit")).toBe(fill("ok"));
   });
 
   test("a photo that has not arrived is the letter, not a blank square", () => {
