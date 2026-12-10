@@ -294,6 +294,10 @@ export function E2EFixtureScreen({
                   phoneNamed={(data.files.selectedPath ?? "") === ""}
                   onOpenContext={openContext}
                   onOpenSettings={openSettings}
+                  onNewWorkspace={() => {}}
+                  onInviteFriends={() => {}}
+                  inviteDetail="3 left"
+                  onSignOut={() => {}}
                 />
               ) : (
                 <PhoneBack
