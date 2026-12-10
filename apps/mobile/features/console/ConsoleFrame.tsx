@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useRef,
   useState,
   type ComponentProps,
   type Dispatch,
@@ -14,6 +13,7 @@ import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
+import { useInlineSettings } from "./layout/useInlineSettings";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
 import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
@@ -256,24 +256,7 @@ export function ConsoleFrame({
     because it also decides which of the two the bottom toolbar carries.
   */
   const phone = densityFor(width) === "compact";
-  /** Settings drawn as a page in the window: pointer widths, a person with an account. */
-  const settingsInline = !phone && visitor === undefined && openSettingsSection !== null;
-  /*
-    A page in the window is left the way any page is: by picking a note in
-    the explorer. The note's URL write keeps `?settings=` on purpose (see
-    `useNoteUrl`), so a different note while settings is drawn in its place
-    closes settings here.
-  */
-  const settingsOpenedOn = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!settingsInline) {
-      settingsOpenedOn.current = undefined;
-      return;
-    }
-    const here = data.files.selectedPath ?? null;
-    if (settingsOpenedOn.current === undefined) settingsOpenedOn.current = here;
-    else if (settingsOpenedOn.current !== here) router.setParams({ settings: undefined });
-  }, [settingsInline, data.files.selectedPath, router]);
+  const settingsInline = useInlineSettings({ phone, visitor: visitor !== undefined, open: openSettingsSection !== null, selectedPath: data.files.selectedPath, close: () => router.setParams({ settings: undefined }) });
   const insideContext = route.kind === "context";
   const browsing = route.kind === "context" && route.view === "browse";
   const sharedHere = onShared(route);
@@ -462,6 +445,8 @@ export function ConsoleFrame({
   };
 
   const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen });
+  // An account's own surface, and a visitor has no account.
+  const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere, inline: settingsInline }) : null;
   return (
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
@@ -608,14 +593,7 @@ export function ConsoleFrame({
           })}
         >
           <EditorRegion browse={browsing || sharedHere} failure={data.failure} phone={phone}>
-            {/*
-              Settings opens inside the window at pointer widths, where the note
-              would be (R10, Sayo's round, Dec 9): the explorer, the rail and the
-              status bar stay, and there is no "‹ Notes" bar of its own.
-            */}
-            {settingsInline
-              ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere, inline: true })
-              : children}
+            {settingsInline ? settingsSurface : children /* Settings as a page where the note is (`useInlineSettings`). */}
           </EditorRegion>
         </NavBandProvider>
 
@@ -631,11 +609,7 @@ export function ConsoleFrame({
           syncOpen, browsing, data, setSyncOpen, closeSync,
         })}
 
-        {/* An account's own surfaces, and a visitor has no account. */}
-        {visitor === undefined && !settingsInline
-          ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
-          : null}
-
+        {settingsInline ? null : settingsSurface}
         {visitor === undefined ? consoleAgentSetup({ connectAgent, data, router }) : null}
 
         {visitor === undefined ? signOutDialog : null}

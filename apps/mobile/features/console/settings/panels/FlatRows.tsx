@@ -80,7 +80,7 @@ export function FlatRow({
   return (
     <Row divided={divided} style={styles.row} testID={testID}>
       <View style={styles.mark} aria-hidden>
-        <Icon name={icon} size={18} color={colors.muted} />
+        <Icon name={icon} size={16} color={colors.muted} />
       </View>
       <Grow style={styles.grow}>
         {title}

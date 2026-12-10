@@ -270,7 +270,7 @@ export function SettingsOverlay({
                 size="sm"
                 label="Settings"
                 accessibilityLabel="Back to settings"
-                leading={<Icon name="chevronLeft" size={14} color={styles.backGlyph.color} />}
+                leading={<Icon name="chevronLeft" size={16} color={styles.backGlyph.color} />}
                 onPress={() => setListing(true)}
                 style={styles.back}
                 testID="settings-overlay-back"
