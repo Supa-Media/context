@@ -3,9 +3,9 @@ import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from "re
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PressRow } from "../design/components/Button";
-import { SketchBox } from "../design/components/sketch/SketchBox";
+import { HereMark } from "../design/components/HereMark";
 import { Text } from "../design/components/Text";
-import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
+import { useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { fonts, layout, radii, space, touchType } from "../design/tokens";
 import { useReducedMotion } from "../design/useReducedMotion";
 import type { AccountCardRow, AccountCardSection } from "./AccountCard";
@@ -153,7 +153,6 @@ function SheetRow({
   onPress: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   /*
     "Changed" is the same thing the card bolds: a row whose badge is up
     (@shared, What's new) or a workspace whose accessible name says it changed.
@@ -172,7 +171,7 @@ function SheetRow({
       testID={`sheet-label-${row.id}`}
     >
       {row.label}
-      {inline && row.detail !== undefined ? <Text style={styles.inlineDetail}>{`  ${row.detail}`}</Text> : null}
+      {inline && row.detail !== undefined && row.checked !== true ? <Text style={styles.inlineDetail}>{`  ${row.detail}`}</Text> : null}
     </Text>
   );
   return (
@@ -187,15 +186,13 @@ function SheetRow({
     >
       <View style={styles.slot}>{row.leading}</View>
       {row.checked === true ? (
-        <SketchBox
-          look="marker"
-          color={colors.hintBorder}
-          seed={row.label}
-          style={styles.current}
-          testID={`sheet-current-${row.id}`}
-        >
-          {words}
-        </SketchBox>
+        /* The shared "where you are" swipe, behind the name only (UI guide section 4, the approved mock). */
+        <>
+          <HereMark seed={row.label} style={styles.current} testID={`sheet-current-${row.id}`}>
+            {words}
+          </HereMark>
+          {inline && row.detail !== undefined ? <Text style={styles.inlineDetail}>{row.detail}</Text> : null}
+        </>
       ) : (
         words
       )}
@@ -289,5 +286,5 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     quiet: { color: colors.text2 },
     bold: { fontWeight: "700" },
     /** The swipe is a touch wider than the word, so it reads as marked. */
-    current: { flex: 1, minWidth: 0, paddingHorizontal: space.x1 },
+    current: { flexShrink: 1, minWidth: 0, paddingHorizontal: space.x1, marginRight: space.x2 },
   });
