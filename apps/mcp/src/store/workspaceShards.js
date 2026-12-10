@@ -22,7 +22,12 @@
  * to a key forgets the shard it was read from, so a read after a write in the same request reads where it was written.
  */
 
-import { flagOn } from "../flags.js";
+// The shared flag list directly, not the gateway's `flags.js` wrapper: a Convex test imports `sessionStore.js`, so an
+// import of `flags.js` here would make Convex reach it and fail the email worker's CI path-gate check.
+import { isFlagId } from "../../../../packages/shared/src/flags.cjs";
+
+/** `flags.js` `flagOn`, the same lookup with no call. */
+const flagOn = (session, flagId) => isFlagId(flagId) && Array.isArray(session?.flags) && session.flags.includes(flagId);
 import { HOMES, workspaceClient } from "../workspaceStore/api.js";
 import { WORKSPACE_SHARDS_FLAG, shardMapOf, shardOfPath } from "../workspaceStore/shards.js";
 
