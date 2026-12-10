@@ -53,7 +53,7 @@ describe("a phone's folder page", () => {
   test("its ••• offers this folder's own actions, Pin to Home among them", () => {
     const app = mountConsole(dataWith(IN_FOLDER as never, { kind: "folder", path: "notes", name: "notes" }));
     app.press(app.find("phone-folder-actions"));
-    expect(inBody("menu-sheet")).not.toBeNull();
+    expect(inBody("menu-root")).not.toBeNull();
     const labels = [...document.body.querySelectorAll('[data-testid^="menu-label-"]')].map((node) => node.textContent);
     expect(labels).toEqual(expect.arrayContaining(["Rename…", "Move to…", "Pin to Home", "Archive folder"]));
     // The folder you are standing in, not a row: nothing to open, making things first (board 08).
@@ -82,7 +82,7 @@ describe("Home's •••", () => {
     const app = mountConsole(dataWith({ ...IN_FOLDER, selectedPath: "" } as never, { kind: "folder", path: "", name: "" }));
     expect(app.find("phone-home")).not.toBeNull();
     app.press(app.find("phone-home-actions"));
-    expect(inBody("menu-sheet")).not.toBeNull();
+    expect(inBody("menu-root")).not.toBeNull();
     const labels = [...document.body.querySelectorAll('[data-testid^="menu-label-"]')].map((node) => node.textContent);
     expect(labels.slice(0, 2)).toEqual(["New note", "New folder"]);
     for (const gone of ["Rename…", "Move to…", "Pin to Home", "Archive folder", "Open"]) {

@@ -14,9 +14,13 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { Button } from "../../design/components/Button";
 import { TextField } from "../../design/components/Input";
+import { Menu } from "../../design/components/Menu";
+import { useMenuAnchor } from "../../design/components/menuAnchor";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import type { MenuItem } from "../files/menuItem";
 import { AgentFace } from "../map/live/ui/ActorFace";
 import { Segmented } from "../../vault/Segmented";
 import {
@@ -247,36 +251,45 @@ export function VaultPeople({
   );
 }
 
-/** "Use only ▾": opens the two choices in place. */
+/**
+ * "Use only ▾": the trigger stays where it is, and the two choices open from it
+ * in the shared `Menu` (UI guide 3-components, "Menu") rather than in place.
+ */
 function LevelMenu({ row, busy, onChange }: { row: VaultShareRow; busy: boolean; onChange: (level: VaultLevel) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const [open, setOpen] = useState(false);
-  if (open) {
-    return (
-      <View style={styles.levels}>
-        {LEVEL_OPTIONS.map((option) => (
-          <Pressable
-            key={option.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: option.value === row.level }}
-            disabled={busy}
-            onPress={() => {
-              setOpen(false);
-              if (option.value !== row.level) onChange(option.value);
-            }}
-            style={[styles.level, option.value === row.level && styles.levelOn]}
-            testID={`vault-level-${row.to}-${option.value}`}
-          >
-            <Text variant="mini">{levelLabel(option.value)}</Text>
-          </Pressable>
-        ))}
-      </View>
-    );
-  }
+  const trigger = useMenuAnchor();
+  const [at, setAt] = useState<Anchor | null>(null);
+  const items: MenuItem<VaultLevel>[] = LEVEL_OPTIONS.map((option) => ({
+    id: option.value,
+    label: levelLabel(option.value),
+    checked: option.value === row.level,
+    testID: `vault-level-${row.to}-${option.value}`,
+  }));
   return (
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => setOpen(true)} style={styles.level} testID={`vault-level-${row.to}`}>
-      <Text variant="mini">{levelLabel(row.level)} ▾</Text>
-    </Pressable>
+    <>
+      <Pressable
+        ref={trigger.ref}
+        accessibilityRole="button"
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        disabled={busy}
+        onPress={() => trigger.measure(setAt)}
+        style={styles.level}
+        testID={`vault-level-${row.to}`}
+      >
+        <Text variant="mini">{levelLabel(row.level)} ▾</Text>
+      </Pressable>
+      {at === null ? null : (
+        <Menu
+          items={items}
+          anchor={at}
+          onSelect={(next) => {
+            if (next !== row.level) onChange(next);
+          }}
+          onDismiss={() => setAt(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -332,7 +345,6 @@ const makeStyles = (colors: Colors) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
     },
-    levelOn: { borderColor: colors.text, borderWidth: 1 },
     face: { width: 36, height: 36, borderRadius: radii.tile, backgroundColor: colors.chipFill, alignItems: "center", justifyContent: "center" },
     faceSquare: { borderRadius: radii.md, backgroundColor: colors.text },
     faceText: { color: colors.muted, fontWeight: "700" },

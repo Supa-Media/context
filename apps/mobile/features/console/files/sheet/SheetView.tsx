@@ -658,7 +658,6 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
           anchor={menu.anchor}
           onInsert={(side) => insertRowBeside(menu.row, side)}
           onDelete={() => removeRow(menu.row)}
-          onArm={() => setRowMark({ row: menu.row, tone: "armed" })}
           onClose={() => {
             // Leaving the menu keeps the row, armed or not.
             setMenu(null);

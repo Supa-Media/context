@@ -7,10 +7,12 @@
  * plain field it always had.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
+import { anchorFromEvent } from "../../../../design/components/menuAnchor";
+import type { Anchor as Rect } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -18,7 +20,7 @@ import { GOAL_SHAPES, goalParts, goalTarget, type GoalWord } from "./goalDirecti
 import { InlineField } from "./PanelSeatFields";
 import { leadingNumber } from "./readings";
 
-type Anchor = { x: number; y: number } | null;
+type Anchor = Rect | null;
 
 export function PanelGoal({ target, canEdit, onSave }: { target: string | null; canEdit: boolean; onSave: (target: string | null) => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -27,7 +29,6 @@ export function PanelGoal({ target, canEdit, onSave }: { target: string | null; 
   const [word, setWord] = useState<GoalWord>(goal.word);
   useEffect(() => setWord(goal.word), [goal.word]);
   const [menu, setMenu] = useState<{ anchor: Anchor } | null>(null);
-  const node = useRef<View>(null);
   const shaped = goal.bar === "" || leadingNumber(goal.bar) !== null;
   const save = (next: string | null) => {
     if (next !== target) onSave(next);
@@ -44,12 +45,9 @@ export function PanelGoal({ target, canEdit, onSave }: { target: string | null; 
     <View style={styles.goal}>
       <Text variant="treeMeta" style={styles.muted}>Goal</Text>
       {!shaped ? null : canEdit ? (
-        <View ref={node} collapsable={false}>
+        <View collapsable={false}>
           <Pressable
-            onPress={() => {
-              if (node.current?.measureInWindow === undefined) setMenu({ anchor: null });
-              else node.current.measureInWindow((x, y, _width, height) => setMenu({ anchor: { x, y: y + height + 4 } }));
-            }}
+            onPress={(event) => setMenu({ anchor: anchorFromEvent(event) ?? null })}
             role="button"
             aria-haspopup="menu"
             accessibilityLabel={`Goal shape: ${word}`}

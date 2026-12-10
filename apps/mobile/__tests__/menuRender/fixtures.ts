@@ -14,12 +14,12 @@ import { displayName } from "../../features/console/files/paths";
  * with what words — as a pure model with no renderer. This file checks the
  * other half: that the components actually draw that model.
  *
- * Most of it is the **touch sheet** (`Menu.tsx`), which is what a bare
+ * Most of it is the **native menu** (`Menu.tsx`), which is what a bare
  * `../features/design/components/Menu` resolves to under Jest — there is no
- * platform-extension resolution here, so the touch file is the one that runs.
- * The pointer popover is required by name at the bottom, for the one property
- * that cannot be checked any other way: that it flips at the edges of the
- * window instead of hanging off them.
+ * platform-extension resolution here, so the native file is the one that runs.
+ * The web popover is required by name further down, for the properties that
+ * cannot be checked any other way: that it flips at the edges of the window
+ * instead of hanging off them, and that the compact one opens from its button.
  *
  * Three things a menu can do wrong under a thumb, none of which are being
  * done:
@@ -152,7 +152,10 @@ afterEach(() => {
   while (mounted.length > 0) mounted.pop()?.();
 });
 
-export function mountSheet(items: MenuItem[] = sheetItems()): Mounted {
+export function mountSheet(
+  items: MenuItem[] = sheetItems(),
+  anchor?: { x: number; y: number; width?: number; height?: number },
+): Mounted {
   // See the module comment: jsdom performs no layout, so RNW's window is 0×0
   // unless the document element is stubbed and the cache invalidated.
   Object.defineProperty(document.documentElement, "clientWidth", {
@@ -183,6 +186,7 @@ export function mountSheet(items: MenuItem[] = sheetItems()): Mounted {
         scheme: "dark",
         children: createElement(Menu<MenuActionId>, {
           items,
+          anchor,
           title: "plan.md",
           onSelect: (id: MenuActionId) => selected.push(id),
           onDismiss: () => {
@@ -370,6 +374,7 @@ export function mountPopover(
 export function mountWeb(
   view: { width: number; height: number },
   platform: "web" | "touch",
+  anchor?: { x: number; y: number; width?: number; height?: number },
 ): {
   find: (testID: string) => HTMLElement | null;
   labels: () => string[];
@@ -395,7 +400,7 @@ export function mountWeb(
     platform,
   });
 
-  return mountWebWith(items, view);
+  return mountWebWith(items, view, anchor);
 }
 
 /**
@@ -408,6 +413,7 @@ export function mountWeb(
 export function mountWebWith(
   items: MenuItem[],
   view: { width: number; height: number },
+  anchor: { x: number; y: number; width?: number; height?: number } = { x: 40, y: 60 },
 ): {
   find: (testID: string) => HTMLElement | null;
   labels: () => string[];
@@ -437,7 +443,7 @@ export function mountWebWith(
         scheme: "dark",
         children: createElement(web.Menu, {
           items,
-          anchor: { x: 40, y: 60 },
+          anchor,
           title: "plan.md",
           onSelect: () => {},
           onDismiss: () => {},

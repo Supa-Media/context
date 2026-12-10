@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
-import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import type { IconName } from "../../design/components/icons/names";
+import { Menu } from "../../design/components/Menu";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
-import { motion, radii, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useReducedMotion } from "../../design/useReducedMotion";
 import type { HoldLayout, HoldPreview } from "./holdLayout";
 import { liftTap } from "./liftTap";
 import type { MenuActionId, MenuItem } from "./menu";
@@ -24,19 +24,23 @@ const GLYPH: Partial<Record<MenuActionId, IconName>> = {
   setIcon: "smile",
 };
 
-/** How wide the menu under the preview is: Apple's, near enough. */
-const MENU_WIDTH = 260;
+type HoldId = MenuActionId | "select" | "more";
 
 /**
  * Press and hold on a phone row, as Apple Notes does it (the owner's board,
- * 2026-10-16): the page blurs, the note or folder lifts as a card, and a
- * short menu sits under it. Tapping the card opens what it shows; tapping
- * anywhere else puts it back. What the menu offers is `holdLayout`'s
- * arrangement of the row menu's own items, so nothing here decides a verb.
+ * 2026-10-16): the row's preview sits at the top of a menu, and the menu opens
+ * at the press point. Tapping the preview opens what it shows. What the menu
+ * offers is `holdLayout`'s arrangement of the row menu's own items, so nothing
+ * here decides a verb.
+ *
+ * The shared `Menu` (UI guide 3-components, Menu): the preview is its heading
+ * on a phone, and the rest is its rows. "More" pushes the rest of the row menu
+ * as a page in the caller's menu, so the menu stays where it opened.
  */
 export function HoldMenu({
   preview,
   layout,
+  anchor,
   onOpen,
   onSelectMany,
   onRun,
@@ -45,6 +49,8 @@ export function HoldMenu({
 }: {
   preview: HoldPreview;
   layout: HoldLayout;
+  /** Where the row was pressed. Absent where the caller does not know, and the menu then sits at the top. */
+  anchor?: Anchor;
   onOpen: () => void;
   /** Start picking several, with this row picked. Absent where there is nothing to pick among. */
   onSelectMany?: () => void;
@@ -55,112 +61,64 @@ export function HoldMenu({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const reduced = useReducedMotion();
-  const shown = useRef(new Animated.Value(0)).current;
-
   // The little tap a finger feels on iPhone as the row lifts (the owner, 2026-10-16).
   useEffect(liftTap, []);
-  useEffect(() => {
-    if (reduced) {
-      shown.setValue(1);
-      return;
-    }
-    Animated.timing(shown, {
-      toValue: 1,
-      duration: motion.layoutMs,
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
-  }, [reduced, shown]);
+  // "More" hands the menu to the caller, which swaps in the rest: that is not a dismissal.
+  const moreChosen = useRef(false);
 
-  const run = (id: MenuActionId) => {
-    onDismiss();
-    onRun(id);
-  };
-  const lift = {
-    opacity: shown,
-    transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }],
-  };
+  const icon = (id: MenuActionId) => <Icon name={GLYPH[id] ?? "more"} size={16} color={colors.text} />;
+  const top: MenuItem<HoldId>[] = layout.top.map((item) => ({
+    id: item.id,
+    label: item.label,
+    danger: item.id === "delete",
+    leading: icon(item.id),
+  }));
+  const main: MenuItem<HoldId>[] = layout.main.map((item, index) => ({
+    id: item.id,
+    label: item.label,
+    danger: item.id === "delete",
+    leading: icon(item.id),
+    ...(index === 0 && top.length > 0 ? { separatorBefore: true } : {}),
+  }));
+  const items: MenuItem<HoldId>[] = [
+    ...top,
+    ...main,
+    ...(onSelectMany === undefined ? [] : [{ id: "select" as const, label: "Select", leading: <Icon name="check" size={16} color={colors.text} />, separatorBefore: true }]),
+    ...(onMore === undefined ? [] : [{ id: "more" as const, label: "More", leading: <Icon name="more" size={16} color={colors.text} />, separatorBefore: true }]),
+  ];
+
+  const header = (
+    <Pressable
+      onPress={() => {
+        onDismiss();
+        onOpen();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${preview.title}`}
+      style={styles.preview}
+      testID="hold-menu-preview"
+    >
+      <PreviewBody preview={preview} styles={styles} colors={colors} />
+    </Pressable>
+  );
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onDismiss}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: shown }]}>
-        <View style={[StyleSheet.absoluteFill, styles.scrim]} />
-      </Animated.View>
-      <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close" onPress={onDismiss} testID="hold-menu-scrim">
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + space.x4, paddingBottom: insets.bottom + space.x4 }]}
-        >
-          <Animated.View style={lift}>
-            <Pressable
-              onPress={() => {
-                onDismiss();
-                onOpen();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${preview.title}`}
-              style={[styles.card, { maxHeight: Math.max(220, height * 0.42) }]}
-              testID="hold-menu-preview"
-            >
-              <PreviewBody preview={preview} styles={styles} colors={colors} />
-            </Pressable>
-          </Animated.View>
-
-          <Animated.View style={[styles.menu, lift]} testID="hold-menu">
-            {layout.top.length === 0 ? null : (
-              <View style={styles.top}>
-                {layout.top.map((item) => (
-                  <TopKey key={item.id} item={item} onPress={() => run(item.id)} styles={styles} colors={colors} />
-                ))}
-              </View>
-            )}
-            {layout.main.map((item, index) => (
-              <Line
-                key={item.id}
-                label={item.label}
-                icon={GLYPH[item.id] ?? "more"}
-                ruled={index > 0}
-                onPress={() => run(item.id)}
-                testID={`hold-menu-${item.id}`}
-                styles={styles}
-                colors={colors}
-              />
-            ))}
-            {onSelectMany === undefined ? null : (
-              <>
-                <View style={styles.gap} />
-                <Line
-                  label="Select"
-                  icon="check"
-                  onPress={() => {
-                    onDismiss();
-                    onSelectMany();
-                  }}
-                  testID="hold-menu-select"
-                  styles={styles}
-                  colors={colors}
-                />
-              </>
-            )}
-            {onMore === undefined ? null : (
-              <>
-                <View style={styles.gap} />
-                <Line
-                  label="More"
-                  icon="more"
-                  trailing
-                  onPress={onMore}
-                  testID="hold-menu-more"
-                  styles={styles}
-                  colors={colors}
-                />
-              </>
-            )}
-          </Animated.View>
-        </ScrollView>
-      </Pressable>
-    </Modal>
+    <Menu<HoldId>
+      items={items}
+      {...(anchor === undefined ? {} : { anchor })}
+      sheet={{ items, header }}
+      onSelect={(id) => {
+        if (id === "more") {
+          moreChosen.current = true;
+          onMore?.();
+        } else if (id === "select") onSelectMany?.();
+        else onRun(id);
+      }}
+      onDismiss={() => {
+        if (moreChosen.current) return;
+        onDismiss();
+      }}
+    />
   );
 }
 
@@ -189,7 +147,7 @@ function PreviewBody({ preview, styles, colors }: { preview: HoldPreview; styles
   return (
     <>
       <View style={styles.folderHead}>
-        <Icon name="folder" size={22} color={colors.accent} />
+        <Icon name="folder" size={20} color={colors.accent} />
         <Text variant="noteTitle" numberOfLines={1} style={[styles.title, styles.folderTitle]}>
           {preview.title}
         </Text>
@@ -213,82 +171,9 @@ function PreviewBody({ preview, styles, colors }: { preview: HoldPreview; styles
   );
 }
 
-function TopKey({
-  item,
-  onPress,
-  styles,
-  colors,
-}: {
-  item: MenuItem;
-  onPress: () => void;
-  styles: Styles;
-  colors: Colors;
-}) {
-  const danger = item.id === "delete";
-  const tint = danger ? colors.critText : colors.text;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={item.label}
-      style={({ pressed }) => [styles.topKey, pressed && styles.pressed]}
-      testID={`hold-menu-${item.id}`}
-    >
-      <Icon name={GLYPH[item.id] ?? "more"} size={22} color={tint} />
-      <Text variant="rowSub" style={{ color: tint }}>
-        {item.label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function Line({
-  label,
-  icon,
-  ruled = false,
-  trailing = false,
-  onPress,
-  testID,
-  styles,
-  colors,
-}: {
-  label: string;
-  icon: IconName;
-  ruled?: boolean;
-  trailing?: boolean;
-  onPress: () => void;
-  testID: string;
-  styles: Styles;
-  colors: Colors;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.line, ruled && styles.ruled, pressed && styles.pressed]}
-      testID={testID}
-    >
-      <Icon name={icon} size={18} color={colors.text} />
-      <Text variant="body" style={styles.lineLabel}>
-        {label}
-      </Text>
-      {trailing ? <Icon name="chevronRight" size={16} color={colors.muted} /> : null}
-    </Pressable>
-  );
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: { backgroundColor: colors.scrim },
-    content: { paddingHorizontal: space.x5, gap: space.x3, flexGrow: 1 },
-    card: {
-      backgroundColor: colors.pageSurface,
-      borderRadius: 22,
-      padding: space.x5,
-      overflow: "hidden",
-      boxShadow: "0 20px 60px rgba(0,0,0,0.45)",
-    },
+    preview: { padding: space.x3 },
     title: { color: colors.text },
     meta: { color: colors.muted, marginTop: 2 },
     text: { color: colors.text2, marginTop: space.x3, lineHeight: 22 },
@@ -301,29 +186,4 @@ const makeStyles = (colors: Colors) =>
       borderTopColor: colors.line,
     },
     noteName: { color: colors.text },
-    menu: {
-      width: MENU_WIDTH,
-      alignSelf: "center",
-      backgroundColor: colors.surface3,
-      borderRadius: radii.floating,
-      overflow: "hidden",
-      boxShadow: "0 16px 50px rgba(0,0,0,0.4)",
-    },
-    top: {
-      flexDirection: "row",
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.lineStrong,
-    },
-    topKey: { flex: 1, alignItems: "center", gap: 4, paddingVertical: space.x3, minHeight: 64 },
-    line: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x3,
-      paddingHorizontal: space.x4,
-      minHeight: 46,
-    },
-    ruled: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    lineLabel: { flex: 1, color: colors.text },
-    gap: { height: 7, backgroundColor: colors.line },
-    pressed: { backgroundColor: colors.chromePressed },
   });

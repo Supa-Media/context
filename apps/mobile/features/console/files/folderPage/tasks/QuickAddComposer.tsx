@@ -177,7 +177,7 @@ export function QuickAddComposer({
 
   const openMenu = (kind: "priority" | "due" | "owner", from: View | null) => {
     setMenu({ kind, anchor: null });
-    from?.measureInWindow?.((x, y, _w, height) => setMenu({ kind, anchor: { x, y: y + height + 4 } }));
+    from?.measureInWindow?.((x, y, width, height) => setMenu({ kind, anchor: { x, y, width, height } }));
   };
 
   const fieldView = (

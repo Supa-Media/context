@@ -199,7 +199,12 @@ const REGION_DENSITIES: Record<
 };
 
 /** Something a person can press. */
-const PRESSABLE = ["onPress", "href="];
+/**
+ * `<Menu` counts: the shared Menu draws every row as a press target and hands
+ * the pick to `onSelect`, so a control built on it has no `onPress` of its own
+ * (UI guide 3-components, Menu).
+ */
+const PRESSABLE = ["onPress", "href=", "<Menu"];
 /** Something that turns a press into a route. */
 const NAVIGATES = [
   "router.push",
