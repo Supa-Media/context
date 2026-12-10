@@ -75,7 +75,7 @@ describe("every context this account can reach is on the screen", () => {
    * SABOTAGE: `trigger="avatar"` back on the phone's `accountSlot`. Fails —
    * the popover has no `menu-sheet`.
    */
-  test("a phone offers every context, in the account sheet", () => {
+  test("a phone offers every context, in the account card under its button", () => {
     const app = mountConsole(390);
 
     expect(app.find("context-strip")).toBeNull();
@@ -83,7 +83,8 @@ describe("every context this account can reach is on the screen", () => {
     expect(reachable(app)).toBe(0);
 
     app.press(app.find("account-menu"));
-    expect(app.find("menu-sheet")).not.toBeNull();
+    expect(app.find("account-card")).not.toBeNull();
+    expect(app.find("menu-sheet")).toBeNull();
     expect(app.find("switcher-context-harbor-choir")).not.toBeNull();
     // The one you are in is ticked; "yours" marks your own.
     expect(app.find("switcher-context-nora")!.getAttribute("aria-checked")).toBe("true");
@@ -155,12 +156,12 @@ describe("the account card and the top bar do not overlap", () => {
     setFeedbackAvailable(false);
   });
 
-  test("a phone sheet keeps the appearance row, with Settings first", () => {
+  test("a phone's card has no appearance row: light and dark live in Settings (the approved mock)", () => {
     const app = mountConsole(390);
     expect(app.find("frame-appearance")).toBeNull();
 
     app.press(app.find("account-menu"));
-    expect(app.find("switcher-appearance")).not.toBeNull();
+    expect(app.find("switcher-appearance")).toBeNull();
     expect(app.find("switcher-community")).toBeNull();
 
     app.unmount();
@@ -349,56 +350,39 @@ describe("Meetings in the switcher opens the right panel", () => {
   });
 });
 
-/**
- * THE PHONE'S ACCOUNT SHEET (Dev2, 2026-11-06: "this looks awful").
+/*
+ * The phone opens the same account card as the pointer, under its button,
+ * with words-only rows (the approved mock, Dec 10; #661's open-from-button).
  *
- * Its rows started at three different edges because the tick sat between a
- * workspace's mark and its name, a changed workspace said "changed" on a
- * second line, and the places ran down the same list as everything else.
- *
- * SABOTAGE: draw the tick before the label in `AccountSheet`'s row and the
- * first test fails; feed the sheet `sheetItems`-style details again ("changed")
- * and the second does; put the Cancel row back and the third does.
+ * SABOTAGE: hand the phone `AccountSheet` again and the first test fails; put
+ * a glyph back on Settings and the second does.
  */
-describe("the phone's account sheet", () => {
+describe("the phone's account card", () => {
   const within = (app: ReturnType<typeof mountConsole>, id: string) =>
-    app.find("menu-sheet")!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    app.find("account-card")!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-  test("the workspace you are in is a highlighter swipe behind its name, not a tick", () => {
+  test("the workspace you are in has the where-you-are swipe on it, and is checked", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
     const row = within(app, "switcher-context-nora")!;
     expect(row.getAttribute("aria-checked")).toBe("true");
-    const label = within(app, "sheet-label-ctx:nora")!;
-    expect(label.textContent).toContain("@nora");
-    // The swipe wraps the name; there is no check icon in the row any more.
-    const swipe = within(app, "sheet-current-ctx:nora")!;
-    expect(swipe.contains(label)).toBe(true);
-    expect(within(app, "sheet-tick-ctx:nora")).toBeNull();
+    expect(row.textContent).toContain("@nora");
+    expect(app.find("menu-sheet")).toBeNull();
     app.unmount();
   });
 
-  test("the workspaces come first, then the quieter rows: Settings and Meetings after them", () => {
+  test("the workspaces come first, then Settings and Meetings as words, with no Cancel row", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
-    const ids = Array.from(app.find("menu-sheet")!.querySelectorAll('[data-testid^="switcher-"]')).map((node) =>
+    const ids = Array.from(app.find("account-card")!.querySelectorAll('[data-testid^="switcher-"]')).map((node) =>
       node.getAttribute("data-testid"),
     );
     const lastWorkspace = ids.map((id) => id!.startsWith("switcher-context-")).lastIndexOf(true);
     expect(ids.indexOf("switcher-settings")).toBeGreaterThan(lastWorkspace);
     expect(ids.indexOf("switcher-meetings")).toBeGreaterThan(lastWorkspace);
-    // A changed workspace is a dot, never a second line of words.
-    expect(app.find("menu-sheet")!.textContent).not.toContain("changed");
-    app.unmount();
-  });
-
-  test("no Cancel row; the light or dark switch is a quiet row", () => {
-    const app = mountConsole(390);
-    app.press(app.find("account-menu"));
+    expect(within(app, "switcher-settings")!.querySelector("svg")).toBeNull();
     expect(app.find("menu-item-cancel")).toBeNull();
-    const switcher = within(app, "switcher-appearance")!;
-    expect(switcher.getAttribute("aria-label")).toMatch(/^(Light|Dark) mode$/);
-    expect(switcher.textContent).toMatch(/^(Light|Dark) mode$/);
+    expect(app.find("account-card")!.textContent).not.toContain("changed");
     app.unmount();
   });
 });
