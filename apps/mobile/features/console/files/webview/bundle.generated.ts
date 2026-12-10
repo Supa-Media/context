@@ -173,7 +173,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/webview/styles.ts": "21a4524695fefc727046ee9e42b17f0cbfdee1d81912c7d27fa1f550835add58",
   "apps/mobile/features/console/files/wrapOnType.ts": "330245256c685a25d2bd4728e6cf0c70ed8d45109deffa28332284a9a1d5f578",
   "apps/mobile/features/console/presence/agentName.ts": "10578c78a2c1d5c31046a5f6d076d1827699fdbbbe061ceecaaa7ca761604bf9",
-  "apps/mobile/features/design/tokens/colors.ts": "98412749dd7a62338918e33a5710687cadcbc071c45d50a8689cf6f647341161",
+  "apps/mobile/features/design/tokens/colors.ts": "1e5ed6c90c890b6d1d69a4615175f62d953fc58d1390e990cef1e5909917400d",
   "apps/mobile/features/design/tokens/landingColors.ts": "a46b09d67d78b08495d7448ac7685b411906adfcd56a5320dfcbcdaf373172b8",
   "apps/mobile/features/design/tokens/radii.ts": "e856107939580c9b12b21ed4f92f458f3f7314d70fd59b843a3b457f7d07b32d",
   "apps/mobile/features/design/tokens/typeScale.ts": "f646514bd80ee17167ee7b4a83e3d576e9944b4a5daf2c5ecd1ba1876c43423f",
