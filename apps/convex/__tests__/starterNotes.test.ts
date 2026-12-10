@@ -55,8 +55,8 @@ const quiet = () => {};
 describe("the words", () => {
   test("are the approved three, at the root, in order", () => {
     expect(STARTERS.map((s) => s.path)).toEqual(["What I'm working on.md", "People.md", "Ask Tex.md"]);
-    expect(FLAGS[STARTER_FLAG]).toBeDefined();
-    expect(FLAGS[STARTER_FLAG].staff).toBe(true);
+    // Launched to everyone on 2026-12-10 (Sayo, 2026-12-09): the flag is deleted.
+    expect(FLAGS[STARTER_FLAG]).toBeUndefined();
   });
 
   test("a web sign-up's notes", () => {
@@ -142,12 +142,12 @@ describe("laying them down", () => {
 });
 
 describe("who gets them", () => {
-  test("off without the flag", async () => {
+  test("on for everyone, with no flag set", async () => {
     const t = setupTest();
     const owner = await createUser(t, "owner@example.com");
     const workspaceId = await createWorkspace(t, owner, "owner-ws", { kind: "personal" });
     const kind = await t.run(async (ctx) => startersFor(ctx, owner, (await ctx.db.get(workspaceId))!));
-    expect(kind).toBeNull();
+    expect(kind).toBe("web");
   });
 
   test("web words for a web sign-up, Tex words for a Tex sign-up", async () => {
