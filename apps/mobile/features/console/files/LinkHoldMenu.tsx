@@ -94,7 +94,8 @@ export function LinkHoldMenu({
     id: action,
     label: ROWS[action].label,
     danger: action === "remove",
-    leading: <Icon name={ROWS[action].icon} size={18} color={action === "remove" ? colors.critText : colors.text} />,
+    testID: `link-hold-${action}`,
+    leading: <Icon name={ROWS[action].icon} size={16} color={action === "remove" ? colors.critText : colors.text} />,
   }));
   const header = (
     <Pressable

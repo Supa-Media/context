@@ -66,7 +66,7 @@ export function HoldMenu({
   // "More" hands the menu to the caller, which swaps in the rest: that is not a dismissal.
   const moreChosen = useRef(false);
 
-  const icon = (id: MenuActionId) => <Icon name={GLYPH[id] ?? "more"} size={18} color={colors.text} />;
+  const icon = (id: MenuActionId) => <Icon name={GLYPH[id] ?? "more"} size={16} color={colors.text} />;
   const top: MenuItem<HoldId>[] = layout.top.map((item) => ({
     id: item.id,
     label: item.label,
@@ -83,8 +83,8 @@ export function HoldMenu({
   const items: MenuItem<HoldId>[] = [
     ...top,
     ...main,
-    ...(onSelectMany === undefined ? [] : [{ id: "select" as const, label: "Select", leading: <Icon name="check" size={18} color={colors.text} />, separatorBefore: true }]),
-    ...(onMore === undefined ? [] : [{ id: "more" as const, label: "More", leading: <Icon name="more" size={18} color={colors.text} />, separatorBefore: true }]),
+    ...(onSelectMany === undefined ? [] : [{ id: "select" as const, label: "Select", leading: <Icon name="check" size={16} color={colors.text} />, separatorBefore: true }]),
+    ...(onMore === undefined ? [] : [{ id: "more" as const, label: "More", leading: <Icon name="more" size={16} color={colors.text} />, separatorBefore: true }]),
   ];
 
   const header = (
@@ -147,7 +147,7 @@ function PreviewBody({ preview, styles, colors }: { preview: HoldPreview; styles
   return (
     <>
       <View style={styles.folderHead}>
-        <Icon name="folder" size={22} color={colors.accent} />
+        <Icon name="folder" size={20} color={colors.accent} />
         <Text variant="noteTitle" numberOfLines={1} style={[styles.title, styles.folderTitle]}>
           {preview.title}
         </Text>

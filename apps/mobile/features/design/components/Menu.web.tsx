@@ -18,7 +18,7 @@ import {
   fixedAt,
   scrollDismisses,
 } from "./menuGeometry";
-import { useColors, useThemedStyles, type Colors } from "../theme";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
 import { useReducedMotion } from "../useReducedMotion";
 import { ItemRow, Row, Separator } from "./MenuRow";
 import { Icon } from "./Icon";
@@ -437,7 +437,7 @@ function Compact<Id extends string = MenuActionId>({
   }, []);
 
   useEffect(() => {
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: Event) => {
       const target = event.target as Node | null;
       if (target !== null && rootNode.current?.contains(target) === true) return;
       onDismiss();
@@ -450,12 +450,16 @@ function Compact<Id extends string = MenuActionId>({
       event.preventDefault();
       onDismiss();
     };
+    // `pointerdown` as well as `mousedown`: a tap on a phone page that has no
+    // click handler fires pointer events but, on iOS, no compatibility mouse events.
     document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("scroll", onScroll, true);
     document.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("blur", onDismiss);
     return () => {
       document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("blur", onDismiss);
@@ -547,7 +551,7 @@ export function Menu<Id extends string = MenuActionId>(props: MenuProps<Id>) {
   return densityFor(width) === "compact" ? <Compact {...props} /> : <Popover {...props} />;
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
+const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   /* ------------------------------- compact ------------------------------- */
 
   heading: {
@@ -566,7 +570,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderColor: colors.lineStrong,
     borderRadius: radii.xl,
     backgroundColor: colors.surface3,
-    boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
+    // The floating elevation token, so light and dark carry the same weight (UI guide mock: --cx-shadow-floating).
+    boxShadow: shadows.floating,
     overflow: "hidden",
     /*
       Above react-native-web's `Modal` (its ModalAnimation layer is 9999), so

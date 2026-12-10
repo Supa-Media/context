@@ -222,7 +222,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     borderRadius: radii.xl,
     backgroundColor: colors.surface3,
     overflow: "hidden",
-    boxShadow: shadows.rising,
+    boxShadow: shadows.floating,
   },
   heading: {
     paddingHorizontal: space.x5,
