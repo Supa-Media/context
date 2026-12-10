@@ -74,7 +74,7 @@ test("two workspaces never share a shard object name", () => {
 
 test("the shard key is the first path segment; a note at the root is `.`", () => {
   assert.equal(segmentOf("areas/foo.md"), "areas");
-  assert.equal(segmentOf("bots/seyi/grok-bot/mail/x.md"), "bots");
+  assert.equal(segmentOf("bots/owner/some-bot/mail/x.md"), "bots");
   assert.equal(segmentOf("about.md"), ".");
   assert.equal(segmentOf(""), null);
   const { map } = shardMapOf(BINDING);
