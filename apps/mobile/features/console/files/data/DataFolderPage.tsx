@@ -161,7 +161,7 @@ export function DataFolderPage({
       ? () => <MetricPanel metric={peeked} onOpen={open} onClose={() => setPeek(null)} />
       : null;
   return (
-    <PanelBeside panel={panel} pageWidth={pageWidth} wide={false} panelWidth={METRIC_PANEL_WIDTH} style={{ flexGrow: 1, width: "100%" }}>
+    <PanelBeside panel={panel} pageWidth={pageWidth} wide={false} panelWidth={METRIC_PANEL_WIDTH} flush style={{ flexGrow: 1, width: "100%" }}>
       <View style={compact ? { width: "100%" } : { width: "100%", maxWidth: DATA_PAGE_WIDTH, alignSelf: "center" }}>
         {page}
         {making.dialogs}

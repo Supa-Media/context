@@ -431,7 +431,7 @@ function BoardView({ board, compact }: { board: BoardId; compact: boolean }) {
       const peeked = metrics.find((metric) => metric.name === "Open to live") ?? metrics[0];
       return h(
         PanelBeside,
-        { panel: peeked === undefined ? null : () => h(MetricPanel, { metric: peeked, onOpen: open, onClose: () => {} }), pageWidth: 1120, wide: false, panelWidth: METRIC_PANEL_WIDTH, style: { flexGrow: 1, width: "100%" }, children: h(DataPage, { folder: "data", compact, ws, now: NOW, actions: dataActions, onOpen: open, selected: peeked?.path ?? null, sync: (folder: string) => SYNC[folder] }) },
+        { panel: peeked === undefined ? null : () => h(MetricPanel, { metric: peeked, onOpen: open, onClose: () => {} }), pageWidth: 1120, wide: false, panelWidth: METRIC_PANEL_WIDTH, flush: true, style: { flexGrow: 1, width: "100%" }, children: h(DataPage, { folder: "data", compact, ws, now: NOW, actions: dataActions, onOpen: open, selected: peeked?.path ?? null, sync: (folder: string) => SYNC[folder] }) },
       );
     }
     case "01":

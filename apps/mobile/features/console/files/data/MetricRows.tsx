@@ -50,8 +50,8 @@ export function MetricRows({
       {header ? (
         <View style={[styles.row, styles.headRow]} role="row">
           <Text style={[styles.headCell, styles.name]}>Name</Text>
-          <View style={styles.trendCell} />
           <Text style={[styles.headCell, styles.valueCell]}>Latest</Text>
+          <View style={styles.trendCell} />
           <Text style={[styles.headCell, styles.used]}>Used by</Text>
         </View>
       ) : null}
@@ -88,11 +88,11 @@ function DesktopRow({ metric, onOpen, selected, asFiles }: { metric: MetricView;
           {metric.name}
         </Text>
       )}
-      <View style={styles.trendCell}>
-        <Spark series={metric.series} target={metric.target} />
-      </View>
       <View style={styles.valueCell}>
         <ValueText text={metric.shown} hidden={metric.status === "hidden"} />
+      </View>
+      <View style={styles.trendCell}>
+        <Spark series={metric.series} target={metric.target} />
       </View>
       {metric.problem !== null && metric.parts.length === 0 ? (
         <Text style={[styles.used, styles.problem]} numberOfLines={1}>
@@ -143,7 +143,7 @@ const makeStyles = (colors: Colors) =>
     headCell: { fontSize: pointerType.meta, lineHeight: 16, color: colors.chromeMuted, fontWeight: "400" },
     name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     fileName: { width: 190, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8 },
-    nameText: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text, flexShrink: 1 },
+    nameText: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "400", color: colors.text, flexShrink: 1 },
     trendCell: { width: 56, flexShrink: 0, alignItems: "center", justifyContent: "center" },
     valueCell: { width: 72, flexShrink: 0, textAlign: "right", alignItems: "flex-end" },
     used: { width: 140, flexShrink: 0, textAlign: "right", fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
