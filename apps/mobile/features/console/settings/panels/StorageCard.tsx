@@ -288,7 +288,7 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: space.x3,
     },
     disclosure: { flexDirection: "row", alignItems: "center", gap: 8 },
-    disclosureText: { color: colors.accent },
+    disclosureText: { color: colors.link },
     details: { paddingHorizontal: space.x4, paddingBottom: space.x4 },
     notice: { marginTop: 12 },
     noticeBody: { flex: 1, minWidth: 0 },

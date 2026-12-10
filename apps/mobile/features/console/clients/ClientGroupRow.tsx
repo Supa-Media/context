@@ -88,7 +88,7 @@ const makeStyles = (colors: Colors) =>
     row: { gap: 10 },
     title: { gap: 8 },
     rowSub: { marginTop: 2 },
-    details: { color: colors.accent },
+    details: { color: colors.link },
     contexts: { color: colors.text2, fontWeight: "600" },
     /** Indented, so an open group reads as its own list rather than as more rows. */
     grants: { paddingLeft: 17 },

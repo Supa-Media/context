@@ -125,7 +125,7 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
           </View>
           <T size={13} tone="muted" line={1.5}>
             It prints a short code. You approve it here.{" "}
-            <Link href={GUIDE_HREF} style={{ color: colors.accent }} testID="tex-connect-guide">
+            <Link href={GUIDE_HREF} style={{ color: colors.link }} testID="tex-connect-guide">
               Every step, and instructions for your agent ›
             </Link>
           </T>

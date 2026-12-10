@@ -160,5 +160,5 @@ const makeStyles = (colors: Colors) =>
     rowText: { flex: 1, gap: 2 },
     rowTitle: { fontSize: t.ui, fontWeight: "600", color: colors.text },
     rowSub: { color: colors.text2 },
-    action: { fontSize: t.ui, fontWeight: "600", color: colors.accent },
+    action: { fontSize: t.ui, color: colors.link },
   });

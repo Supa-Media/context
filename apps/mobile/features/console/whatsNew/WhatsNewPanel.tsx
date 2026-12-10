@@ -263,5 +263,5 @@ const makeStyles = (colors: Colors) =>
       borderTopColor: colors.line,
     },
     link: { paddingHorizontal: space.x2, paddingVertical: space.x1, minHeight: 32, justifyContent: "center" },
-    linkText: { color: colors.accentText },
+    linkText: { color: colors.link },
   });

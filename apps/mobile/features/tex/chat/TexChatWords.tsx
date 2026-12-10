@@ -229,5 +229,5 @@ const makeStyles = (colors: Colors) =>
     cardText: { flex: 1, minWidth: 0 },
     cardTitle: { fontSize: texChatType.cardTitle, lineHeight: 18, fontWeight: "600", color: colors.text },
     cardFolder: { fontSize: texChatType.status, lineHeight: 15, color: colors.muted },
-    cardOpen: { fontSize: texChatType.small, fontWeight: "600", color: colors.accentText },
+    cardOpen: { fontSize: texChatType.small, color: colors.link },
   });

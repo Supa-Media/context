@@ -204,5 +204,5 @@ const sheet = (colors: Colors) =>
     },
     repairText: { color: colors.text2 },
     repairButton: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    repairAction: { color: colors.accentText },
+    repairAction: { color: colors.link },
   });

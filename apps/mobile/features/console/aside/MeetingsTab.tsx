@@ -657,7 +657,7 @@ const makeStyles = (colors: Colors) =>
     notes: { color: colors.text2 },
     segment: { color: colors.muted },
     back: { paddingHorizontal: space.x4, paddingTop: space.x3 },
-    backLabel: { color: colors.accentText },
+    backLabel: { color: colors.link },
     pastHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: 2 },
     pastActions: {
       paddingHorizontal: space.x4,

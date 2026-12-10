@@ -585,7 +585,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2,
       borderRadius: radii.control,
     },
-    link: { color: colors.accent },
+    link: { color: colors.link },
     title: { fontWeight: "700", fontSize: pointerType.body },
     muted: { color: colors.muted },
     grow: { flexGrow: 1, flexShrink: 1, gap: 2 },

@@ -169,7 +169,7 @@ export function PlacePicker({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
-    backLabel: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.accent, fontWeight: "500" },
+    backLabel: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.link },
     find: {
       flexDirection: "row",
       alignItems: "center",

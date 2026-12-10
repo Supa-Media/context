@@ -356,5 +356,5 @@ const makeStyles = (colors: Colors) =>
       borderTopWidth: 1,
       borderTopColor: colors.line,
     },
-    showAllText: { color: colors.accent, fontWeight: "600" },
+    showAllText: { color: colors.link },
   });

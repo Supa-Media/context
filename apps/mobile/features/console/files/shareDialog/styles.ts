@@ -203,7 +203,7 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   metaCompact: { fontSize: pointerType.ui },
   role: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.muted },
   roleCompact: { fontSize: pointerType.lede },
-  link: { color: colors.accent, fontWeight: "500" },
+  link: { color: colors.link },
 
   avatar: {
     width: 32,

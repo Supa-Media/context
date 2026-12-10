@@ -133,7 +133,7 @@ const makeStyles = (colors: Colors) =>
     value: { width: 64, textAlign: "right", fontSize: pointerType.ui, fontWeight: "600", color: colors.text, flexShrink: 0 },
     valuePhone: { width: 72, fontSize: pointerType.lede },
     quietValue: { color: colors.muted, fontWeight: "500" },
-    newWord: { fontSize: pointerType.ui, fontWeight: "600", color: colors.accentText },
+    newWord: { fontSize: pointerType.ui, color: colors.link },
 
     seg: { flexDirection: "row", padding: 2, height: 34, borderRadius: radii.sm + 2, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.chipFill, flexShrink: 0 },
     segPhone: { height: 44 },

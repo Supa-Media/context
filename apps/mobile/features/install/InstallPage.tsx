@@ -218,7 +218,7 @@ const makeStyles = (colors: Colors) =>
     stepTitle: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: leading(t.lede, 1.45), fontWeight: "600", color: colors.text },
     body: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: leading(t.lede, 1.5), color: colors.text2 },
     small: { fontFamily: fonts.body, fontSize: t.ui, lineHeight: leading(t.ui, 1.45), color: colors.muted },
-    link: { color: colors.accent },
+    link: { color: colors.link },
     buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
     code: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2, borderRadius: radii.sm, paddingVertical: 10, paddingLeft: 12, paddingRight: 8 },
     codeText: { flex: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },

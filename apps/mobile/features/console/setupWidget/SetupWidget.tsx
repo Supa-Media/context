@@ -216,7 +216,7 @@ const makeStyles = (colors: Colors) =>
     rowText: { flex: 1, minWidth: 0, gap: 1 },
     rowTitle: { fontSize: t.ui, fontWeight: "500", color: colors.text },
     rowSub: { fontSize: t.meta, color: colors.text2 },
-    actionOn: { fontSize: t.meta, fontWeight: "600", color: colors.accent },
+    actionOn: { fontSize: t.meta, color: colors.link },
     actionOff: { fontSize: t.meta, fontWeight: "500", color: colors.muted },
     sub: {
       paddingTop: space.x1,

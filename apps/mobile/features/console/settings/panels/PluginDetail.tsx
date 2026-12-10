@@ -225,7 +225,7 @@ const makeStyles = (colors: Colors) =>
       marginBottom: space.x3,
     },
     crumbBack: { marginLeft: -space.x1, paddingHorizontal: space.x1, borderRadius: radii.xs },
-    crumbLink: { color: colors.accent },
+    crumbLink: { color: colors.link },
     crumbSep: { color: colors.muted },
     crumbHere: { color: colors.text2, flexShrink: 1 },
     meta: { marginTop: 2, color: colors.muted },

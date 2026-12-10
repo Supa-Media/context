@@ -141,7 +141,7 @@ const build = (colors: Colors, t: TypeScale) =>
     tipText: { flex: 1, fontSize: t.ui, lineHeight: Math.round((t.ui) * 1.7), color: colors.text2 },
 
     toggle: { marginTop: space.x3, alignSelf: "flex-start" },
-    toggleLabel: { fontSize: t.ui, fontWeight: "600", color: colors.accent },
+    toggleLabel: { fontSize: t.ui, color: colors.link },
     gap: { height: space.x4 },
   });
 

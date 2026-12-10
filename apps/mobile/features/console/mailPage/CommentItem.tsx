@@ -300,7 +300,7 @@ const makeStyles = (colors: Colors) =>
     overdueWord: { color: colors.warnText, fontWeight: "600" },
     phoneHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
     back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
-    backWord: { color: colors.accent, fontSize: touchType.ui },
+    backWord: { color: colors.link, fontSize: touchType.ui },
     phoneTitle: { fontSize: touchType.h3, fontWeight: "700", color: colors.text },
     phoneMeta: { fontSize: pointerType.ui },
     phoneActions: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x2, flexWrap: "wrap" },

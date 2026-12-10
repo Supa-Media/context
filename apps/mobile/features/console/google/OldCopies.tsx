@@ -160,7 +160,7 @@ const makeStyles = (colors: Colors) =>
     dangerLine: { color: colors.critText, fontWeight: "700" },
     foot: { marginTop: space.x2 },
     crumbs: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: space.x5, marginBottom: space.x3 },
-    crumbLink: { color: colors.accent },
+    crumbLink: { color: colors.link },
     crumbSep: { color: colors.muted },
     crumbHere: { color: colors.text },
   });

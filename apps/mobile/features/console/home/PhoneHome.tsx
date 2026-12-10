@@ -295,7 +295,7 @@ const makeStyles = (colors: Colors) =>
     taggedOn: { flexShrink: 1, gap: space.x2, minHeight: 36, paddingHorizontal: space.x3 },
     taggedText: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.text },
     taggedClear: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.x3 },
-    taggedClearText: { fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.accentText },
+    taggedClearText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.link },
     empty: { paddingHorizontal: space.x1 },
     foot: { color: colors.muted },
   });

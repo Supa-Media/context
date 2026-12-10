@@ -44,7 +44,7 @@ export function Figure({ mood, size, testID }: { mood: Mood; size: number; testI
   );
 }
 
-type Tone = "text" | "text2" | "muted" | "accent" | "warn" | "crit" | "ok";
+type Tone = "text" | "text2" | "muted" | "accent" | "link" | "warn" | "crit" | "ok";
 
 /** One run of type. `serif` is the reading face, as the mock's thoughts and headings are set. */
 export function T({
@@ -77,7 +77,7 @@ export function T({
   testID?: string;
 }) {
   const colors = useColors();
-  const color = { text: colors.text, text2: colors.text2, muted: colors.muted, accent: colors.accent, warn: colors.warn, crit: colors.crit, ok: colors.ok }[tone];
+  const color = { text: colors.text, text2: colors.text2, muted: colors.muted, accent: colors.accent, link: colors.link, warn: colors.warn, crit: colors.crit, ok: colors.ok }[tone];
   return (
     <RNText
       numberOfLines={numberOfLines}
@@ -128,7 +128,7 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
 export function More({ children, onPress, testID, style }: { children: ReactNode; onPress: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={[{ paddingTop: 10, alignSelf: "flex-start" }, style]}>
-      <T size={13} tone="accent">
+      <T size={13} tone="link">
         {children}
       </T>
     </Pressable>
