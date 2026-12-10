@@ -399,7 +399,7 @@ describe("the homepage is the console's frame", () => {
   });
 
   test("nothing on it asks the server anything", async () => {
-    const home = mountHome();
+    mountHome();
     await act(async () => {});
     await act(async () => {});
     expect(mockServer).toEqual([]);
