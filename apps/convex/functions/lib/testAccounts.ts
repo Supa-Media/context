@@ -16,6 +16,7 @@
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, QueryCtx } from "../../_generated/server";
+import { texLiveEmail, texLiveInviterEmail } from "./reviewerPassword";
 
 /** A North American 555-01XX number: reserved for fiction, so no real person holds one. */
 const FICTIONAL_PHONE = /^\+1\d{3}55501\d{2}$/;
@@ -26,9 +27,16 @@ export function isFictionalPhone(phone: unknown): phone is string {
   return typeof phone === "string" && FICTIONAL_PHONE.test(phone);
 }
 
-/** An account is a test user when its number is fictional. */
-export function isTestUser(user: Pick<Doc<"users">, "phone"> | null): boolean {
-  return user !== null && isFictionalPhone(user.phone);
+/**
+ * An account is a test user when its number is fictional, or when it is one of Tex's two staging test accounts
+ * (`TEX_LIVE_EMAIL` and the inviter, `TEX_LIVE_INVITER_EMAIL`; Billy, 2026-12-09: both stay out of active-user,
+ * sign-up and scorecard counts).
+ */
+export function isTestUser(user: Pick<Doc<"users">, "phone" | "email"> | null): boolean {
+  if (user === null) return false;
+  if (isFictionalPhone(user.phone)) return true;
+  const email = user.email?.trim().toLowerCase();
+  return email !== undefined && (email === texLiveEmail() || email === texLiveInviterEmail());
 }
 
 export async function isTestAccount(db: DatabaseReader, userId: Id<"users">): Promise<boolean> {

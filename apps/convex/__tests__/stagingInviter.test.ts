@@ -98,4 +98,13 @@ describe("the staging inviter account", () => {
     const inviter = await user(t, INVITER);
     expect(await join(t, await invitation(t, inviter, YC_REVIEW_EMAIL), yc)).toBe(false);
   });
+
+  test("both staging test accounts are test users, out of active-user, sign-up and scorecard counts", async () => {
+    vi.stubEnv("TEX_LIVE_EMAIL", PERSONA);
+    vi.stubEnv("TEX_LIVE_INVITER_EMAIL", INVITER);
+    const { isTestUser } = await import("../functions/lib/testAccounts");
+    expect(isTestUser({ email: PERSONA, phone: undefined })).toBe(true);
+    expect(isTestUser({ email: " Staging-Inviter@example.test ", phone: undefined })).toBe(true);
+    expect(isTestUser({ email: "someone@example.test", phone: undefined })).toBe(false);
+  });
 });
