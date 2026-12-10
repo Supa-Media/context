@@ -2,7 +2,7 @@ import { NotificationSettings } from "../../notifications/NotificationSettings";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Card, Row, Grow } from "../../design/components/Card";
+import { Row, Grow } from "../../design/components/Card";
 import { TextLink } from "../../design/components/TextLink";
 import { useCopy } from "../../design/useCopy";
 import { Text } from "../../design/components/Text";
@@ -123,7 +123,7 @@ export function AccountSection({
           Places you have been asked to join. Accepting one adds it to everything this
           address reaches — the same connection, with the access you were granted there.
         </Text>
-        <Card>
+        <View>
           {invitations.length === 0 ? (
             <Row>
               <Grow>
@@ -157,7 +157,7 @@ export function AccountSection({
               />
             </Row>
           ))}
-        </Card>
+        </View>
       </View>
     );
   }
@@ -181,7 +181,7 @@ export function AccountSection({
       {/* Their own name on the account, full name included; Tex changes it by text too (Dev2, 2026-11-25). */}
       <YourNameField />
 
-      <Card style={styles.spaced}>
+      <View style={styles.spaced}>
         {/* A username can be changed twice, and the old one stays theirs (Dev2, 2026-11-22). Not in the demo. */}
         {owned && personal !== undefined && !data.demo ? (
           <UsernameRows username={personal.slug} onRenamed={onSwitchContext} startEditing={changeUsername} />
@@ -246,7 +246,7 @@ export function AccountSection({
             />
           )}
         </Row>
-      </Card>
+      </View>
       <Text variant="foot" style={styles.foot}>
         Only a personal workspace has an address mail can be sent to. A shared one has
         none at all.
@@ -348,7 +348,7 @@ export function ConnectedAppsCard({
         </View>
       ) : null}
 
-      <Card>
+      <View>
         {groups.length === 0 ? (
           <Row>
             <Grow>
@@ -362,7 +362,7 @@ export function ConnectedAppsCard({
         {groups.map((group, index) => (
           <ClientGroupRow key={group.name} group={group} divided={index > 0} />
         ))}
-      </Card>
+      </View>
 
       <Text variant="foot" style={styles.address}>
         {"Your address for any other app: "}

@@ -36,6 +36,7 @@ import { PillsInputsFixture } from "./PillsInputsFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { SetupDoneFixture } from "./SetupDoneFixture";
 import { MembersFixture } from "./MembersFixture";
+import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
@@ -197,6 +198,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // ⌘K's answered search: rich rows, preview, Tab narrows the tree. See its own header.
   if (first(params.screen) === "palette-results") return <PaletteResultsFixture />;
   if (first(params.screen) === "shared") return <SharedInboxFixture at={first(params.at)} />;
+  // `/invite` with three invitations: the shared Card on a real screen.
+  if (first(params.screen) === "invites") return <InvitesFixture />;
   if (first(params.screen) === "shared-link") return <SharedLinkFixture anyone={first(params.anyone) !== "no"} folder={first(params.at) === "folder"} />;
 
   /*
