@@ -19,6 +19,13 @@ export const workspaceObjectTables = {
     since: v.number(),
     /** When every body and the rows were last copied whole. */
     backfilledAt: v.optional(v.number()),
+    /**
+     * The object split's shard map (`apps/mcp/src/workspaceStore/shards.js`): nine first segments, each to a shard
+     * 0-3, and its version. Set only once the workspace's shards are backfilled; served on the binding beside
+     * `notesHome`, read by the gateway only behind the flag `gateway.workspace-shards`. Folder names, never a path.
+     */
+    shardMap: v.optional(v.array(v.object({ segment: v.string(), shard: v.number() }))),
+    shardMapVersion: v.optional(v.number()),
     /** The rows digest last pushed to the object, and the rules' access version with it. */
     rowsSha: v.optional(v.string()),
     rulesVersion: v.optional(v.number()),

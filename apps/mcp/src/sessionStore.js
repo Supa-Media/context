@@ -13,6 +13,7 @@
 
 import { gatewayTexStore } from "./texStore/wire.js";
 import { workspaceClient } from "./workspaceStore/api.js";
+import { shardedWorkspaceClient, workspaceShardsFor } from "./store/workspaceShards.js";
 import { objectFirstFacts, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
 import { objectFirstMail } from "./store/objectMail.js";
 import { objectFirstBots } from "./store/objectBots.js";
@@ -281,9 +282,14 @@ async function openSessionStore(session, env, controlPlane) {
       : null;
   // Where the workspace's notes are judged in its object, its row questions go there first (`store/objectLookup.js`).
   const controlHooks = idLayoutHooks(opened.idLayout, session, controlPlane);
+  // The object split (`store/workspaceShards.js`, behind `gateway.workspace-shards`): where this person has the flag and
+  // the binding carries the workspace's shard map, one client per request reads each note from its shard object. Off
+  // (`null`), every line below builds the root's client exactly as before.
+  const shards = workspaceShardsFor({ session, binding });
+  const sharded = shards === null ? null : shardedWorkspaceClient(env, session.workspaceId, shards);
   // Who reads, as the workspace's object judges them: its row questions and the agent tools' listing go there first.
   const objectReading = {
-    client: workspaceClient(env, session.workspaceId),
+    client: sharded ?? workspaceClient(env, session.workspaceId),
     home: binding.notesHome ?? null,
     behind: binding.notesBehind === true,
     scope: session.scope,
@@ -322,7 +328,7 @@ async function openSessionStore(session, env, controlPlane) {
       managedEncryption: managedEncryptionForStore(opened, binding),
       idLayout: hooks,
       texStore: gatewayTexStore(env),
-      workspaceStore: (workspaceId) => workspaceClient(env, workspaceId),
+      workspaceStore: (workspaceId) => (sharded !== null && workspaceId === session.workspaceId ? sharded : workspaceClient(env, workspaceId)),
       texChats: texChatsOf(session),
       texHomeChat: texHomeChatOf(session, controlPlane),
     }),

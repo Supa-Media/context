@@ -434,6 +434,10 @@ export const openStorageBinding = internalAction({
         ...(credential.notesHome === undefined ? {} : { notesHome: credential.notesHome }),
         ...(credential.notesBackfilledAt === undefined ? {} : { notesBackfilledAt: credential.notesBackfilledAt }),
         ...(credential.notesBehind === true ? { notesBehind: true as const } : {}),
+        // The object split's shard map (`apps/mcp/src/workspaceStore/shards.js`), read only behind `gateway.workspace-shards`.
+        ...(credential.shardMap === undefined || credential.shardMapVersion === undefined
+          ? {}
+          : { shardMap: credential.shardMap, shardMapVersion: credential.shardMapVersion }),
         // The contract's vocabulary, not the row's. `connected` is our word for
         // "a probe reached it"; `active` is the gateway's word for "you may
         // build a store from this".
@@ -603,6 +607,10 @@ export const openGatewayJob = internalAction({
         ...(credential.notesHome === undefined ? {} : { notesHome: credential.notesHome }),
         ...(credential.notesBackfilledAt === undefined ? {} : { notesBackfilledAt: credential.notesBackfilledAt }),
         ...(credential.notesBehind === true ? { notesBehind: true as const } : {}),
+        // The object split's shard map (`apps/mcp/src/workspaceStore/shards.js`), read only behind `gateway.workspace-shards`.
+        ...(credential.shardMap === undefined || credential.shardMapVersion === undefined
+          ? {}
+          : { shardMap: credential.shardMap, shardMapVersion: credential.shardMapVersion }),
         status: "active",
       },
       searchIndex,

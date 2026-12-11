@@ -38,6 +38,7 @@ import { R2Store } from "../store/r2.js";
 import { objectByName } from "../objectPlace.js";
 import { callTexStore, texBucket } from "../texStore/wire.js";
 import { personAccessClient } from "./personClient.js";
+import { SHARD_COUNT } from "./shards.js";
 
 /** Where a workspace's note bodies are read from. */
 export const HOMES = Object.freeze({ BUCKET: "bucket", DUAL: "dual", OBJECT: "object" });
@@ -68,21 +69,29 @@ export function isWorkspaceObjectKey(key) {
   return typeof key === "string" && (NOTE_KEY.test(key) || (key.startsWith(COLLABORATION) && !key.includes("..") && !key.includes("\0")));
 }
 
-/** The one object name per workspace. Exported so a test can pin that two workspaces never share one. */
-export function workspaceObjectName(workspaceId) {
+/**
+ * A workspace's object name: the root `workspace:<id>`, or with `shard` one of its shard objects `workspace:<id>:<n>`
+ * (`shards.js`, the object split's M1, behind `gateway.workspace-shards`). A workspace id never holds `:`, so no
+ * workspace's shard name is another workspace's root or shard name. Exported so a test can pin that two workspaces
+ * never share one.
+ */
+export function workspaceObjectName(workspaceId, shard = null) {
   if (typeof workspaceId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(workspaceId)) throw new TypeError("a workspace object belongs to one workspace");
-  return `workspace:${workspaceId}`;
+  if (shard === null || shard === undefined) return `workspace:${workspaceId}`;
+  if (!Number.isInteger(shard) || shard < 0 || shard >= SHARD_COUNT) throw new TypeError("a workspace shard is 0 to 3");
+  return `workspace:${workspaceId}:${shard}`;
 }
 
 /** The workspace's object stub, `null` without the binding. Placed in eastern North America, beside most of its readers. */
-export function workspaceStub(env, workspaceId) {
+export function workspaceStub(env, workspaceId, shard = null) {
   const namespace = env?.WORKSPACE_STORE;
   if (!namespace || typeof namespace.idFromName !== "function") return null;
-  return objectByName(namespace, workspaceObjectName(workspaceId));
+  return objectByName(namespace, workspaceObjectName(workspaceId, shard));
 }
 
 /**
- * The gateway's client for one workspace's object. `null` without the binding.
+ * The gateway's client for one workspace's object. `null` without the binding. With `{shard}`, the same client over
+ * one of its shard objects (`shards.js`); every call still names the workspace, which the shard pins as the root does.
  *
  * - `bodies`: a ContextStore (`store/r2.js`) over the object's keys.
  * - `userId` (optional on every read): who is reading, judged by the object's own members where it decides access
@@ -134,8 +143,8 @@ export function workspaceStub(env, workspaceId) {
  *   `binding.put({sealed, at, epoch})` → `{kept, epoch}`,
  *   `binding.clear()` → `{epoch}` (`workspaceStore/bindingRows.js`)
  */
-export function workspaceClient(env, workspaceId) {
-  const stub = workspaceStub(env, workspaceId);
+export function workspaceClient(env, workspaceId, { shard = null } = {}) {
+  const stub = workspaceStub(env, workspaceId, shard);
   if (stub === null) return null;
   const ask = async (op, fields = {}) => await (await callTexStore(stub, op, {}, new TextEncoder().encode(JSON.stringify({ ...fields, workspaceId })))).json();
   return {

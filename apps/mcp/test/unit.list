@@ -573,3 +573,4 @@ test/seatInObject.test.mjs
 test/bindingRefresh.test.mjs
 test/mailRedeliver.test.mjs
 test/mailArrived.test.mjs
+test/workspaceShards.test.mjs

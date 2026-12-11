@@ -230,6 +230,9 @@ export const s3BindingValidator = v.object({
   notesBackfilledAt: v.optional(v.number()),
   /** Row changes the object has not taken yet: a reader judges by the control plane until they land. */
   notesBehind: v.optional(v.literal(true)),
+  /** The object split's shard map and its version, beside `notesHome` (`apps/mcp/src/workspaceStore/shards.js`). */
+  shardMap: v.optional(v.array(v.object({ segment: v.string(), shard: v.number() }))),
+  shardMapVersion: v.optional(v.number()),
 });
 
 export const encryptionKeyValidator = v.object({
