@@ -55,6 +55,10 @@ pass, not in who may publish or what Publish releases.
   the stylesheets, each layout and the pages that use it, and each address
   with its note, title, menu place and layout (`siteMap.js`), so an agent
   knows which note to change.
+- **`op` reads as `action`.** The Lab and Tex's own actions name their verb
+  `op`, and Tex sent `site: { op: "publish" }` in a replay. Any object
+  argument whose schema has `action` and no `op` reads `op` as `action`
+  before it is checked (`texShared/argumentCoercion.cjs` `opMeantAction`).
 
 `apps/mcp/test/siteActions.test.mjs` fails if the one call publishes a draft
 other than the one it read, or publishes past a page with a problem;
