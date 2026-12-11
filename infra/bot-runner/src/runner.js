@@ -21,6 +21,7 @@ import {
   charge,
   enqueue,
   errorOf,
+  deliveryRoute,
   ledgerFor,
   nextAlarm,
   raise,
@@ -31,6 +32,10 @@ import {
   BOT_USER,
   HOME,
   PATH,
+  helperAgentsOf,
+  inboxCommand,
+  itemsOf,
+  leftoverCommand,
   loginCodeCommand,
   loginFailedOf,
   loginScreenCommand,
@@ -72,9 +77,20 @@ export class BotRunner extends DurableObject {
 
   // ── Runs ──
 
-  /** A new item for the bot: queued, and the next run armed. */
+  /**
+   * A new item for the bot. While its orchestrator runs, the ask goes straight to it (its inbox), and it hands the ask
+   * to a helper now; otherwise it is queued and the next run armed.
+   */
   async deliver({ workspaceId, bot, owner, botName, item, urgent }) {
     await this.storage.put("who", { workspaceId, bot, owner, botName });
+    if (deliveryRoute({ state: await this.read("state", "idle"), containerRunning: this.ctx.container.running }) === "inbox") {
+      try {
+        const process = await this.ctx.container.exec(inboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
+        if ((await process.exitCode) === 0) return { ok: true, live: true };
+      } catch {
+        // Falls back to the queue: the next run gets it.
+      }
+    }
     await this.storage.put("queue", enqueue(await this.read("queue", []), item));
     let state = await this.read("state", "idle");
     if (state === "idle") {
@@ -157,7 +173,9 @@ export class BotRunner extends DurableObject {
           HOME,
           MODEL: run.model,
           MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-          PROMPT: promptOf({ botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "", items: queue }),
+          PROMPT: promptOf({ botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
+          AGENTS: helperAgentsOf(run.botName ?? who.botName),
+          ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
         },
       });
       await process.exitCode;
@@ -167,12 +185,13 @@ export class BotRunner extends DurableObject {
       return;
     }
     const now = Date.now();
-    await this.storage.put({ state: "running", run: { startedAt: now, model: run.model, taken: queue.length }, lastRunAt: now, lastError: null });
+    // The waiting asks are in the orchestrator's inbox now; what it leaves untaken comes back when the run ends.
+    await this.storage.put({ state: "running", queue: [], run: { startedAt: now, model: run.model }, lastRunAt: now, lastError: null });
     await this.storage.setAlarm(now + POLL_MS);
   }
 
   async poll() {
-    const run = await this.read("run", { startedAt: 0, model: "", taken: 0 });
+    const run = await this.read("run", { startedAt: 0, model: "" });
     const container = this.ctx.container;
     let exit = null;
     if (container.running) {
@@ -187,6 +206,16 @@ export class BotRunner extends DurableObject {
         return;
       }
     }
+    // From here mail is queued again, so nothing lands in an inbox that is about to go.
+    await this.storage.put("state", "finishing");
+    let leftover = [];
+    if (container.running) {
+      try {
+        leftover = itemsOf(decode((await (await container.exec(leftoverCommand(), { stderr: "ignore" })).output()).stdout));
+      } catch {
+        leftover = [];
+      }
+    }
     let result = {};
     if (exit !== null) {
       try {
@@ -199,7 +228,7 @@ export class BotRunner extends DurableObject {
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result);
     await this.endRun(await this.read("who"));
-    const queue = (await this.read("queue", [])).slice(run.taken);
+    const queue = [...leftover, ...(await this.read("queue", []))].reduce((list, item) => enqueue(list, item), []);
     await this.storage.put({ ledger, queue, lastError, state: queue.length > 0 ? "waiting" : "idle" });
     await this.storage.delete("run");
     if (queue.length > 0) await this.storage.setAlarm(Date.now() + BATCH_MS);

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { askOf } from "../src/asks.js";
-import { BATCH_MS, MAX_QUEUE, PAUSED_RECHECK_MS, charge, enqueue, errorOf, freshLedger, ledgerFor, nextAlarm, raise, statusOf, usageCost } from "../src/ledger.js";
-import { loginFailedOf, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, promptOf, runCommand } from "../src/scripts.js";
+import { BATCH_MS, MAX_QUEUE, PAUSED_RECHECK_MS, charge, deliveryRoute, enqueue, errorOf, freshLedger, ledgerFor, nextAlarm, raise, statusOf, usageCost } from "../src/ledger.js";
+import { helperAgentsOf, loginFailedOf, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, promptOf, runCommand } from "../src/scripts.js";
 
 const deliver = (extra = {}) => JSON.stringify({ workspaceId: "ws_1", bot: "tex-worker", owner: "@ada", botName: "Tex Worker", item: { type: "mail", note: "a/mail/ada.md" }, urgent: true, ...extra });
 
@@ -87,10 +87,25 @@ test("scripts: no secret is ever an argument", () => {
   assert.match(command, /timeout --kill-after=30 2700 claude/);
 });
 
-test("prompt lists the items by place, and says to check mail when none", () => {
-  const prompt = promptOf({ botName: "Tex Worker", cardPath: "bots/ada/tex-worker/card.md", items: [{ type: "mail", note: "x.md", from: "@ada" }] });
-  assert.match(prompt, /- mail: note x\.md, from @ada/);
-  assert.match(promptOf({ botName: "B", cardPath: "c", items: [] }), /check your mail/);
+test("the orchestrator hands every ask to a helper and does no leg work itself (decision 5, option A)", () => {
+  const prompt = promptOf({ botName: "Tex Worker", cardPath: "bots/ada/tex-worker/about.md" });
+  assert.match(prompt, /You are the orchestrator/);
+  assert.match(prompt, /`helper` agent in the background/);
+  assert.match(prompt, /Start all of them before you wait on any/);
+  assert.match(prompt, /Do not do an ask's work yourself/);
+  assert.match(prompt, /mail that arrives now comes to you there/);
+  const agents = JSON.parse(helperAgentsOf("Tex Worker"));
+  assert.match(agents.helper.prompt, /exactly one ask/);
+  assert.match(agents.helper.prompt, /do not write MEMORY\.md/i);
+  assert.match(runCommand().join(" "), /--agents "\$AGENTS"/);
+});
+
+test("mail mid-run goes to the orchestrator, not the next run's queue", () => {
+  assert.equal(deliveryRoute({ state: "running", containerRunning: true }), "inbox");
+  assert.equal(deliveryRoute({ state: "finishing", containerRunning: true }), "queue");
+  assert.equal(deliveryRoute({ state: "running", containerRunning: false }), "queue");
+  assert.equal(deliveryRoute({ state: "idle", containerRunning: false }), "queue");
+  assert.equal(statusOf({ ledger: null, state: "finishing" }).state, "running");
 });
 
 test("sign-in: the address only on Anthropic's hosts, the token parsed through terminal codes", () => {

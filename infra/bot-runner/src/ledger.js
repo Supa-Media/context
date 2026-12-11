@@ -61,10 +61,18 @@ export function enqueue(queue, item) {
  * alarm or waits `BATCH_MS`. A bot that is running or paused is not started by mail: its own poll picks the queue up.
  */
 export function nextAlarm({ now, urgent, current, state }) {
-  if (state === "running") return current;
+  if (state === "running" || state === "finishing") return current;
   if (state === "paused") return current ?? now + PAUSED_RECHECK_MS;
   if (urgent) return now;
   return current ?? now + BATCH_MS;
+}
+
+/**
+ * Where a new ask goes: straight to the running orchestrator's inbox, which hands it to a helper now (decision 5,
+ * option A), or the queue for the next run. A run that is finishing takes no more.
+ */
+export function deliveryRoute({ state, containerRunning }) {
+  return state === "running" && containerRunning === true ? "inbox" : "queue";
 }
 
 /**
@@ -85,7 +93,7 @@ export function statusOf({ ledger, state, lastRunAt, lastError }, at = Date.now(
   const today = ledgerFor(ledger, at);
   const paused = state === "paused" && ledger?.day === today.day;
   return {
-    state: paused ? "paused" : state === "running" ? "running" : state === "waiting" ? "waiting" : "idle",
+    state: paused ? "paused" : state === "running" || state === "finishing" ? "running" : state === "waiting" ? "waiting" : "idle",
     spentUsd: today.spentUsd,
     raisedUsd: today.raisedUsd,
     tokensIn: today.tokensIn,

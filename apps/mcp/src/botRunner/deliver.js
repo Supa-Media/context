@@ -5,8 +5,9 @@
  * told as before.
  *
  * What goes over: the bot's mail name, its person's handle and name, and the item's kind and note path, never a line
- * of mail. The runner batches items for 10 minutes (a person's line or an interrupt skips the wait) and starts one run
- * for them; the run reads the mail itself through Context.
+ * of mail. A bot that is running gets the item at once: its orchestrator hands it to a helper. Otherwise the runner
+ * batches items for 10 minutes (a person's line or an interrupt skips the wait) and starts one run for them; the run
+ * reads the mail itself through Context.
  */
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
