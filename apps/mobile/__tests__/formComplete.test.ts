@@ -53,8 +53,8 @@ const OPEN = "```form\n";
 
 describe("where the caret is", () => {
   test("a fence that has just been opened offers the block itself", () => {
-    expect(spotAt("```|")?.spot).toEqual({ kind: "fence-info" });
-    expect(labelsAt("```f|")).toEqual(["form"]);
+    expect(spotAt("```|")?.spot).toEqual({ kind: "fence-info", close: true, marker: "```" });
+    expect(labelsAt("```f|")).toContain("form");
   });
 
   test("an empty line in the block offers the config keys", () => {
@@ -178,8 +178,9 @@ describe("every offer parses", () => {
 
   test("the starter block the fence offers is a valid form", () => {
     const found = spotAt("```|");
-    const choice = formChoicesFor(found!.spot)[0];
-    const block = applied("```", choice, found!.back) + "\n```";
+    // On a fresh line the starter brings its own closing fence.
+    const choice = formChoicesFor(found!.spot).find((c) => c.label === "form")!;
+    const block = applied("```", choice, found!.back);
     const result = parses(block);
     expect(result.why).toBe("");
     expect(result.ok).toBe(true);
