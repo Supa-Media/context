@@ -19,6 +19,7 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
+import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
@@ -51,7 +52,7 @@ async function bodyOf(request) {
 const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 
 /** Serves the runner's two calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request);
@@ -82,6 +83,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     session = await resolve(grant.accessToken, null, controlPlane);
     if (session.workspaceId !== body.workspaceId) return end("wrong workspace");
     store = await openStore(session, env, controlPlane);
+    // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
+    // front matter can be read, and every bot reads as no one's.
+    attach(store, session, controlPlane, env);
     store.actor = actorFor(session);
     // The control plane minted this grant for `owner` and no one else, so that handle is the session's person. A session
     // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
