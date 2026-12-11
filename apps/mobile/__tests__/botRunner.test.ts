@@ -290,3 +290,17 @@ describe("Add a bot in the panel", () => {
     expect(all("add-bot-panel", container)).toHaveLength(0);
   });
 });
+
+describe("Add a bot keeps its created step across a reload", () => {
+  it("remembers the step without the secret, and forgets it on close", () => {
+    const { addMemoryOf, rememberAdd } = require("../features/console/files/folderPage/areas/addBotMemory");
+    const { START_DRAFT } = require("../features/console/files/folderPage/areas/runSetup");
+    rememberAdd("bots", { open: true });
+    rememberAdd("bots", { draft: { ...START_DRAFT, name: "Scout", secret: "sk-test-not-real" }, done: { mail: "scout", connected: true, problem: null } });
+    expect(addMemoryOf("bots").done?.mail).toBe("scout");
+    expect(addMemoryOf("bots").draft?.secret).toBe("");
+    rememberAdd("bots", { open: false, draft: null, done: null });
+    expect(addMemoryOf("bots").open).toBe(false);
+    expect(addMemoryOf("bots").done).toBeNull();
+  });
+});

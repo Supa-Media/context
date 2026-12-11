@@ -6,6 +6,7 @@
  */
 
 import { useState } from "react";
+import type { AddDone } from "./addBotMemory";
 import { Pressable, StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
@@ -30,19 +31,23 @@ export interface AddBotPanelProps {
   /** Its setup prompt, for a self-hosted bot, once its card is read back. */
   promptFor: (mail: string) => string | null;
   onClose: () => void;
+  /** The created step, kept above the page so a reload after Create keeps it (`addBotMemory.ts`). */
+  remembered?: { draft: AddDraft; done: Done } | null;
+  onCreated?: (draft: AddDraft, done: Done) => void;
+  onAgain?: () => void;
 }
 
-type Done = { mail: string; connected: boolean; problem: string | null };
+type Done = AddDone;
 
-export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose }: AddBotPanelProps) {
+export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, remembered = null, onCreated, onAgain }: AddBotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [d, setD] = useState<AddDraft>(START_DRAFT);
+  const [d, setD] = useState<AddDraft>(remembered?.draft ?? START_DRAFT);
   const [at, setAt] = useState(0);
   const [login, setLogin] = useState<{ loginId: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [done, setDone] = useState<Done | null>(null);
+  const [done, setDone] = useState<Done | null>(remembered?.done ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   const step = ADD_STEPS[at]!;
   const put = (patch: Partial<AddDraft>) => setD(fixDraft({ ...d, ...patch }));
@@ -72,10 +77,13 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose }: 
     }
     setBusy(false);
     setProblem(null);
+    const created = { mail: made.mail, connected, problem: after };
     setD({ ...d, secret: "" });
-    setDone({ mail: made.mail, connected, problem: after });
+    setDone(created);
+    onCreated?.({ ...d, secret: "" }, created);
   };
   const again = () => {
+    onAgain?.();
     setD(START_DRAFT);
     setAt(0);
     setLogin(null);
@@ -169,7 +177,7 @@ const makeStyles = (colors: Colors) =>
     stepHead: { gap: space.x2 },
     progress: { flexDirection: "row", gap: space.x1 },
     bar: { flex: 1, height: 3, backgroundColor: colors.line },
-    barDone: { backgroundColor: colors.accent },
+    barDone: { backgroundColor: colors.text },
     stepName: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
     body: { gap: space.x3 },
     foot: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2 },

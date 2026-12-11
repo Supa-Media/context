@@ -47,7 +47,7 @@ const MODELS = Object.freeze([
 const DEFAULT_MODEL = { anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash" };
 
 const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
-const BILLING_LABEL = Object.freeze({ subscription: "Subscription", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key" });
+const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key" });
 const PLAN_LABEL = Object.freeze({ pro: "Claude Pro", "max-5x": "Claude Max 5x", "max-20x": "Claude Max 20x" });
 
 const word = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "");

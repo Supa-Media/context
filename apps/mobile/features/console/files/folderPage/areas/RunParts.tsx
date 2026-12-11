@@ -10,7 +10,7 @@ import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { layout, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 
 export interface Way<T extends string> {
@@ -116,7 +116,7 @@ const makeStyles = (colors: Colors) =>
     ways: { flexDirection: "row", flexWrap: "wrap", gap: space.x1 },
     off: { opacity: 0.45 },
     options: { padding: space.x1, borderRadius: radii.card, backgroundColor: colors.surface },
-    option: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 34, paddingHorizontal: space.x2, borderRadius: radii.sm },
+    option: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.minTouchTarget, paddingHorizontal: space.x2, borderRadius: radii.sm },
     optionOn: { backgroundColor: colors.rowSelected },
     optionHover: { backgroundColor: colors.chipFill },
     check: { width: 14, alignItems: "center" },
@@ -124,7 +124,7 @@ const makeStyles = (colors: Colors) =>
     foot: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     track: { height: 3, backgroundColor: colors.line, overflow: "hidden" },
-    fill: { height: 3, backgroundColor: colors.accent },
+    fill: { height: 3, backgroundColor: colors.text },
     fillFull: { backgroundColor: colors.warn },
     warn: { color: colors.warnText },
   });

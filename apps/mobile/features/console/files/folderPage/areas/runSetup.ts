@@ -104,7 +104,7 @@ export const billingWords = (run: RunSettings) => (run.billing === "subscription
 export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
 /** What each billing pays with, beside it in the Billing list. */
-export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Claude Pro or Max", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token" };
+export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Your Claude plan", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token" };
 
 /** The spend block's numbers and words. A raise adds to today's limit only; the card's limit is tomorrow's. */
 export function spendOf(run: RunSettings, now: RunNow) {

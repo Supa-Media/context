@@ -37,6 +37,7 @@ import { newBotMailName } from "@context/shared/src/botFolders.cjs";
 import { agentName } from "../agents";
 import { botCardsIn } from "./seat";
 import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
+import { addMemoryOf, rememberAdd } from "./addBotMemory";
 import { botSetupPrompt } from "./PanelBotFields";
 import { appForHarness, draftChanges } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
@@ -118,7 +119,11 @@ export function BotsPage(props: BotsPageProps) {
   // bots on this page?"); the reader is offered first as whose it is.
   const [adding, setAdding] = useState(false);
   // Under the bot runner flag, "+ Add a bot" opens its steps in the side panel instead (`AddBotPanel.tsx`).
-  const [addPanel, setAddPanel] = useState(false);
+  const [addPanel, setAddPanelState] = useState(() => addMemoryOf(root).open);
+  const setAddPanel = (open: boolean) => {
+    rememberAdd(root, open ? { open } : { open: false, draft: null, done: null });
+    setAddPanelState(open);
+  };
   const known = usePeopleList(people, adding);
   const whoseChoices = me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
   // `only` is a bot's own folder (`bots/shyoh/muse`), or an owner's (`bots/shyoh`), whose bots are listed (bots grouped
@@ -155,6 +160,12 @@ export function BotsPage(props: BotsPageProps) {
             return made === undefined ? null : botSetupPrompt(made.card, [], workspace, made.card.path);
           },
           onClose: () => setAddPanel(false),
+          remembered: (() => {
+            const kept = addMemoryOf(root);
+            return kept.draft !== null && kept.done !== null ? { draft: kept.draft, done: kept.done } : null;
+          })(),
+          onCreated: (draft, done) => rememberAdd(root, { draft, done }),
+          onAgain: () => rememberAdd(root, { draft: null, done: null }),
         };
   const panel =
     addProps !== null && listOnly === undefined

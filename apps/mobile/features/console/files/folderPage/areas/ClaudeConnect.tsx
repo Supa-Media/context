@@ -96,7 +96,7 @@ export function ClaudeConnect({ io, bot, autoStart = false, hold, onDone, label 
           <View style={styles.row}>
             <TextLink label="Open Claude's sign-in again" onPress={() => open(login.url)} testID={`${testID}-reopen`} />
             <View style={styles.grow} />
-            {hold === undefined ? <Button label={busy ? "Saving…" : "Save"} kind="primary" size="sm" disabled={busy} onPress={() => void finish()} testID={`${testID}-save`} /> : null}
+            {hold === undefined ? <Button label={busy ? "Saving…" : "Save code"} kind="quiet" size="sm" disabled={busy} onPress={() => void finish()} testID={`${testID}-save`} /> : null}
           </View>
         </>
       )}
