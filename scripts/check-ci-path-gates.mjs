@@ -558,6 +558,7 @@ export function check(root = ROOT) {
     router: { packages: ["@context/router"], runs: "infra/router" },
     transcribe: { packages: ["@context/transcribe-worker"], runs: "infra/transcribe-worker" },
     egress: { packages: ["@context/egress-service"], runs: "infra/egress-service" },
+    botrunner: { packages: ["@context/bot-runner"], runs: "infra/bot-runner" },
     siteshots: { packages: ["@context/site-shots"], runs: "infra/site-shots" },
   });
   assertUnitSlices(readFileSync(join(root, ".github/workflows/mcp.yml"), "utf8"));
