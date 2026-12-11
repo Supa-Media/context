@@ -25,6 +25,7 @@ import { createAccessProfileMethods } from "./accessProfiles.js";
 import { createAccessMirrorMethods } from "./accessMirror.js";
 import { createRowsMirrorMethods } from "./rowsMirror.js";
 import { createBotMailMethods } from "./botMail.js";
+import { createBotRunMethods } from "./botRuns.js";
 import { createCommentEmailMethods } from "./commentEmail.js";
 import { createIdentityMethods } from "./identity.js";
 import { createGrantReaderMethods } from "./grantReader.js";
@@ -65,6 +66,7 @@ export function createControlPlane(env, options = {}) {
     ...createVaultMethods({ post, required }),
     ...createConnectionMethods({ post }),
     ...createBotMailMethods({ post }),
+    ...createBotRunMethods({ post }),
     ...createCommentEmailMethods({ post }),
     ...createTreeMethods({ post }),
     ...createNoteIdMethods({ post, required }),

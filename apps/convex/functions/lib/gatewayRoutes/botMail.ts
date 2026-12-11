@@ -17,6 +17,9 @@ import { json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { hashToken } from "../crypto";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 
+/** A bot's run on Cloudflare (`botRunGrants.ts`), registered beside the bot routes here. */
+export { BOT_RUN_GATEWAY_ROUTES } from "./botRunGrants";
+
 /** A mail line's thread id and topic (`projects/mail-threading`), when they are well formed; nothing otherwise. */
 function threadOf(body: Record<string, unknown>, type: "mail" | "routine"): { thread?: string; topic?: string } {
   const thread = stringField(body, "thread");

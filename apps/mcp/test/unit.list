@@ -411,6 +411,7 @@ test/dataSyncAgent.test.mjs
 test/dataSyncSnap.test.mjs
 test/orientArea.test.mjs
 test/botMail.test.mjs
+test/botRuns.test.mjs
 test/botHelpers.test.mjs
 test/botMailNewNote.test.mjs
 test/botFolderMove.test.mjs
