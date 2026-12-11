@@ -95,7 +95,6 @@ class CellCard implements PluginValue {
     this.bar.setAttribute("role", "toolbar");
     this.bar.setAttribute("aria-label", "Cell");
     this.bar.addEventListener("mousedown", (event) => event.preventDefault());
-    view.scrollDOM.append(this.bar);
     view.contentDOM.addEventListener("focusin", this.onFocusIn);
     view.contentDOM.addEventListener("focusout", this.onFocusOut);
     view.contentDOM.addEventListener("input", this.onInput);
@@ -137,6 +136,9 @@ class CellCard implements PluginValue {
     const showBar = this.wide() && open === null && !this.typing && this.focused !== null && this.focused.cell.isConnected && canCommentOnCells(state);
     if (showBar) this.buttons(state.facet(texInNoteHost) !== null);
     this.bar.hidden = !showBar;
+    // In the page only while it shows: the note's own selection bar is the one `.cm-seltool` otherwise.
+    if (showBar && !this.bar.isConnected) this.view.scrollDOM.append(this.bar);
+    if (!showBar) this.bar.remove();
     this.syncCard();
     this.place();
   }

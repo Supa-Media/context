@@ -154,14 +154,15 @@ test("Copy CSV leaves the comments column out", () => {
 describe("on a wide pane", () => {
   test("the bar shows on the focused cell, and hides once it is typed in", () => {
     const view = mount({ wide: true });
-    const bar = view.scrollDOM.querySelector<HTMLElement>(".cm-lp-csv-bar")!;
-    expect(bar.hidden).toBe(true);
+    // Not in the page until a cell has focus: the note's own selection bar is the only .cm-seltool otherwise.
+    expect(view.scrollDOM.querySelector(".cm-seltool.cm-lp-csv-bar")).toBeNull();
     const cell = cellOf(view, 0, 1);
     focus(cell);
+    const bar = view.scrollDOM.querySelector<HTMLElement>(".cm-lp-csv-bar")!;
     expect(bar.hidden).toBe(false);
     expect(bar.textContent).toContain("M");
     cell.dispatchEvent(new window.Event("input", { bubbles: true }));
-    expect(bar.hidden).toBe(true);
+    expect(view.scrollDOM.querySelector(".cm-lp-csv-bar")).toBeNull();
   });
 
   test("a click on a marked cell opens its card; on a phone it does not", () => {
@@ -198,8 +199,8 @@ describe("on a phone", () => {
     // Put the sheet away, then come back to the cell.
     const close = document.querySelector<HTMLButtonElement>(".cm-cmt-sheet .cm-cmt-close")!;
     close.click();
-    const chip = view.scrollDOM.querySelector<HTMLButtonElement>(".cm-lp-csv-chip")!;
     focus(cellOf(view, 0, 0));
+    const chip = view.scrollDOM.querySelector<HTMLButtonElement>(".cm-lp-csv-chip")!;
     expect(chip.hidden).toBe(false);
     expect(chip.textContent).toBe("1 comment");
     chip.click();
@@ -211,13 +212,14 @@ describe("on a phone", () => {
 
   test("the chip hides once the cell is typed in", () => {
     const view = mount();
-    const chip = view.scrollDOM.querySelector<HTMLButtonElement>(".cm-lp-csv-chip")!;
+    expect(view.scrollDOM.querySelector(".cm-lp-csv-chip")).toBeNull();
     const cell = cellOf(view, 1, 1);
     focus(cell);
+    const chip = view.scrollDOM.querySelector<HTMLButtonElement>(".cm-lp-csv-chip")!;
     expect(chip.hidden).toBe(false);
     expect(chip.textContent).toBe("Comment");
     cell.dispatchEvent(new window.Event("input", { bubbles: true }));
-    expect(chip.hidden).toBe(true);
+    expect(chip.isConnected).toBe(false);
   });
 });
 

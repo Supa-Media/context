@@ -52,6 +52,7 @@ class CellSheet implements PluginValue {
   private typing = false;
   private destroyed = false;
   private readonly actions: CardActions;
+  private readonly home: HTMLElement;
 
   private readonly onFocusIn = (event: FocusEvent) => {
     const at = csvCellOf(event.target);
@@ -93,7 +94,6 @@ class CellSheet implements PluginValue {
       this.pressed = this.focused;
       event.preventDefault();
     });
-    view.scrollDOM.append(this.chip);
 
     this.layer = el("div", `cm-cmt-sheet-layer cm-cmt-sheet-${placement}`);
     this.layer.hidden = true;
@@ -108,11 +108,11 @@ class CellSheet implements PluginValue {
       const scrim = el("div", "cm-cmt-scrim");
       scrim.addEventListener("click", () => this.close());
       this.layer.append(scrim, this.panel);
-      doc.body.append(this.layer);
     } else {
       this.layer.append(this.panel);
-      view.scrollDOM.append(this.layer);
     }
+    // The chip and the layer are in the page only while they show, so the note's own are the only ones otherwise.
+    this.home = placement === "viewport" ? doc.body : view.scrollDOM;
     view.contentDOM.addEventListener("focusin", this.onFocusIn);
     view.contentDOM.addEventListener("focusout", this.onFocusOut);
     view.contentDOM.addEventListener("input", this.onInput);
@@ -182,6 +182,7 @@ class CellSheet implements PluginValue {
 
     if (model === null || open === null) {
       this.layer.hidden = true;
+      this.layer.remove();
       this.panel.replaceChildren();
       this.signature = null;
     } else {
@@ -195,6 +196,7 @@ class CellSheet implements PluginValue {
         this.panel.replaceChildren(next);
         this.signature = signature;
         this.layer.hidden = false;
+        if (!this.layer.isConnected) this.home.append(this.layer);
         if (opening && model.draft) queueMicrotask(() => this.panel.querySelector("textarea")?.focus({ preventScroll: true }));
       }
     }
@@ -208,6 +210,8 @@ class CellSheet implements PluginValue {
       this.chip.textContent = count > 0 ? `${count} comment${count === 1 ? "" : "s"}` : "Comment";
     }
     this.chip.hidden = !chipShown;
+    if (chipShown && !this.chip.isConnected) this.view.scrollDOM.append(this.chip);
+    if (!chipShown) this.chip.remove();
     // Under the last row the chip lands on the caption, so its links give way while it shows.
     for (const wrap of this.view.contentDOM.querySelectorAll<HTMLElement>(".cm-lp-csv-chipping")) wrap.classList.remove("cm-lp-csv-chipping");
     if (chipShown && at !== null && at.cell.parentElement?.nextElementSibling === null) at.wrap.classList.add("cm-lp-csv-chipping");
