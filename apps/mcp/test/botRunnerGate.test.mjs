@@ -30,6 +30,10 @@ function harness({ card = { path: "bots/nora/ledger/about.md", props: CLOUD, nam
     },
     resolve: async () => ({ workspaceId: WS, flags }),
     openStore: async () => ({}),
+    attach: (store, session) => {
+      calls.attached = { store, session };
+      store.treeFacts = async () => ({ served: true, props: [] });
+    },
     findCard: async () => card,
     openKey: async () => key,
     bind: async (_store, what) => {
@@ -96,6 +100,20 @@ test("a skip for another person's bot logs which check failed and the lookup's c
   const logged = lines.map((line) => JSON.parse(line)).find((each) => each.event === "not_their_bot");
   assert.deepEqual({ ...logged }, { ...logged, why: "no_card", speakers: 1, listed: false, paths: 4, facts: true, cards: 0 });
   assert.equal(JSON.stringify(logged).includes("bots/"), false);
+});
+
+test("the run's store gets the tree's facts before its card is looked up", async () => {
+  const { calls, deps } = harness();
+  let factsAtLookup = null;
+  const findCard = deps.findCard;
+  deps.findCard = async (store, bot, trace) => {
+    factsAtLookup = typeof store.treeFacts;
+    return findCard(store, bot, trace);
+  };
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.run.model, "claude-sonnet-5-5");
+  assert.equal(factsAtLookup, "function");
+  assert.equal(calls.attached.session.workspaceId, WS);
 });
 
 test("the runner switched off starts nothing and mints nothing", async () => {
