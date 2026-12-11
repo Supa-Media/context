@@ -28,6 +28,39 @@ typing, would publish half a sentence under its own verification.
 a stranger or a stale draft can publish; `apps/mcp/test/siteActions.test.mjs`
 fails if the gateway sends a draft the agent did not pass.
 
+## Publish is one call, and needs no judged words (Dev, 2026-12-11)
+
+_Decided by Dev, 2026-12-11: "publishing should be as easy as editing, just a
+tool call"._ This changes the two sections above in what an agent has to
+pass, not in who may publish or what Publish releases.
+
+- **No draft to copy.** `site: { action: "publish" }` with no `draft` reads
+  the status itself, refuses on any page that stops Publish, and publishes the
+  draft it read (`apps/mcp/src/tools/notes/sitePublish.js`), so a save landing
+  between that read and the release is still a conflict, never released
+  unseen; a conflict reads the status once more. The answer names every page
+  that went live and every one taken down, so the agent and the person see
+  exactly what was released. Passing `draft` from a check still publishes only
+  what was checked, for an agent that wants the stricter form. The race the
+  section above resists, a person mid-sentence, is now answered by that list
+  and by `history`, which rolls a publish back, rather than by a fingerprint
+  every agent had to copy.
+- **No judge.** Publishing a site that is already on, as an owner or editor,
+  is what the app's Publish button does: the sharing judge no longer asks for
+  `person_said` on it (`privacy/widening.js` `sitePublishOnly`,
+  `tools/session.js`). Turning a site on (`on`) and share links stay judged,
+  and publish stays a widening, so Tex's housekeeping, which refuses every
+  widening, still cannot publish.
+- **A map of the site.** `status` answers how the site is built: the frame,
+  the stylesheets, each layout and the pages that use it, and each address
+  with its note, title, menu place and layout (`siteMap.js`), so an agent
+  knows which note to change.
+
+`apps/mcp/test/siteActions.test.mjs` fails if the one call publishes a draft
+other than the one it read, or publishes past a page with a problem;
+`agentEgressJudge.test.mjs` fails if a publish is judged or turning a site on
+is not.
+
 ## A check says what Publish would release, and what the cleaner takes out
 
 _Asked for by the owner, 2026-10-03._ `site: { action: "check" }` answers

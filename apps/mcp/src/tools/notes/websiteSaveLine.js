@@ -1,0 +1,51 @@
+/**
+ * What a save under `website/` did, said in the save's own answer (Dev,
+ * 2026-12-11): which address the note is, or which part of every page it
+ * draws, and that it is saved but not live until Publish, with the one call
+ * that publishes. Without it an agent had to guess what a save changed and
+ * whether visitors see it.
+ *
+ * The address is worked out the way the site's routes are
+ * (`packages/shared/src/websiteRoutes.ts`), for the plain cases only: the
+ * gateway cannot import that package, and a collision or a `folder:` page is
+ * the status's to explain.
+ */
+
+const ROOT = "website/";
+const PUBLISH = 'manage { action: "website", args: { action: "publish" } }';
+
+/** The note's path inside the site, or null when it is not under `website/`. */
+function insideSite(paths) {
+  for (const path of paths) {
+    if (typeof path !== "string") continue;
+    const clean = path.replace(/^\/+/, "");
+    if (clean.startsWith(ROOT)) return clean.slice(ROOT.length);
+  }
+  return null;
+}
+
+function addressOf(inside) {
+  const bare = inside.replace(/\.md$/i, "");
+  if (bare === "index") return "/";
+  return `/${bare.replace(/\/index$/i, "")}`;
+}
+
+/** One line for a save under `website/`, or null for any other note. */
+export function websiteSaveLine(paths, body) {
+  const inside = insideSite(paths);
+  if (inside === null || inside === "" || !/\.md$/i.test(inside)) return null;
+  const name = inside.split("/").pop();
+  if (inside === "layout.html.md") return `website: the frame around every page; saved, not live until you publish: ${PUBLISH}`;
+  if (/\.css\.md$/i.test(name)) return `website: a stylesheet on every page; saved, not live until you publish: ${PUBLISH}`;
+  if (/\.js\.md$/i.test(name)) return "website: a script; sites run no scripts yet, so it draws nothing";
+  if (/\.html\.md$/i.test(name)) {
+    const layout = name.replace(/\.html\.md$/i, "");
+    return `website: the layout pages pick with layout: ${layout} (or, if none does, an HTML page at /${layout}); saved, not live until you publish: ${PUBLISH}`;
+  }
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(body ?? ""))?.[1] ?? "";
+  const address = addressOf(inside);
+  if (/^draft:\s*true\s*$/im.test(front)) {
+    return `website: the page ${address}, marked draft: true, so publishing leaves it out until that line goes`;
+  }
+  return `website: the page ${address}; saved, not live until you publish: ${PUBLISH}`;
+}
