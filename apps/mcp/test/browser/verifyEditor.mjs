@@ -206,6 +206,7 @@ async function main() {
     const body = JSON.parse(line ? line.slice(6) : text);
     if (!response.ok || body?.error || body?.result?.isError === true) {
       const detail = body?.error?.message ?? body?.result?.content?.map((part) => part.text ?? "").join("\n") ?? text;
+      console.log("FAIL  worker log:\n" + workerLog.slice(-6000));
       throw new Error(`${name} failed (${response.status}): ${detail}`);
     }
     return body.result ?? body;

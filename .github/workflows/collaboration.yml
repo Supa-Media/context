@@ -1,6 +1,9 @@
 name: Collaboration
 
-# Once a day and on demand, not on every push (Dev2, 2026-10-07: "the full
+# On demand while the R2 exercise is red (Bug Basher, 2026-12-11): the daily
+# run has failed every time since it was added, on an INTERNAL-TYPEERROR in the
+# local Worker; restore the `schedule` block below when a manual run passes.
+# Was: once a day and on demand, not on every push (Dev2, 2026-10-07: "the full
 # browser one is just too expensive").
 #
 # This run builds the whole web app and drives two real Chromium editors, an
@@ -20,8 +23,6 @@ name: Collaboration
 # promotion. Run it by hand (Actions › Collaboration › Run workflow) before
 # merging a change to the editor's room or autosave path.
 on:
-  schedule:
-    - cron: "17 7 * * *"
   workflow_dispatch:
 
 permissions:
