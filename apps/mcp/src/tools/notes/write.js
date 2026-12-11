@@ -8,13 +8,7 @@ import { shrinkRefusal } from "../partialEtag.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceCommittedToPresence, announceWriteToPresence, isConsoleActor, presenceActor } from "../../live/presence.js";
 import { writerActor } from "../../live/activityBot.js";
-import {
-  byteSize,
-  frontMatterBlock,
-  frontmatterVisibility,
-  normalizeVisibility,
-  restoreOpeningDelimiter,
-} from "../../notes/format.js";
+import { byteSize, frontMatterBlock, frontmatterVisibility, normalizeVisibility, restoreOpeningDelimiter } from "../../notes/format.js";
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
@@ -22,12 +16,7 @@ import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal, recordMockMaker } from "./mockMaker.js";
 import { datedForWrite, stampInputsAhead } from "../../notes/dateStamp.js";
-import {
-  effectiveVisibility,
-  isPlumbing,
-  overrideFor,
-  visibilityOf,
-} from "../../privacy/engine.js";
+import { effectiveVisibility, isPlumbing, overrideFor, visibilityOf } from "../../privacy/engine.js";
 import { encryptedNoteRefusal, openStoredNote, sealNoteContent } from "../../notes/sealing.js";
 import { ensureFormResponseFiles } from "../forms/responses.js";
 import { noteBeingWritten, openNoteBeingWritten } from "./present.js";

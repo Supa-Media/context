@@ -11,6 +11,8 @@
  * the status's to explain.
  */
 
+import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
+
 const ROOT = "website/";
 const PUBLISH = 'manage { action: "website", args: { action: "publish" } }';
 
@@ -25,7 +27,7 @@ function insideSite(paths) {
 }
 
 function addressOf(inside) {
-  const bare = inside.replace(/\.md$/i, "");
+  const bare = inside.slice(0, inside.lastIndexOf("."));
   if (bare === "index") return "/";
   return `/${bare.replace(/\/index$/i, "")}`;
 }
@@ -33,7 +35,7 @@ function addressOf(inside) {
 /** One line for a save under `website/`, or null for any other note. */
 export function websiteSaveLine(paths, body) {
   const inside = insideSite(paths);
-  if (inside === null || inside === "" || !/\.md$/i.test(inside)) return null;
+  if (inside === null || inside === "" || !isNotePath(inside)) return null;
   const name = inside.split("/").pop();
   if (inside === "layout.html.md") return `website: the frame around every page; saved, not live until you publish: ${PUBLISH}`;
   if (/\.css\.md$/i.test(name)) return `website: a stylesheet on every page; saved, not live until you publish: ${PUBLISH}`;
