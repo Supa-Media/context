@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { askOf } from "../src/asks.js";
+import { BATCH_MS, MAX_QUEUE, PAUSED_RECHECK_MS, charge, enqueue, errorOf, freshLedger, ledgerFor, nextAlarm, raise, statusOf, usageCost } from "../src/ledger.js";
+import { loginFailedOf, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, promptOf, runCommand } from "../src/scripts.js";
+
+const deliver = (extra = {}) => JSON.stringify({ workspaceId: "ws_1", bot: "tex-worker", owner: "@seyi", botName: "Tex Worker", item: { type: "mail", note: "a/mail/seyi.md" }, urgent: true, ...extra });
+
+test("asks: a well-formed delivery is accepted", () => {
+  const ask = askOf("/deliver", deliver());
+  assert.deepEqual(ask, { workspaceId: "ws_1", bot: "tex-worker", owner: "@seyi", botName: "Tex Worker", item: { type: "mail", note: "a/mail/seyi.md" }, urgent: true });
+});
+
+test("asks: unknown paths, keys and malformed ids are refused", () => {
+  assert.equal(askOf("/run", deliver()), null);
+  assert.equal(askOf("/deliver", deliver({ text: "hello" })), null, "mail text never travels");
+  assert.equal(askOf("/deliver", deliver({ item: { type: "mail", body: "x" } })), null);
+  assert.equal(askOf("/deliver", deliver({ workspaceId: "../other" })), null);
+  assert.equal(askOf("/deliver", deliver({ bot: "Tex Worker" })), null);
+  assert.equal(askOf("/status", JSON.stringify({ workspaceId: "ws_1", bot: "b", extra: 1 })), null);
+  assert.equal(askOf("/raise", JSON.stringify({ workspaceId: "ws_1", bot: "b", usd: 1e9 })), null);
+  assert.equal(askOf("/login/finish", JSON.stringify({ workspaceId: "ws_1", bot: "b", loginId: "abc", code: "x y" })), null);
+  assert.equal(askOf("/deliver", "{"), null);
+  assert.equal(askOf("/deliver", "x".repeat(5000)), null);
+});
+
+test("ledger: a new day starts at zero, the same day keeps its spend", () => {
+  const at = Date.UTC(2026, 11, 11, 17);
+  const today = charge(ledgerFor(null, at), { costUsd: 1.5, tokensIn: 1000, tokensOut: 200 });
+  assert.equal(ledgerFor(today, at).spentUsd, 1.5);
+  assert.equal(ledgerFor(today, at + 24 * 3600 * 1000).spentUsd, 0);
+  assert.equal(ledgerFor(today, at).runs, 1);
+});
+
+test("ledger: raising lets a pause note go again", () => {
+  const ledger = raise({ ...freshLedger("2026-12-11"), pausedMailed: true }, 5);
+  assert.equal(ledger.raisedUsd, 5);
+  assert.equal(ledger.pausedMailed, false);
+});
+
+test("queue: an item is kept once and the queue is capped", () => {
+  let queue = [];
+  queue = enqueue(queue, { type: "mail", note: "a" });
+  queue = enqueue(queue, { type: "mail", note: "a" });
+  assert.equal(queue.length, 1);
+  for (let i = 0; i < MAX_QUEUE + 10; i += 1) queue = enqueue(queue, { type: "mail", note: String(i) });
+  assert.equal(queue.length, MAX_QUEUE);
+});
+
+test("alarm: urgent now, otherwise batched, never while running", () => {
+  const now = 1000;
+  assert.equal(nextAlarm({ now, urgent: true, current: now + 5000, state: "waiting" }), now);
+  assert.equal(nextAlarm({ now, urgent: false, current: null, state: "waiting" }), now + BATCH_MS);
+  assert.equal(nextAlarm({ now, urgent: false, current: now + 5, state: "waiting" }), now + 5);
+  assert.equal(nextAlarm({ now, urgent: true, current: now + 30000, state: "running" }), now + 30000);
+  assert.equal(nextAlarm({ now, urgent: true, current: null, state: "paused" }), now + PAUSED_RECHECK_MS);
+});
+
+test("cost: cache writes and reads are weighted, tokens counted in full", () => {
+  const spend = usageCost("claude-sonnet-5-5", { input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000, output_tokens: 100_000 });
+  assert.equal(spend.tokensIn, 3_000_000);
+  assert.equal(spend.tokensOut, 100_000);
+  assert.equal(spend.costUsd, 2 + 2.5 + 0.2 + 1);
+  assert.equal(usageCost("unknown", { input_tokens: 5 }).costUsd, 0);
+  assert.equal(usageCost("claude-sonnet-5-5", null).costUsd, 0);
+});
+
+test("status: a pause from yesterday is not shown today", () => {
+  const at = Date.UTC(2026, 11, 12, 17);
+  const status = statusOf({ ledger: freshLedger("2026-12-11"), state: "paused", lastRunAt: null, lastError: null }, at);
+  assert.equal(status.state, "idle");
+  assert.equal(status.spentUsd, 0);
+});
+
+test("errors are categories, never log text", () => {
+  assert.match(errorOf(124, {}), /45 minutes/);
+  assert.match(errorOf(0, { subtype: "error_max_turns" }), /turn limit/);
+  assert.equal(errorOf(0, { subtype: "success" }), null);
+  assert.match(errorOf(1, {}), /exit 1/);
+});
+
+test("scripts: no secret is ever an argument", () => {
+  const command = runCommand().join(" ");
+  assert.doesNotMatch(command, /sk-ant|CONTEXT_TOKEN|ANTHROPIC/);
+  assert.match(mcpConfigOf("https://example.test/mcp"), /\$\{CONTEXT_TOKEN\}/);
+  assert.match(command, /timeout --kill-after=30 2700 claude/);
+});
+
+test("prompt lists the items by place, and says to check mail when none", () => {
+  const prompt = promptOf({ botName: "Tex Worker", cardPath: "bots/seyi/tex-worker/card.md", items: [{ type: "mail", note: "x.md", from: "@seyi" }] });
+  assert.match(prompt, /- mail: note x\.md, from @seyi/);
+  assert.match(promptOf({ botName: "B", cardPath: "c", items: [] }), /check your mail/);
+});
+
+test("sign-in: the address only on Anthropic's hosts, the token parsed through terminal codes", () => {
+  const screen = "\x1b[2J\x1b[1mBrowser didn't open? Use the url below\x1b[0m\r\nhttps://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz\r\n\r\nPaste code here if prompted > ";
+  assert.equal(loginUrlOf(screen), "https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz");
+  assert.equal(loginUrlOf("https://evil.example/oauth/authorize?x=1"), null);
+  const done = `${screen}\r\n\x1b[32m✓ Long-lived authentication token created\x1b[0m\r\nsk-ant-oat01-${"A".repeat(40)}_b-c\r\nStore this token securely.`;
+  assert.equal(loginTokenOf(done), `sk-ant-oat01-${"A".repeat(40)}_b-c`);
+  assert.equal(loginTokenOf(screen), null);
+  assert.equal(loginFailedOf(`${screen}x\r\nOAuth error: invalid code`), true);
+  assert.equal(loginFailedOf(screen), false);
+});
+
+test("exit and result parsing", () => {
+  assert.equal(parseExit("0\n"), 0);
+  assert.equal(parseExit(""), null);
+  assert.equal(parseExit("abc"), null);
+  assert.deepEqual(parseResult('{"usage":{"output_tokens":3}}\n'), { usage: { output_tokens: 3 } });
+  assert.deepEqual(parseResult("not json"), {});
+});

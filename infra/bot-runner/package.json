@@ -1,0 +1,14 @@
+{
+  "name": "@context/bot-runner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runs a workspace's bots on Cloudflare: one Durable Object per bot, a container per run.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.124.0"
+  }
+}

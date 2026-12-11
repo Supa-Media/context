@@ -314,13 +314,24 @@ jobs:
       # By package name: a bare path selector (`./apps/mcp...`) takes the
       # directory without its workspace dependencies, which left the gateway
       # without @context/collaboration's yjs (staging run 37667608603).
-      - run: pnpm install --filter "${{ matrix.worker.package }}..." ${{ matrix.worker.name == 'mcp' && '--filter "@context/site-shots..."' || '' }} --frozen-lockfile
+      - run: |
+          set -euo pipefail
+          filters=(--filter "${PACKAGE}...")
+          if [ "$WORKER" = "mcp" ]; then filters+=(--filter "@context/site-shots..." --filter "@context/bot-runner..."); fi
+          pnpm install "${filters[@]}" --frozen-lockfile
+        env:
+          PACKAGE: ${{ matrix.worker.package }}
+          WORKER: ${{ matrix.worker.name }}
       # The gateway binds the screenshot browser (infra/site-shots) as a
       # service, and Cloudflare refuses a binding to a script that does not
       # exist, so that Worker deploys first, in this same job.
       - name: Deploy the gateway's screenshot Worker
         if: ${{ matrix.worker.name == 'mcp' }}
         run: pnpm --dir infra/site-shots exec wrangler deploy --env staging
+      # The bot runner (infra/bot-runner) is bound the same way, so it deploys first too.
+      - name: Deploy the gateway's bot runner Worker
+        if: ${{ matrix.worker.name == 'mcp' }}
+        run: pnpm --dir infra/bot-runner exec wrangler deploy --env staging
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
       # bindings to them (`script_name`) are refused until they are there (scripts/wait-durable-object-home.mjs).
       - name: Wait for the objects the gateway binds in other Workers

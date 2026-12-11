@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The bot runner (projects/bot-runner, SUPA-208). No public URL: the gateway reaches it through its
+  // BOT_RUNNER service binding, and it reaches the gateway through GATEWAY (the BotRunnerGate entrypoint).
+  "name": "context-bot-runner",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": false,
+  "containers": [
+    {
+      "class_name": "BotRunner",
+      "image": "./Dockerfile",
+      "instance_type": "standard-1",
+      "max_instances": 20
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunner" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BotRunner"] }],
+  "services": [{ "binding": "GATEWAY", "service": "context-mcp", "entrypoint": "BotRunnerGate" }],
+  "observability": { "enabled": true },
+  "env": {
+    "staging": {
+      "name": "context-bot-runner-staging",
+      "workers_dev": false,
+      "containers": [
+        {
+          "class_name": "BotRunner",
+          "image": "./Dockerfile",
+          "instance_type": "standard-1",
+          "max_instances": 5
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunner" }]
+      },
+      "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }]
+    }
+  }
+}

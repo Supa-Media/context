@@ -1,0 +1,63 @@
+/**
+ * What the runner accepts from the gateway, checked strictly: unknown paths, unknown keys and anything malformed are
+ * refused, so a wrong id can never name another workspace's object by accident.
+ */
+
+const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
+const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
+const LOGIN_ID = /^[a-z0-9]{8,64}$/;
+const CODE = /^[\x21-\x7e]{4,512}$/;
+const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "form"]);
+const MAX_BYTES = 4096;
+
+const KEYS = {
+  "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent"],
+  "/status": ["workspaceId", "bot"],
+  "/raise": ["workspaceId", "bot", "usd"],
+  "/login/start": ["workspaceId", "bot"],
+  "/login/finish": ["workspaceId", "bot", "loginId", "code"],
+};
+
+function itemOf(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const item = {};
+  for (const [key, field] of Object.entries(value)) {
+    if (!ITEM_KEYS.has(key) || typeof field !== "string" || field.length > 300) return null;
+    item[key] = field;
+  }
+  return typeof item.type === "string" && item.type !== "" ? item : null;
+}
+
+/** The ask for `path`, or null. */
+export function askOf(path, text) {
+  const keys = KEYS[path];
+  if (!keys || typeof text !== "string" || text.length === 0 || text.length > MAX_BYTES) return null;
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  if (Object.keys(body).some((key) => !keys.includes(key))) return null;
+  if (typeof body.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId)) return null;
+  if (typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
+  const ask = { workspaceId: body.workspaceId, bot: body.bot };
+  if (path === "/deliver") {
+    if (typeof body.owner !== "string" || !HANDLE.test(body.owner)) return null;
+    const item = itemOf(body.item);
+    if (item === null) return null;
+    const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
+    return { ...ask, owner: body.owner, botName, item, urgent: body.urgent === true };
+  }
+  if (path === "/raise") {
+    if (typeof body.usd !== "number" || !Number.isFinite(body.usd) || body.usd <= 0 || body.usd > 100) return null;
+    return { ...ask, usd: body.usd };
+  }
+  if (path === "/login/finish") {
+    if (typeof body.loginId !== "string" || !LOGIN_ID.test(body.loginId) || typeof body.code !== "string" || !CODE.test(body.code)) return null;
+    return { ...ask, loginId: body.loginId, code: body.code };
+  }
+  return ask;
+}

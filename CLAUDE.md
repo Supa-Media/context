@@ -205,7 +205,7 @@ apps/desktop/    Electron shell for macOS and Linux: menu bar, meeting capture
 apps/mcp/        Cloudflare Worker: MCP gateway, privacy engine, tools,
                  storage adapter, email ingestion
 infra/           edge Workers: router (context.lc), email, transcription,
-                 site screenshots, egress, Sentry inbox
+                 site screenshots, egress, Sentry inbox, bot runner
 packages/        shared (including `texContract`, published as
                  `@supa-media/tex-contract`), collaboration, meetings,
                  communications, drawings, desktop-bridge, obsidian-runtime,

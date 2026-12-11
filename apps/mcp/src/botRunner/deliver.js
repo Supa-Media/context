@@ -1,0 +1,60 @@
+/**
+ * Mail for a bot that runs on Cloudflare goes straight to the bot runner Worker (`projects/bot-runner`, SUPA-208; the
+ * 7:30 AM ET Dec 11 design): a workspace object that would tell the control plane to call a bot's webhook hands the
+ * item to the runner instead, over its service binding, so no webhook and no new secret is needed. Every other bot is
+ * told as before.
+ *
+ * What goes over: the bot's mail name, its person's handle and name, and the item's kind and note path, never a line
+ * of mail. The runner batches items for 10 minutes (a person's line or an interrupt skips the wait) and starts one run
+ * for them; the run reads the mail itself through Context.
+ */
+
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { callRunner, runnerBound } from "./runnerClient.js";
+
+const { cardName, cardOwner } = botFolders;
+const { runsOnCloudflare } = botRunner;
+
+const word = (value, max = 300) => (typeof value === "string" ? value.slice(0, max) : undefined);
+
+/** The item the runner keeps: kind and where, no text. */
+export function itemOf(message) {
+  const item = { type: word(message?.type, 20) ?? "mail" };
+  for (const key of ["note", "area", "from", "thread", "topic", "form"]) {
+    const value = word(message?.[key]);
+    if (value !== undefined && value !== "") item[key] = value;
+  }
+  return item;
+}
+
+/** A person's line, an interrupt or a comment tag is urgent; a wake, a routine or a form waits for the batch. */
+export function urgentOf(message) {
+  const from = typeof message?.from === "string" ? message.from : "";
+  return message?.type === "interrupt" || (message?.type === "comment" && from.startsWith("@")) || (message?.type === undefined && from.startsWith("@"));
+}
+
+/**
+ * `null` when this bot is not run here (the caller tells it as before), else the runner's answer shaped as the
+ * control plane's: `{ok, status}`. `cardOfMail` is the workspace's bot directory lookup.
+ */
+export function viaRunner(env, workspaceId, message, cardOfMail) {
+  if (env?.CONTEXT_BOT_RUNNER !== "on" || !runnerBound(env) || typeof message?.bot !== "string") return null;
+  let card = null;
+  try {
+    card = cardOfMail(message.bot);
+  } catch {
+    card = null;
+  }
+  if (card === null || !runsOnCloudflare(card.props)) return null;
+  const owner = cardOwner(card);
+  if (owner === "") return null;
+  return callRunner(env, "/deliver", {
+    workspaceId,
+    bot: message.bot,
+    owner,
+    botName: cardName(card) || message.bot,
+    item: itemOf(message),
+    urgent: urgentOf(message),
+  }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
+}

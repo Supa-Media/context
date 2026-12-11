@@ -21,6 +21,7 @@ import { join } from "node:path";
 const ROOTS = [
   "apps/mcp/src",
   "packages/shared/src/texContract",
+  "infra/bot-runner/src",
   "infra/egress-service/src",
   "infra/email-worker/src",
   "infra/router/src",
@@ -33,6 +34,7 @@ const ROOTS = [
 const PLACERS = new Set([
   "apps/mcp/src/objectPlace.js",
   "packages/shared/src/texContract/objectPlace.cjs",
+  "infra/bot-runner/src/index.js",
   "infra/egress-service/src/handler.ts",
   "infra/sentry-worker/src/worker.js",
   "infra/site-shots/src/idle.ts",

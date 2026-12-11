@@ -124,9 +124,9 @@ export const TARGETS = {
       email: { packages: ["@context/email-worker"], worker: "infra/email-worker" },
       // Live mocks' sandbox (infra/embed-sandbox): previews frame this staging copy, so it is staging's alone.
       embed: { packages: ["@context/embed-sandbox"], worker: "infra/embed-sandbox" },
-      // The gateway's job deploys its screenshot Worker first (a service
-      // binding needs its target), so either changing deploys both.
-      mcp: { packages: ["@context/mcp", "@context/site-shots"], worker: "apps/mcp", files: [WORKER_SECRETS] },
+      // The gateway's job deploys its screenshot Worker and bot runner first (a
+      // service binding needs its target), so any of them changing deploys all.
+      mcp: { packages: ["@context/mcp", "@context/site-shots", "@context/bot-runner"], worker: "apps/mcp", files: [WORKER_SECRETS] },
       // Staging publishes the app export inside this Worker's Static Assets
       // version, so an app input is also a router input.
       router: { packages: ["@context/router", "@context/mobile"], importOnly: APP_IMPORT_ONLY, worker: "infra/router" },
@@ -165,7 +165,7 @@ export const TARGETS = {
     workflow: "deploy-production.yml",
     components: {
       convex: { packages: ["@context/convex"], importOnly: IMPORT_ONLY, files: ["convex.json", workflow("deploy-convex")] },
-      gateway: { packages: ["@context/mcp", "@context/site-shots"], files: [workflow("deploy-mcp"), WORKER_SECRETS] },
+      gateway: { packages: ["@context/mcp", "@context/site-shots", "@context/bot-runner"], files: [workflow("deploy-mcp"), WORKER_SECRETS] },
       email: { packages: ["@context/email-worker"], files: [workflow("deploy-email-worker")] },
       transcribe: { packages: ["@context/transcribe-worker"], files: [workflow("deploy-transcribe-worker")] },
       egress: { packages: ["@context/egress-service"], files: [workflow("deploy-egress-service")] },

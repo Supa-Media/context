@@ -1,0 +1,131 @@
+/**
+ * `POST /app/bots/run`: the bot panel's Run and Spend (`projects/bot-runner`, SUPA-208), for the app's own console
+ * session. Behind the person's `bots.runner` flag: off, every ask answers `{on: false}` and the panel draws nothing new.
+ *
+ * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
+ *   lastError}, key: {saved, billing, ends}}`.
+ * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
+ * - `{op: "key", bot, billing, secret}` → `{ok, ends}`: the credential sealed in the vault (`credential.js`).
+ * - `{op: "login-start", bot}` → `{loginId, url}`: `claude setup-token` started in a short-lived container; the app
+ *   opens `url` and the person signs in to Claude.
+ * - `{op: "login-finish", bot, loginId, code}` → `{ok, ends}`: the code Claude showed goes to that container, and the
+ *   token it prints is sealed in the vault here. Nobody sees it.
+ *
+ * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
+ * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
+ * The run settings themselves (runs on, harness, model, billing, plan, daily limit) are card lines, written as any
+ * card line is, so an agent sets them the same way.
+ */
+
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { flagOn } from "../flags.js";
+import { json } from "../http/responses.js";
+import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
+import { runnerCard } from "./cards.js";
+import { credentialFacts, saveCredential } from "./credential.js";
+import { callRunner } from "./runnerClient.js";
+
+const { BILLINGS, RAISE_STEP } = botRunner;
+
+export const BOT_RUN_PATH = "/app/bots/run";
+export const BOT_RUNNER_FLAG = "bots.runner";
+
+const MAX_BODY_BYTES = 4096;
+const OPS = new Set(["status", "raise", "key", "login-start", "login-finish"]);
+const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const LOGIN_ID = /^[a-z0-9]{8,64}$/;
+const CODE = /^[\x21-\x7e]{4,512}$/;
+const WRITES = new Set(["raise", "key", "login-start", "login-finish"]);
+
+const refused = (message) => json({ error: "refused", message }, 409);
+
+/** The ask, or null for anything malformed: unknown keys are refused. */
+export async function runAskOf(request) {
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_BODY_BYTES) return null;
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code"]);
+  if (Object.keys(body).some((key) => !allowed.has(key))) return null;
+  if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
+  if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
+  if (body.op === "login-finish" && (typeof body.loginId !== "string" || !LOGIN_ID.test(body.loginId) || typeof body.code !== "string" || !CODE.test(body.code.trim()))) return null;
+  return body;
+}
+
+const idle = { state: "off", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null };
+
+function runOf(answer) {
+  if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
+  const number = (value) => (Number.isFinite(value) ? value : 0);
+  return {
+    state: ["idle", "waiting", "running", "paused"].includes(answer.state) ? answer.state : "off",
+    spentUsd: number(answer.spentUsd),
+    raisedUsd: number(answer.raisedUsd),
+    tokensIn: number(answer.tokensIn),
+    tokensOut: number(answer.tokensOut),
+    runsToday: number(answer.runsToday),
+    lastRunAt: Number.isFinite(answer.lastRunAt) ? answer.lastRunAt : null,
+    lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
+  };
+}
+
+/** Serves the panel for `session` on `store`; `store.actor` is the session's person (`http/route.js`). */
+export async function handleBotRun(request, store, session, env) {
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
+  const ask = await runAskOf(request);
+  if (ask === null) return json({ error: "invalid_request" }, 400);
+  if (!flagOn(session, BOT_RUNNER_FLAG)) return json({ on: false });
+  if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
+  const workspaceId = store?.actor?.workspaceId;
+  const card = await runnerCard(store, ask.bot).catch(() => null);
+  if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
+  const where = { workspaceId, bot: ask.bot };
+  const name = card?.name ?? ask.bot;
+  log({ op: ask.op, workspaceId, bot: ask.bot });
+
+  if (ask.op === "status") {
+    if (card === null) return json({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
+    const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
+    return json({ on: true, run: runOf(run), key });
+  }
+  if (ask.op === "raise") {
+    if (card === null) return refused("Add the bot first.");
+    const answer = await callRunner(env, "/raise", { ...where, usd: RAISE_STEP });
+    if (answer === null || !Number.isFinite(answer.raisedUsd)) return refused("The runner couldn't be reached. Try again in a minute.");
+    return json({ ok: true, raisedUsd: answer.raisedUsd });
+  }
+  if (ask.op === "key") {
+    const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
+    return saved.error ? refused(saved.error) : json({ ok: true, ends: saved.ends });
+  }
+  if (ask.op === "login-start") {
+    const answer = await callRunner(env, "/login/start", where, { timeoutMs: 90_000 });
+    if (answer === null || typeof answer.url !== "string" || typeof answer.loginId !== "string") {
+      return refused(typeof answer?.error === "string" ? answer.error : "Claude's sign-in couldn't be started. Try again, or paste a token from claude setup-token.");
+    }
+    return json({ loginId: answer.loginId, url: answer.url });
+  }
+  // login-finish
+  const answer = await callRunner(env, "/login/finish", { ...where, loginId: ask.loginId, code: ask.code.trim() }, { timeoutMs: 90_000 });
+  if (answer === null || typeof answer.token !== "string") {
+    return refused(typeof answer?.error === "string" ? answer.error : "That code didn't work. Start the sign-in again.");
+  }
+  const saved = await saveCredential(store, { bot: ask.bot, name, billing: "subscription", secret: answer.token }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
+  return saved.error ? refused(saved.error) : json({ ok: true, ends: saved.ends });
+}
+
+/** Ids only: never a key, a code or a token. */
+function log(fields) {
+  try {
+    console.log(JSON.stringify({ event: "bot_run_app", ...fields }));
+  } catch {
+    // Logging never breaks the answer.
+  }
+}

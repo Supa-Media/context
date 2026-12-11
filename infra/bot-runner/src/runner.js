@@ -1,0 +1,295 @@
+/**
+ * One bot's runner: a Durable Object per bot (`<workspaceId>:<bot>`), with a container started for each run and
+ * destroyed when it ends (`projects/bot-runner`, SUPA-208).
+ *
+ * Mail for the bot arrives as items (kind and note path, no text). They wait up to 10 minutes so a burst becomes one
+ * run; a person's line starts it now. A run asks the gateway to start (`GATEWAY /runner/start`): the gateway mints a
+ * short-lived grant bound to this bot, checks the card, the flag and today's limit, and hands back the model
+ * credential and the grant for this run only. They go into the one process that needs them and are not stored here.
+ *
+ * The same class serves a Claude sign-in (`login:<workspaceId>:<bot>`): `claude setup-token` in a container of its
+ * own, its address returned to the app, the code the person pastes written back in, and the token it prints handed to
+ * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
+ */
+
+import { DurableObject } from "cloudflare:workers";
+import {
+  BATCH_MS,
+  POLL_MS,
+  RUN_SECONDS,
+  PAUSED_RECHECK_MS,
+  charge,
+  enqueue,
+  errorOf,
+  ledgerFor,
+  nextAlarm,
+  raise,
+  statusOf,
+  usageCost,
+} from "./ledger.js";
+import {
+  BOT_USER,
+  HOME,
+  PATH,
+  loginCodeCommand,
+  loginFailedOf,
+  loginScreenCommand,
+  loginStartCommand,
+  loginTokenOf,
+  loginUrlOf,
+  mcpConfigOf,
+  parseExit,
+  parseResult,
+  pollCommand,
+  promptOf,
+  resultCommand,
+  runCommand,
+} from "./scripts.js";
+
+const LOGIN_MS = 15 * 60 * 1000;
+const GRACE_MS = 2 * 60 * 1000;
+const SKIPS = {
+  off: "The bot runner is off here.",
+  "no grant": "Context couldn't open a session for the bot. Check that its person can still edit this workspace.",
+  "flag off": "The bot runner is off for the bot's person.",
+  "not their bot": "The bot's card names somebody else.",
+  "self-hosted": "The bot runs on its own computer, not here.",
+  "no key": "The bot has no model sign-in for its billing. Open its panel and connect one.",
+  "not bound": "Context couldn't sign the run in as the bot.",
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const decode = (buffer) => new TextDecoder().decode(buffer);
+
+export class BotRunner extends DurableObject {
+  get storage() {
+    return this.ctx.storage;
+  }
+
+  async read(key, fallback = null) {
+    return (await this.storage.get(key)) ?? fallback;
+  }
+
+  // ── Runs ──
+
+  /** A new item for the bot: queued, and the next run armed. */
+  async deliver({ workspaceId, bot, owner, botName, item, urgent }) {
+    await this.storage.put("who", { workspaceId, bot, owner, botName });
+    await this.storage.put("queue", enqueue(await this.read("queue", []), item));
+    let state = await this.read("state", "idle");
+    if (state === "idle") {
+      state = "waiting";
+      await this.storage.put("state", state);
+    }
+    const current = await this.storage.getAlarm();
+    const next = nextAlarm({ now: Date.now(), urgent: urgent === true, current, state });
+    if (next !== null && next !== current) await this.storage.setAlarm(next);
+    return { ok: true };
+  }
+
+  async status() {
+    return statusOf({
+      ledger: await this.read("ledger"),
+      state: await this.read("state", "idle"),
+      lastRunAt: await this.read("lastRunAt"),
+      lastError: await this.read("lastError"),
+    });
+  }
+
+  /** Today's limit raised by `usd`; a paused bot starts again now if mail is waiting. */
+  async raise({ usd }) {
+    const ledger = raise(ledgerFor(await this.read("ledger")), usd);
+    await this.storage.put("ledger", ledger);
+    if ((await this.read("state")) === "paused") {
+      const waiting = (await this.read("queue", [])).length > 0;
+      await this.storage.put("state", waiting ? "waiting" : "idle");
+      if (waiting) await this.storage.setAlarm(Date.now());
+    }
+    return { raisedUsd: ledger.raisedUsd };
+  }
+
+  async alarm() {
+    if ((await this.read("kind")) === "login") return this.endLogin();
+    const state = await this.read("state", "idle");
+    if (state === "running") return this.poll();
+    return this.start();
+  }
+
+  async start() {
+    const who = await this.read("who");
+    const queue = await this.read("queue", []);
+    if (who === null || queue.length === 0) {
+      await this.storage.put("state", "idle");
+      return;
+    }
+    const ledger = ledgerFor(await this.read("ledger"));
+    await this.storage.put("ledger", ledger);
+    const answer = await this.gateway("/runner/start", {
+      ...who,
+      spentUsd: ledger.spentUsd,
+      raisedUsd: ledger.raisedUsd,
+      pausedMailed: ledger.pausedMailed,
+    });
+    if (answer?.paused === true) {
+      await this.storage.put("ledger", { ...ledger, pausedMailed: true });
+      await this.storage.put("state", "paused");
+      await this.storage.setAlarm(Date.now() + PAUSED_RECHECK_MS);
+      return;
+    }
+    const run = answer?.run;
+    if (!run || typeof run !== "object" || typeof run.model !== "string" || !run.env || typeof run.env !== "object") {
+      // Nothing to run with: the mail stays in Context, and the bot reads it on its next run.
+      await this.storage.put({ state: "idle", queue: [], lastError: SKIPS[answer?.skip] ?? "The runner couldn't reach Context. It will try again on the next mail." });
+      return;
+    }
+    try {
+      const container = this.ctx.container;
+      if (!container.running) container.start({ enableInternet: true });
+      await container.setInactivityTimeout((RUN_SECONDS + 15 * 60) * 1000);
+      const process = await container.exec(runCommand(), {
+        user: BOT_USER,
+        cwd: `${HOME}/work`,
+        stdout: "ignore",
+        stderr: "ignore",
+        env: {
+          ...run.env,
+          PATH,
+          HOME,
+          MODEL: run.model,
+          MCP_CONFIG: mcpConfigOf(run.mcpUrl),
+          PROMPT: promptOf({ botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "", items: queue }),
+        },
+      });
+      await process.exitCode;
+    } catch {
+      await this.endRun(who);
+      await this.storage.put({ state: "idle", lastError: "The run's container couldn't start. It will try again on the next mail." });
+      return;
+    }
+    const now = Date.now();
+    await this.storage.put({ state: "running", run: { startedAt: now, model: run.model, taken: queue.length }, lastRunAt: now, lastError: null });
+    await this.storage.setAlarm(now + POLL_MS);
+  }
+
+  async poll() {
+    const run = await this.read("run", { startedAt: 0, model: "", taken: 0 });
+    const container = this.ctx.container;
+    let exit = null;
+    if (container.running) {
+      try {
+        const out = await (await container.exec(pollCommand(), { stderr: "ignore" })).output();
+        exit = parseExit(decode(out.stdout));
+      } catch {
+        exit = null;
+      }
+      if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS) {
+        await this.storage.setAlarm(Date.now() + POLL_MS);
+        return;
+      }
+    }
+    let result = {};
+    if (exit !== null) {
+      try {
+        result = parseResult(decode((await (await container.exec(resultCommand(), { stderr: "ignore" })).output()).stdout));
+      } catch {
+        result = {};
+      }
+    }
+    const spend = usageCost(run.model, result.usage);
+    const ledger = charge(ledgerFor(await this.read("ledger")), spend);
+    const lastError = exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result);
+    await this.endRun(await this.read("who"));
+    const queue = (await this.read("queue", [])).slice(run.taken);
+    await this.storage.put({ ledger, queue, lastError, state: queue.length > 0 ? "waiting" : "idle" });
+    await this.storage.delete("run");
+    if (queue.length > 0) await this.storage.setAlarm(Date.now() + BATCH_MS);
+    log({ event: "run_end", spentUsd: spend.costUsd, exit });
+  }
+
+  /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */
+  async endRun(who) {
+    if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner }).catch(() => null);
+    if (this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
+  }
+
+  async gateway(path, body) {
+    try {
+      const response = await this.env.GATEWAY.fetch(
+        new Request(`https://gateway${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      );
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }
+
+  // ── Claude sign-in ──
+
+  async screen() {
+    const out = await (await this.ctx.container.exec(loginScreenCommand(), { user: BOT_USER, stderr: "ignore" })).output();
+    return decode(out.stdout);
+  }
+
+  async loginStart() {
+    await this.storage.put("kind", "login");
+    const container = this.ctx.container;
+    try {
+      if (container.running) await container.destroy();
+      container.start({ enableInternet: true });
+      await (await container.exec(loginStartCommand(), { user: BOT_USER, cwd: HOME, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" })).exitCode;
+      for (let i = 0; i < 60; i += 1) {
+        const url = loginUrlOf(await this.screen());
+        if (url !== null) {
+          const loginId = crypto.randomUUID().replace(/-/g, "");
+          await this.storage.put("login", { loginId, expires: Date.now() + LOGIN_MS });
+          await this.storage.setAlarm(Date.now() + LOGIN_MS);
+          return { loginId, url };
+        }
+        await sleep(1000);
+      }
+    } catch {
+      // Falls through to the answer below.
+    }
+    await this.endLogin();
+    return { error: "Claude's sign-in couldn't be started. Try again, or paste a token from claude setup-token." };
+  }
+
+  async loginFinish({ loginId, code }) {
+    const login = await this.read("login");
+    if (login === null || login.loginId !== loginId || Date.now() > login.expires || !this.ctx.container.running) {
+      await this.endLogin();
+      return { error: "That sign-in has ended. Start it again." };
+    }
+    try {
+      await (await this.ctx.container.exec(loginCodeCommand(), { user: BOT_USER, env: { PATH, HOME, CODE: code }, stdout: "ignore", stderr: "ignore" })).exitCode;
+      for (let i = 0; i < 60; i += 1) {
+        await sleep(1000);
+        const screen = await this.screen();
+        const token = loginTokenOf(screen);
+        if (token !== null) {
+          await this.endLogin();
+          return { token };
+        }
+        if (i > 5 && loginFailedOf(screen)) break;
+      }
+    } catch {
+      // Falls through to the answer below.
+    }
+    await this.endLogin();
+    return { error: "That code didn't work. Start the sign-in again." };
+  }
+
+  async endLogin() {
+    await this.storage.delete("login");
+    if (this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
+  }
+}
+
+/** Ids and counts only: never a key, a token, a code or a line of mail. */
+export function log(fields) {
+  try {
+    console.log(JSON.stringify({ worker: "bot-runner", ...fields }));
+  } catch {
+    // Logging never breaks a run.
+  }
+}
