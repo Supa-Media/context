@@ -22,7 +22,7 @@ import { isIsolatedStaging } from "./otpBypass";
  *  - It expires 90 days after its last sign-in, and on sign out everywhere,
  *    "This wasn't me" and account deletion.
  *  - Account › Signed in shows a coarse label ("Chrome on Mac"), never the id.
- *  - `SIGN_IN_DEVICES` is `off` (the default; production deploys `observe`) or `observe`
+ *  - `SIGN_IN_DEVICES` is `off` (the default; production deploys `alerts`) or `observe`
  *    (ids recorded silently, alerts exactly as before: the observe week) or
  *    `alerts` (a phone sign-in from a known device is not mailed). Alerts go on
  *    only with the owners' yes; a preview and staging default to `alerts` to prove it.
