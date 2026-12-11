@@ -114,7 +114,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
 
       {done !== null ? (
         <>
-          <View style={styles.okBox}>
+          <View style={styles.okLine}>
             <Icon name="check" size={16} color={colors.okText} />
             <Text variant="tree" style={styles.ok} testID="add-bot-created">{`${d.name.trim()} is added.`}</Text>
           </View>
@@ -182,7 +182,7 @@ const makeStyles = (colors: Colors) =>
     body: { gap: space.x3 },
     foot: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2 },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    okBox: { flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x3, borderRadius: radii.card, borderWidth: 1, borderColor: colors.okBorder, backgroundColor: colors.okWash },
+    okLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     ok: { color: colors.okText },
     problem: { color: colors.critText },
   });

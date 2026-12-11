@@ -77,7 +77,7 @@ export function BotSpend({ run, now, editable, onRaise, onLimit }: BotSpendProps
         <View style={styles.limitRow} testID="bot-spend-limit">
           <Text variant="treeMeta">Daily limit</Text>
           {editable ? (
-            <Pressable role="button" accessibilityLabel="Change the daily limit" onPress={() => { setTyped(String(run.dailyLimit)); setEditing(true); }} style={styles.limitPress} testID="bot-spend-limit-edit">
+            <Pressable role="button" accessibilityLabel="Change the daily limit" onPress={() => { setTyped(String(run.dailyLimit)); setEditing(true); }} style={styles.limitPress} hitSlop={13} testID="bot-spend-limit-edit">
               <Text variant="treeMeta" style={styles.limitValue}>
                 {spend.limit}
               </Text>

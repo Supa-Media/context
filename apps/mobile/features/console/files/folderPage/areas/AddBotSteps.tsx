@@ -119,7 +119,7 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
           </View>
         ))}
       </View>
-      <Note>{d.runsOn === "cloudflare" ? "Nothing runs until it has mail." : "Nothing runs until its runner checks in."}</Note>
+      <Note>{d.runsOn === "cloudflare" ? "Nothing runs until it has mail." : "Nothing is created until its first check-in."}</Note>
     </>
   );
 }

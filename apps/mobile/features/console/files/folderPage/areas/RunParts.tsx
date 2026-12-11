@@ -36,7 +36,7 @@ export function Ways<T extends string>({ options, value, onPick, label, testID }
             style={off ? styles.off : undefined}
             testID={`${testID}-${option.id}`}
           >
-            <LoopChoice label={option.label} on={value === option.id} onPress={() => onPick(option.id)} />
+            <LoopChoice label={option.label} on={value === option.id} onPress={() => onPick(option.id)} style={styles.wayTarget} />
           </View>
         );
       })}
@@ -115,6 +115,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ways: { flexDirection: "row", flexWrap: "wrap", gap: space.x1 },
     off: { opacity: 0.45 },
+    wayTarget: { minHeight: layout.minTouchTarget },
     options: { padding: space.x1, borderRadius: radii.card, backgroundColor: colors.surface },
     option: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.minTouchTarget, paddingHorizontal: space.x2, borderRadius: radii.sm },
     optionOn: { backgroundColor: colors.rowSelected },

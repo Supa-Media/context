@@ -292,7 +292,7 @@ describe("Add a bot in the panel", () => {
 });
 
 describe("Add a bot keeps its created step across a reload", () => {
-  it("remembers the step without the secret, and forgets it on close", () => {
+  test("remembers the step without the secret, and forgets it on close", () => {
     const { addMemoryOf, rememberAdd } = require("../features/console/files/folderPage/areas/addBotMemory");
     const { START_DRAFT } = require("../features/console/files/folderPage/areas/runSetup");
     rememberAdd("bots", { open: true });
