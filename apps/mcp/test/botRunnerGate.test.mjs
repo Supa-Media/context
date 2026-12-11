@@ -79,6 +79,25 @@ test("a session with no personal workspace (one its person object resolves) stil
   assert.deepEqual(seen, ["@lin"]);
 });
 
+test("a skip for another person's bot logs which check failed and the lookup's counts, never a path or name", async () => {
+  const { deps } = harness();
+  deps.findCard = async (_store, _bot, trace) => {
+    Object.assign(trace, { speakers: 1, listed: false, paths: 4, facts: true, cards: 0, path: "bots/nora/ledger/about.md" });
+    return null;
+  };
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(String(line));
+  try {
+    assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "not their bot");
+  } finally {
+    console.log = original;
+  }
+  const logged = lines.map((line) => JSON.parse(line)).find((each) => each.event === "not_their_bot");
+  assert.deepEqual({ ...logged }, { ...logged, why: "no_card", speakers: 1, listed: false, paths: 4, facts: true, cards: 0 });
+  assert.equal(JSON.stringify(logged).includes("bots/"), false);
+});
+
 test("the runner switched off starts nothing and mints nothing", async () => {
   const { calls, deps } = harness();
   const answer = await (await serveRunnerGate(start({}), { ...env, CONTEXT_BOT_RUNNER: "off" }, deps)).json();

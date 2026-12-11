@@ -9,10 +9,13 @@ import { areasRootOf, botCards, speakersOf } from "../tools/notes/botCards.js";
 const { cardMailName, cardName, cardOwner } = botFolders;
 
 /** `{path, props, name, owner, mine}` for the card whose bot signs `bot`, or null when no card names it. */
-export async function runnerCard(store, bot) {
+export async function runnerCard(store, bot, trace) {
   const me = speakersOf(store);
   const root = await areasRootOf(store);
-  const cards = await botCards(store, { root, owners: me });
+  // `name` lets the cards be read at their known paths when the tree can't be listed for this session.
+  if (trace) trace.speakers = me.length;
+  const cards = await botCards(store, { root, owners: me, name: bot, trace });
+  if (trace) trace.cards = cards.length;
   const card = cards.find((each) => cardMailName(each) === bot) ?? null;
   if (card === null) return null;
   const owner = cardOwner(card).toLowerCase();

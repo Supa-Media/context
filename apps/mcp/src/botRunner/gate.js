@@ -90,8 +90,19 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     return end("no session");
   }
 
-  const card = await findCard(store, body.bot).catch(() => null);
-  if (card === null || !card.mine || card.owner.replace(/^@/, "") !== owner) return end("not their bot");
+  let card = null;
+  let threw = false;
+  const trace = {};
+  try {
+    card = await findCard(store, body.bot, trace);
+  } catch {
+    threw = true;
+  }
+  if (card === null || !card.mine || card.owner.replace(/^@/, "") !== owner) {
+    // Which check failed, never a path or a name: no card, a card read as another person's, or one naming another owner.
+    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: threw ? "threw" : card === null ? "no_card" : !card.mine ? "not_mine" : "owner", ...counts(trace) });
+    return end("not their bot");
+  }
   if (!runsOnCloudflare(card.props)) return end("self-hosted");
   const settings = runSettings(card.props);
   const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
@@ -131,6 +142,13 @@ async function mailPause(store, session, card, { bot, spent, limitUsd, owner }, 
 }
 
 /** Ids and reasons only: never a token, a key or a card's text. */
+/** The card lookup's counts and yes/no answers only (`cards.js` `runnerCard`), for the log. */
+function counts(trace) {
+  const out = {};
+  for (const key of ["speakers", "listed", "paths", "facts", "cards"]) if (typeof trace[key] === "number" || typeof trace[key] === "boolean") out[key] = trace[key];
+  return out;
+}
+
 function log(fields) {
   try {
     console.log(JSON.stringify({ event: "bot_runner_gate", ...fields }));
