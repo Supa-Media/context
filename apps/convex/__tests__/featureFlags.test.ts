@@ -141,7 +141,6 @@ describe("a flag on for staff in code", () => {
     const real = createRequire(import.meta.url)("../../../packages/shared/src/texShared/flags.cjs") as { FLAGS: Record<string, { staff?: boolean }> };
     const staffFirst = Object.entries(real.FLAGS).filter(([, flag]) => flag.staff === true).map(([id]) => id).sort();
     expect(staffFirst).toEqual([
-      "bots.runner",
       "files.share-cards-in-objects",
       "notes.app-visibility-in-objects",
       "shares.granted-in-objects",

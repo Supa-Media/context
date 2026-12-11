@@ -68,7 +68,6 @@ test("the runner switched off starts nothing and mints nothing", async () => {
 });
 
 for (const [name, setup, reason] of [
-  ["the flag off for the person", { flags: [] }, "flag off"],
   ["another person's bot", { card: { path: "bots/lin/ledger/about.md", props: CLOUD, name: "Ledger", owner: "@lin", mine: false } }, "not their bot"],
   ["a card the grant's person holds under another owner's name", { card: { path: "bots/nora/ledger/about.md", props: CLOUD, name: "Ledger", owner: "@lin", mine: true } }, "not their bot"],
   ["no card", { card: null }, "not their bot"],

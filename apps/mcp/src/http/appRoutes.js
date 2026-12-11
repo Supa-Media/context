@@ -10,7 +10,7 @@
  * An area's routines as they last ran (`areaRoutinesRoute.js`) is the sixth: POST, the console's client. Tex in a
  * note's mail (`mailRunDoor.js`, its run in Tex's Worker) is the seventh: POST, the texting client's session the texting Worker claimed.
  * The lifecycle steps that reach no inbox (`lifecycleUnknownRoute.js`) is the eighth: POST, the console's client.
- * A bot's Run and Spend (`botRunner/appRoute.js`) is the ninth: POST, the bot's own person, behind `bots.runner`.
+ * A bot's Run and Spend (`botRunner/appRoute.js`) is the ninth: POST, the bot's own person.
  */
 
 import { handleApprovals } from "./approvals.js";
@@ -44,7 +44,7 @@ export const APP_ROUTES = new Map([
   [COMMENTS_PATH, handleComments],
   // Open lifecycle steps that wait on a name with no inbox, for a project's Status, the console's client (`lifecycleUnknownRoute.js`): POST.
   [LIFECYCLE_UNKNOWN_PATH, handleLifecycleUnknown],
-  // A bot's Run and Spend in its panel, the bot's own person, behind `bots.runner` (`botRunner/appRoute.js`): POST.
+  // A bot's Run and Spend in its panel, the bot's own person (`botRunner/appRoute.js`): POST.
   [
     BOT_RUN_PATH,
     (request, store, session, _path, env) => {

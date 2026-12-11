@@ -12,7 +12,8 @@ export function areaToolDefinitions() {
         "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
         "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
-        "area is needed for everything but setup_bot, bind_bot, start_helper, end_helper, seat and dead_letter.",
+        "bot_run is a bot's Run and Spend, its own person's (no area): status, raise (today's limit up one step), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
+        "area is needed for everything but setup_bot, bind_bot, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
         type: "object",
         properties: {
@@ -107,6 +108,19 @@ export function areaToolDefinitions() {
               note: { type: "string", description: "From the bot: the helper's note, bots/<you>/helpers/<its note>.md." },
             },
             required: ["summary"],
+            additionalProperties: false,
+          },
+          bot_run: {
+            type: "object",
+            description:
+              "A bot's Run and Spend, for its own person. Its run settings (runs on, harness, model, billing, plan, daily_limit) are lines on its card: change them with write. Needs no area.",
+            properties: {
+              op: { type: "string", enum: ["status", "raise", "key", "login-start", "login-finish"], description: "key answers a link where the person pastes the bot's API key; the key never passes through you." },
+              bot: { type: "string", description: "The bot's mail name, like workhorse." },
+              loginId: { type: "string", description: "login-finish: the loginId login-start answered." },
+              code: { type: "string", description: "login-finish: the code Claude showed the person after they signed in." },
+            },
+            required: ["op", "bot"],
             additionalProperties: false,
           },
           create: { type: "boolean", description: "Make the area's about.md when it is not there yet." },

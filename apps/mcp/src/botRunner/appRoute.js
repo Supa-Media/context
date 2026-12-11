@@ -1,6 +1,7 @@
 /**
  * `POST /app/bots/run`: the bot panel's Run and Spend (`projects/bot-runner`, SUPA-208), for the app's own console
- * session. Behind the person's `bots.runner` flag: off, every ask answers `{on: false}` and the panel draws nothing new.
+ * session. On for everyone since Dev's launch (2026-12-11); a deployment whose runner is off (`CONTEXT_BOT_RUNNER`) answers
+ * every ask `{on: false}` and the panel draws nothing new.
  *
  * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
  *   lastError}, key: {saved, billing, ends}}`.
@@ -18,17 +19,19 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
-import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
-import { callRunner } from "./runnerClient.js";
+import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
 
 export const BOT_RUN_PATH = "/app/bots/run";
-export const BOT_RUNNER_FLAG = "bots.runner";
+/** Whether this deployment runs bots: its switch on and the runner bound (never a preview). */
+export function runnerOn(env) {
+  return env?.CONTEXT_BOT_RUNNER === "on" && runnerBound(env);
+}
 
 const MAX_BODY_BYTES = 4096;
 const OPS = new Set(["status", "raise", "key", "login-start", "login-finish"]);
@@ -37,7 +40,6 @@ const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
 const WRITES = new Set(["raise", "key", "login-start", "login-finish"]);
 
-const refused = (message) => json({ error: "refused", message }, 409);
 
 /** The ask, or null for anything malformed: unknown keys are refused. */
 export async function runAskOf(request) {
@@ -49,6 +51,11 @@ export async function runAskOf(request) {
   } catch {
     return null;
   }
+  return askOfBody(body);
+}
+
+/** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
+export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
@@ -81,8 +88,21 @@ export async function handleBotRun(request, store, session, env) {
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const ask = await runAskOf(request);
   if (ask === null) return json({ error: "invalid_request" }, 400);
-  if (!flagOn(session, BOT_RUNNER_FLAG)) return json({ on: false });
-  if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
+  const [body, status] = await runAct(ask, store, session, env);
+  return json(body, status);
+}
+
+const refused = (message) => [{ error: "refused", message }, 409];
+const ok = (body) => [body, 200];
+
+/**
+ * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
+ * status]`. `store.actor` is the session's person.
+ */
+export async function runAct(ask, store, session, env) {
+  if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
+  if (!runnerOn(env)) return ok({ on: false });
+  if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const workspaceId = store?.actor?.workspaceId;
   const card = await runnerCard(store, ask.bot).catch(() => null);
   if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
@@ -91,26 +111,26 @@ export async function handleBotRun(request, store, session, env) {
   log({ op: ask.op, workspaceId, bot: ask.bot });
 
   if (ask.op === "status") {
-    if (card === null) return json({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
+    if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    return json({ on: true, run: runOf(run), key });
+    return ok({ on: true, run: runOf(run), key });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
     const answer = await callRunner(env, "/raise", { ...where, usd: RAISE_STEP });
     if (answer === null || !Number.isFinite(answer.raisedUsd)) return refused("The runner couldn't be reached. Try again in a minute.");
-    return json({ ok: true, raisedUsd: answer.raisedUsd });
+    return ok({ ok: true, raisedUsd: answer.raisedUsd });
   }
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
-    return saved.error ? refused(saved.error) : json({ ok: true, ends: saved.ends });
+    return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
   }
   if (ask.op === "login-start") {
     const answer = await callRunner(env, "/login/start", where, { timeoutMs: 90_000 });
     if (answer === null || typeof answer.url !== "string" || typeof answer.loginId !== "string") {
       return refused(typeof answer?.error === "string" ? answer.error : "Claude's sign-in couldn't be started. Try again, or paste a token from claude setup-token.");
     }
-    return json({ loginId: answer.loginId, url: answer.url });
+    return ok({ loginId: answer.loginId, url: answer.url });
   }
   // login-finish
   const answer = await callRunner(env, "/login/finish", { ...where, loginId: ask.loginId, code: ask.code.trim() }, { timeoutMs: 90_000 });
@@ -118,7 +138,7 @@ export async function handleBotRun(request, store, session, env) {
     return refused(typeof answer?.error === "string" ? answer.error : "That code didn't work. Start the sign-in again.");
   }
   const saved = await saveCredential(store, { bot: ask.bot, name, billing: CLAUDE_SIGN_IN, secret: answer.token }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
-  return saved.error ? refused(saved.error) : json({ ok: true, ends: saved.ends });
+  return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
 }
 
 /** Ids only: never a key, a code or a token. */
