@@ -170,6 +170,9 @@ test("sign-in: the code is never written to a pipe nobody reads, and the log nam
   const script = loginCodeCommand()[2];
   assert.match(script, /\|\| exit 3;/, "a stopped sign-in answers at once instead of waiting forever");
   assert.match(script, /timeout 5 /);
+  // Enter on its own, after a pause: inside the code's write it would be taken as part of a paste.
+  assert.doesNotMatch(script, /printf "%s\\r"/);
+  assert.match(script, /sleep 1; timeout 5 bash -c 'printf "\\r" > /);
   assert.doesNotMatch(script, /grep -qs setup-token/, "the check would find itself");
   const marks = loginMarksOf("× OAuth error: That code wasn't accepted. pasted-code-abc");
   assert.deepEqual(Object.keys(marks).sort(), ["bytes", "finishing", "refused", "token"]);

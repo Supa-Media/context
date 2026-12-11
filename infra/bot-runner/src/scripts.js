@@ -181,7 +181,9 @@ export function loginScreenCommand() {
 export function loginCodeCommand() {
   // Exit 3: the sign-in has stopped, so nothing reads the pipe (writing would wait forever). 124: the write timed out.
   const alive = `grep -qs 'setup[-]token' /proc/[0-9]*/cmdline`;
-  return ["bash", "-c", `${alive} || exit 3; timeout 5 bash -c 'printf "%s\\r" "$CODE" > ${LOGIN_DIR}/in'`];
+  // Enter goes a second after the code: a code as long as Claude's (about 90 characters) arrives as a paste, and an
+  // Enter inside the paste is taken as part of it, so the sign-in waited forever (Dev, 2026-12-11).
+  return ["bash", "-c", `${alive} || exit 3; timeout 5 bash -c 'printf "%s" "$CODE" > ${LOGIN_DIR}/in' || exit 124; sleep 1; timeout 5 bash -c 'printf "\\r" > ${LOGIN_DIR}/in'`];
 }
 
 /** Which of the sign-in's known answers its screen shows, for the log: never the screen itself, which holds the code. */
