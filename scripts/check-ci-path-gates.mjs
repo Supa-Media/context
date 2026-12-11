@@ -514,8 +514,7 @@ export function check(root = ROOT) {
   // per-push half of it, the collaboration package's own suite, runs in
   // `Test Gateway`. Losing either would leave the editor's room unchecked.
   const trigger = collaboration.slice(collaboration.indexOf("\non:"), collaboration.indexOf("\npermissions:"));
-  // The daily schedule is paused while the R2 exercise is red (2026-12-11);
-  // the run must still be runnable by hand.
+  // Daily schedule paused while the R2 exercise is red (2026-12-11); must stay runnable by hand.
   if (!trigger.includes("\n  workflow_dispatch:")) {
     throw new Error("collaboration browser run is not runnable by hand");
   }
