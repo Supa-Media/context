@@ -83,6 +83,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     if (session.workspaceId !== body.workspaceId) return end("wrong workspace");
     store = await openStore(session, env, controlPlane);
     store.actor = actorFor(session);
+    // The control plane minted this grant for `owner` and no one else, so that handle is the session's person. A session
+    // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
+    if (store.actor.name === null) store.actor.name = `@${owner}`;
   } catch {
     return end("no session");
   }
