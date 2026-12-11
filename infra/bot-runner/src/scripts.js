@@ -166,8 +166,9 @@ export function loginStartCommand() {
     "set -u",
     `rm -rf ${LOGIN_DIR} && mkdir -p ${LOGIN_DIR} && cd ${LOGIN_DIR} && mkfifo in`,
     // Holds the pipe open, so `script` does not see the end of its input before the code is written.
-    "(sleep 900 > in 2> /dev/null &)",
-    `(COLUMNS=1000 LINES=50 script -qfec 'stty cols "$COLUMNS" rows "$LINES"; claude setup-token' out < in > /dev/null 2>&1 &)`,
+    // Each in a session of its own (`setsid -f`), so nothing that ends the exec that started them reaches them.
+    `setsid -f bash -c 'exec sleep 900 > ${LOGIN_DIR}/in' 2> /dev/null`,
+    `setsid -f bash -c 'cd ${LOGIN_DIR} && COLUMNS=1000 LINES=50 exec script -qfec \"stty cols \\$COLUMNS rows \\$LINES; claude setup-token\" out < in > /dev/null 2>&1'`,
   ].join("\n");
   return ["bash", "-c", script];
 }
@@ -178,7 +179,20 @@ export function loginScreenCommand() {
 
 /** Writes the code Claude showed into the sign-in; it reaches the command as typed, from `CODE`, never an argument. */
 export function loginCodeCommand() {
-  return ["bash", "-c", `printf '%s\\r' "$CODE" > ${LOGIN_DIR}/in`];
+  // Exit 3: the sign-in has stopped, so nothing reads the pipe (writing would wait forever). 124: the write timed out.
+  const alive = `grep -qs 'setup[-]token' /proc/[0-9]*/cmdline`;
+  return ["bash", "-c", `${alive} || exit 3; timeout 5 bash -c 'printf "%s\\r" "$CODE" > ${LOGIN_DIR}/in'`];
+}
+
+/** Which of the sign-in's known answers its screen shows, for the log: never the screen itself, which holds the code. */
+export function loginMarksOf(screen) {
+  const text = plainScreen(screen);
+  return {
+    finishing: /Finishing/i.test(text),
+    refused: loginFailedOf(text),
+    token: loginTokenOf(text) !== null,
+    bytes: text.length,
+  };
 }
 
 // eslint-disable-next-line no-control-regex

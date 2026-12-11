@@ -42,6 +42,7 @@ import {
   leftoverCommand,
   loginCodeCommand,
   loginFailedOf,
+  loginMarksOf,
   loginScreenCommand,
   loginStartCommand,
   loginTokenOf,
@@ -312,7 +313,12 @@ export class BotRunner extends DurableObject {
     try {
       // Only what the sign-in prints after the code counts: the screen before it holds no answer.
       const before = (await this.screen()).length;
-      await (await this.ctx.container.exec(loginCodeCommand(), { user: BOT_USER, env: { PATH, HOME, CODE: code }, stdout: "ignore", stderr: "ignore" })).exitCode;
+      const wrote = await (await this.ctx.container.exec(loginCodeCommand(), { user: BOT_USER, env: { PATH, HOME, CODE: code }, stdout: "ignore", stderr: "ignore" })).exitCode;
+      if (wrote !== 0) {
+        log({ event: "login_code_unwritten", exit: wrote, running: this.ctx.container.running });
+        await this.endLogin(loginId);
+        return { error: "Claude's sign-in stopped before the code arrived. Start it again." };
+      }
       while (Date.now() < deadline) {
         await sleep(1000);
         // A newer sign-in took this object over: this one has nothing left to end (Dev, 2026-12-11: an old finish
@@ -326,6 +332,7 @@ export class BotRunner extends DurableObject {
         }
         if (loginFailedOf(after)) break;
       }
+      log({ event: "login_no_token", ...loginMarksOf((await this.screen()).slice(before)) });
     } catch {
       // Falls through to the answer below.
     }

@@ -164,3 +164,14 @@ test("a sign-in's object is kept in memory while the person signs in", async () 
   assert.doesNotMatch(finish, /this\.endLogin\(\)/);
   assert.match(finish, /async endLogin\(loginId\) \{\n\s+if \(loginId !== undefined && \(await this\.read\("login"\)\)\?\.loginId !== loginId\) return;/);
 });
+
+test("sign-in: the code is never written to a pipe nobody reads, and the log names only what the screen shows", async () => {
+  const { loginCodeCommand, loginMarksOf } = await import("../src/scripts.js");
+  const script = loginCodeCommand()[2];
+  assert.match(script, /\|\| exit 3;/, "a stopped sign-in answers at once instead of waiting forever");
+  assert.match(script, /timeout 5 /);
+  assert.doesNotMatch(script, /grep -qs setup-token/, "the check would find itself");
+  const marks = loginMarksOf("× OAuth error: That code wasn't accepted. pasted-code-abc");
+  assert.deepEqual(Object.keys(marks).sort(), ["bytes", "finishing", "refused", "token"]);
+  assert.equal(JSON.stringify(marks).includes("pasted-code-abc"), false);
+});
