@@ -1,0 +1,57 @@
+/**
+ * A bot's run on Cloudflare (SUPA-208), behind the gateway's secret only (`gatewayRoute`):
+ *
+ *  - `POST /gateway/bots/run-grant` `{ workspaceId, owner, bot, botName }` →
+ *    `{ grant: { accessToken, grantId, expiresAt } | null }`. `owner` is the bot's person as a handle (`@seyi` or
+ *    `seyi`), `bot` its mail name, `botName` its display name (at most 64 characters). Null for every reason the
+ *    person may not be acted for there.
+ *  - `POST /gateway/bots/run-end` `{ workspaceId, owner, bot }` → `{ status: "ended" | "none" | "unknown" }`.
+ *
+ * A malformed body is a 400. The plaintext token is made here and returned once; only its hash reaches the database.
+ */
+
+import { internal } from "../../../_generated/api";
+import type { ActionCtx } from "../../../_generated/server";
+import { hashToken } from "../crypto";
+import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { BOT_MAIL_NAME, cleanBotName, ownerHandle } from "../botRunGrants";
+
+function runOf(body: Record<string, unknown>): { workspaceId: string; owner: string; bot: string } | null {
+  const workspaceId = stringField(body, "workspaceId");
+  const rawOwner = stringField(body, "owner");
+  const bot = stringField(body, "bot");
+  if (workspaceId === null || workspaceId.length > 64 || rawOwner === null || rawOwner.length > 80) return null;
+  if (bot === null || !BOT_MAIL_NAME.test(bot)) return null;
+  const owner = ownerHandle(rawOwner);
+  return owner === null ? null : { workspaceId, owner, bot };
+}
+
+export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const run = runOf(body);
+  const rawName = stringField(body, "botName");
+  const botName = rawName === null ? null : cleanBotName(rawName);
+  if (run === null || botName === null) return badRequest();
+  const accessToken = `cat_${randomOpaqueToken(32)}`;
+  const granted = await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrant, {
+    ...run,
+    botName,
+    token: {
+      hashedAccessToken: await hashToken(accessToken),
+      hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
+    },
+  });
+  if (granted === null) return json({ grant: null });
+  return json({ grant: { accessToken, grantId: granted.grantId, expiresAt: granted.expiresAt } });
+}
+
+export async function gatewayBotRunEndHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const run = runOf(body);
+  if (run === null) return badRequest();
+  return json({ status: await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrant, run) });
+}
+
+/** Both routes, registered behind the gateway's secret by `http.ts`. */
+export const BOT_RUN_GATEWAY_ROUTES = [
+  ["/gateway/bots/run-grant", gatewayBotRunGrantHandler],
+  ["/gateway/bots/run-end", gatewayBotRunEndHandler],
+] as const;

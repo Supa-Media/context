@@ -46,6 +46,9 @@ invocation_logs = false
 crons = ["23 9 * * *"]
 
 [vars]
+# Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
+# may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
+CONTEXT_BOT_RUNNER = "on"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
@@ -478,6 +481,17 @@ entrypoint = "TexRoutines"
 binding = "TEX_EVAL_HTTP"
 service = "context-tex-eval"
 
+# The bot runner (infra/bot-runner, projects/bot-runner): a bot whose card says
+# `runs_on: cloudflare` has its mail handed here instead of to a webhook, and its
+# panel's Run and Spend ask it for today's spend. Reached only through this
+# binding, so it has no address and holds no secret; it reaches back through
+# this Worker's `BotRunnerGate` entrypoint. It must exist before this Worker
+# deploys, so the deploy jobs deploy it first. Self-hosting without Containers:
+# delete this block and CONTEXT_BOT_RUNNER; every bot then stays self-hosted.
+[[services]]
+binding = "BOT_RUNNER"
+service = "context-bot-runner"
+
 # Self-host only. Comma-separated allowlist of Worker binding names that a
 # control-plane storage binding is permitted to name.
 #
@@ -570,6 +584,8 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
+# Bots on Cloudflare (infra/bot-runner), as in production.
+CONTEXT_BOT_RUNNER = "on"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
@@ -711,6 +727,10 @@ entrypoint = "TexRoutines"
 [[env.staging.services]]
 binding = "TEX_EVAL_HTTP"
 service = "context-tex-eval-staging"
+
+[[env.staging.services]]
+binding = "BOT_RUNNER"
+service = "context-bot-runner-staging"
 
 [env.staging.ai]
 binding = "AI"

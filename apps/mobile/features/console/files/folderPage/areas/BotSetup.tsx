@@ -43,6 +43,10 @@ export interface BotSetupProps {
   cardPath?: string;
   /** Writes the card's front matter, for its reach; absent where it can't be changed. */
   chooseMany?: (target: string, changes: PropertyChanges, creates: boolean) => Promise<string | null>;
+  /** How it runs, under the bot runner flag (`BotRunRows.tsx`), drawn first. */
+  runRows?: React.ReactNode;
+  /** It runs on Cloudflare: the webhook, the check-in and the setup prompt are a self-hosted bot's, so none is drawn. */
+  cloud?: boolean;
 }
 
 type Way = "webhook" | "check";
@@ -51,7 +55,7 @@ const WAYS: readonly { id: Way; label: string }[] = [
   { id: "check", label: "Checks in every 15 min" },
 ];
 
-export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPath, chooseMany }: BotSetupProps) {
+export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPath, chooseMany, runRows, cloud = false }: BotSetupProps) {
   const styles = useThemedStyles(makeStyles);
   const row = useBotHookRow(bot.slug);
   const mayChange = canEdit && (bot.mine || row?.canReplace === true);
@@ -105,6 +109,9 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
       <Text variant="eyebrow" style={styles.eyebrow}>
         Setup
       </Text>
+      {runRows}
+      {cloud ? null : (
+        <>
       {/* A saved webhook is how it is reached (`bots.ts` `withHooks`), so the choice is only before one is saved. */}
       {mayChange && chooseMany !== undefined && row === null ? (
         <View style={styles.ways} role="radiogroup" accessibilityLabel={`How ${bot.name} reaches Context`}>
@@ -144,6 +151,8 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
       {saved && steps === null ? hook : null}
       {promptBlock}
       {saved && steps === null ? null : hook}
+        </>
+      )}
     </View>
   );
 }

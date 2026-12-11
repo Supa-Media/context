@@ -93,7 +93,7 @@ import {
 } from "./functions/lib/stripe";
 import * as sessions from "./functions/lib/gatewayRoutes/sessions";
 import * as connections from "./functions/lib/gatewayRoutes/connections";
-import { gatewayBotHookHandler, gatewayBotHookTicketHandler, gatewayBotMailHandler } from "./functions/lib/gatewayRoutes/botMail";
+import { BOT_RUN_GATEWAY_ROUTES, gatewayBotHookHandler, gatewayBotHookTicketHandler, gatewayBotMailHandler } from "./functions/lib/gatewayRoutes/botMail";
 import { gatewayCommentEmailHandler } from "./functions/lib/gatewayRoutes/commentEmail";
 import * as noteMail from "./functions/lib/gatewayRoutes/noteMail";
 import * as credentials from "./functions/lib/gatewayRoutes/credentials";
@@ -820,7 +820,7 @@ export const gatewayGroupHold = gatewayRoute(groupHolds.gatewayGroupHoldHandler)
 http.route({ path: "/gateway/group/hold", method: "POST", handler: gatewayGroupHold });
 export const gatewayGroupShare = gatewayRoute(groupHolds.gatewayGroupShareHandler);
 http.route({ path: "/gateway/group/share", method: "POST", handler: gatewayGroupShare });
-for (const [path, handler] of vault.BROWSER_GATEWAY_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // a browser's profile, and "Done" on its take-over screen
+for (const [path, handler] of [...vault.BROWSER_GATEWAY_ROUTES, ...BOT_RUN_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // a browser's profile, "Done" on its take-over screen, and a bot's run on Cloudflare (`functions/botRunGrants.ts`)
 
 // A connector: a link for the person to connect an app, and one call through it.
 export const gatewayConnectRequest = gatewayRoute(connections.gatewayConnectRequestHandler);

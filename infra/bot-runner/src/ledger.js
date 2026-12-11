@@ -1,0 +1,108 @@
+/**
+ * The bot runner's bookkeeping, kept apart from the Durable Object so it can be tested without Cloudflare: today's
+ * spend, the queue of items waiting for a run, and when the next run starts.
+ *
+ * Nothing here is a credential. The Durable Object keeps who the bot is, its queue (kinds and note paths, never mail
+ * text), today's spend and the state of its run; the gateway hands a run its keys when it starts and keeps none here.
+ */
+
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
+
+const { costOf, spendDay } = botRunner;
+
+/** Items wait this long so a burst of mail becomes one run. A person's line or an interrupt skips the wait. */
+export const BATCH_MS = 10 * 60 * 1000;
+/** A run is stopped after 45 minutes; the poll checks on it this often. */
+export const RUN_SECONDS = 45 * 60;
+export const POLL_MS = 30 * 1000;
+/** A paused bot looks again this often, so a new day (midnight ET) starts it. */
+export const PAUSED_RECHECK_MS = 60 * 60 * 1000;
+export const MAX_QUEUE = 50;
+
+export function freshLedger(day) {
+  return { day, spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runs: 0, pausedMailed: false };
+}
+
+/** Today's ledger: yesterday's is dropped at midnight ET. */
+export function ledgerFor(ledger, at = Date.now()) {
+  const day = spendDay(at);
+  return ledger && ledger.day === day ? { ...freshLedger(day), ...ledger } : freshLedger(day);
+}
+
+const round = (n) => Math.round(n * 10000) / 10000;
+
+/** A finished run's spend added to today's. */
+export function charge(ledger, { costUsd, tokensIn, tokensOut }) {
+  return {
+    ...ledger,
+    spentUsd: round(ledger.spentUsd + Math.max(0, Number(costUsd) || 0)),
+    tokensIn: ledger.tokensIn + Math.max(0, Math.round(Number(tokensIn) || 0)),
+    tokensOut: ledger.tokensOut + Math.max(0, Math.round(Number(tokensOut) || 0)),
+    runs: ledger.runs + 1,
+  };
+}
+
+/** Raise for today: the limit goes up, and a pause note may be sent again if the bot hits the new one. */
+export function raise(ledger, usd) {
+  return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
+}
+
+const keyOf = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? ""]);
+
+/** The queue with `item` added once; the oldest items fall off past `MAX_QUEUE`. */
+export function enqueue(queue, item) {
+  const list = Array.isArray(queue) ? queue : [];
+  if (list.some((queued) => keyOf(queued) === keyOf(item))) return list;
+  return [...list, item].slice(-MAX_QUEUE);
+}
+
+/**
+ * When the next run starts, given the alarm already set (or null). An urgent item starts it now; any other keeps a set
+ * alarm or waits `BATCH_MS`. A bot that is running or paused is not started by mail: its own poll picks the queue up.
+ */
+export function nextAlarm({ now, urgent, current, state }) {
+  if (state === "running") return current;
+  if (state === "paused") return current ?? now + PAUSED_RECHECK_MS;
+  if (urgent) return now;
+  return current ?? now + BATCH_MS;
+}
+
+/**
+ * Dollars a run cost, from Claude Code's JSON result: list price for the model, with cache writes at 1.25 times the
+ * input price and cache reads at a tenth of it. An estimate for a subscription, which bills a plan, not tokens.
+ */
+export function usageCost(model, usage) {
+  const u = usage && typeof usage === "object" ? usage : {};
+  const n = (value) => Math.max(0, Number(value) || 0);
+  const tokensIn = n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens);
+  const tokensOut = n(u.output_tokens);
+  const weightedIn = n(u.input_tokens) + 1.25 * n(u.cache_creation_input_tokens) + 0.1 * n(u.cache_read_input_tokens);
+  return { tokensIn, tokensOut, costUsd: costOf(model, weightedIn, tokensOut) };
+}
+
+/** What the panel shows: never a key, never a line of mail. */
+export function statusOf({ ledger, state, lastRunAt, lastError }, at = Date.now()) {
+  const today = ledgerFor(ledger, at);
+  const paused = state === "paused" && ledger?.day === today.day;
+  return {
+    state: paused ? "paused" : state === "running" ? "running" : state === "waiting" ? "waiting" : "idle",
+    spentUsd: today.spentUsd,
+    raisedUsd: today.raisedUsd,
+    tokensIn: today.tokensIn,
+    tokensOut: today.tokensOut,
+    runsToday: today.runs,
+    lastRunAt: Number.isFinite(lastRunAt) ? lastRunAt : null,
+    lastError: typeof lastError === "string" ? lastError : null,
+  };
+}
+
+/** A short reason a run ended badly, from its exit code and result: categories only, never a log line. */
+export function errorOf(exitCode, result) {
+  if (exitCode === 124 || exitCode === 137) return "The run took over 45 minutes and was stopped.";
+  if (result && typeof result === "object") {
+    if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
+    if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";
+  }
+  if (exitCode !== 0) return `The run stopped early (exit ${exitCode}).`;
+  return null;
+}

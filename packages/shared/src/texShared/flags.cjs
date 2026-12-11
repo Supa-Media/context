@@ -54,6 +54,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "bots.runner": {
+    label: "Bot runner on Cloudflare",
+    description: "A bot's side panel shows Run and Spend (harness, model, billing, runs on, keys, today's spend and its daily limit) and Add a bot as a stepped panel, and a bot whose card says runs_on: cloudflare is run by the bot runner Worker (SUPA-208).",
+    added: "2026-12-11",
+    expires: "2027-03-10",
+    staff: true,
+  },
   "areas.metrics-in-browser": {
     label: "Area metrics in the browser",
     description: "The Areas page works its metrics out in the browser from the sheets, as before the gateway served them: the rollback while the gateway's readings settle in.",

@@ -1,0 +1,146 @@
+/**
+ * The commands a run and a Claude sign-in send into the container, and the parsing of what comes back. Kept apart
+ * from the Durable Object so they can be tested without Cloudflare.
+ *
+ * Secrets never go in a command's arguments or a file: the model credential and the run's Context grant reach Claude
+ * Code as environment variables of the one process that needs them (`exec`'s `env`), and the MCP config names the
+ * grant as `${CONTEXT_TOKEN}`, which Claude Code expands when it connects.
+ */
+
+import { RUN_SECONDS } from "./ledger.js";
+
+/** The bot's user in the image (Dockerfile); `exec` needs both ids, or it runs as root. */
+export const BOT_USER = "1000:1000";
+export const HOME = "/home/bot";
+export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/** The MCP config for one run: Context, with the run's grant read from the environment. */
+export function mcpConfigOf(mcpUrl) {
+  return JSON.stringify({
+    mcpServers: {
+      context: { type: "http", url: mcpUrl, headers: { Authorization: "Bearer ${CONTEXT_TOKEN}" } },
+    },
+  });
+}
+
+/** What the bot is asked to do: the items waiting for it, by kind and place. Their text is read through Context. */
+export function promptOf({ botName, cardPath, items }) {
+  const lines = (Array.isArray(items) ? items : []).slice(0, 50).map((item) => {
+    const where = [item.note && `note ${item.note}`, item.thread && `thread ${item.thread}`, item.from && `from ${item.from}`, item.topic && `"${item.topic}"`]
+      .filter(Boolean)
+      .join(", ");
+    return `- ${item.type}${where ? `: ${where}` : ""}`;
+  });
+  return [
+    `You are ${botName}, a bot in a Context workspace, running on Cloudflare. Your card is ${cardPath}.`,
+    "Start with the Context tool `orient` with `for: bot`. Read your AGENTS.md and MEMORY.md beside your card and follow them.",
+    "Then work through what is waiting for you:",
+    ...(lines.length > 0 ? lines : ["- check your mail"]),
+    "Reply in each item's own thread. Before you finish, write what you learned to MEMORY.md, briefly.",
+    "This run ends after 45 minutes; leave work you cannot finish written down in your mail thread.",
+  ].join("\n");
+}
+
+const RUN_DIR = "/tmp/run";
+
+/** Starts Claude Code in the background; it writes its JSON result and exit code under `/tmp/run`. */
+export function runCommand() {
+  const script = [
+    "set -u",
+    `rm -rf ${RUN_DIR} && mkdir -p ${RUN_DIR} && cd ${HOME}/work`,
+    `printf '%s' "$MCP_CONFIG" > ${RUN_DIR}/mcp.json`,
+    `printf '%s' "$PROMPT" > ${RUN_DIR}/prompt.txt`,
+    "(",
+    `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format json --model "$MODEL"` +
+      ` --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
+      ` > ${RUN_DIR}/out.json 2> ${RUN_DIR}/err.log < /dev/null`,
+    `  echo $? > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
+    ") > /dev/null 2>&1 &",
+  ].join("\n");
+  return ["bash", "-c", script];
+}
+
+/** Prints the exit code once the run is over, nothing before. */
+export function pollCommand() {
+  return ["bash", "-c", `cat ${RUN_DIR}/exit 2>/dev/null || true`];
+}
+
+/** Prints only the result's counts, never its text. */
+export function resultCommand() {
+  const read = `const o=JSON.parse(require("fs").readFileSync("${RUN_DIR}/out.json","utf8"));` +
+    `console.log(JSON.stringify({usage:o.usage??null,subtype:o.subtype??null,is_error:o.is_error===true,num_turns:o.num_turns??null}))`;
+  return ["bash", "-c", `node -e '${read}' 2>/dev/null || echo '{}'`];
+}
+
+export function parseResult(text) {
+  try {
+    const value = JSON.parse(String(text).trim().split("\n").pop() || "{}");
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+export function parseExit(text) {
+  const trimmed = String(text).trim();
+  if (!/^\d{1,3}$/.test(trimmed)) return null;
+  return Number(trimmed);
+}
+
+const LOGIN_DIR = "/tmp/login";
+
+/**
+ * Starts `claude setup-token` in a terminal (`script`), reading from a pipe so the code can be written to it later.
+ * Its screen goes to `/tmp/login/out`, with a wide terminal so the sign-in address is on one line.
+ */
+export function loginStartCommand() {
+  const script = [
+    "set -u",
+    `rm -rf ${LOGIN_DIR} && mkdir -p ${LOGIN_DIR} && cd ${LOGIN_DIR} && mkfifo in`,
+    // Holds the pipe open, so `script` does not see the end of its input before the code is written.
+    "(sleep 900 > in 2> /dev/null &)",
+    `(COLUMNS=1000 LINES=50 script -qfec 'stty cols "$COLUMNS" rows "$LINES"; claude setup-token' out < in > /dev/null 2>&1 &)`,
+  ].join("\n");
+  return ["bash", "-c", script];
+}
+
+export function loginScreenCommand() {
+  return ["bash", "-c", `cat ${LOGIN_DIR}/out 2>/dev/null || true`];
+}
+
+/** Writes the code Claude showed into the sign-in; it reaches the command as typed, from `CODE`, never an argument. */
+export function loginCodeCommand() {
+  return ["bash", "-c", `printf '%s\\r' "$CODE" > ${LOGIN_DIR}/in`];
+}
+
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
+
+export function plainScreen(text) {
+  return String(text).replace(ANSI, "").replace(/\r/g, "");
+}
+
+const SIGN_IN_HOSTS = new Set(["claude.ai", "claude.com", "console.anthropic.com"]);
+
+/** The sign-in address `claude setup-token` shows, or null; only one on Anthropic's own hosts. */
+export function loginUrlOf(screen) {
+  const match = plainScreen(screen).match(/https:\/\/[^\s"'<>]+\/oauth\/authorize\?[^\s"'<>]+/);
+  if (!match) return null;
+  try {
+    const url = new URL(match[0]);
+    return SIGN_IN_HOSTS.has(url.hostname) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The long-lived token `claude setup-token` prints at the end, or null. */
+export function loginTokenOf(screen) {
+  const match = plainScreen(screen).match(/sk-ant-oat01-[A-Za-z0-9_-]{20,}/);
+  return match ? match[0] : null;
+}
+
+/** Whether the sign-in said the code was wrong. */
+export function loginFailedOf(screen) {
+  return /invalid|expired|error|failed/i.test(plainScreen(screen).split("Paste code here").pop() ?? "");
+}

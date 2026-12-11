@@ -1,0 +1,183 @@
+/**
+ * The bot runner's door and its mail hand-off (`src/botRunner/gate.js`, `src/botRunner/deliver.js`; SUPA-208). A run
+ * starts only for the bot's own person, with the flag on, a card that says runs_on: cloudflare, spend under its limit
+ * and a credential of the card's billing; every refusal ends the grant it minted. What goes to the runner on mail
+ * carries no text. Fake values throughout.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { serveRunnerGate } from "../src/botRunner/gate.js";
+import { itemOf, urgentOf, viaRunner } from "../src/botRunner/deliver.js";
+import { harnessEnv, credentialShaped } from "../src/botRunner/credential.js";
+import { runAskOf } from "../src/botRunner/appRoute.js";
+
+const WS = "workspace1";
+const TOKEN = "cat_" + "a".repeat(64);
+const CLOUD = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription", model: "claude-sonnet-5-5", daily_limit: "10" };
+
+function harness({ card = { path: "bots/nora/ledger/about.md", props: CLOUD, name: "Ledger", owner: "@nora", mine: true }, flags = ["bots.runner"], key = { billing: "subscription", token: "sk-ant-oat01-" + "b".repeat(40) }, grant = { accessToken: TOKEN, grantId: "g1", expiresAt: 1 }, bound = { ok: true } } = {}) {
+  const calls = { ended: 0, minted: 0, mailed: [], bound: [] };
+  const deps = {
+    controlPlane: {
+      botRunGrant: async () => {
+        calls.minted += 1;
+        return { grant };
+      },
+      botRunEnd: async () => {
+        calls.ended += 1;
+        return { status: "ended" };
+      },
+    },
+    resolve: async () => ({ workspaceId: WS, flags }),
+    openStore: async () => ({}),
+    findCard: async () => card,
+    openKey: async () => key,
+    bind: async (_store, what) => {
+      calls.bound.push(what);
+      return bound;
+    },
+    callTool: async (params) => {
+      calls.mailed.push(params);
+      return { content: [] };
+    },
+  };
+  return { calls, deps };
+}
+
+const start = (body) =>
+  new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, ...body }) });
+const env = { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid" };
+
+test("a run starts with the credential under the harness's own name and the per-run grant, bound as the bot", async () => {
+  const { calls, deps } = harness();
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.run.model, "claude-sonnet-5-5");
+  assert.equal(answer.run.limitUsd, 10);
+  assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
+  assert.deepEqual(Object.keys(answer.run.env).sort(), ["CLAUDE_CODE_OAUTH_TOKEN", "CONTEXT_TOKEN"]);
+  assert.equal(answer.run.env.CONTEXT_TOKEN, TOKEN);
+  assert.deepEqual(calls.bound, [{ bot: "ledger", name: "Ledger" }]);
+  assert.equal(calls.ended, 0);
+});
+
+test("the runner switched off starts nothing and mints nothing", async () => {
+  const { calls, deps } = harness();
+  const answer = await (await serveRunnerGate(start({}), { ...env, CONTEXT_BOT_RUNNER: "off" }, deps)).json();
+  assert.equal(answer.skip, "off");
+  assert.equal(calls.minted, 0);
+});
+
+for (const [name, setup, reason] of [
+  ["the flag off for the person", { flags: [] }, "flag off"],
+  ["another person's bot", { card: { path: "bots/lin/ledger/about.md", props: CLOUD, name: "Ledger", owner: "@lin", mine: false } }, "not their bot"],
+  ["a card the grant's person holds under another owner's name", { card: { path: "bots/nora/ledger/about.md", props: CLOUD, name: "Ledger", owner: "@lin", mine: true } }, "not their bot"],
+  ["no card", { card: null }, "not their bot"],
+  ["a self-hosted card", { card: { path: "bots/nora/ledger/about.md", props: { ...CLOUD, runs_on: "self-hosted" }, name: "Ledger", owner: "@nora", mine: true } }, "self-hosted"],
+  ["a harness v1 can't run there", { card: { path: "bots/nora/ledger/about.md", props: { ...CLOUD, harness: "hermes" }, name: "Ledger", owner: "@nora", mine: true } }, "self-hosted"],
+  ["no credential", { key: null }, "no key"],
+  ["a credential for another billing", { key: { billing: "anthropic-key", token: "x".repeat(30) } }, "no key"],
+  ["a login that can't be bound as the bot", { bound: { error: "no" } }, "not bound"],
+]) {
+  test(`${name}: nothing starts and the minted grant ends`, async () => {
+    const { calls, deps } = harness(setup);
+    const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+    assert.equal(answer.skip, reason);
+    assert.equal(answer.run, undefined);
+    assert.equal(calls.ended, 1);
+  });
+}
+
+test("no grant from the control plane starts nothing", async () => {
+  const { deps } = harness({ grant: null });
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "no grant");
+});
+
+test("at its limit the bot pauses, mails its person once, and its raise counts", async () => {
+  const first = harness();
+  const paused = await (await serveRunnerGate(start({ spentUsd: 10 }), env, first.deps)).json();
+  assert.equal(paused.skip, "limit");
+  assert.equal(paused.paused, true);
+  assert.equal(first.calls.mailed.length, 1);
+  assert.equal(first.calls.mailed[0].arguments.path, "bots/nora/ledger/mail/nora.md");
+  assert.equal(first.calls.ended, 1);
+
+  const again = harness();
+  await serveRunnerGate(start({ spentUsd: 12, pausedMailed: true }), env, again.deps);
+  assert.equal(again.calls.mailed.length, 0);
+
+  const raised = harness();
+  const going = await (await serveRunnerGate(start({ spentUsd: 12, raisedUsd: 5 }), env, raised.deps)).json();
+  assert.equal(going.run.limitUsd, 15);
+});
+
+test("a malformed ask is refused before anything is minted", async () => {
+  const { calls, deps } = harness();
+  for (const body of [{ bot: "Not A Bot" }, { owner: "nora smith" }, { workspaceId: "" }]) {
+    const response = await serveRunnerGate(start(body), env, deps);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(calls.minted, 0);
+});
+
+test("end expires the run's grant", async () => {
+  const { calls, deps } = harness();
+  const response = await serveRunnerGate(new Request("https://gate/runner/end", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "nora" }) }), env, deps);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.equal(calls.ended, 1);
+});
+
+test("the harness reads each billing's credential under its own name, and only that", () => {
+  assert.deepEqual(Object.keys(harnessEnv({ billing: "subscription", token: "t" }, "m")), ["CLAUDE_CODE_OAUTH_TOKEN"]);
+  assert.deepEqual(Object.keys(harnessEnv({ billing: "anthropic-key", token: "t" }, "m")), ["ANTHROPIC_API_KEY"]);
+  const deepseek = harnessEnv({ billing: "deepseek-key", token: "t" }, "deepseek-flash");
+  assert.equal(deepseek.ANTHROPIC_BASE_URL, "https://api.deepseek.com/anthropic");
+  assert.equal(deepseek.ANTHROPIC_AUTH_TOKEN, "t");
+  assert.equal(credentialShaped("short"), false);
+  assert.equal(credentialShaped("has a space in it but long enough"), false);
+  assert.equal(credentialShaped("sk-ant-oat01-" + "c".repeat(30)), true);
+});
+
+test("mail for a Cloudflare bot goes to the runner with no text; any other bot is told as before", async () => {
+  const sent = [];
+  const runnerEnv = {
+    CONTEXT_BOT_RUNNER: "on",
+    BOT_RUNNER: {
+      fetch: async (url, init) => {
+        sent.push({ url, body: JSON.parse(init.body) });
+        return new Response(JSON.stringify({ ok: true }));
+      },
+    },
+  };
+  const cards = { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...CLOUD, holder: "Ledger", belongs_to: "@nora" } }, hermes: { path: "bots/nora/hermes/about.md", slug: "hermes", ownerFolder: "nora", props: { bot: "hermes" } } };
+  const lookup = (mail) => cards[mail] ?? null;
+  const message = { bot: "ledger", note: "bots/nora/ledger/mail/nora.md", from: "@nora", area: "areas/finance", text: "a secret line", thread: "t1" };
+  assert.deepEqual(await viaRunner(runnerEnv, WS, message, lookup), { ok: true, status: 200 });
+  assert.equal(sent[0].url, "https://bot-runner/deliver");
+  assert.equal(sent[0].body.owner, "@nora");
+  assert.equal(sent[0].body.urgent, true);
+  assert.equal(JSON.stringify(sent[0].body).includes("a secret line"), false);
+  assert.equal(viaRunner(runnerEnv, WS, { bot: "hermes" }, lookup), null);
+  assert.equal(viaRunner(runnerEnv, WS, { bot: "nobody" }, lookup), null);
+  assert.equal(viaRunner({ ...runnerEnv, CONTEXT_BOT_RUNNER: "off" }, WS, message, lookup), null);
+  assert.equal(viaRunner({ CONTEXT_BOT_RUNNER: "on" }, WS, message, lookup), null);
+});
+
+test("a person's line and an interrupt skip the batch; routines and wakes wait", () => {
+  assert.equal(urgentOf({ from: "@nora" }), true);
+  assert.equal(urgentOf({ type: "interrupt", from: "tex" }), true);
+  assert.equal(urgentOf({ type: "routine", from: "@nora" }), false);
+  assert.equal(urgentOf({ type: "wake" }), false);
+  assert.equal(urgentOf({ from: "steve-jobs" }), false);
+  assert.deepEqual(itemOf({ type: "comment", note: "a.md", text: "x", comment: "k" }), { type: "comment", note: "a.md" });
+});
+
+test("the app's asks are strict: unknown keys, bad names and odd codes are refused", async () => {
+  const ask = (body) => runAskOf(new Request("https://x/app/bots/run", { method: "POST", body: JSON.stringify(body) }));
+  assert.deepEqual(await ask({ op: "status", bot: "ledger" }), { op: "status", bot: "ledger" });
+  assert.equal(await ask({ op: "status", bot: "Ledger" }), null);
+  assert.equal(await ask({ op: "status", bot: "ledger", extra: 1 }), null);
+  assert.equal(await ask({ op: "delete", bot: "ledger" }), null);
+  assert.equal(await ask({ op: "key", bot: "ledger", billing: "free", secret: "x" }), null);
+  assert.equal(await ask({ op: "login-finish", bot: "ledger", loginId: "../x", code: "abcd" }), null);
+  assert.notEqual(await ask({ op: "login-finish", bot: "ledger", loginId: "abcdef12", code: "abcd#efgh" }), null);
+});

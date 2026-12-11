@@ -265,7 +265,7 @@ export function AreasView(props: AreasViewProps) {
   // A bot added from the bots folder's page: its name joins the workspace's agents, and its card is written in its own
   // folder (`bots/<bot>/about.md`). It holds no area until an area's Owner menu gives it one.
   const addBot = useCallback(
-    async (name: string, whose: string, app: string): Promise<string | null> => {
+    async (name: string, whose: string, app: string, extra: PropertyChanges = []): Promise<string | null> => {
       if (addAgent === undefined) return "Bots can’t be added here.";
       const same = (agent: string) => agent.trim().toLowerCase() === name.trim().toLowerCase();
       if (!agents.some(same)) {
@@ -281,7 +281,7 @@ export function AreasView(props: AreasViewProps) {
       if (withCards.some((note) => note.path === path)) return `${name} is already a bot here.`;
       const was = cardOf(name, "agent", root, withCards, path);
       const card: Card = { ...was, holder: name, kind: "agent", bot: app, belongsTo: whose, reach: reachOf(null, app) };
-      return chooseMany(path, [...cardChanges(card), ["mail_name", newBotMailName(cards, name, whose)] as const], true);
+      return chooseMany(path, [...cardChanges(card), ["mail_name", newBotMailName(cards, name, whose)] as const, ...extra], true);
     },
     [addAgent, agents, chooseMany, root, withCards],
   );
@@ -436,6 +436,7 @@ export function AreasView(props: AreasViewProps) {
           {...(hooks === undefined ? {} : { hooks })}
           routineState={routineState}
           {...(host?.seat === undefined ? {} : { seat: host.seat })}
+          {...(host?.botRun === undefined ? {} : { run: host.botRun })}
         />
       ) : view === "chart" ? (
         <AreasChart

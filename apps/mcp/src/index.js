@@ -109,6 +109,7 @@ import { openTextsSession, TEXTS_SESSION_PATH } from "./texts/session.js";
 import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } from "./http/stagingPersona.js";
 import { isGroupSession, logStagingGroup, stagingGroupCheckFailed } from "./http/stagingGroup.js";
 import { isStagingDeveloperWorkspace } from "./http/stagingDevelopers.js";
+import { serveRunnerGate } from "./botRunner/gate.js";
 import { resolvePresentedSession } from "./http/presentedToken.js";
 import { createControlPlane } from "./controlPlane.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
@@ -273,6 +274,20 @@ export const TexMcpStaging = {
   async fetch(request, env, ctx) {
     try {
       return await serveTexMcp(request, env, ctx, { deployment: TEX_STAGING_DEPLOYMENT });
+    } catch {
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
+/**
+ * The bot runner's door (`botRunner/gate.js`), for the bot runner Worker alone (`infra/bot-runner`): a run's start,
+ * with its per-run grant and its credential opened from the vault, and its end. A named entrypoint has no public URL.
+ */
+export const BotRunnerGate = {
+  async fetch(request, env) {
+    try {
+      return await serveRunnerGate(request, env);
     } catch {
       return json({ error: "server_error" }, 500);
     }

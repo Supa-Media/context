@@ -21,6 +21,7 @@
  * in tables of their own, answered to a call that names the person.
  */
 
+import { viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { machineSockets } from "./workspaceStore/machineSockets.js";
@@ -233,9 +234,16 @@ export class WorkspaceStore {
     store.indexBuild = indexBuilder(store);
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
+    // A bot whose card says `runs_on: cloudflare` is handed its mail by the bot runner Worker instead (`botRunner/deliver.js`).
+    const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
+      const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+      if (ran !== null) {
+        this.state.waitUntil?.(ran);
+        return ran;
+      }
       const sent = createControlPlane(this.env)
         .botMail(workspaceId, message)
         .then((result) => {
@@ -277,6 +285,11 @@ export class WorkspaceStore {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
+        const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+        if (ran !== null) {
+          this.state.waitUntil?.(ran);
+          return ran;
+        }
         const sent = createControlPlane(this.env)
           .botMail(workspaceId, message)
           .catch((error) => {

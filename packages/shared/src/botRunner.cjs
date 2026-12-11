@@ -1,0 +1,148 @@
+"use strict";
+
+/**
+ * How a bot runs and what it may spend, as its card states it (`projects/bot-runner`, SUPA-208; Seyi's decisions of
+ * 6:52 AM ET Dec 11, 2026). Read the same way by the gateway, which starts a run, and by the app's bot panel, which
+ * edits these lines in place.
+ *
+ * - `runs_on:` `cloudflare` (the bot runner Worker: one Durable Object per bot, a container per run) or `self-hosted`
+ *   (the default: the box, a desktop or any machine running the runner). Every existing card stays self-hosted until
+ *   its person switches it.
+ * - `harness:` the agent program a run starts. v1 runs only `claude-code` on Cloudflare; the others stay self-hosted.
+ * - `model:` the model id the harness is started with.
+ * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key` or `deepseek-key`. The credential itself
+ *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
+ * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
+ * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
+ *
+ * Pure and dependency-free.
+ */
+
+const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
+const HARNESSES = Object.freeze(["claude-code", "opencode", "deepseek-cli", "hermes", "grok"]);
+/** What a Cloudflare run can start in v1. */
+const CLOUD_HARNESSES = Object.freeze(["claude-code"]);
+const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
+/** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
+const CLAUDE_SIGN_IN = BILLINGS[0];
+const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
+const DEFAULT_DAILY_LIMIT = 10;
+const MAX_DAILY_LIMIT = 1000;
+/** What "Raise for today" adds. */
+const RAISE_STEP = 5;
+
+/**
+ * The models a Claude Code run can name, with list prices in dollars per million tokens, in and out. Anthropic's from
+ * its price list (Dec 2026); DeepSeek's from its peak-hour rates (off-peak is half), through its Anthropic-compatible
+ * endpoint. An estimate, which is all a subscription's spend can be.
+ */
+const MODELS = Object.freeze([
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", inPerM: 4, outPerM: 20 },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", inPerM: 2, outPerM: 10 },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", provider: "anthropic", inPerM: 0.1, outPerM: 0.5 },
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2", provider: "anthropic", inPerM: 8, outPerM: 40 },
+  { id: "deepseek-flash", label: "DeepSeek Flash", provider: "deepseek", inPerM: 0.3, outPerM: 1.2 },
+  { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", provider: "deepseek", inPerM: 1.32, outPerM: 3.96 },
+]);
+const DEFAULT_MODEL = { anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash" };
+
+const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
+const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key" });
+const PLAN_LABEL = Object.freeze({ pro: "Claude Pro", "max-5x": "Claude Max 5x", "max-20x": "Claude Max 20x" });
+
+const word = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+const oneOf = (list, value, fallback) => (list.includes(word(value)) ? word(value) : fallback);
+
+function modelOf(id) {
+  return MODELS.find((model) => model.id === word(id)) ?? null;
+}
+
+/** Which provider a billing pays. */
+function providerOf(billing) {
+  return billing === "deepseek-key" ? "deepseek" : "anthropic";
+}
+
+/** A dollar amount from a card line (`10`, `$10`, `12.5`), or null. */
+function dollars(value) {
+  const raw = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim().replace(/^\$/, "")) : NaN;
+  if (!Number.isFinite(raw) || raw <= 0 || raw > MAX_DAILY_LIMIT) return null;
+  return Math.round(raw * 100) / 100;
+}
+
+/**
+ * The card's run settings, every field read with its default. `props` is the card's front matter. The model falls
+ * back to the billing's default when the card names one its billing can't pay for.
+ */
+function runSettings(props) {
+  const p = props && typeof props === "object" ? props : {};
+  const runsOn = oneOf(RUNS_ON, p.runs_on, "self-hosted");
+  const harness = oneOf(HARNESSES, p.harness, "claude-code");
+  const billing = oneOf(BILLINGS, p.billing, "subscription");
+  const provider = providerOf(billing);
+  const named = modelOf(p.model);
+  const model = named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
+  const plan = billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
+  const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
+  return { runsOn, harness, model, billing, plan, dailyLimit };
+}
+
+/** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
+function runsOnCloudflare(props) {
+  const settings = runSettings(props);
+  return settings.runsOn === "cloudflare" && CLOUD_HARNESSES.includes(settings.harness);
+}
+
+/** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
+function costOf(model, tokensIn, tokensOut) {
+  const found = modelOf(model);
+  if (found === null) return 0;
+  const cost = ((Number(tokensIn) || 0) * found.inPerM + (Number(tokensOut) || 0) * found.outPerM) / 1e6;
+  return Math.round(cost * 10000) / 10000;
+}
+
+/** `1.2M`, `80K`, `950`: a token count, short. */
+function tokenWords(count) {
+  const n = Math.max(0, Math.round(Number(count) || 0));
+  if (n >= 1e6) return `${Math.round(n / 1e5) / 10}M`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}K`;
+  return String(n);
+}
+
+/** `$4.20`, `$10`. */
+function money(amount) {
+  const n = Math.round((Number(amount) || 0) * 100) / 100;
+  return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
+}
+
+/** The day a spend counts toward, as `YYYY-MM-DD` in Eastern time, so a limit resets at midnight where its people are. */
+function spendDay(at = Date.now()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(at));
+  const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+module.exports = {
+  CLAUDE_SIGN_IN,
+  RUNS_ON,
+  HARNESSES,
+  CLOUD_HARNESSES,
+  BILLINGS,
+  PLANS,
+  MODELS,
+  DEFAULT_MODEL,
+  DEFAULT_DAILY_LIMIT,
+  MAX_DAILY_LIMIT,
+  RAISE_STEP,
+  HARNESS_LABEL,
+  BILLING_LABEL,
+  PLAN_LABEL,
+  modelOf,
+  providerOf,
+  dollars,
+  runSettings,
+  runsOnCloudflare,
+  costOf,
+  tokenWords,
+  money,
+  spendDay,
+};

@@ -6,6 +6,8 @@ import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
+import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
+import type { RunStatus } from "../console/files/folderPage/areas/runSetup";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared
@@ -29,11 +31,52 @@ const CARDS: [string, string, string, string, boolean][] = [
   ["socials", "Socials", "@lin", "mail", true],
 ];
 
+/**
+ * How each bot runs, as its card says (`projects/bot-runner`): Architect and Pipeline on Cloudflare (Pipeline paused at
+ * its limit), Finance self-hosted on a DeepSeek key, Socials (Lin's) on Cloudflare; the rest say nothing and read as
+ * self-hosted. Drawn only with the runner on, which this page is unless `?runner=off`.
+ */
+const RUN: Record<string, Record<string, string>> = {
+  architect: { runs_on: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10" },
+  pipeline: { runs_on: "cloudflare", harness: "claude-code", model: "claude-opus-5-5", billing: "anthropic-key", daily_limit: "10" },
+  finance: { runs_on: "self-hosted", harness: "claude-code", model: "deepseek-flash", billing: "deepseek-key", daily_limit: "5" },
+  socials: { runs_on: "cloudflare", harness: "claude-code", model: "claude-haiku-5-5", billing: "anthropic-key", daily_limit: "5" },
+};
+
+const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: number, tokensOut: number, ends: string | null): RunStatus => ({
+  on: true,
+  run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null },
+  key: { saved: ends !== null, billing: null, ends },
+});
+const STATUS: Record<string, RunStatus> = {
+  architect: run("idle", 4.2, 1_200_000, 80_000, "x7Qa"),
+  pipeline: run("paused", 10, 2_100_000, 150_000, "k2Lm"),
+  finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
+  socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+};
+
+/** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
+function fakeRunIO(): BotRunIO {
+  const now = new Map(Object.entries(STATUS));
+  return {
+    status: async (bot) => now.get(bot) ?? run("idle", 0, 0, 0, null),
+    raise: async (bot) => {
+      const was = now.get(bot);
+      const raisedUsd = (was?.on === true ? was.run.raisedUsd : 0) + 5;
+      if (was?.on === true) now.set(bot, { ...was, run: { ...was.run, raisedUsd, state: "idle" } });
+      return { raisedUsd };
+    },
+    key: async (_bot, _billing, secret) => ({ ends: secret.slice(-4) }),
+    loginStart: async () => ({ loginId: "login-fixture", url: "about:blank" }),
+    loginFinish: async (_bot, _loginId, code) => (code.trim() === "" ? { error: "Paste the code Claude shows first." } : { ends: "c1aU" }),
+  };
+}
+
 const NOTES: ListNote[] = [
   { path: "areas/about.md", properties: { agents: CARDS.map(([, name]) => name) } },
   ...CARDS.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }) },
+    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}) },
   })),
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
@@ -52,6 +95,9 @@ export function BotsPageFixture() {
   const { width } = useWindowDimensions();
   const [notes, setNotes] = useState(NOTES);
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
+  // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
+  const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
+  const botRun = useMemo(() => (runnerOn ? fakeRunIO() : undefined), [runnerOn]);
   const [seat, setSeat] = useState<SeatState>(seatOn ? { on: true, seat: "Grok Bot", dead_letter: "", bots: MINE } : { on: false });
   const seatIO = useMemo<SeatIO>(
     () => ({
@@ -78,6 +124,7 @@ export function BotsPageFixture() {
     return {
       workspaceId: "ws_fixture",
       seat: seatIO,
+      ...(botRun === undefined ? {} : { botRun }),
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
@@ -89,7 +136,7 @@ export function BotsPageFixture() {
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
       },
     } as unknown as FolderPageHost;
-  }, [notes, seatIO]);
+  }, [notes, seatIO, botRun]);
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
       <View style={styles.inner}>

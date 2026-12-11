@@ -1,0 +1,46 @@
+/** Types for `botRunner.cjs`; see that file for the reasons. */
+
+export type RunsOn = "self-hosted" | "cloudflare";
+export type Harness = "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
+export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
+export type Plan = "pro" | "max-5x" | "max-20x";
+export type Provider = "anthropic" | "deepseek";
+export interface RunModel {
+  id: string;
+  label: string;
+  provider: Provider;
+  inPerM: number;
+  outPerM: number;
+}
+export interface RunSettings {
+  runsOn: RunsOn;
+  harness: Harness;
+  model: string;
+  billing: Billing;
+  plan: Plan | null;
+  dailyLimit: number;
+}
+
+export declare const RUNS_ON: readonly RunsOn[];
+export declare const HARNESSES: readonly Harness[];
+export declare const CLOUD_HARNESSES: readonly Harness[];
+export declare const BILLINGS: readonly Billing[];
+export declare const CLAUDE_SIGN_IN: Billing;
+export declare const PLANS: readonly Plan[];
+export declare const MODELS: readonly RunModel[];
+export declare const DEFAULT_MODEL: Readonly<Record<Provider, string>>;
+export declare const DEFAULT_DAILY_LIMIT: number;
+export declare const MAX_DAILY_LIMIT: number;
+export declare const RAISE_STEP: number;
+export declare const HARNESS_LABEL: Readonly<Record<Harness, string>>;
+export declare const BILLING_LABEL: Readonly<Record<Billing, string>>;
+export declare const PLAN_LABEL: Readonly<Record<Plan, string>>;
+export declare function modelOf(id: unknown): RunModel | null;
+export declare function providerOf(billing: Billing): Provider;
+export declare function dollars(value: unknown): number | null;
+export declare function runSettings(props: Record<string, unknown> | null | undefined): RunSettings;
+export declare function runsOnCloudflare(props: Record<string, unknown> | null | undefined): boolean;
+export declare function costOf(model: string, tokensIn: number, tokensOut: number): number;
+export declare function tokenWords(count: number): string;
+export declare function money(amount: number): string;
+export declare function spendDay(at?: number): string;

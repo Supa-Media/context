@@ -234,7 +234,7 @@ jobs:
       # Install the gateway, wrangler, and the shared collaboration engine.
       - name: Install gateway dependencies
         if: steps.config.outputs.found == 'true'
-        run: pnpm install --filter "@context/mcp..." --filter "@context/site-shots..." --frozen-lockfile
+        run: pnpm install --filter "@context/mcp..." --filter "@context/site-shots..." --filter "@context/bot-runner..." --frozen-lockfile
 
       # The gateway binds the screenshot browser (infra/site-shots) as a
       # service, and Cloudflare refuses a binding to a script that does not
@@ -242,6 +242,16 @@ jobs:
       - name: Deploy the gateway's screenshot Worker
         if: steps.config.outputs.found == 'true'
         working-directory: infra/site-shots
+        run: pnpm exec wrangler deploy --env=""
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # The bot runner (infra/bot-runner): bound the same way, so it deploys first too. Its
+      # container image builds here, as the egress service's does.
+      - name: Deploy the gateway's bot runner Worker
+        if: steps.config.outputs.found == 'true'
+        working-directory: infra/bot-runner
         run: pnpm exec wrangler deploy --env=""
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
