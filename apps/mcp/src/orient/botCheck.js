@@ -228,13 +228,18 @@ function commentLine(item, now = Date.now()) {
 /** The longest a check-in is held, in seconds (`workspaceStore/botCursor.js` `MAX_CHECK_WAIT_MS`). */
 export const MAX_CHECK_WAIT_S = 120;
 
+/** Whether a check-in's `wait` holds it (`holdOptions`). */
+export const CHECK_HOLDS = false;
+
 /** `wait` and `cursor` as a bot passes them: `{waitMs, after}`, or `{error}`. Some apps send numbers as text. */
 function holdOptions({ wait = undefined, cursor = undefined } = {}) {
   let waitMs = 0;
   if (wait !== undefined && wait !== null && wait !== "") {
     const seconds = Number(wait);
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > MAX_CHECK_WAIT_S) return { error: `invalid: wait is seconds to hold the check-in, 0 to ${MAX_CHECK_WAIT_S}` };
-    waitMs = Math.round(seconds * 1000);
+    // Holding is off while the gateway's memory kills are worked through (`projects/context-mcp-memory`, 2026-12-05): a
+    // held check-in answers at once, as `wait: 0`.
+    waitMs = CHECK_HOLDS ? Math.round(seconds * 1000) : 0;
   }
   let after = null;
   if (cursor !== undefined && cursor !== null && cursor !== "") {

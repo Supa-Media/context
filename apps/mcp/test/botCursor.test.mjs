@@ -11,7 +11,7 @@ import { botInbox, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { botCursor, MAX_CHECK_WAIT_MS, parseCursor, WAIT_LOOK_MS } from "../src/workspaceStore/botCursor.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
-import { botCheckAnswer, FULL_AFTER_MS, MAX_CHECK_WAIT_S } from "../src/orient/botCheck.js";
+import { botCheckAnswer, CHECK_HOLDS, FULL_AFTER_MS, MAX_CHECK_WAIT_S } from "../src/orient/botCheck.js";
 
 let durableSqlite = null;
 try {
@@ -177,13 +177,15 @@ test("the answer ends with the cursor, adds what it missed, and passes the hold 
   const asked = [];
   const store = orientStore(async (bot, options) => (asked.push({ bot, ...options }), { items: [], previousAt: T0, cursor: 9, missed: { lines: [{ note: KIM, kind: "mail", from: "kim", at: T0, state: "dropped" }], more: 2 } }));
   const out = text(await botCheckAnswer(store, "Finance", null, T0 + MIN, bound, { wait: "30", cursor: "4" }));
-  assert.deepEqual(asked, [{ bot: "finance", after: 4, waitMs: 30000, fullAfterMs: FULL_AFTER_MS }]);
+  assert.deepEqual(asked, [{ bot: "finance", after: 4, waitMs: CHECK_HOLDS ? 30000 : 0, fullAfterMs: FULL_AFTER_MS }]);
   assert.match(out, /^Nothing waiting for Finance now\./);
   assert.match(out, /Since your cursor, no longer waiting \(the newest 1; 2 more before them\):/);
   assert.match(out, /- ask from kim, 2026-12-06T05:00:00Z, dropped from your queue unanswered \(open it\): areas\/ops\/mail\/kim\.md/);
   assert.match(out, /cursor: "9"/);
   const nothing = text(await botCheckAnswer(orientStore(async () => ({ items: [], previousAt: T0, cursor: 9 })), "Finance", null, T0 + MIN, bound, { wait: 20 }));
-  assert.equal(nothing, 'Nothing new in 20 seconds. Check in again with wait and this cursor.\ncursor: "9" (pass it back as cursor on your next check-in to catch up on anything you miss)');
+  // Holding is off for now (`CHECK_HOLDS`): a check-in with wait answers at once.
+  const said = CHECK_HOLDS ? "Nothing new in 20 seconds. Check in again with wait and this cursor." : "Nothing new. Check again in 5 minutes.";
+  assert.equal(nothing, `${said}\ncursor: "9" (pass it back as cursor on your next check-in to catch up on anything you miss)`);
   // A first check-in's full answer carries the cursor too.
   const full = async () => ({ content: [{ type: "text", text: "FULL" }] });
   assert.match(text(await botCheckAnswer(orientStore(async () => ({ items: [], previousAt: null, cursor: 3 })), "Finance", full, T0, bound)), /^FULL\n\ncursor: "3"/);
