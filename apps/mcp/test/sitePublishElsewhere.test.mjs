@@ -55,3 +55,15 @@ test("an ordinary write into another workspace is still an elsewhere write", asy
   assert.equal(widening.elsewhereOnly, true);
   assert.match(widening.summary, /write notes\/a\.md into @nora/);
 });
+
+// Dev, 2026-12-11: publishing a site that is already on is unjudged; turning one on is not.
+test("a site publish alone is marked sitePublishOnly, and turning a site on is not", async () => {
+  const own = await wideningOf("write_note", { path: "website/index.md", site: { action: "publish" } }, { privacy, writes: true });
+  assert.equal(own.sitePublishOnly, true);
+  const elsewhere = await wideningOf("write_note", { path: "website/index.md", site: { action: "publish" } }, { into: "@nora", privacy, writes: true });
+  assert.equal(elsewhere.sitePublishOnly, true);
+  const on = await wideningOf("write_note", { path: "website/index.md", site: { action: "on", form: "website/a.md" } }, { privacy, writes: true });
+  assert.notEqual(on.sitePublishOnly, true);
+  const shared = await wideningOf("write_note", { path: "notes/a.md", share: "anyone" }, { privacy, writes: true });
+  assert.notEqual(shared?.sitePublishOnly, true);
+});

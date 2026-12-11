@@ -17,7 +17,7 @@
  */
 
 import { ConvexError, v } from "convex/values";
-import { SITES_DOMAIN, sitesDomainAddress } from "@context/shared";
+import { SITES_DOMAIN, parseWebsitePage, sitesDomainAddress } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
@@ -247,6 +247,11 @@ export interface SiteStatus {
     role: string | null;
     changed: boolean;
     problems: string[];
+    /** The page's title and menu place, for an agent's map of the site. */
+    title?: string | null;
+    nav?: number | null;
+    /** The named layout a page draws in (`layout: cards`), or null for the frame alone. */
+    layout?: string | null;
   }>;
   /** Pages visitors are served now that Publish would take down. */
   removed: Array<{ path: string; address: string | null }>;
@@ -275,6 +280,10 @@ export async function siteStatusFor(
   });
   const live = new Map(facts.published.map((row) => [row.objectKey, row]));
   const etags = new Map(snapshot.indexed.map((route) => [route.objectKey, route.sourceEtag]));
+  // Which layout each page names, so an agent knows which file draws it.
+  const layouts = new Map(
+    snapshot.pages.map((page) => [page.objectKey, parseWebsitePage(page.markdown).layout ?? null]),
+  );
   return {
     ...base,
     draft: await draftFingerprint(snapshot),
@@ -287,6 +296,9 @@ export async function siteStatusFor(
       role: status.code ?? null,
       changed: status.status === "live" && live.get(status.objectKey)?.sourceEtag !== etags.get(status.objectKey),
       problems: status.problems.map((problem) => problem.message),
+      title: status.title,
+      nav: status.nav,
+      layout: status.code === undefined ? layouts.get(status.objectKey) ?? null : null,
     })),
     removed: facts.published
       .filter((row) => !snapshot.statuses.some((status) => status.objectKey === row.objectKey && status.status === "live"))
@@ -510,6 +522,9 @@ export const gatewaySiteValidator = v.union(
         role: nullableString,
         changed: v.boolean(),
         problems: v.array(v.string()),
+        title: v.optional(nullableString),
+        nav: v.optional(nullableNumber),
+        layout: v.optional(nullableString),
       }),
     ),
     removed: v.array(v.object({ path: v.string(), address: nullableString })),

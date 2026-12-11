@@ -129,7 +129,8 @@ export async function runSiteActionChecks(check) {
   );
   bucket.seed("website/index.md", "# Home\n");
   let answer = STATUS;
-  const controlPlane = createControlPlaneStub({ site: async () => answer });
+  // One answer for every action, or a function of the request for a call that asks twice (publish with no draft).
+  const controlPlane = createControlPlaneStub({ site: async (_cleared, body) => (typeof answer === "function" ? answer(body) : answer) });
   const restore = controlPlane.install();
   try {
     controlPlane.addWorkspace("ws_site", "studio", {
@@ -191,8 +192,14 @@ export async function runSiteActionChecks(check) {
       status.text.includes("publishing takes down (1): website/old.md → /old"));
     // The six tools (2026-10-16) refuse write_note's `site`; manage website is
     // the call every client can make.
-    check("...and the exact call that publishes this draft, as the six tools make it",
-      status.text.includes(`manage { action: "website", args: { action: "publish", draft: "${DRAFT}" } }`));
+    // Dev, 2026-12-11: one call publishes, with no draft to copy.
+    check("...and the one call that publishes it, as the six tools make it",
+      status.text.includes(`manage { action: "website", args: { action: "publish" } }`) && !status.text.includes(`draft: "${DRAFT}"`));
+    check("...and how the site is built: the frame, and each page's address and note",
+      status.text.includes("how this site is built:") &&
+      status.text.includes("frame around every page (header, menu, footer, { content }): website/layout.html.md") &&
+      status.text.includes("stylesheets: none, the default look") &&
+      status.text.includes("/about ← website/about.md"));
     check("the call carried this connection's token, its own context and the action, and no draft it was not given",
       sent()?.accessToken === EDITOR_TOKEN && sent()?.expectedWorkspaceId === "ws_site" &&
       sent()?.action === "status" && !("draft" in sent()));
@@ -365,12 +372,60 @@ export async function runSiteActionChecks(check) {
       conflict.isError && conflict.text.includes(`now draft ${NEWER}`) && conflict.text.includes("Check it again"));
 
     answer = { action: "publish", published: false, draft: DRAFT, revision: 4, addresses: [], problems: [{ path: "website/broken.md", message: "audience must be public or members." }] };
-    const refusedPages = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    const refusedPages = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish", draft: DRAFT } });
     check("a publish stopped by a page names it", refusedPages.isError && refusedPages.text.includes("- website/broken.md: audience must be public or members."));
 
     answer = { action: "publish", published: false, draft: null, revision: null, addresses: [], problems: [], message: "Turn the website on to publish it. Only the workspace's owner can, in the app." };
-    const disabled = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    const disabled = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish", draft: DRAFT } });
     check("a site that is off is refused with the control plane's reason", disabled.isError && disabled.text.includes("Turn the website on"));
+
+    // -- publish in one call (Dev, 2026-12-11): no draft passed, the gateway reads the status and publishes that draft
+    const asked = [];
+    answer = (body) => {
+      asked.push(body.action === "publish" ? `publish ${body.draft}` : body.action);
+      return body.action === "status"
+        ? STATUS
+        : { action: "publish", published: true, draft: body.draft, revision: 5, addresses: STATUS.addresses, problems: [] };
+    };
+    const oneCall = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    check("publish with no draft reads the status, then publishes exactly that draft",
+      !oneCall.isError && JSON.stringify(asked) === JSON.stringify(["status", `publish ${DRAFT}`]));
+    check("...and says what went live, what came down, and where",
+      oneCall.text.includes("published revision 5.") &&
+      oneCall.text.includes("now live (2): /about, website/layout.html.md") &&
+      oneCall.text.includes("taken down (1): /old") &&
+      oneCall.text.includes("live at: https://context.lc/@studio, https://studio.ctxlc.site"));
+
+    asked.length = 0;
+    let conflicts = 1;
+    answer = (body) => {
+      asked.push(body.action);
+      if (body.action === "status") return STATUS;
+      if (conflicts-- > 0) return { action: "publish", published: false, conflict: true, draft: NEWER, revision: 4, addresses: [], problems: [] };
+      return { action: "publish", published: true, draft: body.draft, revision: 6, addresses: STATUS.addresses, problems: [] };
+    };
+    const raced = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    check("a save landing mid-publish reads the status again once, and then publishes",
+      !raced.isError && raced.text.includes("published revision 6.") && JSON.stringify(asked) === JSON.stringify(["status", "publish", "status", "publish"]));
+
+    asked.length = 0;
+    answer = (body) => {
+      asked.push(body.action);
+      return { ...STATUS, pages: [{ path: "website/broken.md", address: "/broken", status: "problem", audience: "public", role: null, changed: true, problems: ["audience must be public or members."] }], removed: [] };
+    };
+    const stopped = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    check("a page that stops Publish stops the one call before any publish is sent",
+      stopped.isError && stopped.text.includes("- website/broken.md: audience must be public or members.") && JSON.stringify(asked) === JSON.stringify(["status"]));
+
+    answer = () => ({ ...STATUS, pages: STATUS.pages.map((page) => ({ ...page, changed: false })), removed: [] });
+    const same = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    check("nothing saved since the last publish says so and publishes nothing",
+      !same.isError && same.text.includes("nothing to publish") && controlPlane.siteCalls.at(-1)?.action === "status");
+
+    answer = () => ({ ...STATUS, enabled: false, draft: null, pages: [], removed: [], addresses: [], settingsUrl: "https://context.lc/console/@studio?settings=website" });
+    const offOne = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { action: "publish" } });
+    check("a site that is off is refused with where its owner turns it on",
+      offOne.isError && offOne.text.includes("the website is off") && offOne.text.includes("?settings=website"));
 
     // -- status links: the page to write in the app, and the settings to turn a site on
     answer = {
@@ -522,12 +577,15 @@ async function runSlowSiteChecks(check) {
 
   const slow = { site: async () => { throw new ControlPlaneError("timed out"); } };
   const status = await toolSiteAction(slow, { path: "website/index.md", site: { action: "status" } });
-  const publish = await toolSiteAction(slow, { path: "website/index.md", site: { action: "publish" } });
+  const publish = await toolSiteAction(slow, { path: "website/index.md", site: { action: "publish", draft: DRAFT } });
+  const oneCall = await toolSiteAction(slow, { path: "website/index.md", site: { action: "publish" } });
   const textOf = (result) => result?.content?.[0]?.text ?? "";
   check("a slow status is reported as slow, not as an outage",
     status.isError && textOf(status).includes("took too long") && !textOf(status).includes("unavailable"));
   check("a slow publish says it may have landed and how to find out",
     publish.isError && textOf(publish).includes("may or may not have landed") && textOf(publish).includes('action: "history"'));
+  check("a one-call publish whose status was too slow says nothing was published",
+    oneCall.isError && textOf(oneCall).includes("nothing was published"));
 
   const broken = { site: async () => { throw new ControlPlaneError("status 500", 500); } };
   let rethrown = null;

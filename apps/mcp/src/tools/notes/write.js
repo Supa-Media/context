@@ -8,13 +8,7 @@ import { shrinkRefusal } from "../partialEtag.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceCommittedToPresence, announceWriteToPresence, isConsoleActor, presenceActor } from "../../live/presence.js";
 import { writerActor } from "../../live/activityBot.js";
-import {
-  byteSize,
-  frontMatterBlock,
-  frontmatterVisibility,
-  normalizeVisibility,
-  restoreOpeningDelimiter,
-} from "../../notes/format.js";
+import { byteSize, frontMatterBlock, frontmatterVisibility, normalizeVisibility, restoreOpeningDelimiter } from "../../notes/format.js";
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
@@ -22,12 +16,7 @@ import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal, recordMockMaker } from "./mockMaker.js";
 import { datedForWrite, stampInputsAhead } from "../../notes/dateStamp.js";
-import {
-  effectiveVisibility,
-  isPlumbing,
-  overrideFor,
-  visibilityOf,
-} from "../../privacy/engine.js";
+import { effectiveVisibility, isPlumbing, overrideFor, visibilityOf } from "../../privacy/engine.js";
 import { encryptedNoteRefusal, openStoredNote, sealNoteContent } from "../../notes/sealing.js";
 import { ensureFormResponseFiles } from "../forms/responses.js";
 import { noteBeingWritten, openNoteBeingWritten } from "./present.js";
@@ -35,6 +24,7 @@ import { isDrawingPath, parseDrawing } from "../../../../../packages/drawings/sr
 import { isEncryptedNote } from "../../encryption.js";
 import { isPersonalCommunicationsPath, normalizePath } from "../../notes/paths.js";
 import { parseFormBlocks } from "../../forms.js";
+import { websiteSaveLine } from "./websiteSaveLine.js";
 import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } from "../../pages.js";
 import { persistExactVisibility, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
@@ -658,6 +648,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const statusLine = isDrawingPath(path)
     ? null
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
+  // A save under website/ says which address or part of the site it is, and that it waits for Publish.
+  const siteLine = websiteSaveLine([args?.path, path], body);
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
@@ -682,6 +674,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
       (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
+      (siteLine === null ? "" : `\n${siteLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });
 }

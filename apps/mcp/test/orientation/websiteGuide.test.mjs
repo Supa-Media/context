@@ -61,7 +61,7 @@ export async function runOrientationWebsiteGuideChecks(check, harness) {
       withSite.includes("scrolls by itself") &&
       withSite.includes("not its file (`/index`)") &&
       withSite.includes("Saving is not publishing") &&
-      withSite.includes('action: "publish", draft') &&
+      withSite.includes('action: \"publish\" }` publishes every saved change in one call') &&
       withSite.includes('action: "check"') &&
       withSite.includes("`base: off`") &&
       withSite.includes('action: \"history\"'),

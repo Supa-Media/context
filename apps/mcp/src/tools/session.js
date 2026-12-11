@@ -238,6 +238,8 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
  * note made team-visible inside a folder that already reads team
  * (`folderDefaultOnly`, the owner, 2026-11-09): it only matches the folder,
  * and the judge's answers on it were a coin toss (10 of 20 identical yeses).
+ * Nor is publishing a website that is already on (`sitePublishOnly`, Dev,
+ * 2026-12-11): an owner or editor releasing the site the owner turned on.
  */
 async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid }) {
   const writes =
@@ -259,6 +261,13 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
   if (widening.folderDefaultOnly === true) {
     if (advertisesTeamConfirmation(name)) args.confirm_team_publish = true;
     await recordChange(store, "judge_skip_folder_default", session.scope, [], { tool: suppliedName, summary: widening.summary });
+    return null;
+  }
+  // Publishing a website that is already on, as its owner or editor (the
+  // control plane checks both), is what the app's Publish button does: no
+  // judge, no words to pass (Dev, 2026-12-11). Turning a site on stays judged.
+  if (widening.sitePublishOnly === true) {
+    await recordChange(store, "judge_skip_site_publish", session.scope, [], { tool: suppliedName, summary: widening.summary });
     return null;
   }
   const ours = session.egress?.complete === true;
