@@ -131,6 +131,8 @@ USAGE_WORKSPACE = "supa"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+CONTEXT_LIFECYCLE_WAITING_ON = "on"
 
 # One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
 # areas reach their person card's delegate. "on" for everyone, or a list of
@@ -596,6 +598,8 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+CONTEXT_LIFECYCLE_WAITING_ON = "on"
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
@@ -738,6 +742,8 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried.
+CONTEXT_LIFECYCLE_WAITING_ON = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`): on in previews so they can be tried; off in staging
 # and production until Grok Bot says yes for Seyi.
 CONTEXT_LIFECYCLE_PINNED = "on"
