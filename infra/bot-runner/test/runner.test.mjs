@@ -119,6 +119,13 @@ test("sign-in: the address only on Anthropic's hosts, the token parsed through t
   assert.equal(loginFailedOf(screen), false);
 });
 
+test("sign-in: Claude Code 2's refusal, as it draws it after the code (spaces as cursor moves), reads as failed", () => {
+  // Captured from `claude setup-token` (v2.1) given a wrong code, 2026-12-11.
+  const after = "\x1b(B\x0f✽ Finishing sign-i…✶\n*\n✢\n×OAuth\x1b[1Cerror:\x1b[1CThat\x1b[1Ccode\x1b[1Cwasn't\x1b[1Caccepted.\n\nPress\x1b[1CEnter\x1b[1Ctoretry\n";
+  assert.equal(loginFailedOf(after), true);
+  assert.equal(loginFailedOf("\x1b(B\x0f✽ Finishing sign-i…✶\n"), false, "still working is not a failure");
+});
+
 test("exit and result parsing", () => {
   assert.equal(parseExit("0\n"), 0);
   assert.equal(parseExit(""), null);
@@ -152,4 +159,8 @@ test("a sign-in's object is kept in memory while the person signs in", async () 
   const start = source.slice(source.indexOf("async loginStart()"), source.indexOf("async loginFinish("));
   assert.match(start, /waitUntil\(container\.monitor\(\)/);
   assert.match(start, /setInactivityTimeout\(keepAliveMs\("login"\)\)/);
+  // An older sign-in's finish never ends a newer one: every end names its own sign-in.
+  const finish = source.slice(source.indexOf("async loginFinish("), source.indexOf("/** Ids and counts only"));
+  assert.doesNotMatch(finish, /this\.endLogin\(\)/);
+  assert.match(finish, /async endLogin\(loginId\) \{\n\s+if \(loginId !== undefined && \(await this\.read\("login"\)\)\?\.loginId !== loginId\) return;/);
 });

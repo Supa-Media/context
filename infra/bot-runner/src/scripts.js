@@ -210,5 +210,6 @@ export function loginTokenOf(screen) {
 
 /** Whether the sign-in said the code was wrong. */
 export function loginFailedOf(screen) {
-  return /invalid|expired|error|failed/i.test(plainScreen(screen).split("Paste code here").pop() ?? "");
+  // The sign-in draws spaces as cursor moves, so words run together once they are stripped ("Pastecodehere").
+  return /OAuth\s*error|wasn't\s*accepted|invalid|expired|failed/i.test(plainScreen(screen));
 }

@@ -19,6 +19,7 @@ import {
   RUN_SECONDS,
   keepAliveMs,
   loginRefusal,
+  LOGIN_FINISH_MS,
   LOGIN_MS,
   PAUSED_RECHECK_MS,
   charge,
@@ -303,29 +304,38 @@ export class BotRunner extends DurableObject {
     const refused = loginRefusal({ login, loginId, now: Date.now(), running: this.ctx.container.running });
     if (refused !== null) {
       log({ event: "login_refused", ...refused });
-      await this.endLogin();
+      await this.endLogin(loginId);
       return { error: "That sign-in has ended. Start it again." };
     }
+    // Within the gateway's wait (90 s), so the answer it gets is this one.
+    const deadline = Date.now() + LOGIN_FINISH_MS;
     try {
+      // Only what the sign-in prints after the code counts: the screen before it holds no answer.
+      const before = (await this.screen()).length;
       await (await this.ctx.container.exec(loginCodeCommand(), { user: BOT_USER, env: { PATH, HOME, CODE: code }, stdout: "ignore", stderr: "ignore" })).exitCode;
-      for (let i = 0; i < 60; i += 1) {
+      while (Date.now() < deadline) {
         await sleep(1000);
-        const screen = await this.screen();
-        const token = loginTokenOf(screen);
+        // A newer sign-in took this object over: this one has nothing left to end (Dev, 2026-12-11: an old finish
+        // ending its wait closed the sign-in started after it).
+        if ((await this.read("login"))?.loginId !== loginId) return { error: "That sign-in has ended. Start it again." };
+        const after = (await this.screen()).slice(before);
+        const token = loginTokenOf(after);
         if (token !== null) {
-          await this.endLogin();
+          await this.endLogin(loginId);
           return { token };
         }
-        if (i > 5 && loginFailedOf(screen)) break;
+        if (loginFailedOf(after)) break;
       }
     } catch {
       // Falls through to the answer below.
     }
-    await this.endLogin();
+    await this.endLogin(loginId);
     return { error: "That code didn't work. Start the sign-in again." };
   }
 
-  async endLogin() {
+  /** Ends the sign-in `loginId` names, or whichever is open when none is named (its alarm); never a newer one. */
+  async endLogin(loginId) {
+    if (loginId !== undefined && (await this.read("login"))?.loginId !== loginId) return;
     await this.storage.delete("login");
     if (this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
   }

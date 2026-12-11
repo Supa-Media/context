@@ -17,6 +17,8 @@ export const RUN_SECONDS = 45 * 60;
 export const POLL_MS = 30 * 1000;
 /** How long a Claude sign-in waits for the person's code. */
 export const LOGIN_MS = 15 * 60 * 1000;
+/** How long a sign-in waits for Claude to answer the code: inside the gateway's 90-second wait. */
+export const LOGIN_FINISH_MS = 70 * 1000;
 
 /**
  * How long the container keeps running after its Durable Object goes idle (`setInactivityTimeout`). Without one,
