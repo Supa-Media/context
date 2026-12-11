@@ -14,7 +14,7 @@
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { listMeta, newEntryId, readSecret, writeEntry } from "../vault/entries.js";
 
-const { BILLINGS } = botRunner;
+const { BILLINGS, CLAUDE_SIGN_IN } = botRunner;
 
 /** What a pasted credential may look like: one line of visible characters, no spaces. */
 const SECRET = /^[\x21-\x7e]{20,1024}$/;
@@ -54,7 +54,7 @@ export async function saveCredential(store, { bot, name, billing, secret }) {
   const user = userOf(store);
   if (user === null) return { error: "Sign in again, then save the key." };
   if (!BOT.test(bot ?? "")) return { error: "That bot's name isn't valid." };
-  if (!BILLINGS.includes(billing)) return { error: "Pick how the bot pays: a subscription, an Anthropic key or a DeepSeek key." };
+  if (!BILLINGS.includes(billing)) return { error: "Pick how the bot pays: their Claude plan, an Anthropic key or a DeepSeek key." };
   if (!credentialShaped(secret)) return { error: "That doesn't look like a key. Paste it again, on one line." };
   const value = secret.trim();
   const ends = value.slice(-4);
@@ -64,7 +64,7 @@ export async function saveCredential(store, { bot, name, billing, secret }) {
   const label = typeof name === "string" && name.trim() !== "" ? name.trim().slice(0, 60) : bot;
   const meta = {
     type: "secret",
-    name: `${label} model ${billing === "subscription" ? "sign-in" : "key"}`,
+    name: `${label} model ${billing === CLAUDE_SIGN_IN ? "sign-in" : "key"}`,
     sites: [],
     fields: [],
     people: [user],
@@ -97,7 +97,7 @@ export async function openCredential(store, bot) {
  * the person's. DeepSeek is reached through its Anthropic-compatible endpoint.
  */
 export function harnessEnv({ billing, token }, model) {
-  if (billing === "subscription") return { CLAUDE_CODE_OAUTH_TOKEN: token };
+  if (billing === CLAUDE_SIGN_IN) return { CLAUDE_CODE_OAUTH_TOKEN: token };
   if (billing === "deepseek-key") {
     return { ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic", ANTHROPIC_AUTH_TOKEN: token, ANTHROPIC_MODEL: model, ANTHROPIC_SMALL_FAST_MODEL: model };
   }

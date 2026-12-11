@@ -25,6 +25,7 @@ export declare const RUNS_ON: readonly RunsOn[];
 export declare const HARNESSES: readonly Harness[];
 export declare const CLOUD_HARNESSES: readonly Harness[];
 export declare const BILLINGS: readonly Billing[];
+export declare const CLAUDE_SIGN_IN: Billing;
 export declare const PLANS: readonly Plan[];
 export declare const MODELS: readonly RunModel[];
 export declare const DEFAULT_MODEL: Readonly<Record<Provider, string>>;

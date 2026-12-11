@@ -23,6 +23,8 @@ const HARNESSES = Object.freeze(["claude-code", "opencode", "deepseek-cli", "her
 /** What a Cloudflare run can start in v1. */
 const CLOUD_HARNESSES = Object.freeze(["claude-code"]);
 const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
+/** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
+const CLAUDE_SIGN_IN = BILLINGS[0];
 const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
 const DEFAULT_DAILY_LIMIT = 10;
 const MAX_DAILY_LIMIT = 1000;
@@ -120,6 +122,7 @@ function spendDay(at = Date.now()) {
 }
 
 module.exports = {
+  CLAUDE_SIGN_IN,
   RUNS_ON,
   HARNESSES,
   CLOUD_HARNESSES,

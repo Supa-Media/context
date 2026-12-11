@@ -25,7 +25,7 @@ import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { callRunner } from "./runnerClient.js";
 
-const { BILLINGS, RAISE_STEP } = botRunner;
+const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
 
 export const BOT_RUN_PATH = "/app/bots/run";
 export const BOT_RUNNER_FLAG = "bots.runner";
@@ -117,7 +117,7 @@ export async function handleBotRun(request, store, session, env) {
   if (answer === null || typeof answer.token !== "string") {
     return refused(typeof answer?.error === "string" ? answer.error : "That code didn't work. Start the sign-in again.");
   }
-  const saved = await saveCredential(store, { bot: ask.bot, name, billing: "subscription", secret: answer.token }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
+  const saved = await saveCredential(store, { bot: ask.bot, name, billing: CLAUDE_SIGN_IN, secret: answer.token }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
   return saved.error ? refused(saved.error) : json({ ok: true, ends: saved.ends });
 }
 
