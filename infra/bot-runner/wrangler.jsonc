@@ -5,6 +5,8 @@
   "name": "context-bot-runner",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
+  // A pending monitor() keeps a sign-in's object in memory while the person signs in (`src/runner.js` loginStart).
+  "compatibility_flags": ["durable_object_io_tasks_prevent_eviction"],
   "workers_dev": false,
   "containers": [
     {
