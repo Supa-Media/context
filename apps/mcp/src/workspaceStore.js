@@ -336,6 +336,8 @@ export class WorkspaceStore {
     // Lifecycle steps in the inboxes of whoever they wait on (`workspaceStore/lifecycleAsks.js`), read from each sheet
     // the gateway hands over; `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off. `CONTEXT_LIFECYCLE_PINNED = "on"` pins them:
     // no won't-reply close, an unblock note on each, and a blocked step asks only its owner (off by default).
+    // `CONTEXT_LIFECYCLE_WAITING_ON = "on"` honours a step's `waiting_on` column: it leaves its owner's check and shows for
+    // whoever it waits on (off by default).
     store.lifecycleAsks = lifecycleAsksWatch(sql, {
       rows,
       facts: store.facts,
@@ -345,6 +347,7 @@ export class WorkspaceStore {
       projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
+      waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
     });
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);

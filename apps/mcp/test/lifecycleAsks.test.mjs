@@ -6,6 +6,9 @@
 // branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
 // no inbox" fails; drop `NOT (${LIFECYCLE_KEYS})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
 // `!isLifecycleRow(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
+// Waiting on (SUPA-207, `CONTEXT_LIFECYCLE_WAITING_ON`): drop the `blockedOn` branch of `saved` → "a step waiting on someone
+// leaves its owner" fails; drop `+waiting` from `modeNow` → "turning the flag on re-reads" fails; drop the `unknown.push` for
+// `waiting_on` → "a waiting_on name with no inbox" fails; drop the `waiting` branch of `botCheck.js` `lifecycleLine` → "the line" fails.
 // Pinned (phase 2, `CONTEXT_LIFECYCLE_PINNED`): drop `ownerOnlyWhenBlocked: pinnedOn()` → "a blocked step asks only its
 // owner" fails; drop the `mode` check in `stale` → "turning the flag on re-reads" fails; return [] from `pinnedIn` →
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
@@ -48,7 +51,7 @@ const PEOPLE = new Map([
   ["areas/people/kim.md", { kind: "person", delegate: "Billy", aka: "Kimberly" }],
 ]);
 
-function world({ pinned = false } = {}) {
+function world({ pinned = false, waitingOn = false } = {}) {
   const { sql } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
@@ -70,8 +73,8 @@ function world({ pinned = false } = {}) {
   const now = () => clock;
   const states = askStates(sql, { bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
-  const flag = { pinned };
-  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, now });
+  const flag = { pinned, waitingOn };
+  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -290,4 +293,67 @@ test("a parked row doesn't pin anyone; a waiting row still does", { skip }, () =
   }
   save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,waiting,,,,", "code,Code complete,blocking,Workhorse,,,waiting,,,,"));
   assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1, "unparked, it pins again");
+});
+
+// ---- waiting_on (SUPA-207, flag off by default) ----
+const WHEAD = "id,step,type,owner,approvers,waiting_on,due,state,by,at,link,approved";
+const wsheet = (...lines) => [WHEAD, ...lines].join("\n") + "\n";
+const LIVE = (waiting) => `live,Live,blocking,Steve Jobs,Urkel,${waiting},2026-12-10 11:00 AM ET,active,,,,`;
+
+test("flag off: waiting_on changes nothing", { skip }, () => {
+  const { inbox, save } = world();
+  save(wsheet(LIVE("Ada")));
+  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"], "the owner still asks");
+  assert.deepEqual(keys(inbox.check("urkel")), ["lifecycle:live"], "and the approver");
+  assert.equal(inbox.check("grok-bot").length, 0, "nobody else is asked");
+});
+
+test("a step waiting on someone leaves its owner and approvers, shows for who it waits on, and returns as one item when cleared", { skip }, async () => {
+  const { inbox, watch, save, tick } = world({ waitingOn: true });
+  save(wsheet(LIVE("Ada")));
+  assert.equal(inbox.check("steve-jobs").length, 0, "the owner's check no longer holds it");
+  assert.equal(inbox.check("urkel").length, 0, "nor its approver's");
+  const grok = watch.describe("grok-bot", inbox.check("grok-bot"));
+  assert.equal(grok.length, 1, "a person's step goes to their delegate");
+  assert.deepEqual(grok[0].lifecycle.roles, ["waiting"]);
+  assert.deepEqual(grok[0].lifecycle.via, ["Ada"]);
+  tick(60 * 60 * 1000);
+  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
+  assert.match(text, /lifecycle step "Live" \(live\) of inbox-steps: waiting on you for Ada \(you are their delegate\)/);
+  assert.match(text, /the step's owner is blocked on you: do what it needs, then clear waiting_on/);
+  // Cleared in the sheet: the owner (and approver) get it back as one item, and the delegate's row goes.
+  save(wsheet(LIVE("")));
+  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"]);
+  assert.deepEqual(keys(inbox.check("urkel")), ["lifecycle:live"]);
+  assert.equal(inbox.check("grok-bot").length, 0);
+  // Setting it again takes it out of the owner's check once more, with no duplicate row for the one it waits on.
+  save(wsheet(LIVE("Workhorse")));
+  assert.equal(inbox.check("steve-jobs").length, 0);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:live"]);
+});
+
+test("a waiting_on name with no inbox keeps the step with its owner and is reported", { skip }, () => {
+  const { inbox, watch, save } = world({ waitingOn: true });
+  const result = save(wsheet(LIVE("CI run")));
+  assert.equal(result.unknown, 1);
+  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"], "work is never hidden behind a name nobody reads");
+  assert.deepEqual(watch.unknown().map((each) => each.name), ["CI run"]);
+});
+
+test("a waiting_on that names the owner is ignored", { skip }, () => {
+  const { inbox, save } = world({ waitingOn: true });
+  save(wsheet(LIVE("Steve Jobs")));
+  assert.deepEqual(keys(inbox.check("steve-jobs")), ["lifecycle:live"]);
+});
+
+test("turning the waiting_on flag on re-reads every sheet without waiting for a save", { skip }, () => {
+  const { inbox, watch, save, flag, files } = world();
+  save(wsheet(LIVE("Ada")));
+  assert.deepEqual(watch.stale(), []);
+  flag.waitingOn = true;
+  assert.deepEqual(watch.stale(), [SHEET]);
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.equal(inbox.check("steve-jobs").length, 0);
+  assert.deepEqual(watch.stale(), []);
 });
