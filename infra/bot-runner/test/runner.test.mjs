@@ -133,3 +133,23 @@ test("a sign-in's container outlives the wait for the person's code; a run's out
   assert.ok(keepAliveMs(undefined) > RUN_SECONDS * 1000);
   assert.ok(keepAliveMs("login") <= 6 * 60 * 60 * 1000 && keepAliveMs(undefined) <= 6 * 60 * 60 * 1000, "Cloudflare caps it at 6 hours");
 });
+
+test("a sign-in's code is refused only for a reason the log can name, never with the id or the code", async () => {
+  const { loginRefusal } = await import("../src/ledger.js");
+  const login = { loginId: "abcdefgh12", expires: 1000 };
+  assert.equal(loginRefusal({ login, loginId: "abcdefgh12", now: 999, running: true }), null);
+  assert.deepEqual(loginRefusal({ login, loginId: "abcdefgh12", now: 999, running: false }), { stored: true, sameId: true, expired: false, running: false });
+  assert.deepEqual(loginRefusal({ login: null, loginId: "abcdefgh12", now: 0, running: true }), { stored: false, sameId: false, expired: false, running: true });
+  assert.equal(loginRefusal({ login, loginId: "other12345", now: 0, running: true }).sameId, false);
+  assert.equal(loginRefusal({ login, loginId: "abcdefgh12", now: 1001, running: true }).expired, true);
+});
+
+test("a sign-in's object is kept in memory while the person signs in", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const config = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(config, /"compatibility_flags": \[[^\]]*"durable_object_io_tasks_prevent_eviction"/, "without it a pending monitor() does not keep the object in memory");
+  const source = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
+  const start = source.slice(source.indexOf("async loginStart()"), source.indexOf("async loginFinish("));
+  assert.match(start, /waitUntil\(container\.monitor\(\)/);
+  assert.match(start, /setInactivityTimeout\(keepAliveMs\("login"\)\)/);
+});

@@ -18,6 +18,7 @@ import {
   POLL_MS,
   RUN_SECONDS,
   keepAliveMs,
+  loginRefusal,
   LOGIN_MS,
   PAUSED_RECHECK_MS,
   charge,
@@ -299,9 +300,9 @@ export class BotRunner extends DurableObject {
 
   async loginFinish({ loginId, code }) {
     const login = await this.read("login");
-    if (login === null || login.loginId !== loginId || Date.now() > login.expires || !this.ctx.container.running) {
-      // Which check refused, as booleans: never the id or the code.
-      log({ event: "login_refused", stored: login !== null, sameId: login?.loginId === loginId, expired: login !== null && Date.now() > login.expires, running: this.ctx.container.running });
+    const refused = loginRefusal({ login, loginId, now: Date.now(), running: this.ctx.container.running });
+    if (refused !== null) {
+      log({ event: "login_refused", ...refused });
       await this.endLogin();
       return { error: "That sign-in has ended. Start it again." };
     }

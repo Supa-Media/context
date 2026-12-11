@@ -23,6 +23,14 @@ export const LOGIN_MS = 15 * 60 * 1000;
  * Cloudflare stops it shortly after the object's last request, which ended every sign-in before the person's code
  * came back (Dev, 2026-12-11). Set after each start, and again by a restarted object that finds its container running.
  */
+/** Why a sign-in's code is refused, as booleans for the log (never the id or the code), or null when it may go on. */
+export function loginRefusal({ login, loginId, now, running }) {
+  const stored = login !== null && typeof login === "object";
+  const sameId = stored && login.loginId === loginId;
+  const expired = stored && now > login.expires;
+  return stored && sameId && !expired && running ? null : { stored, sameId, expired, running };
+}
+
 export function keepAliveMs(kind) {
   return kind === "login" ? LOGIN_MS + 60 * 1000 : (RUN_SECONDS + 15 * 60) * 1000;
 }
