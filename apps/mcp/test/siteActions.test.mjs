@@ -204,6 +204,11 @@ export async function runSiteActionChecks(check) {
       sent()?.accessToken === EDITOR_TOKEN && sent()?.expectedWorkspaceId === "ws_site" &&
       sent()?.action === "status" && !("draft" in sent()));
 
+    // Dev, 2026-12-11: Tex sent { op: "publish" }; op is read as action, so the call lands.
+    const viaOp = await call(env, EDITOR_TOKEN, { path: "website/index.md", site: { op: "status" } });
+    check("site { op } is read as { action }", !viaOp.isError && viaOp.text.includes(`draft ${DRAFT}`) &&
+      sent()?.action === "status" && !("op" in sent()));
+
     answer = {
       ...STATUS,
       pages: [{ path: "website/broken.md", address: "/broken", status: "problem", audience: "public", role: null, changed: false, problems: ["audience must be public or members."] }],

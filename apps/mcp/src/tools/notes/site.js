@@ -75,7 +75,12 @@ async function photograph(store, target, sizes) {
 
 /** `access` is the caller's `{ scope, rules, overrides }`, read only by `on` to open the form's page. */
 export async function toolSiteAction(store, args, access = null) {
-  const request = args.site;
+  // `op` is the key the Lab and other tools use; an agent that reaches for it here meant `action`.
+  const given = args.site;
+  const request =
+    given && typeof given === "object" && given.action === undefined && typeof given.op === "string"
+      ? (({ op, ...rest }) => ({ ...rest, action: op }))(given)
+      : given;
   if (!request || typeof request !== "object" || !ACTIONS.has(request.action)) {
     return toolError(
       'site must be { action: "status" }, { action: "check", inspect? }, { action: "publish", draft? }, { action: "screenshot", page?, sizes? }, { action: "history", revision?, inspect? } or { action: "domain", hostname? }',
