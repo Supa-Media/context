@@ -25,9 +25,10 @@ import type { CommentEvent } from "@context/shared/src/comments.cjs";
 import { useColors } from "../../../design/theme";
 import { isApplePlatform } from "../../../design/applePlatform";
 import { ensureStyles } from "../liveEditorWeb/stylesheet";
-import { authorShown, button, carryOver, composer, el, message, report } from "../comments/dom";
+import { button, carryOver, el } from "../comments/dom";
+import { fillCellSheet } from "./cellSheetDom";
 import { buildCard, chatIcon, type CardActions, type CardModel } from "../comments/popoverDom";
-import { mayDelete, messages, quoteLabel, resolvedBy } from "../comments/model";
+import { mayDelete, messages } from "../comments/model";
 import { TEX_AUTHOR } from "../comments/tex/contract";
 import { shouldAskTex, type TexRunLive } from "../comments/tex/runner";
 import { texMarkNode } from "../../../chaos/texMarkDom";
@@ -396,7 +397,7 @@ function PhoneSheet(props: Inner) {
       return;
     }
     const next = el("div", "cm-cmt-sheet-body");
-    fillSheet(next, props, open, built.model, props.actions(open));
+    fillCellSheet(next, { value: props.valueAt(open.row, open.column), context: contextOf(props, open) }, built.model, props.actions(open));
     const previous = panel.firstElementChild as HTMLElement | null;
     if (previous) carryOver(previous, next);
     panel.replaceChildren(next);
@@ -406,81 +407,6 @@ function PhoneSheet(props: Inner) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
   return null;
-}
-
-/** The note's phone sheet for a cell's thread: the cell's value as its title, the cell under it, the messages, a reply. */
-function fillSheet(body: HTMLElement, props: Inner, open: OpenCell, model: CardModel, actions: CardActions) {
-  body.append(el("div", "cm-cmt-grab"));
-  const head = el("div", "cm-cmt-sheet-head");
-  const titles = el("div");
-  titles.style.flex = "1";
-  titles.style.minWidth = "0";
-  const title = el("h3", "cm-cmt-sheet-title", `On “${quoteLabel(props.valueAt(open.row, open.column).trim().replace(/^["“'](.*)["”']$/s, "$1"))}”`);
-  title.style.whiteSpace = "nowrap";
-  title.style.overflow = "hidden";
-  title.style.textOverflow = "ellipsis";
-  const where = el("div", "cm-cmt-when", contextOf(props, open));
-  titles.append(title, where);
-  head.append(titles);
-  const thread = model.thread;
-  if (thread !== null && thread.status === "resolved") head.append(el("span", "cm-cmt-badge", "Resolved"));
-  const close = button("×", "cm-cmt-close", () => actions.close());
-  close.setAttribute("aria-label", "Close");
-  head.append(close);
-  body.append(head);
-
-  const placeholder = "Reply, or @Tex to ask Tex";
-  if (thread === null) {
-    if (!model.editable) return;
-    const { root, input } = composer("Comment, or @Tex to ask Tex", (text) => actions.send(text), () => actions.close());
-    if (model.prefill) input.value = model.prefill;
-    const row = el("div", "cm-cmt-actions");
-    row.append(
-      button("Cancel", "cm-cmt-link", () => actions.close()),
-      button("Comment", "cm-cmt-primary", () => {
-        const text = input.value.trim();
-        if (!text) return input.focus();
-        const error = actions.send(text);
-        // Cleared before the thread is drawn, so the sent words are not carried into its reply box.
-        if (error === null) input.value = "";
-        report(body, error);
-      }),
-    );
-    body.append(root, row);
-    return;
-  }
-
-  const list = el("div", "cm-cmt-sheet-list");
-  messages(thread).forEach((event) => {
-    const index = thread.events.filter((e) => e.kind === "comment").indexOf(event);
-    const at = thread.events.indexOf(event);
-    const deletion = model.deletable[at] ? { thread: index === 0, run: () => actions.remove(thread.id, index, event) } : undefined;
-    list.append(message(event.author, event.at, event.text, deletion));
-  });
-  if (model.run !== null) list.append(el("div", model.run.error === null ? "cm-cmt-detached" : "cm-cmt-problem", model.run.error ?? `Tex · ${model.run.label || "Working"}…`));
-  body.append(list);
-
-  const closed = resolvedBy(thread);
-  if (closed) {
-    const line = el("div", "cm-cmt-resolved", `Resolved by ${authorShown(closed.author)}`);
-    if (model.editable) line.append(button("Reopen", "cm-cmt-link", () => report(body, actions.resolve(thread.id, false))));
-    body.append(line);
-    return;
-  }
-  if (!model.editable) return;
-  const { root, input } = composer(placeholder, (text) => actions.send(text), () => actions.close());
-  const row = el("div", "cm-cmt-actions");
-  row.append(
-    button("Resolve", "cm-cmt-resolve", () => report(body, actions.resolve(thread.id, true))),
-    button("Reply", "cm-cmt-primary", () => {
-      const text = input.value.trim();
-      if (!text) return input.focus();
-      const error = actions.send(text);
-      if (error === null) input.value = "";
-      report(body, error);
-    }),
-  );
-  body.append(root, row);
 }
 
 export type { OpenCell };

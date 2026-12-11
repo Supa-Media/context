@@ -4,7 +4,9 @@
  */
 
 import type { GridDialect } from "../livePreview/gridDialect";
-import { csvCellSource, csvFenceAt, readCsvGrid } from "./csvGrid";
+import { isCommentsColumn, parseSheet } from "../../../../../mcp/src/sheets/csv.js";
+import { removeColumn } from "../sheet/sheetEdits";
+import { csvCellSource, csvFenceAt, readCsvGrid, safeToRewrite } from "./csvGrid";
 import {
   planCsvAddColumn,
   planCsvAddRow,
@@ -45,6 +47,10 @@ export const CSV_DIALECT: GridDialect = {
   planDeleteTable: planCsvDeleteTable,
   copyText(state, from) {
     const range = csvFenceAt(state, from);
-    return range === null ? null : state.doc.sliceString(range.bodyFrom, range.bodyTo);
+    if (range === null) return null;
+    const body = state.doc.sliceString(range.bodyFrom, range.bodyTo);
+    // Copy CSV is the table as drawn: the cell comments' column stays in the note.
+    const notes = (parseSheet(body) as { columns: { name: string; type: string }[] }).columns.find((column) => isCommentsColumn(column));
+    return notes === undefined || !safeToRewrite(body) ? body : removeColumn(body, notes.name);
   },
 };
