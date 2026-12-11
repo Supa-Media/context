@@ -76,8 +76,8 @@ export function guestStyles(): string {
   --lp-accent: #444444;
   --lp-agent: #555555;
   /* The comment sheet's one solid button, as the shared Button's primary. */
-  --lp-primary-fill: #444444;
-  --lp-primary-label: #FFFFFF;
+  --lp-primary-fill: var(--lp-accent);
+  --lp-primary-label: var(--lp-bg);
   /* An embedded CSV and the long-table tip. */
   --lp-soft: #666666;
   --lp-accent-text: #444444;
