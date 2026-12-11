@@ -9,10 +9,14 @@
  *
  * Every reason a grant is not handed out (unknown handle, unknown workspace, not a member, a plain member) is the
  * same `null`, so the answer says nothing about which it was.
+ *
+ * A person whose connections are decided in their object (`lib/accessHandOff/objectMint.ts`) gets the grant written
+ * behind it: the `behind` handlers refuse anyone else (`requireSwitched`), and the route hands the row to the object.
  */
 
 import type { Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { requireSwitched } from "../accessConnections";
 import { recordAudit } from "./audit";
 import { SCOPE_READ, SCOPE_WRITE, clampScopes } from "./consentScopes";
 import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
@@ -47,6 +51,11 @@ export function cleanBotName(raw: string): string | null {
   if (raw.length > MAX_BOT_NAME_LENGTH || /[\u0000-\u001f\u007f\u2028\u2029]/.test(raw)) return null;
   const name = raw.replace(/\s+/g, " ").trim();
   return name.length === 0 ? null : name;
+}
+
+/** The handle's person, or null. */
+export async function botRunOwnerHandler(ctx: QueryCtx, args: { owner: string }): Promise<Id<"users"> | null> {
+  return await resolveAddressedUser(ctx, { kind: "name", value: args.owner });
 }
 
 /** The person and workspace a run may act in: the handle's person, a live owner or editor there. */
@@ -88,9 +97,11 @@ async function ensureRunnerClient(ctx: MutationCtx, clientId: string, clientName
 export async function mintBotRunGrantHandler(
   ctx: MutationCtx,
   args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken },
+  options: { behind?: boolean } = {},
 ): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number } | null> {
   const seat = await runSeat(ctx, args);
   if (seat === null) return null;
+  if (options.behind === true) await requireSwitched(ctx, seat.userId);
   const clientId = botRunnerClientId(args.bot);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
   const now = Date.now();
@@ -134,28 +145,35 @@ export async function mintBotRunGrantHandler(
   return { grantId, expiresAt };
 }
 
-/** End the bot's runner grant now. `unknown`: no such person or workspace; `none`: nothing live to end. */
+export type RunEnd = { status: "ended" | "none" | "unknown"; grantIds: Id<"oauthGrants">[] };
+
+/**
+ * End the bot's runner grant now. `unknown`: no such person or workspace; `none`: nothing live to end. `grantIds` are
+ * the rows ended, for the route to hand a switched person's object.
+ */
 export async function endBotRunGrantHandler(
   ctx: MutationCtx,
   args: { workspaceId: string; owner: string; bot: string },
-): Promise<"ended" | "none" | "unknown"> {
+  options: { behind?: boolean } = {},
+): Promise<RunEnd> {
   const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
-  if (workspaceId === null || (await ctx.db.get(workspaceId)) === null) return "unknown";
+  if (workspaceId === null || (await ctx.db.get(workspaceId)) === null) return { status: "unknown", grantIds: [] };
   const userId = await resolveAddressedUser(ctx, { kind: "name", value: args.owner });
-  if (userId === null) return "unknown";
+  if (userId === null) return { status: "unknown", grantIds: [] };
+  if (options.behind === true) await requireSwitched(ctx, userId);
   const clientId = botRunnerClientId(args.bot);
   const now = Date.now();
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId))
     .collect();
-  let ended = false;
+  const grantIds: Id<"oauthGrants">[] = [];
   for (const grant of grants) {
     if (grant.clientId !== clientId || grant.status !== "active") continue;
     if ((grant.accessTokenExpiresAt ?? 0) <= now) continue;
     await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
     await ctx.db.patch(grant._id, { accessTokenExpiresAt: now });
-    ended = true;
+    grantIds.push(grant._id);
   }
-  return ended ? "ended" : "none";
+  return { status: grantIds.length > 0 ? "ended" : "none", grantIds };
 }

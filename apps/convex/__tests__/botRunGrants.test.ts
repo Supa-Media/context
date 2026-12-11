@@ -6,13 +6,16 @@
  * ## Sabotage record
  *
  * Sharing one client id across a person's bots (dropping the bot from `botRunnerClientId`) failed "two bots of one
- * person". Letting a plain member through `runSeat` failed "a plain member ... is refused".
+ * person". Letting a plain member through `runSeat` failed "a plain member ... is refused". Dropping `requireSwitched`
+ * from the `behind` handlers failed "the write-behind twins refuse"; minting through the plain mutation for a switched
+ * owner failed "a switched owner's run grant is written behind".
  */
 
 import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { addMember, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
+import { addMember, captureError, createUser, createWorkspace, errorCode, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -27,14 +30,14 @@ async function world() {
   const ana = await createUser(t, "ana@example.invalid");
   const kim = await createUser(t, "kim@example.invalid");
   const out = await createUser(t, "out@example.invalid");
-  await createWorkspace(t, nora, "nora", { kind: "personal" });
+  const noraHome = await createWorkspace(t, nora, "nora", { kind: "personal" });
   await createWorkspace(t, ana, "ana", { kind: "personal" });
   await createWorkspace(t, kim, "kim", { kind: "personal" });
   await createWorkspace(t, out, "out", { kind: "personal" });
   const supa = await createWorkspace(t, nora, "supa", { kind: "shared" });
   await addMember(t, supa, ana, "editor");
   await addMember(t, supa, kim, "member");
-  return { t, nora, ana, kim, out, supa };
+  return { t, nora, noraHome, ana, kim, out, supa };
 }
 
 async function mint(t: TestConvex, body: Record<string, unknown>, secret?: string) {
@@ -159,5 +162,70 @@ describe("a bot's run grant", () => {
       await ctx.db.delete(row!._id);
     });
     expect(await sessionFor(t, body.grant.accessToken)).toBeNull();
+  });
+});
+
+/** Switch a person: their personal workspace's connections are decided in its object. */
+async function switchPerson(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
+  await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "bucket", since: 0, personAccess: "object", personAccessSince: 0 }));
+}
+
+const runnerGrants = (t: TestConvex) =>
+  t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).filter((grant) => grant.clientId.startsWith("context_bot_runner_")));
+
+async function mintArgs(workspaceId: string, owner: string, bot: string) {
+  return {
+    workspaceId,
+    owner,
+    bot,
+    botName: "Finance",
+    token: { hashedAccessToken: await hashToken(`cat_fake-${bot}-0001`), hashedRefreshToken: await hashToken(`unissued_fake-${bot}-0001`) },
+  };
+}
+
+describe("a bot's run grant for a person whose connections live in their object", () => {
+  test("the plain mint is refused by the switch, and the write-behind twin writes the active row", async () => {
+    const { t, noraHome, supa } = await world();
+    await switchPerson(t, noraHome);
+    const refused = await captureError(async () => t.mutation(internal.functions.botRunGrants.mintBotRunGrant, await mintArgs(supa, "nora", "finance")));
+    expect(errorCode(refused)).toBe("workspace_switched");
+    expect(await runnerGrants(t)).toEqual([]);
+
+    const granted = await t.mutation(internal.functions.botRunGrants.mintBotRunGrantBehind, await mintArgs(supa, "nora", "finance"));
+    expect(granted).not.toBeNull();
+    expect(await runnerGrants(t)).toMatchObject([{ _id: granted!.grantId, status: "active", clientId: "context_bot_runner_finance" }]);
+
+    const end = await t.mutation(internal.functions.botRunGrants.endBotRunGrantBehind, { workspaceId: supa, owner: "nora", bot: "finance" });
+    expect(end).toEqual({ status: "ended", grantIds: [granted!.grantId] });
+    const [row] = await runnerGrants(t);
+    expect(row!.accessTokenExpiresAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  test("the write-behind twins refuse a person who is not switched", async () => {
+    const { t, supa } = await world();
+    const mint_ = await captureError(async () => t.mutation(internal.functions.botRunGrants.mintBotRunGrantBehind, await mintArgs(supa, "nora", "finance")));
+    expect(errorCode(mint_)).toBe("NOT_SWITCHED");
+    const end = await captureError(() => t.mutation(internal.functions.botRunGrants.endBotRunGrantBehind, { workspaceId: supa, owner: "nora", bot: "finance" }));
+    expect(errorCode(end)).toBe("NOT_SWITCHED");
+    expect(await runnerGrants(t)).toEqual([]);
+  });
+
+  test("a switched owner's run grant is written behind and handed to the object; one the object does not keep is revoked", async () => {
+    const { t, noraHome, supa } = await world();
+    await switchPerson(t, noraHome);
+    // The test env has no gateway, so the object never takes the row: no token is handed out, and the row is revoked.
+    const response = await mint(t, { workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance" });
+    expect(response.status).toBe(503);
+    expect(await json(response)).toEqual({ error: "connection_not_kept" });
+    const rows = await runnerGrants(t);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "revoked", clientId: "context_bot_runner_finance" });
+  });
+
+  test("an unswitched owner of the same workspace still gets a plain grant", async () => {
+    const { t, noraHome, supa } = await world();
+    await switchPerson(t, noraHome);
+    const body = await json(await mint(t, { workspaceId: supa, owner: "@ana", bot: "ops", botName: "Ops" }));
+    expect(body.grant.accessToken).toMatch(/^cat_[0-9a-f]{64}$/);
   });
 });

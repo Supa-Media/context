@@ -250,7 +250,7 @@
     "functions/botHookTickets.ts": ["mintBotHookTicket","spendBotHookTicket"],
     "functions/botHooks.ts": ["authorizeBotCall","authorizeObjectMail","botHookList","botHookListFor","callBotHook","carryBotHook","hookForCall","noteBotCall","removeBotHook","removeBotHookFor","setBotHook","setBotHookFor","storeBotHook","testBotHook"],
     "functions/botLoginsCarry.ts": ["carriedBotFor"],
-    "functions/botRunGrants.ts": ["endBotRunGrant","mintBotRunGrant"],
+    "functions/botRunGrants.ts": ["botRunOwner","endBotRunGrant","endBotRunGrantBehind","mintBotRunGrant","mintBotRunGrantBehind"],
     "functions/browserHandbacks.ts": ["handedBackSince","markHandedBack"],
     "functions/browserProfiles.ts": ["forgetProfile","keepProfile","liveProfile","releaseOutcome","releaseProfile","releaseRow"],
     "functions/bugNotes.ts": ["destination","shareWithTeam"],
