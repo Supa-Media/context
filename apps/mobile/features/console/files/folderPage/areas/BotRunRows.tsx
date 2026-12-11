@@ -19,7 +19,7 @@ import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Billing,
 import type { PropertyChanges } from "../useFolderPage";
 import { ClaudeConnect } from "./ClaudeConnect";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
-import { CLOUD_ONLY_WORDS, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
+import { CLOUD_ONLY_WORDS, BILLING_META, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
 type RowId = "harness" | "model" | "billing" | "runs_on" | "keys";
@@ -151,7 +151,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
       ) : null}
       {id === "billing" ? (
         <>
-          <Ways<Billing> label="Billing" options={BILLINGS.map((each) => ({ id: each, label: BILLING_LABEL[each] }))} value={draft.billing} onPick={(billing) => put({ billing, plan: billing === "subscription" ? (draft.plan ?? "max-20x") : null })} testID="bot-run-billing" />
+          <OptionRows label="Billing" options={BILLINGS.map((each) => ({ id: each, label: BILLING_LABEL[each], meta: BILLING_META[each] }))} value={draft.billing} onPick={(billing) => put({ billing, plan: billing === "subscription" ? (draft.plan ?? "max-20x") : null })} testID="bot-run-billing" />
           {draft.billing === "subscription" ? (
             <>
               <Ways<Plan> label="Plan" options={PLANS.map((each) => ({ id: each, label: PLAN_SHORT[each] }))} value={draft.plan ?? "max-20x"} onPick={(plan) => put({ plan })} testID="bot-run-plan" />

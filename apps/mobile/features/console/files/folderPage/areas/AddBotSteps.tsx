@@ -11,7 +11,7 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLING_LABEL, HARNESSES, HARNESS_LABEL, MODELS, PLANS, dollars, modelOf, tokenWords, type Billing, type Harness, type Plan, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import { ClaudeConnect } from "./ClaudeConnect";
 import { Note, OptionRows, Ways } from "./RunParts";
-import { ADD_STEPS, CLOUD_ONLY_WORDS, PLAN_SHORT, SUMMARY_KEY, billingsFor, cloudAllowed, priceWords, summaryOf, type AddDraft, type AddStep } from "./runSetup";
+import { ADD_STEPS, CLOUD_ONLY_WORDS, BILLING_META, PLAN_SHORT, SUMMARY_KEY, billingsFor, cloudAllowed, priceWords, summaryOf, type AddDraft, type AddStep } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
 export interface StepProps {
@@ -61,7 +61,7 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "billing") {
     return (
       <>
-        <Ways<Billing> label="Billing" options={billingsFor(d.model).map((each) => ({ id: each, label: BILLING_LABEL[each] }))} value={d.billing} onPick={(billing) => put({ billing })} testID="add-bot-billing" />
+        <OptionRows label="Billing" options={billingsFor(d.model).map((each) => ({ id: each, label: BILLING_LABEL[each], meta: BILLING_META[each] }))} value={d.billing} onPick={(billing) => put({ billing })} testID="add-bot-billing" />
         <Note>{d.billing === "subscription" ? "Claude Code on your Claude Pro or Max plan. Its spend is estimated at API list prices." : "Paid per token with this bot's own key."}</Note>
       </>
     );

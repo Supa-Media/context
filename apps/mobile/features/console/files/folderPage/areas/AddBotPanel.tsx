@@ -89,7 +89,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose }: 
     <View style={[styles.panel, { width }]} accessibilityLabel="Add a bot" testID="add-bot-panel">
       <View style={styles.head}>
         <View style={styles.ghost} aria-hidden>
-          <Icon name="plus" size={14} color={colors.muted} />
+          <Icon name="plus" size={16} color={colors.muted} />
         </View>
         <View style={styles.headText}>
           <Text variant="tree" style={styles.title} numberOfLines={1}>
@@ -100,14 +100,14 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose }: 
           </Text>
         </View>
         <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="add-bot-close">
-          <Icon name="close" size={14} color={colors.muted} />
+          <Icon name="close" size={16} color={colors.muted} />
         </Pressable>
       </View>
 
       {done !== null ? (
         <>
           <View style={styles.okBox}>
-            <Icon name="check" size={14} color={colors.okText} />
+            <Icon name="check" size={16} color={colors.okText} />
             <Text variant="tree" style={styles.ok} testID="add-bot-created">{`${d.name.trim()} is added.`}</Text>
           </View>
           <Text variant="treeMeta">
@@ -162,13 +162,13 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { gap: space.x4 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    ghost: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
+    ghost: { width: 36, height: 36, borderRadius: radii.pill, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
     headText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     title: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
     iconButton: { padding: space.x1, borderRadius: radii.sm },
     stepHead: { gap: space.x2 },
     progress: { flexDirection: "row", gap: space.x1 },
-    bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.line },
+    bar: { flex: 1, height: 3, backgroundColor: colors.line },
     barDone: { backgroundColor: colors.accent },
     stepName: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
     body: { gap: space.x3 },

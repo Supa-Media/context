@@ -107,7 +107,7 @@ const makeStyles = (colors: Colors) =>
     amountRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
     of: { color: colors.text2, flexShrink: 1, minWidth: 0 },
     grow: { flexGrow: 1 },
-    raise: { fontSize: 12, fontWeight: "600", flexShrink: 0 },
+    raise: { fontWeight: "600", flexShrink: 0 },
     hot: { color: colors.warnText },
     ok: { color: colors.okText },
     ink: { color: colors.text },

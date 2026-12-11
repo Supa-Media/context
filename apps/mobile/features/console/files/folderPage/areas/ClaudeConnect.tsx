@@ -32,7 +32,7 @@ export interface ClaudeConnectProps {
 
 const open = (url: string) => void Linking.openURL(url).catch(() => undefined);
 
-export function ClaudeConnect({ io, bot, autoStart = false, hold, onDone, label = "Connect Claude account", testID = "claude-connect" }: ClaudeConnectProps) {
+export function ClaudeConnect({ io, bot, autoStart = false, hold, onDone, label = "Sign in to Claude", testID = "claude-connect" }: ClaudeConnectProps) {
   const styles = useThemedStyles(makeStyles);
   const [login, setLogin] = useState<{ loginId: string; url: string } | null>(null);
   const [code, setCode] = useState("");
