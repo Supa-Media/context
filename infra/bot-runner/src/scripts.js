@@ -98,8 +98,8 @@ export function loginStartCommand() {
     "set -u",
     `rm -rf ${LOGIN_DIR} && mkdir -p ${LOGIN_DIR} && cd ${LOGIN_DIR} && mkfifo in`,
     // Holds the pipe open, so `script` does not see the end of its input before the code is written.
-    "(sleep 900 > in &) ",
-    `(COLUMNS=1000 LINES=50 script -qfec "stty cols 1000 rows 50; claude setup-token" out < in > /dev/null 2>&1 &)`,
+    "(sleep 900 > in 2> /dev/null &)",
+    `(COLUMNS=1000 LINES=50 script -qfec 'stty cols "$COLUMNS" rows "$LINES"; claude setup-token' out < in > /dev/null 2>&1 &)`,
   ].join("\n");
   return ["bash", "-c", script];
 }
