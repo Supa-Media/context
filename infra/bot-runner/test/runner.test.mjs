@@ -126,3 +126,10 @@ test("exit and result parsing", () => {
   assert.deepEqual(parseResult('{"usage":{"output_tokens":3}}\n'), { usage: { output_tokens: 3 } });
   assert.deepEqual(parseResult("not json"), {});
 });
+
+test("a sign-in's container outlives the wait for the person's code; a run's outlives the run", async () => {
+  const { keepAliveMs, LOGIN_MS, RUN_SECONDS } = await import("../src/ledger.js");
+  assert.ok(keepAliveMs("login") > LOGIN_MS, "the container would stop before the sign-in ends");
+  assert.ok(keepAliveMs(undefined) > RUN_SECONDS * 1000);
+  assert.ok(keepAliveMs("login") <= 6 * 60 * 60 * 1000 && keepAliveMs(undefined) <= 6 * 60 * 60 * 1000, "Cloudflare caps it at 6 hours");
+});
