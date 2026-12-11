@@ -227,4 +227,6 @@ const GUEST_COMMENT_PALETTE: CommentPalette = {
   markTeam: "var(--lp-agent)",
   critText: "var(--lp-danger)",
   okText: "var(--lp-ok)",
+  primaryFill: "var(--lp-primary-fill)",
+  primaryLabel: "var(--lp-primary-label)",
 };
