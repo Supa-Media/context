@@ -52,7 +52,8 @@ import {
 import { tableGrids, tableLines } from "./tableModel";
 import { TableGridWidget } from "./tableWidget";
 import { csvFences } from "../csvEmbed/fence";
-import { CsvFenceWidget } from "../csvEmbed/fenceWidget";
+import { CsvFenceWidget, CsvShowTableWidget } from "../csvEmbed/fenceWidget";
+import { CSV_DIALECT } from "../csvEmbed/csvDialect";
 import { csvEmbedRows } from "../csvEmbed/model";
 import { CsvEmbedWidget } from "../csvEmbed/widget";
 import { TableTipWidget, tableTipKey, wantsTableTip } from "../csvEmbed/tip";
@@ -481,10 +482,21 @@ export function decorationsFor(state: EditorState): DecorationSet {
     );
   }
 
+  /*
+    While the note can be typed into, a csv block is the same editable grid a pipe table is: a click puts the
+    caret in that cell and the table stays drawn (Dev, 2026-12-11). A reader, or a body the grid cannot rewrite
+    without losing a cell, gets the drawing it always had.
+  */
   for (const block of csvBlocks) {
-    hides.push(
-      Decoration.replace({ widget: new CsvFenceWidget(block), block: true }).range(block.from, block.to),
-    );
+    const grid = state.readOnly ? null : CSV_DIALECT.gridAt(state, block.from);
+    const widget = grid === null ? new CsvFenceWidget(block) : new TableGridWidget(grid, true, CSV_DIALECT);
+    hides.push(Decoration.replace({ widget, block: true }).range(block.from, block.to));
+  }
+  // A csv block showing its Markdown keeps its caption under it, with the way back to the table.
+  if (!state.readOnly) {
+    for (const block of csvFences(state, frontEnd, true)) {
+      hides.push(Decoration.widget({ widget: new CsvShowTableWidget(block), block: true, side: 1 }).range(block.to));
+    }
   }
 
   /*

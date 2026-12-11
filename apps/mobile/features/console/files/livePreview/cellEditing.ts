@@ -8,7 +8,7 @@
 
 import { ChangeSet, EditorSelection, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { planAddRow, planCellEdit } from "../tableEdit";
+import { PIPE_DIALECT, type GridDialect } from "./gridDialect";
 /*
   The marker rule, over a plain string. Lifted out of `markdownFormat.ts` so
   this file can run it against a cell's own text: `markdownFormat` imports this
@@ -30,6 +30,7 @@ import {
   dispatchPlan,
   drawnGrids,
   focusCell,
+  glyphOf,
   insertInCell,
   paintCell,
   placeCaret,
@@ -67,6 +68,8 @@ export function toggleMarkerInCell(view: EditorView, before: string, after: stri
 
   const wrap = active.closest<HTMLElement>(".cm-lp-grid");
   if (wrap === null) return false;
+  // A csv value is plain text: the chord is the cell's, and writes nothing.
+  if (!dialectOf(wrap).formats) return true;
   const row = Number(active.dataset.lpRow);
   const column = Number(active.dataset.lpColumn);
   if (!Number.isInteger(row) || !Number.isInteger(column)) return false;
@@ -87,9 +90,14 @@ export function toggleMarkerInCell(view: EditorView, before: string, after: stri
   const next = ChangeSet.of(plan.changes, text.length).apply(Text.of(text.split("\n"))).toString();
 
   active.textContent = next;
-  dispatchPlan(view, planCellEdit(view.state, span, next));
+  dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, next));
   selectInCell(active, plan.range.from, plan.range.to);
   return true;
+}
+
+/** The dialect a drawn grid reads and writes in. */
+function dialectOf(wrap: HTMLElement): GridDialect {
+  return drawnGrids.get(wrap)?.dialect ?? PIPE_DIALECT;
 }
 
 /**
@@ -186,7 +194,7 @@ export function makeCellEditable(
   const addRowBelow = (into: number): void => {
     const region = regionOf(view, wrap);
     if (region === null) return;
-    if (!dispatchPlan(view, planAddRow(view.state, region, row))) return;
+    if (!dispatchPlan(view, dialectOf(wrap).planAddRow(view.state, region, row))) return;
     moveTo(row + 1, into, "end");
   };
 
@@ -213,7 +221,7 @@ export function makeCellEditable(
     */
     const span = cellSpanNow(view, wrap, row, column);
     if (span === null) return;
-    const source = view.state.doc.sliceString(span.from, span.to).trim();
+    const source = dialectOf(wrap).cellSource(view.state, span);
     cell.classList.add("cm-lp-grid-source");
     cell.classList.remove("cm-lp-grid-empty");
     if ((cell.textContent ?? "") === source) return;
@@ -232,13 +240,13 @@ export function makeCellEditable(
     if (drawn === undefined) return;
     const runs =
       row === HEADER_ROW ? drawn.grid.header[column] : (drawn.grid.rows[row]?.[column] ?? []);
-    paintCell(cell, runs ?? [], drawn.grid.align[column] ?? null);
+    paintCell(cell, runs ?? [], drawn.grid.align[column] ?? null, glyphOf(drawn.grid, row, column));
   });
 
   cell.addEventListener("input", () => {
     const span = cellSpanNow(view, wrap, row, column);
     if (span === null) return;
-    dispatchPlan(view, planCellEdit(view.state, span, cell.textContent ?? ""));
+    dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
   });
 
   cell.addEventListener("paste", (event) => {
@@ -264,7 +272,7 @@ export function makeCellEditable(
     }
     const span = cellSpanNow(view, wrap, row, column);
     if (span === null) return;
-    dispatchPlan(view, planCellEdit(view.state, span, cell.textContent ?? ""));
+    dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
   });
 
   cell.addEventListener("keydown", (event) => {
@@ -333,9 +341,9 @@ export function makeCellEditable(
         lines, and otherwise something a person has to know to type.
       */
       if (shift) {
-        insertInCell(cell, "<br>");
+        insertInCell(cell, dialectOf(wrap).lineBreak);
         const span = cellSpanNow(view, wrap, row, column);
-        if (span !== null) dispatchPlan(view, planCellEdit(view.state, span, cell.textContent ?? ""));
+        if (span !== null) dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
         return;
       }
       if (row + 1 <= depth() - 1 && moveTo(row + 1, column, "end")) return;

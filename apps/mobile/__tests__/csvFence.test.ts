@@ -73,7 +73,8 @@ describe("which fences are drawn as a table", () => {
     const [fence] = csvFences(stateFor(NOTE));
     expect(fence.body).toBe(PLAN.slice(0, -1));
     expect(NOTE.slice(fence.from, fence.to)).toBe(`\`\`\`csv\n${PLAN}\`\`\``);
-    expect(widgets(stateFor(NOTE)).some((widget) => widget instanceof CsvFenceWidget)).toBe(true);
+    // A reader gets the drawing; a note being written gets the editable grid (`csvGridEditing.test.ts`).
+    expect(widgets(stateFor(NOTE, { readOnly: true })).some((widget) => widget instanceof CsvFenceWidget)).toBe(true);
   });
 
   test("the tag is read in any case, and only as the first word", () => {
