@@ -285,4 +285,62 @@ export const csvEmbedStyles = `
 }
 .cm-lp-grid-csv .cm-lp-grid-table td[data-lp-column="0"] { font-weight: 600; }
 .cm-lp-grid-cap { height: auto; padding: 6px 2px 0; }
+/*
+  A \`\`\`csv block being written (Dev approved the mock, 2026-12-11; artboard in the project's inline-blocks/): the
+  editable grid drawn exactly as the read-only csv block above is, with the handles hanging outside the frame rather
+  than inside it, and the caption the width of the table. The frame is drawn on the cells, so the gutter and the
+  strip of handles stay outside it. Scoped to the fence, so a pipe table keeps its own look.
+*/
+/*
+  One column as wide as the table and no wider, so the caption ends at the table's right edge. The block is a size
+  container so a table wider than the measure scrolls inside it (never the note sideways), and the caption stays
+  pinned to the visible width while it does, with Copy CSV and Show source in reach on a phone.
+*/
+.cm-lp-grid-fence {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  --csv-grid-gutter: ${Math.round(typeScale.ui * 1.2)}px;
+}
+.cm-lp-grid-fence .cm-lp-grid-cap { position: sticky; left: 0; box-sizing: border-box; max-width: 100cqw; }
+.cm-lp-grid-fence .cm-lp-grid-frame { border: none; border-radius: 0; background: none; }
+.cm-lp-grid-fence .cm-lp-grid-table { border-collapse: separate; border-spacing: 0; line-height: 18px; color: var(--lp-heading); }
+.cm-lp-grid-fence .cm-lp-grid-table [data-lp-row] {
+  box-sizing: border-box;
+  height: 34px;
+  min-width: 96px;
+  padding: 8px;
+  vertical-align: top;
+  border-top: 0;
+  border-right: 1px solid var(--lp-line);
+  border-bottom: 1px solid var(--lp-line);
+  background: var(--lp-bg);
+}
+.cm-lp-grid-fence .cm-lp-grid-table th[data-lp-row] {
+  height: 32px;
+  padding: 7px 8px;
+  font-weight: 500;
+  color: var(--lp-muted);
+  background: var(--lp-raised);
+  border-top: 1px solid var(--lp-line);
+}
+.cm-lp-grid-fence .cm-lp-grid-table [data-lp-row][data-lp-column="0"] { border-left: 1px solid var(--lp-line); min-width: 120px; }
+.cm-lp-grid-fence .cm-lp-grid-table th[data-lp-row][data-lp-column="0"] { border-top-left-radius: ${radii.card}px; }
+.cm-lp-grid-fence .cm-lp-grid-table th.cm-lp-grid-last { border-top-right-radius: ${radii.card}px; }
+.cm-lp-grid-fence .cm-lp-grid-table tbody tr:last-child td[data-lp-column="0"] { border-bottom-left-radius: ${radii.card}px; }
+.cm-lp-grid-fence .cm-lp-grid-table tbody tr:last-child td.cm-lp-grid-last { border-bottom-right-radius: ${radii.card}px; }
+.cm-lp-grid-fence .cm-lp-grid-table td[data-lp-column="0"] { font-weight: 600; }
+.cm-lp-grid-fence .cm-lp-grid-table tr > :first-child { padding-left: 0; }
+.cm-lp-grid-fence .cm-lp-grid-gutter, .cm-lp-grid-fence .cm-lp-grid-corner {
+  box-sizing: border-box;
+  width: var(--csv-grid-gutter);
+  min-width: var(--csv-grid-gutter);
+  max-width: var(--csv-grid-gutter);
+}
+/* With a pointer, the handles hang in the margin and the table lines up with the paragraph above it. */
+@media (pointer: fine) { .cm-lp-grid-fence.cm-lp-grid-live { margin-left: calc(-1 * var(--csv-grid-gutter)); } }
+.cm-lp-grid-fence .cm-lp-grid-controls { left: var(--csv-grid-gutter); }
+.cm-lp-grid-fence.cm-lp-grid-live .cm-lp-grid-cap { padding-left: calc(var(--csv-grid-gutter) + 2px); }
+@media (pointer: coarse) { .cm-lp-grid-fence { --csv-grid-gutter: ${Math.round(typeScale.ui * 1.9)}px; } }
+.cm-lp-csv-back { padding-top: 0; }
 `;

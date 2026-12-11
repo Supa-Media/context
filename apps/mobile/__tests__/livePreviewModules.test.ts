@@ -108,8 +108,8 @@ describe("the stylesheet is still one sheet, in its original order", () => {
     expect(css.startsWith("\n.cm-lp-h1, .cm-lp-h2, .cm-lp-h3, .cm-lp-h4, .cm-lp-h5, .cm-lp-h6 {\n")).toBe(
       true,
     );
-    // `csvEmbed/styles.ts`, appended after the project-list rules; it ends on the Markdown grid's CSV look (forms A1).
-    expect(css.endsWith(".cm-lp-grid-cap { height: auto; padding: 6px 2px 0; }\n")).toBe(true);
+    // `csvEmbed/styles.ts`, appended after the project-list rules; it ends on the csv block's editable grid (Dev, 2026-12-11).
+    expect(css.endsWith(".cm-lp-csv-back { padding-top: 0; }\n")).toBe(true);
   });
 
   test("the slices are joined without a seam", () => {
