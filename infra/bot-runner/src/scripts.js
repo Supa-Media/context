@@ -13,6 +13,8 @@ import { RUN_SECONDS } from "./ledger.js";
 export const BOT_USER = "1000:1000";
 export const HOME = "/home/bot";
 export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+const RUN_DIR = "/tmp/run";
+const INBOX = `${RUN_DIR}/inbox`;
 
 /** The MCP config for one run: Context, with the run's grant read from the environment. */
 export function mcpConfigOf(mcpUrl) {
@@ -23,36 +25,87 @@ export function mcpConfigOf(mcpUrl) {
   });
 }
 
-/** What the bot is asked to do: the items waiting for it, by kind and place. Their text is read through Context. */
-export function promptOf({ botName, cardPath, items }) {
-  const lines = (Array.isArray(items) ? items : []).slice(0, 50).map((item) => {
-    const where = [item.note && `note ${item.note}`, item.thread && `thread ${item.thread}`, item.from && `from ${item.from}`, item.topic && `"${item.topic}"`]
-      .filter(Boolean)
-      .join(", ");
-    return `- ${item.type}${where ? `: ${where}` : ""}`;
-  });
+/**
+ * The orchestrator's brief (`projects/bot-runner/brief.md`, decision 5, option A, Seyi 2026-12-11): one instance per
+ * bot owns its memory and mail, takes each ask, and hands every ask to a short-lived helper so asks run in parallel.
+ * It does no leg work itself. Asks reach it through `next-asks`, including mail that arrives while it runs.
+ */
+export function promptOf({ botName, cardPath }) {
   return [
     `You are ${botName}, a bot in a Context workspace, running on Cloudflare. Your card is ${cardPath}.`,
-    "Start with the Context tool `orient` with `for: bot`. Read your AGENTS.md and MEMORY.md beside your card and follow them.",
-    "Then work through what is waiting for you:",
-    ...(lines.length > 0 ? lines : ["- check your mail"]),
-    "Reply in each item's own thread. Before you finish, write what you learned to MEMORY.md, briefly.",
-    "This run ends after 45 minutes; leave work you cannot finish written down in your mail thread.",
+    "You are the orchestrator. You own your memory and your mail; helpers do the work.",
+    "1. Start with the Context tool `orient` with `for: bot`, then read AGENTS.md and MEMORY.md beside your card.",
+    `2. Run \`${RUN_DIR}/next-asks\` to get the asks waiting for you, one JSON line each (kind, note, thread, from).`,
+    "3. For each ask, start a `helper` agent in the background right away, with the ask and what it needs from your memory. Start all of them before you wait on any, so they run in parallel. Do not do an ask's work yourself.",
+    `4. While helpers work, run \`${RUN_DIR}/next-asks\` again: mail that arrives now comes to you there, and each new ask goes to a new helper. Stop when it prints \`none\` and every helper has finished.`,
+    "5. Check each helper replied in its ask's own thread. Then write what you learned to MEMORY.md, briefly.",
+    "The run ends after 45 minutes; anything unfinished is picked up by your next run.",
   ].join("\n");
 }
 
-const RUN_DIR = "/tmp/run";
+/** The one helper the orchestrator starts per ask (Claude Code's `--agents`). */
+export function helperAgentsOf(botName) {
+  return JSON.stringify({
+    helper: {
+      description: `Does one ask for ${botName} end to end and replies in its thread. Start one per ask, in the background, so asks run in parallel.`,
+      prompt: [
+        `You are a helper of ${botName}, a bot in a Context workspace. You get exactly one ask.`,
+        "Read the ask's note and thread through Context, do the work, and reply in that thread as the bot.",
+        "Do not take other asks and do not write MEMORY.md; the orchestrator owns both.",
+        "Finish with two lines for the orchestrator: what you did, and anything it should remember.",
+      ].join("\n"),
+    },
+  });
+}
 
-/** Starts Claude Code in the background; it writes its JSON result and exit code under `/tmp/run`. */
+/**
+ * Prints the asks that arrived since its last call, one JSON line each, waiting up to its first argument in seconds
+ * (default 120) for one; prints `none` when nothing came. Each ask is printed once.
+ */
+const NEXT_ASKS = [
+  "#!/bin/bash",
+  `mkdir -p ${INBOX} ${RUN_DIR}/taken`,
+  'end=$((SECONDS + ${1:-120}))',
+  "shopt -s nullglob",
+  "while :; do",
+  `  files=(${INBOX}/*.json)`,
+  '  if [ ${#files[@]} -gt 0 ]; then',
+  `    for f in "\${files[@]}"; do cat "$f"; echo; mv "$f" ${RUN_DIR}/taken/; done`,
+  "    exit 0",
+  "  fi",
+  '  if [ $SECONDS -ge $end ]; then echo none; exit 0; fi',
+  "  sleep 2",
+  "done",
+].join("\n");
+
+/** Puts one ask in the inbox from `ITEM` (never an argument); the orchestrator's `next-asks` picks it up. */
+export function inboxCommand() {
+  return ["bash", "-c", `mkdir -p ${INBOX} && f=${INBOX}/$(date +%s%N)-$RANDOM && printf '%s' "$ITEM" > "$f.tmp" && mv "$f.tmp" "$f.json"`];
+}
+
+/** Prints the asks nobody took, one JSON line each, so the next run gets them. */
+export function leftoverCommand() {
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done`];
+}
+
+/**
+ * Starts the orchestrator in the background; it writes its JSON result and exit code under `/tmp/run`. The asks
+ * already waiting (`ITEMS`, JSON lines) go into its inbox first, as any later mail does.
+ */
 export function runCommand() {
   const script = [
     "set -u",
-    `rm -rf ${RUN_DIR} && mkdir -p ${RUN_DIR} && cd ${HOME}/work`,
+    `rm -rf ${RUN_DIR} && mkdir -p ${INBOX} ${RUN_DIR}/taken && cd ${HOME}/work`,
+    `cat > ${RUN_DIR}/next-asks <<'NEXT_ASKS'`,
+    NEXT_ASKS,
+    "NEXT_ASKS",
+    `chmod +x ${RUN_DIR}/next-asks`,
+    `i=0; printf '%s\n' "$ITEMS" | while IFS= read -r line; do [ -n "$line" ] && i=$((i+1)) && printf '%s' "$line" > ${INBOX}/0-$i.json; done`,
     `printf '%s' "$MCP_CONFIG" > ${RUN_DIR}/mcp.json`,
     `printf '%s' "$PROMPT" > ${RUN_DIR}/prompt.txt`,
     "(",
     `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format json --model "$MODEL"` +
-      ` --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
+      ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
       ` > ${RUN_DIR}/out.json 2> ${RUN_DIR}/err.log < /dev/null`,
     `  echo $? > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
     ") > /dev/null 2>&1 &",
@@ -70,6 +123,21 @@ export function resultCommand() {
   const read = `const o=JSON.parse(require("fs").readFileSync("${RUN_DIR}/out.json","utf8"));` +
     `console.log(JSON.stringify({usage:o.usage??null,subtype:o.subtype??null,is_error:o.is_error===true,num_turns:o.num_turns??null}))`;
   return ["bash", "-c", `node -e '${read}' 2>/dev/null || echo '{}'`];
+}
+
+/** JSON lines back to items; anything unreadable is dropped. */
+export function itemsOf(text) {
+  return String(text)
+    .split("\n")
+    .map((line) => {
+      try {
+        const item = JSON.parse(line);
+        return item && typeof item === "object" && typeof item.type === "string" ? item : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter((item) => item !== null);
 }
 
 export function parseResult(text) {
