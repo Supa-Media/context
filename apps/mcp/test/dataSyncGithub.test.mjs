@@ -50,7 +50,7 @@ import assert from "node:assert/strict";
 import { SYNC_EVERY_MS } from "../src/data/sync/object.js";
 import { READ_ONLY, installState, readInstallState } from "../src/data/connect/githubApp.js";
 import { sealConnection } from "../src/data/connect/seal.js";
-import { deployRow, fillDeployed, mergeShas, picksOf, pullRequestRow } from "../src/data/connect/github.js";
+import { GITHUB_SETS, deployRow, fillDeployed, mergeShas, picksOf, pullRequestRow } from "../src/data/connect/github.js";
 import { skip, NOW, SECRET, world, send, dataObject, roleOf } from "./dataSyncWorld.mjs";
 import { CLIENT_ID, CLIENT_SECRET, CALLBACK, USER_TOKEN, INSTALL_TOKEN, INSTALLATION, CODE, ABOUT, CI_RUN, DEPLOY_RUN, withGithubApp, withSource, pr, github, start, finish, sheet, stateOf, logsOf, installed, firstRun } from "./dataSyncGithubWorld.mjs";
 
@@ -365,19 +365,19 @@ test("Deploy to Production runs are read on every branch: no branch param, the w
 test("each workflow-runs read keeps its own window: kept default-branch runs don't cut the deploy read to a day", { skip }, async () => {
   const w = await world();
   const { ids, seen, state } = await installed(w);
-  const runFloor = NOW - 30 * 86_400_000;
+  const runFloor = NOW - GITHUB_SETS[2].keepDays * 86_400_000;
   const kept = [
     "id,repo,workflow,branch,started,finished,conclusion",
     "4001,supa/app,CI,main,2026-11-24T12:00:00Z,2026-11-24T12:05:00Z,success",
-    "4002,supa/app,CI,main,2026-10-28T00:00:00Z,2026-10-28T00:05:00Z,success",
+    "4002,supa/app,CI,main,2026-11-14T00:00:00Z,2026-11-14T00:05:00Z,success",
   ].join("\n");
   await w.alice.bucket.put(`files/${ids.runs}.csv`, `${kept}\n`);
   const last = await firstRun(w, state);
   assert.equal(last.outcome, "ok", JSON.stringify(last));
   const created = (path) => seen.filter((call) => call.path === path).map((call) => call.query.get("created"));
   // The default-branch read: a day before its newest kept run, then the history back to the floor.
-  assert.deepEqual(created("/repos/supa/app/actions/runs"), [">=2026-11-23T12:00:00.000Z", `${new Date(runFloor).toISOString()}..2026-10-28T00:00:00.000Z`]);
-  // The deploy read has no kept rows of its own yet, so it reads the whole 30 days.
+  assert.deepEqual(created("/repos/supa/app/actions/runs"), [">=2026-11-23T12:00:00.000Z", `${new Date(runFloor).toISOString()}..2026-11-14T00:00:00.000Z`]);
+  // The deploy read has no kept rows of its own yet, so it reads the whole kept window.
   assert.deepEqual(created("/repos/supa/app/actions/workflows/11/runs"), [`>=${new Date(runFloor).toISOString()}`]);
 });
 
