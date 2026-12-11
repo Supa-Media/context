@@ -45,7 +45,7 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
     setOpen(open === id ? null : id);
   };
   const billing =
-    run.billing === "subscription" ? (
+    run.billing === "subscription" && open !== "billing" ? (
       <Text variant="tree" style={styles.value} numberOfLines={1}>
         {`${billingWords(run)} · `}
         <TextLink
@@ -154,7 +154,10 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
           <OptionRows label="Billing" options={BILLINGS.map((each) => ({ id: each, label: BILLING_LABEL[each], meta: BILLING_META[each] }))} value={draft.billing} onPick={(billing) => put({ billing, plan: billing === "subscription" ? (draft.plan ?? "max-20x") : null })} testID="bot-run-billing" />
           {draft.billing === "subscription" ? (
             <>
-              <Ways<Plan> label="Plan" options={PLANS.map((each) => ({ id: each, label: PLAN_SHORT[each] }))} value={draft.plan ?? "max-20x"} onPick={(plan) => put({ plan })} testID="bot-run-plan" />
+              <View style={styles.labelled}>
+                <Text variant="treeMeta">Plan</Text>
+                <Ways<Plan> label="Plan" options={PLANS.map((each) => ({ id: each, label: PLAN_SHORT[each] }))} value={draft.plan ?? "max-20x"} onPick={(plan) => put({ plan })} testID="bot-run-plan" />
+              </View>
               <ClaudeConnect io={io} bot={slug} autoStart={reconnect} label={sub ? "Reconnect Claude account" : "Connect Claude account"} onDone={(ends) => onSealed({ saved: true, billing: "subscription", ends })} testID="bot-run-connect" />
             </>
           ) : (
@@ -187,6 +190,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    labelled: { gap: space.x1 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },

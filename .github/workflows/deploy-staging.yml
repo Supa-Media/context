@@ -314,14 +314,15 @@ jobs:
       # By package name: a bare path selector (`./apps/mcp...`) takes the
       # directory without its workspace dependencies, which left the gateway
       # without @context/collaboration's yjs (staging run 37667608603).
-      - run: |
-          set -euo pipefail
-          filters=(--filter "${PACKAGE}...")
-          if [ "$WORKER" = "mcp" ]; then filters+=(--filter "@context/site-shots..." --filter "@context/bot-runner..."); fi
-          pnpm install "${filters[@]}" --frozen-lockfile
+      - name: Install this Worker's dependencies
         env:
           PACKAGE: ${{ matrix.worker.package }}
-          WORKER: ${{ matrix.worker.name }}
+          WORKER_NAME: ${{ matrix.worker.name }}
+        run: |
+          set -euo pipefail
+          filters=(--filter "${PACKAGE}...")
+          if [ "$WORKER_NAME" = "mcp" ]; then filters+=(--filter "@context/site-shots..." --filter "@context/bot-runner..."); fi
+          pnpm install "${filters[@]}" --frozen-lockfile
       # The gateway binds the screenshot browser (infra/site-shots) as a
       # service, and Cloudflare refuses a binding to a script that does not
       # exist, so that Worker deploys first, in this same job.
