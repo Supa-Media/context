@@ -575,3 +575,4 @@ test/bindingRefresh.test.mjs
 test/mailRedeliver.test.mjs
 test/mailArrived.test.mjs
 test/botRunnerGate.test.mjs
+test/botRunMcp.test.mjs
