@@ -35,6 +35,7 @@ import { isSpeaker, lookUpBot, speakerOf } from "./botCards.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import { toolBotRun } from "../../botRunner/mcpAct.js";
 
 const { BOT_KINDS, MODE_ORDER, botLabel, knownModes, mailJoinName } = areaBots;
 const { botShortName, botsHome, parseWorksInEntry, worksInLine } = areaRoutines;
@@ -157,14 +158,17 @@ function worksInOf(value, root) {
  * @param {any} rules
  * @param {any} overrides
  * @param {Record<string, any>} args
+ * @param {any} [session] the routed caller's session (`tools/session.js`), for `bot_run`.
  */
-export async function toolSetArea(store, scope, rules, overrides, args) {
+export async function toolSetArea(store, scope, rules, overrides, args, session) {
   // A bot binding its own login needs no area (`botBind.js`); with an area, the rest is done first.
   // A bot's whole setup in one call, from its own main chat (`botBind.js` `toolSetupBot`); it takes no area.
   // A bot's helper acts as its bot's grant, but never binds, sets a webhook or starts a helper (`botHelpers.js`).
   const refused = helperRefusal(store, args);
   if (refused) return refused;
   // A bot starting or ending a helper for deep work (`botHelpers.js`); it takes no area.
+  // A bot's Run and Spend, its own person's (`botRunner/mcpAct.js`); it takes no area.
+  if (args?.bot_run !== undefined) return await toolBotRun(store, args.bot_run, session);
   if (args?.start_helper !== undefined) return await toolStartHelper(store, scope, rules, overrides, args.start_helper);
   if (args?.end_helper !== undefined) return await toolEndHelper(store, scope, rules, overrides, args.end_helper);
   if (args?.setup_bot !== undefined) return await toolSetupBot(store, scope, rules, overrides, args.setup_bot);

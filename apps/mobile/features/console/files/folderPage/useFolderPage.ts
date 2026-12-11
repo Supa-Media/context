@@ -39,7 +39,7 @@ export interface FolderPageHost {
   readonly source: FolderListSource;
   /** The reader's delegate seat, for the bots page's bar (`areas/DelegateBar.tsx`); absent where the gateway can't be asked. */
   readonly seat?: SeatIO;
-  /** The bot runner's IO, set only while the `bots.runner` flag is on for the reader (`areas/useBotRunIO.ts`). */
+  /** The bot runner's IO (`areas/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;

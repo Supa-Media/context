@@ -1,8 +1,9 @@
 # A bot can run on Cloudflare, and its keys are opened only for one run (2026-12-11)
 
 Project SUPA-208, decided by Seyi on 2026-12-11 (6:52 AM ET, decisions 1 to 5 all option A) with the design of 7:30 AM
-ET. A bot whose card says `runs_on: cloudflare` is run by Context instead of on its person's computer. Behind the
-`bots.runner` flag, off by default and on for staff; existing bots stay self-hosted until their person switches
+ET. A bot whose card says `runs_on: cloudflare` is run by Context instead of on its person's computer. It went on for
+staff behind the `bots.runner` flag and launched to everyone the same day (Dev, 10:48 AM ET: "just enable for
+everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's off switch. Existing bots stay self-hosted until their person switches
 "Runs on" in the bot's panel.
 
 - **Where it runs.** `infra/bot-runner`: a Worker with no address, one Durable Object per bot
@@ -30,11 +31,16 @@ ET. A bot whose card says `runs_on: cloudflare` is run by Context instead of on 
   Spend is estimated at list price from each run's token counts, with cache writes at 1.25 times and cache reads at
   a tenth of the input price, also for a subscription, which shows no plan-window percentage in v1. A bot at its
   limit is paused, mails its person once that day, and "Raise for today" adds $5 until midnight ET.
+- **An agent does all of it too** (Dev, 2026-12-11: "we really need to be ai native"). The run settings are card
+  lines `write` changes; `manage set_area { bot_run }` reads the day's spend, raises the limit, and does the Claude
+  sign-in (it answers the sign-in link for the person, and takes back the code they paste), through the same code as
+  the panel. A key is never taken through it: `bot_run { op: "key" }` answers a link to the bot's page, where the
+  person pastes the key in its Keys row, so it never passes through a model.
 
 What a simplification would cost: a credential kept in the runner's object would sit in storage no request
 authorizes; a runner that trusted the ids it was handed would run one person's bot with another's key; mail text
 sent to the runner would copy note bodies out of the workspace object. Tests:
-`apps/mcp/test/botRunnerGate.test.mjs`, `apps/mcp/test/botRuns.test.mjs`,
+`apps/mcp/test/botRunnerGate.test.mjs`, `apps/mcp/test/botRunMcp.test.mjs`, `apps/mcp/test/botRuns.test.mjs`,
 `apps/convex/__tests__/botRunGrants.test.ts`, `infra/bot-runner/test/runner.test.mjs`, `infra/bot-runner/test/orchestrator.test.mjs` (two asks in parallel through
 helpers, and a mid-run ask reaching a helper in the same run) and
 `apps/mobile/__tests__/botRunner.test.ts`.

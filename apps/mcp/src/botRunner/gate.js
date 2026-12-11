@@ -4,7 +4,7 @@
  *
  * - `POST /runner/start` `{workspaceId, bot, owner, botName, spentUsd, raisedUsd, pausedMailed}` → `{run}` or `{skip}`.
  *   The control plane mints a short-lived grant for the bot's person, bound to this one bot (`/gateway/bots/run-grant`,
- *   60 minutes, like a Tex job's). The gateway then reads, as that person: the `bots.runner` flag, the bot's card (it
+ *   60 minutes, like a Tex job's). The gateway then reads, as that person: the bot's card (it
  *   must be theirs and say `runs_on: cloudflare` with a harness v1 can start), today's spend against its daily limit,
  *   and its credential, opened from the vault here and handed to this run alone. Nothing is kept: no credential is in
  *   the runner's Durable Object, and the grant ends with the run. A bot at its limit is paused, and its person is
@@ -18,12 +18,10 @@
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
-import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
-import { BOT_RUNNER_FLAG } from "./appRoute.js";
 import { runnerCard } from "./cards.js";
 import { harnessEnv, openCredential } from "./credential.js";
 
@@ -83,7 +81,6 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   try {
     session = await resolve(grant.accessToken, null, controlPlane);
     if (session.workspaceId !== body.workspaceId) return end("wrong workspace");
-    if (!flagOn(session, BOT_RUNNER_FLAG)) return end("flag off");
     store = await openStore(session, env, controlPlane);
     store.actor = actorFor(session);
   } catch {

@@ -44,7 +44,7 @@ function randomHex(bytes) {
 /** Refused for a helper's own token: a helper never starts helpers, binds a bot or sets a webhook. */
 export function helperRefusal(store, args) {
   if (!store?.actor?.helper) return null;
-  const blocked = ["start_helper", "bind_bot", "setup_bot", "webhook", "test_webhook"].find((key) => args?.[key] !== undefined);
+  const blocked = ["start_helper", "bind_bot", "setup_bot", "webhook", "test_webhook", "bot_run"].find((key) => args?.[key] !== undefined);
   return blocked === undefined ? null : toolError(`refused: you are a helper (${helperShownName(store.actor.helper.name, store.actor.helper.botName)}), so ${blocked} is your bot's to do. Ask it in your note's mail.`);
 }
 
