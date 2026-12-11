@@ -60,6 +60,8 @@ import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
 import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
+import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
+import { useFlag } from "../../../flags/useFlag";
 
 /** Filed today before `activity.md` has answered: nothing, one array so Inbox does not redraw. */
 const NO_ENTRIES: readonly InboxActivity[] = [];
@@ -165,6 +167,10 @@ export function BrowseDocument({
   const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // project comments and lifecycle, on for everyone
   // The bots page's delegate bar asks the gateway, which knows whether the seat is on for this reader (SUPA-194).
   const seat = useSeatIO(data.visitor !== undefined ? undefined : current?.id);
+  // The bot runner on the bots page (SUPA-208): only while `bots.runner` is on for this reader.
+  const runnerOn = useFlag("bots.runner");
+  const botRunIO = useBotRunIO(data.visitor !== undefined ? undefined : current?.id);
+  const botRun = runnerOn ? botRunIO : undefined;
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
@@ -180,9 +186,10 @@ export function BrowseDocument({
               .filter((word) => word !== ""),
             ...(tasks === undefined ? {} : { tasks }),
             ...(seat === undefined ? {} : { seat }),
+            ...(botRun === undefined ? {} : { botRun }),
             ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
           },
-    [folderLists, current?.id, current?.kind, people, memberNames, tasks, seat, editing, commentsHost, lifecycleHost],
+    [folderLists, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, editing, commentsHost, lifecycleHost],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.

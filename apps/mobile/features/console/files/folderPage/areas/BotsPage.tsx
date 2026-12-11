@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -33,6 +33,13 @@ import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
 import { helpersOf, liveLine } from "./botHelpers";
+import { newBotMailName } from "@context/shared/src/botFolders.cjs";
+import { agentName } from "../agents";
+import { botCardsIn } from "./seat";
+import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
+import { botSetupPrompt } from "./PanelBotFields";
+import { appForHarness, draftChanges } from "./runSetup";
+import type { BotRunIO } from "./useBotRunIO";
 
 export interface BotsPageProps {
   root: string;
@@ -55,7 +62,9 @@ export interface BotsPageProps {
   /** The workspace's people, for whose a new bot is. */
   people?: OwnerSearch;
   /** Adds a Grok bot: its name to the workspace's agents and its card here; absent for somebody who may not. */
-  addBot?: (name: string, whose: string, app: string) => Promise<string | null>;
+  addBot?: (name: string, whose: string, app: string, extra?: PropertyChanges) => Promise<string | null>;
+  /** The bot runner's IO, only while its flag is on for the reader (`projects/bot-runner`): spend, run setup, Add a bot in the panel. */
+  run?: BotRunIO;
   /** The workspace's id, for the panel's mail saves and the bot's health; absent in a fixture. */
   workspaceId?: string;
   /** The workspace's `@handle`, named in what Refresh asks. */
@@ -96,7 +105,7 @@ export function useThreads(paths: readonly string[], read: BotsPageProps["read"]
 }
 
 export function BotsPage(props: BotsPageProps) {
-  const { hooks, routineState = null, seat, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace } = props;
+  const { hooks, routineState = null, seat, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace } = props;
   const styles = useThemedStyles(makeStyles);
   // A bot with a saved webhook is reached by it, whatever its card says (`bots.ts` `withHooks`); every bot's health, for
   // everyone who can see the page (Dev, 2026-11-27: "see the health of each bot at a glance, even if I dont own the bot").
@@ -108,6 +117,8 @@ export function BotsPage(props: BotsPageProps) {
   // "+ Add a bot" under the list, the same form an area's Owner menu opens (the owner, 2026-11-26: "no way to add new
   // bots on this page?"); the reader is offered first as whose it is.
   const [adding, setAdding] = useState(false);
+  // Under the bot runner flag, "+ Add a bot" opens its steps in the side panel instead (`AddBotPanel.tsx`).
+  const [addPanel, setAddPanel] = useState(false);
   const known = usePeopleList(people, adding);
   const whoseChoices = me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
   // `only` is a bot's own folder (`bots/shyoh/muse`), or an owner's (`bots/shyoh`), whose bots are listed (bots grouped
@@ -123,18 +134,44 @@ export function BotsPage(props: BotsPageProps) {
 
   // The bot shows in the side panel where the page has one; on a phone it takes the page's place.
   const slot = useRef(panelSlot()).current;
-  const panel =
-    bot === undefined
+  // Drawn in the page's place on a phone: under the runner flag it is kept inside the screen (16 gutters each side).
+  const screen = useWindowDimensions().width;
+  const inPlace = run === undefined ? (compact ? 360 : 560) : Math.min(compact ? 360 : 560, Math.max(280, screen - 32));
+  const addProps: Omit<AddBotPanelProps, "width"> | null =
+    !addPanel || run === undefined || addBot === undefined || me === undefined
       ? null
-      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, onClose: () => (listOnly === undefined ? setSelected(null) : open(botsFolder(root))) };
+      : {
+          io: run,
+          mailFor: (name) => newBotMailName(botCardsIn(root, notes), name, me),
+          create: async (d) => {
+            const named = agentName(d.name);
+            if ("problem" in named) return { error: named.problem };
+            const mail = newBotMailName(botCardsIn(root, notes), named.name, me);
+            const why = await addBot(named.name, me, appForHarness(d.harness), draftChanges(d));
+            return why === null ? { mail } : { error: why };
+          },
+          promptFor: (mail) => {
+            const made = bots.find((each) => each.slug === mail);
+            return made === undefined ? null : botSetupPrompt(made.card, [], workspace, made.card.path);
+          },
+          onClose: () => setAddPanel(false),
+        };
+  const panel =
+    addProps !== null && listOnly === undefined
+      ? { add: addProps }
+      : bot === undefined
+      ? null
+      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run }), onClose: () => (listOnly === undefined ? setSelected(null) : open(botsFolder(root))) };
   useEffect(() => slot.set(panel));
-  const panelOpen = bot !== undefined && onPanel !== undefined && listOnly === undefined;
+  const panelOpen = (bot !== undefined || addProps !== null) && onPanel !== undefined && listOnly === undefined;
   useEffect(() => {
     onPanel?.(panelOpen ? (width: number) => <PanelSlotView slot={slot} width={width} /> : null);
   }, [onPanel, panelOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
 
-  if (panel !== null && (onPanel === undefined || listOnly !== undefined)) return <AnyBotPanel {...panel} width={compact ? 360 : 560} />;
+  if (panel !== null && "add" in panel) {
+    if (onPanel === undefined) return <AddBotPanel {...(addProps as Omit<AddBotPanelProps, "width">)} width={inPlace} />;
+  } else if (panel !== null && (onPanel === undefined || listOnly !== undefined)) return <AnyBotPanel {...panel} width={inPlace} />;
   if (listOnly !== undefined) {
     return (
       <Text variant="treeMeta" style={styles.muted} testID="bot-page-missing">
@@ -168,7 +205,7 @@ export function BotsPage(props: BotsPageProps) {
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </Text>
           {list.map((each) => (
-            <BotRow key={each.slug} compact={compact} bot={each} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={each.slug === selected} onPress={() => setSelected(each.slug === selected ? null : each.slug)} />
+            <BotRow key={each.slug} compact={compact} bot={each} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && each.slug === selected} onPress={() => { setAddPanel(false); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
         </View>
       ))}
@@ -188,9 +225,13 @@ export function BotsPage(props: BotsPageProps) {
         />
       ) : (
         <Pressable
-          onPress={() => setAdding(true)}
+          onPress={() => {
+            if (run === undefined || me === undefined) return setAdding(true);
+            setSelected(null);
+            setAddPanel(true);
+          }}
           accessibilityRole="button"
-          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, styles.addRow, hovered && styles.rowOn]}
+          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, styles.addRow, (hovered || addPanel) && styles.rowOn]}
           testID="bots-add"
         >
           <Text variant="tree" style={styles.addWord}>

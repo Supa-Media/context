@@ -24,6 +24,7 @@
  */
 
 import type { SeatIO } from "./areas/DelegateBar";
+import type { BotRunIO } from "./areas/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
 import { isProjectsFolder } from "./model";
@@ -38,6 +39,8 @@ export interface FolderPageHost {
   readonly source: FolderListSource;
   /** The reader's delegate seat, for the bots page's bar (`areas/DelegateBar.tsx`); absent where the gateway can't be asked. */
   readonly seat?: SeatIO;
+  /** The bot runner's IO, set only while the `bots.runner` flag is on for the reader (`areas/useBotRunIO.ts`). */
+  readonly botRun?: BotRunIO;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
   /** The workspace's people: the owners offered where there is no server to search (`FolderListSource.searchOwners`). */

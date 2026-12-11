@@ -1,0 +1,122 @@
+/**
+ * The bot runner's reads and sets for the Bots page (`projects/bot-runner`, SUPA-208): `POST /app/bots/run` beside the
+ * MCP endpoint, with the console grant, as `useSeatIO.ts` asks `/files/seat`. A key or a Claude sign-in code passes
+ * through here once, in the request body, to the gateway, which seals it in the workspace's vault; nothing keeps it.
+ *
+ * Injectable: the page takes any `BotRunIO`, so a fixture or a test hands in its own.
+ */
+
+import type { Id } from "@context/convex/_generated/dataModel";
+import { useMemo, useRef } from "react";
+import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
+import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
+import { MCP_ENDPOINT } from "../../../placeholderData";
+import type { RunKey, RunNow, RunState, RunStatus } from "./runSetup";
+
+export type Refused = { readonly error: string };
+
+export interface BotRunIO {
+  /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
+  status(bot: string): Promise<RunStatus | null>;
+  /** Adds the raise step to today's limit. */
+  raise(bot: string): Promise<{ raisedUsd: number } | Refused>;
+  /** Seals a new API key (or a Claude token) for the bot; answers its last four characters. */
+  key(bot: string, billing: string, secret: string): Promise<{ ends: string | null } | Refused>;
+  /** Starts a Claude sign-in: the page to open, and the id the code is finished with. */
+  loginStart(bot: string): Promise<{ loginId: string; url: string } | Refused>;
+  loginFinish(bot: string, loginId: string, code: string): Promise<{ ends: string | null } | Refused>;
+}
+
+/** `POST /app/bots/run` beside the MCP endpoint, or null for one this build cannot reach. */
+export function botRunUrl(mcpEndpoint: string): string | null {
+  try {
+    const parsed = new URL(mcpEndpoint);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return `${parsed.origin}/app/bots/run`;
+  } catch {
+    return null;
+  }
+}
+
+const STATES: readonly RunState[] = ["idle", "waiting", "running", "paused", "off"];
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const textOr = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
+const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
+
+/** The gateway's status answer as the page reads it, or null for anything else. */
+export function runStatusOf(body: unknown): RunStatus | null {
+  const raw = record(body);
+  if (raw === null || typeof raw.on !== "boolean") return null;
+  if (!raw.on) return { on: false };
+  const run = record(raw.run) ?? {};
+  const key = record(raw.key) ?? {};
+  const state = STATES.find((each) => each === run.state) ?? "idle";
+  const now: RunNow = {
+    state,
+    spentUsd: num(run.spentUsd),
+    raisedUsd: num(run.raisedUsd),
+    tokensIn: num(run.tokensIn),
+    tokensOut: num(run.tokensOut),
+    runsToday: num(run.runsToday),
+    lastRunAt: typeof run.lastRunAt === "number" ? run.lastRunAt : null,
+    lastError: textOr(run.lastError),
+  };
+  const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
+  return { on: true, run: now, key: sealed };
+}
+
+/** What a refusal says: the gateway's own words, else a plain line. */
+export function refusalOf(answer: { status: number; body: unknown } | null, fallback: string): Refused {
+  const said = record(answer?.body)?.message;
+  return { error: typeof said === "string" && said !== "" ? said : fallback };
+}
+
+type Ask = (body: Record<string, unknown>) => Promise<{ status: number; body: unknown } | null>;
+
+/** The IO over one `ask`, separate from the grant so a test can drive it. */
+export function botRunIOOver(ask: Ask): BotRunIO {
+  const call = (body: Record<string, unknown>) => ask(body).catch(() => null);
+  const ok = (answer: { status: number; body: unknown } | null) => (answer?.status === 200 ? record(answer.body) : null);
+  return {
+    status: async (bot) => {
+      const answer = await call({ op: "status", bot });
+      return answer?.status === 200 ? runStatusOf(answer.body) : null;
+    },
+    raise: async (bot) => {
+      const answer = await call({ op: "raise", bot });
+      const body = ok(answer);
+      return body?.ok === true ? { raisedUsd: num(body.raisedUsd) } : refusalOf(answer, "That didn't raise it. Try again.");
+    },
+    key: async (bot, billing, secret) => {
+      const answer = await call({ op: "key", bot, billing, secret });
+      const body = ok(answer);
+      return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That key wasn't saved. Try again.");
+    },
+    loginStart: async (bot) => {
+      const answer = await call({ op: "login-start", bot });
+      const body = ok(answer);
+      return typeof body?.loginId === "string" && typeof body.url === "string" ? { loginId: body.loginId, url: body.url } : refusalOf(answer, "Claude's sign-in didn't start. Try again.");
+    },
+    loginFinish: async (bot, loginId, code) => {
+      const answer = await call({ op: "login-finish", bot, loginId, code });
+      const body = ok(answer);
+      return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
+    },
+  };
+}
+
+export const BOT_RUN_TIMEOUT_MS = 20_000;
+
+/** The live IO for a workspace, or undefined where the gateway can't be asked. */
+export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefined {
+  const latest = useConsoleGrant();
+  const grant = useRef(latest);
+  grant.current = latest;
+  return useMemo(() => {
+    const url = botRunUrl(MCP_ENDPOINT);
+    if (workspaceId === undefined || url === null) return undefined;
+    const id = workspaceId as Id<"workspaces">;
+    const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
+    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: BOT_RUN_TIMEOUT_MS }));
+  }, [workspaceId]);
+}

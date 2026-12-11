@@ -5,8 +5,10 @@
 
 import { useSyncExternalStore } from "react";
 import { AnyBotPanel, type AnyBotPanelProps } from "./LiveBotPanel";
+import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
 
-type Held = Omit<AnyBotPanelProps, "width"> | null;
+/** A bot's panel, or Add a bot in the same panel (the bot runner flag). */
+type Held = Omit<AnyBotPanelProps, "width"> | { readonly add: Omit<AddBotPanelProps, "width"> } | null;
 
 export function panelSlot() {
   let current: Held = null;
@@ -26,5 +28,6 @@ export function panelSlot() {
 
 export function PanelSlotView({ slot, width }: { slot: ReturnType<typeof panelSlot>; width: number }) {
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
-  return props === null ? null : <AnyBotPanel {...props} width={width} />;
+  if (props === null) return null;
+  return "add" in props ? <AddBotPanel {...props.add} width={width} /> : <AnyBotPanel {...props} width={width} />;
 }

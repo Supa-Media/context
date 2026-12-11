@@ -32,6 +32,12 @@ import { BotScorecardView } from "./BotScorecardView";
 import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName";
+import { StatusWords } from "../../../../design/components/StatusWords";
+import { runOfCard } from "./runSetup";
+import { BotSpend } from "./BotSpend";
+import { BotRunRows } from "./BotRunRows";
+import { useBotRun } from "./useBotRun";
+import type { BotRunIO } from "./useBotRunIO";
 import { noteStarted, refreshBot, refreshedThisSession, refreshesVersion, startedMail, subscribeRefreshes } from "./refreshBot";
 
 export interface BotPanelProps {
@@ -55,6 +61,8 @@ export interface BotPanelProps {
   chooseMany: (target: string, changes: PropertyChanges, creates: boolean) => Promise<string | null>;
   open: (path: string) => void;
   onClose: () => void;
+  /** The bot runner's IO, only while its flag is on for the reader: its spend and how it runs (`BotSpend.tsx`). */
+  run?: BotRunIO;
 }
 
 type Tab = "activity" | "works" | "routines" | "mail";
@@ -65,7 +73,7 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: "mail", label: "Mail" },
 ];
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [tab, setTab] = useState<Tab>("activity");
@@ -88,6 +96,11 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const hasMine = mine !== null && (notes.some((note) => note.path === mine) || sent === mine || startedMail(mine));
   const canWrite = canEdit && create !== undefined && me !== undefined && mine !== null;
   const editsCaps = canEdit && bot.mine;
+  // The runner's status; nothing new is drawn until it answers `on` (`useBotRun.ts`).
+  const runner = useBotRun(run, bot.slug);
+  const live = run !== undefined && runner.status?.on === true ? runner.status : null;
+  const settings = bot.run ?? runOfCard({}, bot.card.bot);
+  const writeRun = (changes: PropertyChanges) => chooseMany(bot.card.path, changes, false);
   // A conversation opens in Agent Mail where the console has it, else as its note (Dev2, 2026-11-26).
   const mailRoute = useMailRoute();
   const openMail = (path: string) => (mailRoute === undefined ? open(path) : mailRoute.openThread(path));
@@ -166,9 +179,15 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           even if I dont own the bot"). */}
       {/* Its card's facts sit under its health, and show while its health is still being read. */}
       <View style={styles.health} testID="bot-panel-health">
+        {/* At its daily limit the runner paused it and mailed its person (`projects/bot-runner`). */}
+        {live?.run.state === "paused" ? (
+          <StatusWords tone="waiting" variant="tree" testID="bot-run-paused">
+            Paused at limit, owner mailed
+          </StatusWords>
+        ) : null}
         {health === undefined ? null : (
           <>
-            <HealthWord health={health} strong />
+            {live?.run.state === "paused" ? null : <HealthWord health={health} strong />}
             <Text variant="treeMeta" style={styles.healthWhy}>{health.why}</Text>
             {health.routines === null ? null : <Text variant="treeMeta" style={styles.healthWhy}>{health.routines}</Text>}
             <View style={styles.indent}>
@@ -177,10 +196,11 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           </>
         )}
         <Text variant="treeMeta" style={[styles.healthWhy, health === undefined && styles.noIndent]} testID="bot-panel-card">
-          {facts.runs}
+          {live !== null && settings.runsOn === "cloudflare" ? "Runs on Cloudflare" : facts.runs}
           {facts.backup === null ? " · No backup" : facts.backupRefused === null ? ` · Backup ${facts.backup}` : null}
           {facts.backupRefused === null ? null : <Text variant="treeMeta" style={styles.warn}>{` · Backup ${facts.backup} ignored: ${facts.backupRefused}`}</Text>}
         </Text>
+        {live === null ? null : <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} />}
       </View>
 
       {/* How much it is asked and how it answers, under its health (projects/bot-scorecard, Seyi, 2026-12-01). */}
@@ -207,7 +227,14 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       </View>
 
       {/* Setup is the bot's, so it lives here and not on each area it holds (Dev, 2026-11-27). */}
-      <BotSetup bot={bot} health={health} canEdit={canEdit} cardPath={bot.card.path} chooseMany={chooseMany} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
+      <BotSetup
+        bot={bot}
+        health={health}
+        canEdit={canEdit}
+        cardPath={bot.card.path}
+        chooseMany={chooseMany}
+        cloud={live !== null && settings.runsOn === "cloudflare"}
+        {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
 
       <View style={styles.tabs} role="tablist">
         {TABS.map((each) => (

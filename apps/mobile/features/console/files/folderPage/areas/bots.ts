@@ -20,6 +20,8 @@ import { botOwnerLine, botShownName, cardMailName, cardOwner, findBotCard } from
 import { backupOf, runtimeLabel } from "@context/shared/src/botPresence.cjs";
 import { areaTitle, areaTree, botCardsIn, botsFolder, botsFolderOfBot, cardOf, cardSlug, isBotCardPath, type AreaNode, type Card } from "./seat";
 import { senderOf } from "./areaMail";
+import type { RunSettings } from "@context/shared/src/botRunner.cjs";
+import { runOfCard } from "./runSetup";
 
 export interface BotArea {
   readonly folder: string;
@@ -54,6 +56,8 @@ export interface Bot {
   readonly areas: readonly BotArea[];
   /** Its own mail folder: `bots/<bot>/mail`, for writing to it outside any area. */
   readonly mailFolder: string;
+  /** How it runs and what it may spend, as its card says (`runSetup.ts`); drawn only under the bot runner flag. */
+  readonly run?: RunSettings;
 }
 
 export interface Conversation {
@@ -112,7 +116,7 @@ export function botsOf(root: string, notes: readonly ListNote[], me: string | un
       for (const child of node.areas) walk(child);
     };
     walk(tree);
-    out.push({ name, shown: botShownName(cards, found), ownerLine: botOwnerLine(cards, found), slug, card, whose: card.belongsTo || cardOwner(found), mine: me !== undefined && same(card.belongsTo || cardOwner(found), me), areas, mailFolder: mailFolderOf(root, card.path, name) });
+    out.push({ name, shown: botShownName(cards, found), ownerLine: botOwnerLine(cards, found), slug, card, whose: card.belongsTo || cardOwner(found), mine: me !== undefined && same(card.belongsTo || cardOwner(found), me), areas, mailFolder: mailFolderOf(root, card.path, name), run: runOfCard(found.props, card.bot) });
   }
   return out.sort((a, b) => Number(b.mine) - Number(a.mine) || a.whose.localeCompare(b.whose) || a.name.localeCompare(b.name));
 }
