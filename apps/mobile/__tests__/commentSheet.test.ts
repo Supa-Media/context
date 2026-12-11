@@ -21,7 +21,9 @@ import { commentSheet, type SheetPlacement } from "../features/console/files/com
 import { commentStyles } from "../features/console/files/comments/styles";
 import { hasMargin, quoteLabel } from "../features/console/files/comments/model";
 import { texInNoteHost, type TexInNoteHost } from "../features/console/files/comments/tex/contract";
-import { darkColors } from "../features/design/tokens";
+import { darkColors, lightColors } from "../features/design/tokens";
+import { liveEditorCss } from "../features/console/files/liveEditorWeb/stylesheet";
+import { themeVars } from "../features/console/files/webview/host/document";
 
 const NOTE = [
   "# Pricing",
@@ -268,5 +270,14 @@ describe("the sheet's rules", () => {
     expect(sheetFields[0]!.selector).toContain(".cm-cmt-signin");
     // The margin's field, on a touch screen wide enough for a margin (a tablet).
     expect(css).toMatch(/@media \(pointer: coarse\) \{ \.cm-cmt-input \{ font-size: 16px; \} \}/);
+  });
+
+  test("the sheet's one solid button is the shared Button's primary: never the accent as a fill on dark", () => {
+    const primary = (css: string) => /\.cm-cmt-sheet \.cm-cmt-primary \{ background: ([^;]+); color: ([^;]+);/.exec(css)!.slice(1);
+    expect(primary(liveEditorCss(darkColors))).toEqual([darkColors.white, darkColors.ink]);
+    expect(primary(liveEditorCss(lightColors))).toEqual([lightColors.accent, lightColors.surface]);
+    const dark = themeVars(darkColors, undefined, true);
+    expect([dark["--lp-primary-fill"], dark["--lp-primary-label"]]).toEqual([darkColors.white, darkColors.ink]);
+    expect(themeVars(lightColors, undefined, true)["--lp-primary-fill"]).toBe(lightColors.accent);
   });
 });

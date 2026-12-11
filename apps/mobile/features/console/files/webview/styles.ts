@@ -75,6 +75,9 @@ export function guestStyles(): string {
   --lp-ok: #2F7A4B;
   --lp-accent: #444444;
   --lp-agent: #555555;
+  /* The comment sheet's one solid button, as the shared Button's primary. */
+  --lp-primary-fill: var(--lp-accent);
+  --lp-primary-label: var(--lp-bg);
   /* An embedded CSV and the long-table tip. */
   --lp-soft: #666666;
   --lp-accent-text: #444444;
@@ -227,4 +230,6 @@ const GUEST_COMMENT_PALETTE: CommentPalette = {
   markTeam: "var(--lp-agent)",
   critText: "var(--lp-danger)",
   okText: "var(--lp-ok)",
+  primaryFill: "var(--lp-primary-fill)",
+  primaryLabel: "var(--lp-primary-label)",
 };

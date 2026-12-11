@@ -307,7 +307,7 @@ export function liveEditorCss(colors: Colors): string {
 */
 .cm-lp-root .cm-lp-property-slot { padding: 2px 0 12px; cursor: default; }
 ${livePreviewStyles}
-${commentStyles(colors, fonts.body)}
+${commentStyles({ ...colors, primaryFill: dark ? colors.white : colors.accent, primaryLabel: dark ? colors.ink : colors.surface }, fonts.body)}
 ${mockPinStyles(colors, fonts.body)}
 ${popoverStyles(colors, fonts.body)}
 ${texInNoteStyles({ text: colors.text, ground: colors.ground, ins: `color-mix(in srgb, ${colors.ok} 18%, ${colors.ground})`, del: `color-mix(in srgb, ${colors.crit} 15%, ${colors.ground})`, crit: colors.crit })}

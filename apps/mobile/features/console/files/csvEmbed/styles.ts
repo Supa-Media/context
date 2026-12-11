@@ -342,5 +342,13 @@ export const csvEmbedStyles = `
 .cm-lp-grid-fence .cm-lp-grid-controls { left: var(--csv-grid-gutter); }
 .cm-lp-grid-fence.cm-lp-grid-live .cm-lp-grid-cap { padding-left: calc(var(--csv-grid-gutter) + 2px); }
 @media (pointer: coarse) { .cm-lp-grid-fence { --csv-grid-gutter: ${Math.round(typeScale.ui * 1.9)}px; } }
+/* A cell with an open thread: the comments' 8px amber corner mark, as a .csv sheet's cell carries it. A background
+   rather than a pseudo-element, so a pinned first column keeps its own positioning. */
+.cm-lp-grid-fence .cm-lp-grid-table td[data-lp-row].cm-lp-csv-marked {
+  background-image: linear-gradient(to bottom left, var(--lp-warn) 50%, transparent 50%);
+  background-size: 8px 8px; background-position: top right; background-repeat: no-repeat;
+}
+.cm-lp-grid-fence .cm-lp-grid-table td[data-lp-row].cm-lp-csv-opened { background-color: color-mix(in srgb, var(--lp-warn) 22%, var(--lp-bg)); }
+.cm-lp-csv-chipping .cm-lp-grid-cap button { visibility: hidden; }
 .cm-lp-csv-back { padding-top: 0; }
 `;

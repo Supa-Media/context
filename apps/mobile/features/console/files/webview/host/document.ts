@@ -87,6 +87,9 @@ export function themeVars(
     "--lp-warn": colors.warn,
     "--lp-ok": colors.okText,
     "--lp-accent": colors.accent,
+    // The comment sheet's one solid button, as the shared Button's primary (comments/styles.ts).
+    "--lp-primary-fill": themeOfGround(colors.ground) === "dark" ? colors.white : colors.accent,
+    "--lp-primary-label": themeOfGround(colors.ground) === "dark" ? colors.ink : colors.surface,
     "--lp-agent": colors.markTeam,
     // `fonts.body` is `undefined` on native on purpose — there are no bundled
     // faces and a comma-separated stack is meaningless to a native text node.
