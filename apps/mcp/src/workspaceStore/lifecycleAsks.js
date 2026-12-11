@@ -31,6 +31,13 @@
  *     from the step's `done when` and `prompt` (`describe`, `orient/botCheck.js`);
  *   - a `blocked` step asks only its owner, never its approvers (`saved`).
  *
+ * **Waiting on** (SUPA-207 bot wake cost, `projects/bot-wake-cost/brief.md`, Seyi's yes 2026-12-10), behind
+ * `CONTEXT_LIFECYCLE_WAITING_ON = "on"` (off by default): a step's `waiting_on` cell names the one bot or person it is
+ * blocked on (a person's step goes to their delegate, as any name does). While it is set the step leaves its owner's check
+ * (and its approvers') and shows in the inbox of whoever it waits on, as role `waiting`. The owner gets it back as one new
+ * item when `waiting_on` is cleared in the sheet, by them or by the one it waited on. A name that reaches no inbox is not
+ * honoured: the step stays with its owner and the name is kept as "has no inbox", so work is never hidden.
+ *
  * **Parked steps** (Steve Jobs, t_hjjd, 2026-12-09): a step whose state is `parked` is on hold on purpose, its reason in
  * the `link` column. It asks nobody, so it never pins, and it holds the steps after it: while it is the first open step,
  * nothing in the sheet is open (`currentSteps`). Its row goes when the sheet is saved parked, and the steps come back
@@ -126,6 +133,7 @@ export function lifecycleSteps(text) {
       at: col(cells, "at"),
       doneWhen: col(cells, "done when"),
       prompt: col(cells, "prompt"),
+      waitingOn: col(cells, "waiting_on"),
     });
     if (steps.length >= MAX_STEPS) break;
   }
@@ -151,6 +159,14 @@ export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, 
   const blocked = state === "blocked";
   const approver = !roles.includes("owner") && roles.includes("approve");
   const who = via.length > 0 ? via.join(" and ") : null;
+  if (roles.includes("waiting")) {
+    return {
+      waitsOn: `${who ?? "you"} for ${ownerName}'s step ${quotedStep(stepName)}`,
+      action: "do what it needs, then clear waiting_on in the sheet so the step returns to its owner",
+      doneWhen: shortWords(doneWhen),
+      blocked,
+    };
+  }
   if (approver) {
     return {
       waitsOn: `${who ?? "your"}${who ? "'s" : ""} approval of ${quotedStep(stepName)}`,
@@ -234,11 +250,13 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
  *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, now = Date.now }) {
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addNoteColumns(sql);
   const pinnedOn = () => enabled() && pinned() === true;
-  const modeNow = () => (pinnedOn() ? "pinned" : "");
+  const waitingOnOn = () => enabled() && waitingOn() === true;
+  // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`).
+  const modeNow = () => `${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
   const roots = () => {
     const root = projectsRoot();
@@ -304,6 +322,17 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     const wanted = new Map();
     const unknown = [];
     for (const step of currentSteps(steps)) {
+      // `waiting_on` (flagged): the step waits on that one bot or person alone, not on its owner or approvers.
+      const blockedOn = waitingOnOn() ? plainName(step.waitingOn) : "";
+      const away = blockedOn === "" || sameName(blockedOn, step.owner) ? null : inboxOf(blockedOn);
+      if (blockedOn !== "" && !sameName(blockedOn, step.owner) && away === null) unknown.push({ step, name: blockedOn });
+      if (away !== null) {
+        const key = `${step.id}\u0000${away.bot}`;
+        const was = { step, bot: away.bot, roles: new Set(["waiting"]), via: new Set() };
+        if (away.via !== null) was.via.add(away.via);
+        wanted.set(key, was);
+        continue;
+      }
       for (const { name, role } of waitsOn(step, { ownerOnlyWhenBlocked: pinnedOn() })) {
         const reached = inboxOf(name);
         if (reached === null) {
