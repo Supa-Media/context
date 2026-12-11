@@ -5,11 +5,11 @@ import { askOf } from "../src/asks.js";
 import { BATCH_MS, MAX_QUEUE, PAUSED_RECHECK_MS, charge, enqueue, errorOf, freshLedger, ledgerFor, nextAlarm, raise, statusOf, usageCost } from "../src/ledger.js";
 import { loginFailedOf, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, promptOf, runCommand } from "../src/scripts.js";
 
-const deliver = (extra = {}) => JSON.stringify({ workspaceId: "ws_1", bot: "tex-worker", owner: "@seyi", botName: "Tex Worker", item: { type: "mail", note: "a/mail/seyi.md" }, urgent: true, ...extra });
+const deliver = (extra = {}) => JSON.stringify({ workspaceId: "ws_1", bot: "tex-worker", owner: "@ada", botName: "Tex Worker", item: { type: "mail", note: "a/mail/ada.md" }, urgent: true, ...extra });
 
 test("asks: a well-formed delivery is accepted", () => {
   const ask = askOf("/deliver", deliver());
-  assert.deepEqual(ask, { workspaceId: "ws_1", bot: "tex-worker", owner: "@seyi", botName: "Tex Worker", item: { type: "mail", note: "a/mail/seyi.md" }, urgent: true });
+  assert.deepEqual(ask, { workspaceId: "ws_1", bot: "tex-worker", owner: "@ada", botName: "Tex Worker", item: { type: "mail", note: "a/mail/ada.md" }, urgent: true });
 });
 
 test("asks: unknown paths, keys and malformed ids are refused", () => {
@@ -88,8 +88,8 @@ test("scripts: no secret is ever an argument", () => {
 });
 
 test("prompt lists the items by place, and says to check mail when none", () => {
-  const prompt = promptOf({ botName: "Tex Worker", cardPath: "bots/seyi/tex-worker/card.md", items: [{ type: "mail", note: "x.md", from: "@seyi" }] });
-  assert.match(prompt, /- mail: note x\.md, from @seyi/);
+  const prompt = promptOf({ botName: "Tex Worker", cardPath: "bots/ada/tex-worker/card.md", items: [{ type: "mail", note: "x.md", from: "@ada" }] });
+  assert.match(prompt, /- mail: note x\.md, from @ada/);
   assert.match(promptOf({ botName: "B", cardPath: "c", items: [] }), /check your mail/);
 });
 

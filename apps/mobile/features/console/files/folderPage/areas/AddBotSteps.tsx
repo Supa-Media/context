@@ -8,7 +8,7 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { BILLING_LABEL, HARNESSES, HARNESS_LABEL, MODELS, PLANS, dollars, modelOf, tokenWords, type Billing, type Harness, type Plan, type RunsOn } from "@context/shared/src/botRunner.cjs";
+import { BILLING_LABEL, HARNESSES, HARNESS_LABEL, MODELS, PLANS, dollars, modelOf, tokenWords, type Harness, type Plan, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import { ClaudeConnect } from "./ClaudeConnect";
 import { Note, OptionRows, Ways } from "./RunParts";
 import { ADD_STEPS, CLOUD_ONLY_WORDS, BILLING_META, PLAN_SHORT, SUMMARY_KEY, billingsFor, cloudAllowed, priceWords, summaryOf, type AddDraft, type AddStep } from "./runSetup";
