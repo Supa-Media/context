@@ -18,14 +18,15 @@
  *   half filled for In progress, full for Done.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import type { StatusTone } from "./StatusPill";
-import { toneColor } from "./StatusPill";
+import { groupWordsTone, type StatusTone } from "./StatusPill";
+import { GROUP_LABELS } from "./statuses";
 import { priorityWord, type Priority } from "./taskProps";
 import { PersonFace } from "../../faces/PersonFace";
 import { readPicture, shownPicture, type FacePicture } from "../../faces/botPictures";
@@ -163,14 +164,13 @@ export function OwnerFace({ face, size = 24 }: { face: Face; size?: number }) {
   return <PersonFace name={face.name} size={size} style={styles.person} testID="owner-face-person" />;
 }
 
-export function StatusDot({ tone }: { tone: StatusTone }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const color = toneColor(colors, tone);
+/** A status group's words: the status as written, else the group's own word. Never a dot. */
+export function StatusDot({ tone, children }: { tone: StatusTone; children?: ReactNode }) {
+  const words = children ?? (tone === "unplaced" ? "No group yet" : GROUP_LABELS[tone]);
   return (
-    <View style={[styles.dot, { borderColor: color }, tone === "done" && { backgroundColor: color }]} aria-hidden testID={`status-dot-${tone}`}>
-      {tone === "in-progress" ? <View style={[styles.half, { backgroundColor: color }]} /> : null}
-    </View>
+    <StatusWords tone={groupWordsTone(tone)} variant="meta" testID={`status-dot-${tone}`}>
+      {words}
+    </StatusWords>
   );
 }
 
@@ -197,6 +197,4 @@ const makeStyles = (colors: Colors) =>
     logo: { borderRadius: radii.sm },
     nobody: { borderRadius: radii.pill, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     nobodyMark: { color: colors.chromeMuted },
-    dot: { width: 15, height: 15, borderRadius: radii.pill, borderWidth: 1.5, overflow: "hidden", flexShrink: 0 },
-    half: { position: "absolute", left: 0, top: 0, bottom: 0, width: "50%" },
   });

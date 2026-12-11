@@ -32,7 +32,9 @@ import { PropertyValue } from "../PropertyValue";
 import { percentOf, priorityOf, priorityWord } from "../taskProps";
 import { textOf } from "../items";
 import { daysAgo, healthOf, PRIORITY_GROUPS, priorityKey, threadsOf } from "../projects/projectFilters";
-import { Pill, type PillTone } from "../../../../design/components/Pill";
+import { type PillTone } from "../../../../design/components/StatusWords";
+import { StatusWords, statusToneOf } from "../../../../design/components/StatusWords";
+import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
 import { prRefsOf, prUrl, usePrStates, type PrInfo, type PrState } from "../projects/prState";
 import { sheetPrsOf, useSheetIndex, withLinePrs } from "../projects/sheetPrs";
 import { isProjectId } from "../projects/projectIds";
@@ -85,15 +87,14 @@ export function PanelProjectRows({
       ) : (
         <View style={styles.wrap} role="radiogroup" accessibilityLabel="Priority">
           {PRIORITY_GROUPS.map((each) => (
-            <Pill
+            <LoopChoice
               key={each}
-              selected={priority === each}
+              label={priorityWord(each)}
+              on={priority === each}
               onPress={() => write("priority", priority === each ? null : priorityKey(each))}
               accessibilityLabel={`Priority ${priorityWord(each)}`}
               testID={`task-panel-priority-${priorityKey(each)}`}
-            >
-              {priorityWord(each)}
-            </Pill>
+            />
           ))}
         </View>
       )}
@@ -174,9 +175,9 @@ export function ProjectHealthLine({ item, now, done = false }: { item: FolderIte
   if (done) return null;
   const health = healthOf(item, now);
   return (
-    <Pill tone={health.tone} flat testID="task-panel-health">
+    <StatusWords tone={statusToneOf(health.tone)} variant="pill" testID="task-panel-health">
       {health.label}
-    </Pill>
+    </StatusWords>
   );
 }
 
@@ -256,9 +257,9 @@ export function ProjectLinks({
                 {thread.words}
               </Text>
               {thread.id === null ? null : (
-                <Pill flat testID="task-panel-thread-id">
+                <StatusWords tone="quiet" variant="pill" testID="task-panel-thread-id">
                   {thread.id}
-                </Pill>
+                </StatusWords>
               )}
             </Pressable>
           ))
@@ -320,9 +321,9 @@ export function PrLine({ pr }: { pr: PrInfo }) {
         {pr.title !== "" ? pr.title : (pr.repo ?? "")}
       </Text>
       {pr.state !== "unknown" ? (
-        <Pill tone={look.tone} flat dashed={look.dashed === true} testID="task-panel-pr-state">
+        <StatusWords tone={look.dashed === true ? "done" : statusToneOf(look.tone)} variant="pill" testID="task-panel-pr-state">
           {pr.state}
-        </Pill>
+        </StatusWords>
       ) : null}
     </Pressable>
   );

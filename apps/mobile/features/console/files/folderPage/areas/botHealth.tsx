@@ -30,9 +30,9 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from "@context/shared/src/botPresence.cjs";
-import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { StatusWords, type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
+import { useColors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
 import { cardSlug } from "./seat";
@@ -232,33 +232,16 @@ export function MailCounts({ mail, testID }: { mail: BotMail | undefined; testID
 
 export const useBotHookRow = (bot: string): HookRow | null | undefined => useContext(BotLookupsContext).hookRowOf(bot);
 
-const toneColor = (colors: Colors, tone: HealthTone) => (tone === "ok" ? colors.ok : tone === "warn" ? colors.warn : tone === "crit" ? colors.crit : colors.muted);
-
-/** The dot: filled in its tone; hollow for Not set up. */
-export function HealthDot({ health, size = 8 }: { health: BotHealth; size?: number }) {
-  const colors = useColors();
-  const color = toneColor(colors, health.tone);
-  const hollow = health.state === "not set up" || health.state === "not checking";
-  return <View aria-hidden style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: color, backgroundColor: hollow ? "transparent" : color, flexShrink: 0 }} />;
+/** A health tone as `StatusWords` tone: warn waiting, crit blocked, ok on track, the rest quiet words. */
+export function healthWordsTone(tone: HealthTone): WordsTone {
+  return tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : tone === "ok" ? "ok" : "quiet";
 }
 
-/** Dot and word, as one line: "● Answering". The word takes the tone's text colour unless it is fine. */
+/** The health word as status words, one line: "Answering". */
 export function HealthWord({ health, strong = false, testID }: { health: BotHealth; strong?: boolean; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const ink = health.tone === "warn" ? colors.warnText : health.tone === "crit" ? colors.critText : health.tone === "ok" && strong ? colors.okText : strong ? colors.text : colors.muted;
   return (
-    <View style={styles.line} testID={testID} accessibilityLabel={health.word}>
-      <HealthDot health={health} />
-      <Text variant={strong ? "tree" : "treeMeta"} style={[{ color: ink }, strong && styles.strong]} numberOfLines={1}>
-        {health.word}
-      </Text>
-    </View>
+    <StatusWords tone={healthWordsTone(health.tone)} variant={strong ? "tree" : "treeMeta"} testID={testID} accessibilityLabel={health.word}>
+      {health.word}
+    </StatusWords>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    line: { flexDirection: "row", alignItems: "center", gap: 6 },
-    strong: { fontWeight: "600" },
-  });

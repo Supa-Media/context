@@ -16,7 +16,7 @@ import { Path, Svg } from "react-native-svg";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { areasType, pointerType } from "../../../../design/tokens";
-import { OwnerFace, StatusDot, type Face } from "../Glyphs";
+import { OwnerFace, type Face } from "../Glyphs";
 import { restLine, servesWhere, type AreaProjects } from "./areaProjects";
 import type { Verdict } from "./verdict";
 import { radii } from "../../../../design/tokens/radii";
@@ -104,9 +104,6 @@ export function ProjectRows({ area, projects, inset, phone, faceOf, onOpen }: { 
             testID={`area-project-${project.folder}`}
             style={({ hovered }: HoverState) => [phone ? styles.rowPhone : styles.row, { paddingLeft: inset }, hovered && styles.hover]}
           >
-            <View style={styles.glyph}>
-              <StatusDot tone="in-progress" />
-            </View>
             <Text variant="tree" style={[styles.name, phone && styles.namePhone]} numberOfLines={1}>
               {project.name}
             </Text>
@@ -140,7 +137,6 @@ const makeStyles = (colors: Colors) =>
     row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28, paddingRight: 12, borderRadius: radii.sm },
     rowPhone: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
     hover: { backgroundColor: colors.chipFill },
-    glyph: { width: 16, alignItems: "center", flexShrink: 0 },
     name: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.ui, lineHeight: 18, color: colors.text2 },
     namePhone: { fontSize: areasType.value, lineHeight: 20 },
     meta: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, flexShrink: 0 },

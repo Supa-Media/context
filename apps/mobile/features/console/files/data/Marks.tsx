@@ -102,18 +102,6 @@ export function MoreGlyph({ size, color }: { size: number; color: string }) {
   );
 }
 
-/** The board's filled warning triangle, in the critical colour, its mark cut out in the card's ground. */
-export function WarnGlyph({ size }: { size: number }) {
-  const colors = useColors();
-  return (
-    <Svg width={size} height={size} viewBox="0 0 14 14" aria-hidden>
-      <Path d="M7 .8l6.6 11.8H.4Z" fill={colors.crit} stroke={colors.crit} strokeWidth={0.8} strokeLinejoin="round" />
-      <Path d="M7 5v3.4" stroke={colors.cardSurface} strokeWidth={1.7} strokeLinecap="round" />
-      <Circle cx={7} cy={10.5} r={0.95} fill={colors.cardSurface} />
-    </Svg>
-  );
-}
-
 function KindGlyph({ kind, size, color }: { kind: SourceKind; size: number; color: string }) {
   switch (kind) {
     case "github":

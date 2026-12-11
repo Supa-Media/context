@@ -23,7 +23,7 @@ import { useRowInteractions } from "./rowInteractions";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { isGroupVisibility, isListToken } from "./types";
 import { RowOpeningBar, useStillOpening } from "./RowOpening";
-import { isItem, RowExtraLead, RowExtraTrail, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
+import { RowExtraTrail, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
 import type { FileEntry } from "./types";
 import { chatServiceMarker, chatServiceOfIcon, useChatHomeTitles } from "./chatHomeTitles";
 import { ChatServiceMark } from "./ChatServiceMark";
@@ -131,7 +131,6 @@ export function FolderRow({
   // In the List view: the status dot, the count and the faces (`folderPage/rowExtras.tsx`). `undefined` in Notes.
   const extra = useRowExtra(row.path);
   const done = extra?.tone === "done";
-  const task = isItem(extra);
   // A projects List on a pointer is drawn at the Areas list's measure: 40 high, its 13 semibold name (the owner, 2026-11-24).
   const roomy = extra !== undefined && !card;
   const extraShown = useRowTrailShows(extra);
@@ -231,9 +230,6 @@ export function FolderRow({
           >
             {picked ? <Icon name="check" size={12} color={colors.surface} /> : null}
           </View>
-        ) : card && task ? (
-          // A phone's List: a task's status dot takes the icon's slot (board 13).
-          <RowExtraLead extra={extra ?? null} />
         ) : card ? (
           <RowGlyph row={row} icon={icon} size={home === null ? 16 : 20} color={home === null ? colors.muted : colors.text2} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
         ) : row.kind === "folder" && onToggle !== undefined ? (
@@ -276,9 +272,6 @@ export function FolderRow({
         <View style={styles.glyph}>
           {glyph !== undefined ? (
             glyph
-          ) : task ? (
-            // In the List a task's status dot is its icon: the two side by side were one mark too many (the owner, 2026-10-14).
-            <RowExtraLead extra={extra ?? null} />
           ) : row.kind === "folder" || isNote(row) ? (
             <RowGlyph row={row} icon={icon} size={15} color={colors.chromeMuted} emojiStyle={styles.cardEmojiPointer} />
           ) : null}
@@ -536,7 +529,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A finished task, in the List: still there, quieter. */
   rowNameDone: { color: colors.chromeMuted },
   // A name with words after it: the pair takes the row's room, the name shrinks first.
-  rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2 },
+  // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
+  rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
   rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
 
   /**

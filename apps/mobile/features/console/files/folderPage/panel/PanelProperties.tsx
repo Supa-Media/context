@@ -18,7 +18,7 @@ import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import { OwnerFace, PriorityGlyph, StatusDot } from "../Glyphs";
+import { OwnerFace, PriorityGlyph } from "../Glyphs";
 import { ownerChoiceFor, ownerLabel, type ItemActions } from "../items";
 import { NEW_FRONT_NOTE, type FolderItem } from "../model";
 import { OwnerPicker } from "../OwnerPicker";
@@ -90,7 +90,6 @@ export function PanelProperties({
           onEditList={actions.onEditStatuses}
           savesTo={item.creates ? NEW_FRONT_NOTE : null}
           onChoose={write === null ? null : (value) => write("status", value)}
-          lead={<StatusDot tone={actions.toneOf(item.status)} />}
           unsetLabel="No status"
           style={styles.value}
           {...(write === null ? {} : { testID: "task-panel-status-button" })}

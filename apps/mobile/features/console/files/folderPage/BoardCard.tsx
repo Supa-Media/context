@@ -32,7 +32,8 @@ import { PropertyValue } from "./PropertyValue";
 import { faceFor } from "./taskFace";
 import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf, priorityWord } from "./taskProps";
 import { projectsLook } from "./projectsLook";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
+import { statusWhy } from "./statusWhy";
 import { estimateLabel } from "./EstimateCell";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 
@@ -67,6 +68,11 @@ export function BoardCard({
   const area = projectAreaTag(item.properties, null);
   const estimate = estimateOf(item.properties);
   const owners = ownersOf(item.properties);
+  // The card says why, in status words (the approved pages mock, 2026-12-09): "Waiting on Lin", "Blocked: no data".
+  const why = statusWhy(item.status, item.status === "" ? null : actions.toneOf(item.status), item.properties);
+  // "Not started" gives no reason, and its column already says it, so the card says nothing; a writer finds the
+  // status menu there under the pointer or by Tab (Mock Verifier, #674).
+  const bare = why.tone === "quiet";
   const redesign = projectsLook.redesign;
   // With the redesign on, a project's own `percent:` draws the bar when it has no subtasks to count.
   const percent = redesign && item.progress === null ? percentOf(item.properties) : null;
@@ -95,9 +101,9 @@ export function BoardCard({
           // With the redesign on, a project says its priority in a flat Pill, "P1" (Dev, 2026-12-08); with none, no line.
           item.priority === null ? null : (
             <View style={styles.line}>
-              <Pill flat testID="folder-card-priority">
+              <StatusWords tone="quiet" variant="pill" testID="folder-card-priority">
                 {priorityWord(item.priority)}
-              </Pill>
+              </StatusWords>
             </View>
           )
         ) : item.priority === null && tag === undefined ? null : (
@@ -161,10 +167,18 @@ export function BoardCard({
               savesTo={item.creates ? NEW_FRONT_NOTE : null}
               onChoose={(value) => edit(item, "status", value)}
               variant="meta"
-              style={styles.meta}
+              style={[styles.meta, styles.why]}
+              quiet={bare}
+              lead={<StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">{why.words}</StatusWords>}
+              glyph
               testID="folder-card-status"
             />
           )}
+          {edit === null && !bare ? (
+            <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
+              {why.words}
+            </StatusWords>
+          ) : null}
           <OwnerFace face={faceFor(actions, owners[0])} />
           {owners.length > 1 ? (
             <Text variant="meta" style={styles.meta} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
@@ -179,6 +193,8 @@ export function BoardCard({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    /** The why words give way before the face: they end in an ellipsis rather than push it off the card. */
+    why: { flexShrink: 1, minWidth: 0 },
     card: {
       backgroundColor: colors.chipFill,
       borderWidth: 1,

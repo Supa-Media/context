@@ -5,8 +5,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Pill } from "../../../../design/components/Pill";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
+import { StatusWords, statusToneOf } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -102,9 +102,9 @@ export function RankedTrail({
     return (
       <View style={[styles.trail, styles.trailMid]} testID="projects-trail">
         {done || health.tone === "ok" ? null : (
-          <Pill tone={health.tone} numberOfLines={1} testID="projects-health" style={styles.healthWords}>
+          <StatusWords tone={statusToneOf(health.tone)} variant="pill" numberOfLines={1} testID="projects-health" style={styles.healthWords}>
             {health.label}
-          </Pill>
+          </StatusWords>
         )}
         <OwnerFace face={face} size={18} />
         <View style={styles.phoneDone} testID="projects-percent">
@@ -119,9 +119,9 @@ export function RankedTrail({
     <View style={styles.trail} testID="projects-trail">
       <View style={styles.healthCell}>
         {done ? null : (
-          <Pill tone={health.tone} flat testID="projects-health">
+          <StatusWords tone={statusToneOf(health.tone)} variant="pill" numberOfLines={1} testID="projects-health" style={styles.healthWords}>
             {health.label}
-          </Pill>
+          </StatusWords>
         )}
       </View>
       <View style={styles.ownerCell}>

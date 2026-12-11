@@ -52,6 +52,7 @@ export function SketchMark({
   const marker = strokes.filter((s) => s.pen === "marker");
   const pencil = strokes.filter((s) => s.pen === "pencil");
   const tape = strokes.filter((s) => s.pen === "tape");
+  const swipe = strokes.filter((s) => s.pen === "swipe");
   return (
     <Svg
       width={width + BLEED * 2}
@@ -69,6 +70,9 @@ export function SketchMark({
           fill={colors.tapeWash}
           opacity={strength}
         />
+      ))}
+      {swipe.map((s, i) => (
+        <Path key={`s${i}`} d={s.d} transform={`translate(${BLEED},${BLEED})`} fill={color} opacity={s.opacity * strength} />
       ))}
       {marker.map((s, i) => (
         <Path
