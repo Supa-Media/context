@@ -18,6 +18,7 @@ import {
   POLL_MS,
   RUN_SECONDS,
   keepAliveMs,
+  loginRefusal,
   LOGIN_MS,
   PAUSED_RECHECK_MS,
   charge,
@@ -276,6 +277,9 @@ export class BotRunner extends DurableObject {
       if (container.running) await container.destroy();
       container.start({ enableInternet: true });
       await container.setInactivityTimeout(keepAliveMs("login"));
+      // A pending monitor() keeps this object in memory (up to 15 minutes, `durable_object_io_tasks_prevent_eviction`),
+      // so the container never counts as idle while the person signs in (Dev, 2026-12-11: every code came back too late).
+      this.ctx.waitUntil(container.monitor().catch(() => null));
       await (await container.exec(loginStartCommand(), { user: BOT_USER, cwd: HOME, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" })).exitCode;
       for (let i = 0; i < 60; i += 1) {
         const url = loginUrlOf(await this.screen());
@@ -296,7 +300,9 @@ export class BotRunner extends DurableObject {
 
   async loginFinish({ loginId, code }) {
     const login = await this.read("login");
-    if (login === null || login.loginId !== loginId || Date.now() > login.expires || !this.ctx.container.running) {
+    const refused = loginRefusal({ login, loginId, now: Date.now(), running: this.ctx.container.running });
+    if (refused !== null) {
+      log({ event: "login_refused", ...refused });
       await this.endLogin();
       return { error: "That sign-in has ended. Start it again." };
     }
