@@ -17,6 +17,8 @@ import {
   BATCH_MS,
   POLL_MS,
   RUN_SECONDS,
+  keepAliveMs,
+  LOGIN_MS,
   PAUSED_RECHECK_MS,
   charge,
   enqueue,
@@ -51,7 +53,6 @@ import {
   runCommand,
 } from "./scripts.js";
 
-const LOGIN_MS = 15 * 60 * 1000;
 const GRACE_MS = 2 * 60 * 1000;
 const SKIPS = {
   off: "The bot runner is off here.",
@@ -67,6 +68,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const decode = (buffer) => new TextDecoder().decode(buffer);
 
 export class BotRunner extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // A restarted object starts with no inactivity timeout, so a running container would stop as soon as it went idle.
+    const container = ctx.container;
+    if (container?.running) {
+      void ctx.blockConcurrencyWhile(async () => container.setInactivityTimeout(keepAliveMs(await ctx.storage.get("kind"))));
+    }
+  }
+
   get storage() {
     return this.ctx.storage;
   }
@@ -161,7 +171,7 @@ export class BotRunner extends DurableObject {
     try {
       const container = this.ctx.container;
       if (!container.running) container.start({ enableInternet: true });
-      await container.setInactivityTimeout((RUN_SECONDS + 15 * 60) * 1000);
+      await container.setInactivityTimeout(keepAliveMs("run"));
       const process = await container.exec(runCommand(), {
         user: BOT_USER,
         cwd: `${HOME}/work`,
@@ -265,6 +275,7 @@ export class BotRunner extends DurableObject {
     try {
       if (container.running) await container.destroy();
       container.start({ enableInternet: true });
+      await container.setInactivityTimeout(keepAliveMs("login"));
       await (await container.exec(loginStartCommand(), { user: BOT_USER, cwd: HOME, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" })).exitCode;
       for (let i = 0; i < 60; i += 1) {
         const url = loginUrlOf(await this.screen());

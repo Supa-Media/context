@@ -15,6 +15,17 @@ export const BATCH_MS = 10 * 60 * 1000;
 /** A run is stopped after 45 minutes; the poll checks on it this often. */
 export const RUN_SECONDS = 45 * 60;
 export const POLL_MS = 30 * 1000;
+/** How long a Claude sign-in waits for the person's code. */
+export const LOGIN_MS = 15 * 60 * 1000;
+
+/**
+ * How long the container keeps running after its Durable Object goes idle (`setInactivityTimeout`). Without one,
+ * Cloudflare stops it shortly after the object's last request, which ended every sign-in before the person's code
+ * came back (Dev, 2026-12-11). Set after each start, and again by a restarted object that finds its container running.
+ */
+export function keepAliveMs(kind) {
+  return kind === "login" ? LOGIN_MS + 60 * 1000 : (RUN_SECONDS + 15 * 60) * 1000;
+}
 /** A paused bot looks again this often, so a new day (midnight ET) starts it. */
 export const PAUSED_RECHECK_MS = 60 * 60 * 1000;
 export const MAX_QUEUE = 50;
