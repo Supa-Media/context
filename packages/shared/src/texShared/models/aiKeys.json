@@ -16,10 +16,10 @@
       "usedAsOf": null,
       "since": "2026-11-13T16:57:00Z",
       "expires": null,
-      "resets": "2026-11-27T23:59:00Z",
+      "resets": "2026-11-29T18:28:00Z",
       "resetEvery": "month",
-      "retiredUntil": "2026-12-01T00:00:00Z",
-      "note": "Monthly credit, assumed to lapse and refill like Segun's (to confirm). Hit its Anthropic usage limit 2026-11-26 20:52Z; Anthropic says access returns 2026-12-01.",
+      "retiredUntil": "2026-12-29T00:00:00Z",
+      "note": "Out of credit: Anthropic emailed dev@ 2026-12-06 00:38 ET that Dev's Individual Org is out of usage credits; the gateway got HTTP 400 from this key on every call since (91 calls, $0). The dev@ plan is Claude Ultra $200 (receipt #2187-0297-4015, Nov 29 - Dec 29, replacing the cancelled Max), but no API credit grant email has been seen for it, so credit is unproven. Org spend limit is $200/month (Anthropic email 2026-11-26). Retired until the Dec 29 renewal; Finance re-checks in the Console before then.",
       "uses": ["prod", "lab", "evals"]
     },
     {
@@ -27,14 +27,14 @@
       "alias": "dev2-claude-credits",
       "owner": "Dev2",
       "capUsd": 200,
-      "usedUsd": 27,
-      "usedAsOf": "2026-11-26T22:18:00Z",
+      "usedUsd": 20.89,
+      "usedAsOf": "2026-12-06T18:21:00Z",
       "since": "2026-11-13T16:57:00Z",
       "expires": null,
-      "resets": "2026-12-23T05:00:00Z",
+      "resets": "2026-12-24T00:00:00Z",
       "resetEvery": "month",
       "retiredUntil": null,
-      "note": "$200 a month, use it or lose it; about $173 left on 2026-11-26, refills 2026-12-23 and monthly after, per Dev2.",
+      "note": "Claude Ultra promotional API credit $200, granted 2026-11-21, expires 2026-12-23 7:00 PM EST (2026-12-24T00:00:00Z). Console 2026-12-06 1:21 PM ET: $179.11 remaining, purchased $0, auto-reload off, no card, org spend limit is the Start tier $500/mo with $0.00 billed this month, Cost page $41.00 over last 30 days, no at-limit banner. usedUsd is $200-$179.11 from that reading (proven). capUsd stays 200 so we skip the key once free credit is gone (never past the grant). Gateway HTTP 400s since ~00:30 ET 12-06 are not this cap (usedUsd 20.89 < 200) and not the org limit; see anthropic-key-usage.md.",
       "uses": ["prod", "lab", "evals"]
     },
     {
@@ -42,14 +42,14 @@
       "alias": "segun-claude-credits",
       "owner": "Segun",
       "capUsd": 200,
-      "usedUsd": 100,
-      "usedAsOf": "2026-11-26T22:17:00Z",
+      "usedUsd": 82.3,
+      "usedAsOf": "2026-12-06T17:50:00Z",
       "since": "2026-11-26T21:00:00Z",
       "expires": null,
       "resets": "2026-11-28T04:59:00Z",
       "resetEvery": "month",
       "retiredUntil": null,
-      "note": "$200 a month, use it or lose it, refilled 2026-11-27 (end of day US Eastern) and monthly after, per Dev2 2026-11-26. About $100 left in the period ending then.",
+      "note": "$200 a month, use it or lose it; refilled 2026-11-27 end of day ET and monthly after, per Dev2. usedUsd is an UPPER BOUND for the period since 2026-11-28 04:59Z: $24.42 labelled to this key + $57.85 of unlabelled benchmark calls (it could be any key), at Cloudflare list-price estimates. Paying production traffic on 2026-12-06 while dev and dev2 return HTTP 400.",
       "uses": ["prod", "lab", "evals"]
     }
   ]
