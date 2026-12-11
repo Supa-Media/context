@@ -60,6 +60,25 @@ test("a run starts with the credential under the harness's own name and the per-
   assert.equal(calls.ended, 0);
 });
 
+test("a session with no personal workspace (one its person object resolves) still runs as the handle the grant was minted for", async () => {
+  const { deps } = harness();
+  const seen = [];
+  deps.findCard = async (store) => {
+    seen.push(store.actor.name);
+    return { path: "bots/nora/ledger/about.md", props: CLOUD, name: "Ledger", owner: "@nora", mine: store.actor.name === "@nora" };
+  };
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, undefined);
+  assert.equal(answer.run.model, "claude-sonnet-5-5");
+  assert.deepEqual(seen, ["@nora"]);
+
+  // A session that names its own person keeps that name: the handle in the ask never replaces it.
+  deps.resolve = async () => ({ workspaceId: WS, flags: [], workspaces: [{ kind: "personal", role: "owner", slug: "lin" }] });
+  seen.length = 0;
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "not their bot");
+  assert.deepEqual(seen, ["@lin"]);
+});
+
 test("the runner switched off starts nothing and mints nothing", async () => {
   const { calls, deps } = harness();
   const answer = await (await serveRunnerGate(start({}), { ...env, CONTEXT_BOT_RUNNER: "off" }, deps)).json();
