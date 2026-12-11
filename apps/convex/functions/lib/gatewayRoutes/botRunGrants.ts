@@ -8,10 +8,16 @@
  *  - `POST /gateway/bots/run-end` `{ workspaceId, owner, bot }` → `{ status: "ended" | "none" | "unknown" }`.
  *
  * A malformed body is a 400. The plaintext token is made here and returned once; only its hash reaches the database.
+ *
+ * For a person whose connections are decided in their object, the token names that object and the grant is written
+ * behind it, then handed to it (`lib/accessHandOff/objectMint.ts`), as the app's own grants are; ending one hands the
+ * object the ended row the same way. A plain write for them is refused by the switch (`workspace_switched`).
  */
 
 import { internal } from "../../../_generated/api";
+import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { keepConnection, objectPair, switchedPerson } from "../accessHandOff/objectMint";
 import { hashToken } from "../crypto";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { BOT_MAIL_NAME, cleanBotName, ownerHandle } from "../botRunGrants";
@@ -31,23 +37,50 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
   const rawName = stringField(body, "botName");
   const botName = rawName === null ? null : cleanBotName(rawName);
   if (run === null || botName === null) return badRequest();
-  const accessToken = `cat_${randomOpaqueToken(32)}`;
-  const granted = await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrant, {
+  const person = await switchedOwner(ctx, run.owner);
+  const accessToken = person === null ? `cat_${randomOpaqueToken(32)}` : objectPair(person.personal).accessToken;
+  const args = {
     ...run,
     botName,
     token: {
       hashedAccessToken: await hashToken(accessToken),
       hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
     },
-  });
+  };
+  const granted = person === null
+    ? await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrant, args)
+    : await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrantBehind, args);
   if (granted === null) return json({ grant: null });
+  // The object did not take it: the row is revoked, no token is handed out, and the runner tries again next run.
+  if (person !== null && !(await kept(ctx, person, granted.grantId))) return json({ error: "connection_not_kept" }, 503);
   return json({ grant: { accessToken, grantId: granted.grantId, expiresAt: granted.expiresAt } });
+}
+
+async function kept(ctx: ActionCtx, person: { userId: Id<"users">; personal: Id<"workspaces"> }, grantId: Id<"oauthGrants">): Promise<boolean> {
+  try {
+    await keepConnection(ctx, person.personal, grantId, person.userId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The handle's person and personal workspace when their connections are decided in its object, else null. */
+async function switchedOwner(ctx: ActionCtx, owner: string): Promise<{ userId: Id<"users">; personal: Id<"workspaces"> } | null> {
+  const userId = await ctx.runQuery(internal.functions.botRunGrants.botRunOwner, { owner });
+  const personal = userId === null ? null : await switchedPerson(ctx, userId);
+  return userId === null || personal === null ? null : { userId, personal };
 }
 
 export async function gatewayBotRunEndHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const run = runOf(body);
   if (run === null) return badRequest();
-  return json({ status: await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrant, run) });
+  const person = await switchedOwner(ctx, run.owner);
+  if (person === null) return json({ status: (await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrant, run)).status });
+  const end = await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrantBehind, run);
+  // The object keeps the ended row (it no longer resolves); one it does not take is revoked, which ends it too.
+  for (const grantId of end.grantIds) await kept(ctx, person, grantId);
+  return json({ status: end.status });
 }
 
 /** Both routes, registered behind the gateway's secret by `http.ts`. */
