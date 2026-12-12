@@ -65,16 +65,57 @@ export function claudeCodeEventsOf(text) {
 /** The reader for each harness a Cloudflare run can start (`CLOUD_HARNESSES`). */
 export const EVENT_READERS = Object.freeze({ "claude-code": claudeCodeEventsOf });
 
-/** Prints the run's events as one JSON array, or `[]`; the reader's source comes in `READER`. */
+/**
+ * Prints the run's events as one JSON array, a reader failure as `{ readerError }`, or `[]` when node itself cannot
+ * run; the reader's source comes in `READER`.
+ */
 export function transcriptCommand() {
   return ["bash", "-c", `node -e "$READER" < ${RUN_OUTPUT} 2>/dev/null || echo '[]'`];
 }
 
-/** The `READER` program for a harness, or null when the runner has no reader for it. */
+/** How long a reader failure's name and message may be when they come back out of the container. */
+const MAX_ERROR_NAME = 80;
+const MAX_ERROR_MESSAGE = 200;
+
+/**
+ * The `READER` program for a harness, or null when the runner has no reader for it.
+ *
+ * Wrangler bundles the Worker with esbuild's keep-names, which wraps the reader's inner functions in `__name(...)`;
+ * outside the bundle that helper does not exist, so the program defines a no-op one first (#727's empty transcripts).
+ * A reader that throws answers `{ readerError: { name, message } }` instead of events: only the error's name and
+ * message, cut short, never the stream or what was read from it.
+ */
 export function readerOf(harness) {
   const reader = EVENT_READERS[harness];
   if (typeof reader !== "function") return null;
-  return `const read = ${reader.toString()};\nlet s = "";\nprocess.stdin.setEncoding("utf8");\nprocess.stdin.on("data", (d) => { s += d; }).on("end", () => process.stdout.write(JSON.stringify(read(s))));`;
+  return [
+    "const __name = (fn) => fn;",
+    `const read = ${reader.toString()};`,
+    'let s = "";',
+    'process.stdin.setEncoding("utf8");',
+    'process.stdin.on("data", (d) => { s += d; }).on("end", () => {',
+    "  let out;",
+    "  try {",
+    "    out = JSON.stringify(read(s));",
+    "  } catch (e) {",
+    `    out = JSON.stringify({ readerError: { name: String((e && e.name) || "Error").slice(0, ${MAX_ERROR_NAME}), message: String((e && e.message) || "").slice(0, ${MAX_ERROR_MESSAGE}) } });`,
+    "  }",
+    "  process.stdout.write(out);",
+    "});",
+  ].join("\n");
+}
+
+/** A reader failure the container answered with, as `{ name, message }` and nothing else, or null. */
+export function readerErrorOf(stdout) {
+  let answer;
+  try {
+    answer = JSON.parse(String(stdout).trim() || "[]");
+  } catch {
+    return null;
+  }
+  const error = answer && typeof answer === "object" && !Array.isArray(answer) ? answer.readerError : null;
+  if (!error || typeof error !== "object") return null;
+  return { name: String(error.name ?? "Error").slice(0, MAX_ERROR_NAME), message: String(error.message ?? "").slice(0, MAX_ERROR_MESSAGE) };
 }
 
 /** What the events sent to the gateway may weigh, inside its limit for this call (`gate.js`). */
