@@ -165,8 +165,8 @@ function CopyPrompt({ text }: { text: string }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    section: { gap: space.x2 },
-    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x2 },
+    section: { gap: space.x1 },
+    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
     muted: { color: colors.muted },
     problem: { color: colors.critText },
   });

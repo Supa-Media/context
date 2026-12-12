@@ -134,7 +134,10 @@ describe("the panel", () => {
     const theirs = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(all("bot-spend", theirs.container)).toHaveLength(1);
     expect(all("bot-spend-raise", theirs.container)).toHaveLength(0);
-    expect(all("bot-run-rows", theirs.container)).toHaveLength(0);
+    // Its rows read their values for someone else, and open nothing (UI guide: shown, never hidden without a reason).
+    expect(all("bot-run-row-harness", theirs.container)).toHaveLength(1);
+    expect(all("bot-run-row-keys", theirs.container)).toHaveLength(0);
+    expect(theirs.container.querySelectorAll('[data-testid="bot-run-rows"] [role="button"]')).toHaveLength(0);
   });
 
   test("the daily limit is edited in place and written to the card", async () => {
@@ -182,7 +185,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted", harness: "hermes" } });
     await press(one("bot-run-row-runs_on", container));
     expect(one("bot-run-runs-on-cloudflare", container).getAttribute("aria-disabled")).toBe("true");
-    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Cloudflare runs Claude Code only for now");
+    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context managed runs Claude Code only for now");
   });
 
   test("a new key goes to the gateway, never to the card", async () => {
@@ -202,7 +205,7 @@ describe("the panel", () => {
     // Inside the health block, as one line: the red swipe's words, the reason, the fix.
     expect(one("bot-panel-health", container).contains(one("bot-run-health", container))).toBe(true);
     expect(strip(one("bot-run-health-word", container).textContent)).toBe("Needs you");
-    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you · No model sign-in · Reconnect");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you No model sign-in Reconnect");
     const fine = await panel({ run: fakeIO(status("idle", 0)) });
     expect(all("bot-run-health", fine.container)).toHaveLength(0);
   });

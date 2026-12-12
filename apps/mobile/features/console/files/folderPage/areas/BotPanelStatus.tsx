@@ -3,7 +3,8 @@
  * a word with its pencil mark, why in a few words, and the one fix. While its health is still being read it says so
  * quietly instead of drawing the old setup and then swapping it (Dev, 2026-12-12: the Bug Basher flash). A bot that
  * isn't set up gets its first step here: Copy setup prompt for a bot that pastes one, Add Poke key for Poke, whose
- * webhook is its chat; a Context managed bot's sign-in is its Billing row.
+ * webhook is its chat; a Context managed bot's sign-in is its Billing row. Where its health can't be read at all (no
+ * webhook list), nothing is drawn.
  */
 
 import { useState } from "react";
@@ -15,7 +16,8 @@ import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { relays } from "@context/shared/src/botApps.cjs";
+import { appKey, appOf, reachOf, relays } from "@context/shared/src/botApps.cjs";
+import { agoLabel, timeLabel } from "../../mail/model";
 import { HealthWord, type BotHealth } from "./botHealth";
 import type { Bot } from "./bots";
 import { RunHealthLine } from "./RunHealthLine";
@@ -27,7 +29,7 @@ export interface BotPanelStatusProps {
   bot: Bot;
   /** Its health from its webhook or check-ins; undefined while being read. */
   health: BotHealth | undefined;
-  /** The runner's status when it runs it (Context managed), else null. */
+  /** The runner's status when Context runs it (Context managed), else null: a self-hosted bot reads its own health. */
   live: Extract<RunStatus, { on: true }> | null;
   /** The runner's status is still being asked for. */
   asking: boolean;
@@ -39,12 +41,14 @@ export interface BotPanelStatusProps {
   prompt: string;
   /** Opens the Setup tab, where the numbered steps and its webhook are. */
   showSetup: () => void;
+  /** When its saved webhook last took a call, for a short reason; null for none. */
+  lastCallAt?: number | null;
 }
 
-export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup }: BotPanelStatusProps) {
+export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null }: BotPanelStatusProps) {
   const styles = useThemedStyles(makeStyles);
   const [copied, setCopied] = useState<string | null>(null);
-  if (asking || (health === undefined && live === null)) {
+  if (asking) {
     return (
       <View style={styles.box} testID="bot-panel-health">
         <Text variant="tree" style={styles.muted} testID="bot-panel-loading">{`Checking on ${bot.name}…`}</Text>
@@ -64,25 +68,45 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
           </Text>
         ) : null}
         <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} />
-        {paused || health === undefined || live.run.health.ok === false ? null : <Line health={health} />}
+        {paused || !live.run.health.ok ? null : (
+          <Text variant="tree" style={styles.reason} testID="bot-panel-status">
+            <StatusWords tone="ok" variant="tree">
+              {live.run.state === "running" ? "Running" : "Answering"}
+            </StatusWords>
+            {` ${live.run.lastRunAt === null ? `${live.run.runsToday} ${live.run.runsToday === 1 ? "run" : "runs"} today` : `last run ${agoLabel(new Date(live.run.lastRunAt).toISOString())}`}`}
+          </Text>
+        )}
       </View>
     );
   }
-  const h = health!;
+  // Its health unknown (no webhook list here): nothing is drawn rather than a guess.
+  if (health === undefined) return null;
+  const h = health;
   const unset = h.state === "not set up" || h.state === "not checking";
   if (!unset) {
     return (
       <View style={styles.box} testID="bot-panel-health">
-        <Line health={h} />
+        <Line health={h} why={shortWhy(h, lastCallAt)} />
         {h.bad && mayChange ? <TextLink label="Set it up again" onPress={showSetup} testID="bot-panel-fix" /> : null}
       </View>
     );
   }
   // Poke's webhook lands in its one chat: its first step is a Poke API key saved on the Setup tab, not a prompt.
   const poke = !relays(bot.card.bot);
+  const app = appOf(bot.card.bot)?.label.replace(/ (bot|thread)$/i, "") ?? "its app";
+  const when = appKey(bot.card.bot) === "hermes" ? "checks in when a routine runs" : "checks in every 15 min";
+  const first = poke
+    ? "Add Context in Poke, then save a Poke API key here. Its mail then arrives in its Poke chat."
+    : h.via === "check" || reachOf(bot.card.reach, bot.card.bot) === "mail"
+      ? `Paste its setup prompt into ${app}. It signs in and ${when}.`
+      : `Paste its setup prompt into ${app}. It gives Context its webhook and checks in every 15 min.`;
   return (
     <View style={styles.box} testID="bot-panel-health">
-      <Line health={h} />
+      {/* Not set up waits on its person: the amber mark, as Needs you (UI guide section 2). */}
+      <StatusWords tone="waiting" variant="tree" testID="bot-panel-status" accessibilityLabel={h.word}>
+        {h.word}
+      </StatusWords>
+      <Text variant="tree" style={styles.reason} testID="bot-panel-first-step">{mayChange ? first : `${h.why}`}</Text>
       {!mayChange ? (
         <Text variant="treeMeta" style={styles.muted}>{`${bot.whose || "Its person"} sets it up.`}</Text>
       ) : poke ? (
@@ -92,20 +116,31 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
       ) : (
         <View style={styles.actions}>
           <Button label={copied ?? "Copy setup prompt"} kind="primary" size="sm" onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
-          <TextLink label="Show steps" onPress={showSetup} testID="bot-panel-show-steps" />
+          <TextLink label="Show it" onPress={showSetup} testID="bot-panel-show-steps" />
         </View>
       )}
     </View>
   );
 }
 
+/**
+ * Its reason in a few words, read on from the word: a webhook that took its last call says when, at 2:15 PM, without
+ * the call's status code; any other reason as its health says it, starting lower case.
+ */
+export function shortWhy(health: BotHealth, lastCallAt: number | null): string {
+  if (health.state === "reachable" && lastCallAt !== null) return `its webhook took a call at ${timeLabel(new Date(lastCallAt).toISOString())}`;
+  // "Paused. It isn't expected to check in." reads on from its word without saying it twice.
+  const why = health.why.replace(new RegExp(`^${health.word}(\\.| ·)\\s*`), "").replace(/\.$/, "");
+  return why.charAt(0).toLowerCase() + why.slice(1);
+}
+
 /** The word with its mark, then why, on one wrapping line. */
-function Line({ health }: { health: BotHealth }) {
+function Line({ health, why }: { health: BotHealth; why: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <Text variant="tree" style={styles.reason} testID="bot-panel-status">
       <HealthWord health={health} strong />
-      {` ${health.why}`}
+      {` ${why}`}
     </Text>
   );
 }

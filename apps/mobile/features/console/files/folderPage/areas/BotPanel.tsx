@@ -42,8 +42,8 @@ import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName";
 import { runOfCard } from "./runSetup";
-import { BotSpend } from "./BotSpend";
-import { BotRunRows, type RowAsk } from "./BotRunRows";
+import { BotLimit, BotSpend } from "./BotSpend";
+import { BotRunRows, type RowAsk, type RowId } from "./BotRunRows";
 import { lastRunNote, type HealthFix } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
 import { useBotRun } from "./useBotRun";
@@ -180,6 +180,18 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     setProblem(await chooseMany(bot.card.path, [["works_in", lines]], false));
   };
 
+  // How it runs, split across Setup's three groups as the approved mock has them; someone else's bot reads them.
+  const runRows = (only: readonly RowId[]) =>
+    live === null || run === undefined ? null : (
+      <BotRunRows slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
+    );
+  const howRows =
+    live === null || run === undefined ? null : (
+      <>
+        {runRows(["harness", "model", "billing", "runs_on"])}
+        {managed ? <BotLimit run={settings} now={live.run} editable={editsCaps} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} /> : null}
+      </>
+    );
   const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managed ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
   const prompt = setupPromptOf(bot, hookRow !== null && hookRow !== undefined ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
   const week = scorecard === undefined ? null : headline(scorecard, "week");
@@ -210,16 +222,18 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         </View>
         {back !== undefined ? null : (
           <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
-            <Icon name="close" size={14} color={colors.muted} />
+            <Icon name="close" size={16} color={colors.muted} />
           </Pressable>
         )}
       </View>
 
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27): one word, why, and its one fix. */}
-      <BotPanelStatus bot={bot} health={health} live={live} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} />
-      {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} /> : null}
+      <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} lastCallAt={hookRow?.lastCallAt ?? null} />
+      {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
 
-      <ViewSwitch options={tabs} value={tab} onChange={setTab} label="Bot details" optionTestID={(value) => `bot-panel-tab-${value}`} />
+      <View style={styles.tabs}>
+        <ViewSwitch options={tabs} value={tab} onChange={setTab} label="Bot details" optionTestID={(value) => `bot-panel-tab-${value}`} />
+      </View>
 
       {tab === "activity" ? (
         <View style={styles.body}>
@@ -290,14 +304,16 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             cardPath={bot.card.path}
             chooseMany={chooseMany}
             cloud={managed}
-            {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
-          <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} />
+            {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
+          <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
+          {runRows(bot.mine ? ["batch", "keys"] : ["batch"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
               {facts.backup === null ? "None" : facts.backupRefused === null ? facts.backup : `${facts.backup}, ignored: ${facts.backupRefused}`}
             </Text>
+            <View style={styles.trail} />
           </View>
           <View style={styles.foot}>
             <Text variant="treeMeta" style={styles.lock} testID="bot-panel-whose">
@@ -361,6 +377,7 @@ const makeStyles = (colors: Colors) =>
     iconButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
     body: { gap: space.x1 },
+    tabs: { borderBottomWidth: 1, borderBottomColor: colors.line },
     week: { alignSelf: "flex-start", paddingBottom: space.x1 },
     line: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 32 },
     lineText: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
@@ -368,6 +385,7 @@ const makeStyles = (colors: Colors) =>
     group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
     fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
     factLabel: { flexGrow: 1, flexShrink: 0 },
+    trail: { width: 12 },
     foot: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingTop: space.x4 },
     lock: { flexGrow: 1, flexShrink: 1, color: colors.muted },
     refreshBox: { alignItems: "flex-end", gap: 2, flexShrink: 0 },

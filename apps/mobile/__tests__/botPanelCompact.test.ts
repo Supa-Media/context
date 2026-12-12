@@ -29,6 +29,8 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 import { botKindLine } from "../features/console/files/folderPage/areas/botKindLine";
+import { shortWhy } from "../features/console/files/folderPage/areas/BotPanelStatus";
+import type { BotHealth } from "../features/console/files/folderPage/areas/botHealth";
 import { BOT_APPS } from "@context/shared/src/botApps.cjs";
 import { fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, strip } from "./projectPage/fixtures";
@@ -58,6 +60,21 @@ describe("what the bot is, under its name", () => {
   test("Claude Projects are no longer offered as an app (Dev, 2026-12-12)", () => {
     expect(Object.keys(BOT_APPS)).not.toContain("claude");
     expect(Object.values(BOT_APPS).map((app) => app.label)).not.toContain("Claude Project");
+  });
+});
+
+describe("the status line's reason", () => {
+  const health = (state: BotHealth["state"], word: string, why: string): BotHealth => ({ state, word, why, tone: "ok", routines: null, bad: false, via: "webhook" });
+
+  test("a webhook that took its last call says when, without its status code", () => {
+    const why = shortWhy(health("reachable", "Reachable", "Webhook took the last call (200) · today 1:56 pm. No routines this week."), Date.parse("2026-12-12T14:04:00"));
+    expect(why).toMatch(/^its webhook took a call at \d{1,2}:04\s?PM$/);
+    expect(why).not.toContain("200");
+  });
+
+  test("any other reason reads on from its word, lower case, without saying the word twice", () => {
+    expect(shortWhy(health("checking", "Online", "Last check 4 min ago"), null)).toBe("last check 4 min ago");
+    expect(shortWhy(health("paused", "Paused", "Paused. It isn't expected to check in."), null)).toBe("it isn't expected to check in");
   });
 });
 

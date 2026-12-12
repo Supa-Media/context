@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { layout, radii, space } from "../../../../design/tokens";
+import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { Bot } from "./bots";
 
@@ -22,9 +22,11 @@ export interface BotWorksRowsProps {
   editsCaps: boolean;
   setCap: (folder: string, raw: string) => void;
   open: (path: string) => void;
+  /** Rows drawn first in the group: a Context managed bot's Environment and Workspace. */
+  lead?: React.ReactNode;
 }
 
-export function BotWorksRows({ bot, routines, editsCaps, setCap, open }: BotWorksRowsProps) {
+export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: BotWorksRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [shown, setShown] = useState<Row | null>(null);
@@ -36,6 +38,7 @@ export function BotWorksRows({ bot, routines, editsCaps, setCap, open }: BotWork
   return (
     <View testID="bot-works-rows">
       <Text variant="treeMeta" style={styles.group}>Where it works</Text>
+      {lead}
       {rows.map(([id, label, value]) => {
         const on = shown === id;
         return (
@@ -103,7 +106,7 @@ function CapField({ value, label, onCommit }: { value: number | null; label: str
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.minTouchTarget, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     rowOn: { backgroundColor: colors.chipFill },
     label: { flexGrow: 1, flexShrink: 0 },
     value: { color: colors.text, flexShrink: 1, maxWidth: "62%", textAlign: "right" },

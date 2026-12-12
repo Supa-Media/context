@@ -10,6 +10,8 @@ import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/
 import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
 import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
 import type { Bot } from "../console/files/folderPage/areas/bots";
+import { BotLookupsScope, botLookups } from "../console/files/folderPage/areas/botHealth";
+import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared
@@ -26,7 +28,7 @@ export const LOGOS: Record<string, string> = {
 /** Each bot: its folder, its name, whose it is, how it is reached, and whether its card names a logo. */
 const CARDS: [string, string, string, string, boolean][] = [
   ["architect", "Architect", "@ada", "webhook", false],
-  ["capabilities", "Capabilities", "@ada", "webhook", false],
+  ["capabilities", "Capabilities", "@ada", "mail", false],
   ["finance", "Finance", "@ada", "webhook", true],
   ["grok-bot", "Grok Bot", "@ada", "webhook", true],
   ["pipeline", "Pipeline", "@ada", "webhook", false],
@@ -44,6 +46,9 @@ const RUN: Record<string, Record<string, string>> = {
   finance: { runs_on: "self-hosted", harness: "claude-code", model: "deepseek-flash", billing: "deepseek-key", daily_limit: "5" },
   socials: { runs_on: "cloudflare", harness: "claude-code", model: "claude-haiku-5-5", billing: "anthropic-key", daily_limit: "5" },
 };
+
+/** Each bot's own app, where it isn't Grok: Capabilities checks in from Muse, Finance is a Poke bot. */
+const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
 const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
 const HOUR = 3_600_000;
@@ -121,7 +126,7 @@ const NOTES = (): ListNote[] => [
   { path: "areas/about.md", properties: { agents: CARDS.map(([, name]) => name) } },
   ...CARDS.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
+    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
@@ -191,10 +196,19 @@ export function BotsPageFixture() {
       },
     } as unknown as FolderPageHost;
   }, [notes, bodies, seatIO, botRun]);
+  // Each bot's health, as the workspace's webhook list and routine state would give it: Grok Bot's webhook answered,
+  // Capabilities checked in from Muse 4 minutes ago, and Finance, a Poke bot, has no webhook saved yet.
+  const lookups = useMemo(() => {
+    const now = Date.now();
+    const hooks: HookRow[] = [{ bot: "Grok Bot", host: "bot.example.com", headerEnds: null, setByName: "Ada", lastCallAt: now - 20 * 60_000, lastCallOk: true, lastCallStatus: 200, canReplace: true }];
+    return botLookups(hooks, { week: "2026-12-07", routines: [], usage: [], checks: [{ bot: "Capabilities", at: now - 4 * 60_000 }], inbox: [{ bot: "Grok Bot", count: 3, unread: 1 }] }, now);
+  }, []);
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
       <View style={styles.inner}>
-        <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
+        <BotLookupsScope lookups={lookups}>
+          <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
+        </BotLookupsScope>
       </View>
     </ScrollView>
   );
