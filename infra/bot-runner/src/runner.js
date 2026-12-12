@@ -44,6 +44,7 @@ import {
   CLONE_SECONDS,
   SETUP_SECONDS,
   HOME,
+  gitEnvOf,
   PATH,
   helperAgentsOf,
   inboxCommand,
@@ -278,6 +279,8 @@ export class BotRunner extends DurableObject {
     }
     const plan = egressPlan(run);
     const env = runEnvOf(run, {
+      // Who commits, and gh's placeholder; the GitHub token itself is an outbound intercept's (`run.secrets`).
+      ...gitEnvOf(run.gitIdentity),
       PATH,
       HOME,
       MODEL: run.model,
