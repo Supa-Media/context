@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { Text } from "../../design/components/Text";
 import { fonts, pointerType as t, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { pluginWorkNote, type RuntimeView } from "./runtime";
-import { densityFor } from "../../app/frame";
 
 /**
  * The dialog a running plugin asked for, drawn by the console.
@@ -49,8 +38,6 @@ import { densityFor } from "../../app/frame";
 export function PluginSuggestDialog({ runtime }: { runtime?: RuntimeView }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   /*
     Optional, because the console renders this before it knows whether there is
     a runtime at all — a viewer who is not the owner has none, and neither does
@@ -117,192 +104,118 @@ export function PluginSuggestDialog({ runtime }: { runtime?: RuntimeView }) {
     [pick, rows],
   );
 
-  /*
-    The same test `Palette` makes, for the same reason: the constraint is the
-    room, not the input device, so a desktop browser dragged narrow gets the
-    sheet too.
-  */
-  const touch = Platform.OS !== "web" || densityFor(width) === "compact";
-
   if (modal === null) {
     if (failure === null) return null;
     return (
-      <Modal
-        transparent
-        visible
-        animationType="fade"
-        onRequestClose={() => dismissFailure?.()}
+      <Dialog
+        title="Nothing was inserted"
+        onClose={() => dismissFailure?.()}
         testID="plugin-pick-failed"
       >
-        <Pressable
-          style={styles.scrim}
-          onPress={() => dismissFailure?.()}
-          accessibilityLabel="Close"
-        >
-          <View style={[styles.centre, touch ? styles.centreTouch : styles.centrePointer]}>
-            <View
-              style={[styles.panel, styles.failed, { paddingBottom: touch ? insets.bottom : 0 }]}
-              onStartShouldSetResponder={() => true}
-            >
-              <Text variant="treeMeta" style={styles.who}>
-                {failure.pluginId}
-              </Text>
-              <Text variant="rowTitle">Nothing was inserted</Text>
-              {/*
-                Context's sentence about one of three cases, never a string the
-                plugin wrote — see `pluginWorkNote`. The plugin is named above
-                it, so a reader can tell whose refusal this is.
-              */}
-              <Text variant="rowSub" style={styles.empty} testID="plugin-pick-failed-note">
-                {pluginWorkNote(failure.reason)}
-              </Text>
-              <Button
-                label="Close"
-                onPress={() => dismissFailure?.()}
-                testID="plugin-pick-failed-close"
-              />
-            </View>
-          </View>
-        </Pressable>
-      </Modal>
+        <Text variant="treeMeta" style={styles.who}>
+          {failure.pluginId}
+        </Text>
+        {/*
+          Context's sentence about one of three cases, never a string the
+          plugin wrote — see `pluginWorkNote`. The plugin is named above
+          it, so a reader can tell whose refusal this is.
+        */}
+        <Text variant="rowSub" testID="plugin-pick-failed-note">
+          {pluginWorkNote(failure.reason)}
+        </Text>
+        <DialogActions>
+          <Button label="Close" kind="primary" onPress={() => dismissFailure?.()} testID="plugin-pick-failed-close" />
+        </DialogActions>
+      </Dialog>
     );
   }
 
   return (
-    <Modal
-      transparent
-      visible
-      animationType="fade"
-      onRequestClose={() => dismiss?.()}
+    <Dialog
+      title={modal.pluginId}
+      onClose={() => dismiss?.()}
       testID="plugin-suggest-dialog"
     >
-      <Pressable
-        style={styles.scrim}
-        onPress={() => dismiss?.()}
-        accessibilityLabel="Close"
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.centre, touch ? styles.centreTouch : styles.centrePointer]}
-        >
-          {/*
-            The panel stops the scrim's press, so a press inside it is not a
-            dismiss. `onStartShouldSetResponder` rather than another Pressable:
-            nesting one inside a Pressable makes every row a double target.
-          */}
-          <View
-            style={[styles.panel, { paddingBottom: touch ? insets.bottom : 0 }]}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.head}>
-              <Text variant="treeMeta" style={styles.who}>
-                {modal.pluginId}
+      {/*
+        The dialog stops the card's own press, so a press inside it is not a
+        dismiss; rows are plain Pressables, not nested in another one, so every
+        row is a single target.
+      */}
+      <TextInput
+        style={styles.input}
+        value={query}
+        onChangeText={setQuery}
+        placeholder={modal.placeholder || "Search"}
+        placeholderTextColor={colors.muted}
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        testID="plugin-suggest-query"
+        onSubmitEditing={() => choose(cursor)}
+        // Escape closes, and arrows walk — the same keys `Palette` binds,
+        // because a reader should not have to learn a second dialog.
+        onKeyPress={(event) => {
+          const pressed = (event.nativeEvent as { key?: string }).key;
+          if (pressed === "Escape") dismiss?.();
+          else if (pressed === "ArrowDown") {
+            setCursor((at) => Math.min(rows.length - 1, at + 1));
+          } else if (pressed === "ArrowUp") {
+            setCursor((at) => Math.max(0, at - 1));
+          }
+        }}
+      />
+      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+        {rows.length === 0 ? (
+          <Text variant="rowSub" style={styles.empty} testID="plugin-suggest-empty">
+            No suggestions.
+          </Text>
+        ) : (
+          rows.map((row, index) => (
+            <Pressable
+              key={`${index}:${row.text}`}
+              style={[styles.row, index === cursor && styles.rowActive]}
+              onPress={() => choose(index)}
+              onHoverIn={() => setCursor(index)}
+              accessibilityRole="button"
+              testID={`plugin-suggest-row-${index}`}
+            >
+              <Text variant="rowTitle" numberOfLines={2}>
+                {row.text}
               </Text>
-            </View>
-            <TextInput
-              style={styles.input}
-              value={query}
-              onChangeText={setQuery}
-              placeholder={modal.placeholder || "Search"}
-              placeholderTextColor={colors.muted}
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              testID="plugin-suggest-query"
-              onSubmitEditing={() => choose(cursor)}
-              // Escape closes, and arrows walk — the same keys `Palette` binds,
-              // because a reader should not have to learn a second dialog.
-              onKeyPress={(event) => {
-                const pressed = (event.nativeEvent as { key?: string }).key;
-                if (pressed === "Escape") dismiss?.();
-                else if (pressed === "ArrowDown") {
-                  setCursor((at) => Math.min(rows.length - 1, at + 1));
-                } else if (pressed === "ArrowUp") {
-                  setCursor((at) => Math.max(0, at - 1));
-                }
-              }}
-            />
-            <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-              {rows.length === 0 ? (
-                <Text variant="rowSub" style={styles.empty} testID="plugin-suggest-empty">
-                  No suggestions.
-                </Text>
-              ) : (
-                rows.map((row, index) => (
-                  <Pressable
-                    key={`${index}:${row.text}`}
-                    style={[styles.row, index === cursor && styles.rowActive]}
-                    onPress={() => choose(index)}
-                    onHoverIn={() => setCursor(index)}
-                    accessibilityRole="button"
-                    testID={`plugin-suggest-row-${index}`}
-                  >
-                    <Text variant="rowTitle" numberOfLines={2}>
-                      {row.text}
-                    </Text>
-                  </Pressable>
-                ))
-              )}
-            </ScrollView>
-            {modal.instructions.length > 0 ? (
-              <View style={styles.foot}>
-                {modal.instructions.map((row) => (
-                  <Text key={`${row.command}:${row.purpose}`} variant="hint" style={styles.hint}>
-                    {[row.command, row.purpose].filter(Boolean).join(" ")}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-          </View>
-        </KeyboardAvoidingView>
-      </Pressable>
-    </Modal>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+      {modal.instructions.length > 0 ? (
+        <View style={styles.foot}>
+          {modal.instructions.map((row) => (
+            <Text key={`${row.command}:${row.purpose}`} variant="hint" style={styles.hint}>
+              {[row.command, row.purpose].filter(Boolean).join(" ")}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </Dialog>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The literal the other four overlays here use rather than `colors.scrim`,
-    // which no overlay in this codebase uses yet — see `Overlay`.
-    scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
-    centre: { flex: 1, alignItems: "center" },
-    // Near the top third rather than centred: a centred box moves its own first
-    // row every time the result count changes. `Palette`'s reasoning, kept.
-    centrePointer: { paddingTop: "12%" },
-    centreTouch: { justifyContent: "flex-end" },
-    panel: {
-      width: "100%",
-      maxWidth: 560,
-      backgroundColor: colors.surface,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-      overflow: "hidden",
-    },
-    head: { paddingHorizontal: space.x3, paddingTop: space.x3 },
     who: { color: colors.muted },
     input: {
       fontFamily: fonts.body,
       fontSize: t.body,
       color: colors.text,
-      paddingHorizontal: space.x3,
-      paddingVertical: space.x3,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
+      paddingHorizontal: space.x2,
+      paddingVertical: space.x2,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: radii.control,
     },
     list: { maxHeight: 320 },
-    row: { paddingHorizontal: space.x3, paddingVertical: space.x2 },
+    row: { paddingHorizontal: space.x2, paddingVertical: space.x2, borderRadius: radii.control },
     rowActive: { backgroundColor: colors.accentDim },
-    empty: { padding: space.x3, color: colors.muted },
-    // The failure panel is prose and a button rather than a list, so it carries
-    // its own padding instead of borrowing the input's and the rows'.
-    failed: { padding: space.x3, gap: space.x2, alignItems: "flex-start" },
-    foot: {
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
-      paddingHorizontal: space.x3,
-      paddingVertical: space.x2,
-      gap: 2,
-    },
+    empty: { color: colors.muted },
+    foot: { gap: 2 },
     hint: { color: colors.muted },
   });

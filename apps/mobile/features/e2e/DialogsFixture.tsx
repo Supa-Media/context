@@ -19,16 +19,35 @@ import { CallAudioPrimer } from "../meetings/components/CallAudioPrimer";
 import { AboutSheet } from "../console/files/folderPage/AboutSheet";
 import { DeleteSecretDialog, SetSecretDialog } from "../admin/SecretDialogs";
 import { EncryptionStartDialog } from "../admin/EncryptionStartDialog";
+import { ShareDialog } from "../console/files/ShareDialog";
+import { PluginSuggestDialog } from "../console/plugins/PluginSuggestDialog";
+import { PluginSettingsPane } from "../console/plugins/PluginSettingsPane";
+import { InviteFriendsView } from "../referrals/InviteFriendsDialog";
+import type { MyInvites } from "../referrals/invites";
+import { FeedbackDialog } from "../feedback/FeedbackDialog";
 
 /**
  * The shared Dialog's callers, one at a time over a page, for before/after
  * review of Standardized UI step 3 (Urkel checks each batch in light, dark and
  * at 390). Props-only dialogs: nothing here reads the control plane.
  *
- * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof|call-audio|about|secret-set|secret-replace|secret-delete|encryption-start`
+ * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof|call-audio|about|secret-set|secret-replace|secret-delete|encryption-start|share|plugin-suggest|plugin-suggest-failed|plugin-settings|plugin-settings-error|invite-friends|invite-friends-blocked|feedback`
  * (the last six from Urkel's whole-app sweep, Dec 6, 2026; Allow for meeting
  * notes is on its own fixture, `screen=transcription-consent&at=dialog`).
+ * The share, plugin and invite cases (Dec 10, 2026) use fake data only: the
+ * share sheet's own props, a plugin's dialog and settings pane as the runtime
+ * hands them over, and `InviteFriendsView` with its server calls stubbed.
  */
+/** The note behind the dialogs: fake, but as full as a real one. */
+const BACKDROP: [string, string][] = [
+  ["Saturday", "The sign-up page and the starter notes go out together. Ada checks the preview at 9 AM; if the phone sheet still clips, we hold the sheet and ship the rest."],
+  ["Who checks what", "Lin reads every dialog at 390 in both themes. Marisol owns the copy. Tomas watches the error rate for the first two hours after the release."],
+  ["Waiting for Monday", "The bulk invite flow, the second plugin settings page and the storage move for the last 71 workspaces. None of these block Saturday."],
+  ["Open questions", "Do we keep the old share link format for a week? Does the feedback dialog need the activity log on a phone, or only on desktop?"],
+  ["Rollback", "Each change sits behind its own flag. Turning one off takes a minute and needs no deploy; the release notes name the flag beside each line."],
+  ["After the release", "A short write-up on Tuesday: what people opened first, which dialogs they closed without acting, and the three slowest screens."],
+];
+
 export function DialogsFixture({ at }: { at?: string }) {
   const colors = useColors();
   const none = () => {};
@@ -40,6 +59,13 @@ export function DialogsFixture({ at }: { at?: string }) {
         <Text variant="body">
           Notes for the team: what ships Saturday, who checks the preview, and what waits for Monday.
         </Text>
+        {/* A full page behind every dialog, so a shot is never a dialog on empty ground. */}
+        {BACKDROP.map(([head, body]) => (
+          <View key={head} style={{ gap: 4, marginTop: 10 }}>
+            <Text variant="rowTitle">{head}</Text>
+            <Text variant="body">{body}</Text>
+          </View>
+        ))}
       </ScrollView>
       {/* `at=refusal`: the New meeting refusal. */}
       {at === "refusal" ? (
@@ -125,6 +151,111 @@ export function DialogsFixture({ at }: { at?: string }) {
       ) : null}
       {at === "secret-delete" ? <DeleteSecretDialog name="SEARCH_API_TOKEN" onClose={none} onDeleted={none} /> : null}
       {at === "encryption-start" ? <EncryptionStartDialog onClose={none} /> : null}
+      {at === "share" ? (
+        <ShareDialog
+          path="projects/launch-plan.md"
+          shares={[]}
+          origin="https://context.lc"
+          onShare={none}
+          onCopyLink={() => Promise.resolve({ ok: true, message: null })}
+          onRevoke={none}
+          onSetPreviewTitle={none}
+          onClose={none}
+          access={{ visibility: "private", exception: false, members: [] }}
+          onSetScope={none}
+        />
+      ) : null}
+      {at === "plugin-suggest" || at === "plugin-suggest-failed" ? (
+        <PluginSuggestDialog runtime={suggestRuntime(at === "plugin-suggest-failed")} />
+      ) : null}
+      {at === "plugin-settings" || at === "plugin-settings-error" ? (
+        <PluginSettingsPane runtime={settingsRuntime(at === "plugin-settings-error")} />
+      ) : null}
+      {at === "invite-friends" || at === "invite-friends-blocked" ? (
+        <InviteFriendsView
+          onClose={none}
+          mine={at === "invite-friends" ? INVITES : BLOCKED_INVITES}
+          send={() => new Promise(() => {})}
+          cancel={() => new Promise(() => {})}
+          undoCancel={() => new Promise(() => {})}
+        />
+      ) : null}
+      {at === "feedback" ? (
+        <FeedbackDialog
+          report={{ source: "menu", screen: "/projects/launch-plan", screenshot: Promise.resolve(null), openedAt: 0 }}
+          onClose={none}
+        />
+      ) : null}
     </View>
   );
 }
+
+/** A plugin's suggestion dialog open over a query, or the pick that did nothing. */
+function suggestRuntime(failed: boolean): RuntimeView {
+  const none = () => {};
+  if (failed) {
+    return { pickFailure: { pluginId: "bible-reference", reason: "no-note" }, actions: { dismissPickFailure: none } } as unknown as RuntimeView;
+  }
+  return {
+    modal: {
+      pluginId: "bible-reference",
+      nonce: "fixture",
+      placeholder: "Search a passage",
+      instructions: [
+        { command: "↑ ↓", purpose: "to move" },
+        { command: "Enter", purpose: "to insert" },
+      ],
+    },
+    actions: {
+      askModalSuggestions: async () => [
+        { text: "Genesis 1:1 In the beginning God created the heaven and the earth." },
+        { text: "John 1:1 In the beginning was the Word, and the Word was with God." },
+        { text: "Psalm 23:1 The Lord is my shepherd; I shall not want." },
+      ],
+      pickModalSuggestion: none,
+      dismissModal: none,
+    },
+  } as unknown as RuntimeView;
+}
+
+/** A plugin's settings pane with one of each control, or with `display()` failing part-way. */
+function settingsRuntime(failed: boolean): RuntimeView {
+  const none = () => {};
+  return {
+    settingsPane: {
+      pluginId: "bible-reference",
+      nonce: "fixture",
+      error: failed ? "Cannot read properties of undefined" : null,
+      rows: failed
+        ? [{ kind: "heading", level: 2, text: "Translation" }]
+        : [
+            { kind: "heading", level: 2, text: "Translation" },
+            { kind: "note", text: "Choose the translation a reference is quoted in." },
+            {
+              kind: "dropdown", index: 0, name: "translation", desc: "", label: "Translation", placeholder: "", disabled: false,
+              value: "kjv", options: [{ value: "kjv", label: "King James" }, { value: "web", label: "World English" }],
+            },
+            { kind: "toggle", index: 1, name: "verses", desc: "", label: "Show verse numbers", placeholder: "", disabled: false, value: true },
+            { kind: "text", index: 2, name: "prefix", desc: "", label: "Prefix", placeholder: "Bible: ", disabled: false, value: "" },
+            { kind: "slider", index: 3, name: "size", desc: "", label: "Font size", placeholder: "", disabled: false, value: 14 },
+            { kind: "button", index: 4, name: "clear", desc: "", label: "Clear cache", placeholder: "", disabled: false, value: "Clear" },
+          ],
+    },
+    actions: { changeSetting: none, closeSettingsPane: none },
+  } as unknown as RuntimeView;
+}
+
+const INVITES: MyInvites = {
+  off: false,
+  locked: null,
+  unlocksAt: null,
+  total: 3,
+  left: 1,
+  invites: [
+    { id: "i1", email: "ada@example.com", status: "pending", sentAt: 1765324800000, expiresAt: 1766534400000, cancelledAt: null, joinedHandle: null },
+    { id: "i2", email: "grace@example.com", status: "joined", sentAt: 1764460800000, expiresAt: 1765670400000, cancelledAt: null, joinedHandle: "grace" },
+    { id: "i3", email: "alan@example.com", status: "cancelled", sentAt: 1763856000000, expiresAt: 1765065600000, cancelledAt: 1763942400000, joinedHandle: null },
+  ],
+};
+
+const BLOCKED_INVITES: MyInvites = { ...INVITES, locked: "setup", invites: [] };

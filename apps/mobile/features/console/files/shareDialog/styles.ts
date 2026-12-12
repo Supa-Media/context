@@ -61,6 +61,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   body: { maxHeight: 560 },
   bodyContent: { gap: 22, paddingHorizontal: 24, paddingTop: 22, paddingBottom: 8 },
   bodyContentCompact: { paddingHorizontal: 16, paddingTop: 12 },
+  /** Inside the shared Dialog, whose card already pads the sides and top. */
+  dialogBodyContent: { gap: 22, paddingBottom: 8 },
 
   /* ------------------------------- header ------------------------------- */
   head: { flexDirection: "row", alignItems: "center", gap: 12 },
@@ -216,7 +218,6 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   avatarCompact: { width: 36, height: 36 },
   avatarSmall: { width: 22, height: 22 },
   avatarGroup: { backgroundColor: colors.sharedWash },
-  avatarOwner: { backgroundColor: colors.warnWash },
 
   dropdown: {
     flexDirection: "row",

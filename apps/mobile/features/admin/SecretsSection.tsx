@@ -17,7 +17,6 @@ import { StyleSheet, View } from "react-native";
 import {
   Button,
   Card,
-  Dot,
   Notice,
   Text,
   fonts,
@@ -122,7 +121,6 @@ export function SecretsSection({
                       a neutral "unset" — the difference between a checklist
                       and a page somebody can act on. */}
                   <View style={styles.breaks}>
-                    <Dot tone="warn" style={styles.breaksDot} />
                     <Text variant="meta" style={[styles.warn, compact && styles.textCompact]}>
                       {known.unsetMeans}
                     </Text>
@@ -144,7 +142,6 @@ export function SecretsSection({
                   key={row.name}
                   name={row.name}
                   first={index === 0}
-                  fresh={saved?.name === row.name}
                   testID={`admin-secret-row-${row.name}`}
                   actions={
                     <>
@@ -223,14 +220,12 @@ export function SecretsSection({
 function CredentialRow({
   name,
   first,
-  fresh = false,
   actions,
   children,
   testID,
 }: {
   name: string;
   first: boolean;
-  fresh?: boolean;
   actions: ReactNode;
   /** The lines under the name. */
   children: ReactNode;
@@ -245,7 +240,6 @@ function CredentialRow({
         styles.row,
         { paddingHorizontal: pad.x },
         !first && styles.ruled,
-        fresh && styles.fresh,
         compact && styles.rowCompact,
       ]}
       testID={testID}
@@ -277,7 +271,6 @@ const makeStyles = (colors: Colors) =>
     },
     rowCompact: { flexDirection: "column", alignItems: "stretch", gap: space.x2 },
     ruled: { borderTopWidth: 1, borderTopColor: colors.line },
-    fresh: { backgroundColor: colors.okWash },
     rowMain: { flex: 1, minWidth: 0, gap: space.x1 },
     name: {
       fontFamily: fonts.mono,
@@ -288,7 +281,6 @@ const makeStyles = (colors: Colors) =>
     },
     nameCompact: { fontSize: pointerType.ui },
     breaks: { flexDirection: "row", alignItems: "center", gap: 6 },
-    breaksDot: { alignSelf: "center" },
     warn: { color: colors.warnText },
 
     actions: { flexDirection: "row", alignItems: "center", gap: space.x2 },
