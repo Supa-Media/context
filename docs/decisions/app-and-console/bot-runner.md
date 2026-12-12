@@ -43,6 +43,26 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   beside the card, as the bot, under a grant minted for that write and checked against the card like a start's. The
   path comes from the card, never from the runner. A harness added to the Cloudflare list needs a transcript reader
   first, or `infra/bot-runner/test/transcript.test.mjs` fails.
+- **Bots ship code through their own pull requests** (environments brief, Dev and Seyi 2026-12-12 10:55 AM ET). One
+  GitHub App, installed on the org's repositories, is the bots' GitHub account. Each run gets a short-lived
+  installation token the gateway mints (`apps/mcp/src/botRunner/github.js`: contents and pull requests write; checks,
+  actions and statuses read; no administration or workflows; narrowed to the repositories its environment lists). It
+  reaches the runner as `run.secrets`, header values the outbound intercept adds to `github.com` and `api.github.com`,
+  never as an environment variable: `gh` starts with `GH_TOKEN=placeholder-injected`. Commits are by the bot's name
+  and the App's noreply address (`run.gitIdentity`). A helper doing code work opens a pull request following the
+  repository's CLAUDE.md and turns on auto-merge, so it merges on green like every agent here; it never pushes to
+  main. The App's key is a gateway Worker secret
+  ([gateway-keys](../texting-assistant/gateway-keys.md#the-gateway-may-hold-the-bots-github-app-key-2026-12-12));
+  setup in `docs/bot-github-app.md`.
+- **Bot-runner code waits for Seyi.** `.github/CODEOWNERS` names `@lilseyi` for `/infra/bot-runner/` and
+  `/apps/mcp/src/botRunner/`, so a bot can't auto-merge a change to what runs it or hands it its token. GitHub only
+  enforces that through the ruleset, which Seyi applies by hand (Settings → Rules → Rulesets, the ruleset targeting
+  the default branch): "Require a pull request before merging" on, with "Require review from Code Owners" on and
+  required approvals at least 0 (code owner approval is what's required); "Allow auto-merge" stays on in the
+  repository's settings; the bots' App is **not** on the ruleset's bypass list (nor given a role that is), and
+  "Block force pushes" stays on. Bot pull requests that touch no code-owned path merge on the required checks alone.
+  This is the one exception, approved in the same brief, to "auto-merge waits for no sign-off" (Dev, 2026-11-30;
+  [repository-and-review](../repository-and-review.md)).
 
 What a simplification would cost: a credential kept in the runner's object would sit in storage no request
 authorizes; a runner that trusted the ids it was handed would run one person's bot with another's key; mail text
@@ -52,4 +72,6 @@ sent to the runner would copy note bodies out of the workspace object. Tests:
 helpers, and a mid-run ask reaching a helper in the same run) and
 `apps/mobile/__tests__/botRunner.test.ts`; transcripts: `apps/mcp/test/botTranscript.test.mjs` and
 `infra/bot-runner/test/transcript.test.mjs`. A transcript that skipped the scrub would put a key or a phone number in a
-note every agent can search.
+note every agent can search. A GitHub token in the container's environment would be readable by every
+tool the bot runs and by anything it prints; one minted without narrowing would reach every repository the App is
+installed on. Tests: `apps/mcp/test/botGithub.test.mjs` and the `github:` tests in `infra/bot-runner/test/runner.test.mjs`.

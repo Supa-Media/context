@@ -38,6 +38,7 @@ import {
 import {
   BOT_USER,
   HOME,
+  gitEnvOf,
   PATH,
   helperAgentsOf,
   inboxCommand,
@@ -189,6 +190,8 @@ export class BotRunner extends DurableObject {
         stderr: "ignore",
         env: {
           ...run.env,
+          // Who commits, and gh's placeholder; the GitHub token itself is the outbound intercept's (`run.secrets`).
+          ...gitEnvOf(run.gitIdentity),
           PATH,
           HOME,
           MODEL: run.model,

@@ -8,7 +8,9 @@
  *   must be theirs and say `runs_on: cloudflare` with a harness v1 can start), today's spend against its daily limit,
  *   and its credential, opened from the vault here and handed to this run alone. Nothing is kept: no credential is in
  *   the runner's Durable Object, and the grant ends with the run. A bot at its limit is paused, and its person is
- *   mailed once a day, by the bot, in its own mail.
+ *   mailed once a day, by the bot, in its own mail. The run's `secrets` (header values for the runner's outbound
+ *   intercept, such as the bots' GitHub App token, `github.js`) and its non-secret `gitIdentity` come with it; a
+ *   secret is never in `env`.
  * - `POST /runner/end` `{workspaceId, bot, owner}` → `{ok}`: the run's grant expires now.
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
  *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
@@ -30,6 +32,7 @@ import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
 import { runnerCard } from "./cards.js";
 import { harnessEnv, openCredential } from "./credential.js";
+import { gitIdentityOf, githubSecrets } from "./github.js";
 
 const { money, runSettings, runsOnCloudflare } = botRunner;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
@@ -60,8 +63,26 @@ async function bodyOf(request, max) {
 
 const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 
+/**
+ * The run's secrets beyond its model credential: header values the runner's outbound intercept adds to the
+ * container's requests to one host, never put in the container's environment. Today the bots' GitHub App token
+ * (`github.js`); `settings.repos`, when an environment names repositories, narrows it.
+ */
+export const defaultExtraSecrets =
+  (fetcher = fetch) =>
+  (_store, _card, settings, env) =>
+    githubSecrets(env, { repos: settings?.repos, fetcher });
+
+const SECRET_HOST = /^[a-z0-9.-]{1,253}$/;
+
+/** Only well-formed `{host, header, value}` entries are handed on. */
+function secretsOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((entry) => entry && typeof entry === "object" && typeof entry.host === "string" && SECRET_HOST.test(entry.host) && typeof entry.header === "string" && entry.header !== "" && typeof entry.value === "string" && entry.value !== "");
+}
+
 /** Serves the runner's two calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
@@ -97,7 +118,10 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   if (bound.ok !== true) return end("not bound", { limitUsd });
 
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing });
+  const secrets = secretsOf(await Promise.resolve()
+    .then(() => extraSecrets(store, card, settings, env))
+    .catch(() => []));
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing, secrets: secrets.length });
   return json({
     run: {
       model: settings.model,
@@ -107,6 +131,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       botName: card.name,
       mcpUrl: `${String(env?.PUBLIC_ORIGIN ?? "https://mcp.context.lc").replace(/\/+$/, "")}/mcp`,
       env: { ...harnessEnv(credential, settings.model), CONTEXT_TOKEN: grant.accessToken },
+      // For the runner's outbound intercept only: never copied into `env`.
+      secrets,
+      gitIdentity: gitIdentityOf(env, card.name),
     },
   });
 }

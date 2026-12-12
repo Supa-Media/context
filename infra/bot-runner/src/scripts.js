@@ -16,6 +16,27 @@ export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bi
 const RUN_DIR = "/tmp/run";
 const INBOX = `${RUN_DIR}/inbox`;
 
+/**
+ * What `gh` is started with: the runner's outbound intercept replaces its Authorization header with the run's
+ * installation token (`apps/mcp/src/botRunner/github.js`), so the container never holds the token.
+ */
+export const GH_TOKEN_PLACEHOLDER = "placeholder-injected";
+
+const GIT_NAME = /^[^\u0000-\u001f\u007f<>]{1,64}$/;
+const GIT_EMAIL = /^[A-Za-z0-9._%+[\]-]{1,100}@[A-Za-z0-9.-]{1,100}$/;
+
+/**
+ * The run's git and gh environment: commits by the bot (`gitIdentity`, from the gateway: the bot's name and its App's
+ * noreply address), `gh` able to start, and git never waiting on a password prompt. Nothing here is secret.
+ */
+export function gitEnvOf(gitIdentity) {
+  const base = { GH_TOKEN: GH_TOKEN_PLACEHOLDER, GIT_TERMINAL_PROMPT: "0" };
+  const name = gitIdentity?.name;
+  const email = gitIdentity?.email;
+  if (typeof name !== "string" || typeof email !== "string" || !GIT_NAME.test(name) || !GIT_EMAIL.test(email)) return base;
+  return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, ...base };
+}
+
 /** The MCP config for one run: Context, with the run's grant read from the environment. */
 export function mcpConfigOf(mcpUrl) {
   return JSON.stringify({
@@ -52,6 +73,7 @@ export function helperAgentsOf(botName) {
         `You are a helper of ${botName}, a bot in a Context workspace. You get exactly one ask.`,
         "Read the ask's note and thread through Context, do the work, and reply in that thread as the bot.",
         "Do not take other asks and do not write MEMORY.md; the orchestrator owns both.",
+        "For code work, open a pull request following the repository's CLAUDE.md, turn on auto-merge (`gh pr merge --auto --squash`), and never push to main.",
         "Finish with two lines for the orchestrator: what you did, and anything it should remember.",
       ].join("\n"),
     },
