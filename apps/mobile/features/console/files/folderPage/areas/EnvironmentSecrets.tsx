@@ -12,6 +12,7 @@ import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
+import { fonts } from "../../../../design/tokens/typography";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { BotRunIO, NetworkSecret } from "./useBotRunIO";
 
@@ -90,11 +91,21 @@ export function EnvironmentSecrets({ io, bot, environment, saved, compact }: Env
       )}
       {adding ? (
         <View style={styles.adding} testID="env-secret-adding">
+          {/* The boxes inside the adding card are named in the regular weight, as the mock draws them. */}
           <View style={compact ? styles.stack : styles.twocol}>
-            <TextField label="Host" size="md" containerStyle={styles.grow} value={host} onChangeText={setHost} autoCapitalize="none" autoCorrect={false} placeholder="api.example.com" testID="env-secret-host" />
-            <TextField label="Header" size="md" containerStyle={styles.grow} value={header} onChangeText={setHeader} autoCapitalize="none" autoCorrect={false} placeholder="Authorization" testID="env-secret-header" />
+            <View style={[styles.grow, styles.field]}>
+              <Text variant="treeMeta" style={styles.muted}>Host</Text>
+              <TextField label="Host" labelHidden size="md" value={host} onChangeText={setHost} autoCapitalize="none" autoCorrect={false} placeholder="api.example.com" style={styles.mono} testID="env-secret-host" />
+            </View>
+            <View style={[styles.grow, styles.field]}>
+              <Text variant="treeMeta" style={styles.muted}>Header</Text>
+              <TextField label="Header" labelHidden size="md" value={header} onChangeText={setHeader} autoCapitalize="none" autoCorrect={false} placeholder="Authorization" testID="env-secret-header" />
+            </View>
           </View>
-          <TextField label="Value" size="md" value={value} onChangeText={setValue} secureTextEntry autoCapitalize="none" autoCorrect={false} autoFocus placeholder="Paste the value" hint={SECRET_HELP} testID="env-secret-value" />
+          <View style={styles.field}>
+            <Text variant="treeMeta" style={styles.muted}>Value</Text>
+            <TextField label="Value" labelHidden size="md" value={value} onChangeText={setValue} secureTextEntry autoCapitalize="none" autoCorrect={false} autoFocus placeholder="Paste the value" hint={SECRET_HELP} testID="env-secret-value" />
+          </View>
           {problem === null ? null : (
             <Text variant="treeMeta" role="alert" style={styles.problem}>
               {problem}
@@ -128,6 +139,8 @@ const makeStyles = (colors: Colors) =>
     adding: { gap: space.x2, padding: space.x3, borderRadius: radii.card, backgroundColor: colors.chipFill },
     twocol: { flexDirection: "row", gap: space.x2 },
     stack: { gap: space.x2 },
+    field: { gap: space.x1 },
+    mono: { fontFamily: fonts.mono },
     foot: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.x3 },
     addWord: { alignSelf: "flex-start", paddingVertical: space.x2 },
     muted: { color: colors.muted },
