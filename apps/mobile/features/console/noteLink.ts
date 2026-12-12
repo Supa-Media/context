@@ -1,4 +1,5 @@
 import { noteHref, safeNotePath, slugFromSegment } from "./nav";
+import { environmentFromQuery } from "./files/folderPage/areas/environments";
 
 /**
  * The link format a connected agent can hand a person.
@@ -156,9 +157,15 @@ export function noteAddressFromLink(link: string): NoteAddress | null {
   return noteAddressFromSegments(segments.slice(1).map(safeDecode));
 }
 
-/** Where a note link lands: the canonical console URL for that note. */
-export function canonicalHrefFor(address: NoteAddress): string {
-  return noteHref(address.slug, address.path);
+/**
+ * Where a note link lands: the canonical console URL for that note. A link's `?environment=` (`bot_run`'s
+ * secret-link) rides along when it is a valid environment name, for the Bots page to open its Add secret form;
+ * anything else in the link's query is dropped.
+ */
+export function canonicalHrefFor(address: NoteAddress, environment?: unknown): string {
+  const href = noteHref(address.slug, address.path);
+  const named = environmentFromQuery(environment);
+  return named === null ? href : `${href}&environment=${named}`;
 }
 
 /** A malformed escape is somebody's hand-edited URL, not a crash. */

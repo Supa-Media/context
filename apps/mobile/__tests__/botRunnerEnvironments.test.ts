@@ -25,6 +25,9 @@ jest.mock("convex/react", () => ({
   useConvex: () => ({}),
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
 }));
+// The URL's query as the console reads it: a link's `?environment=` (bot_run's secret-link).
+let mockQuery: Record<string, string> = {};
+jest.mock("expo-router", () => ({ useGlobalSearchParams: () => mockQuery }));
 jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => {
     throw new Error("No gateway in a test");
@@ -32,6 +35,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { parseEnvironment } from "@context/shared/src/botEnvironment.cjs";
+import { canonicalHrefFor } from "../features/console/noteLink";
 import { checkForm, EMPTY_FORM, environmentsIn, formOf, noteOf, summaryWords } from "../features/console/files/folderPage/areas/environments";
 import { healthLine, workspaceWords } from "../features/console/files/folderPage/areas/runHealth";
 import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
@@ -42,6 +46,7 @@ import { all, one, press, strip, type } from "./projectPage/fixtures";
 
 afterEach(() => {
   jest.useRealTimers();
+  mockQuery = {};
 });
 
 const HOUR = 3_600_000;
@@ -244,5 +249,38 @@ describe("a saved environment, opened", () => {
     await press(one("env-save", container));
     expect(strip(one("env-panel", container).textContent)).toContain("Its note couldn't be read, so nothing is saved.");
     expect(created).toEqual([]);
+  });
+});
+
+describe("a secret link: the Bots page opened on an environment's Add secret form", () => {
+  const WEB = { path: "bots/environments/web-app.md", properties: { network: "allowlist", hosts: ["registry.npmjs.org"] } };
+
+  test("the link's environment rides to the console address, and a name that can't be one is dropped", () => {
+    const address = { slug: "team", path: "bots" };
+    expect(canonicalHrefFor(address, "web-app")).toBe("/console/@team?note=bots&environment=web-app");
+    for (const bad of ["Web App", "../x", "web&note=x", "about", "", undefined, ["web-app", "x"]]) {
+      expect(canonicalHrefFor(address, bad)).toBe("/console/@team?note=bots");
+    }
+  });
+
+  test("the named environment opens with its secret form, the Value field focused, and no value in the address", async () => {
+    mockQuery = { note: "bots", environment: "web-app" };
+    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB] });
+    expect(all("env-panel", container)).toHaveLength(1);
+    expect(all("env-secret-adding", container)).toHaveLength(1);
+    expect(document.activeElement).toBe(one("env-secret-value", container));
+    // Read once: closing it leaves the page, and the address still naming it doesn't open it again.
+    await press(one("env-secret-cancel", container));
+    await press(one("env-cancel", container));
+    expect(all("env-panel", container)).toHaveLength(0);
+    expect(all("bots-environment-web-app", container)).toHaveLength(1);
+  });
+
+  test("an environment the page doesn't hold just shows the page", async () => {
+    mockQuery = { note: "bots", environment: "docs-site" };
+    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB] });
+    expect(all("env-panel", container)).toHaveLength(0);
+    expect(all("bots-environment-web-app", container)).toHaveLength(1);
+    expect(all("areas-bots-view", container)).toHaveLength(1);
   });
 });

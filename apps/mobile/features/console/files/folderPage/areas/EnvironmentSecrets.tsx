@@ -27,12 +27,14 @@ export interface EnvironmentSecretsProps {
   /** An environment already saved: its secrets are read. */
   saved: boolean;
   compact: boolean;
+  /** Opened on the Add secret form, its Value focused: a link named this environment (`bot_run`'s secret-link). */
+  startAdding?: boolean;
 }
 
-export function EnvironmentSecrets({ io, bot, environment, saved, compact }: EnvironmentSecretsProps) {
+export function EnvironmentSecrets({ io, bot, environment, saved, compact, startAdding = false }: EnvironmentSecretsProps) {
   const styles = useThemedStyles(makeStyles);
   const [secrets, setSecrets] = useState<readonly NetworkSecret[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [host, setHost] = useState("");
   const [header, setHeader] = useState("");
   const [value, setValue] = useState("");
