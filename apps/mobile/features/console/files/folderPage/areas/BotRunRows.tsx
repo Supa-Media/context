@@ -135,7 +135,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
                 {id === "environment" ? (
-                  <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                  <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
                 ) : id === "workspace" ? (
                   <WorkspaceEditor workspace={workspace} control={fresh} />
                 ) : (

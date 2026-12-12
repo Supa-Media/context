@@ -179,7 +179,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       {back === undefined ? null : (
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
           <Icon name="chevronLeft" size={20} color={colors.text} />
-          <Text variant="tree">{back}</Text>
+          <Text variant="tree" style={styles.strong}>{back}</Text>
         </Pressable>
       )}
       <View style={styles.head}>
@@ -394,7 +394,8 @@ const makeStyles = (colors: Colors) =>
     panel: { gap: space.x3 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     headText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    title: { fontSize: pointerType.lede, fontWeight: "600" },
+    title: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
+    strong: { color: colors.text },
     muted: { color: colors.muted },
     warn: { color: colors.warnText },
     problem: { color: colors.critText },

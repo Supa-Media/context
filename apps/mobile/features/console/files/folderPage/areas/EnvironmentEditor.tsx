@@ -14,6 +14,8 @@ import { StyleSheet } from "react-native";
 import type { PropertyChanges } from "../useFolderPage";
 import { summaryWords, titleOf, type EnvironmentSummary } from "./environments";
 import { EditFoot, Note, OptionRows } from "./RunParts";
+import { useSecretCounts } from "./EnvironmentsList";
+import type { BotRunIO } from "./useBotRunIO";
 
 export const NO_ENVIRONMENT = "No environment";
 export const NEXT_RUN = "Applies on next run";
@@ -27,21 +29,25 @@ export interface EnvironmentEditorProps {
   close: () => void;
   /** Opens the environment in the Bots page's editor (the picked one, or a new one); absent where there is none. */
   onEdit?: (name: string | null) => void;
+  /** The runner's IO and this bot, to count each environment's sealed secrets; absent, none are counted. */
+  io?: BotRunIO;
+  bot?: string;
 }
 
 /** The row's value: the environment's name as words, or No environment. */
 export const environmentWords = (environment: string | null) => (environment === null ? NO_ENVIRONMENT : titleOf(environment));
 
-export function EnvironmentEditor({ environment, environments, write, close, onEdit }: EnvironmentEditorProps) {
+export function EnvironmentEditor({ environment, environments, write, close, onEdit, io, bot }: EnvironmentEditorProps) {
   const styles = useThemedStyles(makeStyles);
   const [picked, setPicked] = useState(environment ?? NONE);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const secrets = useSecretCounts(io, bot ?? null, environments);
   // A card can name an environment whose note is gone: it stays a choice, so saving keeps what the card says.
   const names = environments.map((each) => each.name);
   const options = [
     { id: NONE, label: NO_ENVIRONMENT, meta: "Full network, no repositories" },
-    ...environments.map((each) => ({ id: each.name, label: titleOf(each.name), meta: summaryWords(each) })),
+    ...environments.map((each) => ({ id: each.name, label: titleOf(each.name), meta: summaryWords(each, secrets.get(each.name)) })),
     ...(environment !== null && !names.includes(environment) ? [{ id: environment, label: titleOf(environment), meta: "Not found" }] : []),
   ];
   const save = async () => {

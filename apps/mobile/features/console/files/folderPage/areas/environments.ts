@@ -7,6 +7,7 @@
  */
 
 import { environmentPathOf, hostOf, parseEnvironment, repoOf, secretShaped, validName, validVariableKey } from "@context/shared/src/botEnvironment.cjs";
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import type { ListNote } from "../../listBlock/model";
 
 export type Network = "none" | "allowlist" | "full";
@@ -37,12 +38,12 @@ export function environmentFolderOf(cardPath: string): string | null {
 
 const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((each): each is string => typeof each === "string") : typeof value === "string" && value.trim() !== "" ? [value] : []);
 
-/** The environments in `folder`, by name, from their front matter alone. */
+/** The environments in `folder`, from their front matter alone: the ones most bot cards name first, then by name. */
 export function environmentsIn(folder: string | null, notes: readonly ListNote[]): EnvironmentSummary[] {
   if (folder === null) return [];
   const found: EnvironmentSummary[] = [];
   for (const note of notes) {
-    if (!note.path.startsWith(`${folder}/`) || !note.path.endsWith(".md")) continue;
+    if (!note.path.startsWith(`${folder}/`) || !isNotePath(note.path)) continue;
     const name = note.path.slice(folder.length + 1, -3);
     if (!validName(name)) continue;
     const props = (note.properties ?? {}) as Record<string, unknown>;
@@ -50,7 +51,9 @@ export function environmentsIn(folder: string | null, notes: readonly ListNote[]
     const network = (NETWORKS as readonly string[]).includes(raw) ? (raw as Network) : "allowlist";
     found.push({ name, path: note.path, network, hosts: listOf(props.hosts), repos: listOf(props.repos) });
   }
-  return found.sort((a, b) => a.name.localeCompare(b.name));
+  // The most used first, as the mocks list them (Web app, used by 2 bots, above Research); then by name.
+  const uses = (name: string) => notes.filter((note) => note.path.endsWith("/about.md") && (note.properties as Record<string, unknown> | undefined)?.environment === name).length;
+  return found.sort((a, b) => uses(b.name) - uses(a.name) || a.name.localeCompare(b.name));
 }
 
 /** "web-app" → "Web app". */

@@ -62,7 +62,7 @@ export function EnvironmentsList({ environments, bots, selected, onOpen, canAdd,
         ))
       )}
       {canAdd ? (
-        <Pressable onPress={() => onOpen(null)} accessibilityRole="button" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, styles.addRow, (hovered || selected === null) && styles.rowOn]} testID="bots-environment-new">
+        <Pressable onPress={() => onOpen(null)} accessibilityRole="button" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, styles.addRow, hovered && styles.rowOn]} testID="bots-environment-new">
           <Text variant="tree" style={styles.addWord}>+ New environment</Text>
         </Pressable>
       ) : null}
@@ -71,7 +71,7 @@ export function EnvironmentsList({ environments, bots, selected, onOpen, canAdd,
 }
 
 /** Each environment's sealed secrets, counted once the gateway answers; none drawn before it does. */
-function useSecretCounts(run: BotRunIO | undefined, bot: string | null, environments: readonly EnvironmentSummary[]): ReadonlyMap<string, number> {
+export function useSecretCounts(run: BotRunIO | undefined, bot: string | null, environments: readonly EnvironmentSummary[]): ReadonlyMap<string, number> {
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map());
   const key = environments.map((each) => each.name).join(",");
   useEffect(() => {

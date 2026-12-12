@@ -5,6 +5,7 @@
  * bot's files carry over to its next run (`workspace: {kept, at}`).
  */
 
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import type { RunHealth } from "./runSetup";
 
 /** The one way out of each cause: Billing's sign-in, the Keys row, the newest run's transcript, or a fresh workspace. */
@@ -70,7 +71,7 @@ export function workspaceWords(workspace: KeptWorkspace | undefined, fresh: bool
 /** The newest run transcript beside the card (`bots/<owner>/<bot>/sessions/<UTC timestamp>.md`), or null. */
 export function lastRunNote(cardPath: string, paths: readonly string[]): string | null {
   const folder = `${cardPath.replace(/\/about\.md$/, "")}/sessions/`;
-  const runs = paths.filter((path) => path.startsWith(folder) && path.endsWith(".md") && !path.slice(folder.length).includes("/"));
+  const runs = paths.filter((path) => path.startsWith(folder) && isNotePath(path) && !path.slice(folder.length).includes("/"));
   runs.sort();
   return runs[runs.length - 1] ?? null;
 }
