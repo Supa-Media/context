@@ -223,30 +223,18 @@ describe("the band's two rows", () => {
   });
 
   /**
-   * The falloff, asserted as far as jsdom can see it — `contextStrip.test.ts`
-   * makes the same assertion the same way and records why: react-native-web
-   * compiles the gradient to an atomic class and jsdom's `cssstyle` drops
-   * `background-image: linear-gradient(…)` as a value it cannot parse, so
-   * `getComputedStyle` answers `""` whether the fade is there or not. The class
-   * is what is observable, and it is only emitted for a declaration that was
-   * made. **Whether it looks right is unverified here**; that was checked in a
-   * real browser, which is how the row's missing falloff was found at all.
+   * The falloff is `SideScroll`'s now, not a second overlay on this row. The
+   * mask is driven by measured scroll edges, which jsdom never lays out, so
+   * what is observable here is the absence of the hand-made overlay and that
+   * the path row is the shared scroller. The mask itself is asserted in
+   * `sideScroll.test.ts`.
    *
-   * It is on this row because a path overflows it far more often than the
-   * contexts overflow the one above — `1-projects/october-group-airbnb-trip` is
-   * already past a 390pt screen — and `ContextStrip`'s rule is that a thing cut
-   * by a hard edge reads as a rendering bug where the same thing under a
-   * falloff reads as a list.
-   *
-   * SABOTAGE: removed the fade from `NavBand`. Fails here.
+   * SABOTAGE: put the hand-made overlay back over the row. Fails here.
    */
-  test("the path row fades at its trailing edge rather than being cut", () => {
+  test("the path row is the shared scroller and has no overlay of its own", () => {
     const band = mountBand({ path: createElement("span", null, "/ 1-projects") });
-    const fade = band.need("nav-band-fade");
-    expect(fade.className).toContain("r-backgroundImage");
-    // It lies over the last segment, so it must not be able to eat a press.
-    expect(fade.getAttribute("aria-hidden")).toBe("true");
-    expect(getComputedStyle(fade).pointerEvents).toBe("none");
+    expect(band.find("nav-band-fade")).toBeNull();
+    expect(band.need("nav-band-trail")).toBeTruthy();
   });
 
   /**

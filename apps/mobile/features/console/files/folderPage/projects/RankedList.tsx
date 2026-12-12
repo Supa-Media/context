@@ -24,8 +24,9 @@
 import type { FolderListSource } from "../../listBlock/model";
 import { RowStep } from "./RowStep";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
+import { SideScroll } from "../../../../design/components/SideScroll";
 import { Menu } from "../../../../design/components/Menu";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
@@ -223,16 +224,17 @@ export function RankedList(props: RankedListProps) {
   return (
     <View style={styles.list} onLayout={(event) => setDrawn(Math.round(event.nativeEvent.layout.width))} testID="projects-ranked">
       <View style={styles.toolbar} testID="projects-toolbar">
-        {density !== "mid" ? (
-          // Wide and on a phone the chips wrap, as the mock draws them (#418).
+        {wide ? (
+          // Wide, the chips have the room to sit on one line as they are (#418).
           <View style={styles.chips} testID="projects-counts">
             {chips}
           </View>
         ) : (
-          // Beside an open panel the chips keep one line and scroll sideways, so the List's first row stays put.
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipLine} testID="projects-counts">
+          // Beside an open panel and on a phone the chips keep one line and scroll sideways with
+          // the edge fade, never wrapping (UI guide call 4 A), so the List's first row stays put.
+          <SideScroll style={styles.chipScroll} contentContainerStyle={styles.chipLine} testID="projects-counts">
             {chips}
-          </ScrollView>
+          </SideScroll>
         )}
         {wide ? tools : null}
       </View>

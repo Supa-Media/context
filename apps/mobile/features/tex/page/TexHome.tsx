@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { SideScroll } from "../../design/components/SideScroll";
 import { Circle, G, Path, Rect, Svg } from "react-native-svg";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
@@ -117,15 +118,13 @@ export function TexHome({
       {wide ? (
         <View style={styles.stripWide}>{strip}</View>
       ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
+        <SideScroll
           style={styles.stripPhone}
           contentContainerStyle={styles.stripPhoneContent}
           testID="tex-strip"
         >
           {strip}
-        </ScrollView>
+        </SideScroll>
       )}
 
       <ConversationsPeek source={source} chat={chat} go={go} />

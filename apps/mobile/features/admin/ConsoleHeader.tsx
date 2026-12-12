@@ -9,8 +9,8 @@
  * file tree and the settings list already use, and one quiet segmented track.
  */
 
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
+import { Pressable, StyleSheet, View } from "react-native";
+import { SideScroll, Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
 import { pointerType, touchType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import { ADMIN_TABS, WINDOW_CHOICES, type AdminTab } from "./report";
@@ -89,15 +89,13 @@ export function ConsoleHeader({
         {windowed && !compact ? <WindowPicker days={days} onDays={onDays} /> : null}
       </View>
       {compact ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
+        <SideScroll
           style={[styles.tabs, styles.tabsCompact]}
           contentContainerStyle={styles.tabsCompactContent}
           role="tablist"
         >
           {tabs}
-        </ScrollView>
+        </SideScroll>
       ) : (
         <View style={[styles.tabs, styles.tabsRow]} role="tablist">
           {tabs}
