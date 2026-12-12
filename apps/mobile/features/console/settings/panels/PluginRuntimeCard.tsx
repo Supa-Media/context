@@ -2,8 +2,7 @@ import { usePluginPower } from "../../plugins/usePluginPower";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import {
@@ -131,12 +130,7 @@ export function PluginRuntimeCard({
                 : runtimeNote(state)}
           </Text>
         </Grow>
-        <Pill
-          tone={pill.tone}
-          leading={pill.tone === "ok" ? <Dot tone="ok" /> : undefined}
-        >
-          {pill.label}
-        </Pill>
+        <StatusWords tone={statusToneOf(pill.tone)}>{pill.label}</StatusWords>
       </Row>
 
       {detail ? (

@@ -1,9 +1,8 @@
 import { StyleSheet, View } from "react-native";
 import { Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { FormError } from "../../../design/components/Input";
 import { Hint } from "../../../design/components/Field";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -36,8 +35,9 @@ import {
  *
  * ## Two marks per row, never colour alone
  *
- * On/off is a `Pill` with a `Dot` and a word, the same "mark it more than one
- * way" rule `AppearancePanel`'s checkmark follows.
+ * On/off is a word with a mark, never colour alone: "On" in status words with
+ * the green pencil underline, "Off" in quiet words (UI/UX guide, sections 2 and
+ * 7: no pills or dots).
  *
  * The control beside it is a real `Switch`. This paragraph used to say there
  * was no such primitive and that this was not the screen to invent one on,
@@ -95,7 +95,7 @@ export function ContextPluginsCard({
           <Text variant="listGroup">From Context</Text>
           <Text variant="rowSub">{CONTEXT_LEAD}</Text>
         </Grow>
-        <Pill tone="neutral">{contextCountLabel(view.plugins)}</Pill>
+        <StatusWords tone="quiet">{contextCountLabel(view.plugins)}</StatusWords>
       </Row>
 
       {settings ? (
@@ -155,13 +155,7 @@ function ContextPluginRow({
             <Grow>
               <Text variant="rowTitle">{plugin.name}</Text>
             </Grow>
-            <Pill
-              tone={plugin.enabled ? "ok" : "neutral"}
-              dashed={!plugin.enabled}
-              leading={plugin.enabled ? <Dot tone="ok" /> : undefined}
-            >
-              {plugin.enabled ? "On" : "Off"}
-            </Pill>
+            <StatusWords tone={plugin.enabled ? "ok" : "quiet"}>{plugin.enabled ? "On" : "Off"}</StatusWords>
           </Row>
 
           <Text variant="treeMeta" style={styles.meta}>
