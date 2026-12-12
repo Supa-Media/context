@@ -600,7 +600,6 @@ export function FolderPage({
         large={compact}
         plain={plainHead}
         countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
-        pageTitle={ranked || (drawsRedesign && tracks)}
         title={summary?.title ?? fallbackTitle}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}

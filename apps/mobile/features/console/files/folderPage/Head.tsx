@@ -52,9 +52,8 @@ import { JobIcon } from "../jobIcons/JobIcon";
 import { TEX_HOME_LINE, builtInLine } from "../jobIcons/folderJobs";
 import { JOB_LABEL, ROLE_DESCRIPTION } from "@context/shared/src/folderRoles.cjs";
 import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "../jobIcons/marker";
-import { fonts, leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { leading, space, touchType } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { ViewSwitch as SharedViewSwitch } from "../../../design/components/ViewSwitch";
 import { shortWhen } from "../listBlock/words";
 import { NEW_FRONT_NOTE, type FolderPageView, type FolderSummary } from "./model";
@@ -115,7 +114,6 @@ export function FolderHead({
   actions,
   children,
   large = false,
-  pageTitle = false,
   plain = false,
   countLine = null,
 }: {
@@ -164,17 +162,9 @@ export function FolderHead({
         : builtInLine(job, title);
   const line = plain ? jobLine ?? countLine : jobLine;
   const heading = (
-    <Text
-      variant="noteTitle"
-      role="heading"
-      aria-level={2}
-      style={[
-        plain ? [styles.notePage, large && styles.notePageLarge] : [styles.title, pageTitle && !large && styles.titlePage, large && styles.titleLarge],
-        hovered && styles.titleHover,
-      ]}
-    >
-      {shownTitle}
-    </Text>
+    <PageTitle compact={large} level={2} style={[styles.title, hovered && styles.titleHover]}>
+      {pageTitleText(shownTitle)}
+    </PageTitle>
   );
   return (
     /*
@@ -377,8 +367,6 @@ const makeStyles = (colors: Colors) =>
       `inlineTitlePointer` and `inlineTitle` on a phone), in ink, left on the content's edge. Set over `noteTitle`,
       which is the sans interface face, so the family is named here.
     */
-    notePage: { fontFamily: fonts.reading, fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1.3), fontWeight: "600", color: colors.text },
-    notePageLarge: { fontSize: touchType.title, lineHeight: leading(touchType.title, 1.25), fontWeight: "700", letterSpacing: -0.5 },
     // One muted line under a plain folder's title: its description, or its count (ui-guide 4).
     lineMuted: { color: colors.muted },
   });
