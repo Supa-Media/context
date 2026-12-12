@@ -135,7 +135,12 @@ function deps(extra = {}) {
   };
 }
 
-const start = () => new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0 }) });
+// The model's and Context's secrets always lead; these tests look at what comes after them.
+const GITHUB_HOSTS = new Set(["github.com", "api.github.com"]);
+const githubOnly = (secrets) => secrets.filter((secret) => GITHUB_HOSTS.has(secret.host));
+const otherThanBase = (secrets) => secrets.slice(2);
+
+const start = () => new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, inject: true }) });
 
 test("a run gets the GitHub token as secrets for the intercept and its commit identity, never in its environment or a log", async () => {
   const { pem } = await rsaKey();
@@ -151,7 +156,7 @@ test("a run gets the GitHub token as secrets for the intercept and its commit id
     console.log = original;
   }
   assert.equal(calls.length, 1);
-  assert.deepEqual(answer.run.secrets, tokenSecrets(TOKEN));
+  assert.deepEqual(githubOnly(answer.run.secrets), tokenSecrets(TOKEN));
   assert.deepEqual(answer.run.gitIdentity, { name: "Ledger", email: "424242+context-bots[bot]@users.noreply.github.com" });
   assert.equal(JSON.stringify(answer.run.env).includes(TOKEN), false, "the token never reaches the container's environment");
   assert.deepEqual(Object.keys(answer.run.env).sort(), ["CLAUDE_CODE_OAUTH_TOKEN", "CONTEXT_TOKEN"]);
@@ -159,14 +164,15 @@ test("a run gets the GitHub token as secrets for the intercept and its commit id
   assert.ok(lines.length > 0);
   assert.equal(logged.includes(TOKEN), false, "the token is never logged");
   assert.equal(logged.includes(btoa("x-access-token:" + TOKEN)), false);
-  assert.match(logged, /"secrets":2/, "the log says how many secrets went, nothing more");
+  assert.match(logged, /"secrets":4/, "the log says how many secrets went, nothing more");
 });
 
 test("without the App a run starts as before, with no secrets and no identity", async () => {
   const { calls, fetcher } = fakeGithub();
   const answer = await (await serveRunnerGate(start(), { CONTEXT_BOT_RUNNER: "on" }, deps({ fetcher }))).json();
   assert.equal(calls.length, 0);
-  assert.deepEqual(answer.run.secrets, []);
+  assert.deepEqual(githubOnly(answer.run.secrets), []);
+  assert.equal(answer.run.secrets.length, 2, "only the model's and Context's");
   assert.equal(answer.run.gitIdentity, null);
   assert.equal(answer.run.model, "claude-sonnet-5-5");
 });
@@ -178,15 +184,15 @@ test("the extra-secrets hook is injectable, its result appended to the run's sec
     return [{ host: "example.invalid", header: "X-Key", value: "v" }];
   };
   const answer = await (await serveRunnerGate(start(), { CONTEXT_BOT_RUNNER: "on" }, deps({ extraSecrets: hook }))).json();
-  assert.deepEqual(answer.run.secrets, [{ host: "example.invalid", header: "X-Key", value: "v" }]);
+  assert.deepEqual(otherThanBase(answer.run.secrets), [{ host: "example.invalid", header: "X-Key", value: "v" }]);
   assert.deepEqual(seen, [{ card: "Ledger", model: "claude-sonnet-5-5", on: "on" }]);
 
   const failing = async () => {
     throw new Error("boom");
   };
   const after = await (await serveRunnerGate(start(), { CONTEXT_BOT_RUNNER: "on" }, deps({ extraSecrets: failing }))).json();
-  assert.deepEqual(after.run.secrets, []);
+  assert.deepEqual(otherThanBase(after.run.secrets), []);
   // A hook answering something that isn't a well-formed secret list hands nothing on.
   const odd = await (await serveRunnerGate(start(), { CONTEXT_BOT_RUNNER: "on" }, deps({ extraSecrets: async () => [{ host: "x" }, "y", null] }))).json();
-  assert.deepEqual(odd.run.secrets, []);
+  assert.deepEqual(otherThanBase(odd.run.secrets), []);
 });
