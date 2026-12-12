@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, type TextInput } from "react-native";
+import { Pressable, StyleSheet, View, type TextInput as NativeField } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
@@ -64,7 +64,7 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
   // setup, variables and repositories with the empty boxes.
   const [loaded, setLoaded] = useState(isNew);
   const [repo, setRepo] = useState<string | null>(null);
-  const fields = { name: useRef<TextInput>(null), hosts: useRef<TextInput>(null), variables: useRef<TextInput>(null), repos: useRef<TextInput>(null) } satisfies Record<FormField, unknown>;
+  const fields = { name: useRef<NativeField>(null), hosts: useRef<NativeField>(null), variables: useRef<NativeField>(null), repos: useRef<NativeField>(null) } satisfies Record<FormField, unknown>;
   const put = (patch: Partial<EnvironmentForm>) => setForm((was) => ({ ...was, ...patch }));
 
   // Read once per environment: the page hands in a new reader on each of its renders, and reading again would put the
