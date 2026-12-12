@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { itemOf, urgentOf, viaRunner } from "../src/botRunner/deliver.js";
-import { harnessEnv, credentialShaped } from "../src/botRunner/credential.js";
+import { harnessInjection, credentialShaped, INJECTED_PLACEHOLDER } from "../src/botRunner/credential.js";
 import { runAskOf } from "../src/botRunner/appRoute.js";
 
 const WS = "workspace1";
@@ -49,17 +49,24 @@ function harness({ card = { path: "bots/nora/ledger/about.md", props: CLOUD, nam
 }
 
 const start = (body) =>
-  new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, ...body }) });
+  new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, inject: true, ...body }) });
 const env = { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid" };
 
-test("a run starts with the credential under the harness's own name and the per-run grant, bound as the bot", async () => {
+test("a run starts with placeholders in its environment and the credential and per-run grant as injected secrets, bound as the bot", async () => {
   const { calls, deps } = harness();
   const answer = await (await serveRunnerGate(start({}), env, deps)).json();
   assert.equal(answer.run.model, "claude-sonnet-5-5");
   assert.equal(answer.run.limitUsd, 10);
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
-  assert.deepEqual(Object.keys(answer.run.env).sort(), ["CLAUDE_CODE_OAUTH_TOKEN", "CONTEXT_TOKEN"]);
-  assert.equal(answer.run.env.CONTEXT_TOKEN, TOKEN);
+  assert.deepEqual(answer.run.env, { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER, CONTEXT_TOKEN: INJECTED_PLACEHOLDER });
+  assert.deepEqual(answer.run.secrets, [
+    { host: "api.anthropic.com", header: "Authorization", value: "Bearer sk-ant-oat01-" + "b".repeat(40) },
+    { host: "mcp.example.invalid", header: "Authorization", value: `Bearer ${TOKEN}` },
+  ]);
+  assert.equal(answer.run.environment, null);
+  // Nothing secret anywhere in what the container's environment is built from.
+  assert.equal(JSON.stringify(answer.run.env).includes(TOKEN), false);
+  assert.equal(JSON.stringify(answer.run.env).includes("b".repeat(40)), false);
   assert.deepEqual(calls.bound, [{ bot: "ledger", name: "Ledger" }]);
   assert.equal(calls.ended, 0);
 });
@@ -181,12 +188,17 @@ test("end expires the run's grant", async () => {
   assert.equal(calls.ended, 1);
 });
 
-test("the harness reads each billing's credential under its own name, and only that", () => {
-  assert.deepEqual(Object.keys(harnessEnv({ billing: "subscription", token: "t" }, "m")), ["CLAUDE_CODE_OAUTH_TOKEN"]);
-  assert.deepEqual(Object.keys(harnessEnv({ billing: "anthropic-key", token: "t" }, "m")), ["ANTHROPIC_API_KEY"]);
-  const deepseek = harnessEnv({ billing: "deepseek-key", token: "t" }, "deepseek-flash");
-  assert.equal(deepseek.ANTHROPIC_BASE_URL, "https://api.deepseek.com/anthropic");
-  assert.equal(deepseek.ANTHROPIC_AUTH_TOKEN, "t");
+test("each billing's harness reads a placeholder under its credential's name, and the real one goes to its host's header", () => {
+  const token = "real-token-value-0123456789";
+  const sub = harnessInjection({ billing: "subscription", token }, "m");
+  assert.deepEqual(sub, { env: { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER }, secret: { host: "api.anthropic.com", header: "Authorization", value: `Bearer ${token}` } });
+  const key = harnessInjection({ billing: "anthropic-key", token }, "m");
+  assert.deepEqual(key, { env: { ANTHROPIC_API_KEY: INJECTED_PLACEHOLDER }, secret: { host: "api.anthropic.com", header: "x-api-key", value: token } });
+  const deepseek = harnessInjection({ billing: "deepseek-key", token }, "deepseek-flash");
+  assert.equal(deepseek.env.ANTHROPIC_BASE_URL, "https://api.deepseek.com/anthropic");
+  assert.equal(deepseek.env.ANTHROPIC_AUTH_TOKEN, INJECTED_PLACEHOLDER);
+  assert.deepEqual(deepseek.secret, { host: "api.deepseek.com", header: "Authorization", value: `Bearer ${token}` });
+  for (const each of [sub, key, deepseek]) assert.equal(JSON.stringify(each.env).includes(token), false);
   assert.equal(credentialShaped("short"), false);
   assert.equal(credentialShaped("has a space in it but long enough"), false);
   assert.equal(credentialShaped("sk-ant-oat01-" + "c".repeat(30)), true);

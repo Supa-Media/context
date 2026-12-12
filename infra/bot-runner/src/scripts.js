@@ -2,12 +2,18 @@
  * The commands a run and a Claude sign-in send into the container, and the parsing of what comes back. Kept apart
  * from the Durable Object so they can be tested without Cloudflare.
  *
- * Secrets never go in a command's arguments or a file: the model credential and the run's Context grant reach Claude
- * Code as environment variables of the one process that needs them (`exec`'s `env`), and the MCP config names the
- * grant as `${CONTEXT_TOKEN}`, which Claude Code expands when it connects.
+ * Secrets never reach the container at all: the model credential, the run's Context grant and the environment's
+ * network secrets are added to its requests by Cloudflare's outbound intercepts (`egressPlan.js`), and the harness
+ * reads placeholders under their names (the MCP config names the grant as `${CONTEXT_TOKEN}`, which Claude Code
+ * expands when it connects). The environment's repositories, setup script and variables reach the run as environment
+ * variables of its one process, never as a command's arguments.
  */
 
+import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
 import { RUN_SECONDS } from "./ledger.js";
+import { CLOUDFLARE_CA } from "./egressPlan.js";
+
+const { repoOf, validVariableKey } = botEnvironment;
 
 /** The bot's user in the image (Dockerfile); `exec` needs both ids, or it runs as root. */
 export const BOT_USER = "1000:1000";
@@ -15,6 +21,11 @@ export const HOME = "/home/bot";
 export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 const RUN_DIR = "/tmp/run";
 const INBOX = `${RUN_DIR}/inbox`;
+/** The longest an environment's setup script runs before the bot starts anyway. */
+export const SETUP_SECONDS = 600;
+/** Repositories are cloned in this long, or the run goes on without them. */
+export const CLONE_SECONDS = 300;
+const SYSTEM_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
 
 /** The MCP config for one run: Context, with the run's grant read from the environment. */
 export function mcpConfigOf(mcpUrl) {
@@ -89,8 +100,84 @@ export function leftoverCommand() {
 }
 
 /**
- * Starts the orchestrator in the background; it writes its output (JSON lines) and exit code under `/tmp/run`. The asks
- * already waiting (`ITEMS`, JSON lines) go into its inbox first, as any later mail does.
+ * Gets the run ready, in the background before the bot starts: each repository cloned shallow into
+ * `~/work/<repo>` (or, where a kept workspace already has it, fast-forwarded), then the setup script, as the bot, with
+ * its output in `/tmp/run/setup.log` and at most `SETUP_SECONDS`. What failed is written to `/tmp/run/prepare` for the
+ * run's last error; the bot starts either way. GitHub's own sign-in, where there is one, is added by an intercept, so
+ * no token is in a URL.
+ */
+const PREPARE = [
+  "prepared=ok",
+  `export GIT_TERMINAL_PROMPT=0`,
+  'while IFS= read -r repo; do',
+  '  [ -z "$repo" ] && continue',
+  '  dir="$HOME/work/${repo##*/}"',
+  '  if [ -d "$dir/.git" ]; then',
+  `    timeout ${CLONE_SECONDS} git -C "$dir" pull --ff-only --quiet >> ${RUN_DIR}/setup.log 2>&1 || prepared="repos"`,
+  "  else",
+  `    timeout ${CLONE_SECONDS} git clone --depth 1 --quiet "https://github.com/$repo.git" "$dir" >> ${RUN_DIR}/setup.log 2>&1 || prepared="repos"`,
+  "  fi",
+  'done <<< "${REPOS:-}"',
+  'if [ -n "${SETUP:-}" ]; then',
+  `  printf '%s\\n' "\${SETUP:-}" > ${RUN_DIR}/setup.sh`,
+  `  (cd "$HOME/work" && timeout --kill-after=10 ${SETUP_SECONDS} bash ${RUN_DIR}/setup.sh < /dev/null >> ${RUN_DIR}/setup.log 2>&1)`,
+  '  code=$?',
+  '  [ $code -ne 0 ] && prepared="setup:$code"',
+  "fi",
+  `printf '%s' "$prepared" > ${RUN_DIR}/prepare`,
+].join("\n");
+
+/**
+ * The run's process environment: the gateway's placeholders, the environment's plain variables (never one the run
+ * sets itself), the repositories and setup for `PREPARE`, and where the intercepts' CA is, so Node, git, curl and
+ * Python trust them. `extra` is the run's own (PATH, HOME, MODEL, ...), which nothing here may replace.
+ */
+export function runEnvOf(run, extra) {
+  const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
+  const variables = {};
+  for (const [key, value] of Object.entries(environment?.variables ?? {})) {
+    if (validVariableKey(key) && typeof value === "string" && !/[\0\n]/.test(value)) variables[key] = value;
+  }
+  const repos = (Array.isArray(environment?.repos) ? environment.repos : []).map(repoOf).filter((repo) => repo !== null);
+  return {
+    ...variables,
+    ...(run?.env && typeof run.env === "object" ? run.env : {}),
+    NODE_EXTRA_CA_CERTS: CLOUDFLARE_CA,
+    SSL_CERT_FILE: SYSTEM_BUNDLE,
+    REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
+    GIT_SSL_CAINFO: SYSTEM_BUNDLE,
+    REPOS: repos.join("\n"),
+    SETUP: typeof environment?.setup === "string" ? environment.setup : "",
+    ...extra,
+  };
+}
+
+/**
+ * Run as root once the container is up: adds the intercepts' CA to the system's trust store, so git, curl and every
+ * tool reading the system bundle trust the hosts Cloudflare answers for. Node reads it from `NODE_EXTRA_CA_CERTS` too.
+ */
+export function trustCommand() {
+  return ["bash", "-c", `for i in $(seq 1 20); do [ -s ${CLOUDFLARE_CA} ] && break; sleep 0.5; done; [ -s ${CLOUDFLARE_CA} ] || exit 0; cp ${CLOUDFLARE_CA} /usr/local/share/ca-certificates/cloudflare-containers-ca.crt && update-ca-certificates > /dev/null 2>&1`];
+}
+
+/** Prints what the run's preparation left: `ok`, `repos` or `setup:<exit>`; nothing when it had none. */
+export function prepareCommand() {
+  return ["bash", "-c", `cat ${RUN_DIR}/prepare 2>/dev/null || true`];
+}
+
+/** The words for a preparation that failed, or null. */
+export function prepareErrorOf(text) {
+  const status = String(text ?? "").trim();
+  if (status === "repos") return "A repository couldn't be cloned or updated. The bot ran without it.";
+  const setup = /^setup:(\d+)$/.exec(status);
+  if (setup) return setup[1] === "124" || setup[1] === "137" ? "The environment's setup ran out of time. The bot ran anyway." : `The environment's setup failed (exit ${setup[1]}). The bot ran anyway.`;
+  return null;
+}
+
+/**
+ * Starts the orchestrator in the background, after its environment's preparation (`PREPARE`); it writes its output
+ * (JSON lines) and exit code under `/tmp/run`. The asks already waiting (`ITEMS`, JSON lines) go into its inbox first,
+ * as any later mail does.
  */
 export function runCommand() {
   const script = [
@@ -104,6 +191,7 @@ export function runCommand() {
     `printf '%s' "$MCP_CONFIG" > ${RUN_DIR}/mcp.json`,
     `printf '%s' "$PROMPT" > ${RUN_DIR}/prompt.txt`,
     "(",
+    PREPARE.split("\n").map((line) => `  ${line}`).join("\n"),
     `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
       ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
       ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`,

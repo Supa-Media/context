@@ -13,8 +13,10 @@
 
 import { BotRunner, log } from "./runner.js";
 import { askOf } from "./asks.js";
+import { AllowHost, InjectSecrets } from "./egress.js";
 
-export { BotRunner };
+// The outbound intercepts' handlers (`egressPlan.js`), reached by a run's DO through `ctx.exports`.
+export { AllowHost, BotRunner, InjectSecrets };
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 

@@ -68,6 +68,9 @@ function fakeIO(answer: RunStatus): BotRunIO & { calls: unknown[][] } {
     key: async (bot, billing, secret) => (calls.push(["key", bot, billing, secret]), { ends: secret.slice(-4) }),
     loginStart: async (bot) => (calls.push(["login-start", bot]), { loginId: "l1", url: "about:blank" }),
     loginFinish: async (bot, loginId, code) => (calls.push(["login-finish", bot, loginId, code]), { ends: "abcd" }),
+    secrets: async (bot, environment) => (calls.push(["secrets", bot, environment]), { secrets: [{ environment, host: "registry.npmjs.org", header: "Authorization", scheme: "Bearer" }] }),
+    saveSecret: async (bot, secret) => (calls.push(["secret", bot, secret]), { host: secret.host }),
+    removeSecret: async (bot, environment, host) => (calls.push(["secret-remove", bot, environment, host]), { removed: true }),
   };
 }
 
@@ -131,6 +134,24 @@ describe("the gateway's answers", () => {
     expect(await io.raise("steve-jobs")).toEqual({ raisedUsd: 5 });
     expect(await io.key("steve-jobs", "anthropic-key", "sk-test")).toEqual({ error: "That key was refused by Anthropic." });
     expect(bodies).toEqual([{ op: "raise", bot: "steve-jobs" }, { op: "key", bot: "steve-jobs", billing: "anthropic-key", secret: "sk-test" }]);
+  });
+
+  test("an environment's network secrets are listed by host, saved and removed through the gateway", async () => {
+    const bodies: unknown[] = [];
+    const io = botRunIOOver(async (body) => {
+      bodies.push(body);
+      if (body.op === "secrets") return { status: 200, body: { secrets: [{ environment: "web", host: "api.example.com", header: "x-api-key", scheme: "", value: "never-read" }] } };
+      if (body.op === "secret") return { status: 200, body: { ok: true, host: "api.example.com", header: "Authorization", scheme: "Bearer" } };
+      return { status: 200, body: { ok: true, removed: true } };
+    });
+    expect(await io.secrets("steve-jobs", "web")).toEqual({ secrets: [{ environment: "web", host: "api.example.com", header: "x-api-key", scheme: "" }] });
+    expect(await io.saveSecret("steve-jobs", { environment: "web", host: "api.example.com", secret: "net-value" })).toEqual({ host: "api.example.com" });
+    expect(await io.removeSecret("steve-jobs", "web", "api.example.com")).toEqual({ removed: true });
+    expect(bodies).toEqual([
+      { op: "secrets", bot: "steve-jobs", environment: "web" },
+      { op: "secret", bot: "steve-jobs", environment: "web", host: "api.example.com", secret: "net-value" },
+      { op: "secret-remove", bot: "steve-jobs", environment: "web", host: "api.example.com" },
+    ]);
   });
 });
 
@@ -255,6 +276,39 @@ describe("the panel", () => {
     expect(strip(one("bot-run-health", container).textContent)).toBe(words);
     const fine = await panel({ run: fakeIO(status("idle", 0)) });
     expect(all("bot-run-health", fine.container)).toHaveLength(0);
+  });
+
+  test("Environment names the card's environment, writes its line, and its network secrets go to the gateway, never the card", async () => {
+    const io = fakeIO(status("idle", 0));
+    const { container, writes } = await panel({ run: io });
+    expect(strip(one("bot-run-value-environment", container).textContent)).toBe("None");
+    await press(one("bot-run-row-environment", container));
+    await type(one("bot-run-environment-name", container), "web");
+    await press(one("bot-run-environment-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["environment", "web"]]]]);
+
+    const set = await panel({ run: io, props: { ...CARD, environment: "web" } });
+    expect(strip(one("bot-run-value-environment", set.container).textContent)).toBe("web");
+    await press(one("bot-run-row-environment", set.container));
+    expect(io.calls).toContainEqual(["secrets", "steve-jobs", "web"]);
+    expect(strip(one("bot-run-environment-secrets", set.container).textContent)).toContain("registry.npmjs.org");
+    await type(one("bot-run-environment-host", set.container), "api.example.com");
+    await type(one("bot-run-environment-value", set.container), "net-value-123456789012345");
+    await press(one("bot-run-environment-save", set.container));
+    expect(io.calls).toContainEqual(["secret", "steve-jobs", { environment: "web", host: "api.example.com", secret: "net-value-123456789012345" }]);
+    expect(set.writes).toEqual([]);
+    await press(one("bot-run-row-environment", set.container));
+    await press(one("bot-run-environment-remove-registry.npmjs.org", set.container));
+    expect(io.calls).toContainEqual(["secret-remove", "steve-jobs", "web", "registry.npmjs.org"]);
+
+    // A bad name is refused before anything is written; a self-hosted bot has no such row.
+    const bad = await panel({ run: io });
+    await press(one("bot-run-row-environment", bad.container));
+    await type(one("bot-run-environment-name", bad.container), "Web Env");
+    await press(one("bot-run-environment-save", bad.container));
+    expect(bad.writes).toEqual([]);
+    const self = await panel({ run: io, props: { ...CARD, runs_on: "self-hosted" } });
+    expect(all("bot-run-row-environment", self.container)).toHaveLength(0);
   });
 
   test("on Cloudflare its webhook and setup prompt are left out", async () => {

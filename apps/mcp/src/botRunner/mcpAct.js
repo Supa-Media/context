@@ -11,6 +11,11 @@
  *   A key is never taken here: it would pass through the model (Dev, 2026-12-11: "it should give you a link where
  *   you can paste the API key into"). A `secret` is refused, not ignored, so an agent learns not to ask for one.
  *
+ * - `{op: "secrets", bot, environment}`: the environment's network secrets, hosts and headers only, never a value.
+ * - `{op: "secret-remove", bot, environment, host}`: removes one.
+ * - `{op: "secret-link", bot, environment}`: a link to the bot's page, where the person pastes a network secret in its
+ *   Environment row. Like a key, a network secret never passes through an agent.
+ *
  * The run settings (runs on, harness, model, billing, plan, daily limit) are lines on the bot's card, which `write`
  * already changes.
  */
@@ -24,16 +29,21 @@ import { runnerCard } from "./cards.js";
 const { noteLinkUrl } = noteAppLink;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const SHAPE = 'bot_run takes { op: "status" | "raise" | "key" | "login-start" | "login-finish", bot: "<bot mail name>" }, with loginId and code for login-finish.';
+const SHAPE =
+  'bot_run takes { op: "status" | "raise" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, with loginId and code for login-finish, environment for the secret ops and host for secret-remove.';
+const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
 export async function toolBotRun(store, raw, session) {
   if (session === null || session === undefined) return toolError("bot_run can't be used on this connection.");
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return toolError(`invalid: ${SHAPE}`);
   if ("secret" in raw) {
-    return toolError('refused: a key never goes through an agent. Call bot_run { op: "key", bot } for a link, and give the person that link to paste the key in.');
+    return toolError('refused: a key or secret never goes through an agent. Call bot_run { op: "key", bot } (a model key) or { op: "secret-link", bot, environment } (a network secret) for a link, and give the person that link to paste it in.');
   }
   if (raw.op === "key") return await keyLink(store, raw, session);
+  if (raw.op === "secret-link") return await keyLink(store, raw, session, { environment: raw.environment });
+  // A network secret is saved in the app alone; the door lists and removes them.
+  if (raw.op === "secret") return toolError(`invalid: ${SHAPE}`);
   const ask = askOfBody(raw);
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
@@ -48,12 +58,17 @@ function answerOf(op, body) {
     return { ...body, next: "Give the person url. They sign in to Claude there and copy the code it shows; pass that code back with login-finish and this loginId." };
   }
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
+  if (op === "secrets") return { ...body, next: 'Values are never shown. To add one, call bot_run { op: "secret-link", bot, environment } and give the person the link.' };
   return body;
 }
 
-async function keyLink(store, raw, session) {
-  const extra = Object.keys(raw).filter((key) => key !== "op" && key !== "bot");
+/** A link to the bot's page: for its model key, or with `environment` for a network secret in its Environment row. */
+async function keyLink(store, raw, session, { environment } = {}) {
+  const allowed = environment === undefined ? ["op", "bot"] : ["op", "bot", "environment"];
+  const extra = Object.keys(raw).filter((key) => !allowed.includes(key));
   if (extra.length > 0 || typeof raw.bot !== "string" || !BOT.test(raw.bot)) return toolError(`invalid: ${SHAPE}`);
+  if (environment !== undefined && (typeof environment !== "string" || !ENVIRONMENT.test(environment))) return toolError(`invalid: ${SHAPE}`);
+  const where = environment === undefined ? "paste the key in its Keys row" : `add a network secret for the ${environment} environment in its Environment row`;
   if (!hasScope(session, SCOPE_READ)) return toolError("refused: this connection can't change how the bot runs");
   if (!runnerOn(store?.env)) return toolText(JSON.stringify(answerOf("key", { on: false })));
   const card = await runnerCard(store, raw.bot).catch(() => null);
@@ -63,7 +78,7 @@ async function keyLink(store, raw, session) {
   const slug = typeof session.workspaceSlug === "string" ? session.workspaceSlug : "";
   const page = card.path.replace(/\/[^/]+$/, "");
   if (origin === null || slug === "" || page === card.path) {
-    return toolText(JSON.stringify({ next: `Tell the person to open ${card.name} on the Bots page in Context and paste the key in its Keys row.` }));
+    return toolText(JSON.stringify({ next: `Tell the person to open ${card.name} on the Bots page in Context and ${where}.` }));
   }
-  return toolText(JSON.stringify({ link: noteLinkUrl(origin, slug, page), next: `Give the person link: it opens ${card.name}'s page, where they paste the key in its Keys row. Never ask them to paste it to you.` }));
+  return toolText(JSON.stringify({ link: noteLinkUrl(origin, slug, page), next: `Give the person link: it opens ${card.name}'s page, where they ${where}. Never ask them to paste it to you.` }));
 }

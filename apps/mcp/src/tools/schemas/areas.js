@@ -58,6 +58,10 @@ export function areaToolDefinitions() {
                 type: ["integer", "null"],
                 description: "On the Cloudflare runner, how many minutes its mail waits so a burst becomes one run: 1 to 30; null for the default, 15. A person's line skips the wait. Only the bot's own person sets it.",
               },
+              environment: {
+                type: ["string", "null"],
+                description: "On the Cloudflare runner, which of your environments its runs get (bots/<you>/environments/<name>.md); null for none. Only the bot's own person sets it.",
+              },
             },
             required: ["name"],
             additionalProperties: false,
@@ -117,9 +121,17 @@ export function areaToolDefinitions() {
           bot_run: {
             type: "object",
             description:
-              "A bot's Run and Spend, for its own person. status answers run.health: { ok: true }, or { ok: false, why: no sign-in | no access | failing | stuck, words } with one plain line to tell the person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes) are lines on its card: change them with write, or batch_minutes with bot. Needs no area.",
+              "A bot's Run and Spend, for its own person. status answers run.health: { ok: true }, or { ok: false, why: no sign-in | no access | failing | stuck, words } with one plain line to tell the person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes, environment) are lines on its card: change them with write, or batch_minutes and environment with bot. " +
+              "An environment is a note, bots/<you>/environments/<name>.md: front matter network (none, allowlist or full), hosts and repos (owner/repo), and ## Setup (a bash block) and ## Variables (KEY=value lines, never a secret). Needs no area.",
             properties: {
-              op: { type: "string", enum: ["status", "raise", "key", "login-start", "login-finish"], description: "key answers a link where the person pastes the bot's API key; the key never passes through you." },
+              op: {
+                type: "string",
+                enum: ["status", "raise", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link"],
+                description:
+                  "key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link where the person adds one.",
+              },
+              environment: { type: "string", description: "secrets, secret-remove, secret-link: the environment's name." },
+              host: { type: "string", description: "secret-remove: the host whose secret goes." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },
               loginId: { type: "string", description: "login-finish: the loginId login-start answered." },
               code: { type: "string", description: "login-finish: the code Claude showed the person after they signed in." },

@@ -13,6 +13,12 @@
  * - `{op: "login-finish", bot, loginId, code}` → `{ok, ends}`: the code Claude showed goes to that container, and the
  *   token it prints is sealed in the vault here. Nobody sees it.
  *
+ * - `{op: "secret", bot, environment, host, header?, scheme?, secret}` → `{ok, host, header, scheme}`: a network secret
+ *   for the environment, sealed in the vault (`networkSecrets.js`); Cloudflare adds it to the run's requests to `host`.
+ *   The app's only: an agent's `secret` is refused (`mcpAct.js`).
+ * - `{op: "secrets", bot, environment}` → `{secrets: [{environment, host, header, scheme}]}`: never a value.
+ * - `{op: "secret-remove", bot, environment, host}` → `{ok, removed}`.
+ *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
  * The run settings themselves (runs on, harness, model, billing, plan, daily limit) are card lines, written as any
@@ -24,6 +30,7 @@ import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
+import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
@@ -35,11 +42,14 @@ export function runnerOn(env) {
 }
 
 const MAX_BODY_BYTES = 4096;
-const OPS = new Set(["status", "raise", "key", "login-start", "login-finish"]);
+const OPS = new Set(["status", "raise", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set(["raise", "key", "login-start", "login-finish"]);
+const WRITES = new Set(["raise", "key", "login-start", "login-finish", "secret", "secret-remove"]);
+const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const HOST = /^[A-Za-z0-9.*-]{1,253}$/;
 
 
 /** The ask, or null for anything malformed: unknown keys are refused. */
@@ -58,10 +68,13 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
-  const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code"]);
+  const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
+  if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
+  if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
+  if (body.op === "secret" && (typeof body.secret !== "string" || !["undefined", "string"].includes(typeof body.header) || !["undefined", "string"].includes(typeof body.scheme))) return null;
   if (body.op === "login-finish" && (typeof body.loginId !== "string" || !LOGIN_ID.test(body.loginId) || typeof body.code !== "string" || !CODE.test(body.code.trim()))) return null;
   return body;
 }
@@ -134,6 +147,15 @@ export async function runAct(ask, store, session, env) {
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
     return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
+  }
+  if (ask.op === "secrets") return ok({ secrets: await listNetworkSecrets(store, ask.environment) });
+  if (ask.op === "secret") {
+    const saved = await saveNetworkSecret(store, { environment: ask.environment, host: ask.host, header: ask.header, scheme: ask.scheme, value: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
+    return saved.error ? refused(saved.error) : ok(saved);
+  }
+  if (ask.op === "secret-remove") {
+    const removed = await removeNetworkSecret(store, { environment: ask.environment, host: ask.host }).catch(() => null);
+    return removed === null ? refused("The vault couldn't be reached. Try again.") : ok(removed);
   }
   if (ask.op === "login-start") {
     const answer = await callRunner(env, "/login/start", where, { timeoutMs: 90_000 });

@@ -25,6 +25,26 @@ export interface BotRunIO {
   /** Starts a Claude sign-in: the page to open, and the id the code is finished with. */
   loginStart(bot: string): Promise<{ loginId: string; url: string } | Refused>;
   loginFinish(bot: string, loginId: string, code: string): Promise<{ ends: string | null } | Refused>;
+  /** An environment's network secrets: hosts and headers, never a value. */
+  secrets(bot: string, environment: string): Promise<{ secrets: NetworkSecret[] } | Refused>;
+  /** Seals a network secret for one host of the environment (`header` Authorization and `scheme` Bearer when left out). */
+  saveSecret(bot: string, secret: NewNetworkSecret): Promise<{ host: string } | Refused>;
+  removeSecret(bot: string, environment: string, host: string): Promise<{ removed: boolean } | Refused>;
+}
+
+/** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
+export interface NetworkSecret {
+  readonly environment: string;
+  readonly host: string;
+  readonly header: string;
+  readonly scheme: string;
+}
+export interface NewNetworkSecret {
+  readonly environment: string;
+  readonly host: string;
+  readonly header?: string;
+  readonly scheme?: string;
+  readonly secret: string;
 }
 
 /** `POST /app/bots/run` beside the MCP endpoint, or null for one this build cannot reach. */
@@ -109,6 +129,26 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "login-finish", bot, loginId, code });
       const body = ok(answer);
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
+    },
+    secrets: async (bot, environment) => {
+      const answer = await call({ op: "secrets", bot, environment });
+      const list = ok(answer)?.secrets;
+      if (!Array.isArray(list)) return refusalOf(answer, "The environment's secrets couldn't be read. Try again.");
+      const secrets = list.flatMap((each): NetworkSecret[] => {
+        const raw = record(each);
+        return raw !== null && typeof raw.host === "string" && typeof raw.header === "string" ? [{ environment, host: raw.host, header: raw.header, scheme: typeof raw.scheme === "string" ? raw.scheme : "" }] : [];
+      });
+      return { secrets };
+    },
+    saveSecret: async (bot, secret) => {
+      const answer = await call({ op: "secret", bot, ...secret });
+      const body = ok(answer);
+      return body?.ok === true && typeof body.host === "string" ? { host: body.host } : refusalOf(answer, "That secret wasn't saved. Try again.");
+    },
+    removeSecret: async (bot, environment, host) => {
+      const answer = await call({ op: "secret-remove", bot, environment, host });
+      const body = ok(answer);
+      return body?.ok === true ? { removed: body.removed === true } : refusalOf(answer, "That secret wasn't removed. Try again.");
     },
   };
 }
