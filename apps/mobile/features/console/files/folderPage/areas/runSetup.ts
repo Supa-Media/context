@@ -5,6 +5,7 @@
  * handed straight to the gateway, which seals it in the workspace's vault.
  */
 
+import { cardEnvironment } from "@context/shared/src/botEnvironment.cjs";
 import {
   BILLING_LABEL,
   CLOUD_HARNESSES,
@@ -57,6 +58,12 @@ export function runOfCard(props: Record<string, unknown> | null | undefined, app
   const settings = runSettings(props);
   const said = typeof props?.harness === "string" && props.harness.trim() !== "";
   return said ? settings : { ...settings, harness: APP_HARNESS[app.trim().toLowerCase()] ?? settings.harness };
+}
+
+/** The environment a card's `environment:` line names, or null for none or one that can't be (`botEnvironment.cjs`). */
+export function environmentOfCard(props: Record<string, unknown> | null | undefined): string | null {
+  const named = cardEnvironment(props);
+  return typeof named === "string" ? named : null;
 }
 
 /** Whether v1 can start `harness` on Cloudflare. */

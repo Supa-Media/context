@@ -22,8 +22,8 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   runner's binding) to start. The control plane mints a 60-minute grant for the bot's person, bound to that bot
   (`/gateway/bots/run-grant`, the same pattern as Tex's job grants); the gateway reads the flag, the card (it must be
   the grant holder's own) and today's spend as that person, opens the model credential from the person's vault, and
-  hands both to that one run as environment variables of the one process that needs them. The grant ends with the
-  run. Only an entry its own person created is ever opened.
+  hands both to that one run, never into its container (below). The grant ends with the run. Only an entry its own
+  person created is ever opened.
 - **The Claude login is a button.** The panel's "Connect Claude" runs `claude setup-token` in a short-lived container
   of its own, shows the person Claude's sign-in page, writes back the code they paste, and seals the token it prints
   in their vault. Nobody sees it, and the container is destroyed when the sign-in ends.
@@ -53,3 +53,54 @@ helpers, and a mid-run ask reaching a helper in the same run) and
 `apps/mobile/__tests__/botRunner.test.ts`; transcripts: `apps/mcp/test/botTranscript.test.mjs` and
 `infra/bot-runner/test/transcript.test.mjs`. A transcript that skipped the scrub would put a key or a phone number in a
 note every agent can search.
+
+## Environments, and secrets the bot never sees (2026-12-12)
+
+The environments brief (`projects/bot-runner/environments-brief.md`, approved by Dev and Seyi 2026-12-12 10:55 AM ET
+with the recommended picks).
+
+- **An environment is a note.** `bots/<owner>/environments/<name>.md`, its person's own, picked by the card's
+  `environment: <name>` line (`manage set_area { bot: { environment } }`, the bot's own person only). Front matter
+  `network: none | allowlist | full` (allowlist when unsaid), `hosts:` (names only, `*.` for subdomains) and `repos:`
+  (`owner/repo`); `## Setup` is one bash block and `## Variables` one block of `KEY=value` lines
+  (`packages/shared/src/botEnvironment.cjs`). A variable whose line `scrubSecrets` would change is refused: secrets
+  are never in a note. A card naming an environment that is missing or wrong starts no run, so a run never goes out
+  with less fencing than its person wrote. A card with none keeps the open internet it had.
+- **Every secret is added outside the container.** `/runner/start` answers `run.secrets` (`[{host, header, value}]`)
+  and placeholders in `run.env`. Each secret becomes a Cloudflare outbound HTTPS intercept for its host
+  (`infra/bot-runner/src/egressPlan.js`, `InjectSecrets`), registered before the container starts and held only in the
+  intercept's props in memory, never in the object's storage. The handler refuses a request whose URL (taken from the
+  container's Host header) is not its own host over HTTPS on the default port, sets the header, and hands redirects
+  back instead of following them. The runner refuses to start a container whose environment holds any secret's
+  value, and a runner that does not ask with `inject: true` is given nothing.
+- **The model key and the grant moved to injection.** Verified against Claude Code 2.1 with placeholder credentials
+  and a local server (2026-12-12): `CLAUDE_CODE_OAUTH_TOKEN` is sent as `Authorization: Bearer` (Claude Code adds its
+  own `anthropic-beta: oauth-2025-04-20`), `ANTHROPIC_API_KEY` as `x-api-key`, `ANTHROPIC_AUTH_TOKEN` (DeepSeek's
+  Anthropic-compatible endpoint) as `Authorization: Bearer`, and with the sign-in token it reached only
+  `api.anthropic.com`. So the container holds `placeholder-injected` under each name, and the intercepts for
+  `api.anthropic.com` / `api.deepseek.com` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
+  model's and Context's secrets come first, so nothing an environment or GitHub adds can take their host.
+- **Network.** `full` keeps `enableInternet: true` with only the secrets' hosts intercepted. `allowlist` starts closed
+  (`enableInternet: false`) with a passthrough (`AllowHost`, HTTPS and HTTP) for every listed host, and github.com when
+  it has repos; a passthrough is never registered over a secret's host, because registering a host again replaces
+  its handler. `none` is closed but for the secrets' hosts, so the model and Context always work. Cloudflare's
+  ceiling of 128 intercepts caps the list.
+- **Network secrets** are vault entries the person saves in the bot's Environment row (`/app/bots/run` op `secret`):
+  one per person, environment and host, header `Authorization` with `Bearer` unless they say otherwise. An agent
+  lists them (hosts and headers, never values), removes one, or gets a link to that row (`bot_run` ops `secrets`,
+  `secret-remove`, `secret-link`); a value offered through the door is refused.
+- **Repos, setup and variables** reach the run as environment variables, never arguments: before the bot starts,
+  each repo is cloned shallow into `~/work/<repo>` (fast-forwarded where a kept workspace has it), and the setup
+  script runs as the bot with its output in `/tmp/run/setup.log`, for at most 10 minutes. A failure is the run's last
+  error, and the bot runs anyway. GitHub's own sign-in comes from its intercept, never a token in a URL.
+- **CA trust.** A root `exec` copies Cloudflare's intercept CA into the system store (`update-ca-certificates`) after
+  the container starts, for git, curl and Python; Node and Claude Code also read it from `NODE_EXTRA_CA_CERTS`.
+- **What it does not stop.** The bot can still use a secret it cannot read: it may call the host with it. A host that
+  echoes request headers back would show the value, so a network secret belongs only on a host its person trusts.
+
+What this costs if simplified: a credential in the container's environment is one the bot can print into a
+transcript or send anywhere; a passthrough registered after a secret's intercept would silently send that host's
+requests without it (or with the placeholder); a handler that trusted the Host header's host would send the header
+to another host. Tests: `apps/mcp/test/botEnvironment.test.mjs`, `apps/mcp/test/botEnvironmentGate.test.mjs`,
+`infra/bot-runner/test/egress.test.mjs`, the environment cases in `apps/mcp/test/botRunMcp.test.mjs` and
+`apps/mobile/__tests__/botRunner.test.ts`.

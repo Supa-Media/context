@@ -69,6 +69,9 @@ function fakeRunIO(): BotRunIO {
     key: async (_bot, _billing, secret) => ({ ends: secret.slice(-4) }),
     loginStart: async () => ({ loginId: "login-fixture", url: "about:blank" }),
     loginFinish: async (_bot, _loginId, code) => (code.trim() === "" ? { error: "Paste the code Claude shows first." } : { ends: "c1aU" }),
+    secrets: async () => ({ secrets: [] }),
+    saveSecret: async (_bot, secret) => ({ host: secret.host }),
+    removeSecret: async () => ({ removed: true }),
   };
 }
 

@@ -1,6 +1,7 @@
 /**
  * How a bot runs, in its Setup (`projects/bot-runner`, "Editing setup and limits"): Harness, Model, Billing, Runs on,
- * Mail batch (on Cloudflare only: how long its mail waits so a burst is one run) and Keys, each a row its person clicks to edit in place, with "Applies on next wake", Cancel and Save under it. A
+ * Mail batch and Environment (on Cloudflare only: how long its mail waits so a burst is one run, and what its runs may
+ * reach, `EnvironmentEditor.tsx`) and Keys, each a row its person clicks to edit in place, with "Applies on next wake", Cancel and Save under it. A
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
@@ -18,16 +19,19 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ClaudeConnect } from "./ClaudeConnect";
+import { EnvironmentEditor } from "./EnvironmentEditor";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-type RowId = "harness" | "model" | "billing" | "runs_on" | "batch" | "keys";
+type RowId = "harness" | "model" | "billing" | "runs_on" | "batch" | "environment" | "keys";
 
 export interface BotRunRowsProps {
   /** The bot's mail name, which the gateway keeps its run and key under. */
   slug: string;
   run: RunSettings;
+  /** The environment its card names (`environment:`), or null. */
+  environment: string | null;
   sealedKey: RunKey;
   io: BotRunIO;
   /** Writes the card's lines; answers why not, or null. */
@@ -35,7 +39,7 @@ export interface BotRunRowsProps {
   onSealed: (key: RunKey) => void;
 }
 
-export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRunRowsProps) {
+export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [open, setOpen] = useState<RowId | null>(null);
@@ -65,7 +69,7 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
     ["model", "Model", modelWords(run)],
     ["billing", "Billing", billing],
     ["runs_on", "Runs on", runsOnWords(run.runsOn)],
-    ...(run.runsOn === "cloudflare" ? [["batch", "Mail batch", batchWords(run)] as [RowId, string, React.ReactNode]] : []),
+    ...(run.runsOn === "cloudflare" ? ([["batch", "Mail batch", batchWords(run)], ["environment", "Environment", environment ?? "None"]] as [RowId, string, React.ReactNode][]) : []),
     ["keys", "Keys", keyWords(sealedKey)],
   ];
   const close = () => {
@@ -100,7 +104,7 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
             </Pressable>
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
-                <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />
+                {id === "environment" ? <EnvironmentEditor slug={slug} environment={environment} io={io} write={write} close={close} /> : <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />}
               </View>
             ) : null}
           </View>

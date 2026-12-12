@@ -167,3 +167,60 @@ test("a bot's own person sets its mail batch window on its card through set_area
   assert.match(said(other), /own person/);
   assert.doesNotMatch((await (await store.get("bots/kim/money/about.md")).text()), /batch_minutes/);
 });
+
+test("an environment's network secrets: the agent lists and removes them and gets a link to add one, never a value", async () => {
+  const { store, call } = await world();
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
+  store.actor.userId = "user_nora";
+  const { saveNetworkSecret } = await import("../src/botRunner/networkSecrets.js");
+  const VALUE = "net-secret-" + "d".repeat(30);
+  await saveNetworkSecret(store, { environment: "web", host: "api.example.com", value: VALUE });
+
+  const listed = await call({ op: "secrets", bot: "ledger", environment: "web" });
+  assert.equal(listed.isError, undefined, said(listed));
+  assert.deepEqual(answer(listed).secrets, [{ environment: "web", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]);
+  assert.doesNotMatch(said(listed), /net-secret/);
+
+  const link = answer(await call({ op: "secret-link", bot: "ledger", environment: "web" }));
+  assert.equal(link.link, "https://app.example.com/note/@team/bots/nora/ledger");
+  assert.match(link.next, /Environment row/);
+
+  // A value offered through the door is refused, under any op.
+  for (const ask of [{ op: "secret", bot: "ledger", environment: "web", host: "x.example.com", secret: VALUE }, { op: "secret-link", bot: "ledger", environment: "web", secret: VALUE }]) {
+    const refused = await call(ask);
+    assert.equal(refused.isError, true);
+    assert.doesNotMatch(said(refused), /net-secret/);
+  }
+  assert.equal((await call({ op: "secret", bot: "ledger", environment: "web", host: "x.example.com" })).isError, true);
+
+  // Kim's bot is not a way in.
+  assert.match(said(await call({ op: "secrets", bot: "money", environment: "web" })), /Only the bot's own person/);
+
+  const removed = await call({ op: "secret-remove", bot: "ledger", environment: "web", host: "api.example.com" });
+  assert.deepEqual(answer(removed), { ok: true, removed: true });
+  assert.deepEqual(answer(await call({ op: "secrets", bot: "ledger", environment: "web" })).secrets, []);
+});
+
+test("a bot's own person picks its environment on its card through set_area bot; anyone else is refused", async () => {
+  const { store, session } = await world();
+  const setBot = (bot) => callTool("set_area", { area: "areas/finance", create: true, bot }, store, "team", { session });
+  const read = async () => (await (await store.get("bots/nora/ledger/about.md")).text());
+
+  const set = await setBot({ name: "Ledger", environment: "web" });
+  assert.equal(set.isError, undefined, said(set));
+  assert.match(await read(), /^environment: "?web"?$/m);
+  assert.match(said(set), /environment web/);
+
+  for (const bad of ["Web Env", "../web", "about", 5]) {
+    const refused = await setBot({ name: "Ledger", environment: bad });
+    assert.equal(refused.isError, true, `environment ${bad}`);
+  }
+  const cleared = await setBot({ name: "Ledger", environment: null });
+  assert.equal(cleared.isError, undefined, said(cleared));
+  assert.doesNotMatch(await read(), /environment/);
+
+  const other = await setBot({ name: "Money", environment: "web" });
+  assert.equal(other.isError, true);
+  assert.match(said(other), /own person/);
+  assert.doesNotMatch((await (await store.get("bots/kim/money/about.md")).text()), /environment/);
+});

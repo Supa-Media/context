@@ -6,8 +6,11 @@
  *
  * Mail for the bot arrives as items (kind and note path, no text). They wait up to 10 minutes so a burst becomes one
  * run; a person's line starts it now. A run asks the gateway to start (`GATEWAY /runner/start`): the gateway mints a
- * short-lived grant bound to this bot, checks the card, the flag and today's limit, and hands back the model
- * credential and the grant for this run only. They go into the one process that needs them and are not stored here.
+ * short-lived grant bound to this bot, checks the card, the flag and today's limit, and hands back the run's secrets
+ * (the model credential, the grant, its environment's network secrets) for this run only. Each becomes one of
+ * Cloudflare's outbound intercepts (`egressPlan.js`), which adds it to the container's requests to its host: the
+ * container holds placeholders, and nothing secret is stored here. The card's environment decides what else the
+ * container may reach, and which repositories, setup script and variables the run gets (`scripts.js` `runEnvOf`).
  *
  * The same class serves a Claude sign-in (`login:<workspaceId>:<bot>`): `claude setup-token` in a container of its
  * own, its address returned to the app, the code the person pastes written back in, and the token it prints handed to
@@ -35,8 +38,11 @@ import {
   statusOf,
   usageCost,
 } from "./ledger.js";
+import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER,
+  CLONE_SECONDS,
+  SETUP_SECONDS,
   HOME,
   PATH,
   helperAgentsOf,
@@ -54,9 +60,13 @@ import {
   parseExit,
   parseResult,
   pollCommand,
+  prepareCommand,
+  prepareErrorOf,
   promptOf,
   resultCommand,
   runCommand,
+  runEnvOf,
+  trustCommand,
 } from "./scripts.js";
 import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
 
@@ -69,7 +79,12 @@ const SKIPS = {
   "self-hosted": "The bot runs on its own computer, not here.",
   "no key": "The bot has no model sign-in for its billing. Open its panel and connect one.",
   "not bound": "Context couldn't sign the run in as the bot.",
+  "no environment": "The bot's environment note isn't there. Check the environment line on its card.",
+  "bad environment": "The bot's environment note has a mistake. Open it and fix it.",
+  "old runner": "The runner is being updated. It will try again on the next mail.",
 };
+/** The root user, for the one command that trusts the intercepts' CA. */
+const ROOT = "0:0";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const decode = (buffer) => new TextDecoder().decode(buffer);
@@ -165,6 +180,8 @@ export class BotRunner extends DurableObject {
       spentUsd: ledger.spentUsd,
       raisedUsd: ledger.raisedUsd,
       pausedMailed: ledger.pausedMailed,
+      // This runner adds secrets outside the container; the gateway hands none to one that doesn't say so.
+      inject: true,
     });
     if (answer?.paused === true) {
       await this.storage.put("ledger", { ...ledger, pausedMailed: true });
@@ -178,36 +195,50 @@ export class BotRunner extends DurableObject {
       await this.storage.put({ state: "idle", queue: [], lastError: SKIPS[answer?.skip] ?? "The runner couldn't reach Context. It will try again on the next mail." });
       return;
     }
+    const plan = egressPlan(run);
+    const env = runEnvOf(run, {
+      PATH,
+      HOME,
+      MODEL: run.model,
+      MCP_CONFIG: mcpConfigOf(run.mcpUrl),
+      PROMPT: promptOf({ botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
+      AGENTS: helperAgentsOf(run.botName ?? who.botName),
+      ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
+    });
+    const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
+    if (leaksSecret(env, secrets)) {
+      // Never started: a secret in the container's environment is one the bot could print.
+      log({ event: "secret_in_env" });
+      await this.endRun(who);
+      await this.storage.put({ state: "idle", lastError: "The run was stopped before it started: a secret would have been visible to the bot." });
+      return;
+    }
     try {
       const container = this.ctx.container;
-      if (!container.running) container.start({ enableInternet: true });
+      // Intercepts are registered before the container starts, so a leftover one goes first.
+      if (container.running) await container.destroy().catch(() => null);
+      registerEgress(container, this.ctx.exports, plan);
+      container.start({ enableInternet: plan.enableInternet });
       await container.setInactivityTimeout(keepAliveMs("run"));
-      const process = await container.exec(runCommand(), {
-        user: BOT_USER,
-        cwd: `${HOME}/work`,
-        stdout: "ignore",
-        stderr: "ignore",
-        env: {
-          ...run.env,
-          PATH,
-          HOME,
-          MODEL: run.model,
-          MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-          PROMPT: promptOf({ botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
-          AGENTS: helperAgentsOf(run.botName ?? who.botName),
-          ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
-        },
-      });
+      try {
+        await (await container.exec(trustCommand(), { user: ROOT, stdout: "ignore", stderr: "ignore" })).exitCode;
+      } catch {
+        // Node still trusts the intercepts through NODE_EXTRA_CA_CERTS.
+      }
+      const process = await container.exec(runCommand(), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env });
       await process.exitCode;
     } catch {
       await this.endRun(who);
       await this.storage.put({ state: "idle", lastError: "The run's container couldn't start. It will try again on the next mail." });
       return;
     }
+    log({ event: "run_start", network: plan.network, intercepts: plan.intercepts.length, dropped: plan.dropped });
     const now = Date.now();
     // The waiting asks are in the orchestrator's inbox now; what it leaves untaken comes back when the run ends.
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
-    const kept = { startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue };
+    // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
+    const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
+    const kept = { startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs };
     await this.storage.put({ state: "running", queue: [], run: kept, lastRunAt: now, lastError: null });
     await this.storage.setAlarm(now + POLL_MS);
   }
@@ -223,7 +254,7 @@ export class BotRunner extends DurableObject {
       } catch {
         exit = null;
       }
-      if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS) {
+      if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
         await this.storage.setAlarm(Date.now() + POLL_MS);
         return;
       }
@@ -238,6 +269,14 @@ export class BotRunner extends DurableObject {
         leftover = [];
       }
     }
+    let prepared = null;
+    if (container.running) {
+      try {
+        prepared = prepareErrorOf(decode((await (await container.exec(prepareCommand(), { stderr: "ignore" })).output()).stdout));
+      } catch {
+        prepared = null;
+      }
+    }
     let result = {};
     if (exit !== null) {
       try {
@@ -250,7 +289,7 @@ export class BotRunner extends DurableObject {
     if (container.running) await this.transcript(await this.read("who"), run, exit);
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
-    const lastError = exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result);
+    const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared;
     await this.endRun(await this.read("who"));
     const queue = [...leftover, ...(await this.read("queue", []))].reduce((list, item) => enqueue(list, item), []);
     await this.storage.put({ ledger, queue, lastError, state: queue.length > 0 ? "waiting" : "idle" });

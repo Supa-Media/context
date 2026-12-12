@@ -92,14 +92,29 @@ export async function openCredential(store, bot) {
   }
 }
 
+/** Where each billing's harness sends its credential, and how (verified against Claude Code 2.1, `bot-runner.md`). */
+const MODEL_HOSTS = Object.freeze({ anthropic: "api.anthropic.com", deepseek: "api.deepseek.com" });
+const DEEPSEEK_BASE_URL = `https://${MODEL_HOSTS.deepseek}/anthropic`;
+/** What the container holds where a credential would be: enough for the harness to start, worth nothing outside. */
+export const INJECTED_PLACEHOLDER = "placeholder-injected";
+
 /**
- * The container's environment for one run: the credential under the name its harness reads, never anything else of
- * the person's. DeepSeek is reached through its Anthropic-compatible endpoint.
+ * The container's environment for one run, and the secret Cloudflare adds outside it (`infra/bot-runner/src/egress.js`):
+ * the harness reads a placeholder under its credential's own name, so it starts and sends the header, and the
+ * intercept for the model's host replaces that header with the real one. Claude Code sends a Claude sign-in token as
+ * `Authorization: Bearer` (adding its own `anthropic-beta: oauth-…`), an API key as `x-api-key`, and
+ * `ANTHROPIC_AUTH_TOKEN` (DeepSeek's Anthropic-compatible endpoint) as `Authorization: Bearer`; it reaches no other
+ * host with them.
  */
-export function harnessEnv({ billing, token }, model) {
-  if (billing === CLAUDE_SIGN_IN) return { CLAUDE_CODE_OAUTH_TOKEN: token };
-  if (billing === "deepseek-key") {
-    return { ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic", ANTHROPIC_AUTH_TOKEN: token, ANTHROPIC_MODEL: model, ANTHROPIC_SMALL_FAST_MODEL: model };
+export function harnessInjection({ billing, token }, model) {
+  if (billing === CLAUDE_SIGN_IN) {
+    return { env: { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER }, secret: { host: MODEL_HOSTS.anthropic, header: "Authorization", value: `Bearer ${token}` } };
   }
-  return { ANTHROPIC_API_KEY: token };
+  if (billing === "deepseek-key") {
+    return {
+      env: { ANTHROPIC_BASE_URL: DEEPSEEK_BASE_URL, ANTHROPIC_AUTH_TOKEN: INJECTED_PLACEHOLDER, ANTHROPIC_MODEL: model, ANTHROPIC_SMALL_FAST_MODEL: model },
+      secret: { host: MODEL_HOSTS.deepseek, header: "Authorization", value: `Bearer ${token}` },
+    };
+  }
+  return { env: { ANTHROPIC_API_KEY: INJECTED_PLACEHOLDER }, secret: { host: MODEL_HOSTS.anthropic, header: "x-api-key", value: token } };
 }

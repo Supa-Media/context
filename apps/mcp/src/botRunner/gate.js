@@ -2,7 +2,11 @@
  * The gateway's side of a bot runner run (`projects/bot-runner`, SUPA-208), for the runner Worker alone: a named
  * entrypoint (`BotRunnerGate` in `index.js`) with no public URL, reached only through the runner's service binding.
  *
- * - `POST /runner/start` `{workspaceId, bot, owner, botName, spentUsd, raisedUsd, pausedMailed}` → `{run}` or `{skip}`.
+ * - `POST /runner/start` `{workspaceId, bot, owner, botName, spentUsd, raisedUsd, pausedMailed, inject}` → `{run}` or
+ *   `{skip}`. `run.env` holds placeholders only; `run.secrets` (`[{host, header, value}]`: the model credential, the
+ *   run's Context grant, the environment's network secrets and `extraSecrets`) go to Cloudflare's outbound intercepts,
+ *   never into the container (`environment.js`). `run.environment` is the card's environment (`botEnvironment.cjs`):
+ *   network, hosts, repos, setup and variables. A runner that does not say `inject: true` starts nothing.
  *   The control plane mints a short-lived grant for the bot's person, bound to this one bot (`/gateway/bots/run-grant`,
  *   60 minutes, like a Tex job's). The gateway then reads, as that person: the bot's card (it
  *   must be theirs and say `runs_on: cloudflare` with a harness v1 can start), today's spend against its daily limit,
@@ -29,7 +33,10 @@ import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
 import { runnerCard } from "./cards.js";
-import { harnessEnv, openCredential } from "./credential.js";
+import { readNoteForGateway } from "../tools/dispatch.js";
+import { openCredential } from "./credential.js";
+import { environmentOf, injectionOf } from "./environment.js";
+import { openNetworkSecrets } from "./networkSecrets.js";
 
 const { money, runSettings, runsOnCloudflare } = botRunner;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
@@ -61,7 +68,7 @@ async function bodyOf(request, max) {
 const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 
 /** Serves the runner's two calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, extraSecrets = async () => [] } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
@@ -82,6 +89,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
   if (!runsOnCloudflare(card.props)) return end("self-hosted");
+  // A runner from before injection would put the credentials in the container's environment: it starts nothing.
+  if (body.inject !== true) return end("old runner");
   const settings = runSettings(card.props);
   const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
@@ -97,7 +106,14 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   if (bound.ok !== true) return end("not bound", { limitUsd });
 
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing });
+  const picked = await environmentOf(card, { store, session, readNote });
+  if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
+  const environment = picked.environment;
+  const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
+  const extra = await extraSecrets(store, card, settings, env).catch(() => []);
+  const injected = injectionOf({ credential, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
+
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       model: settings.model,
@@ -106,7 +122,10 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       cardPath: card.path,
       botName: card.name,
       mcpUrl: `${String(env?.PUBLIC_ORIGIN ?? "https://mcp.context.lc").replace(/\/+$/, "")}/mcp`,
-      env: { ...harnessEnv(credential, settings.model), CONTEXT_TOKEN: grant.accessToken },
+      // Placeholders only: the values are in `secrets`, which the runner hands to Cloudflare's outbound intercepts.
+      env: injected.env,
+      secrets: injected.secrets,
+      environment: environment === null ? null : { network: environment.network, hosts: environment.hosts, repos: environment.repos, setup: environment.setup, variables: environment.variables },
     },
   });
 }
