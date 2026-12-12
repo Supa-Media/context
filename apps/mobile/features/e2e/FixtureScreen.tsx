@@ -86,6 +86,8 @@ export interface FixtureParams {
   checkout?: string | string[];
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
   tabs?: string | string[];
+  /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
+  meeting?: string | string[];
   screen?: string | string[];
   /** `screen=heard`: `0` draws the handle screen without the "How did you hear about us?" row. */
   heard?: string | string[];
@@ -225,6 +227,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
       <AppFrameVisualFixture
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
+        nextMeeting={first(params.meeting) === "soon"}
         shape={{
           ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
           // The empty states drawn in the real window: a missing note, and nothing open (guide 7).
