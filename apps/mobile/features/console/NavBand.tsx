@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { gradient } from "../design/css";
+import { StyleSheet, View } from "react-native";
+import { SideScroll } from "../design/components/SideScroll";
 import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 
@@ -60,7 +60,7 @@ import { useThemedStyles, type Colors } from "../design/theme";
  * The button and the segments scroll together: they are one line — *this
  * context, then this folder, then that one* — and two scrollers would let the
  * button sit still while the path it heads slid out from under it. So `NavBand`
- * owns the `ScrollView`. (Browse on a phone draws no path any more — the
+ * owns the `SideScroll`. (Browse on a phone draws no path any more — the
  * owner's review, 2026-10-01 — so the row is the context alone, on the panes
  * that still draw it: Map, Connections, Settings.) Nothing truncates, on either row: a context or a folder ellipsised is two
  * of them that look identical, on the control whose whole job is telling them
@@ -178,14 +178,12 @@ export function NavBand({
       {current == null && path == null ? null : (
         <View style={styles.trailRow}>
           <View style={styles.trailAnchor}>
-            <ScrollView
+            <SideScroll
               key={trailKey}
-              horizontal
-              showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.trail}
               /*
                 The row is what scrolls; the band is as tall as the pill. Without
-                this the ScrollView takes its height from the tallest thing in it
+                this the scroller takes its height from the tallest thing in it
                 and the row floats in a band of its own making — the same rule
                 `ContextStrip` states about its own scroller.
               */
@@ -194,22 +192,7 @@ export function NavBand({
             >
               {current}
               {path}
-            </ScrollView>
-            {/*
-              The falloff at the trailing edge, and it is `ContextStrip`'s rule
-              rather than a second opinion: "a pill cut in half by a hard edge
-              reads as a rendering bug, and the same pill under a falloff reads as
-              a list". A deep path overflows this row far more often than the
-              contexts overflow the one above — `1-projects/october-group-airbnb-trip`
-              is already past a 390pt screen — so the row that needed it most was
-              the one that shipped without it, which a screenshot caught and no
-              test could.
-
-              `pointerEvents="none"` because it lies over the last segment, and a
-              gradient that ate a press would make the folder nearest the edge
-              unpressable — the failure a decoration is allowed least of all.
-            */}
-            <View style={styles.fade} pointerEvents="none" aria-hidden testID="nav-band-fade" />
+            </SideScroll>
           </View>
           {trailing}
         </View>
@@ -218,7 +201,7 @@ export function NavBand({
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
+const makeStyles = (_colors: Colors) => StyleSheet.create({
   /**
    * No fill, no rule, and no vertical padding of its own.
    *
@@ -239,30 +222,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    * already pays one.
    */
   band: { gap: space.x1 },
-  /** Positioned, so the falloff can lie over the scroller rather than in it. */
-  trailAnchor: { position: "relative", flexShrink: 1, flexGrow: 1 },
+  /** The path's scroller takes the band's width it does not share with `trailing`. */
+  trailAnchor: { flexShrink: 1, flexGrow: 1 },
   /** The path's scroller and whatever trails it, on one line. */
   trailRow: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   trailScroll: { flexGrow: 0 },
-  /**
-   * The trailing falloff.
-   *
-   * To the editor's surface, because what is behind this row is the document.
-   * 24pt is `ContextStrip`'s number for the same object at the same edge —
-   * enough that a half-visible segment reads as continuing rather than as
-   * clipped, and narrow enough not to dim a whole folder name.
-   *
-   * Native gets nothing from `gradient()` on some platforms and simply has no
-   * fade; the row still scrolls, which is the part that matters.
-   */
-  fade: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: 24,
-    ...gradient(`linear-gradient(to right, ${colors.surfaceClear}, ${colors.surface})`),
-  },
   /**
    * The context button and the path segments, on one line.
    *

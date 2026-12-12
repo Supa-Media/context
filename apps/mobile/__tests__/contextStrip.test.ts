@@ -603,26 +603,18 @@ describe("what is on the strip", () => {
   });
 
   /**
-   * The falloff, asserted as far as jsdom can see it.
+   * The falloff is `SideScroll`'s now. The strip used to lay its own gradient
+   * over the scroller; that duplicate is gone, so there is one fade. The mask
+   * follows measured scroll edges, which jsdom never lays out, so this asserts
+   * the absence of the hand-made overlay and that the row is the shared
+   * scroller. The mask itself is asserted in `sideScroll.test.ts`.
    *
-   * react-native-web compiles the declaration to an atomic class
-   * (`r-backgroundImage-…`) and injects the rule through the CSSOM, and jsdom's
-   * `cssstyle` drops `background-image: linear-gradient(…)` as a value it
-   * cannot parse — so `getComputedStyle` answers `""` whether the fade is there
-   * or not, which would make the obvious assertion vacuous. The class is what
-   * is actually observable, and it is only emitted for a declaration that was
-   * made. **Whether the gradient looks right is unverified**; there is no
-   * browser here.
-   *
-   * SABOTAGE: removed the `gradient(...)` spread from the `fade` style. The
-   * class disappears and this fails.
+   * SABOTAGE: put the hand-made overlay back over the strip. Fails here.
    */
-  test("and it fades at the trailing edge rather than cutting a pill in half", () => {
+  test("and the strip has one fade, the shared one, not an overlay of its own", () => {
     const strip = mountStrip();
-    const fade = strip.need("context-strip-fade");
-    expect(fade.className).toContain("r-backgroundImage");
-    // It lies over the last pill, so a press must pass through it.
-    expect(styleOf(fade, "pointer-events")).toBe("none");
+    expect(strip.find("context-strip-fade")).toBeNull();
+    expect(strip.need("context-strip-scroll")).toBeTruthy();
   });
 });
 

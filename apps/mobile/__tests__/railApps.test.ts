@@ -58,7 +58,10 @@ function rail() {
     container.remove();
   });
   const strip = container.querySelector<HTMLElement>('[data-testid="aside-strip"]')!;
-  const order = Array.from(strip.children).map((c) => c.getAttribute("data-testid") ?? "");
+  // The calendar button sits in its own anchor box (for the next-up card), so its test id is one level down there.
+  const order = Array.from(strip.children).map(
+    (c) => c.getAttribute("data-testid") ?? c.querySelector(":scope > [data-testid]")?.getAttribute("data-testid") ?? "",
+  );
   const press = (id: string) =>
     act(() => {
       strip.querySelector(`[data-testid="${id}"]`)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));

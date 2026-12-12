@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { MeetingsTab } from "../console/aside/MeetingsTab";
 import { AsidePanel } from "../console/aside/AsidePanel";
+import { AsideStrip } from "../console/aside/AsideStrip";
+import { Text } from "../design/components/Text";
 import { MeetingsListScreen } from "../meetings/MeetingsListScreen";
 import { meetings } from "../meetings/controller";
 import type { CalendarEvent } from "../meetings/protocol";
@@ -12,13 +14,16 @@ import { MeetingJoinSettingsView } from "../console/settings/panels/MeetingJoinS
 import type { AskBefore } from "../meetings/joinPreferences";
 
 /**
- * Join and take notes, for screenshots (boards w1 and w2, 2026-10-27).
+ * Join and take notes, for screenshots (boards w1 and w2, 2026-10-27; the next-up card, Dec 9 2026).
  *
  * `/e2e-fixture?screen=meeting-join&at=console|live|phone|panel-new`: `console` draws the
  * Meetings tab's Today list, `live` the
  * running card with its Open Google Meet button, `phone` the meetings list,
  * `settings` the Settings › Meetings card, `panel-new` the Meetings tab with
  * New meeting at its top and a Resume row under it (the floating + went, Dec 9 2026).
+ * `at=rail` draws a page with the folded right rail and the next meeting a
+ * minute away, so the next-up card points at the calendar icon; `at=rail-now`
+ * the same, started three minutes ago ("Starting now").
  * The calendar store and the controller's snapshot are set directly: nothing
  * records and nothing reads Google.
  */
@@ -33,19 +38,25 @@ const PEOPLE = [
   { name: "Ruth", email: "ruth@example.test", via: "calendar" as const },
 ];
 
-const DAY: CalendarEvent[] = [
-  {
-    id: "a:lw",
-    title: "Supa Leadership Weekly with the whole team, the agenda and the Q4 roadmap review",
-    startsAt: at(4),
-    endsAt: at(64),
-    attendees: PEOPLE,
-    conferenceUrl: "https://meet.google.com/abc-defg-hij",
-  },
-  { id: "a:zay", title: "Onboarding with Zay", startsAt: at(94), endsAt: at(124), attendees: PEOPLE.slice(0, 2), conferenceUrl: "https://acme.zoom.us/j/123" },
-  { id: "b:pw", title: "Town Choir chapter leads", startsAt: at(184), endsAt: at(244), attendees: PEOPLE, conferenceUrl: "https://teams.microsoft.com/l/meetup-join/1" },
-  { id: "a:ruth", title: "Dinner with Ruth", startsAt: at(334), endsAt: at(454), attendees: PEOPLE.slice(0, 1).concat(PEOPLE[3]!) },
-];
+/** Today's meetings; the first starts `firstAt` minutes from now, so the next-up card has one to name. */
+function dayFor(firstAt: number): CalendarEvent[] {
+  return [
+    {
+      id: "a:lw",
+      title: "Supa Leadership Weekly with the whole team, the agenda and the Q4 roadmap review",
+      startsAt: at(firstAt),
+      endsAt: at(64),
+      attendees: PEOPLE,
+      conferenceUrl: "https://meet.google.com/abc-defg-hij",
+    },
+    { id: "a:zay", title: "Onboarding with Zay", startsAt: at(94), endsAt: at(124), attendees: PEOPLE.slice(0, 2), conferenceUrl: "https://acme.zoom.us/j/123" },
+    { id: "b:pw", title: "Town Choir chapter leads", startsAt: at(184), endsAt: at(244), attendees: PEOPLE, conferenceUrl: "https://teams.microsoft.com/l/meetup-join/1" },
+    { id: "a:ruth", title: "Dinner with Ruth", startsAt: at(334), endsAt: at(454), attendees: PEOPLE.slice(0, 1).concat(PEOPLE[3]!) },
+  ];
+}
+
+/** The rail views: a page, and the folded right rail with the calendar button the card points at. */
+const RAIL_VIEWS = ["rail", "rail-now"];
 
 /** Filed meetings, for the panel's Past list. */
 function filed(id: string, title: string, daysAgo: number, minutes: number, notePath: string): MeetingRecord {
@@ -79,6 +90,7 @@ const PAST: MeetingRecord[] = [
  * Meetings panel the close-up does.
  */
 export function seedMeetingJoin(view?: string): void {
+  const DAY = dayFor(view === "rail-now" ? -3 : 1);
   setScheduledMeetings({ status: "ready", meetings: DAY, reconnect: view === "console" ? ["ada.personal@gmail.example"] : [] });
   const live =
     view === "live" || view === "panel-live"
@@ -125,6 +137,7 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
   if (!ready) return null;
   if (view === "phone") return <MeetingsListScreen />;
   if (view === "settings") return <SettingsCard />;
+  if (view !== undefined && RAIL_VIEWS.includes(view)) return <RailPage />;
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: colors.surface, gap: 40, padding: 24 }} testID="meeting-join-fixture">
       <View style={{ width: 340, height: view === "panel" || view === "panel-live" || view === "panel-new" ? 640 : undefined }}>
@@ -141,6 +154,28 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
           <MeetingsTab onOpenNote={() => {}} onJoin={() => {}} />
         )}
       </View>
+    </View>
+  );
+}
+
+/** A page with three plain rows, and the folded rail beside it: the next-up card points at the calendar icon. */
+function RailPage() {
+  const colors = useColors();
+  return (
+    <View style={{ flex: 1, flexDirection: "row", backgroundColor: colors.ground }} testID="meeting-join-fixture">
+      <View style={{ flex: 1, backgroundColor: colors.surface, padding: 32, gap: 12 }}>
+        <Text variant="paneTitle">Projects</Text>
+        <Text variant="body">Vision</Text>
+        <Text variant="body">Finances</Text>
+        <Text variant="body">Choir</Text>
+      </View>
+      <AsideStrip
+        tabs={["meetings", "tex"]}
+        showing="meetings"
+        recording={false}
+        onUnfold={() => {}}
+        onJoin={() => {}}
+      />
     </View>
   );
 }

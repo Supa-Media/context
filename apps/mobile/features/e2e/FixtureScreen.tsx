@@ -37,6 +37,7 @@ import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
+import { BannerFixture } from "./BannerFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { SetupDoneFixture } from "./SetupDoneFixture";
 import { MembersFixture } from "./MembersFixture";
@@ -86,6 +87,8 @@ export interface FixtureParams {
   checkout?: string | string[];
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
   tabs?: string | string[];
+  /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
+  meeting?: string | string[];
   screen?: string | string[];
   /** `screen=heard`: `0` draws the handle screen without the "How did you hear about us?" row. */
   heard?: string | string[];
@@ -179,6 +182,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "faces") return <FacesFixture />;
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
+  // The shared Banner and its callers. See its own header.
+  if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
   if (first(params.screen) === "meeting-card") return <MeetingCardFixture warn={first(params.warn)} at={first(params.at)} />;
   if (first(params.screen) === "domain") return <DomainFixture at={first(params.at)} site={first(params.site)} />;
@@ -225,6 +230,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
       <AppFrameVisualFixture
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
+        nextMeeting={first(params.meeting) === "soon"}
         shape={{
           ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
           // The empty states drawn in the real window: a missing note, and nothing open (guide 7).

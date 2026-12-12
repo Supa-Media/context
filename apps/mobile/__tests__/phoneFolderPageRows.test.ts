@@ -151,12 +151,14 @@ describe("a phone's folder page has Home's title", () => {
     return parseFloat(getComputedStyle(heading).fontSize);
   };
 
+  // Ui-guide 4 (Dec 9): a folder page's head is the note's head, so a pointer layout's title is the note title's 30, not the
+  // old smaller page heading. The phone keeps Home's big title (28).
   test("big on a phone, the note's own size on a pointer layout", () => {
-    const { touchType } = require("../features/design/tokens") as typeof import("../features/design/tokens");
+    const { touchType, pointerType } = require("../features/design/tokens") as typeof import("../features/design/tokens");
     mount(390);
     expect(titleSize()).toBe(touchType.title);
     live.pop()?.();
     mount(1280);
-    expect(titleSize()).toBeLessThan(touchType.title);
+    expect(titleSize()).toBe(pointerType.title);
   });
 });

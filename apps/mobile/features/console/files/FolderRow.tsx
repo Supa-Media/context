@@ -231,7 +231,7 @@ export function FolderRow({
             {picked ? <Icon name="check" size={12} color={colors.surface} /> : null}
           </View>
         ) : card ? (
-          <RowGlyph row={row} icon={icon} size={home === null ? 16 : 20} color={home === null ? colors.muted : colors.text2} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
+          <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
         ) : row.kind === "folder" && onToggle !== undefined ? (
           /*
             The arrow opens the folder in place, as the tree's does (the owner,
@@ -273,7 +273,7 @@ export function FolderRow({
           {glyph !== undefined ? (
             glyph
           ) : row.kind === "folder" || isNote(row) ? (
-            <RowGlyph row={row} icon={icon} size={15} color={colors.chromeMuted} emojiStyle={styles.cardEmojiPointer} />
+            <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={styles.cardEmojiPointer} />
           ) : null}
         </View>
       )}
@@ -434,6 +434,8 @@ function homeDetail({ meta, sub, pinned }: PhoneRowMeta): string {
 
 /** See `FileTree`: the 8pt a 36pt row is short of the touch floor, halved. */
 const ROW_SLOP = layout.explorerRowSlop;
+/** A row's icon: one muted single-stroke size, 18 (ui-guide 4 and 2). */
+const ROW_ICON = 18;
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   /**

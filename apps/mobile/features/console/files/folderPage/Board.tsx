@@ -25,8 +25,9 @@
  * when they outgrow the page, on a phone as on a desktop.
  */
 
-import { StyleSheet, ScrollView, Pressable, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, Pressable, View, type LayoutChangeEvent } from "react-native";
 import { useEffect, useState, type ReactNode } from "react";
+import { SideScroll } from "../../../design/components/SideScroll";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -156,14 +157,7 @@ export function FolderBoard({
           onPress={() => setBacklogOpen((open) => !open)}
         />
       )}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={cut !== null}
-        onLayout={onRoom}
-        contentContainerStyle={styles.columns}
-        testID="folder-board"
-        {...cutData(cut)}
-      >
+      <SideScroll showsHorizontalScrollIndicator={cut !== null} onLayout={onRoom} contentContainerStyle={styles.columns} testID="folder-board" {...cutData(cut)}>
         {backlog === null ? null : backlogOpen ? (
           <Column {...shared} group={backlog} tone="not-started" onDrop={(path) => drop(path, backlog.value)} testID="folder-board-backlog" end={null} />
         ) : dropShown ? (
@@ -186,7 +180,7 @@ export function FolderBoard({
             }
           />
         ))}
-      </ScrollView>
+      </SideScroll>
     </View>
   );
 }

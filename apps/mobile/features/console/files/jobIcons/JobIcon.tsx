@@ -7,9 +7,6 @@ import { darkLandingColors, lightLandingColors, texColors } from "../../../desig
 import { JOB_ICON_VIEW_BOX, inkFor, jobStrokes, placeStrokes } from "./geometry";
 import { JOB_LABEL } from "@context/shared/src/folderRoles.cjs";
 
-/** Archive's box on a grey copy, as a share of the drawing: the boards' 13 in 18. */
-const BOX_SHARE = 13 / 18;
-
 /** The drawing's share of its tile at heading size: board 9's 38 in 56. */
 const TILE_INSET = 38 / 56;
 
@@ -37,8 +34,8 @@ export const JobIcon = memo(function JobIcon({
   size: number;
   tile?: boolean;
   /**
-   * Archive's copy of this built-in folder (`archiveOf`, owner 2026-10-18): the same drawing in grey,
-   * with Archive's box on its corner, so Archive/Projects reads as "archived projects".
+   * Archive's copy of this built-in folder (`archiveOf`, owner 2026-10-18): the plain grey drawing.
+   * Icons carry no badges (ui-guide 2, Dec 9): Archive is said by the folder's place, not a corner mark.
    */
   archived?: boolean;
   /** Inside another folder: drawn in the text colour. */
@@ -52,31 +49,12 @@ export const JobIcon = memo(function JobIcon({
   const ink = inkOverride ?? (archived ? colors.chromeMuted : nested ? colors.text : texColors[scheme].ink);
   const drawing = tile ? Math.round(size * TILE_INSET) : size;
   const svg = <Drawing job={job} size={drawing} ink={ink} {...(tile || archived || testID === undefined ? {} : { testID })} />;
-  const box = Math.round(drawing * BOX_SHARE);
+  // A grey copy in Archive is the same drawing in grey: no badge on its corner.
   const figure = !archived ? (
     svg
   ) : (
-    <View
-      {...(tile ? {} : { testID })}
-      accessibilityLabel={`Archive of ${JOB_LABEL[job]}`}
-      style={{ width: drawing, height: drawing }}
-    >
+    <View {...(tile ? {} : { testID })} accessibilityLabel={`Archive of ${JOB_LABEL[job]}`} style={{ width: drawing, height: drawing }}>
       {svg}
-      <View
-        style={{
-          position: "absolute",
-          right: -Math.round(box / 2.5),
-          bottom: -Math.round(box / 2.5),
-          width: box,
-          height: box,
-          borderRadius: Math.max(2, Math.round(box / 3.5)),
-          backgroundColor: colors.chrome,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Drawing job="archive" size={Math.round(box * 0.9)} ink={colors.muted} />
-      </View>
     </View>
   );
   if (!tile) return figure;

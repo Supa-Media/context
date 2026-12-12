@@ -2,8 +2,9 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { NoteReader } from "./NotePreview";
 import { useReadNote } from "../files/useReadNote";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Pill } from "../../design/components/Pill";
+import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -70,10 +71,10 @@ export function WorkspaceChips({
   };
   return (
     <View style={styles.chipRow}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+      <SideScroll contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
         {chip(null, "All workspaces")}
         {contexts.map((context) => chip(context.slug, `@${context.slug}`))}
-      </ScrollView>
+      </SideScroll>
       <Text style={styles.hint} numberOfLines={1}>
         or type in:
       </Text>

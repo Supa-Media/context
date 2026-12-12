@@ -1,5 +1,7 @@
 import { Platform, type TextStyle, type ViewStyle } from "react-native";
 
+import { sideScrollFade, type SideScrollEdges } from "../../design/components/SideScroll";
+
 /**
  * How a full tab strip shares its row: Chrome's rule, kept out of
  * `TabStrip.tsx` so the strip draws and this decides how wide things get.
@@ -53,12 +55,10 @@ export const LABEL_FADE: TextStyle | null =
  * does not end in a tab cut flat against the file tree. Alpha only, so it is
  * the same in both themes.
  */
-export function edgeFade({ before, after }: { before: boolean; after: boolean }): ViewStyle | null {
-  if (Platform.OS !== "web" || !(before || after)) return null;
-  const mask = `linear-gradient(to right, ${before ? "transparent, #000 24px" : "#000, #000"}, ${
-    after ? "#000 calc(100% - 24px), transparent" : "#000"
-  })`;
-  return { maskImage: mask, WebkitMaskImage: mask } as unknown as ViewStyle;
+export function edgeFade(edges: SideScrollEdges): ViewStyle | null {
+  // The tab strip is a sideways scroller with its own scroll logic (it keeps
+  // the front tab in view); its fade is the shared one, narrower for tabs.
+  return sideScrollFade(edges, 24);
 }
 
 /** Whether `count` tabs sharing `width` are past the point where every one can keep a ✕. */

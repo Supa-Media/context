@@ -28,10 +28,11 @@
 
 import { MailCounts, useBotMail } from "./botHealth";
 import { useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
+import { SideScroll } from "../../../../design/components/SideScroll";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { areasType, pointerType } from "../../../../design/tokens";
@@ -142,7 +143,7 @@ function OrgChart({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string;
       ) : (
         <>
           <View style={styles.stem} testID="area-line" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.orgScroll} contentContainerStyle={styles.orgScrollInner}>
+          <SideScroll style={styles.orgScroll} contentContainerStyle={styles.orgScrollInner}>
             <View style={styles.orgRow}>
               {tree.areas.map((child, at) => (
                 <Column key={child.seat.folder} at={at} of={columns}>
@@ -163,7 +164,7 @@ function OrgChart({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string;
                 </Column>
               )}
             </View>
-          </ScrollView>
+          </SideScroll>
         </>
       )}
     </View>
