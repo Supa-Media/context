@@ -1,5 +1,4 @@
 import { InviteListBody } from "../invite/InviteListScreen";
-import { InvitePage } from "../invite/InviteScreen";
 import type { PendingInvitation } from "../invite/invite";
 
 /**
@@ -32,14 +31,12 @@ const INVITATIONS: PendingInvitation[] = [
 
 export function InvitesFixture() {
   return (
-    <InvitePage testID="invites-fixture">
-      <InviteListBody
+    <InviteListBody
         view={{ kind: "list", invitations: INVITATIONS, busy: null }}
         now={NOW}
         onDecide={() => {}}
         onLeaveForConsole={() => {}}
         onLeaveForWelcome={() => {}}
-      />
-    </InvitePage>
+    />
   );
 }
