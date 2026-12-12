@@ -119,8 +119,12 @@ describe("the panel", () => {
     const io = fakeIO(status("idle", 4.2));
     const { container } = await panel({ run: io });
     expect(strip(one("bot-spend-amount", container).textContent)).toBe("$4.20");
-    expect(strip(one("bot-spend-of", container).textContent)).toBe("of $10 today, estimated");
-    expect(strip(one("bot-spend-tokens", container).textContent)).toBe("1.2M in · 80K out · read-only, input + output");
+    expect(strip(one("bot-spend-of", container).textContent)).toBe("of $10 today");
+    // The tokens behind it, and that a subscription's dollars are estimated, show while the limit is being changed.
+    expect(all("bot-spend-tokens", container)).toHaveLength(0);
+    await press(one("bot-spend-limit-edit", container));
+    expect(strip(one("bot-spend-tokens", container).textContent)).toBe("Today: 1.2M in · 80K out · read-only, input + output · estimated");
+    await press(one("bot-spend-limit-cancel", container));
     await press(one("bot-spend-raise", container));
     expect(io.calls).toContainEqual(["raise", "steve-jobs"]);
     expect(strip(one("bot-spend-raised", container).textContent)).toBe("Raised for today");
@@ -205,7 +209,7 @@ describe("the panel", () => {
     // Inside the health block, as one line: the red swipe's words, the reason, the fix.
     expect(one("bot-panel-health", container).contains(one("bot-run-health", container))).toBe(true);
     expect(strip(one("bot-run-health-word", container).textContent)).toBe("Needs you");
-    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you No model sign-in Reconnect");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you no model sign-in Reconnect");
     const fine = await panel({ run: fakeIO(status("idle", 0)) });
     expect(all("bot-run-health", fine.container)).toHaveLength(0);
   });

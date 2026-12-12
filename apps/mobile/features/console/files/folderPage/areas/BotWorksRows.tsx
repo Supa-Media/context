@@ -6,11 +6,10 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { Bot } from "./bots";
 
 type Row = "works" | "routines";
@@ -28,7 +27,7 @@ export interface BotWorksRowsProps {
 
 export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: BotWorksRowsProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
+
   const [shown, setShown] = useState<Row | null>(null);
   const areas = bot.areas.length;
   const rows: [Row, string, string][] = [
@@ -53,7 +52,6 @@ export function BotWorksRows({ bot, routines, editsCaps, setCap, open, lead }: B
             >
               <Text variant="tree" style={styles.label}>{label}</Text>
               <Text variant="tree" style={styles.value} numberOfLines={1}>{value}</Text>
-              <Icon name={on ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
             </Pressable>
             {on && id === "works" ? (
               <View style={styles.list}>

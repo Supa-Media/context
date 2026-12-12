@@ -26,7 +26,7 @@ export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fre
           <StatusWords tone="waiting" variant="tree" testID="bot-run-health-word">
             Needs you
           </StatusWords>
-          {` ${line.reason}${line.fix === null || asked ? "" : " "}`}
+          {` ${line.reason.charAt(0).toLowerCase()}${line.reason.slice(1)}${line.fix === null || asked ? "" : " "}`}
         </Text>
         {line.fix === null || asked ? null : <TextLink label={FIX_LABEL[line.fix]} onPress={() => onFix(line.fix!)} testID="bot-run-health-fix" />}
       </View>

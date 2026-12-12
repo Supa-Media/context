@@ -11,12 +11,11 @@
 
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ClaudeConnect } from "./ClaudeConnect";
@@ -64,13 +63,15 @@ export interface BotRunRowsProps {
 
 export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
+
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
   useEffect(() => {
     if (ask === null || readOnly || (only !== undefined && !only.includes(ask.row))) return;
     setReconnect(ask.reconnect === true);
     setOpen(ask.row);
+    // Only a new ask opens a row; which rows this group draws doesn't change while it is shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
   const toggle = (id: RowId) => {
     setReconnect(false);
@@ -120,7 +121,6 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
             <View key={id} style={styles.row} testID={`bot-run-row-${id}`}>
               <Text variant="tree" style={styles.label}>{label}</Text>
               {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
-              <View style={styles.trail} />
             </View>
           );
         }
@@ -144,7 +144,6 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
               ) : (
                 value
               )}
-              <Icon name={on ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
             </Pressable>
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
@@ -265,7 +264,6 @@ const makeStyles = (colors: Colors) =>
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     label: { flexGrow: 1, flexShrink: 0 },
-    trail: { width: 12 },
     value: { color: colors.text, flexShrink: 1, maxWidth: "62%", textAlign: "right" },
     editor: { gap: space.x3, paddingTop: space.x1, paddingBottom: space.x3, paddingHorizontal: space.x2, marginHorizontal: -space.x2, marginBottom: space.x1, backgroundColor: colors.chipFill, borderBottomLeftRadius: radii.sm, borderBottomRightRadius: radii.sm },
     problem: { color: colors.critText },

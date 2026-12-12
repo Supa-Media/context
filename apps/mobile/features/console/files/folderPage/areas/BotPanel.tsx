@@ -313,7 +313,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
               {facts.backup === null ? "None" : facts.backupRefused === null ? facts.backup : `${facts.backup}, ignored: ${facts.backupRefused}`}
             </Text>
-            <View style={styles.trail} />
           </View>
           <View style={styles.foot}>
             <Text variant="treeMeta" style={styles.lock} testID="bot-panel-whose">

@@ -42,7 +42,7 @@ export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
           {spend.spent}
         </Text>
         <Text variant="tree" style={styles.of} testID="bot-spend-of">
-          {spend.of}
+          {spend.of.replace(/, estimated$/, "")}
         </Text>
         {!editable ? null : spend.raised ? (
           <Text variant="treeMeta" style={styles.ok} testID="bot-spend-raised">
@@ -110,12 +110,13 @@ export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
               {spend.limit}
             </Text>
           )}
-          <View style={styles.trail} />
         </View>
       )}
-      <Text variant="treeMeta" testID="bot-spend-tokens">
-        {spend.tokens}
-      </Text>
+      {editing ? (
+        <Text variant="treeMeta" testID="bot-spend-tokens">
+          {`Today: ${spend.tokens}${spend.of.endsWith(", estimated") ? " · estimated" : ""}`}
+        </Text>
+      ) : null}
       {problem === null ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem}>
           {problem}
@@ -137,7 +138,7 @@ const makeStyles = (colors: Colors) =>
     hot: { color: colors.warnText },
     ok: { color: colors.okText },
     ink: { color: colors.text },
-    limitPress: { borderBottomWidth: 1, borderStyle: "dashed", borderBottomColor: colors.lineStrong },
+    limitPress: {},
     limitValue: { color: colors.text },
     edit: { gap: space.x2, marginTop: 2 },
     limitRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 },
