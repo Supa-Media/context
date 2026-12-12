@@ -4,7 +4,8 @@
  * every ask `{on: false}` and the panel draws nothing new.
  *
  * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
- *   lastError}, key: {saved, billing, ends}}`.
+ *   lastError, health}, key: {saved, billing, ends}}`. `health` is `{ok: true}` or `{ok: false, why, words}`: the
+ *   runner's own check (`infra/bot-runner/src/health.js`), `words` one plain sentence for the panel.
  * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
  * - `{op: "key", bot, billing, secret}` → `{ok, ends}`: the credential sealed in the vault (`credential.js`).
  * - `{op: "login-start", bot}` → `{loginId, url}`: `claude setup-token` started in a short-lived container; the app
@@ -65,7 +66,15 @@ export function askOfBody(body) {
   return body;
 }
 
-const idle = { state: "off", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null };
+const idle = { state: "off", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, health: { ok: true } };
+
+/** The runner's health, bounded: `{ok: true}` unless it says plainly that it is not. */
+function healthOf(health) {
+  if (health === null || typeof health !== "object" || health.ok !== false) return { ok: true };
+  const why = typeof health.why === "string" && /^[a-z -]{1,20}$/.test(health.why) ? health.why : "unknown";
+  const words = typeof health.words === "string" && health.words.trim() !== "" ? health.words.slice(0, 300) : "It needs a look: open its panel.";
+  return { ok: false, why, words };
+}
 
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
@@ -79,6 +88,7 @@ function runOf(answer) {
     runsToday: number(answer.runsToday),
     lastRunAt: Number.isFinite(answer.lastRunAt) ? answer.lastRunAt : null,
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
+    health: healthOf(answer.health),
   };
 }
 

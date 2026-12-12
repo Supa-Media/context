@@ -3,7 +3,7 @@
  * only the gateway reaches it, through its `BOT_RUNNER` service binding.
  *
  * - `POST /deliver` `{workspaceId, bot, owner, botName, item, urgent}` → `{ok}`: an item for a bot on Cloudflare.
- * - `POST /status` `{workspaceId, bot}` → today's spend and the run's state.
+ * - `POST /status` `{workspaceId, bot}` → today's spend, the run's state and its `health` (`health.js`).
  * - `POST /raise` `{workspaceId, bot, usd}` → `{raisedUsd}`.
  * - `POST /login/start` `{workspaceId, bot}` → `{loginId, url}` or `{error}`.
  * - `POST /login/finish` `{workspaceId, bot, loginId, code}` → `{token}` or `{error}`.

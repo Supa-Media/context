@@ -35,7 +35,7 @@ import { BotPanel } from "../features/console/files/folderPage/areas/BotPanel";
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
 import { BotLookupsScope, botLookups } from "../features/console/files/folderPage/areas/botHealth";
 import { botsOf } from "../features/console/files/folderPage/areas/bots";
-import { runEdit, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { runEdit, spendOf, type RunHealth, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, runStatusOf, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
@@ -53,9 +53,9 @@ const notesWith = (props: Record<string, string>): ListNote[] => [
   { path: "bots/steve-jobs/about.md", properties: props },
 ];
 
-const status = (state: "idle" | "paused", spentUsd: number): RunStatus => ({
+const status = (state: "idle" | "paused", spentUsd: number, health: RunHealth = { ok: true }): RunStatus => ({
   on: true,
-  run: { state, spentUsd, raisedUsd: 0, tokensIn: 1_200_000, tokensOut: 80_000, runsToday: 3, lastRunAt: null, lastError: null },
+  run: { state, spentUsd, raisedUsd: 0, tokensIn: 1_200_000, tokensOut: 80_000, runsToday: 3, lastRunAt: null, lastError: null, health },
   key: { saved: true, billing: "subscription", ends: "x7Qa" },
 });
 
@@ -116,6 +116,10 @@ describe("the gateway's answers", () => {
     expect(runStatusOf({ nope: true })).toBeNull();
     const read = runStatusOf({ on: true, run: { state: "paused", spentUsd: 10, raisedUsd: 0, tokensIn: 5, tokensOut: 1, runsToday: 2, lastRunAt: null, lastError: null }, key: { saved: true, billing: "anthropic-key", ends: "k2Lm" } });
     expect(read).toMatchObject({ on: true, run: { state: "paused", spentUsd: 10 }, key: { saved: true, ends: "k2Lm" } });
+    // A runner from before health reads ok; one that says it is not keeps its why and its words.
+    expect(read?.on === true && read.run.health).toEqual({ ok: true });
+    const sick = runStatusOf({ on: true, run: { state: "idle", health: { ok: false, why: "failing", words: "Its last 3 runs failed." } }, key: {} });
+    expect(sick?.on === true && sick.run.health).toEqual({ ok: false, why: "failing", words: "Its last 3 runs failed." });
   });
 
   test("each op posts its body, and a refusal says the gateway's words", async () => {
@@ -245,11 +249,50 @@ describe("the panel", () => {
     expect(strip(one("bot-run-value-keys", container).textContent)).toBe("••••9Zz1");
   });
 
+  test("a bot that needs its person says why in one plain line; a healthy one says nothing new", async () => {
+    const words = "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.";
+    const { container } = await panel({ run: fakeIO(status("idle", 0, { ok: false, why: "no sign-in", words })) });
+    expect(strip(one("bot-run-health", container).textContent)).toBe(words);
+    const fine = await panel({ run: fakeIO(status("idle", 0)) });
+    expect(all("bot-run-health", fine.container)).toHaveLength(0);
+  });
+
   test("on Cloudflare its webhook and setup prompt are left out", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)) });
     expect(all("bot-setup-way-webhook", container)).toHaveLength(0);
     const self = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
     expect(all("bot-setup-way-webhook", self.container)).toHaveLength(1);
+  });
+});
+
+describe("the Bots page list", () => {
+  const page = (io: BotRunIO, me = "@nora") =>
+    render(
+      createElement(BotsPage, {
+        root: "areas",
+        notes: notesWith(CARD),
+        compact: true,
+        canEdit: true,
+        me,
+        faceOf: () => ({ kind: "person" as const, name: "Nora" }),
+        label: (owner: string) => owner,
+        chooseMany: async () => null,
+        open: () => undefined,
+        run: io,
+      }),
+    );
+
+  test("its own Cloudflare bot that needs it says Needs you under its name", async () => {
+    const container = await page(fakeIO(status("idle", 0, { ok: false, why: "failing", words: "Its last 3 runs failed." })));
+    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you");
+    expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you");
+  });
+
+  test("a healthy bot, or someone else's, has no such line and asks the runner nothing", async () => {
+    expect(all("areas-bot-needs-Steve Jobs", await page(fakeIO(status("idle", 0))))).toHaveLength(0);
+    const io = fakeIO(status("idle", 0, { ok: false, why: "failing", words: "x" }));
+    expect(all("areas-bot-needs-Steve Jobs", await page(io, "@tess"))).toHaveLength(0);
+    expect(io.calls).toEqual([]);
   });
 });
 

@@ -45,7 +45,7 @@ const RUN: Record<string, Record<string, string>> = {
 
 const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: number, tokensOut: number, ends: string | null): RunStatus => ({
   on: true,
-  run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null },
+  run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health: { ok: true } },
   key: { saved: ends !== null, billing: null, ends },
 });
 const STATUS: Record<string, RunStatus> = {

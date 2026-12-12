@@ -40,7 +40,10 @@ export interface RunNow {
   readonly runsToday: number;
   readonly lastRunAt: number | null;
   readonly lastError: string | null;
+  /** The runner's own check (`infra/bot-runner/src/health.js`): `words` is one plain line for the person. */
+  readonly health: RunHealth;
 }
+export type RunHealth = { readonly ok: true } | { readonly ok: false; readonly why: string; readonly words: string };
 export interface RunKey {
   readonly saved: boolean;
   readonly billing: string | null;

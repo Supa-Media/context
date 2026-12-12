@@ -61,6 +61,18 @@ test("status reads today's run from the bot's own runner", async () => {
   assert.deepEqual(calls[0], { path: "/status", body: { workspaceId: "ws-test", bot: "ledger" } });
 });
 
+test("status passes the runner's health through: ok, or why and one plain line", async () => {
+  const words = "Its last 3 runs failed, the last with: the run stopped early (exit 1).";
+  const { call } = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, health: { ok: false, why: "failing", words } } } });
+  assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.health, { ok: false, why: "failing", words });
+  const quiet = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null } } });
+  assert.deepEqual(answer(await quiet.call({ op: "status", bot: "ledger" })).run.health, { ok: true }, "a runner from before health reads ok");
+  const odd = await world({ runner: { "/status": { state: "idle", health: { ok: false, why: 7, words: "x".repeat(900) } } } });
+  const health = answer(await odd.call({ op: "status", bot: "ledger" })).run.health;
+  assert.equal(health.why, "unknown");
+  assert.ok(health.words.length <= 300);
+});
+
 test("raise lifts today's limit through the runner", async () => {
   const { call, calls } = await world({ runner: { "/raise": (body) => ({ raisedUsd: body.usd }) } });
   const body = answer(await call({ op: "raise", bot: "ledger" }));

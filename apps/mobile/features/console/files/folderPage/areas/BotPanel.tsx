@@ -186,6 +186,12 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             Paused at limit, owner mailed
           </StatusWords>
         ) : null}
+        {/* The runner's own check, when the bot needs its person (no sign-in, failing runs, mail stuck): one plain line. */}
+        {live !== null && live.run.health.ok === false ? (
+          <Text variant="treeMeta" role="alert" style={styles.problem} testID="bot-run-health">
+            {live.run.health.words}
+          </Text>
+        ) : null}
         {health === undefined ? null : (
           <>
             {live?.run.state === "paused" ? null : <HealthWord health={health} strong />}

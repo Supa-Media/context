@@ -59,6 +59,8 @@ import {
   runCommand,
 } from "./scripts.js";
 import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
+import { NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 
 const GRACE_MS = 2 * 60 * 1000;
 const SKIPS = {
@@ -111,7 +113,10 @@ export class BotRunner extends DurableObject {
         // Falls back to the queue: the next run gets it.
       }
     }
-    await this.storage.put("queue", enqueue(await this.read("queue", []), item));
+    const was = await this.read("queue", []);
+    await this.storage.put("queue", enqueue(was, item));
+    // When the oldest waiting item arrived, for the stuck check (`health.js`).
+    if (was.length === 0) await this.storage.put("queuedAt", Date.now());
     let state = await this.read("state", "idle");
     if (state === "idle") {
       state = "waiting";
@@ -120,16 +125,80 @@ export class BotRunner extends DurableObject {
     const current = await this.storage.getAlarm();
     const next = nextAlarm({ now: Date.now(), urgent: urgent === true, current, state, batchMs });
     if (next !== null && next !== current) await this.storage.setAlarm(next);
+    await this.heal();
+    this.ctx.waitUntil(this.checkHealth().catch(() => null));
     return { ok: true };
   }
 
   async status() {
+    await this.heal();
+    const health = await this.healthNow();
+    // The mail, when one is due, goes after the answer: the panel never waits on it.
+    this.ctx.waitUntil(this.checkHealth().catch(() => null));
     return statusOf({
       ledger: await this.read("ledger"),
       state: await this.read("state", "idle"),
       lastRunAt: await this.read("lastRunAt"),
       lastError: await this.read("lastError"),
+      health,
     });
+  }
+
+  // ── Health ──
+
+  /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
+  async heal() {
+    const at = alarmFix({ state: await this.read("state", "idle"), queueLength: (await this.read("queue", [])).length, current: await this.storage.getAlarm(), now: Date.now() });
+    if (at === null) return;
+    await this.storage.setAlarm(at);
+    log({ event: "alarm_healed" });
+  }
+
+  /** Its health from what this object keeps (`health.js`). */
+  async healthNow(now = Date.now()) {
+    return healthOf({
+      state: await this.read("state", "idle"),
+      queue: await this.read("queue", []),
+      queuedAt: await this.read("queuedAt"),
+      batchMs: await this.read("batchMs", BATCH_MS),
+      failStreak: await this.read("failStreak", 0),
+      lastError: await this.read("lastError"),
+      lastSkip: await this.read("lastSkip"),
+      now,
+    });
+  }
+
+  /**
+   * The bot's health now; as it turns bad, its person is mailed by the bot through the gateway (`/runner/alert`), at
+   * most once a day per problem. The turn is kept before the call, so two checks at once mail once; a call the gateway
+   * never answered is put back, so the next check tries again.
+   */
+  async checkHealth() {
+    const now = Date.now();
+    const health = await this.healthNow(now);
+    const before = await this.read("health", { ok: true });
+    const day = botRunner.spendDay(now);
+    const alerts = await this.read("alerts");
+    await this.storage.put("health", health.ok ? { ok: true } : { ok: false, why: health.why });
+    const who = await this.read("who");
+    if (who === null || !alertDue({ health, before, alerts, day })) return health;
+    const answer = await this.gateway("/runner/alert", { ...who, why: health.why, words: health.words });
+    if (answer === null) {
+      await this.storage.put("health", before);
+      return health;
+    }
+    const sent = alerts?.day === day && Array.isArray(alerts.sent) ? alerts.sent : [];
+    await this.storage.put("alerts", { day, sent: [...sent, health.why] });
+    log({ event: "alert", why: health.why, mailed: answer.ok === true });
+    return health;
+  }
+
+  /** A run that could not start: counted into its health, its queue kept and tried again later. */
+  async failedStart(lastError) {
+    const failStreak = (await this.read("failStreak", 0)) + 1;
+    const waiting = (await this.read("queue", [])).length > 0;
+    await this.storage.put({ state: waiting ? "waiting" : "idle", lastError, lastSkip: null, failStreak });
+    if (waiting) await this.storage.setAlarm(Date.now() + retryMs(failStreak));
   }
 
   /** Today's limit raised by `usd`; a paused bot starts again now if mail is waiting. */
@@ -158,6 +227,11 @@ export class BotRunner extends DurableObject {
       await this.storage.put("state", "idle");
       return;
     }
+    await this.startRun(who, queue);
+    await this.checkHealth().catch(() => null);
+  }
+
+  async startRun(who, queue) {
     const ledger = ledgerFor(await this.read("ledger"));
     await this.storage.put("ledger", ledger);
     const answer = await this.gateway("/runner/start", {
@@ -173,9 +247,16 @@ export class BotRunner extends DurableObject {
       return;
     }
     const run = answer?.run;
+    // Context didn't answer: the items are kept and tried again, never dropped (a routine or a wake has no other copy
+    // that would start a run).
+    if (answer === null) return this.failedStart("The runner couldn't reach Context. It will try again shortly.");
     if (!run || typeof run !== "object" || typeof run.model !== "string" || !run.env || typeof run.env !== "object") {
-      // Nothing to run with: the mail stays in Context, and the bot reads it on its next run.
-      await this.storage.put({ state: "idle", queue: [], lastError: SKIPS[answer?.skip] ?? "The runner couldn't reach Context. It will try again on the next mail." });
+      // Nothing to run with: the mail stays in Context, and the bot reads it on its next run. A skip that is a fault
+      // counts into its health (`health.js`); its person is told by mail.
+      const skip = typeof answer?.skip === "string" ? answer.skip : null;
+      const neutral = NEUTRAL_SKIPS.has(skip);
+      const failStreak = (await this.read("failStreak", 0)) + (neutral ? 0 : 1);
+      await this.storage.put({ state: "idle", queue: [], queuedAt: null, lastSkip: skip, failStreak, lastError: SKIPS[skip] ?? "Context couldn't start the run. It will try again on the next mail." });
       return;
     }
     try {
@@ -201,14 +282,13 @@ export class BotRunner extends DurableObject {
       await process.exitCode;
     } catch {
       await this.endRun(who);
-      await this.storage.put({ state: "idle", lastError: "The run's container couldn't start. It will try again on the next mail." });
-      return;
+      return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
     const now = Date.now();
     // The waiting asks are in the orchestrator's inbox now; what it leaves untaken comes back when the run ends.
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     const kept = { startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue };
-    await this.storage.put({ state: "running", queue: [], run: kept, lastRunAt: now, lastError: null });
+    await this.storage.put({ state: "running", queue: [], queuedAt: null, run: kept, lastRunAt: now, lastError: null, lastSkip: null });
     await this.storage.setAlarm(now + POLL_MS);
   }
 
@@ -253,10 +333,12 @@ export class BotRunner extends DurableObject {
     const lastError = exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result);
     await this.endRun(await this.read("who"));
     const queue = [...leftover, ...(await this.read("queue", []))].reduce((list, item) => enqueue(list, item), []);
-    await this.storage.put({ ledger, queue, lastError, state: queue.length > 0 ? "waiting" : "idle" });
+    const failStreak = lastError === null ? 0 : (await this.read("failStreak", 0)) + 1;
+    await this.storage.put({ ledger, queue, queuedAt: queue.length > 0 ? Date.now() : null, lastError, failStreak, state: queue.length > 0 ? "waiting" : "idle" });
     await this.storage.delete("run");
     if (queue.length > 0) await this.storage.setAlarm(Date.now() + (await this.read("batchMs", BATCH_MS)));
     log({ event: "run_end", spentUsd: spend.costUsd, exit });
+    await this.checkHealth().catch(() => null);
   }
 
   /**

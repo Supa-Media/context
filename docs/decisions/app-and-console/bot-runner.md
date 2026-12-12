@@ -43,6 +43,18 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   beside the card, as the bot, under a grant minted for that write and checked against the card like a start's. The
   path comes from the card, never from the runner. A harness added to the Cloudflare list needs a transcript reader
   first, or `infra/bot-runner/test/transcript.test.mjs` fails.
+- **A bot never goes offline unnoticed** (approved brief, Dev and Seyi, 2026-12-12; Workhorse and Bug Basher
+  stopped checking in and nothing said so until a person mailed them). The runner's object keeps a health check
+  (`infra/bot-runner/src/health.js`): a skip that says no model sign-in, no grant or not bound names that; 3 failed
+  runs in a row (a non-zero exit, a container that won't start, a fault skip) is failing; an item that has waited past
+  twice its batch window plus 5 minutes with no run started is stuck. A watchdog in `deliver` and `status` re-arms
+  the alarm whenever a queue, a run or a pause has none (or one 10 minutes past), and a run that couldn't start, or a
+  gateway that didn't answer, keeps its queue and tries again (5 minutes, doubling to an hour) instead of dropping it:
+  a routine or a wake has no other copy that would start a run. As health turns bad the runner calls `/runner/alert`
+  and the bot mails its person, in their own mail with it, at most once a day per problem; the gateway mints and ends
+  a grant for it and checks the card as a start's, and the words are the gateway's own sentence for the problem,
+  never the runner's text. `status` (the panel and `bot_run`) answers `run.health`; the panel shows its words in one
+  critical line and the Bots list says "Needs you" under the person's own bot.
 
 What a simplification would cost: a credential kept in the runner's object would sit in storage no request
 authorizes; a runner that trusted the ids it was handed would run one person's bot with another's key; mail text
@@ -51,5 +63,8 @@ sent to the runner would copy note bodies out of the workspace object. Tests:
 `apps/convex/__tests__/botRunGrants.test.ts`, `infra/bot-runner/test/runner.test.mjs`, `infra/bot-runner/test/orchestrator.test.mjs` (two asks in parallel through
 helpers, and a mid-run ask reaching a helper in the same run) and
 `apps/mobile/__tests__/botRunner.test.ts`; transcripts: `apps/mcp/test/botTranscript.test.mjs` and
-`infra/bot-runner/test/transcript.test.mjs`. A transcript that skipped the scrub would put a key or a phone number in a
+`infra/bot-runner/test/transcript.test.mjs`; health: `infra/bot-runner/test/health.test.mjs`,
+`infra/bot-runner/test/runnerHealth.test.mjs` and `apps/mcp/test/botRunnerAlert.test.mjs`. A runner that dropped a
+queue it couldn't start would lose routines silently; an alert that mailed the runner's words would let any text
+through the bot's mail. A transcript that skipped the scrub would put a key or a phone number in a
 note every agent can search.

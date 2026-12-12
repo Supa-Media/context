@@ -11,7 +11,7 @@ import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
-import type { RunKey, RunNow, RunState, RunStatus } from "./runSetup";
+import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
 
@@ -43,6 +43,13 @@ const num = (value: unknown) => (typeof value === "number" && Number.isFinite(va
 const textOr = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
+/** The runner's health: ok unless it says plainly that it is not, with its words. */
+function healthOf(value: unknown): RunHealth {
+  const raw = record(value);
+  if (raw === null || raw.ok !== false) return { ok: true };
+  return { ok: false, why: textOr(raw.why) ?? "unknown", words: textOr(raw.words) ?? "It needs a look." };
+}
+
 /** The gateway's status answer as the page reads it, or null for anything else. */
 export function runStatusOf(body: unknown): RunStatus | null {
   const raw = record(body);
@@ -60,6 +67,7 @@ export function runStatusOf(body: unknown): RunStatus | null {
     runsToday: num(run.runsToday),
     lastRunAt: typeof run.lastRunAt === "number" ? run.lastRunAt : null,
     lastError: textOr(run.lastError),
+    health: healthOf(run.health),
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
   return { on: true, run: now, key: sealed };

@@ -41,6 +41,8 @@ import { addMemoryOf, rememberAdd } from "./addBotMemory";
 import { botSetupPrompt } from "./PanelBotFields";
 import { appForHarness, draftChanges } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
+import { useBotRun } from "./useBotRun";
+import { StatusWords } from "../../../../design/components/StatusWords";
 
 export interface BotsPageProps {
   root: string;
@@ -216,7 +218,7 @@ export function BotsPage(props: BotsPageProps) {
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </Text>
           {list.map((each) => (
-            <BotRow key={each.slug} compact={compact} bot={each} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && each.slug === selected} onPress={() => { setAddPanel(false); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} compact={compact} bot={each} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && each.slug === selected} onPress={() => { setAddPanel(false); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
         </View>
       ))}
@@ -263,8 +265,11 @@ export function capWords(bot: Bot): string {
   return capped.length === 1 ? `${total}% of its week here` : `${total}% of its week over ${capped.length} areas`;
 }
 
-function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; face: Face; selected: boolean; compact: boolean; helpers: string | null; onPress: () => void }) {
+function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: Bot; io: BotRunIO | undefined; face: Face; selected: boolean; compact: boolean; helpers: string | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
+  // The runner's own check, read only for the reader's own Cloudflare bots (`io` is undefined for the rest).
+  const runner = useBotRun(io, bot.slug);
+  const needsYou = runner.status?.on === true && runner.status.run.health.ok === false;
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   const mail = useBotMail(bot.slug);
   const mailLine = mailWords(mail);
@@ -272,7 +277,7 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
+      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${needsYou ? ", Needs you" : ""}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
@@ -284,6 +289,11 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
         <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
           {`${(botLabel(bot.card.bot) || "Bot")} · ${where}`}
         </Text>
+        {needsYou ? (
+          <StatusWords tone="blocked" variant="treeMeta" testID={`areas-bot-needs-${bot.name}`}>
+            Needs you
+          </StatusWords>
+        ) : null}
         {/* "2 helpers working": the sessions it started for deep work, when any is live (`botHelpers.ts`). */}
         {helpers === null ? null : (
           <View style={styles.helpers} testID={`areas-bot-helpers-${bot.name}`}>

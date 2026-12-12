@@ -117,7 +117,7 @@ export function areaToolDefinitions() {
           bot_run: {
             type: "object",
             description:
-              "A bot's Run and Spend, for its own person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes) are lines on its card: change them with write, or batch_minutes with bot. Needs no area.",
+              "A bot's Run and Spend, for its own person. status answers run.health: { ok: true }, or { ok: false, why: no sign-in | no access | failing | stuck, words } with one plain line to tell the person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes) are lines on its card: change them with write, or batch_minutes with bot. Needs no area.",
             properties: {
               op: { type: "string", enum: ["status", "raise", "key", "login-start", "login-finish"], description: "key answers a link where the person pastes the bot's API key; the key never passes through you." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },

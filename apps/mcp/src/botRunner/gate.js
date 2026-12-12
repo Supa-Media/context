@@ -15,6 +15,10 @@
  *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
  *   write and checked against the card as a start's is, and it ends when the write is done.
  *
+ * - `POST /runner/alert` `{workspaceId, bot, owner, botName, why, words}` → `{ok}` or `{skip}`: the bot's health turned
+ *   bad (`infra/bot-runner/src/health.js`), and its person is mailed as the bot, once a day per problem (`alert.js`).
+ *   A grant is minted and the card checked as a start's is, and it ends when the mail is sent.
+ *
  * The runner is trusted with ids it was handed by a workspace object (`deliver.js`); every one is checked again here
  * against what the grant can see, so a wrong owner or bot name starts nothing.
  */
@@ -28,6 +32,7 @@ import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
+import { alertShaped, sendAlert } from "./alert.js";
 import { runnerCard } from "./cards.js";
 import { harnessEnv, openCredential } from "./credential.js";
 
@@ -37,6 +42,7 @@ const { sessionPathOf, transcriptMarkdown } = botTranscript;
 export const RUNNER_START_PATH = "/runner/start";
 export const RUNNER_END_PATH = "/runner/end";
 export const RUNNER_TRANSCRIPT_PATH = "/runner/transcript";
+export const RUNNER_ALERT_PATH = "/runner/alert";
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
@@ -60,7 +66,7 @@ async function bodyOf(request, max) {
 
 const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 
-/** Serves the runner's two calls. `controlPlane` is injectable for the tests. */
+/** Serves the runner's calls. `controlPlane` is injectable for the tests. */
 export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
@@ -73,12 +79,14 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     log({ event: "end", workspaceId: body.workspaceId, bot: body.bot });
     return json({ ok: true });
   }
-  if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH) return json({ error: "not_found" }, 404);
+  if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH && path !== RUNNER_ALERT_PATH) return json({ error: "not_found" }, 404);
+  if (path === RUNNER_ALERT_PATH && !alertShaped(body)) return json({ error: "invalid_request" }, 400);
   if (env?.CONTEXT_BOT_RUNNER !== "on") return skip("off");
 
   const opened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach });
   if (opened.skipped) return opened.skipped;
   const { grant, store, session, card, end } = opened;
+  if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
   if (!runsOnCloudflare(card.props)) return end("self-hosted");
