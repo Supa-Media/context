@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
+import { meetingForCard } from "@context/meetings/scheduled";
 
 import type { CalendarEvent } from "./protocol";
 import { tellShellUpcoming } from "./shellCalendar";
@@ -85,6 +86,14 @@ export function useScheduledMeetings(): ScheduledMeetings {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+/** The meeting the next-up card names now, or null: `meetingForCard`'s window, less the meetings already dismissed. */
+export function useMeetingCard(now: number, dismissed: ReadonlySet<string> = NONE): CalendarEvent | null {
+  const { meetings } = useScheduledMeetings();
+  const open = dismissed.size === 0 ? meetings : meetings.filter((meeting) => !dismissed.has(meeting.id));
+  return meetingForCard(open, now === 0 ? Date.now() : now);
+}
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** Set by the mounted source: ask Google again now, after a setting changed. */
 let refreshNow: (() => void) | null = null;

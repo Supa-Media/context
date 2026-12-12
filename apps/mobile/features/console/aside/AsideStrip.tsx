@@ -11,6 +11,8 @@ import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, type RailPageApp } from "./railApps";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute, type MailRoute } from "../mailPage/MailRouteContext";
 import { useConversations } from "../mailPage/useConversations";
+import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";
+import type { CalendarEvent } from "../../meetings/protocol";
 
 /**
  * The rail's drawing for each tab that has one; Tex draws its own figure
@@ -41,6 +43,11 @@ const GLYPH = 18;
  * "make blue?").
  * The marks the tab row carries (a meeting recording) stay here too, so
  * folding it never hides something running.
+ *
+ * The next meeting is a card beside the calendar button, which is lit while it
+ * shows (`NextUpCard`). `onJoin` is what its Join button does; `null` draws no
+ * card. It is kept down while the panel shows the Meetings tab, whose Today
+ * list already has Join.
  */
 export function AsideStrip({
   tabs,
@@ -52,6 +59,7 @@ export function AsideStrip({
   onFold = () => {},
   onSearch = null,
   vaultWaiting = false,
+  onJoin = null,
 }: {
   /** An AI waits for a yes on one of the vault's keys (its first use, or a card at a checkout). */
   vaultWaiting?: boolean;
@@ -66,11 +74,15 @@ export function AsideStrip({
   onFold?: () => void;
   /** Open the search palette; `null` hides the magnifier (no context open). */
   onSearch?: (() => void) | null;
+  /** Join the next meeting from its card; `null` (the default) draws no card. */
+  onJoin?: ((meeting: CalendarEvent) => void) | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const mapRoute = useMapRoute();
   const mailRoute = useMailRoute();
+  const nextUp = useNextUpCard();
+  const cardUp = onJoin !== null && nextUp !== null && !(open && showing === "meetings");
   // The full-page apps above the rule, each only where the console provides it.
   const pageButtons: Record<RailPageApp, ReactNode> = {
     search:
@@ -123,49 +135,62 @@ export function AsideStrip({
       */}
       {RAIL_PAGE_APPS.map((app) => pageButtons[app])}
       {RAIL_PAGE_APPS.some((app) => pageButtons[app] !== null) ? <View style={styles.rule} testID="aside-strip-rule" /> : null}
-      {ASIDE_TABS.filter((tab) => RAIL_PANEL_APPS.includes(tab.key) && tabs.includes(tab.key)).map((tab) => (
-        <Pressable
-          key={tab.key}
-          onPress={() => (open && tab.key === showing ? onFold() : onUnfold(tab.key))}
-          // Open, these are the panel's tabs; folded, buttons that open it.
-          role={open ? "tab" : "button"}
-          accessibilityState={{ selected: open && tab.key === showing }}
-          accessibilityLabel={
-            tab.key === "meetings" && recording
-              ? `${tab.label}, recording`
-              : tab.key === "tex" && waiting !== ""
-                ? `${tab.label}, ${waiting} waiting`
-                : tab.label
-          }
-          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.button, open && tab.key === showing && styles.current, hovered && styles.hover]}
-          // Open, a tab is the panel's tab (`aside-tab-*`); folded, the strip's.
-          testID={open ? `aside-tab-${tab.key}` : `aside-strip-${tab.key}`}
-        >
-          {tab.key === "tex" ? (
-            // Tex's figure, in ink, under the calendar: the rail's one drawing rather than an icon.
-            <Tex chaos={0} size={22} testID="aside-strip-tex-figure" />
-          ) : (
-            <AccessoryGlyph name={ICONS[tab.key]} size={GLYPH} color={colors.accent} />
-          )}
-          {/* Recording, unless you are already reading Meetings: a mark on what you are looking at says nothing. */}
-          {tab.key === "meetings" && recording && !(open && showing === "meetings") ? (
-            <View style={styles.dot} testID="aside-tab-meetings-dot">
-              <Dot tone="crit" />
-            </View>
-          ) : null}
-          {/* A key's ask waits for a yes: the vault is marked as the approved prototype drew it, until it is the tab showing. */}
-          {tab.key === "vault" && vaultWaiting && !(open && showing === "vault") ? (
-            <View style={styles.dot} testID="aside-tab-vault-dot">
-              <Dot tone="warn" />
-            </View>
-          ) : null}
-          {tab.key === "tex" && waiting !== "" ? (
-            <Text variant="treeMeta" style={styles.count} testID="aside-tab-tex-count">
-              {waiting}
-            </Text>
-          ) : null}
-        </Pressable>
-      ))}
+      {ASIDE_TABS.filter((tab) => RAIL_PANEL_APPS.includes(tab.key) && tabs.includes(tab.key)).map((tab) => {
+        // The calendar button is lit while the next-up card points at it, as it is when its panel shows.
+        const lit = (open && tab.key === showing) || (tab.key === "meetings" && cardUp);
+        const button = (
+          <Pressable
+            key={tab.key}
+            onPress={() => (open && tab.key === showing ? onFold() : onUnfold(tab.key))}
+            // Open, these are the panel's tabs; folded, buttons that open it.
+            role={open ? "tab" : "button"}
+            accessibilityState={{ selected: open && tab.key === showing }}
+            accessibilityLabel={
+              tab.key === "meetings" && recording
+                ? `${tab.label}, recording`
+                : tab.key === "tex" && waiting !== ""
+                  ? `${tab.label}, ${waiting} waiting`
+                  : tab.label
+            }
+            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.button, lit && styles.current, hovered && styles.hover]}
+            // Open, a tab is the panel's tab (`aside-tab-*`); folded, the strip's.
+            testID={open ? `aside-tab-${tab.key}` : `aside-strip-${tab.key}`}
+          >
+            {tab.key === "tex" ? (
+              // Tex's figure, in ink, under the calendar: the rail's one drawing rather than an icon.
+              <Tex chaos={0} size={22} testID="aside-strip-tex-figure" />
+            ) : (
+              <AccessoryGlyph name={ICONS[tab.key]} size={GLYPH} color={colors.accent} />
+            )}
+            {/* Recording, unless you are already reading Meetings: a mark on what you are looking at says nothing. */}
+            {tab.key === "meetings" && recording && !(open && showing === "meetings") ? (
+              <View style={styles.dot} testID="aside-tab-meetings-dot">
+                <Dot tone="crit" />
+              </View>
+            ) : null}
+            {/* A key's ask waits for a yes: the vault is marked as the approved prototype drew it, until it is the tab showing. */}
+            {tab.key === "vault" && vaultWaiting && !(open && showing === "vault") ? (
+              <View style={styles.dot} testID="aside-tab-vault-dot">
+                <Dot tone="warn" />
+              </View>
+            ) : null}
+            {tab.key === "tex" && waiting !== "" ? (
+              <Text variant="treeMeta" style={styles.count} testID="aside-tab-tex-count">
+                {waiting}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+        // The card is positioned from this box, so it points at the button and not at the strip.
+        return tab.key === "meetings" ? (
+          <View key={tab.key} style={styles.anchor}>
+            {button}
+            {cardUp && nextUp !== null && onJoin !== null ? <NextUpCard meeting={nextUp} onJoin={onJoin} /> : null}
+          </View>
+        ) : (
+          button
+        );
+      })}
     </View>
   );
 }
@@ -203,6 +228,8 @@ const makeStyles = (colors: Colors) =>
     // Beside the open panel, a hairline between the rail and the panel, so the chat reads as its own column (Dev2, 2026-11-21 roast).
     stripBeside: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
     button: { width: 36, height: 36, borderRadius: radii.control, alignItems: "center", justifyContent: "center" },
+    // The calendar button's box, so the next-up card can sit beside it (the card is `position: absolute` in here).
+    anchor: { width: 36, height: 36, position: "relative" },
     // The tree's selected-row fill: `chrome` is the rail's own ground on paper, so a current tab drew nothing there.
     current: { backgroundColor: colors.rowSelected },
     hover: { backgroundColor: colors.chrome },

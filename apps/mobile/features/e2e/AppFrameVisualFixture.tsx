@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { clearScheduledMeetings, setScheduledMeetings } from "../meetings/scheduled";
 import { useWindowDimensions } from "react-native";
 import { AppFrame, FrameIconButton, useFrame } from "../app/AppFrame";
 import { AccountBlock } from "../console/AccountBlock";
@@ -118,6 +119,7 @@ export function AppFrameVisualFixture({
   onOpenNote = null,
   shape,
   aside: asideOverride,
+  nextMeeting = false,
 }: {
   panel?: boolean;
   /**
@@ -126,6 +128,12 @@ export function AppFrameVisualFixture({
    * Seeds the calendar store and the Past list as `MeetingJoinFixture` does.
    */
   meetingsList?: boolean;
+  /**
+   * A meeting on the calendar a minute away, so the rail's calendar icon is lit
+   * and the next-up card points at it (meeting bar option A, the owner's pick, Dec 9 2026):
+   * the card drawn in the full window rather than beside an empty page.
+   */
+  nextMeeting?: boolean;
   /**
    * The right panel's contents, instead of `AsidePanel`. For `TexChatFixture`, which
    * needs the Tex tab fed by a fake chat (`AsidePanel` reaches the network itself).
@@ -155,6 +163,7 @@ export function AppFrameVisualFixture({
   useEffect(() => {
     if (meetingsList) seedMeetingJoin("panel-new");
   }, [meetingsList]);
+  useNextMeeting(nextMeeting);
   const mapOpen = useMapRoute()?.open === true;
   /*
     A context, not the landing route.
@@ -407,9 +416,9 @@ export function AppFrameVisualFixture({
         */
         aside={
           asideOverride ??
-          (panel ? (
+          (panel || nextMeeting ? (
             <AsidePanel
-              started={1}
+              started={panel ? 1 : null}
               onOpenNote={onOpenNote}
               {...(meetingsList
                 ? {
@@ -417,7 +426,9 @@ export function AppFrameVisualFixture({
                     onNewMeeting: () => {},
                     resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
                   }
-                : {})}
+                : nextMeeting
+                  ? { onJoin: () => {} }
+                  : {})}
             />
           ) : undefined)
         }
@@ -535,4 +546,27 @@ function useFakeMeeting(active: boolean) {
       meetings.reset();
     };
   }, [active]);
+}
+
+/** A calendar with one meeting a minute away, for `nextMeeting`. Example addresses only. */
+function useNextMeeting(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    setScheduledMeetings({
+      status: "ready",
+      meetings: [
+        {
+          id: "e2e:weekly",
+          title: "Product weekly",
+          startsAt: at(1),
+          endsAt: at(46),
+          attendees: [{ name: "Ada", email: "ada@example.test", self: true, via: "calendar" }],
+          conferenceUrl: "https://meet.google.com/abc-defg-hij",
+        },
+      ],
+      reconnect: [],
+    });
+    return () => clearScheduledMeetings();
+  }, [on]);
 }
