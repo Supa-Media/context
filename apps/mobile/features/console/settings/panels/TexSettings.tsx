@@ -5,6 +5,7 @@ import { api } from "@context/convex/_generated/api";
 
 import { Button } from "../../../design/components/Button";
 import { Grow, Row } from "../../../design/components/Card";
+import { PageTitle } from "../../../design/components/PageTitle";
 import { Switch } from "../../../design/components/Switch";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -30,9 +31,9 @@ export function TexSettings() {
   const live = useConvex() !== undefined;
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("tex")}
-      </Text>
+      </PageTitle>
       {/* Nothing to read or save without a client: the demo and the render tests. */}
       {live ? <TexSettingsLive /> : null}
       <ThisMac />

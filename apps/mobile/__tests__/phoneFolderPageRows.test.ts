@@ -143,13 +143,10 @@ describe("a phone's folder page reads like Home", () => {
   });
 });
 
-describe("a phone's folder page has Home's title", () => {
-  const titleSize = () => {
-    const heading = Array.from(document.querySelectorAll<HTMLElement>('[role="heading"]')).find(
-      (node) => node.textContent === "clients",
-    )!;
-    return parseFloat(getComputedStyle(heading).fontSize);
-  };
+describe("a folder page's title is the shared page title", () => {
+  const heading = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('[role="heading"]')).find((node) => node.textContent === "Clients")!;
+  const titleSize = () => parseFloat(getComputedStyle(heading()).fontSize);
 
   // Ui-guide 4 (Dec 9): a folder page's head is the note's head, so a pointer layout's title is the note title's 30, not the
   // old smaller page heading. The phone keeps Home's big title (28).
@@ -157,6 +154,7 @@ describe("a phone's folder page has Home's title", () => {
     const { touchType, pointerType } = require("../features/design/tokens") as typeof import("../features/design/tokens");
     mount(390);
     expect(titleSize()).toBe(touchType.title);
+    expect(getComputedStyle(heading()).fontFamily).toMatch(/Libron/);
     live.pop()?.();
     mount(1280);
     expect(titleSize()).toBe(pointerType.title);

@@ -45,6 +45,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { TEX_FIGURE_ICON } from "@context/shared/src/folderIcons.cjs";
 import { Settle } from "../../../design/components/Settle";
+import { PageTitle, pageTitleText } from "../../../design/components/PageTitle";
 import { Text } from "../../../design/components/Text";
 import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { JobIcon } from "../jobIcons/JobIcon";
@@ -130,8 +131,6 @@ export function FolderHead({
   icon?: string | null;
   /** A phone's page: Home's big title, so a folder reads as a place (board 07). */
   large?: boolean;
-  /** On a desktop, a page's heading rather than a note's: the Projects List's "Projects" at the `h2` size (the approved mock). */
-  pageTitle?: boolean;
   /** Opens the front note; absent when there is none to open. */
   onOpenTitle?: () => void;
   switcher: ReactNode;
@@ -365,14 +364,6 @@ const makeStyles = (colors: Colors) =>
     icon: { fontSize: ICON, lineHeight: leading(ICON, 1.25) },
     iconLarge: { fontSize: ICON_LARGE, lineHeight: leading(ICON_LARGE, 1.15) },
     title: { flexShrink: 1 },
-    /* `PhoneHome`'s own title, so Home and a folder page have one heading size. */
-    titleLarge: {
-      fontSize: touchType.title,
-      lineHeight: leading(touchType.title, 1.15),
-      fontWeight: "700",
-      letterSpacing: tracking(touchType.title, -0.02),
-    },
-    titlePage: { fontSize: pointerType.h2, lineHeight: leading(pointerType.h2, 1.25), letterSpacing: tracking(pointerType.h2, -0.01) },
     titleHover: { textDecorationLine: "underline" },
     dot: { color: colors.chromeMuted, paddingHorizontal: 6 },
     line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 2 },
