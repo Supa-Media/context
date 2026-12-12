@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { SideScroll } from "../../design/components/SideScroll";
 import { useThemedStyles } from "../../design/theme";
 import { useFieldFont } from "../../design/fieldFont";
 import { texPageType } from "../../design/tokens";
@@ -39,9 +40,9 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
       <View style={styles.filters}>
         <TexSelect options={DAY_OPTIONS} selected={day} onPick={(k) => setDay(k as DayChoice)} label="Which day" look="pick" testID="tex-history-day-choice" />
         {slide ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.slide} contentContainerStyle={styles.kinds}>
+          <SideScroll style={styles.slide} contentContainerStyle={styles.kinds}>
             {kinds}
-          </ScrollView>
+          </SideScroll>
         ) : (
           kinds
         )}
