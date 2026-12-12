@@ -49,8 +49,9 @@ import { Text } from "../../../design/components/Text";
 import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { JobIcon } from "../jobIcons/JobIcon";
 import { TEX_HOME_LINE, builtInLine } from "../jobIcons/folderJobs";
+import { JOB_LABEL, ROLE_DESCRIPTION } from "@context/shared/src/folderRoles.cjs";
 import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "../jobIcons/marker";
-import { leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
+import { fonts, leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { shortWhen } from "../listBlock/words";
@@ -135,8 +136,18 @@ export function FolderHead({
   children,
   large = false,
   pageTitle = false,
+  plain = false,
+  countLine = null,
 }: {
   title: string;
+  /**
+   * A plain folder's page (ui-guide 4, Dec 9): the same head as a note's. The serif note title with no tile beside
+   * it, a built-in folder named by its display name, and one muted line under it. The projects and areas pages keep
+   * their own head, so they pass `false`.
+   */
+  plain?: boolean;
+  /** Plain folders only: the muted count line ("1 note · 2 folders"), when the folder has no description and no built-in line. */
+  countLine?: string | null;
   /** The emoji somebody gave this folder, drawn before its title as it is beside its name in every listing. */
   icon?: string | null;
   /** A phone's page: Home's big title, so a folder reads as a place (board 07). */
@@ -157,10 +168,34 @@ export function FolderHead({
   const twin = twinJobOfIcon(icon);
   // Tex's folder draws Tex's marker, which `jobOfIcon` does not read as a built-in job.
   const texHome = icon === TEX_FIGURE_ICON;
-  const jobLine = texHome ? TEX_HOME_LINE : job === null ? null : builtInLine(job, title);
+  // A plain folder's built-in job is drawn as a word, its display name (`JOB_LABEL`), and its line is the job's description.
+  const drawnJob = job ?? twin;
+  const shownTitle = plain && drawnJob !== null ? JOB_LABEL[drawnJob] : title;
+  // The icon tile is not drawn beside a plain folder's title: the drawing is the folder's icon in its listing, not a heading.
+  const tileShown = icon !== null && !(plain && drawnJob !== null);
+  const jobLine = plain
+    ? texHome
+      ? TEX_HOME_LINE
+      : job === null
+        ? null
+        : (ROLE_DESCRIPTION as Readonly<Record<string, string>>)[job] ?? `Built-in ${JOB_LABEL[job]}.`
+    : texHome
+      ? TEX_HOME_LINE
+      : job === null
+        ? null
+        : builtInLine(job, title);
+  const line = plain ? jobLine ?? countLine : jobLine;
   const heading = (
-    <Text variant="noteTitle" role="heading" aria-level={2} style={[styles.title, pageTitle && !large && styles.titlePage, large && styles.titleLarge, hovered && styles.titleHover]}>
-      {title}
+    <Text
+      variant="noteTitle"
+      role="heading"
+      aria-level={2}
+      style={[
+        plain ? [styles.notePage, large && styles.notePageLarge] : [styles.title, pageTitle && !large && styles.titlePage, large && styles.titleLarge],
+        hovered && styles.titleHover,
+      ]}
+    >
+      {shownTitle}
     </Text>
   );
   return (
@@ -174,8 +209,8 @@ export function FolderHead({
     */
     <Settle testID="folder-head-settle" contentStyle={styles.stack}>
       <View style={[styles.head, large && styles.headLarge]} testID="folder-head-row">
-        <View style={[styles.titleBox, icon !== null && styles.titleRow]}>
-          {icon === null ? null : job !== null ? (
+        <View style={[styles.titleBox, tileShown && styles.titleRow]}>
+          {!tileShown ? null : job !== null ? (
             <JobIcon job={job} size={large ? TILE_LARGE : TILE} tile nested={isNestedJobIcon(icon)} testID="folder-head-job" />
           ) : twin !== null ? (
             <JobIcon job={twin} size={large ? TILE_LARGE : TILE} tile archived testID="folder-head-twin" />
@@ -188,7 +223,7 @@ export function FolderHead({
             />
           )}
           {/* Beside an icon, the title shrinks and ellipsises rather than pushing the row. */}
-          <View style={icon === null ? undefined : styles.titleText}>
+          <View style={tileShown ? styles.titleText : undefined}>
           {onOpenTitle === undefined ? (
             heading
           ) : (
@@ -210,9 +245,9 @@ export function FolderHead({
       </View>
       {/* On a phone the switch gets its own line: beside a large title it broke the name mid-word. */}
       {large && switcher !== null && switcher !== undefined ? <View style={styles.switchRow}>{switcher}</View> : null}
-      {jobLine === null ? null : (
-        <Text variant="meta" style={styles.jobLine} testID="folder-head-built-in">
-          {jobLine}
+      {line === null ? null : (
+        <Text variant="meta" style={plain ? styles.lineMuted : styles.jobLine} testID={jobLine === null ? "folder-head-count" : "folder-head-built-in"}>
+          {line}
         </Text>
       )}
       {children}
@@ -376,4 +411,13 @@ const makeStyles = (colors: Colors) =>
     areaPart: { flexDirection: "row", alignItems: "center" },
     value: { color: colors.text2 },
     jobLine: { color: colors.text2 },
+    /*
+      A plain folder's title is the note's own head: Libron at the note title's size and weight (`noteEditor/styles.ts`
+      `inlineTitlePointer` and `inlineTitle` on a phone), in ink, left on the content's edge. Set over `noteTitle`,
+      which is the sans interface face, so the family is named here.
+    */
+    notePage: { fontFamily: fonts.reading, fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1.3), fontWeight: "600", color: colors.text },
+    notePageLarge: { fontSize: touchType.title, lineHeight: leading(touchType.title, 1.25), fontWeight: "700", letterSpacing: -0.5 },
+    // One muted line under a plain folder's title: its description, or its count (ui-guide 4).
+    lineMuted: { color: colors.muted },
   });

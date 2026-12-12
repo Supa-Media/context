@@ -115,6 +115,7 @@ import { useTaskPanel } from "./panel/useTaskPanel";
 import type { RowNesting } from "../NestedRows";
 import { usePendingNotes } from "./tasks/usePendingNotes";
 import { backlogFolderOf } from "./tasks/backlogFolder";
+import { countLabel } from "../../home/homeModel";
 import { parkedOnBoard } from "./boardLayout";
 import { useFolderTasks } from "./tasks/useFolderTasks";
 
@@ -389,7 +390,14 @@ export function FolderPage({
   if (host === undefined) {
     return (
       <>
-        <FolderHead title={fallbackTitle} icon={icon} switcher={null} large={compact} actions={titleActions}>
+        <FolderHead
+          title={fallbackTitle}
+          icon={icon}
+          switcher={null}
+          large={compact}
+          actions={titleActions}
+          plain={!isProjectsFolder(folder) && folder !== areasFolderNow()}
+        >
           {rule}
         </FolderHead>
         <View style={styles.contents}>{files}</View>
@@ -546,6 +554,13 @@ export function FolderPage({
           />
         );
 
+  /*
+    A plain folder's head is the note's own head (ui-guide 4): the Projects and Areas pages keep theirs. The count line
+    is the one muted line under a plain folder's title on a pointer, when the folder has no description of its own (a
+    phone's count is `PhoneFolderHead`'s, under the title).
+  */
+  const plainHead = !tracks && !areasHere && !botsHere;
+  const folderCount = rows.length === 0 ? null : countLabel(rows.filter((row) => row.kind !== "folder").length, rows.filter((row) => row.kind === "folder").length);
   // A narrow page's project List, with its row open: the panel in place of the list (the List is kept mounted under it).
   const listPanel = phoneList && taskPanel !== null && !waiting ? taskPanel(pageWidth > 0 ? pageWidth : screen.width - 32) : null;
   // Drawn at the width the peek gives it (`PanelBeside`).
@@ -582,6 +597,8 @@ export function FolderPage({
       <View style={headShift === 0 ? undefined : { marginLeft: headShift }}>
       <FolderHead
         large={compact}
+        plain={plainHead}
+        countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
         pageTitle={ranked || (drawsRedesign && tracks)}
         title={summary?.title ?? fallbackTitle}
         icon={icon}
