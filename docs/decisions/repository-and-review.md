@@ -376,6 +376,13 @@ an exact workflow text by rule B2, failing closed on any API error, with a
 sign-off tied to one SHA and carried across an update from main only when the
 change's patch-id is unchanged. Bring it back as a decision here first.
 
+**One exception: bot-runner code waits for Seyi** (environments brief, Dev and
+Seyi, 2026-12-12 10:55 AM ET). Bots on Cloudflare open and auto-merge their own
+pull requests, so `.github/CODEOWNERS` names Seyi for `/infra/bot-runner/` and
+`/apps/mcp/src/botRunner/`, enforced by main's ruleset requiring code owner
+review. Every other path still merges on its checks alone
+([bot-runner](./app-and-console/bot-runner.md)).
+
 ## Auto-merge turns itself on when a pull request is ready
 
 A pull request into main that opens ready, or is marked ready, gets auto-merge

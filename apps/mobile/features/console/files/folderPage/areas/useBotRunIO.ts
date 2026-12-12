@@ -11,13 +11,15 @@ import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
-import type { RunKey, RunNow, RunState, RunStatus } from "./runSetup";
+import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
 
 export interface BotRunIO {
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
   status(bot: string): Promise<RunStatus | null>;
+  /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
+  reset(bot: string): Promise<{ dropped: boolean } | Refused>;
   /** Adds the raise step to today's limit. */
   raise(bot: string): Promise<{ raisedUsd: number } | Refused>;
   /** Seals a new API key (or a Claude token) for the bot; answers its last four characters. */
@@ -25,6 +27,26 @@ export interface BotRunIO {
   /** Starts a Claude sign-in: the page to open, and the id the code is finished with. */
   loginStart(bot: string): Promise<{ loginId: string; url: string } | Refused>;
   loginFinish(bot: string, loginId: string, code: string): Promise<{ ends: string | null } | Refused>;
+  /** An environment's network secrets: hosts and headers, never a value. */
+  secrets(bot: string, environment: string): Promise<{ secrets: NetworkSecret[] } | Refused>;
+  /** Seals a network secret for one host of the environment (`header` Authorization and `scheme` Bearer when left out). */
+  saveSecret(bot: string, secret: NewNetworkSecret): Promise<{ host: string } | Refused>;
+  removeSecret(bot: string, environment: string, host: string): Promise<{ removed: boolean } | Refused>;
+}
+
+/** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
+export interface NetworkSecret {
+  readonly environment: string;
+  readonly host: string;
+  readonly header: string;
+  readonly scheme: string;
+}
+export interface NewNetworkSecret {
+  readonly environment: string;
+  readonly host: string;
+  readonly header?: string;
+  readonly scheme?: string;
+  readonly secret: string;
 }
 
 /** `POST /app/bots/run` beside the MCP endpoint, or null for one this build cannot reach. */
@@ -43,6 +65,19 @@ const num = (value: unknown) => (typeof value === "number" && Number.isFinite(va
 const textOr = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
+/** The runner's health: ok unless it says plainly that it is not, with its words. */
+function healthOf(value: unknown): RunHealth {
+  const raw = record(value);
+  if (raw === null || raw.ok !== false) return { ok: true };
+  return { ok: false, why: textOr(raw.why) ?? "unknown", words: textOr(raw.words) ?? "It needs a look." };
+}
+
+/** Whether the bot's workspace is kept, and since its run at `at`; nothing kept unless it says so. */
+function workspaceOf(value: unknown): RunNow["workspace"] {
+  const raw = record(value);
+  return raw !== null && raw.kept === true ? { kept: true, at: typeof raw.at === "number" && Number.isFinite(raw.at) ? raw.at : null } : { kept: false, at: null };
+}
+
 /** The gateway's status answer as the page reads it, or null for anything else. */
 export function runStatusOf(body: unknown): RunStatus | null {
   const raw = record(body);
@@ -60,6 +95,8 @@ export function runStatusOf(body: unknown): RunStatus | null {
     runsToday: num(run.runsToday),
     lastRunAt: typeof run.lastRunAt === "number" ? run.lastRunAt : null,
     lastError: textOr(run.lastError),
+    health: healthOf(run.health),
+    workspace: workspaceOf(run.workspace),
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
   return { on: true, run: now, key: sealed };
@@ -87,6 +124,11 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const body = ok(answer);
       return body?.ok === true ? { raisedUsd: num(body.raisedUsd) } : refusalOf(answer, "That didn't raise it. Try again.");
     },
+    reset: async (bot) => {
+      const answer = await call({ op: "reset", bot });
+      const body = ok(answer);
+      return body?.ok === true ? { dropped: body.dropped === true } : refusalOf(answer, "That didn't start it fresh. Try again.");
+    },
     key: async (bot, billing, secret) => {
       const answer = await call({ op: "key", bot, billing, secret });
       const body = ok(answer);
@@ -101,6 +143,26 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "login-finish", bot, loginId, code });
       const body = ok(answer);
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
+    },
+    secrets: async (bot, environment) => {
+      const answer = await call({ op: "secrets", bot, environment });
+      const list = ok(answer)?.secrets;
+      if (!Array.isArray(list)) return refusalOf(answer, "The environment's secrets couldn't be read. Try again.");
+      const secrets = list.flatMap((each): NetworkSecret[] => {
+        const raw = record(each);
+        return raw !== null && typeof raw.host === "string" && typeof raw.header === "string" ? [{ environment, host: raw.host, header: raw.header, scheme: typeof raw.scheme === "string" ? raw.scheme : "" }] : [];
+      });
+      return { secrets };
+    },
+    saveSecret: async (bot, secret) => {
+      const answer = await call({ op: "secret", bot, ...secret });
+      const body = ok(answer);
+      return body?.ok === true && typeof body.host === "string" ? { host: body.host } : refusalOf(answer, "That secret wasn't saved. Try again.");
+    },
+    removeSecret: async (bot, environment, host) => {
+      const answer = await call({ op: "secret-remove", bot, environment, host });
+      const body = ok(answer);
+      return body?.ok === true ? { removed: body.removed === true } : refusalOf(answer, "That secret wasn't removed. Try again.");
     },
   };
 }

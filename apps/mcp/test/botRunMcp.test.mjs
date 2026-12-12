@@ -61,6 +61,18 @@ test("status reads today's run from the bot's own runner", async () => {
   assert.deepEqual(calls[0], { path: "/status", body: { workspaceId: "ws-test", bot: "ledger" } });
 });
 
+test("status passes the runner's health through: ok, or why and one plain line", async () => {
+  const words = "Its last 3 runs failed, the last with: the run stopped early (exit 1).";
+  const { call } = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, health: { ok: false, why: "failing", words } } } });
+  assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.health, { ok: false, why: "failing", words });
+  const quiet = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null } } });
+  assert.deepEqual(answer(await quiet.call({ op: "status", bot: "ledger" })).run.health, { ok: true }, "a runner from before health reads ok");
+  const odd = await world({ runner: { "/status": { state: "idle", health: { ok: false, why: 7, words: "x".repeat(900) } } } });
+  const health = answer(await odd.call({ op: "status", bot: "ledger" })).run.health;
+  assert.equal(health.why, "unknown");
+  assert.ok(health.words.length <= 300);
+});
+
 test("raise lifts today's limit through the runner", async () => {
   const { call, calls } = await world({ runner: { "/raise": (body) => ({ raisedUsd: body.usd }) } });
   const body = answer(await call({ op: "raise", bot: "ledger" }));
@@ -166,4 +178,86 @@ test("a bot's own person sets its mail batch window on its card through set_area
   assert.equal(other.isError, true);
   assert.match(said(other), /own person/);
   assert.doesNotMatch((await (await store.get("bots/kim/money/about.md")).text()), /batch_minutes/);
+});
+
+test("an environment's network secrets: the agent lists and removes them and gets a link to add one, never a value", async () => {
+  const { store, call } = await world();
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
+  store.actor.userId = "user_nora";
+  const { saveNetworkSecret } = await import("../src/botRunner/networkSecrets.js");
+  const VALUE = "net-secret-" + "d".repeat(30);
+  await saveNetworkSecret(store, { environment: "web", host: "api.example.com", value: VALUE });
+
+  const listed = await call({ op: "secrets", bot: "ledger", environment: "web" });
+  assert.equal(listed.isError, undefined, said(listed));
+  assert.deepEqual(answer(listed).secrets, [{ environment: "web", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]);
+  assert.doesNotMatch(said(listed), /net-secret/);
+
+  const link = answer(await call({ op: "secret-link", bot: "ledger", environment: "web" }));
+  assert.equal(link.link, "https://app.example.com/note/@team/bots/nora/ledger");
+  assert.match(link.next, /Environment row/);
+
+  // A value offered through the door is refused, under any op.
+  for (const ask of [{ op: "secret", bot: "ledger", environment: "web", host: "x.example.com", secret: VALUE }, { op: "secret-link", bot: "ledger", environment: "web", secret: VALUE }]) {
+    const refused = await call(ask);
+    assert.equal(refused.isError, true);
+    assert.doesNotMatch(said(refused), /net-secret/);
+  }
+  assert.equal((await call({ op: "secret", bot: "ledger", environment: "web", host: "x.example.com" })).isError, true);
+
+  // Kim's bot is not a way in.
+  assert.match(said(await call({ op: "secrets", bot: "money", environment: "web" })), /Only the bot's own person/);
+
+  const removed = await call({ op: "secret-remove", bot: "ledger", environment: "web", host: "api.example.com" });
+  assert.deepEqual(answer(removed), { ok: true, removed: true });
+  assert.deepEqual(answer(await call({ op: "secrets", bot: "ledger", environment: "web" })).secrets, []);
+});
+
+test("a bot's own person picks its environment on its card through set_area bot; anyone else is refused", async () => {
+  const { store, session } = await world();
+  const setBot = (bot) => callTool("set_area", { area: "areas/finance", create: true, bot }, store, "team", { session });
+  const read = async () => (await (await store.get("bots/nora/ledger/about.md")).text());
+
+  const set = await setBot({ name: "Ledger", environment: "web" });
+  assert.equal(set.isError, undefined, said(set));
+  assert.match(await read(), /^environment: "?web"?$/m);
+  assert.match(said(set), /environment web/);
+
+  for (const bad of ["Web Env", "../web", "about", 5]) {
+    const refused = await setBot({ name: "Ledger", environment: bad });
+    assert.equal(refused.isError, true, `environment ${bad}`);
+  }
+  const cleared = await setBot({ name: "Ledger", environment: null });
+  assert.equal(cleared.isError, undefined, said(cleared));
+  assert.doesNotMatch(await read(), /environment/);
+
+  const other = await setBot({ name: "Money", environment: "web" });
+  assert.equal(other.isError, true);
+  assert.match(said(other), /own person/);
+  assert.doesNotMatch((await (await store.get("bots/kim/money/about.md")).text()), /environment/);
+});
+
+test("reset drops the bot's kept workspace through its own runner, and status says whether one is kept", async () => {
+  const status = { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 1, lastRunAt: null, lastError: null, workspace: { kept: true, at: 1234 } };
+  const { call, calls } = await world({ runner: { "/reset": { ok: true, dropped: true }, "/status": status } });
+  assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: true, at: 1234 });
+  const body = answer(await call({ op: "reset", bot: "ledger" }));
+  assert.equal(body.ok, true);
+  assert.equal(body.dropped, true);
+  assert.match(body.next, /starts fresh/);
+  assert.deepEqual(calls.at(-1), { path: "/reset", body: { workspaceId: "ws-test", bot: "ledger" } });
+});
+
+test("reset: another person's bot is refused, and so is a read-only connection, before the runner is reached", async () => {
+  const { store, call, calls } = await world({ runner: { "/reset": { ok: true, dropped: true } } });
+  assert.match(said(await call({ op: "reset", bot: "money" })), /Only the bot's own person/);
+  const readOnly = { workspaceId: "ws-test", workspaceSlug: "team", scopes: ["context:read"] };
+  const result = await callTool("set_area", { bot_run: { op: "reset", bot: "ledger" } }, store, "team", { session: readOnly });
+  assert.equal(result.isError, true);
+  assert.equal(calls.length, 0);
+});
+
+test("status without a kept workspace, or from an older runner, reads as nothing kept", async () => {
+  const { call } = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, workspace: { kept: "yes", at: "x", handle: "snap-1" } } } });
+  assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: false, at: null });
 });

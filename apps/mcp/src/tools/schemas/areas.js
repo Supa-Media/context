@@ -12,7 +12,7 @@ export function areaToolDefinitions() {
         "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
         "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
-        "bot_run is a bot's Run and Spend, its own person's (no area): status, raise (today's limit up one step), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
+        "bot_run is a bot's Run and Spend, its own person's (no area): status, raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
         "area is needed for everything but setup_bot, bind_bot, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
         type: "object",
@@ -57,6 +57,10 @@ export function areaToolDefinitions() {
               batch_minutes: {
                 type: ["integer", "null"],
                 description: "On the Cloudflare runner, how many minutes its mail waits so a burst becomes one run: 1 to 30; null for the default, 15. A person's line skips the wait. Only the bot's own person sets it.",
+              },
+              environment: {
+                type: ["string", "null"],
+                description: "On the Cloudflare runner, which of your environments its runs get (bots/<you>/environments/<name>.md); null for none. Only the bot's own person sets it.",
               },
             },
             required: ["name"],
@@ -117,9 +121,17 @@ export function areaToolDefinitions() {
           bot_run: {
             type: "object",
             description:
-              "A bot's Run and Spend, for its own person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes) are lines on its card: change them with write, or batch_minutes with bot. Needs no area.",
+              "A bot's Run and Spend, for its own person. status answers run.health: { ok: true }, or { ok: false, why: no sign-in | no access | failing | stuck, words } with one plain line to tell the person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes, environment) are lines on its card: change them with write, or batch_minutes and environment with bot. " +
+              "An environment is a note, bots/<you>/environments/<name>.md: front matter network (none, allowlist or full), hosts and repos (owner/repo), and ## Setup (a bash block) and ## Variables (KEY=value lines, never a secret). Needs no area.",
             properties: {
-              op: { type: "string", enum: ["status", "raise", "key", "login-start", "login-finish"], description: "key answers a link where the person pastes the bot's API key; the key never passes through you." },
+              op: {
+                type: "string",
+                enum: ["status", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link"],
+                description:
+                  "reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link where the person adds one.",
+              },
+              environment: { type: "string", description: "secrets, secret-remove, secret-link: the environment's name." },
+              host: { type: "string", description: "secret-remove: the host whose secret goes." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },
               loginId: { type: "string", description: "login-finish: the loginId login-start answered." },
               code: { type: "string", description: "login-finish: the code Claude showed the person after they signed in." },

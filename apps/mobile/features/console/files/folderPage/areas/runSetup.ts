@@ -5,6 +5,7 @@
  * handed straight to the gateway, which seals it in the workspace's vault.
  */
 
+import { cardEnvironment } from "@context/shared/src/botEnvironment.cjs";
 import {
   BILLING_LABEL,
   CLOUD_HARNESSES,
@@ -40,7 +41,12 @@ export interface RunNow {
   readonly runsToday: number;
   readonly lastRunAt: number | null;
   readonly lastError: string | null;
+  /** The runner's own check (`infra/bot-runner/src/health.js`): `words` is one plain line for the person. */
+  readonly health: RunHealth;
+  /** Whether its last run's files carry over to the next, and when that run was (`workspace: {kept, at}`). */
+  readonly workspace: { readonly kept: boolean; readonly at: number | null };
 }
+export type RunHealth = { readonly ok: true } | { readonly ok: false; readonly why: string; readonly words: string };
 export interface RunKey {
   readonly saved: boolean;
   readonly billing: string | null;
@@ -57,6 +63,12 @@ export function runOfCard(props: Record<string, unknown> | null | undefined, app
   const settings = runSettings(props);
   const said = typeof props?.harness === "string" && props.harness.trim() !== "";
   return said ? settings : { ...settings, harness: APP_HARNESS[app.trim().toLowerCase()] ?? settings.harness };
+}
+
+/** The environment a card's `environment:` line names, or null for none or one that can't be (`botEnvironment.cjs`). */
+export function environmentOfCard(props: Record<string, unknown> | null | undefined): string | null {
+  const named = cardEnvironment(props);
+  return typeof named === "string" ? named : null;
 }
 
 /** Whether v1 can start `harness` on Cloudflare. */

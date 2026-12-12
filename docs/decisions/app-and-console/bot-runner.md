@@ -22,8 +22,8 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   runner's binding) to start. The control plane mints a 60-minute grant for the bot's person, bound to that bot
   (`/gateway/bots/run-grant`, the same pattern as Tex's job grants); the gateway reads the flag, the card (it must be
   the grant holder's own) and today's spend as that person, opens the model credential from the person's vault, and
-  hands both to that one run as environment variables of the one process that needs them. The grant ends with the
-  run. Only an entry its own person created is ever opened.
+  hands both to that one run, never into its container (below). The grant ends with the run. Only an entry its own
+  person created is ever opened.
 - **The Claude login is a button.** The panel's "Connect Claude" runs `claude setup-token` in a short-lived container
   of its own, shows the person Claude's sign-in page, writes back the code they paste, and seals the token it prints
   in their vault. Nobody sees it, and the container is destroyed when the sign-in ends.
@@ -43,6 +43,38 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   beside the card, as the bot, under a grant minted for that write and checked against the card like a start's. The
   path comes from the card, never from the runner. A harness added to the Cloudflare list needs a transcript reader
   first, or `infra/bot-runner/test/transcript.test.mjs` fails.
+- **A bot never goes offline unnoticed** (approved brief, Dev and Seyi, 2026-12-12; Workhorse and Bug Basher
+  stopped checking in and nothing said so until a person mailed them). The runner's object keeps a health check
+  (`infra/bot-runner/src/health.js`): a skip that says no model sign-in, no grant or not bound names that; 3 failed
+  runs in a row (a non-zero exit, a container that won't start, a fault skip) is failing; an item that has waited past
+  twice its batch window plus 5 minutes with no run started is stuck. A watchdog in `deliver` and `status` re-arms
+  the alarm whenever a queue, a run or a pause has none (or one 10 minutes past), and a run that couldn't start, or a
+  gateway that didn't answer, keeps its queue and tries again (5 minutes, doubling to an hour) instead of dropping it:
+  a routine or a wake has no other copy that would start a run. As health turns bad the runner calls `/runner/alert`
+  and the bot mails its person, in their own mail with it, at most once a day per problem; the gateway mints and ends
+  a grant for it and checks the card as a start's, and the words are the gateway's own sentence for the problem,
+  never the runner's text. `status` (the panel and `bot_run`) answers `run.health`; the panel shows its words in one
+  critical line and the Bots list says "Needs you" under the person's own bot.
+- **Bots ship code through their own pull requests** (environments brief, Dev and Seyi 2026-12-12 10:55 AM ET). One
+  GitHub App, installed on the org's repositories, is the bots' GitHub account. Each run gets a short-lived
+  installation token the gateway mints (`apps/mcp/src/botRunner/github.js`: contents and pull requests write; checks,
+  actions and statuses read; no administration or workflows; narrowed to the repositories its environment lists). It
+  reaches the runner as `run.secrets`, header values the outbound intercept adds to `github.com` and `api.github.com`,
+  never as an environment variable: `gh` starts with `GH_TOKEN=placeholder-injected`. Commits are by the bot's name
+  and the App's noreply address (`run.gitIdentity`). A helper doing code work opens a pull request following the
+  repository's CLAUDE.md and turns on auto-merge, so it merges on green like every agent here; it never pushes to
+  main. The App's key is a gateway Worker secret
+  ([gateway-keys](../texting-assistant/gateway-keys.md#the-gateway-may-hold-the-bots-github-app-key-2026-12-12));
+  setup in `docs/bot-github-app.md`.
+- **Bot-runner code waits for Seyi.** `.github/CODEOWNERS` names `@lilseyi` for `/infra/bot-runner/` and
+  `/apps/mcp/src/botRunner/`, so a bot can't auto-merge a change to what runs it or hands it its token. GitHub only
+  enforces that through the ruleset, which Seyi applies by hand (Settings → Rules → Rulesets, the ruleset targeting
+  the default branch): "Require a pull request before merging" on, with "Require review from Code Owners" on and
+  required approvals at least 0 (code owner approval is what's required); "Allow auto-merge" stays on in the
+  repository's settings; the bots' App is **not** on the ruleset's bypass list (nor given a role that is), and
+  "Block force pushes" stays on. Bot pull requests that touch no code-owned path merge on the required checks alone.
+  This is the one exception, approved in the same brief, to "auto-merge waits for no sign-off" (Dev, 2026-11-30;
+  [repository-and-review](../repository-and-review.md)).
 
 What a simplification would cost: a credential kept in the runner's object would sit in storage no request
 authorizes; a runner that trusted the ids it was handed would run one person's bot with another's key; mail text
@@ -51,5 +83,103 @@ sent to the runner would copy note bodies out of the workspace object. Tests:
 `apps/convex/__tests__/botRunGrants.test.ts`, `infra/bot-runner/test/runner.test.mjs`, `infra/bot-runner/test/orchestrator.test.mjs` (two asks in parallel through
 helpers, and a mid-run ask reaching a helper in the same run) and
 `apps/mobile/__tests__/botRunner.test.ts`; transcripts: `apps/mcp/test/botTranscript.test.mjs` and
-`infra/bot-runner/test/transcript.test.mjs`. A transcript that skipped the scrub would put a key or a phone number in a
+`infra/bot-runner/test/transcript.test.mjs`; health: `infra/bot-runner/test/health.test.mjs`,
+`infra/bot-runner/test/runnerHealth.test.mjs` and `apps/mcp/test/botRunnerAlert.test.mjs`. A runner that dropped a
+queue it couldn't start would lose routines silently; an alert that mailed the runner's words would let any text
+through the bot's mail. A transcript that skipped the scrub would put a key or a phone number in a
 note every agent can search.
+
+## Environments, and secrets the bot never sees (2026-12-12)
+
+The environments brief (`projects/bot-runner/environments-brief.md`, approved by Dev and Seyi 2026-12-12 10:55 AM ET
+with the recommended picks).
+
+- **An environment is a note.** `bots/<owner>/environments/<name>.md`, its person's own, picked by the card's
+  `environment: <name>` line (`manage set_area { bot: { environment } }`, the bot's own person only). Front matter
+  `network: none | allowlist | full` (allowlist when unsaid), `hosts:` (names only, `*.` for subdomains) and `repos:`
+  (`owner/repo`); `## Setup` is one bash block and `## Variables` one block of `KEY=value` lines
+  (`packages/shared/src/botEnvironment.cjs`). A variable whose line `scrubSecrets` would change is refused: secrets
+  are never in a note. A card naming an environment that is missing or wrong starts no run, so a run never goes out
+  with less fencing than its person wrote. A card with none keeps the open internet it had.
+- **Every secret is added outside the container.** `/runner/start` answers `run.secrets` (`[{host, header, value}]`)
+  and placeholders in `run.env`. Each secret becomes a Cloudflare outbound HTTPS intercept for its host
+  (`infra/bot-runner/src/egressPlan.js`, `InjectSecrets`), registered before the container starts and held only in the
+  intercept's props in memory, never in the object's storage. The handler refuses a request whose URL (taken from the
+  container's Host header) is not its own host over HTTPS on the default port, sets the header, and hands redirects
+  back instead of following them. The runner refuses to start a container whose environment holds any secret's
+  value, and a runner that does not ask with `inject: true` is given nothing.
+- **The model key and the grant moved to injection.** Verified against Claude Code 2.1 with placeholder credentials
+  and a local server (2026-12-12): `CLAUDE_CODE_OAUTH_TOKEN` is sent as `Authorization: Bearer` (Claude Code adds its
+  own `anthropic-beta: oauth-2025-04-20`), `ANTHROPIC_API_KEY` as `x-api-key`, `ANTHROPIC_AUTH_TOKEN` (DeepSeek's
+  Anthropic-compatible endpoint) as `Authorization: Bearer`, and with the sign-in token it reached only
+  `api.anthropic.com`. So the container holds `placeholder-injected` under each name, and the intercepts for
+  `api.anthropic.com` / `api.deepseek.com` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
+  model's and Context's secrets come first, so nothing an environment or GitHub adds can take their host.
+- **Network.** `full` keeps `enableInternet: true` with only the secrets' hosts intercepted. `allowlist` starts closed
+  (`enableInternet: false`) with a passthrough (`AllowHost`, HTTPS and HTTP) for every listed host, and github.com when
+  it has repos; a passthrough is never registered over a secret's host, because registering a host again replaces
+  its handler. `none` is closed but for the secrets' hosts, so the model and Context always work. Cloudflare's
+  ceiling of 128 intercepts caps the list.
+- **Network secrets** are vault entries the person saves in the bot's Environment row (`/app/bots/run` op `secret`):
+  one per person, environment and host, header `Authorization` with `Bearer` unless they say otherwise. An agent
+  lists them (hosts and headers, never values), removes one, or gets a link to that row (`bot_run` ops `secrets`,
+  `secret-remove`, `secret-link`); a value offered through the door is refused.
+- **Repos, setup and variables** reach the run as environment variables, never arguments: before the bot starts,
+  each repo is cloned shallow into `~/work/<repo>` (fast-forwarded where a kept workspace has it), and the setup
+  script runs as the bot with its output in `/tmp/run/setup.log`, for at most 10 minutes. A failure is the run's last
+  error, and the bot runs anyway. GitHub's own sign-in comes from its intercept, never a token in a URL.
+- **CA trust.** A root `exec` copies Cloudflare's intercept CA into the system store (`update-ca-certificates`) after
+  the container starts, for git, curl and Python; Node and Claude Code also read it from `NODE_EXTRA_CA_CERTS`.
+- **What it does not stop.** The bot can still use a secret it cannot read: it may call the host with it. A host that
+  echoes request headers back would show the value, so a network secret belongs only on a host its person trusts.
+
+What this costs if simplified: a credential in the container's environment is one the bot can print into a
+transcript or send anywhere; a passthrough registered after a secret's intercept would silently send that host's
+requests without it (or with the placeholder); a handler that trusted the Host header's host would send the header
+to another host. Tests: `apps/mcp/test/botEnvironment.test.mjs`, `apps/mcp/test/botEnvironmentGate.test.mjs`,
+`infra/bot-runner/test/egress.test.mjs`, the environment cases in `apps/mcp/test/botRunMcp.test.mjs` and
+`apps/mobile/__tests__/botRunner.test.ts`. A GitHub token in the container's environment would be readable by every
+tool the bot runs; one minted without narrowing would reach every repository the App is installed on. Tests:
+`apps/mcp/test/botGithub.test.mjs` and the `github:` tests in `infra/bot-runner/test/runner.test.mjs`.
+
+## A bot keeps its workspace between runs, and has a browser (2026-12-12)
+
+Approved by Dev and Seyi on 2026-12-12 (10:55 AM ET, the environments brief, piece 4, with the recommended picks).
+
+- **Kept workspace.** When a run ends, after its transcript is read and before its container is destroyed, the runner
+  takes a Cloudflare container snapshot and keeps its handle in the bot's Durable Object as
+  `workspace: {snapshot: {id}, image, at}` (`infra/bot-runner/src/workspace.js`). The next run starts from it, so
+  `~/work` and Claude Code's session history (`~/.claude/projects`) carry over. A restore that fails starts a fresh
+  container, drops the snapshot, and says "Started fresh: the kept workspace couldn't be restored." in the bot's
+  status.
+- **The image version is the runtime's.** Snapshots need the `durable_object` scheduling policy, where a container
+  starts from a named image, `ctx.container.images.base`, a digest-pinned reference that changes with every build of
+  the Dockerfile. A snapshot is restored only on the image it was taken on; one from an older image is dropped. There
+  is no constant to bump.
+- **No secret is kept.** Right after the harness exits, in the same shell (so the run's secrets are still in its
+  environment, and reach `grep` through a pipe, never an argument), the run checks that none of them is written
+  anywhere under the bot's home, and marks the run clean. Before the snapshot a sweep deletes `/tmp/run` (the MCP
+  config keeps `${CONTEXT_TOKEN}` as a placeholder in any case), every temporary file, `~/.claude/.credentials.json`,
+  `~/.claude.json` and its backups (Claude Code keeps a fragment of an API key there), `~/.git-credentials` and
+  `~/.config/gh/hosts.yml`, and refuses unless the run was marked clean; then the last clean workspace stays. A check
+  that runs over 90 seconds (a very large home) leaves no mark, so that run's workspace is not kept.
+- **Reset.** `manage set_area { bot_run: { op: "reset", bot } }` and the app's `/app/bots/run` `reset` (its own person,
+  with write scope) call the runner's `/reset`, which drops the handle and stops a run going on now from keeping its
+  workspace. A bot moved back to its own computer (the gateway answers a start `self-hosted`) drops it too. Cloudflare
+  offers no snapshot delete from a Worker, so a dropped snapshot is left unreachable (only its id restores it) until
+  its 30-day expiry; a deleted bot gets no more mail, so its handle stays in its object until then. `bot_run status`
+  shows `workspace: {kept, at}`, never the handle or the image.
+- **A browser.** The image has headless Chromium with Playwright (pinned, browsers in `/opt/pw-browsers`,
+  `PLAYWRIGHT_BROWSERS_PATH`), so a bot can screenshot the app it serves on localhost, which Browser Rendering can't
+  reach. The prompt tells it so, and to save screenshots to its own folder in Context.
+- **Deploying it.** The scheduling policy can't change on an existing container application, so the runner is a new
+  class, `BotRunnerKept` (migration `v2`), on a new application with a named image, `instance` given at `start()`
+  (`standard-1`) and no `max_instances` (not supported there; running instances count toward the account's limits).
+  `BOT_RUNNER_DO` binds to it. Durable Object storage does not move: each bot's day's spend, queue and sign-in state
+  start empty once (mail stays in Context, and the next run reads it). `BotRunner` and its application stay, unbound,
+  so a rollback is a config change; delete them (a `deleted_classes` migration and its `containers` entry) once
+  nothing needs one. Needs wrangler 4.173 or later.
+
+What a simplification would cost: a snapshot taken without the sweep would keep a model key or a Context grant in
+storage no request authorizes, restored into every later run; restoring on another image would run a bot on an image
+it was never built for. Tests: `infra/bot-runner/test/workspace.test.mjs` and `apps/mcp/test/botRunMcp.test.mjs`.
