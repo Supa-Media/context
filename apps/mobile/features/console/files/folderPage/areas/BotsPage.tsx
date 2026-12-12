@@ -24,8 +24,9 @@ import { threadOf, type Thread } from "./areaMail";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
 import { botsFolder } from "./seat";
 import { AnyBotPanel } from "./LiveBotPanel";
+import { AnyEnvironmentPanel } from "./EnvironmentPanel";
 import { AnyRefreshAll } from "./RefreshAll";
-import { panelSlot, PanelSlotView } from "./botPanelSlot";
+import { panelSlot, PanelSlotView, type EnvironmentHeld } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
 import { BotLookupsScope, HealthWord, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
@@ -43,6 +44,10 @@ import { appForHarness, draftChanges } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 import { useBotRun } from "./useBotRun";
 import { StatusWords } from "../../../../design/components/StatusWords";
+import { healthLine } from "./runHealth";
+import { environmentFolderOf, environmentsIn } from "./environments";
+import { EnvironmentsList } from "./EnvironmentsList";
+import type { EnvironmentNotes } from "./EnvironmentPanel";
 
 export interface BotsPageProps {
   root: string;
@@ -116,7 +121,21 @@ export function BotsPage(props: BotsPageProps) {
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
   const bots = useMemo(() => withHooks(botsOf(root, notes, me), hooked), [root, notes, me, hooked]);
   const conversations = useMemo(() => conversationsOf(root, notes, bots, me), [root, notes, bots, me]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedBot] = useState<string | null>(null);
+  // An environment open in the side panel (null for a new one), from the Environments list or a bot's Environment row.
+  const [envOpen, setEnvOpen] = useState<{ name: string | null } | null>(null);
+  const setSelected = (slug: string | null) => {
+    if (slug !== null) setEnvOpen(null);
+    setSelectedBot(slug);
+  };
+  const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
+  const envFolder = (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
+  const environments = useMemo(() => environmentsIn(envFolder, notes), [envFolder, notes]);
+  const editEnvironment = (name: string | null) => {
+    setSelectedBot(null);
+    setAddPanel(false);
+    setEnvOpen({ name });
+  };
   // "+ Add a bot" under the list, the same form an area's Owner menu opens (the owner, 2026-11-26: "no way to add new
   // bots on this page?"); the reader is offered first as whose it is.
   const [adding, setAdding] = useState(false);
@@ -169,22 +188,39 @@ export function BotsPage(props: BotsPageProps) {
           onCreated: (draft, done) => rememberAdd(root, { draft, done }),
           onAgain: () => rememberAdd(root, { draft: null, done: null }),
         };
+  // On a phone a panel is the page, with Back to the list (the bot runner mocks, fix 6).
+  const back = onPanel === undefined && listOnly === undefined ? "Bots" : undefined;
+  const envNotes: EnvironmentNotes = {
+    read: async (path) => (read === undefined ? null : await read(path).then((found) => (found === null || found.encrypted ? null : { text: found.text })).catch(() => null)),
+    write: async (path, text, etag) => {
+      if (create === undefined || etag !== undefined) throw new Error("No writer");
+      await create(path, text);
+    },
+  };
+  const envProps: EnvironmentHeld | null =
+    envOpen === null || run === undefined || listOnly !== undefined
+      ? null
+      : { name: envOpen.name, folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
   const panel =
-    addProps !== null && listOnly === undefined
+    envProps !== null
+      ? { env: envProps }
+      : addProps !== null && listOnly === undefined
       ? { add: addProps }
       : bot === undefined
       ? null
-      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run }), onClose: () => (listOnly === undefined ? setSelected(null) : open(botsFolder(root))) };
+      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(back === undefined ? {} : { back }), onClose: () => (listOnly === undefined ? setSelected(null) : open(botsFolder(root))) };
   useEffect(() => slot.set(panel));
-  const panelOpen = (bot !== undefined || addProps !== null) && onPanel !== undefined && listOnly === undefined;
+  const panelOpen = (bot !== undefined || addProps !== null || envProps !== null) && onPanel !== undefined && listOnly === undefined;
   useEffect(() => {
     onPanel?.(panelOpen ? (width: number) => <PanelSlotView slot={slot} width={width} /> : null);
   }, [onPanel, panelOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
 
-  if (panel !== null && "add" in panel) {
+  if (envProps !== null) {
+    if (onPanel === undefined) return <AnyEnvironmentPanel {...envProps} width={inPlace} />;
+  } else if (panel !== null && "add" in panel) {
     if (onPanel === undefined) return <AddBotPanel {...(addProps as Omit<AddBotPanelProps, "width">)} width={inPlace} />;
-  } else if (panel !== null && (onPanel === undefined || listOnly !== undefined)) return <AnyBotPanel {...panel} width={inPlace} />;
+  } else if (panel !== null && !("env" in panel) && (onPanel === undefined || listOnly !== undefined)) return <AnyBotPanel {...panel} width={inPlace} />;
   if (listOnly !== undefined) {
     return (
       <Text variant="treeMeta" style={styles.muted} testID="bot-page-missing">
@@ -252,6 +288,9 @@ export function BotsPage(props: BotsPageProps) {
           </Text>
         </Pressable>
       )}
+      {run === undefined || me === undefined || ownersBots.length > 0 ? null : (
+        <EnvironmentsList environments={environments} bots={bots.filter((each) => each.mine)} selected={envOpen === null ? undefined : envOpen.name} onOpen={editEnvironment} canAdd={canEdit} run={run} secretsBot={mineCloud[0]?.slug ?? null} />
+      )}
     </View>
     </BotLookupsScope>
   );
@@ -269,7 +308,7 @@ function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: B
   const styles = useThemedStyles(makeStyles);
   // The runner's own check, read only for the reader's own Cloudflare bots (`io` is undefined for the rest).
   const runner = useBotRun(io, bot.slug);
-  const needsYou = runner.status?.on === true && runner.status.run.health.ok === false;
+  const needs = runner.status?.on === true ? healthLine(runner.status.run.health) : null;
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   const mail = useBotMail(bot.slug);
   const mailLine = mailWords(mail);
@@ -277,7 +316,7 @@ function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: B
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${needsYou ? ", Needs you" : ""}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
+      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
@@ -289,11 +328,13 @@ function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: B
         <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
           {`${(botLabel(bot.card.bot) || "Bot")} · ${where}`}
         </Text>
-        {needsYou ? (
-          <StatusWords tone="blocked" variant="treeMeta" testID={`areas-bot-needs-${bot.name}`}>
-            Needs you
-          </StatusWords>
-        ) : null}
+        {/* "Needs you · Mail waiting 40 min": the runner's check in a few words; its fix is in the bot's panel. */}
+        {needs === null ? null : (
+          <Text variant="treeMeta" numberOfLines={1} style={styles.needs} testID={`areas-bot-needs-${bot.name}`}>
+            <StatusWords tone="blocked" variant="treeMeta">Needs you</StatusWords>
+            {` · ${needs.reason}`}
+          </Text>
+        )}
         {/* "2 helpers working": the sessions it started for deep work, when any is live (`botHelpers.ts`). */}
         {helpers === null ? null : (
           <View style={styles.helpers} testID={`areas-bot-helpers-${bot.name}`}>
@@ -335,4 +376,5 @@ const makeStyles = (colors: Colors) =>
     helperDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ok },
     addRow: { minHeight: 40, marginTop: space.x1 },
     addWord: { color: colors.noteLink },
+    needs: { color: colors.text2, marginTop: 2 },
   });
