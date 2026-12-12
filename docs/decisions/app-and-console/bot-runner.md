@@ -36,6 +36,13 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   sign-in (it answers the sign-in link for the person, and takes back the code they paste), through the same code as
   the panel. A key is never taken through it: `bot_run { op: "key" }` answers a link to the bot's page, where the
   person pastes the key in its Keys row, so it never passes through a model.
+- **Every run leaves a transcript** (Seyi, 2026-12-12). When a run ends, the runner reads the harness's own output
+  (Claude Code's `stream-json`) inside the container and sends what the bot was asked, what it said, and which tools
+  it called with a short result each; its reasoning and its prompt are never read. The runner scrubs keys, tokens and
+  phone numbers, and the gateway scrubs again before it writes `bots/<owner>/<bot>/sessions/<UTC timestamp>.md`
+  beside the card, as the bot, under a grant minted for that write and checked against the card like a start's. The
+  path comes from the card, never from the runner. A harness added to the Cloudflare list needs a transcript reader
+  first, or `infra/bot-runner/test/transcript.test.mjs` fails.
 
 What a simplification would cost: a credential kept in the runner's object would sit in storage no request
 authorizes; a runner that trusted the ids it was handed would run one person's bot with another's key; mail text
@@ -43,4 +50,6 @@ sent to the runner would copy note bodies out of the workspace object. Tests:
 `apps/mcp/test/botRunnerGate.test.mjs`, `apps/mcp/test/botRunMcp.test.mjs`, `apps/mcp/test/botRuns.test.mjs`,
 `apps/convex/__tests__/botRunGrants.test.ts`, `infra/bot-runner/test/runner.test.mjs`, `infra/bot-runner/test/orchestrator.test.mjs` (two asks in parallel through
 helpers, and a mid-run ask reaching a helper in the same run) and
-`apps/mobile/__tests__/botRunner.test.ts`.
+`apps/mobile/__tests__/botRunner.test.ts`; transcripts: `apps/mcp/test/botTranscript.test.mjs` and
+`infra/bot-runner/test/transcript.test.mjs`. A transcript that skipped the scrub would put a key or a phone number in a
+note every agent can search.

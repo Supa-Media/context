@@ -10,12 +10,17 @@
  *   the runner's Durable Object, and the grant ends with the run. A bot at its limit is paused, and its person is
  *   mailed once a day, by the bot, in its own mail.
  * - `POST /runner/end` `{workspaceId, bot, owner}` → `{ok}`: the run's grant expires now.
+ * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
+ *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
+ *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
+ *   write and checked against the card as a start's is, and it ends when the write is done.
  *
  * The runner is trusted with ids it was handed by a workspace object (`deliver.js`); every one is checked again here
  * against what the grant can see, so a wrong owner or bot name starts nothing.
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import botTranscript from "../../../../packages/shared/src/botTranscript.cjs";
 import { createControlPlane } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
@@ -27,17 +32,21 @@ import { runnerCard } from "./cards.js";
 import { harnessEnv, openCredential } from "./credential.js";
 
 const { money, runSettings, runsOnCloudflare } = botRunner;
+const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
 export const RUNNER_START_PATH = "/runner/start";
 export const RUNNER_END_PATH = "/runner/end";
+export const RUNNER_TRANSCRIPT_PATH = "/runner/transcript";
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
 const MAX_BODY_BYTES = 2048;
+/** A transcript's events are cut to fit inside this by the runner (`infra/bot-runner/src/transcript.js`). */
+const MAX_TRANSCRIPT_BODY_BYTES = 200000;
 
-async function bodyOf(request) {
+async function bodyOf(request, max) {
   const text = await request.text();
-  if (text.length === 0 || text.length > MAX_BODY_BYTES) return null;
+  if (text.length === 0 || text.length > max) return null;
   try {
     const body = JSON.parse(text);
     if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
@@ -55,7 +64,7 @@ const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
-  const body = await bodyOf(request);
+  const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
   if (body === null) return json({ error: "invalid_request" }, 400);
   const owner = body.owner.replace(/^@/, "").toLowerCase();
   const where = { owner: `@${owner}`, bot: body.bot };
@@ -64,49 +73,14 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     log({ event: "end", workspaceId: body.workspaceId, bot: body.bot });
     return json({ ok: true });
   }
-  if (path !== RUNNER_START_PATH) return json({ error: "not_found" }, 404);
+  if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH) return json({ error: "not_found" }, 404);
   if (env?.CONTEXT_BOT_RUNNER !== "on") return skip("off");
 
-  const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
-  const minted = await controlPlane.botRunGrant(body.workspaceId, { ...where, botName }).catch(() => null);
-  const grant = minted?.grant ?? null;
-  if (grant === null || typeof grant.accessToken !== "string") return skip("no grant");
-  const end = (reason, extra) => {
-    void controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
-    log({ event: "skip", reason, workspaceId: body.workspaceId, bot: body.bot });
-    return skip(reason, extra);
-  };
+  const opened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach });
+  if (opened.skipped) return opened.skipped;
+  const { grant, store, session, card, end } = opened;
+  if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
-  let session;
-  let store;
-  try {
-    session = await resolve(grant.accessToken, null, controlPlane);
-    if (session.workspaceId !== body.workspaceId) return end("wrong workspace");
-    store = await openStore(session, env, controlPlane);
-    // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
-    // front matter can be read, and every bot reads as no one's.
-    attach(store, session, controlPlane, env);
-    store.actor = actorFor(session);
-    // The control plane minted this grant for `owner` and no one else, so that handle is the session's person. A session
-    // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
-    if (store.actor.name === null) store.actor.name = `@${owner}`;
-  } catch {
-    return end("no session");
-  }
-
-  let card = null;
-  let threw = false;
-  const trace = {};
-  try {
-    card = await findCard(store, body.bot, trace);
-  } catch {
-    threw = true;
-  }
-  if (card === null || !card.mine || card.owner.replace(/^@/, "") !== owner) {
-    // Which check failed, never a path or a name: no card, a card read as another person's, or one naming another owner.
-    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: threw ? "threw" : card === null ? "no_card" : !card.mine ? "not_mine" : "owner", ...counts(trace) });
-    return end("not their bot");
-  }
   if (!runsOnCloudflare(card.props)) return end("self-hosted");
   const settings = runSettings(card.props);
   const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
@@ -127,6 +101,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   return json({
     run: {
       model: settings.model,
+      harness: settings.harness,
       limitUsd,
       cardPath: card.path,
       botName: card.name,
@@ -134,6 +109,87 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       env: { ...harnessEnv(credential, settings.model), CONTEXT_TOKEN: grant.accessToken },
     },
   });
+}
+
+/**
+ * A grant for the bot's person, bound to this bot, the session and store it opens, and the bot's card, checked as
+ * theirs; or `{skipped}`, the answer to give. Every refusal after the grant is minted ends it.
+ */
+async function openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }) {
+  const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
+  const minted = await controlPlane.botRunGrant(body.workspaceId, { ...where, botName }).catch(() => null);
+  const grant = minted?.grant ?? null;
+  if (grant === null || typeof grant.accessToken !== "string") return { skipped: skip("no grant") };
+  const end = (reason, extra) => {
+    void controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+    log({ event: "skip", reason, workspaceId: body.workspaceId, bot: body.bot });
+    return skip(reason, extra);
+  };
+
+  let session;
+  let store;
+  try {
+    session = await resolve(grant.accessToken, null, controlPlane);
+    if (session.workspaceId !== body.workspaceId) return { skipped: end("wrong workspace") };
+    store = await openStore(session, env, controlPlane);
+    // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
+    // front matter can be read, and every bot reads as no one's.
+    attach(store, session, controlPlane, env);
+    store.actor = actorFor(session);
+    // The control plane minted this grant for `owner` and no one else, so that handle is the session's person. A session
+    // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
+    if (store.actor.name === null) store.actor.name = `@${owner}`;
+  } catch {
+    return { skipped: end("no session") };
+  }
+
+  let card = null;
+  let threw = false;
+  const trace = {};
+  try {
+    card = await findCard(store, body.bot, trace);
+  } catch {
+    threw = true;
+  }
+  if (card === null || !card.mine || card.owner.replace(/^@/, "") !== owner) {
+    // Which check failed, never a path or a name: no card, a card read as another person's, or one naming another owner.
+    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: threw ? "threw" : card === null ? "no_card" : !card.mine ? "not_mine" : "owner", ...counts(trace) });
+    return { skipped: end("not their bot") };
+  }
+  return { grant, store, session, card, end };
+}
+
+/**
+ * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
+ * from the runner, and the grant minted for the write ends either way.
+ */
+async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end }) {
+  const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
+  const path = sessionPathOf(card.path, startedAt);
+  if (path === null) return end("no folder");
+  const content = transcriptMarkdown({
+    botName: card.name,
+    harness: typeof body.harness === "string" ? body.harness : "claude-code",
+    model: typeof body.model === "string" ? body.model : "",
+    startedAt,
+    endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
+    exit: Number.isInteger(body.exit) ? body.exit : null,
+    asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
+    events: Array.isArray(body.events) ? body.events : [],
+  });
+  let saved = false;
+  try {
+    const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
+    if (bound.ok === true) {
+      const answer = await callTool({ name: "write", arguments: { action: "save", args: { path, content } } }, store, session);
+      saved = answer?.isError !== true;
+    }
+  } catch {
+    saved = false;
+  }
+  await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+  log({ event: "transcript", workspaceId: body.workspaceId, bot: body.bot, saved, events: Array.isArray(body.events) ? body.events.length : 0 });
+  return saved ? json({ ok: true, path }) : skip("not saved");
 }
 
 /** The bot tells its person, in their own mail with it, that it stopped at its limit. Once a day; best effort. */

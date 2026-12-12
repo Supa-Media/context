@@ -89,7 +89,7 @@ export function leftoverCommand() {
 }
 
 /**
- * Starts the orchestrator in the background; it writes its JSON result and exit code under `/tmp/run`. The asks
+ * Starts the orchestrator in the background; it writes its output (JSON lines) and exit code under `/tmp/run`. The asks
  * already waiting (`ITEMS`, JSON lines) go into its inbox first, as any later mail does.
  */
 export function runCommand() {
@@ -104,9 +104,9 @@ export function runCommand() {
     `printf '%s' "$MCP_CONFIG" > ${RUN_DIR}/mcp.json`,
     `printf '%s' "$PROMPT" > ${RUN_DIR}/prompt.txt`,
     "(",
-    `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format json --model "$MODEL"` +
+    `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
       ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
-      ` > ${RUN_DIR}/out.json 2> ${RUN_DIR}/err.log < /dev/null`,
+      ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`,
     `  echo $? > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
     ") > /dev/null 2>&1 &",
   ].join("\n");
@@ -118,9 +118,12 @@ export function pollCommand() {
   return ["bash", "-c", `cat ${RUN_DIR}/exit 2>/dev/null || true`];
 }
 
-/** Prints only the result's counts, never its text. */
+/**
+ * Prints only the result's counts, never its text. The output is one JSON object a line (`stream-json`, which the
+ * transcript is read from too); the result is its last `result` line.
+ */
 export function resultCommand() {
-  const read = `const o=JSON.parse(require("fs").readFileSync("${RUN_DIR}/out.json","utf8"));` +
+  const read = `const o=require("fs").readFileSync("${RUN_DIR}/out.jsonl","utf8").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&r.type==="result").pop()??{};` +
     `console.log(JSON.stringify({usage:o.usage??null,subtype:o.subtype??null,is_error:o.is_error===true,num_turns:o.num_turns??null}))`;
   return ["bash", "-c", `node -e '${read}' 2>/dev/null || echo '{}'`];
 }

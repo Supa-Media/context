@@ -282,7 +282,8 @@ export const TexMcpStaging = {
 
 /**
  * The bot runner's door (`botRunner/gate.js`), for the bot runner Worker alone (`infra/bot-runner`): a run's start,
- * with its per-run grant and its credential opened from the vault, and its end. A named entrypoint has no public URL.
+ * with its per-run grant and its credential opened from the vault, its transcript, and its end. A named entrypoint has
+ * no public URL.
  */
 export const BotRunnerGate = {
   async fetch(request, env) {

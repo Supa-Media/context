@@ -2,6 +2,8 @@
  * One bot's runner: a Durable Object per bot (`<workspaceId>:<bot>`), with a container started for each run and
  * destroyed when it ends (`projects/bot-runner`, SUPA-208).
  *
+ * When a run ends, what it said and which tools it called are saved as a note beside the bot's card (`transcript.js`).
+ *
  * Mail for the bot arrives as items (kind and note path, no text). They wait up to 10 minutes so a burst becomes one
  * run; a person's line starts it now. A run asks the gateway to start (`GATEWAY /runner/start`): the gateway mints a
  * short-lived grant bound to this bot, checks the card, the flag and today's limit, and hands back the model
@@ -56,6 +58,7 @@ import {
   resultCommand,
   runCommand,
 } from "./scripts.js";
+import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 const SKIPS = {
@@ -203,7 +206,9 @@ export class BotRunner extends DurableObject {
     }
     const now = Date.now();
     // The waiting asks are in the orchestrator's inbox now; what it leaves untaken comes back when the run ends.
-    await this.storage.put({ state: "running", queue: [], run: { startedAt: now, model: run.model }, lastRunAt: now, lastError: null });
+    // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
+    const kept = { startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue };
+    await this.storage.put({ state: "running", queue: [], run: kept, lastRunAt: now, lastError: null });
     await this.storage.setAlarm(now + POLL_MS);
   }
 
@@ -241,6 +246,8 @@ export class BotRunner extends DurableObject {
         result = {};
       }
     }
+    // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
+    if (container.running) await this.transcript(await this.read("who"), run, exit);
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result);
@@ -250,6 +257,36 @@ export class BotRunner extends DurableObject {
     await this.storage.delete("run");
     if (queue.length > 0) await this.storage.setAlarm(Date.now() + (await this.read("batchMs", BATCH_MS)));
     log({ event: "run_end", spentUsd: spend.costUsd, exit });
+  }
+
+  /**
+   * Reads the run's visible events from the harness's output and hands them to the gateway, which scrubs them again
+   * and writes `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` as the bot. Best effort: a run is never failed by it.
+   */
+  async transcript(who, run, exit) {
+    const reader = readerOf(run.harness ?? "claude-code");
+    if (!who || reader === null) return;
+    let events = [];
+    try {
+      const process = await this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" });
+      events = eventsOf(decode((await process.output()).stdout));
+    } catch {
+      events = [];
+    }
+    const answer = await this.gateway("/runner/transcript", {
+      workspaceId: who.workspaceId,
+      bot: who.bot,
+      owner: who.owner,
+      botName: who.botName,
+      harness: run.harness ?? "claude-code",
+      model: run.model,
+      startedAt: run.startedAt,
+      endedAt: Date.now(),
+      exit,
+      asks: Array.isArray(run.asks) ? run.asks : [],
+      events,
+    });
+    log({ event: "transcript", saved: answer?.ok === true, events: events.length });
   }
 
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */

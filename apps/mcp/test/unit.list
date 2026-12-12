@@ -576,5 +576,6 @@ test/mailRedeliver.test.mjs
 test/mailArrived.test.mjs
 test/botRunnerGate.test.mjs
 test/botRunMcp.test.mjs
+test/botTranscript.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
