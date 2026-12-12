@@ -1,0 +1,81 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * THE COMPACT BOT PANEL (projects/bot-runner panel mock v3, approved by Dev 2026-12-12).
+ *
+ * Under its name the panel says what the bot is and how Context reaches it, never "Cloudflare" as a type (Dev,
+ * 2026-12-12: "cloudflare is not really a bot type, its just a way we host Context Managed bots, but inside it could be
+ * any harness"); then one status line, which while the runner has not answered says it is checking rather than drawing
+ * the old setup first; then three tabs, Activity, Mail and Setup.
+ */
+
+import { describe, expect, jest, test } from "@jest/globals";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock("../features/design/clipboard", () => ({ writeClipboard: async () => true }));
+jest.mock("convex/react", () => ({
+  useQuery: () => [],
+  useAction: () => async () => ({ ok: true, status: 200 }),
+  useMutation: () => async () => null,
+  useConvex: () => ({}),
+  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+}));
+jest.mock("../features/agent/useConsoleGrant", () => ({
+  useConsoleGrant: () => async () => {
+    throw new Error("No gateway in a test");
+  },
+}));
+import { botKindLine } from "../features/console/files/folderPage/areas/botKindLine";
+import { BOT_APPS } from "@context/shared/src/botApps.cjs";
+import { fakeIO, panel, status } from "./botRunner/fixtures";
+import { all, one, strip } from "./projectPage/fixtures";
+
+describe("what the bot is, under its name", () => {
+  const line = (bot: string, extra: Partial<Parameters<typeof botKindLine>[0]> = {}) => botKindLine({ bot, reach: null, managed: null, whose: null, ...extra });
+
+  test("a bot in its own app reads its app and how Context reaches it", () => {
+    expect(line("grok")).toBe("Grok · woken by its webhook");
+    expect(line("poke")).toBe("Poke · mail arrives in its chat");
+    expect(line("muse")).toBe("Muse · checks in every 15 min");
+    expect(line("instinct", { checksEvery: 30 })).toBe("Instinct · checks in every 30 min");
+    expect(line("hermes")).toBe("Hermes · checks in when a routine runs");
+    expect(line("antigravity")).toBe("Antigravity · checks in on a schedule");
+    // A saved webhook reaches it whatever its app's default.
+    expect(line("muse", { hooked: true })).toBe("Muse · woken by its webhook");
+    // A type of the card's own stays as written.
+    expect(line("Codex thread", { reach: "mail" })).toBe("Codex thread · checks in every 15 min");
+  });
+
+  test("a bot Context runs reads Context managed and its harness, never Cloudflare; someone else's says whose", () => {
+    expect(line("grok", { managed: "Claude Code" })).toBe("Context managed · Claude Code");
+    expect(line("grok", { managed: "Claude Code", whose: "@wren" })).toBe("Context managed · Claude Code · @wren’s");
+    expect(line("muse", { whose: "@wren" })).toBe("Muse · checks in every 15 min · @wren’s");
+  });
+
+  test("Claude Projects are no longer offered as an app (Dev, 2026-12-12)", () => {
+    expect(Object.keys(BOT_APPS)).not.toContain("claude");
+    expect(Object.values(BOT_APPS).map((app) => app.label)).not.toContain("Claude Project");
+  });
+});
+
+describe("the panel", () => {
+  test("a Context managed bot says so under its name, with its spend above three tabs", async () => {
+    const { container } = await panel({ run: fakeIO(status("idle", 1)) });
+    expect(strip(one("bot-panel-kind", container).textContent)).toBe("Context managed · Claude Code");
+    expect(strip(one("bot-panel", container).textContent)).not.toContain("Cloudflare ·");
+    expect(all("bot-spend", container)).toHaveLength(1);
+    expect(["activity", "mail", "setup"].map((tab) => all(`bot-panel-tab-${tab}`, container).length)).toEqual([1, 1, 1]);
+    expect(strip(one("bot-panel-whose", container).textContent)).toBe("Changes apply on its next run.");
+  });
+
+  test("while the runner has not answered it says it is checking, and draws no setup", async () => {
+    const io = { ...fakeIO(status("idle", 0)), status: () => new Promise<never>(() => undefined) };
+    const { container } = await panel({ run: io });
+    expect(strip(one("bot-panel-loading", container).textContent)).toBe("Checking on Steve Jobs…");
+    expect(all("bot-run-rows", container)).toHaveLength(0);
+    expect(all("bot-spend", container)).toHaveLength(0);
+  });
+});

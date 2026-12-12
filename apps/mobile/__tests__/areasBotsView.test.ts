@@ -113,13 +113,15 @@ describe("The bots folder", () => {
     expect(view).toContain("@wren's · only @wren can change them");
     await press(one("areas-bot-Grok Bot"));
     await settle();
-    expect(strip(one("bot-panel-whose").textContent)).toBe("Yours: only you change its setup, where it works and its caps.");
-    // No file path in the panel (Dev2, 2026-11-26: "no need to show the full path").
-    expect(strip(one("bot-panel-mail-note").textContent)).toContain("Mail, not a chat.");
-    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("mail/nora.md");
     // Its activity is what it wrote in Context mail.
     expect(strip(one("bot-panel").textContent)).toContain("Thanks, scored it.");
-    // Where it works, with its cap, which its person sets.
+    // No file path in the panel (Dev2, 2026-11-26: "no need to show the full path").
+    await press(one("bot-panel-tab-mail"));
+    expect(strip(one("bot-panel-mail-note").textContent)).toContain("Mail, not a chat.");
+    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("mail/nora.md");
+    // Its own bot says nothing about whose it is; where it works, with its cap, which its person sets.
+    await press(one("bot-panel-tab-setup"));
+    expect(strip(one("bot-panel-whose").textContent)).toBe("");
     await press(one("bot-panel-tab-works"));
     expect(all("bot-panel-area-areas/scorecard")).toHaveLength(1);
     expect(all("bot-panel-cap-Weekly cap for Scorecard")).toHaveLength(1);
@@ -174,8 +176,10 @@ describe("The bots folder", () => {
     await settle();
     await press(one("areas-bot-Socials"));
     await settle();
-    expect(strip(one("bot-panel-whose").textContent)).toBe("Only @wren changes its setup, where it works and its caps.");
+    await press(one("bot-panel-tab-mail"));
     expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("socials/mail/nora.md");
+    await press(one("bot-panel-tab-setup"));
+    expect(strip(one("bot-panel-whose").textContent)).toBe("Only @wren changes its setup.");
     await press(one("bot-panel-tab-works"));
     expect(all("bot-panel-cap-Weekly cap for Growth")).toHaveLength(0);
   });
@@ -186,7 +190,7 @@ describe("The bots folder", () => {
     await mount(host([], { notes: NOTES, bodies: BODIES, files }), GROK);
     await settle();
     expect(all("areas-bots-view")).toHaveLength(0);
-    expect(strip(one("bot-panel-whose").textContent)).toBe("Yours: only you change its setup, where it works and its caps.");
+    await press(one("bot-panel-tab-setup"));
     await press(one("bot-panel-refresh"));
     await settle();
     expect(files.some((line) => line.startsWith("create bots/grok-bot/mail/nora.md\n# Mail with Grok Bot"))).toBe(true);
@@ -198,7 +202,7 @@ describe("The bots folder", () => {
     expect(files.join("\n")).not.toContain("bind_bot");
     // It stays on the bot's page, says when it last went, and can go again (Dev, 2026-11-26).
     expect(all("bot-panel")).toHaveLength(1);
-    expect(strip(one("bot-panel-refresh").textContent)).toBe("Refresh");
+    expect(strip(one("bot-panel-refresh").textContent)).toBe("Refresh name and logo");
     expect(strip(one("bot-panel-refreshed").textContent)).toMatch(/^Refreshed \d{1,2}:\d{2}/);
   });
 
@@ -211,16 +215,19 @@ describe("The bots folder", () => {
     await settle();
     await press(one("areas-bot-Grok Bot"));
     await settle();
+    await press(one("bot-panel-tab-setup"));
     await press(one("bot-panel-refresh"));
     await settle();
     expect(all("bot-panel-refreshed")).toHaveLength(1);
     await press(one("areas-bot-Socials"));
     await settle();
     expect(strip(one("bot-panel").textContent)).toContain("Socials");
+    await press(one("bot-panel-tab-setup"));
     expect(all("bot-panel-refreshed")).toHaveLength(0);
     // Back on Grok Bot, it still says when its own Refresh went.
     await press(one("areas-bot-Grok Bot"));
     await settle();
+    await press(one("bot-panel-tab-setup"));
     expect(all("bot-panel-refreshed")).toHaveLength(1);
   });
 
@@ -237,6 +244,7 @@ describe("The bots folder", () => {
     expect(strip(one("bots-refresh-all-said").textContent)).toBe("Refreshed 2 bots");
     await press(one("areas-bot-Socials"));
     await settle();
+    await press(one("bot-panel-tab-setup"));
     expect(all("bot-panel-refreshed")).toHaveLength(1);
   });
 
@@ -272,14 +280,17 @@ describe("The bots folder", () => {
     await press(one("areas-bot-Ledger"));
     await settle();
     expect(strip(one("bot-panel-health").textContent)).toContain("Paused. It isn't expected to check in.");
-    expect(strip(one("bot-panel-card").textContent)).toBe("Loop · Backup Socials");
+    await press(one("bot-panel-tab-setup"));
+    expect(strip(one("bot-panel-card").textContent)).toBe("BackupSocials");
     // Another person's bot is never a backup: said so, and not used.
     await press(one("areas-bot-Tally"));
     await settle();
-    expect(strip(one("bot-panel-card").textContent)).toBe("Loop · Backup Grok Bot ignored: not @wren's bot");
+    await press(one("bot-panel-tab-setup"));
+    expect(strip(one("bot-panel-card").textContent)).toBe("BackupGrok Bot, ignored: not @wren's bot");
     await press(one("areas-bot-Grok Bot"));
     await settle();
-    expect(strip(one("bot-panel-card").textContent)).toBe("Webhook · No backup");
+    await press(one("bot-panel-tab-setup"));
+    expect(strip(one("bot-panel-card").textContent)).toBe("BackupNone");
   });
 
   test("its person picks how it reaches Context: a webhook, or checking in every 15 minutes", async () => {
@@ -290,11 +301,12 @@ describe("The bots folder", () => {
     const MUSE: FolderListing = { path: "bots/muse", folderDefault: "team", entries: [entry("file", "bots/muse/about.md")], truncated: false, manifestUsable: true };
     await mount(host(writes, { notes, bodies: BODIES, files: [] }), MUSE);
     await settle();
+    await press(one("bot-panel-tab-setup"));
     // A card that names no webhook checks in; it never has, so its setup steps are drawn.
     expect(one("bot-setup-way-check").getAttribute("aria-checked")).toBe("true");
     expect(all("bot-setup-steps")).toHaveLength(1);
     expect(all("area-panel-hook-by-hand")).toHaveLength(0);
-    await press(one("bot-setup-way-webhook"));
+    await press(one("bot-setup-way-webhook").firstElementChild as HTMLElement);
     await settle();
     expect(writes.some(([path, key, value]) => path === "bots/muse/about.md" && key === "reach" && value === "webhook")).toBe(true);
     expect(one("bot-setup-way-webhook").getAttribute("aria-checked")).toBe("true");
@@ -305,6 +317,7 @@ describe("The bots folder", () => {
     windowOf(1440);
     await mount(host([], { notes: NOTES, bodies: BODIES, files: [] }), GROK);
     await settle();
+    await press(one("bot-panel-tab-setup"));
     expect(all("bot-setup-way-check")).toHaveLength(0);
     expect(strip(one("area-panel-hook-saved").textContent)).toBe("Webhook at bot.example.com");
   });

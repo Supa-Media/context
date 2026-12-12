@@ -316,7 +316,9 @@ test("orient about bots is one setup guide for any bot, with the webhook's exact
   const key = "ctxbot_" + "a".repeat(64);
   const { createHmac } = await import("node:crypto");
   assert.equal(await signHook(key, "1700000000", "{}"), createHmac("sha256", key).update("1700000000.{}").digest("hex"));
-  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct", "## Hermes bot", "## Claude Project", "## Antigravity thread"]) assert.ok(out.includes(app), app);
+  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct", "## Hermes bot", "## Antigravity thread"]) assert.ok(out.includes(app), app);
+  // Claude Projects are no longer offered (Dev, 2026-12-12).
+  assert.doesNotMatch(out, /## Claude Project/);
   assert.match(out, /401 or 403: Context reached your receiver and it refused the call/);
   // Sandboxes' curl turns a picture's bytes into text (2026-11-29): the guide sends bots to the Node helper instead.
   assert.match(out, /node scripts\/context-image-upload\.mjs meta <file>/);

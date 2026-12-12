@@ -15,15 +15,16 @@
  */
 
 import { useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appOf } from "@context/shared/src/botApps.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES } from "@context/shared/src/botPresence.cjs";
 import { PromptBox, botSetupPrompt } from "./PanelBotFields";
+import { Ways } from "./RunParts";
 import { BotHookFields } from "./PanelBotHook";
 import type { Bot } from "./bots";
 import { useBotHookRow, type BotHealth } from "./botHealth";
@@ -50,6 +51,16 @@ export interface BotSetupProps {
 }
 
 type Way = "webhook" | "check";
+
+/** Its one setup prompt, for the way it reaches Context; the panel's status line copies the same words. */
+export function setupPromptOf(bot: Bot, way: Way, workspace?: string, cardPath?: string): string {
+  return botSetupPrompt(
+    { ...bot.card, reach: way === "check" ? "mail" : "webhook" },
+    bot.areas.map((area) => ({ folder: area.folder, title: area.title, modes: area.modes, ...(area.actsFor === undefined ? {} : { actsFor: area.actsFor }) })),
+    workspace,
+    cardPath,
+  );
+}
 const WAYS: readonly { id: Way; label: string }[] = [
   { id: "webhook", label: "Webhook" },
   { id: "check", label: "Checks in every 15 min" },
@@ -67,12 +78,7 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
     setChosen(next);
     setProblem(await chooseMany(bot.card.path, [["reach", next === "check" ? "mail" : "webhook"]], false));
   };
-  const prompt = botSetupPrompt(
-    { ...bot.card, reach: way === "check" ? "mail" : "webhook" },
-    bot.areas.map((area) => ({ folder: area.folder, title: area.title, modes: area.modes, ...(area.actsFor === undefined ? {} : { actsFor: area.actsFor }) })),
-    workspace,
-    cardPath,
-  );
+  const prompt = setupPromptOf(bot, way, workspace, cardPath);
   const failing = health?.bad === true;
   // Drawn open while it isn't working, or before a webhook bot has one; a check-in bot that checks in keeps its Copy.
   const promptOpen = mayChange && (failing || (row === null && way === "webhook"));
@@ -106,23 +112,15 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
 
   return (
     <View style={styles.section} testID="bot-setup">
-      <Text variant="eyebrow" style={styles.eyebrow}>
-        Setup
+      <Text variant="treeMeta" style={styles.group}>
+        How it runs
       </Text>
       {runRows}
       {cloud ? null : (
         <>
       {/* A saved webhook is how it is reached (`bots.ts` `withHooks`), so the choice is only before one is saved. */}
       {mayChange && chooseMany !== undefined && row === null ? (
-        <View style={styles.ways} role="radiogroup" accessibilityLabel={`How ${bot.name} reaches Context`}>
-          {WAYS.map((option) => (
-            <Pressable key={option.id} role="radio" aria-checked={way === option.id} onPress={() => void choose(option.id)} style={[styles.way, way === option.id && styles.wayOn]} testID={`bot-setup-way-${option.id}`}>
-              <Text variant="treeMeta" style={way === option.id ? styles.wayWordOn : styles.buttonWord}>
-                {option.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <Ways<Way> label={`How ${bot.name} reaches Context`} options={WAYS} value={way} onPick={(next) => void choose(next)} testID="bot-setup-way" />
       ) : null}
       {/* Its app's way, and why (`botApps.cjs`), while there is still a choice. */}
       {mayChange && row === null && appOf(bot.card.bot) !== null ? (
@@ -167,13 +165,8 @@ function CopyPrompt({ text }: { text: string }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    section: { gap: space.x2, paddingBottom: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
-    eyebrow: { color: colors.muted },
-    buttonWord: { color: colors.text, fontWeight: "600" },
+    section: { gap: space.x2 },
+    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x2 },
     muted: { color: colors.muted },
     problem: { color: colors.critText },
-    ways: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-    way: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
-    wayOn: { borderColor: colors.text, backgroundColor: colors.text },
-    wayWordOn: { color: colors.surface, fontWeight: "600" },
   });
