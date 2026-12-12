@@ -36,6 +36,7 @@ import { checkForm, EMPTY_FORM, environmentsIn, formOf, noteOf, summaryWords } f
 import { healthLine, workspaceWords } from "../features/console/files/folderPage/areas/runHealth";
 import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
 import { UNDO_MS } from "../features/console/files/folderPage/areas/useBotRun";
+import type { ListNote } from "../features/console/files/listBlock/model";
 import { CARD, fakeIO, page, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip, type } from "./projectPage/fixtures";
 
@@ -204,7 +205,7 @@ describe("environments", () => {
   });
 
   test("the most used environment is listed first, then by name", () => {
-    const notes = [
+    const notes: ListNote[] = [
       { path: "bots/a/about.md", properties: { environment: "web-app" } },
       { path: "bots/environments/research.md", properties: { network: "full" } },
       { path: "bots/environments/web-app.md", properties: {} },

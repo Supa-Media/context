@@ -8,7 +8,8 @@ import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
 import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
 import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
-import { withMail } from "../console/mailPage/MailThread";
+import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
+import type { Bot } from "../console/files/folderPage/areas/bots";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared
@@ -79,12 +80,14 @@ const ENV_NOTES = (): ListNote[] =>
         { path: "bots/environments/research.md", properties: { network: "full" } },
       ];
 
-/** Ada's mail with Architect, holding the Refresh she sent it this morning: the panel says when it last went. */
-const ARCHITECT_MAIL = "bots/architect/mail/ada.md";
-const REFRESHED = (() => {
-  const sent = withMail("", "@ada", "Please refresh your Context setup: your card, picture and relay.");
-  return "text" in sent ? sent.text : "";
-})();
+/**
+ * Ada sent Architect a Refresh as the fixture opened, so its panel says when it last went. Sent into nothing: no mail
+ * note is added, which would put Ada's own line in the bot's Activity.
+ */
+if (typeof window !== "undefined") {
+  const architect = { name: "Architect", slug: "architect", mailFolder: "bots/architect/mail", card: { path: "bots/architect/about.md" } } as unknown as Bot;
+  void refreshBot(architect, { me: "@ada", exists: false, create: async () => undefined });
+}
 
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
 function fakeRunIO(): BotRunIO {
@@ -121,7 +124,6 @@ const NOTES = (): ListNote[] => [
     properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
-  { path: ARCHITECT_MAIL, properties: {} },
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
   { path: "areas/devops/about.md", properties: { owner: "Pipeline" } },
@@ -139,7 +141,7 @@ export function BotsPageFixture() {
   const { width } = useWindowDimensions();
   const [notes, setNotes] = useState(NOTES);
   // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
-  const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT, [ARCHITECT_MAIL]: REFRESHED }));
+  const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT }));
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
   // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
   const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
