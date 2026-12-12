@@ -1,12 +1,9 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
-import { Text } from "../design/components/Text";
-import { useThemedStyles } from "../design/theme";
-import { InvitePage, Title } from "../invite/InviteScreen";
+import { FlowPage } from "../design/components/FlowPage";
 import { firstParam } from "../invite/invite";
 
 /**
@@ -63,7 +60,6 @@ function LinkAction(props: {
   done: [string, string];
   act: (token: string) => Promise<boolean>;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const token = firstParam(useLocalSearchParams<{ token?: string | string[] }>().token);
   const [state, setState] = useState<"idle" | "busy" | "done" | "dead">(token === null ? "dead" : "idle");
 
@@ -75,37 +71,33 @@ function LinkAction(props: {
         : [props.title, props.body];
 
   return (
-    <InvitePage testID={props.testID}>
-      <Title size={34}>{title}</Title>
-      <Text variant="body" style={styles.body}>
-        {body}
-      </Text>
-      <View style={styles.actions}>
-        {state === "idle" || state === "busy" ? (
-          <Button
-            label={props.button}
-            variant="danger"
-            disabled={state === "busy"}
-            onPress={() => {
-              if (token === null) return;
-              setState("busy");
-              props.act(token).then(
-                (ok) => setState(ok ? "done" : "dead"),
-                () => setState("idle"),
-              );
-            }}
-            testID={`${props.testID}-act`}
-          />
-        ) : (
-          <Button label="Open Context" variant="accent" onPress={() => router.replace("/login")} />
-        )}
-      </View>
-    </InvitePage>
+    <FlowPage title={title} lede={body} testID={props.testID}>
+      {state === "idle" || state === "busy" ? (
+        <Button
+          kind="primary"
+          size="lg"
+          label={props.button}
+          style={{ alignSelf: "stretch" }}
+          disabled={state === "busy"}
+          onPress={() => {
+            if (token === null) return;
+            setState("busy");
+            props.act(token).then(
+              (ok) => setState(ok ? "done" : "dead"),
+              () => setState("idle"),
+            );
+          }}
+          testID={`${props.testID}-act`}
+        />
+      ) : (
+        <Button
+          kind="primary"
+          size="lg"
+          label="Open Context"
+          style={{ alignSelf: "stretch" }}
+          onPress={() => router.replace("/login")}
+        />
+      )}
+    </FlowPage>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    body: { marginTop: 16 },
-    actions: { marginTop: 24, flexDirection: "row" },
-  });

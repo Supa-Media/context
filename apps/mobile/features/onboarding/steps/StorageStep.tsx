@@ -1,7 +1,7 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
-import { FormError, Notice } from "../../design/components/Input";
+import { FormError } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -139,11 +139,9 @@ export function StorageStepBody({
       )}
 
       {connectState.kind === "connected" ? (
-        <Notice tone="ok">
-          <Text variant="check" role="status" style={styles.okText}>
-            Your storage is connected — we can list it and write to it.
-          </Text>
-        </Notice>
+        <Text variant="check" role="status" style={styles.okText}>
+          Your storage is connected — we can list it and write to it.
+        </Text>
       ) : route === "byo" ? (
         <PointAtBucket connect={connect} onPickFree={onPickFree} />
       ) : (
@@ -159,14 +157,12 @@ export function StorageStepBody({
       )}
 
       {progress ? (
-        <Notice style={styles.progress}>
-          <View style={styles.progressRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="check" role="status" style={styles.progressBody}>
-              {progress}
-            </Text>
-          </View>
-        </Notice>
+        <View style={[styles.progress, styles.progressRow]}>
+          <ActivityIndicator color={colors.text2} size="small" />
+          <Text variant="check" role="status" style={styles.progressBody}>
+            {progress}
+          </Text>
+        </View>
       ) : null}
 
       {connectState.kind === "failed" ? (
@@ -180,25 +176,27 @@ export function StorageStepBody({
       ) : null}
 
       {connectState.kind === "timeout" ? (
-        <Notice tone="warn" style={styles.progress}>
-          <Text variant="check" role="status" style={styles.warnText}>
-            {connectState.message}
-          </Text>
-        </Notice>
+        <Text variant="check" role="status" style={[styles.progress, styles.warnText]}>
+          {connectState.message}
+        </Text>
       ) : null}
 
       <View style={styles.actions}>
         {connectState.kind === "failed" || connectState.kind === "timeout" ? (
           <Button
+            kind="primary"
+            size="lg"
             label="Carry on anyway"
             accessibilityLabel="Continue without a verified bucket"
             onPress={onContinuePast}
+            style={styles.full}
             testID="welcome-storage-continue"
           />
         ) : null}
         {connectState.kind === "connected" ? null : (
           <TextLink
             label="I'll do this later"
+            tone="quiet"
             disabled={busy}
             onPress={onSkip}
             testID="welcome-storage-skip"
@@ -228,6 +226,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   progressBody: { flex: 1, minWidth: 0 },
   okText: { color: colors.okText },
   warnText: { color: colors.warnText },
-  actions: { marginTop: 16, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
+  actions: { marginTop: 16, alignSelf: "stretch", alignItems: "center", gap: 14 },
+  full: { alignSelf: "stretch" },
   later: { marginTop: 14, lineHeight: leading(12.5, 1.7) },
 });

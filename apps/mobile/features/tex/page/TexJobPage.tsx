@@ -8,7 +8,8 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Frame } from "../texComputer";
 import { MAX_TYPED } from "../texComputer";
 import type { TexComputerState } from "../useTexComputer";
-import { Ghost, LinkWord, T, pageStyles, useNow } from "./TexPageParts";
+import { Button } from "../../design/components/Button";
+import { Ghost, LinkWord, T, pageStyles, useNow, useWide } from "./TexPageParts";
 import { MinionFigure } from "./TexMinionFigure";
 import { jobFigureOf } from "./minionProps";
 import type { ViewProps } from "./TexPageBody";
@@ -17,7 +18,6 @@ import type { JobDetail, JobStep } from "./texPageTypes";
 import { useTexJob } from "./useTexPage";
 import { TexHistoryLines } from "../history/TexHistoryLines";
 import { radii } from "../../design/tokens/radii";
-import { Button } from "../../design/components/Button";
 
 type LiveFrame = Extract<Frame, { running: true }>;
 
@@ -61,6 +61,7 @@ function openHref(href: string): void {
  */
 export function TexJobPage(props: TexJobPageProps) {
   const { id, computer, openComputer, source, chat, page } = props;
+  const wide = useWide();
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const now = useNow();
@@ -122,7 +123,7 @@ export function TexJobPage(props: TexJobPageProps) {
     <View style={styles.head} testID="tex-job">
       <MinionFigure {...jobFigureOf(job)} size={64} testID="tex-job-figure" />
       <View style={styles.detail}>
-        <T size={26} serif line={1.25} testID="tex-job-title">
+        <T size={wide ? 32 : 26} serif weight="600" line={1.25} testID="tex-job-title">
           {job.title}
         </T>
         {job.ranOn ? (
@@ -157,15 +158,15 @@ export function TexJobPage(props: TexJobPageProps) {
         <View style={styles.steps}>
           {job.steps.map((step, i) => {
             const isNow = live && i === lastIndex;
-            const dotTone = step.failed ? colors.crit : isNow ? colors.accent : colors.lineStrong;
             const why = openWhy[i] === true;
             return (
               <View key={i} style={styles.stepRow} testID={`tex-step-${i}`}>
-                <View style={[styles.dot, { backgroundColor: dotTone }]} />
                 <View style={styles.stepBody}>
                   <T size={14} tone={step.failed ? "crit" : isNow ? "text" : "text2"}>
                     {step.text}
                   </T>
+                  {isNow ? <T size={12} tone="muted">Now</T> : null}
+                  {step.failed ? <T size={12} tone="crit">Failed</T> : null}
                   {step.failed ? (
                     <>
                       <Pressable
@@ -179,7 +180,7 @@ export function TexJobPage(props: TexJobPageProps) {
                         </T>
                       </Pressable>
                       {why ? (
-                        <View style={styles.box}>
+                        <View style={styles.why}>
                           <T size={13}>{step.why ?? ""}</T>
                           {sent[i] === true ? (
                             <T size={12} tone="muted">
@@ -193,7 +194,7 @@ export function TexJobPage(props: TexJobPageProps) {
                     </>
                   ) : null}
                 </View>
-                <T size={12} tone="muted" mono>
+                <T size={12} tone="muted">
                   {clock(step.at, new Date(now))}
                 </T>
               </View>
@@ -233,7 +234,7 @@ export function TexJobPage(props: TexJobPageProps) {
 
         {/* What the job did, from the chat's one history: its own lines only (decided by the owner, 2026-11-02: "In the chat's history, tagged"). */}
         <View style={styles.work} testID="tex-job-work">
-          <T size={15} weight="600">
+          <T size={13} weight="600" tone="muted">
             What it did
           </T>
           <TexHistoryLines source={source} chat={chat} group={props.group !== null} job={id} />
@@ -254,8 +255,8 @@ const makeStyles = (colors: Colors) =>
       gap: 12,
       alignItems: "center",
       borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
+      borderColor: colors.lineStrong,
+      borderRadius: radii.control,
       padding: 8,
     },
     scr: { width: 132, flexShrink: 0, borderRadius: radii.sm, overflow: "hidden", backgroundColor: colors.appSurface },
@@ -270,17 +271,9 @@ const makeStyles = (colors: Colors) =>
     miniText: { flex: 1, minWidth: 0, gap: 2 },
     steps: { flexDirection: "column" },
     stepRow: { flexDirection: "row", gap: 10, paddingVertical: 5 },
-    dot: { width: 6, height: 6, borderRadius: 3, marginTop: 8, flexShrink: 0 },
     stepBody: { flex: 1, minWidth: 0 },
     whyToggle: { alignSelf: "flex-start", paddingVertical: 2 },
-    box: {
-      marginTop: 6,
-      backgroundColor: colors.critWash,
-      borderRadius: radii.sm,
-      paddingVertical: 9,
-      paddingHorizontal: 11,
-      gap: 8,
-    },
+    why: { marginTop: 6, gap: 8 },
     steer: { flexDirection: "row", gap: 8, alignItems: "center" },
     input: { flex: 1, minWidth: 0 },
   });

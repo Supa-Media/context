@@ -1,16 +1,14 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
+import { FlowPage } from "../design/components/FlowPage";
 import { FieldList } from "../design/components/Field";
 import { FormError } from "../design/components/Input";
-import { Text } from "../design/components/Text";
-import { clamp, leading, pointerType as t } from "../design/tokens";
+import { clamp } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { InvitePage, Title } from "../invite/InviteScreen";
 import { firstParam } from "../invite/invite";
 import { useSwitchAccount } from "../auth/useSwitchAccount";
 import { VaultAddForm, type VaultDraft, type VaultInitialDraft } from "./VaultAddForm";
@@ -65,17 +63,15 @@ export function VaultLinkScreen() {
   if (view.kind === "signIn") return <Redirect href={view.href} />;
 
   return (
-    <InvitePage testID="vault-link-page">
-      <VaultLinkBody
-        view={view}
-        onSave={onSave}
-        onShare={onShare}
-        onReveal={onReveal}
-        onDecline={() => setOutcome({ kind: "declined" })}
-        onSwitchAccount={switchAccount}
-        onInvite={token === null ? undefined : (handle) => invite({ token, handle })}
-      />
-    </InvitePage>
+    <VaultLinkBody
+      view={view}
+      onSave={onSave}
+      onShare={onShare}
+      onReveal={onReveal}
+      onDecline={() => setOutcome({ kind: "declined" })}
+      onSwitchAccount={switchAccount}
+      onInvite={token === null ? undefined : (handle) => invite({ token, handle })}
+    />
   );
 }
 
@@ -103,7 +99,6 @@ export function VaultLinkBody({
   initialDraft?: Partial<VaultInitialDraft>;
 }) {
   const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
   const titleSize = clamp(26, 2.9, 36, width);
 
@@ -113,93 +108,96 @@ export function VaultLinkBody({
       return null;
     case "loading":
       return (
-        <Card>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">Opening your link…</Text>
-          </View>
-        </Card>
+        <FlowPage title="Opening your link…" testID="vault-link-page">
+          <ActivityIndicator color={colors.text2} size="small" />
+        </FlowPage>
       );
     case "dead": {
       const signInAgain = view.signInAgain;
       return (
-        <View>
-          <Ending testID={`vault-link-${view.reason === "notYours" ? "not-yours" : "dead"}`} titleSize={titleSize} title={view.headline}>
-            {view.detail}
-          </Ending>
-          {signInAgain === undefined ? null : (
-            <Button
-              label="Sign in as someone else"
-              variant="accent"
-              style={styles.switchAccount}
-              onPress={() => onSwitchAccount(signInAgain)}
-              testID="vault-link-switch-account"
-            />
-          )}
-        </View>
+        <Ending
+          testID={`vault-link-${view.reason === "notYours" ? "not-yours" : "dead"}`}
+          title={view.headline}
+          step={
+            signInAgain === undefined ? undefined : (
+              <Button
+                label="Sign in as someone else"
+                kind="primary"
+                size="lg"
+                style={FULL}
+                onPress={() => onSwitchAccount(signInAgain)}
+                testID="vault-link-switch-account"
+              />
+            )
+          }
+        >
+          {view.detail}
+        </Ending>
       );
     }
     case "add":
-      return <AddPage view={view} titleSize={titleSize} onSave={onSave} onInvite={onInvite} initialDraft={initialDraft} />;
+      return <AddPage view={view} onSave={onSave} onInvite={onInvite} initialDraft={initialDraft} />;
     case "saved":
       return (
-        <Ending testID="vault-link-saved" titleSize={titleSize} title={view.chatLabel === null ? "Saved" : `Saved for ${view.chatLabel}`}>
+        <Ending testID="vault-link-saved" title={view.chatLabel === null ? "Saved" : `Saved for ${view.chatLabel}`}>
           {savedLine(view)}
         </Ending>
       );
     case "view":
+      // Draws its own heading and panels: its redraw is owned by features/vault/VaultViewPage.tsx.
       return <VaultViewPage view={view} titleSize={titleSize} onReveal={onReveal} />;
     case "share": {
       const who = atHandle(view.grantee);
       const sites = view.entry.sites.join(", ");
+      const lede =
+        view.entry.type === "card"
+          ? `After this, Tex can pay with it for ${who}${sites ? ` on ${sites}` : ""}, each time only after ${who} says yes to that payment. The card is never shown to their AI.`
+          : view.entry.type === "secret"
+            ? `After this, ${who} can see and copy its values, and Tex can paste them for ${who}${sites ? ` on ${sites}` : ""}. The values are never shown to their AI.`
+            : `After this, Tex can sign ${who} and their assistants in${sites ? ` to ${sites}` : ""}. The password is filled in for them and never shown to their AI.`;
       return (
-        <View testID="vault-link-share">
-          <Title size={titleSize}>{`Share ${view.entry.name} with ${who}?`}</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            {view.entry.type === "card"
-              ? `After this, Tex can pay with it for ${who}${sites ? ` on ${sites}` : ""}, each time only after ${who} says yes to that payment. The card is never shown to their AI.`
-              : view.entry.type === "secret"
-                ? `After this, ${who} can see and copy its values, and Tex can paste them for ${who}${sites ? ` on ${sites}` : ""}. The values are never shown to their AI.`
-                : `After this, Tex can sign ${who} and their assistants in${sites ? ` to ${sites}` : ""}. The password is filled in for them and never shown to their AI.`}
-          </Text>
-          <Card style={styles.facts}>
-            <FieldList
-              testIDPrefix="vault-share"
-              fields={[
-                ...(sites ? [{ label: view.entry.type === "card" ? "Pays on" : view.entry.type === "secret" ? "Fills on" : view.entry.sites.length > 1 ? "Sites" : "Site", value: sites }] : []),
-                { label: "Workspace", value: view.workspace.name },
-              ]}
-            />
-          </Card>
+        <FlowPage
+          title={`Share ${view.entry.name} with ${who}?`}
+          lede={lede}
+          width="wide"
+          testID="vault-link-share"
+        >
+          <FieldList
+            testIDPrefix="vault-share"
+            fields={[
+              ...(sites ? [{ label: view.entry.type === "card" ? "Pays on" : view.entry.type === "secret" ? "Fills on" : view.entry.sites.length > 1 ? "Sites" : "Site", value: sites }] : []),
+              { label: "Workspace", value: view.workspace.name },
+            ]}
+          />
           {view.problem ? (
-            <FormError headline={view.problem.headline} next={view.problem.next} style={styles.error} />
+            <FormError headline={view.problem.headline} next={view.problem.next} />
           ) : null}
-          <View style={styles.decisions}>
-            <Button
-              label={view.busy ? "Sharing…" : "Share"}
-              variant="accent"
-              style={styles.decision}
-              disabled={view.busy}
-              accessibilityLabel={`Share ${view.entry.name} with ${who}`}
-              onPress={onShare}
-              trailing={view.busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
-              testID="vault-share-confirm"
-            />
-            <Button
-              label="Not now"
-              variant="decision"
-              style={styles.decision}
-              disabled={view.busy}
-              onPress={onDecline}
-              testID="vault-share-decline"
-            />
-          </View>
-        </View>
+          <Button
+            label={view.busy ? "Sharing…" : "Share"}
+            kind="primary"
+            size="lg"
+            style={FULL}
+            disabled={view.busy}
+            accessibilityLabel={`Share ${view.entry.name} with ${who}`}
+            onPress={onShare}
+            trailing={view.busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+            testID="vault-share-confirm"
+          />
+          <Button
+            label="Not now"
+            kind="quiet"
+            size="lg"
+            style={FULL}
+            disabled={view.busy}
+            onPress={onDecline}
+            testID="vault-share-decline"
+          />
+        </FlowPage>
       );
     }
     case "shared":
       return (
-        <Ending testID="vault-link-shared" titleSize={titleSize} title={`Shared with ${atHandle(view.grantee)}`}>
+        <Ending testID="vault-link-shared" title={`Shared with ${atHandle(view.grantee)}`}>
           {view.type === "secret" || view.type === "card"
             ? `${view.name} is theirs to use now. Go back to Messages.`
             : `Tex can now sign them in with ${view.name}. Go back to Messages.`}
@@ -207,7 +205,7 @@ export function VaultLinkBody({
       );
     case "declined":
       return (
-        <Ending testID="vault-link-declined" titleSize={titleSize} title="Not shared">
+        <Ending testID="vault-link-declined" title="Not shared">
           Nothing changed. You can close this page.
         </Ending>
       );
@@ -217,18 +215,15 @@ export function VaultLinkBody({
 /** The add form under a heading that follows the Login / Secret switch. */
 function AddPage({
   view,
-  titleSize,
   onSave,
   onInvite,
   initialDraft,
 }: {
   view: Extract<VaultLinkView, { kind: "add" }>;
-  titleSize: number;
   onSave: (draft: VaultDraft) => Promise<boolean>;
   onInvite?: (handle: string) => Promise<"invited" | "already">;
   initialDraft?: Partial<VaultInitialDraft>;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [type, setType] = useState<EntryType>(initialDraft?.type ?? view.prefill.type);
   const [share, setShare] = useState<ShareChoice>(defaultShare(view.chat));
   const picking = shareChoices(view.chat, view.workspace).length > 1;
@@ -246,11 +241,7 @@ function AddPage({
           ? `Save your ${name} keys`
           : "Save a secret";
   return (
-    <View testID="vault-link-add">
-      <Title size={titleSize}>{title}</Title>
-      <Text variant="heroSub" style={styles.sub}>
-        {addLine(type, view.workspace, view.chat !== null)}
-      </Text>
+    <FlowPage title={title} lede={addLine(type, view.workspace, view.chat !== null)} width="wide" testID="vault-link-add">
       <VaultAddForm
         prefill={view.prefill}
         initialDraft={initialDraft}
@@ -263,7 +254,7 @@ function AddPage({
           <VaultWhoCanUse chat={view.chat} workspace={view.workspace} value={share} onChange={setShare} onInvite={onInvite} busy={view.busy} />
         }
       />
-    </View>
+    </FlowPage>
   );
 }
 
@@ -292,38 +283,29 @@ function savedLine(view: Extract<VaultLinkView, { kind: "saved" }>): string {
   return `${view.name} is in your vault. When you need a value, ask Tex for a link to see it. Go back to Messages.`;
 }
 
-/** A state with nothing left to do here: a heading and one line. */
+/** A state with nothing left to do here: a heading, one line, and at most one step. */
 function Ending({
-  titleSize,
   title,
   children,
   testID,
+  step,
 }: {
-  titleSize: number;
   title: string;
   children: string;
   testID: string;
+  step?: ReactNode;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View testID={testID}>
-      <Title size={titleSize}>{title}</Title>
-      <Text variant="heroSub" style={styles.sub}>
-        {children}
-      </Text>
-    </View>
+    <FlowPage title={title} lede={children} testID={testID}>
+      {step}
+    </FlowPage>
   );
 }
+
+/** A full-column button: the step's width, as the guide draws them. */
+const FULL = { alignSelf: "stretch" } as const;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ground: { flex: 1, backgroundColor: colors.ground },
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-    facts: { marginTop: 24 },
-    error: { marginTop: 16 },
-    switchAccount: { marginTop: 24 },
-    decisions: { marginTop: 24, flexDirection: "row", gap: 12 },
-    // Same size for both answers: saying no is a real answer, not the small print.
-    decision: { flex: 1, alignSelf: "auto", justifyContent: "center" },
   });

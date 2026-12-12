@@ -108,7 +108,7 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
                       testID={`tex-routine-toggle-${r.id}`}
                     />
                     <Pressable accessibilityRole="button" onPress={() => void remove(r.id)} style={styles.rm} testID={`tex-routine-remove-${r.id}`}>
-                      <T size={13} tone="crit">
+                      <T size={13} tone="accent">
                         Remove
                       </T>
                     </Pressable>
@@ -332,7 +332,7 @@ function CheckinForm({
       <Field label="What Tex does" value={what} onChangeText={setWhat} testID={`${testID}-what`} />
       <View style={styles.fb}>
         <Ghost label="Save" disabled={!ready} onPress={() => onSave(when.trim(), what.trim())} testID={`${testID}-save`} />
-        {onCancel ? <Ghost label="Cancel this check-in" danger onPress={onCancel} testID={`${testID}-cancel`} /> : null}
+        {onCancel ? <Ghost label="Cancel this check-in" onPress={onCancel} testID={`${testID}-cancel`} /> : null}
       </View>
     </View>
   );
@@ -356,7 +356,7 @@ function Field({
   const field = useFieldFont(texPageType.field);
   return (
     <View style={styles.field}>
-      <T size={12} tone="muted">
+      <T size={13} weight="600" tone="muted">
         {label}
       </T>
       <TextInput
@@ -464,7 +464,7 @@ function FactEditor({ text, onSave, onRemove, testID }: { text: string; onSave: 
       <TextInput accessibilityLabel="Fix this line" value={draft} onChangeText={setDraft} style={[page.input, field]} testID={`${testID}-text`} />
       <View style={styles.fb}>
         <Ghost label="Save" disabled={draft.trim() === ""} onPress={() => onSave(draft.trim())} testID={`${testID}-save`} />
-        <Ghost label="Remove" danger onPress={onRemove} testID={`${testID}-remove`} />
+        <Ghost label="Remove" onPress={onRemove} testID={`${testID}-remove`} />
       </View>
     </View>
   );

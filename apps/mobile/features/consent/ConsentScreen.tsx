@@ -1,24 +1,16 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-  type TextStyle,
-} from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useAction, useConvexAuth, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../design/components/Button";
 import { TextLink } from "../design/components/TextLink";
-import { Card } from "../design/components/Card";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { ChoiceGroup, FormError, ToggleGroup } from "../design/components/Input";
-import { Pill } from "../design/components/Pill";
-import { StageBackdrop } from "../design/components/StageBackdrop";
+import { FormError } from "../design/components/Input";
+import { FlowLabel, FlowPage } from "../design/components/FlowPage";
+import { Switch } from "../design/components/Switch";
 import { Text } from "../design/components/Text";
-import { clamp, fonts, leading, pointerType as t, radii, tracking } from "../design/tokens";
+import { leading, pointerType as t, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { atName } from "../console/format";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
@@ -47,7 +39,7 @@ import {
  *
  * It is a security surface, and it is built like one:
  *
- *  - Approve and Deny are the **same control**, twice. See `ButtonVariant`.
+ *  - Approve and Deny are both there, and neither is pre-decided.
  *  - Nothing arrives pre-decided. No default action, no focused Approve, no
  *    timer that acts for you.
  *  - Scopes are sentences, from `scopes.ts`, and an unrecognised scope is shown
@@ -200,56 +192,37 @@ export function ConsentScreen() {
   if (view.kind === "signIn") return <Redirect href={view.href} />;
 
   return (
-    <View style={styles.ground}>
-      <StageBackdrop />
-      {/*
-        Scrollable, and not optional. This body runs 700–900px with a context
-        chooser and a few scope lines, and the browser it lands in is often a
-        390×700 phone that an AI client redirected somebody to. Centred inside a
-        clipped flex box, Approve and Deny were simply off the screen with
-        nothing to scroll — the OAuth flow could not be finished on a phone at
-        all. See `CenteredScroll`.
-      */}
-      <CenteredScroll testID="consent-page">
-        <View style={styles.wrap}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          <ConsentBody
-            view={view}
-            onChooseContext={(id) => {
-              // A different context can mean a different role, so the tier and
-              // the tick list stop meaning what they meant. Clearing them
-              // re-derives both from the new context instead of carrying a
-              // stale choice across — the backend would clamp it anyway, and a
-              // screen showing a promise the backend is about to break is the
-              // failure this whole feature exists to fix.
-              setChosenContextId(id);
-              setChosenScopes(null);
-              setChosenTier(null);
-            }}
-            onToggleScope={toggleScope}
-            onChooseTier={setChosenTier}
-            onDecide={decide}
-            onLeaveForConsole={() => router.replace(CONSOLE_ROUTE)}
-            onLeaveForHome={() => router.replace(LANDING_ROUTE)}
-          />
-        </View>
-      </CenteredScroll>
-    </View>
+    <ConsentBody
+      view={view}
+      onChooseContext={(id) => {
+        // A different context can mean a different role, so the tier and
+        // the tick list stop meaning what they meant. Clearing them
+        // re-derives both from the new context instead of carrying a
+        // stale choice across — the backend would clamp it anyway, and a
+        // screen showing a promise the backend is about to break is the
+        // failure this whole feature exists to fix.
+        setChosenContextId(id);
+        setChosenScopes(null);
+        setChosenTier(null);
+      }}
+      onToggleScope={toggleScope}
+      onChooseTier={setChosenTier}
+      onDecide={decide}
+      onLeaveForConsole={() => router.replace(CONSOLE_ROUTE)}
+      onLeaveForHome={() => router.replace(LANDING_ROUTE)}
+    />
   );
 }
 
 /**
- * The screen's body, given an already-resolved view.
+ * The screen's body, given an already-resolved view. Each state is drawn on the
+ * shared wide `FlowPage`: the page ground, one centred column that scrolls on a
+ * short window (an AI client often sends somebody to this on a phone), and no
+ * card around any of it.
  *
  * Exported for the same reason `ConsoleShell` takes a `ConsoleData` and nothing
- * else: every state this can be in — including the ones that need an expired
- * request or a backend that threw — can then be rendered and looked at without
- * a Convex client, a session, or a parked authorization request.
+ * else: every state this can be in can be rendered and looked at without a
+ * Convex client, a session, or a parked authorization request.
  */
 export function ConsentBody({
   view,
@@ -274,8 +247,6 @@ export function ConsentBody({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
 
   switch (view.kind) {
     case "wait":
@@ -284,75 +255,61 @@ export function ConsentBody({
 
     case "loading":
       return (
-        <Card style={styles.card}>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">Checking this request…</Text>
-          </View>
-        </Card>
+        <FlowPage title="Checking this request…" width="wide" testID="consent-page">
+          <ActivityIndicator color={colors.text2} size="small" />
+        </FlowPage>
       );
 
     case "invalid":
       return (
-        <>
-          <Title size={titleSize}>{view.headline}</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            {view.detail}
-          </Text>
-          <View style={styles.deadEndActions}>
-            <Button label="Go to your console" variant="decision" onPress={onLeaveForConsole} />
-            <TextLink
-              label="Back to Context.lc"
-              style={styles.deadEndGhost}
-              onPress={onLeaveForHome}
-            />
-          </View>
-        </>
+        <FlowPage
+          title={view.headline}
+          lede={view.detail}
+          width="wide"
+          testID="consent-page"
+          links={<TextLink label="Back to Context.lc" tone="quiet" onPress={onLeaveForHome} />}
+        >
+          <Button label="Go to your console" kind="primary" size="lg" style={styles.full} onPress={onLeaveForConsole} />
+        </FlowPage>
       );
 
     case "noContext": {
       const who = view.clientName ?? "That app";
       return (
-        <>
-          <Title size={titleSize}>You don&apos;t have a workspace of your own yet</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            {who} is asking for access, and this account has nothing to share yet.
-            Connect a bucket you already own, then ask the app to connect again.
-          </Text>
-          <View style={styles.deadEndActions}>
-            <Button label="Set up your workspace" variant="decision" onPress={onLeaveForConsole} />
-            <TextLink
-              label="Back to Context.lc"
-              style={styles.deadEndGhost}
-              onPress={onLeaveForHome}
-            />
-          </View>
-        </>
+        <FlowPage
+          title="You don't have a workspace of your own yet"
+          lede={`${who} is asking for access, and this account has nothing to share yet. Connect a bucket you already own, then ask the app to connect again.`}
+          width="wide"
+          testID="consent-page"
+          links={<TextLink label="Back to Context.lc" tone="quiet" onPress={onLeaveForHome} />}
+        >
+          <Button label="Set up your workspace" kind="primary" size="lg" style={styles.full} onPress={onLeaveForConsole} />
+        </FlowPage>
       );
     }
 
     case "leaving":
       return (
-        <Card style={styles.card}>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">
-              {view.choice === "approve"
-                ? "Approved. Sending you back to the app…"
-                : "Refused. Sending you back to the app…"}
-            </Text>
-          </View>
-          <Text variant="foot" style={styles.leavingFoot} selectable>
+        <FlowPage
+          title={
+            view.choice === "approve"
+              ? "Approved. Sending you back to the app…"
+              : "Refused. Sending you back to the app…"
+          }
+          width="wide"
+          testID="consent-page"
+        >
+          <ActivityIndicator color={colors.text2} size="small" />
+          <Text variant="foot" style={styles.muted} selectable>
             {view.redirectTo}
           </Text>
-        </Card>
+        </FlowPage>
       );
 
     case "ready":
       return (
         <ReadyBody
           view={view}
-          titleSize={titleSize}
           onChooseContext={onChooseContext}
           onToggleScope={onToggleScope}
           onChooseTier={onChooseTier}
@@ -364,14 +321,12 @@ export function ConsentBody({
 
 function ReadyBody({
   view,
-  titleSize,
   onChooseContext,
   onToggleScope,
   onChooseTier,
   onDecide,
 }: {
   view: Extract<ConsentView, { kind: "ready" }>;
-  titleSize: number;
   onChooseContext: (id: string) => void;
   onToggleScope: (scope: string, next: boolean) => void;
   onChooseTier: (tier: GrantableTier) => void;
@@ -386,187 +341,260 @@ function ReadyBody({
   const selected = view.contexts.find((context) => context.id === view.selectedContextId) ?? null;
 
   return (
-    <>
-      <Title size={titleSize}>
-        {/*
-          The nested span carries the *same* type styles as the heading, only
-          recoloured. A bare <Text> here would fall back to the 15px body
-          variant and render the client's name smaller than the sentence it
-          sits in — which is backwards, since the name is the fact the whole
-          screen turns on.
-        */}
-        <Text style={[...titleStyle(styles, titleSize), styles.titleClient]}>{view.clientName}</Text>
-        {" wants access to your context"}
-      </Title>
-
-      <Text variant="heroSub" style={styles.sub}>
-        Approving sends it back to{" "}
-        <Text variant="heroSub" style={styles.subStrong}>
-          {view.redirectHost}
+    <FlowPage
+      title={`${view.clientName} wants to use your Context`}
+      lede={
+        <Text style={styles.lede}>
+          Approving sends it back to <Text style={styles.ledeStrong}>{view.redirectHost}</Text>; nothing is
+          shared until you choose, and you can end this from Connections whenever you like.
         </Text>
-        . Nothing is shared until you choose, and you can end this from Connections whenever
-        you like.
+      }
+      width="wide"
+      testID="consent-page"
+    >
+      {view.contextIsAChoice ? (
+        <View>
+          <FlowLabel>Which context it starts in</FlowLabel>
+          {/*
+            The hint used to read "Only the one you pick becomes reachable. The
+            others stay invisible to this client", and that stopped being true the
+            day a grant started covering every context its person is a member of.
+            A consent screen that describes an authority narrower than the one it
+            hands over is worse than one that says nothing — so it says the whole
+            of it, including the part nobody would guess: a context shared with you
+            *later* is reachable too, because the set is membership read live.
+
+            What each context is worth to the client is still its own answer,
+            which is why the roles are on the rows: reach is not permission, and a
+            `member` row is a read-only one however this is approved.
+          */}
+          <Text style={styles.hint}>
+            It can reach every context you belong to, with the access you have in each — including ones shared with you later. This is the one it works in when nothing says otherwise.
+          </Text>
+          <View style={styles.group} testID="consent-context">
+            {view.contexts.map((context) => (
+              <FlatRow
+                key={context.id}
+                label={atName(context.slug)}
+                detail={`you are ${context.role}`}
+                on={context.id === view.selectedContextId}
+                role="radio"
+                disabled={view.busy !== null}
+                onPress={() => onChooseContext(context.id)}
+                testID={`consent-context-${context.id}`}
+              />
+            ))}
+          </View>
+        </View>
+      ) : (
+        <View>
+          <FlowLabel>Which context</FlowLabel>
+          <View style={styles.group}>
+            <View style={styles.row} testID="consent-context-single">
+              <Text style={styles.rowLabel}>{atName(selected?.slug ?? "")}</Text>
+              <Text variant="rowSub" style={styles.rowDetail}>
+                {selected?.role ?? ""}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {view.scopeChoices.length === 0 ? (
+        <View>
+          <FlowLabel>What it would be able to do</FlowLabel>
+          <Text variant="rowSub" style={styles.plain}>
+            {view.withheldScopes.length === 0
+              ? "This client asked for no particular access. Approving grants it nothing beyond knowing the connection exists."
+              : "Nothing this client asked for is yours to hand over in this context. Pick one you own, or ask its owner."}
+          </Text>
+        </View>
+      ) : (
+        <View>
+          <FlowLabel>What it would be able to do</FlowLabel>
+          <Text style={styles.hint}>
+            Untick anything you would rather not hand over. Only what is ticked is granted.
+          </Text>
+          <View style={styles.group} testID="consent-scope">
+            {view.scopeChoices.map((choice) => (
+              <ScopeRow
+                key={choice.scope}
+                line={choice.line}
+                on={choice.granted}
+                disabled={view.busy !== null}
+                onToggle={(next) => onToggleScope(choice.scope, next)}
+                testID={`consent-scope-${choice.scope}`}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+
+      {view.withheldScopes.length > 0 ? (
+        <View>
+          <Text variant="rowSub" style={styles.plain}>
+            {view.withheldScopes.length === 1
+              ? "This client also asked for something you cannot grant here, so it will not be:"
+              : "This client also asked for things you cannot grant here, so they will not be:"}
+          </Text>
+          <View style={styles.withheldList} role="list">
+            {view.withheldScopes.map((choice) => (
+              <WithheldRow key={choice.scope} line={choice.line} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {view.tier.isAChoice ? (
+        <View>
+          <FlowLabel>How much of this context it sees</FlowLabel>
+          <Text style={styles.hint}>
+            You can hand over the whole context, or keep anything you marked private out of it.
+          </Text>
+          <View style={styles.group} testID="consent-tier">
+            {view.tier.options.map((option) => (
+              <FlatRow
+                key={option.value}
+                label={option.label}
+                detail={option.detail}
+                on={view.tier.isAChoice && view.tier.selected === option.value}
+                role="radio"
+                disabled={view.busy !== null}
+                onPress={() => onChooseTier(option.value)}
+                testID={`consent-tier-${option.value}`}
+              />
+            ))}
+          </View>
+        </View>
+      ) : (
+        <View>
+          <FlowLabel>How much of this context it sees</FlowLabel>
+          <Text variant="rowSub" style={styles.plain} testID="consent-tier-single">
+            {tierStatement(view)}
+          </Text>
+        </View>
+      )}
+
+      <Text variant="foot" style={styles.muted}>
+        Your notes stay in your own bucket. This grants an app the right to read and write
+        through Context — it does not move a file, and revoking it stops access immediately.
       </Text>
-
-      <Card style={styles.card}>
-        {view.contextIsAChoice ? (
-          <ChoiceGroup
-            label="Which context it starts in"
-            /*
-              This hint used to read "Only the one you pick becomes reachable.
-              The others stay invisible to this client", and that stopped being
-              true the day a grant started covering every context its person is
-              a member of. A consent screen that describes an authority narrower
-              than the one it hands over is worse than one that says nothing —
-              so it says the whole of it, including the part nobody would guess:
-              a context shared with you *later* is reachable too, because the
-              set is membership read live rather than a list frozen here.
-
-              What each context is worth to the client is still its own answer,
-              which is why the roles are on the rows: reach is not permission,
-              and a `member` row is a read-only one however this is approved.
-            */
-            hint="It can reach every context you belong to, with the access you have in each — including ones shared with you later. This is the one it works in when nothing says otherwise."
-            options={view.contexts.map((context) => ({
-              value: context.id,
-              label: atName(context.slug),
-              detail: `you are ${context.role}`,
-            }))}
-            value={view.selectedContextId}
-            onChange={onChooseContext}
-            disabled={view.busy !== null}
-            testID="consent-context"
-          />
-        ) : (
-          <View>
-            <Text variant="eyebrow">Which context</Text>
-            <View style={styles.singleContext} testID="consent-context-single">
-              <Text variant="rowTitle">{atName(selected?.slug ?? "")}</Text>
-              <Pill tone="neutral">{selected?.role ?? ""}</Pill>
-            </View>
-          </View>
-        )}
-
-        <View style={styles.rule} aria-hidden />
-
-        {view.scopeChoices.length === 0 ? (
-          <View>
-            <Text variant="eyebrow">What it would be able to do</Text>
-            <Text variant="rowSub" style={styles.emptyScopes}>
-              {view.withheldScopes.length === 0
-                ? "This client asked for no particular access. Approving grants it nothing beyond knowing the connection exists."
-                : "Nothing this client asked for is yours to hand over in this context. Pick one you own, or ask its owner."}
-            </Text>
-          </View>
-        ) : (
-          <ToggleGroup
-            label="What it would be able to do"
-            hint="Untick anything you would rather not hand over. Only what is ticked is granted."
-            options={view.scopeChoices.map((choice) => ({
-              value: choice.scope,
-              label: choice.line.sentence,
-              detail: choice.line.detail,
-              on: choice.granted,
-            }))}
-            onToggle={onToggleScope}
-            disabled={view.busy !== null}
-            testID="consent-scope"
-          />
-        )}
-
-        {view.withheldScopes.length > 0 ? (
-          <View style={styles.withheld}>
-            <Text variant="rowSub">
-              {view.withheldScopes.length === 1
-                ? "This client also asked for something you cannot grant here, so it will not be:"
-                : "This client also asked for things you cannot grant here, so they will not be:"}
-            </Text>
-            <View style={styles.withheldList} role="list">
-              {view.withheldScopes.map((choice) => (
-                <WithheldRow key={choice.scope} line={choice.line} />
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        <View style={styles.rule} aria-hidden />
-
-        {view.tier.isAChoice ? (
-          <ChoiceGroup
-            label="How much of this context it sees"
-            hint="You can hand over the whole context, or keep anything you marked private out of it."
-            options={view.tier.options.map((option) => ({
-              value: option.value,
-              label: option.label,
-              detail: option.detail,
-            }))}
-            value={view.tier.selected === "unknown" ? null : view.tier.selected}
-            onChange={onChooseTier}
-            disabled={view.busy !== null}
-            testID="consent-tier"
-          />
-        ) : (
-          <View>
-            <Text variant="eyebrow">How much of this context it sees</Text>
-            <Text variant="rowSub" style={styles.tierStatement} testID="consent-tier-single">
-              {tierStatement(view)}
-            </Text>
-          </View>
-        )}
-
-        <Text variant="foot" style={styles.storageNote}>
-          Your notes stay in your own bucket. This grants an app the right to read and write
-          through Context — it does not move a file, and revoking it stops access immediately.
-        </Text>
-      </Card>
 
       {view.error ? (
         <FormError headline={view.error.headline} next={view.error.next} style={styles.error} />
       ) : null}
 
-      <View style={styles.decisions}>
-        <Button
-          label={view.busy === "deny" ? "Refusing…" : "Deny"}
-          variant="decision"
-          style={styles.decision}
-          disabled={view.busy !== null}
-          accessibilityLabel={`Deny ${view.clientName} access`}
-          onPress={() => onDecide("deny", null, [])}
-          trailing={
-            view.busy === "deny" ? <ActivityIndicator color={colors.text} size="small" /> : null
-          }
-          testID="consent-deny"
-        />
-        <Button
-          label={view.busy === "approve" ? "Approving…" : "Approve"}
-          variant="decision"
-          style={styles.decision}
-          disabled={!view.canApprove}
-          accessibilityLabel={`Approve ${view.clientName} access${
-            selected ? ` to ${atName(selected.slug)}` : ""
-          }`}
-          onPress={() =>
-            onDecide("approve", view.selectedContextId, view.grantedScopes)
-          }
-          trailing={
-            view.busy === "approve" ? (
-              <ActivityIndicator color={colors.text} size="small" />
-            ) : null
-          }
-          testID="consent-approve"
-        />
-      </View>
+      <Button
+        label={view.busy === "approve" ? "Approving…" : "Approve"}
+        kind="primary"
+        size="lg"
+        style={styles.full}
+        disabled={!view.canApprove}
+        accessibilityLabel={`Approve ${view.clientName} access${
+          selected ? ` to ${atName(selected.slug)}` : ""
+        }`}
+        onPress={() => onDecide("approve", view.selectedContextId, view.grantedScopes)}
+        trailing={
+          view.busy === "approve" ? <ActivityIndicator color={colors.ink} size="small" /> : null
+        }
+        testID="consent-approve"
+      />
+      <Button
+        label={view.busy === "deny" ? "Refusing…" : "Deny"}
+        kind="quiet"
+        size="lg"
+        style={styles.full}
+        disabled={view.busy !== null}
+        accessibilityLabel={`Deny ${view.clientName} access`}
+        onPress={() => onDecide("deny", null, [])}
+        trailing={view.busy === "deny" ? <ActivityIndicator color={colors.text} size="small" /> : null}
+        testID="consent-deny"
+      />
 
       {view.selectedContextId === null ? (
-        <Text variant="rowSub" style={styles.pickFirst} role="status">
+        <Text variant="rowSub" style={styles.plain} role="status">
           Pick a context above before approving.
         </Text>
       ) : view.scopeChoices.length > 0 && !view.canApprove && view.busy === null ? (
-        <Text variant="rowSub" style={styles.pickFirst} role="status">
+        <Text variant="rowSub" style={styles.plain} role="status">
           Nothing is ticked, so approving would grant nothing. Tick at least one, or refuse.
         </Text>
       ) : null}
-    </>
+    </FlowPage>
+  );
+}
+
+/**
+ * One flat row with a hairline under it: the label on the left, plain words on
+ * the right, and the row's state carried by `aria-checked` and weight, not by a
+ * box or a capsule. Used for the one-of-several choices (context, privacy tier).
+ */
+function FlatRow({
+  label,
+  detail,
+  on,
+  role,
+  disabled,
+  onPress,
+  testID,
+}: {
+  label: string;
+  detail?: string;
+  on: boolean;
+  role: "radio";
+  disabled: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable
+      role={role}
+      aria-checked={on}
+      accessibilityState={{ checked: on, disabled }}
+      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      disabled={disabled}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <Text style={[styles.rowLabel, on && styles.rowLabelOn]}>{label}</Text>
+      {detail ? (
+        <Text variant="rowSub" style={styles.rowDetail}>
+          {detail}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** One requested operation: the sentence on the left, its plain-words clause, and the shared Switch. */
+function ScopeRow({
+  line,
+  on,
+  disabled,
+  onToggle,
+  testID,
+}: {
+  line: ScopeLine;
+  on: boolean;
+  disabled: boolean;
+  onToggle: (next: boolean) => void;
+  testID: string;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.row}>
+      <View style={styles.scopeText}>
+        <Text style={styles.rowLabel}>{line.sentence}</Text>
+        {line.detail ? (
+          <Text variant="rowSub" style={styles.rowDetail}>
+            {line.detail}
+          </Text>
+        ) : null}
+      </View>
+      <Switch value={on} onValueChange={onToggle} label={line.sentence} disabled={disabled} testID={testID} />
+    </View>
   );
 }
 
@@ -588,39 +616,13 @@ function tierStatement(view: Extract<ConsentView, { kind: "ready" }>): string {
   );
 }
 
+/** Asked for, and not handed over here: a plain sentence, no glyph. */
 function WithheldRow({ line }: { line: ScopeLine }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.scope} role="listitem">
-      <View style={styles.scopeGlyph} aria-hidden />
-      <View style={styles.scopeText}>
-        <Text variant="rowSub">{line.sentence}</Text>
-      </View>
+    <View style={styles.withheldRow} role="listitem">
+      <Text variant="rowSub">{line.sentence}</Text>
     </View>
-  );
-}
-
-/**
- * The heading's type, as a style array.
- *
- * A function rather than a `StyleSheet` entry because the size is clamped
- * against the window width, and tracking and leading are derived from it —
- * `tracking()` and `leading()` convert CSS `em` and unitless line-height into
- * the points React Native wants, so they cannot be pre-baked.
- */
-function titleStyle(styles: ReturnType<typeof makeStyles>, size: number): TextStyle[] {
-  return [
-    styles.title,
-    { fontSize: size, lineHeight: leading(size, 1.08), letterSpacing: tracking(size, -0.03) },
-  ];
-}
-
-function Title({ size, children }: { size: number; children: ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Text role="heading" aria-level={1} style={titleStyle(styles, size)}>
-      {children}
-    </Text>
   );
 }
 
@@ -634,84 +636,30 @@ function firstParam(value: string | string[] | undefined): string | null {
 /** Re-exported for the tests and for anything typing a fixture request. */
 export type { AuthorizationRequest };
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  // `overflow: "hidden"` keeps `StageBackdrop`'s glow inside the page. It no
-  // longer clips the content: that lives in the ScrollView, which owns its own
-  // overflow.
-  ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-  // No `flex: 1` and no `justifyContent` here any more — both belong to
-  // `CenteredScroll`'s content container, which is what makes the page centre
-  // on a tall window and scroll on a short one instead of clipping.
-  wrap: {
-    width: "100%",
-    maxWidth: 560,
-    marginHorizontal: "auto",
-    paddingHorizontal: 28,
-    paddingVertical: 48,
-  },
-  mark: { alignSelf: "flex-start", marginBottom: 30 },
-  markSuffix: { color: colors.muted },
-  title: { fontFamily: fonts.display, fontWeight: "500", color: colors.text },
-  titleClient: { color: colors.accentText },
-  sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-  subStrong: { color: colors.text, fontWeight: "600" },
-
-  card: { marginTop: 26 },
-  loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-  leavingFoot: { marginTop: 10 },
-
-  singleContext: {
-    marginTop: 9,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface,
-  },
-
-  rule: { marginVertical: 18, height: 1, backgroundColor: colors.line },
-
-  emptyScopes: { marginTop: 9 },
-  tierStatement: { marginTop: 9 },
-  withheld: { marginTop: 16 },
-  withheldList: { marginTop: 8, gap: 8, opacity: 0.6 },
-
-  scopes: { marginTop: 12, gap: 12 },
-  scope: { flexDirection: "row", alignItems: "flex-start", gap: 11 },
-  scopeGlyph: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    marginTop: 7,
-    backgroundColor: colors.muted,
-  },
-  scopeGlyphElevated: { backgroundColor: colors.warn },
-  scopeText: { flex: 1, minWidth: 0 },
-  scopeDetail: { marginTop: 3 },
-  scopeUnknown: { color: colors.warnText },
-
-  storageNote: { marginTop: 18, lineHeight: leading(12.5, 1.6) },
-
-  error: { marginTop: 14 },
-
-  decisions: { marginTop: 20, flexDirection: "row", gap: 12 },
-  // Both halves flex identically, so neither is the wider, more obvious click.
-  decision: { flex: 1, alignSelf: "auto" },
-  pickFirst: { marginTop: 10 },
-
-  deadEndActions: {
-    marginTop: 26,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    flexWrap: "wrap",
-  },
-  // `Button`'s base style sets `alignSelf: "flex-start"`, which beats the row's
-  // `alignItems: "center"` — without this the ghost link floats to the top of
-  // the taller button beside it.
-  deadEndGhost: { alignSelf: "center" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    ground: { flex: 1, backgroundColor: colors.ground },
+    full: { alignSelf: "stretch" },
+    lede: { fontSize: t.body, lineHeight: leading(t.body, 1.55), color: colors.text2, textAlign: "center", marginTop: space.x2 },
+    ledeStrong: { color: colors.text, fontWeight: "600" },
+    hint: { marginTop: space.x2, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text2 },
+    plain: { marginTop: space.x2, color: colors.text2, lineHeight: leading(t.ui, 1.55) },
+    muted: { color: colors.muted, lineHeight: leading(12.5, 1.6) },
+    group: { marginTop: space.x2, borderTopWidth: 1, borderColor: colors.line },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x3,
+      paddingVertical: space.x3,
+      borderBottomWidth: 1,
+      borderColor: colors.line,
+    },
+    pressed: { opacity: 0.6 },
+    rowLabel: { flexShrink: 1, fontSize: t.ui, lineHeight: leading(t.ui, 1.45), color: colors.text2 },
+    rowLabelOn: { color: colors.text, fontWeight: "600" },
+    rowDetail: { marginLeft: "auto", textAlign: "right", color: colors.text2, flexShrink: 1 },
+    scopeText: { flex: 1, minWidth: 0, gap: space.x1 },
+    withheldList: { marginTop: space.x2, gap: space.x2, opacity: 0.6 },
+    withheldRow: { paddingVertical: space.x1 },
+    error: { marginTop: space.x2 },
+  });

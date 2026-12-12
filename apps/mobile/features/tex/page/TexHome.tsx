@@ -53,8 +53,7 @@ export function TexHome({
   const lines = tileLines(overview.tiles, group !== null, new Date(now));
   // With "Names from my contacts" on, opening the page syncs guests' names now and then (`useContactNames`).
   useContactNames(group === null ? source : null);
-  const titleSize = wide ? 34 : 26;
-
+  const titleSize = wide ? 32 : 26;
 
   // A tile's line is drawn once it is known; until then a quiet bar, and after `TILES_WAIT_MS` the title alone.
   const known = (view: TileView) => (view === "computer" ? page.tiles.computer : page.tiles.lines);
@@ -94,7 +93,7 @@ export function TexHome({
       <View style={styles.top}>
         <Figure mood="calm" size={wide ? 72 : 56} />
         <View style={styles.heading}>
-          <T size={titleSize} serif line={1.15} style={{ letterSpacing: titleSize * -0.01 }}>
+          <T size={titleSize} serif weight="600" line={1.15} style={{ letterSpacing: titleSize * -0.01 }}>
             {heading(overview.chat)}
           </T>
           <T size={14} tone="muted" style={{ marginTop: 4 }}>
@@ -268,7 +267,7 @@ export function Minion({ slot, now, wide, go }: { slot: Slot; now: number; wide:
         <Figure mood={minionMood(job)} size={wide ? 64 : 52} testID={`tex-minion-figure-${slot.place ?? "cloud"}-${slot.slot}`} />
       )}
       <View style={styles.minionText}>
-        <T size={11} weight="600" tone="muted" upper>
+        <T size={13} weight="600" tone="muted">
           {`Minion ${slot.slot}`}
         </T>
         {/* Muted, as the mock draws it: the slot's words are quiet, its figure says how it is going. */}
@@ -363,9 +362,8 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 10,
       paddingHorizontal: 12,
       borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
+      borderRadius: radii.control,
     },
     // Wide enough for most lines, so a line landing after the page rarely widens its tile.
     tilePhone: { minWidth: 128, flexShrink: 0 },
@@ -376,8 +374,6 @@ const makeStyles = (colors: Colors) =>
     icon: {
       width: 26,
       height: 26,
-      borderRadius: radii.sm,
-      backgroundColor: colors.accentDim,
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 4,
@@ -388,9 +384,8 @@ const makeStyles = (colors: Colors) =>
     rowGap: { flexDirection: "row", gap: 10 },
     slot: {
       borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
+      borderRadius: radii.control,
       minWidth: 0,
     },
     slotPhone: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
@@ -404,9 +399,8 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 12,
       paddingHorizontal: 14,
       borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
+      borderColor: colors.lineStrong,
+      borderRadius: radii.control,
       minWidth: 0,
     },
     btWide: { flex: 1 },

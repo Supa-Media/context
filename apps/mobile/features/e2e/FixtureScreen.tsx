@@ -45,6 +45,7 @@ import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
+import { ConsentFixture, InviteOneFixture, JoinFixture, WorkspaceNewFixture } from "./FlowPagesFixture";
 
 /**
  * Which fixture `/e2e-fixture` is showing, decided off the query.
@@ -194,6 +195,11 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
   if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
+  // The four flow screens on fixed fake data, each its own body with no-op handlers. See FlowPagesFixture.tsx.
+  if (first(params.screen) === "consent") return <ConsentFixture />;
+  if (first(params.screen) === "invite-one") return <InviteOneFixture />;
+  if (first(params.screen) === "join") return <JoinFixture />;
+  if (first(params.screen) === "workspace-new") return <WorkspaceNewFixture />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
   if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;

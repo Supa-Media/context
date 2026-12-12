@@ -8,13 +8,15 @@ import { loginHref } from "../../auth/redirect";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../console/placeholderData";
 import { Button } from "../../design/components/Button";
+import { FlowPage } from "../../design/components/FlowPage";
+import { Text } from "../../design/components/Text";
 import { useColors } from "../../design/theme";
+import { leading, pointerType as t } from "../../design/tokens";
 import { Screen } from "../../app/Screen";
 import { firstParam } from "../../invite/invite";
 import { ownWorkspace } from "../texComputer";
 import { gatewaySource } from "./texPageSource";
 import { askAnswerLine, ASK_KEY, type AskState } from "./texAsk";
-import { T } from "./TexPageParts";
 
 /**
  * `/tex/ask?k=<key>`: Tex's "Go ahead?" card, opened in a browser or the app instead of Messages (Dev2, 2026-11-20:
@@ -39,7 +41,7 @@ export function TexAskScreen() {
   const [state, setState] = useState<AskState>({ kind: "asking" });
   const colors = useColors();
 
-  if (auth.isLoading) return <View style={{ flex: 1, backgroundColor: colors.pageSurface }} />;
+  if (auth.isLoading) return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
   if (!auth.isAuthenticated) return <Redirect href={loginHref(`/tex/ask?k=${encodeURIComponent(key)}`) as never} />;
   const valid = ASK_KEY.test(key);
   const answer = async (yes: boolean) => {
@@ -53,22 +55,24 @@ export function TexAskScreen() {
   const busy = state.kind === "sending" || source === null;
   return (
     <Screen testID="tex-ask-screen">
-      <View style={{ flex: 1, backgroundColor: colors.pageSurface, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
-        <T size={22} serif line={1.25}>
-          {heading}
-        </T>
-        {line ? (
-          <T size={14} tone="muted" style={{ textAlign: "center", maxWidth: 420 }} testID="tex-ask-line">
-            {line}
-          </T>
-        ) : null}
+      <FlowPage
+        title={heading}
+        width="narrow"
+        lede={
+          line ? (
+            <Text style={{ textAlign: "center", color: colors.text2, fontSize: t.lede, lineHeight: leading(t.lede, 1.5) }} testID="tex-ask-line">
+              {line}
+            </Text>
+          ) : undefined
+        }
+      >
         {valid && own !== null && (state.kind === "asking" || state.kind === "sending") ? (
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <Button label="Yes, go ahead" variant="accent" disabled={busy} onPress={() => void answer(true)} testID="tex-ask-yes" />
-            <Button label="Not now" variant="mini" disabled={busy} onPress={() => void answer(false)} testID="tex-ask-no" />
-          </View>
+          <>
+            <Button kind="primary" size="lg" label="Yes, go ahead" disabled={busy} onPress={() => void answer(true)} style={{ alignSelf: "stretch" }} testID="tex-ask-yes" />
+            <Button kind="quiet" size="lg" label="Not now" disabled={busy} onPress={() => void answer(false)} style={{ alignSelf: "stretch" }} testID="tex-ask-no" />
+          </>
         ) : null}
-      </View>
+      </FlowPage>
     </Screen>
   );
 }

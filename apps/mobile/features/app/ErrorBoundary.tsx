@@ -4,7 +4,6 @@ import { Button } from "../design/components/Button";
 import { TextLink } from "../design/components/TextLink";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { Text } from "../design/components/Text";
-import { StageBackdrop } from "../design/components/StageBackdrop";
 import { leading, pointerType as t, radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { canReload, reloadApp } from "./reload";
@@ -123,7 +122,6 @@ export function ErrorScreen({
 
   return (
     <View style={styles.ground} testID="error-boundary">
-      <StageBackdrop />
       <CenteredScroll>
         <View style={styles.wrap}>
           <Text variant="mark" style={styles.mark}>

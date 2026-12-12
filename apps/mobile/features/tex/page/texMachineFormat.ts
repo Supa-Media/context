@@ -6,7 +6,7 @@
  * time, because the page is the person's own and already in their zone.
  */
 
-import type { Machine, MachineChat, MachinesPage, MachineState, MachineWho, Pairing, SlotPlace, ToolName, ToolState } from "./texMachineTypes";
+import type { Machine, MachineChat, MachinesPage, MachineWho, Pairing, SlotPlace, ToolName, ToolState } from "./texMachineTypes";
 
 /** `9:40 AM`. */
 export function at12(at: number): string {
@@ -56,13 +56,6 @@ export function hereOf(m: Pick<Machine, "kind" | "os">): string {
   return m.kind === "mac" || m.os === "macOS" ? "this Mac" : "this computer";
 }
 
-export type DotTone = "ok" | "warn" | "off";
-
-export function dotOf(state: MachineState): DotTone {
-  if (state === "online") return "ok";
-  if (state === "offline") return "off";
-  return "warn";
-}
 
 /** The machines page row's sub-line (screens 1 and 8). */
 export function rowLine(m: Machine): string {

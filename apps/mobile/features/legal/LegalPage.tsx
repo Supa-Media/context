@@ -1,8 +1,8 @@
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Link } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { Text } from "../design/components/Text";
-import { clamp, fonts, leading, pointerType as t, radii, tracking } from "../design/tokens";
+import { fonts, leading, pointerType as t, radii, tracking } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 
 type LegalSection = {
@@ -20,8 +20,6 @@ export type LegalPageContent = {
 
 export function LegalPage({ content }: { content: LegalPageContent }) {
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(36, 6.4, 68, width);
 
   return (
     <ScreenScroll
@@ -45,14 +43,7 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
         </View>
 
         <View style={styles.head}>
-          <Text variant="eyebrow" style={styles.eyebrow}>
-            {content.eyebrow}
-          </Text>
-          <Text
-            role="heading"
-            aria-level={1}
-            style={[styles.title, { fontSize: titleSize, lineHeight: leading(titleSize, 1.02) }]}
-          >
+          <Text role="heading" aria-level={1} style={styles.title}>
             {content.title}
           </Text>
           <Text variant="body" style={styles.updated}>
@@ -133,11 +124,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  eyebrow: { marginBottom: 14 },
   title: {
-    fontFamily: fonts.display,
+    fontFamily: fonts.reading,
+    fontSize: t.title,
     fontWeight: "600",
-    letterSpacing: tracking(48, -0.035),
+    letterSpacing: -0.3,
+    lineHeight: leading(t.title, 1.25),
     color: colors.text,
     marginBottom: 18,
   },
@@ -162,10 +154,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: fonts.display,
-    fontSize: t.h2,
-    lineHeight: leading(t.h2, 1.35),
+    fontSize: t.h3,
+    lineHeight: leading(18, 1.35),
     fontWeight: "600",
-    letterSpacing: tracking(t.h2, -0.02),
+    letterSpacing: tracking(18, -0.02),
     color: colors.text,
   },
   paragraph: {

@@ -1,3 +1,4 @@
+import { FlowLabel } from "../design/components/FlowPage";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
@@ -98,9 +99,9 @@ export function PhoneSignInForm({
       <Text variant="rowSub" style={styles.sent}>
         We texted a code to <Text style={styles.strong}>{sentTo}</Text>.
       </Text>
-      <Text variant="eyebrow" style={styles.label}>
+      <FlowLabel>
         Code
-      </Text>
+      </FlowLabel>
       <CodeBoxes
         value={flow.code}
         editable={!submitting}

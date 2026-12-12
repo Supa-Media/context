@@ -200,7 +200,7 @@ function NotYours({ own }: { own: string | null }) {
   return (
     <Screen testID="tex-not-yours">
       <View style={{ flex: 1, backgroundColor: colors.pageSurface, alignItems: "center", justifyContent: "center", padding: 24, gap: 10 }}>
-        <T size={22} serif line={1.25}>
+        <T size={22} serif weight="600" line={1.25}>
           This page isn’t yours
         </T>
         <T size={14} tone="muted" style={{ textAlign: "center", maxWidth: 420 }}>
@@ -218,7 +218,7 @@ function Message({ title, line, testID }: { title: string; line: string; testID:
   return (
     <Screen testID={testID}>
       <View style={{ flex: 1, backgroundColor: colors.pageSurface, alignItems: "center", justifyContent: "center", padding: 24, gap: 10 }}>
-        <T size={22} serif line={1.25}>
+        <T size={22} serif weight="600" line={1.25}>
           {title}
         </T>
         <T size={14} tone="muted" style={{ textAlign: "center", maxWidth: 420 }}>

@@ -178,3 +178,11 @@ export function previewFor(key: string | undefined): PreviewEntry | undefined {
   if (key === undefined) return undefined;
   return PREVIEWS.find((preview) => preview.key === key);
 }
+
+/**
+ * A preview's title as a reader sees it: the step code ("A-04 · ") is for the
+ * design canvas, not the page.
+ */
+export function plainPreviewTitle(title: string): string {
+  return title.replace(/^[A-Z0-9][A-Z0-9-]* · /, "");
+}

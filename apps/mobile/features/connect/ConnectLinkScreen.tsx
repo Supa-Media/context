@@ -1,15 +1,14 @@
 import { useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
+import { FlowPage } from "../design/components/FlowPage";
 import { FormError } from "../design/components/Input";
 import { Text } from "../design/components/Text";
-import { clamp, leading, pointerType as t } from "../design/tokens";
+import { leading, pointerType as t, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { InvitePage, Title } from "../invite/InviteScreen";
 import { firstParam } from "../invite/invite";
 import { loginHref } from "../auth/redirect";
 import { useSwitchAccount } from "../auth/useSwitchAccount";
@@ -36,8 +35,6 @@ import { leaveForConsent } from "./leaveForConsent";
 export function ConnectLinkScreen() {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
   const params = useLocalSearchParams<{ provider?: string | string[]; token?: string | string[] }>();
   const provider = providerParam(params.provider);
   const token = firstParam(params.token);
@@ -52,44 +49,43 @@ export function ConnectLinkScreen() {
 
   // A route that is not a known provider, or has no token, is the expired page: nothing to sign in for.
   if (provider === null || token === null) {
-    return <Ending titleSize={titleSize} testID="connect-link-expired" />;
+    return <Ending testID="connect-link-expired" />;
   }
   if (auth.isLoading) return <View style={styles.ground} />;
   if (!auth.isAuthenticated) return <Redirect href={loginHref(connectHref(provider, token))} />;
   if (info === undefined) {
     return (
-      <InvitePage testID="connect-link-page">
-        <Card>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">Opening your link…</Text>
-          </View>
-        </Card>
-      </InvitePage>
+      <View style={styles.loading} testID="connect-link-page">
+        <ActivityIndicator color={colors.text2} size="small" />
+        <Text style={styles.muted}>Opening your link…</Text>
+      </View>
     );
   }
-  if (info.state === "expired") return <Ending titleSize={titleSize} testID="connect-link-expired" />;
+  if (info.state === "expired") return <Ending testID="connect-link-expired" />;
   if (info.state === "not_yours") {
     return (
-      <InvitePage testID="connect-link-page">
-        <View testID="connect-link-not-yours">
-          <Title size={titleSize}>This link is for someone else</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            Sign in as the person it was sent to, then open it again.
-          </Text>
-        </View>
+      <FlowPage
+        title="This link is for someone else"
+        lede={
+          <View testID="connect-link-not-yours">
+            <Text style={styles.lede}>Sign in as the person it was sent to, then open it again.</Text>
+          </View>
+        }
+        testID="connect-link-page"
+      >
         <Button
+          kind="primary"
+          size="lg"
           label="Sign in as someone else"
-          variant="accent"
-          style={styles.switchAccount}
+          style={{ alignSelf: "stretch" }}
           onPress={() => switchAccount(loginHref(connectHref(provider, token)))}
           testID="connect-link-switch-account"
         />
-      </InvitePage>
+      </FlowPage>
     );
   }
 
-  if (info.state !== "ready") return <Ending titleSize={titleSize} testID="connect-link-expired" />;
+  if (info.state !== "ready") return <Ending testID="connect-link-expired" />;
 
   const copy = connectLinkCopy({
     providerName: info.providerName,
@@ -122,59 +118,71 @@ export function ConnectLinkScreen() {
   };
 
   return (
-    <InvitePage testID="connect-link-page">
-      <View testID="connect-link-ready">
-        <Title size={titleSize}>{copy.title}</Title>
-        <Text variant="heroSub" style={styles.sub}>
-          {copy.line}
-        </Text>
-        {copy.already === null ? null : (
-          <Text variant="rowSub" style={styles.sub} testID="connect-link-already">
-            {copy.already}
-          </Text>
-        )}
-        {copy.unavailableLine === null ? null : (
-          <Text variant="heroSub" style={styles.sub} testID="connect-link-unavailable">
-            {copy.unavailableLine}
-          </Text>
-        )}
-      </View>
-      {failure === null ? null : <FormError headline={failure} style={styles.error} />}
+    <FlowPage
+      title={copy.title}
+      lede={
+        <View testID="connect-link-ready">
+          <Text style={styles.lede}>{copy.line}</Text>
+          {copy.already === null ? null : (
+            <Text variant="rowSub" style={styles.lede} testID="connect-link-already">
+              {copy.already}
+            </Text>
+          )}
+          {copy.unavailableLine === null ? null : (
+            <Text style={styles.lede} testID="connect-link-unavailable">
+              {copy.unavailableLine}
+            </Text>
+          )}
+        </View>
+      }
+      testID="connect-link-page"
+    >
+      {failure === null ? null : <FormError headline={failure} />}
       {copy.button === null ? null : (
         <Button
+          kind="primary"
+          size="lg"
           label={copy.button}
-          variant="accent"
-          style={styles.switchAccount}
+          style={{ alignSelf: "stretch" }}
           disabled={busy}
           onPress={() => void onContinue()}
           trailing={busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
           testID="connect-link-continue"
         />
       )}
-    </InvitePage>
+    </FlowPage>
   );
 }
 
 /** The link that cannot be used any more, in one line. */
-function Ending({ titleSize, testID }: { titleSize: number; testID: string }) {
+function Ending({ testID }: { testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <InvitePage testID={testID}>
-      <View>
-        <Title size={titleSize}>Link expired</Title>
-        <Text variant="heroSub" style={styles.sub}>
-          {EXPIRED_LINK_MESSAGE}
-        </Text>
-      </View>
-    </InvitePage>
+    <FlowPage
+      title="Link expired"
+      lede={<Text style={styles.lede}>{EXPIRED_LINK_MESSAGE}</Text>}
+      testID={testID}
+    />
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ground: { flex: 1, backgroundColor: colors.ground },
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-    error: { marginTop: 16 },
-    switchAccount: { marginTop: 24 },
+    loading: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+      backgroundColor: colors.ground,
+      paddingHorizontal: space.x5,
+    },
+    muted: { fontSize: t.ui, color: colors.muted, textAlign: "center" },
+    lede: {
+      marginTop: space.x2,
+      fontSize: t.body,
+      lineHeight: leading(t.body, 1.55),
+      color: colors.text2,
+      textAlign: "center",
+    },
   });

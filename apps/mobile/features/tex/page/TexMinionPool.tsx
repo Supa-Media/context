@@ -8,7 +8,7 @@ import type { Overview, Slot } from "./texPageTypes";
 import type { SlotPlace } from "./texMachineTypes";
 import { at12, freeRange } from "./texMachineFormat";
 import { busyLine } from "./texPageFormat";
-import { DotLine, Glyph, RowLink } from "./TexMachineParts";
+import { StateLine, Glyph, RowLink } from "./TexMachineParts";
 import { radii } from "../../design/tokens/radii";
 
 /**
@@ -113,7 +113,7 @@ function placeGlyph(place: SlotPlace): "cloud" | "terminal" | "laptop" {
 }
 
 /**
- * `● Seyi's MacBook Pro · 4` with its busy count on the right, or the offline
+ * `Seyi's MacBook Pro · 4` with its busy count on the right, or the offline
  * line. A connected machine's head opens its settings; Tex's cloud has none
  * to open (Dev, 2026-11-04: "not for Tex Cloud minions but for connected
  * devices there should be a click link to go to the settings and configure").
@@ -141,9 +141,9 @@ function PlaceHead({ place, busy, go }: { place: SlotPlace; busy: number; go: Vi
       </View>
       <View style={styles.placeRight}>
         {place.offline ? (
-          <DotLine tone="off" size={13}>
+          <StateLine size={13}>
             {place.since ? `Offline since ${at12(place.since)}` : "Offline"}
-          </DotLine>
+          </StateLine>
         ) : (
           <T size={13} tone="muted">
             {`${busy} busy`}
@@ -169,7 +169,7 @@ function FreeCard({ place, slots }: { place: SlotPlace; slots: Slot[] }) {
     <View style={styles.free} testID={`tex-pool-free-${place.key}`}>
       <Figure mood="rest" size={52} />
       <View style={styles.freeText}>
-        <T size={11} weight="600" tone="muted" upper>
+        <T size={13} weight="600" tone="muted">
           {freeRange(first, last)}
         </T>
         <T size={15} weight="600" tone="muted">

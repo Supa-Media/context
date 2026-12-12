@@ -2,8 +2,8 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
 import { ListBox, SectionHead, SubPage, T, useWide } from "./TexPageParts";
-import { Button, ButtonRow, Chevron, DotLine, GlyphSquare, Pips, RowLink } from "./TexMachineParts";
-import { at12, dotOf, poolFoot, rowLine, rowRight } from "./texMachineFormat";
+import { Button, ButtonRow, Chevron, StateLine, GlyphSquare, Pips, RowLink } from "./TexMachineParts";
+import { at12, poolFoot, rowLine, rowRight } from "./texMachineFormat";
 import type { Machine, MachinesPage as MachinesData } from "./texMachineTypes";
 import { useTexMachines } from "./useTexPage";
 
@@ -56,7 +56,7 @@ export function MachinesPage(props: ViewProps) {
                   <T size={14} weight="500" numberOfLines={1}>
                     {pairing.name}
                   </T>
-                  <DotLine tone="warn">{`Wants to connect · asked ${at12(pairing.at)}`}</DotLine>
+                  <StateLine>{`Wants to connect · asked ${at12(pairing.at)}`}</StateLine>
                 </View>
                 <View style={styles.right}>
                   <RowLink label="Review" onPress={connect} testID="tex-machine-review-pairing" />
@@ -107,7 +107,7 @@ function MachineRow({ m, wide, go }: { m: Machine; wide: boolean; go: Go }) {
         <T size={14} weight="500" numberOfLines={1}>
           {m.name}
         </T>
-        <DotLine tone={dotOf(m.state)}>{rowLine(m)}</DotLine>
+        <StateLine>{rowLine(m)}</StateLine>
       </View>
       <View style={styles.right}>
         {pending ? (

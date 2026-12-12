@@ -6,7 +6,6 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
-import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { fonts, leading, pointerType as t, space, tracking } from "../design/tokens";
@@ -165,7 +164,6 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
 
   return (
     <View style={styles.ground} testID="guest-note">
-      <StageBackdrop />
       <CenteredScroll>
         <View style={styles.wrap}>
           <Text variant="mark" style={styles.mark}>

@@ -1,8 +1,8 @@
 import { StyleSheet, View } from "react-native";
 import { Text } from "../design/components/Text";
-import { fonts, leading, pointerType as t, radii, space, tracking } from "../design/tokens";
+import { fonts, leading, pointerType as t, space, tracking } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
-import { EXPIRED_BODY, EXPIRED_TITLE, invitedLine, inviterInitial, type JoinVariant } from "./joinInvite";
+import { EXPIRED_BODY, EXPIRED_TITLE, invitedLine, type JoinVariant } from "./joinInvite";
 
 /**
  * The top of `/join/<token>`, above `/login`'s own email field: who invited
@@ -15,9 +15,9 @@ export function JoinHeading({ variant }: { variant: JoinVariant }) {
   if (variant.kind === "expired") {
     return (
       <View testID="join-expired">
-        <View style={styles.mark} aria-hidden>
-          <Text style={styles.markText}>!</Text>
-        </View>
+        <Text style={styles.markText} aria-hidden>
+          !
+        </Text>
         <Text role="heading" aria-level={1} style={styles.pitch}>
           {EXPIRED_TITLE}
         </Text>
@@ -31,9 +31,6 @@ export function JoinHeading({ variant }: { variant: JoinVariant }) {
   return (
     <View testID="join-invite">
       <View style={styles.inviter}>
-        <View style={styles.face} aria-hidden>
-          <Text style={styles.faceText}>{inviterInitial(variant.inviterHandle)}</Text>
-        </View>
         <Text variant="rowSub" style={styles.inviterText}>
           {invitedLine(variant.inviterHandle)}
         </Text>
@@ -47,27 +44,9 @@ export function JoinHeading({ variant }: { variant: JoinVariant }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    inviter: { flexDirection: "row", alignItems: "center", gap: space.x2, marginBottom: space.x3 },
-    face: {
-      width: 24,
-      height: 24,
-      borderRadius: radii.pill,
-      backgroundColor: colors.surface3,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    faceText: { fontSize: t.meta, fontWeight: "600", color: colors.text2 },
+    inviter: { marginBottom: space.x2 },
     inviterText: { color: colors.text2 },
-    mark: {
-      width: 28,
-      height: 28,
-      borderRadius: radii.pill,
-      backgroundColor: colors.surface3,
-      alignItems: "center",
-      justifyContent: "center",
-      marginBottom: space.x3,
-    },
-    markText: { color: colors.warn, fontWeight: "700" },
+    markText: { color: colors.warn, fontWeight: "700", marginBottom: space.x2 },
     pitch: {
       fontFamily: fonts.display,
       fontSize: t.h2,

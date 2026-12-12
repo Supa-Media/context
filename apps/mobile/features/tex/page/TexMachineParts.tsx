@@ -3,39 +3,23 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Circle, G, Path, Rect, Svg } from "react-native-svg";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { T, useWide } from "./TexPageParts";
-import type { DotTone } from "./texMachineFormat";
 import { radii } from "../../design/tokens/radii";
 import { Button as SharedButton } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 
 /**
- * The few pieces the machine screens add to the Tex page's own parts, each the
- * artboard kit's class of the same name (`tex-machines-artboards/kit/kit.css`):
- * `.dot`, `.pips`, `.stepper`, `.btn`, `.meter`, `.notice`, and the 26px
- * tinted icon square the strip tiles already use. A component never names a
- * colour; the tokens do.
+ * The few pieces the machine screens add to the Tex page's own parts: `.pips`,
+ * `.stepper`, `.btn`, `.meter`, `.notice`, the status line and the glyph. A
+ * component never names a colour; the tokens do. No dots, no capsules, no
+ * tinted boxes: a state is said in words, a message is a plain line.
  */
 
-/** `.dot`: a machine's state, 7 across. */
-export function Dot({ tone, testID }: { tone: DotTone; testID?: string }) {
-  const colors = useColors();
-  const bg = tone === "ok" ? colors.ok : tone === "warn" ? colors.warn : colors.heroDim;
-  return <View testID={testID} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: bg, opacity: tone === "off" ? 0.6 : 1 }} />;
-}
-
-/** A line of type led by its state dot: `● Online · Mac app · 1h 40m of 4h today`. */
-export function DotLine({ tone, children, size = 13, testID }: { tone: DotTone; children: ReactNode; size?: number; testID?: string }) {
-  // The dot sits on the first text line, not the middle of a wrapped paragraph.
-  const dotTop = Math.round((size * 1.5 - 7) / 2);
+/** A status line in words, muted: `Online · Mac app · 1h 40m of 4h today`. The words carry the state. */
+export function StateLine({ children, size = 13, testID }: { children: ReactNode; size?: number; testID?: string }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 4, minWidth: 0 }} testID={testID}>
-      <View style={{ marginTop: dotTop }}>
-        <Dot tone={tone} />
-      </View>
-      <T size={size} tone="muted" style={{ flexShrink: 1 }}>
-        {children}
-      </T>
-    </View>
+    <T size={size} tone="muted" style={{ flexShrink: 1 }} testID={testID}>
+      {children}
+    </T>
   );
 }
 
@@ -108,9 +92,13 @@ export function Stepper({
   );
 }
 
-export type ButtonLook = "primary" | "outline" | "danger" | "quiet";
+export type ButtonLook = "primary" | "outline" | "quiet";
 
-/** `.btn`: 36 high, radius 8. One `primary` per screen. */
+/**
+ * The shared Button: `primary` is the one solid action on a screen, everything
+ * else is an outline (`quiet`). Red is never used here: it is for the final
+ * confirm of a delete that cannot be undone, and no machine screen has one.
+ */
 export function Button({
   label,
   onPress,
@@ -166,39 +154,26 @@ export function Meter({ fraction, full = false, testID }: { fraction: number; fu
   );
 }
 
-/** `.notice`: a warn block that says what is wrong, with at most one way out. The status dot above says it is a warning, so the block has no dot of its own. */
+/** `.notice`: what is wrong, as a plain line of type, with at most one way out under it. No box, no fill. */
 export function Notice({ children, action, testID }: { children: ReactNode; action?: ReactNode; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.notice} testID={testID}>
-      <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
-        <T size={14} line={1.5}>
-          {children}
-        </T>
-        {action ? <View style={{ alignSelf: "flex-start" }}>{action}</View> : null}
-      </View>
+    <View style={{ gap: 10, alignSelf: "stretch" }} testID={testID}>
+      <T size={14} line={1.5} tone="text2">
+        {children}
+      </T>
+      {action ? <View style={{ alignSelf: "flex-start" }}>{action}</View> : null}
     </View>
   );
 }
 
 export type MachineGlyph = "laptop" | "terminal" | "cloud" | "lock";
 
-/** The 26px tinted icon square, as the strip tiles draw it; the cloud's is grey, since it is not one of yours. */
+/** The row's glyph, drawn bare (no tinted square); the cloud's is muted, since it is not one of yours. */
 export function GlyphSquare({ glyph, quiet = false, size = 26 }: { glyph: MachineGlyph; quiet?: boolean; size?: number }) {
   const colors = useColors();
   const stroke = quiet ? colors.muted : colors.accent;
   return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: radii.sm,
-        backgroundColor: quiet ? colors.surface3 : colors.accentDim,
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
-    >
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
       <Glyph glyph={glyph} color={stroke} size={Math.round(size * 0.58)} />
     </View>
   );
@@ -266,20 +241,8 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderColor: colors.lineStrong,
       borderRadius: radii.sm,
-      backgroundColor: colors.surface2,
       flexShrink: 0,
     },
     stepEnd: { width: 30, alignItems: "center", justifyContent: "center", height: 28 },
     stepValue: { minWidth: 30, paddingHorizontal: 4, alignItems: "center", borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.line, height: 28, justifyContent: "center" },
-    notice: {
-      flexDirection: "row",
-      gap: 10,
-      alignItems: "flex-start",
-      borderWidth: 1,
-      borderColor: colors.warnBorder,
-      backgroundColor: colors.warnWash,
-      borderRadius: radii.card,
-      paddingVertical: 12,
-      paddingHorizontal: 14,
-    },
   });

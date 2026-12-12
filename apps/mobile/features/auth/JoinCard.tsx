@@ -4,7 +4,7 @@ import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { leading, pointerType as t, radii, space } from "../design/tokens";
+import { leading, pointerType as t, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
 import { landAfterSignIn } from "./landing";
@@ -82,7 +82,8 @@ export function JoinCard({
             />
             <Button
               label="Continue"
-              variant="accent"
+              kind="primary"
+              size="lg"
               disabled={submitting || !canSubmit}
               onPress={() => void flow.submitEmail()}
               trailing={spinner}
@@ -149,12 +150,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     card: {
       gap: space.x2,
-      padding: space.x4,
       marginBottom: space.x5,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
       maxWidth: 520,
     },
     row: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, alignItems: "center" },

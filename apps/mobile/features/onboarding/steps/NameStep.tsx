@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
+import type { ReactNode } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { FormError } from "../../design/components/Input";
+import { FormError, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { fonts, leading, pointerType as t, radii } from "../../design/tokens";
+import { fonts, leading, pointerType as t } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
   isPreviewable,
@@ -15,7 +15,6 @@ import {
 } from "../name";
 import type { OnboardingController } from "../useOnboarding";
 import { HeardChips } from "./HeardChips";
-import { useFieldFont } from "../../design/fieldFont";
 
 /**
  * A-03 — claim your handle.
@@ -54,8 +53,6 @@ export function NameStep({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
-  const [focused, setFocused] = useState(false);
   const { name, setName, nameStatus: status, claiming, claimFailure } = controller;
   const rejection = claimFailure?.nameRejection;
   const feedback =
@@ -68,46 +65,37 @@ export function NameStep({
   return (
     <View>
       {/*
-        A-03's field: the `@` inside the box, and "✓ Available" at its end
-        rather than on a line of its own — the answer sits where the question
-        was typed. Every other answer (taken, reserved, malformed, a refusal
-        from the server) still gets the full sentence under the field, because
-        those are the ones that need explaining.
+        A-03's field: the `@` leads the boxed field, and "✓ Available" follows it
+        as plain green words, so the answer sits where the question was typed.
+        Every other answer (taken, reserved, malformed, a refusal from the
+        server) still gets the full sentence under the field, because those are
+        the ones that need explaining.
       */}
-      <View style={[styles.box, focused && styles.boxFocused, feedback?.tone === "crit" && styles.boxError]}>
-        <Text style={[styles.at, fieldFont]} aria-hidden>
-          @
+      <TextField
+        label="Your handle"
+        labelHidden
+        accessibilityLabel="Your handle"
+        leading={<Text style={styles.at}>@</Text>}
+        value={name}
+        onChangeText={setName}
+        placeholder="yourname"
+        placeholderTextColor={colors.muted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username"
+        maxLength={NAME_MAX_LENGTH}
+        editable={!claiming}
+        onSubmitEditing={() => {
+          if (controller.canClaim) void controller.claim();
+        }}
+        hint={`Lowercase letters, numbers and hyphens. ${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters.`}
+        testID="welcome-name"
+      />
+      {available ? (
+        <Text style={styles.available} role="status" testID="welcome-name-available">
+          ✓ Available
         </Text>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="yourname"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          maxLength={NAME_MAX_LENGTH}
-          editable={!claiming}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onSubmitEditing={() => {
-            if (controller.canClaim) void controller.claim();
-          }}
-          accessibilityLabel="Your handle"
-          aria-describedby="welcome-name-hint"
-          aria-invalid={feedback?.tone === "crit"}
-          style={[styles.input, fieldFont]}
-          testID="welcome-name"
-        />
-        {available ? (
-          <Text style={styles.available} role="status" testID="welcome-name-available">
-            ✓ Available
-          </Text>
-        ) : null}
-      </View>
-      <Text variant="foot" style={styles.hint} nativeID="welcome-name-hint">
-        {`Lowercase letters, numbers and hyphens. ${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters.`}
-      </Text>
+      ) : null}
 
       {feedback && !available ? (
         <Text
@@ -139,13 +127,15 @@ export function NameStep({
 
       <View style={styles.actions}>
         <Button
+          kind="primary"
+          size="lg"
           label={
             claiming ? "Claiming…" : status.kind === "available" ? `Claim @${status.normalized}` : "Claim your handle"
           }
-          variant="accent"
           disabled={!controller.canClaim}
           onPress={() => void controller.claim()}
           trailing={claiming ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+          style={styles.full}
           testID="welcome-name-submit"
         />
       </View>
@@ -172,41 +162,10 @@ function Consequence({ label, value, first = false }: { label: string; value: st
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    box: {
-      marginTop: 10,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.md,
-      backgroundColor: colors.well,
-      paddingHorizontal: 14,
-    },
-    boxFocused: { borderColor: colors.accent },
-    boxError: { borderColor: colors.crit },
-    at: { fontFamily: fonts.mono, fontSize: t.lede, color: colors.muted },
-    input: {
-      flex: 1,
-      minWidth: 0,
-      paddingVertical: 12,
-      fontFamily: fonts.mono,
-      fontSize: t.lede,
-      color: colors.text,
-      outlineStyle: "none",
-    } as object,
-    available: { fontSize: t.meta, fontWeight: "600", color: colors.okText },
-    hint: { marginTop: 6, color: colors.muted },
+    at: { fontSize: t.lede, color: colors.muted },
+    available: { marginTop: 8, fontSize: t.meta, fontWeight: "600", color: colors.okText },
     feedback: { marginTop: 8 },
-    consequences: {
-      marginTop: 22,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.md,
-      backgroundColor: colors.well,
-      paddingVertical: 16,
-      paddingHorizontal: 18,
-    },
+    consequences: { marginTop: 22 },
     consequence: { paddingVertical: 8, gap: 3 },
     consequenceRule: { borderTopWidth: 1, borderTopColor: colors.line },
     consequenceLabel: { color: colors.text2 },
@@ -214,4 +173,5 @@ const makeStyles = (colors: Colors) =>
     permanent: { marginTop: 16, lineHeight: leading(12.5, 1.5), color: colors.text2 },
     failure: { marginTop: 16 },
     actions: { marginTop: 20, alignSelf: "stretch" },
+    full: { alignSelf: "stretch" },
   });

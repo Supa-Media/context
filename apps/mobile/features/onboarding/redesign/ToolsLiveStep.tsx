@@ -1,9 +1,10 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { FlowLabel } from "../../design/components/FlowPage";
+import { StatusWords } from "../../design/components/StatusWords";
 import { TextLink } from "../../design/components/TextLink";
-import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
-import { fonts, leading, radii, space, tracking } from "../../design/tokens";
+import { fonts, leading, space } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 
@@ -40,9 +41,9 @@ export function ToolsLiveStep({
   return (
     <View>
       <View style={styles.hero}>
-        <Pill tone={connected ? "ok" : "warn"} dashed={!connected}>
+        <StatusWords tone={connected ? "ok" : "waiting"}>
           {connected ? "Live" : "Waiting for a first call"}
-        </Pill>
+        </StatusWords>
         <Text style={styles.headline}>
           {connected
             ? "Your tools are talking to your context."
@@ -55,9 +56,7 @@ export function ToolsLiveStep({
         </Text>
       </View>
 
-      <Text variant="eyebrow" style={styles.head}>
-        Live event log
-      </Text>
+      <FlowLabel>Live event log</FlowLabel>
       <View style={styles.log}>
         {events.length === 0 ? (
           <View style={styles.empty}>
@@ -73,9 +72,16 @@ export function ToolsLiveStep({
 
       <View style={styles.actions}>
         {connected ? (
-          <Button label="Continue" variant="accent" onPress={onContinue} testID="welcome-live-continue" />
+          <Button
+            label="Continue"
+            kind="primary"
+            size="lg"
+            style={styles.fullWidth}
+            onPress={onContinue}
+            testID="welcome-live-continue"
+          />
         ) : (
-          <TextLink label="Skip for now" onPress={onContinue} testID="welcome-live-continue" />
+          <TextLink label="Skip for now" tone="quiet" onPress={onContinue} testID="welcome-live-continue" />
         )}
         {!connected && (
           <Text variant="foot" style={styles.hint}>
@@ -104,29 +110,21 @@ function EventRow({ event }: { event: LiveEvent }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     hero: {
-      paddingVertical: space.x5,
+      paddingVertical: space.x3,
       alignItems: "flex-start",
       gap: space.x3,
     },
     headline: {
-      fontFamily: fonts.display,
-      fontSize: t.h2,
-      lineHeight: leading(22, 1.2),
+      fontFamily: fonts.reading,
+      fontSize: t.h3,
+      lineHeight: leading(t.h3, 1.25),
       fontWeight: "600",
       color: colors.text,
-      letterSpacing: tracking(22, -0.02),
     },
     body: { color: colors.text2, lineHeight: leading(12.5, 1.7) },
-    head: { marginTop: space.x3, marginBottom: space.x2 },
-    log: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.md,
-      backgroundColor: colors.surface2,
-      overflow: "hidden",
-    },
+    log: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     empty: {
-      padding: space.x5,
+      paddingVertical: space.x4,
     },
     emptyText: { color: colors.muted, lineHeight: leading(12.5, 1.6) },
     eventRow: {
@@ -134,7 +132,6 @@ const makeStyles = (colors: Colors) =>
       alignItems: "flex-start",
       gap: space.x3,
       paddingVertical: space.x2,
-      paddingHorizontal: space.x4,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.line,
     },
@@ -152,11 +149,12 @@ const makeStyles = (colors: Colors) =>
       lineHeight: leading(12.5, 1.55),
     },
     client: { fontWeight: "600", color: colors.text },
-    mono: { fontFamily: fonts.mono, color: colors.accent },
+    mono: { fontFamily: fonts.mono, color: colors.text2 },
     dim: { color: colors.muted },
     actions: {
-      marginTop: space.x6,
+      marginTop: space.x5,
       gap: space.x3,
     },
+    fullWidth: { alignSelf: "stretch" },
     hint: { color: colors.muted, lineHeight: leading(12.5, 1.6) },
   });

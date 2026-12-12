@@ -4,9 +4,11 @@ import { Link } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { Banner } from "../design/components/Banner";
 import { writeClipboard } from "../design/clipboard";
+import { ViewSwitch } from "../console/files/folderPage/Head";
+import type { FolderPageView } from "../console/files/folderPage/model";
 import { Button } from "../design/components/Button";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { fonts, leading, pointerType as t } from "../design/tokens";
+import { fonts, leading, pointerType as t, space } from "../design/tokens";
 import { PLATFORM_ORIGIN } from "../site/host";
 import {
   AGENT_CARD_LEAD,
@@ -49,27 +51,22 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
           </Link>
         </View>
 
-        <RNText role="heading" aria-level={1} style={[styles.title, narrow ? styles.titleNarrow : null]}>
+        <RNText role="heading" aria-level={1} style={styles.title}>
           {INSTALL_TITLE}
         </RNText>
         <RNText style={styles.lead}>{INSTALL_LEAD}</RNText>
 
-        <View style={styles.tabs} accessibilityRole="tablist">
-          {INSTALL_SECTIONS.map((s) => {
-            const on = s.tab === tab;
-            return (
-              <Pressable
-                key={s.tab}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                onPress={() => setTab(s.tab)}
-                style={[styles.tab, on ? styles.tabOn : null]}
-                testID={`install-tab-${s.tab}`}
-              >
-                <RNText style={[styles.tabText, on ? styles.tabTextOn : null]}>{narrow ? s.shortLabel : s.label}</RNText>
-              </Pressable>
-            );
-          })}
+        {/* ViewSwitch is typed for the folder's views; the install tabs ride the same pencil underline. */}
+        <View style={styles.tabs}>
+          <ViewSwitch
+            view={tab as unknown as FolderPageView}
+            onChange={(next) => setTab(next as unknown as InstallTab)}
+            compact={narrow}
+            views={INSTALL_SECTIONS.map((s) => ({
+              view: s.tab as unknown as FolderPageView,
+              label: narrow ? s.shortLabel : s.label,
+            }))}
+          />
         </View>
 
         {section.intro ? <RNText style={[styles.body, styles.intro]}>{section.intro}</RNText> : null}
@@ -97,13 +94,9 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
         ) : null}
 
         <View style={styles.agent} testID="install-agent">
-          <View style={styles.agentHead}>
-            <View style={{ flex: 1, minWidth: 200, gap: 4 }}>
-              <RNText style={styles.agentTitle}>{AGENT_CARD_TITLE}</RNText>
-              <RNText style={styles.small}>{AGENT_CARD_LEAD}</RNText>
-            </View>
-            <CopyButton text={agentInstructions(tab)} label="Copy instructions" primary style={{ alignSelf: "center" }} testID="install-agent-copy" />
-          </View>
+          <RNText style={styles.agentTitle}>{AGENT_CARD_TITLE}</RNText>
+          <RNText style={styles.small}>{AGENT_CARD_LEAD}</RNText>
+          <CopyButton text={agentInstructions(tab)} label="Copy instructions" testID="install-agent-copy" />
           <Pressable onPress={() => setShowPrompt((v) => !v)} accessibilityRole="button" testID="install-agent-toggle">
             <RNText style={[styles.small, styles.link]}>{showPrompt ? "Hide them" : "Show them"}</RNText>
           </Pressable>
@@ -202,19 +195,14 @@ const makeStyles = (colors: Colors) =>
     wrap: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 16, paddingTop: 24, paddingBottom: 72 },
     nav: { minHeight: 44, flexDirection: "row", alignItems: "center", marginBottom: 40 },
     brand: { fontFamily: fonts.display, fontSize: t.lede, fontWeight: "600", color: colors.text, textDecorationLine: "none" },
-    title: { fontFamily: fonts.reading, fontSize: t.page, lineHeight: leading(t.page, 1.2), fontWeight: "500", color: colors.text, marginBottom: 8 },
-    titleNarrow: { fontSize: t.title, lineHeight: leading(t.title, 1.2) },
+    title: { fontFamily: fonts.reading, fontSize: t.title, lineHeight: leading(t.title, 1.25), fontWeight: "600", letterSpacing: -0.3, color: colors.text, marginBottom: 8 },
     lead: { fontFamily: fonts.body, fontSize: t.body, lineHeight: leading(t.body, 1.5), color: colors.text2, marginBottom: 24, maxWidth: 580 },
-    tabs: { flexDirection: "row", gap: 4, padding: 4, borderRadius: radii.card, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, marginBottom: 22 },
-    tab: { flex: 1, alignItems: "center", paddingVertical: 8, paddingHorizontal: 6, borderRadius: radii.sm },
-    tabOn: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong },
-    tabText: { fontFamily: fonts.body, fontSize: t.ui, color: colors.text2 },
-    tabTextOn: { color: colors.text, fontWeight: "600" },
+    tabs: { marginBottom: 22 },
     intro: { marginBottom: 18 },
     steps: { gap: 20 },
     step: { flexDirection: "row", gap: 12 },
-    num: { width: 24, height: 24, borderRadius: radii.card, backgroundColor: colors.accentDim, alignItems: "center", justifyContent: "center", marginTop: 1 },
-    numText: { fontFamily: fonts.body, fontSize: t.ui, fontWeight: "600", color: colors.accent },
+    num: { width: 16 },
+    numText: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: leading(t.lede, 1.45), color: colors.muted },
     stepBody: { flex: 1, minWidth: 0, gap: 6 },
     stepTitle: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: leading(t.lede, 1.45), fontWeight: "600", color: colors.text },
     body: { fontFamily: fonts.body, fontSize: t.lede, lineHeight: leading(t.lede, 1.5), color: colors.text2 },
@@ -225,8 +213,9 @@ const makeStyles = (colors: Colors) =>
     codeText: { flex: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },
     codeWrap: { overflowWrap: "anywhere" } as object,
     codeCopy: { flexShrink: 0 },
-    agent: { marginTop: 28, padding: 18, gap: 10, borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
-    agentHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
+    aside: { marginTop: 20 },
+    // A flat section: a hairline above it, no box, no fill, no radius.
+    agent: { marginTop: space.x7, paddingTop: space.x7, gap: space.x3, borderTopWidth: 1, borderTopColor: colors.line },
     agentTitle: { fontFamily: fonts.body, fontSize: t.h3, fontWeight: "600", color: colors.text },
     prompt: { fontFamily: fonts.mono, fontSize: t.meta, lineHeight: leading(t.meta, 1.6), color: colors.text2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radii.sm, padding: 12 },
     foot: { marginTop: 24, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },

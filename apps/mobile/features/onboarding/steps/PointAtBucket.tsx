@@ -69,9 +69,11 @@ export function PointAtBucket({
       ) : (
         <View style={styles.actions}>
           <Button
+            kind="primary"
+            size="lg"
             label="Point at my bucket →"
-            variant="accent"
             onPress={() => setOpen(true)}
+            style={styles.full}
             testID="point-at-bucket-open"
           />
           {onPickFree ? (
@@ -86,18 +88,20 @@ export function PointAtBucket({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     lede: { color: colors.text2, fontSize: t.lede, lineHeight: leading(15, 1.6), marginBottom: space.x5 },
+    // A hairline box with no fill; the one to press carries the 1px ink edge.
     card: {
       borderWidth: 1,
-      borderRadius: radii.card,
+      borderRadius: radii.control,
       paddingVertical: 18,
       paddingHorizontal: 18,
       marginBottom: 10,
       gap: 4,
     },
-    cardOn: { borderColor: colors.accent, backgroundColor: colors.hintWash },
-    cardQuiet: { borderColor: colors.line, backgroundColor: colors.well },
+    cardOn: { borderColor: colors.text },
+    cardQuiet: { borderColor: colors.line },
     cardTitle: { fontSize: t.lede, fontWeight: "600", color: colors.text },
     cardSub: { color: colors.text2 },
     form: { marginTop: space.x4 },
-    actions: { marginTop: space.x4, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
+    actions: { marginTop: space.x4, alignSelf: "stretch", alignItems: "center", gap: 14 },
+    full: { alignSelf: "stretch" },
   });

@@ -4,7 +4,7 @@ import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { fonts, leading, pointerType as t, radii, space } from "../design/tokens";
+import { fonts, leading, pointerType as t, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import type { EmailSignIn } from "./useEmailSignIn";
 
@@ -25,9 +25,6 @@ export function WaitlistResult({ flow }: { flow: EmailSignIn }) {
 
   return (
     <View style={styles.wrap} testID="waitlist-result">
-      <View style={styles.mark} aria-hidden>
-        <Text style={styles.markText}>✓</Text>
-      </View>
       <Text role="heading" aria-level={2} style={styles.title}>
         {joined ? "You're on the list" : "You're already on the list"}
       </Text>
@@ -49,7 +46,7 @@ export function WaitlistResult({ flow }: { flow: EmailSignIn }) {
           />
           <Button
             label="Send"
-            variant="decision"
+            kind="quiet"
             disabled={answer.trim().length === 0}
             onPress={() => void flow.sendUseFor(answer)}
             style={styles.send}
@@ -70,15 +67,6 @@ export function WaitlistResult({ flow }: { flow: EmailSignIn }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     wrap: { gap: space.x2 },
-    mark: {
-      width: 28,
-      height: 28,
-      borderRadius: radii.pill,
-      backgroundColor: colors.surface3,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    markText: { color: colors.warn, fontWeight: "700" },
     title: { fontFamily: fonts.display, fontSize: t.h3, fontWeight: "600", color: colors.text },
     body: { color: colors.text2, lineHeight: leading(12.5, 1.5) },
     strong: { fontWeight: "600", color: colors.text },

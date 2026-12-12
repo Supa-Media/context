@@ -1,3 +1,4 @@
+import { FlowLabel } from "../design/components/FlowPage";
 import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View, type TextInput } from "react-native";
 import { Button } from "../design/components/Button";
@@ -248,13 +249,13 @@ export function VaultAddForm({
         <View style={styles.section}>
           {secret ? (
             <>
-              <Text variant="eyebrow">Fields</Text>
+              <FlowLabel>Fields</FlowLabel>
               <Text variant="rowSub">
                 Name each one the way your code reads it. Leave any environment blank that doesn't use it.
               </Text>
             </>
           ) : fields.length > 0 ? (
-            <Text variant="eyebrow">More fields</Text>
+            <FlowLabel>More fields</FlowLabel>
           ) : null}
           <VaultFieldsEditor
             fields={fields}

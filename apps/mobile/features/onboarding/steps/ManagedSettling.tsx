@@ -1,9 +1,6 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Dot } from "../../design/components/Dot";
-import { Card, Row } from "../../design/components/Card";
-import { FormError, Notice } from "../../design/components/Input";
-import { Pill } from "../../design/components/Pill";
+import { FormError } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { leading, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -29,6 +26,10 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
  * A bar implies a percentage, and there is no honest one here: the wait is a
  * webhook that arrives when it arrives. Naming the steps says what is
  * happening, which is what somebody who has just paid is actually asking.
+ *
+ * The steps are words, in a plain list with no fill and no dots: the one in
+ * progress in text with a small spinner beside it, the ones done muted, the
+ * ones still to come muted too.
  *
  * ## Three outcomes, and they are not the same screen
  *
@@ -96,23 +97,27 @@ export function ManagedSettling({
           next={state.failure.body}
           style={styles.failure}
         />
-        <Row style={styles.actions}>
+        <View style={styles.actions}>
           {state.failure.canRetry ? (
             <Button
+              kind="primary"
+              size="lg"
               label="Try again"
-              variant="decision"
               onPress={onRetry}
+              style={styles.full}
               testID="managed-settling-retry"
             />
           ) : null}
           <Button
+            kind="quiet"
+            size="lg"
             label="Connect storage I own"
-            // Equal weight beside "Try again": both are real answers.
-            variant="decision"
+            // Both are real answers: the second is drawn as a quiet outline, not a second solid button.
             onPress={onUseOwnStorage}
+            style={styles.full}
             testID="managed-settling-own"
           />
-        </Row>
+        </View>
         <Text variant="foot" style={styles.foot}>
           {uncharged ? "If a second attempt fails too, get in touch and we will set it up by hand."
             : "If a second attempt fails too, get in touch and we will set it up by hand. You should not pay for storage you are not using — tell us if you connect your own and we will stop the subscription."}
@@ -144,18 +149,11 @@ export function ManagedSettling({
 
   return (
     <View>
-      <View style={styles.head}>
-        {free ? null : (
-          <Pill tone="ok" leading={<Dot tone="ok" />}>
-            {state.stagingFreeStorage ? "Staging" : "Paid"}
-          </Pill>
-        )}
-        <Text variant="rowTitle" role="status">
-          {state.slow
-            ? "Still working"
-            : free ? "Almost ready" : state.stagingFreeStorage ? "Creating staging storage" : "Payment received"}
-        </Text>
-      </View>
+      <Text variant="rowTitle" role="status">
+        {state.slow
+          ? "Still working"
+          : free ? "Almost ready" : state.stagingFreeStorage ? "Creating staging storage" : "Payment received"}
+      </Text>
       <Text variant="rowSub" style={styles.lede}>
         {state.slow
           ? "Still creating and verifying your storage; this can take up to 2 minutes. " +
@@ -165,38 +163,31 @@ export function ManagedSettling({
             : `Setting up storage for ${contextName}. Your workspace opens in a few seconds, and your folders appear there.`}
       </Text>
 
-      <Card style={styles.card}>
-        <View style={styles.steps} testID="managed-settling-steps">
-          {steps.map((step) => (
-            <View key={step.label} style={styles.stepRow}>
-              {step.state === "working" ? (
-                <ActivityIndicator size="small" color={colors.text2} style={styles.mark} />
-              ) : (
-                <View style={styles.mark}>
-                  <Dot tone={step.state === "done" ? "ok" : "neutral"} />
-                </View>
-              )}
-              <Text
-                variant="rowSub"
-                style={[styles.stepLabel, step.state === "waiting" && styles.waiting]}
-              >
-                {step.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </Card>
+      <View style={styles.steps} testID="managed-settling-steps">
+        {steps.map((step) => (
+          <View key={step.label} style={styles.stepRow}>
+            {step.state === "working" ? (
+              <ActivityIndicator size="small" color={colors.text2} style={styles.spinner} />
+            ) : null}
+            <Text
+              variant="rowSub"
+              style={[
+                styles.stepLabel,
+                step.state === "working" ? styles.current : styles.muted,
+              ]}
+            >
+              {step.label}
+            </Text>
+          </View>
+        ))}
+      </View>
 
       {state.slow ? (
-        <View>
-          <Notice style={styles.card} testID="managed-settling-slow">
-            <Text variant="rowSub">
-              {free ? "We are keeping this screen here until your workspace is ready."
-                : uncharged ? "We are keeping this screen here until the bucket confirms that it is usable."
-                : "Your payment is safe and nothing has been lost; we are keeping this screen here until the bucket itself confirms that it is usable."}
-            </Text>
-          </Notice>
-        </View>
+        <Text variant="rowSub" style={styles.slow} testID="managed-settling-slow">
+          {free ? "We are keeping this screen here until your workspace is ready."
+            : uncharged ? "We are keeping this screen here until the bucket confirms that it is usable."
+            : "Your payment is safe and nothing has been lost; we are keeping this screen here until the bucket itself confirms that it is usable."}
+        </Text>
       ) : null}
     </View>
   );
@@ -204,15 +195,16 @@ export function ManagedSettling({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    head: { flexDirection: "row", alignItems: "center", gap: space.x3, flexWrap: "wrap" },
     lede: { marginTop: space.x3, lineHeight: leading(12.5, 1.7) },
-    card: { marginTop: space.x4 },
-    steps: { gap: space.x3 },
+    steps: { marginTop: space.x4, gap: space.x3 },
     stepRow: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    mark: { width: 16, alignItems: "center" },
+    spinner: { width: 16 },
     stepLabel: { flex: 1, minWidth: 0 },
-    waiting: { color: colors.muted },
-    actions: { marginTop: space.x4, gap: space.x3, flexWrap: "wrap" },
+    current: { color: colors.text },
+    muted: { color: colors.muted },
+    slow: { marginTop: space.x4, lineHeight: leading(12.5, 1.6), color: colors.text2 },
+    actions: { marginTop: space.x4, gap: space.x3, alignSelf: "stretch" },
+    full: { alignSelf: "stretch" },
     failure: { marginBottom: space.x2 },
     foot: { marginTop: space.x4, lineHeight: leading(12.5, 1.7), color: colors.muted },
   });

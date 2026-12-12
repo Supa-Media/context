@@ -34,7 +34,6 @@ import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
 import { Card } from "../design/components/Card";
 import { CenteredScroll } from "../design/components/CenteredScroll";
-import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
 import { radii } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -295,7 +294,6 @@ export function ShareScreen({
 
   return (
     <View style={styles.ground} testID="share-page">
-      <StageBackdrop />
       <CenteredScroll>
         {view.kind === "loading" ? <Loading /> : null}
         {view.kind === "unavailable" ? <Unavailable /> : null}
@@ -328,7 +326,6 @@ function SiteSignIn({ onContinue }: { onContinue: () => void }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.ground} testID="share-site-sign-in">
-      <StageBackdrop />
       <CenteredScroll>
         <Card>
           <View style={styles.unavailable}>

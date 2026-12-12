@@ -1,7 +1,6 @@
 import { StyleSheet, View, type ViewStyle } from "react-native";
-import { Card } from "../design/components/Card";
 import { Fact } from "../design/components/Fact";
-import { Pill } from "../design/components/Pill";
+import { FlowLabel } from "../design/components/FlowPage";
 import { Text } from "../design/components/Text";
 import { leading } from "../design/tokens";
 import { CONTEXT_OVERVIEW_FACTS, CONTEXT_OVERVIEW_FOOT } from "./copy";
@@ -27,19 +26,19 @@ export function ContextOverview({
 }) {
   return (
     <View style={style} testID={testID}>
-      <Text variant="eyebrow">What Context is</Text>
-      <Card style={styles.card}>
+      <FlowLabel>What Context is</FlowLabel>
+      <View style={styles.list}>
         {CONTEXT_OVERVIEW_FACTS.map((fact) => (
           <Fact
             key={fact.title}
             title={fact.title}
             body={fact.body}
             trailing={
-              fact.status === undefined ? null : <Pill tone="neutral">{fact.status}</Pill>
+              fact.status === undefined ? null : <Text variant="foot">{fact.status}</Text>
             }
           />
         ))}
-      </Card>
+      </View>
       <Text variant="foot" style={styles.foot}>
         {CONTEXT_OVERVIEW_FOOT}
       </Text>
@@ -48,6 +47,7 @@ export function ContextOverview({
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: 9, gap: 13 },
+  // Plain facts on the page, no card round them (the mock's flat rows).
+  list: { marginTop: 9, gap: 13 },
   foot: { marginTop: 10, lineHeight: leading(12.5, 1.6) },
 });

@@ -2,9 +2,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { Text } from "../design/components/Text";
-import { space } from "../design/tokens";
+import { FlowPage } from "../design/components/FlowPage";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { joinScreenFor } from "./joinInvite";
 import { LoginScreen } from "./LoginScreen";
@@ -33,19 +31,15 @@ function JoinLoading() {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.ground}>
-      <CenteredScroll testID="join-loading">
-        <View style={styles.row}>
-          <ActivityIndicator color={colors.text2} size="small" />
-          <Text variant="rowSub">Checking this invite…</Text>
-        </View>
-      </CenteredScroll>
-    </View>
+    <FlowPage title="Checking this invite…" testID="join-loading">
+      <View style={styles.row}>
+        <ActivityIndicator color={colors.text2} size="small" />
+      </View>
+    </FlowPage>
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = (_colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    row: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.x2, paddingVertical: 48 },
+    row: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   });

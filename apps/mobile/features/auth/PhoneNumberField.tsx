@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { Text } from "../design/components/Text";
+import { INPUT_HEIGHT } from "../design/components/Input";
 import { fonts, pointerType as t, radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { useFieldFont } from "../design/fieldFont";
@@ -74,7 +75,7 @@ export function PhoneNumberField({
 
   return (
     <View>
-      <Text variant="eyebrow" nativeID={`${testID}-label`} style={styles.label}>
+      <Text nativeID={`${testID}-label`} style={styles.label}>
         Phone number
       </Text>
       <View style={[styles.row, focused && styles.rowFocused]}>
@@ -173,14 +174,16 @@ export function PhoneNumberField({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    label: { marginBottom: 6 },
+    // A sentence-case label over the box, as a flow page's group label is.
+    label: { marginBottom: 6, fontSize: t.ui, fontWeight: "600", color: colors.muted },
+    // The boxed field at the large size: 48 tall, a hairline, the container corner, no fill.
     row: {
+      height: INPUT_HEIGHT.lg,
       flexDirection: "row",
       alignItems: "stretch",
       borderWidth: 1,
       borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.well,
+      borderRadius: radii.control,
       overflow: "hidden",
     },
     rowFocused: { borderColor: colors.accent },
