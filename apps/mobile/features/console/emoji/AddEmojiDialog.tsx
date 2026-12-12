@@ -15,6 +15,7 @@ import { CUSTOM_EMOJI_MAX_BYTES, CUSTOM_EMOJI_NAME, customEmojiNameFrom } from "
 import { Button, PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
 import { TextField } from "../../design/components/Input";
+import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { fonts, radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { EmojiHostContext, SlackmojiResult } from "../files/emoji/host";
@@ -138,20 +139,15 @@ export function AddEmojiDialog({
   return (
     <Dialog title="Add a custom emoji" onClose={() => onClose(null)}>
       {canSearch ? (
-        <View style={styles.tabs} role="tablist">
-          {(["upload", "slackmojis"] as const).map((key) => (
-            <PressRow
-              key={key}
-              role="tab"
-              selected={tab === key}
-              accessibilityLabel={key === "upload" ? "Upload" : "Search Slackmojis"}
-              onPress={() => setTab(key)}
-              style={[styles.tab, tab === key ? styles.tabOn : null]}
-            >
-              <Text variant="mini">{key === "upload" ? "Upload" : "Search Slackmojis"}</Text>
-            </PressRow>
-          ))}
-        </View>
+        <ViewSwitch
+          options={[
+            { value: "upload", label: "Upload" },
+            { value: "slackmojis", label: "Search Slackmojis" },
+          ]}
+          value={tab}
+          onChange={setTab}
+          label="Where the picture comes from"
+        />
       ) : null}
 
       {tab === "upload" ? (
@@ -277,9 +273,6 @@ function contentTypeOf(fileName: string): string {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    tabs: { flexDirection: "row", gap: 16, borderBottomWidth: 1, borderColor: colors.lineStrong },
-    tab: { paddingVertical: 8, borderBottomWidth: 2, borderColor: "transparent" },
-    tabOn: { borderColor: colors.accent },
     uploadRow: { flexDirection: "row", gap: 16, alignItems: "center" },
     drop: {
       width: 160,

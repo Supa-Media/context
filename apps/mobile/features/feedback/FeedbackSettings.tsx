@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { useConvexAuth } from "convex/react";
 import { Button } from "../design/components/Button";
 import { Grow, Row } from "../design/components/Card";
+import { PageTitle } from "../design/components/PageTitle";
 import { Switch } from "../design/components/Switch";
 import { Text } from "../design/components/Text";
 import { space } from "../design/tokens";
@@ -52,9 +53,9 @@ export function FeedbackSettings({ workspaceId = null, endpoint = null }: { work
 
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("feedback")}
-      </Text>
+      </PageTitle>
       <Text variant="paneSub" style={styles.sub}>
         Context is in early beta. These help us find and fix problems. They follow your
         account to every device you sign in on.

@@ -14,8 +14,9 @@ import { useMemo, useState } from "react";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { StyleSheet, View } from "react-native";
 import { formatValue } from "../../../../../mcp/src/data/formula/index.js";
+import { PageTitle } from "../../../design/components/PageTitle";
 import { Text } from "../../../design/components/Text";
-import { pointerType, radii, touchType } from "../../../design/tokens";
+import { pointerType, radii } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { properties, splitNote } from "../frontmatter";
 import { areasFolderNow, dataFolderNow } from "../jobIcons/jobFoldersNow";
@@ -159,9 +160,9 @@ export function MetricNoteView({
   return (
     <View style={[styles.wrap, { paddingLeft: gutter, paddingRight: gutter }]} testID="metric-note-view">
       {headed ? null : (
-        <Text style={[styles.title, compact && styles.titleCompact]} role="heading" aria-level={1}>
+        <PageTitle compact={compact} level={1} style={styles.title}>
           {metric.name}
-        </Text>
+        </PageTitle>
       )}
       <PropsGrid rows={rows} compact={compact} />
       {worked.now && live ? (
@@ -217,8 +218,7 @@ function formatShown(value: number | null, status: string, format: string): stri
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     wrap: { paddingTop: 4, paddingBottom: 8 },
-    title: { fontSize: pointerType.title, lineHeight: 38, fontWeight: "600", letterSpacing: -0.6, color: colors.text, marginTop: 4, marginBottom: 14 },
-    titleCompact: { fontSize: touchType.title, lineHeight: 34 },
+    title: { marginTop: 4, marginBottom: 14 },
     problem: { fontSize: pointerType.meta, lineHeight: 18, color: colors.critText },
     inputs: { flexDirection: "row", alignItems: "center", gap: 6 },
     sep: { fontSize: pointerType.meta, color: colors.muted },

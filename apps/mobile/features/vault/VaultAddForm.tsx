@@ -6,7 +6,7 @@ import { Text } from "../design/components/Text";
 import { leading } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { DotenvPaste } from "./DotenvPaste";
-import { Segmented } from "./Segmented";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SuggestionList } from "./SuggestionList";
 import { suggestSites } from "./apiHostSuggest";
 import { SecretInput } from "./SecretInput";
@@ -162,7 +162,8 @@ export function VaultAddForm({
 
   return (
     <View style={[styles.form, flush && styles.flush]}>
-      <Segmented
+      <ViewSwitch
+        role="radiogroup"
         label="What you're saving"
         options={[
           { value: "login", label: "Login" },

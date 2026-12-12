@@ -17,6 +17,7 @@ import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
+import { ViewSwitch } from "../../../../design/components/ViewSwitch";
 import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel, timeLabel } from "../../mail/model";
@@ -66,11 +67,11 @@ export interface BotPanelProps {
 }
 
 type Tab = "activity" | "works" | "routines" | "mail";
-const TABS: readonly { id: Tab; label: string }[] = [
-  { id: "activity", label: "Activity" },
-  { id: "works", label: "Works in" },
-  { id: "routines", label: "Routines" },
-  { id: "mail", label: "Mail" },
+const TABS: readonly { value: Tab; label: string }[] = [
+  { value: "activity", label: "Activity" },
+  { value: "works", label: "Works in" },
+  { value: "routines", label: "Routines" },
+  { value: "mail", label: "Mail" },
 ];
 
 export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run }: BotPanelProps) {
@@ -236,15 +237,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         cloud={live !== null && settings.runsOn === "cloudflare"}
         {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
 
-      <View style={styles.tabs} role="tablist">
-        {TABS.map((each) => (
-          <Pressable key={each.id} role="tab" aria-selected={tab === each.id} onPress={() => setTab(each.id)} style={[styles.tab, tab === each.id && styles.tabOn]} testID={`bot-panel-tab-${each.id}`}>
-            <Text variant="treeMeta" style={tab === each.id ? styles.tabWordOn : styles.muted}>
-              {each.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <ViewSwitch options={TABS} value={tab} onChange={setTab} label="Bot details" optionTestID={(value) => `bot-panel-tab-${value}`} />
 
       <View style={styles.body}>
         {tab === "activity" ? (

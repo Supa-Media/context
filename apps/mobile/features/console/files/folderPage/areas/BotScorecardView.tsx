@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
+import { ViewSwitch } from "../../../../design/components/ViewSwitch";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { detailRows, feedbackCounts, feedbackIn, headline, SCORECARD_PERIODS, type BotFeedback, type BotScorecard, type ScorecardPeriod } from "./botScorecard";
@@ -24,20 +25,14 @@ export function BotScorecardView({ card, feedback, now, open }: { card: BotScore
   return (
     <>
       <View style={styles.box} testID="bot-panel-scorecard">
-        <View style={styles.switch} accessibilityRole="tablist" testID="bot-panel-period">
-          {SCORECARD_PERIODS.map((each) => (
-            <Pressable
-              key={each.id}
-              onPress={() => setPeriod(each.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: period === each.id }}
-              style={[styles.segment, period === each.id ? styles.segmentOn : null]}
-              testID={`bot-panel-period-${each.id}`}
-            >
-              <Text variant="treeMeta" style={period === each.id ? styles.text : styles.muted}>{each.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <ViewSwitch
+          options={SCORECARD_PERIODS.map((each) => ({ value: each.id, label: each.label }))}
+          value={period}
+          onChange={setPeriod}
+          label="Period"
+          testID="bot-panel-period"
+          optionTestID={(value) => `bot-panel-period-${value}`}
+        />
         {card === undefined ? null : <Lead card={card} period={period} now={now} details={details} onToggle={() => setDetails(!details)} />}
       </View>
       {feedback === undefined ? null : <FeedbackCard items={feedbackIn(feedback, period, now)} period={period} open={open} />}
@@ -108,9 +103,6 @@ function FeedbackCard({ items, period, open }: { items: readonly BotFeedback[]; 
 function makeStyles(colors: Colors) {
   return StyleSheet.create({
     box: { gap: space.x2, padding: space.x3, borderRadius: radii.card, backgroundColor: colors.chipFill },
-    switch: { flexDirection: "row", alignSelf: "flex-start", gap: 2, padding: 2, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line },
-    segment: { minHeight: 32, paddingHorizontal: space.x3, justifyContent: "center", borderRadius: radii.card },
-    segmentOn: { backgroundColor: colors.line },
     lead: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     big: { color: colors.text },
     more: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },

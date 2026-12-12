@@ -590,16 +590,16 @@ export function FolderPage({
   const headShift = rankedPeek === null ? 0 : rankedPeek.marginLeft;
   // A phone's ranked List with a row open is the row's page alone: the head and the switch give way to it (the mock's "full screen with back").
   const phonePanelOpen = listPanel !== null;
+  const headBoard = wideBoard !== null && beside === null && allTasks.length > 0;
 
   return (
     <>
       {phonePanelOpen ? null : (
-      <View style={headShift === 0 ? undefined : { marginLeft: headShift }}>
+      <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : undefined}>
       <FolderHead
         large={compact}
         plain={plainHead}
         countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
-        pageTitle={ranked || (drawsRedesign && tracks)}
         title={summary?.title ?? fallbackTitle}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}

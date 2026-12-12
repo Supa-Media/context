@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
+import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
 import { type Colors, useColors, useThemedStyles } from "../../design/theme";
 import { space } from "../../design/tokens";
@@ -97,9 +98,9 @@ export function TrashPage({
     <View style={styles.page} testID="trash-page">
       <View style={styles.head}>
         <View style={styles.headText}>
-          <Text variant="paneTitle" role="heading" aria-level={1}>
+          <PageTitle compact={compact} level={1}>
             {trashCopy.heading}
-          </Text>
+          </PageTitle>
           <Text variant="hint" style={styles.lede}>
             {trashCopy.lede(listing?.keepDays ?? 30)}
             <Text variant="hint" style={styles.bold}>{trashCopy.ledeBold}</Text>
