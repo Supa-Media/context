@@ -30,6 +30,14 @@ export interface EnvironmentSummary {
   readonly repos: readonly string[];
 }
 
+/**
+ * The environment a link names (`?environment=web-app`, `bot_run`'s secret-link), or null: one valid file name, never
+ * a list. Only the name rides in a link; the value is pasted on the form it opens.
+ */
+export function environmentFromQuery(raw: unknown): string | null {
+  return typeof raw === "string" && validName(raw) ? raw : null;
+}
+
 /** The folder a card's environments live in: beside its bot folders. */
 export function environmentFolderOf(cardPath: string): string | null {
   const path = environmentPathOf(cardPath, "x");

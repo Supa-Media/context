@@ -194,8 +194,14 @@ test("an environment's network secrets: the agent lists and removes them and get
   assert.doesNotMatch(said(listed), /net-secret/);
 
   const link = answer(await call({ op: "secret-link", bot: "ledger", environment: "web" }));
-  assert.equal(link.link, "https://app.example.com/note/@team/bots/nora/ledger");
-  assert.match(link.next, /Environment row/);
+  // The Bots page, which lists the person's environments, naming the one whose Add secret form the app opens.
+  assert.equal(link.link, "https://app.example.com/note/@team/bots?environment=web");
+  assert.match(link.next, /Add secret form/);
+  for (const environment of ["Web", "web/../x", "web?x=1", "-web", "", 7, "about"]) {
+    const refused = await call({ op: "secret-link", bot: "ledger", environment });
+    assert.equal(refused.isError, true, `environment ${JSON.stringify(environment)}`);
+    assert.match(said(refused), /^invalid:/);
+  }
 
   // A value offered through the door is refused, under any op.
   for (const ask of [{ op: "secret", bot: "ledger", environment: "web", host: "x.example.com", secret: VALUE }, { op: "secret-link", bot: "ledger", environment: "web", secret: VALUE }]) {

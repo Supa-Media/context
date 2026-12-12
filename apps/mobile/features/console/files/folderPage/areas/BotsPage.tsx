@@ -48,6 +48,7 @@ import { healthLine } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
 import { EnvironmentsList } from "./EnvironmentsList";
 import type { EnvironmentNotes } from "./EnvironmentPanel";
+import { useLinkedEnvironment } from "./linkedEnvironment";
 
 export interface BotsPageProps {
   root: string;
@@ -123,7 +124,7 @@ export function BotsPage(props: BotsPageProps) {
   const conversations = useMemo(() => conversationsOf(root, notes, bots, me), [root, notes, bots, me]);
   const [selected, setSelectedBot] = useState<string | null>(null);
   // An environment open in the side panel (null for a new one), from the Environments list or a bot's Environment row.
-  const [envOpen, setEnvOpen] = useState<{ name: string | null } | null>(null);
+  const [envOpen, setEnvOpen] = useState<{ name: string | null; addSecret?: boolean } | null>(null);
   const setSelected = (slug: string | null) => {
     if (slug !== null) setEnvOpen(null);
     setSelectedBot(slug);
@@ -157,6 +158,18 @@ export function BotsPage(props: BotsPageProps) {
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
   const threads = useThreads(threadPaths, read);
+
+  // A secret link (`bot_run` secret-link, `?environment=web-app`): that environment opens once, on its Add secret form.
+  // A name the page doesn't hold leaves the page as it is.
+  const linked = useLinkedEnvironment();
+  const linkOpened = useRef(false);
+  const linkHeld = linked !== null && run !== undefined && listOnly === undefined && environments.some((each) => each.name === linked);
+  useEffect(() => {
+    if (!linkHeld || linkOpened.current) return;
+    linkOpened.current = true;
+    setSelectedBot(null);
+    setEnvOpen({ name: linked, addSecret: true });
+  }, [linkHeld, linked]);
 
   // The bot shows in the side panel where the page has one; on a phone it takes the page's place.
   const slot = useRef(panelSlot()).current;
@@ -200,7 +213,7 @@ export function BotsPage(props: BotsPageProps) {
   const envProps: EnvironmentHeld | null =
     envOpen === null || run === undefined || listOnly !== undefined
       ? null
-      : { name: envOpen.name, folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
+      : { name: envOpen.name, ...(envOpen.addSecret === true ? { addSecret: true } : {}), folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
   const panel =
     envProps !== null
       ? { env: envProps }

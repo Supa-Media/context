@@ -47,11 +47,13 @@ export interface EnvironmentPanelProps {
   compact: boolean;
   /** Drawn as the page on a phone: Back to the list in place of Close. */
   back?: string;
+  /** Opened from a secret link: its Network secrets show the Add secret form. */
+  addSecret?: boolean;
   onClose: () => void;
   onSaved: (name: string) => void;
 }
 
-export function EnvironmentPanel({ name, folder, environments, notes, run, bot, width, compact, back, onClose, onSaved }: EnvironmentPanelProps) {
+export function EnvironmentPanel({ name, folder, environments, notes, run, bot, width, compact, back, addSecret = false, onClose, onSaved }: EnvironmentPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const isNew = name === null;
@@ -158,7 +160,7 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
 
       <View style={styles.block}>
         <Text variant="eyebrow">Network secrets</Text>
-        <EnvironmentSecrets {...(run === undefined ? {} : { io: run })} bot={bot} environment={name ?? nameOf(form.title)} saved={!isNew} compact={compact} />
+        <EnvironmentSecrets {...(run === undefined ? {} : { io: run })} bot={bot} environment={name ?? nameOf(form.title)} saved={!isNew} compact={compact} startAdding={addSecret && !isNew} />
       </View>
 
       <TextField label="Setup script" multiline value={form.setup} onChangeText={(setup) => put({ setup })} autoCapitalize="none" autoCorrect={false} placeholder="pnpm install" style={[styles.mono, styles.tall]} hint="Runs before the bot starts, when its workspace is new or the script changed." testID="env-setup" />
