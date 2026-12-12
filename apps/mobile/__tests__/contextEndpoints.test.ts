@@ -259,16 +259,16 @@ describe("the Connections pane offers the URL that reaches each context", () => 
     expect(html).toContain(ENDPOINT);
     expect(html).toContain("https://mcp.context.test/@nora/mcp");
     expect(html).toContain("https://mcp.context.test/@juno/mcp");
-    expect(html).toContain("One connection reaches every context you belong to");
+    expect(html).toContain("One connection reaches every workspace you belong to");
     // And the named ones are offered as a starting point, never as the way in.
-    expect(html).toContain("start it in a particular context");
+    expect(html).toContain("start in one workspace");
   });
 
   test("one context is left exactly as it was", () => {
     const html = paneWith(CONTEXTS.slice(0, 1), "nora");
     expect(html).toContain(ENDPOINT);
     expect(html).not.toContain("@nora/mcp");
-    expect(html).not.toContain("start it in a particular context");
+    expect(html).not.toContain("start in one workspace");
   });
 
   /**

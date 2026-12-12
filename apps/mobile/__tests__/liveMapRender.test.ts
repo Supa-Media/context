@@ -157,7 +157,7 @@ describe("names from somebody else's bucket", () => {
       expect(t.startsWith("\u2068")).toBe(true);
       expect(t.endsWith("\u2069")).toBe(true);
     }
-    expect(text).toContain("INBOX");
+    expect(text).toContain("Inbox");
     engine.destroy();
   });
 
@@ -184,7 +184,7 @@ describe("the folders view", () => {
     canvas.ctx.calls.length = 0;
     const frame = engine.renderAt(NOW);
     const text = canvas.ctx.calls.filter((c) => c.op === "fillText").map((c) => String(c.args[0]));
-    const order = ["INBOX", "PROJECTS", "AREAS", "RESOURCES", "ARCHIVE"].map((l) => text.indexOf(l));
+    const order = ["Inbox", "Projects", "Areas", "Resources", "Archive"].map((l) => text.indexOf(l));
     for (const i of order) expect(i).toBeGreaterThanOrEqual(0);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(text).toContain("40");

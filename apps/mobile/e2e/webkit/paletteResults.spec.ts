@@ -20,7 +20,7 @@ test.describe("on a wide window", () => {
     await page.goto(SCREEN);
     await page.getByRole("textbox").fill("launch pricing plan");
     const rows = page.getByRole("option");
-    await expect(rows).toHaveCount(4);
+    await expect(rows).toHaveCount(8);
     const heights = await rows.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
     expect(new Set(heights)).toEqual(new Set([92]));
     await expect(page.getByTestId("palette-why").nth(1)).toHaveText("Has all 3 words");
@@ -59,7 +59,7 @@ test.describe("on a phone", () => {
   test("rows keep their three lines, with no preview and no Tab", async ({ page }) => {
     await page.goto(SCREEN);
     await page.getByRole("textbox").fill("launch pricing plan");
-    await expect(page.getByRole("option")).toHaveCount(4);
+    await expect(page.getByRole("option")).toHaveCount(8);
     await expect(page.getByTestId("note-preview")).toHaveCount(0);
     await expect(page.getByTestId("palette-narrow-tree")).toHaveCount(0);
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);

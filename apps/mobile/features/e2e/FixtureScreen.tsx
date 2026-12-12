@@ -27,6 +27,7 @@ import { CastStudioFixture } from "./CastStudioFixture";
 import { LiveMapFixture } from "./LiveMapFixture";
 import { SharedLinkFixture } from "./SharedLinkFixture";
 import { SharedInboxFixture } from "./SharedInboxFixture";
+import { ConnectionsFixture } from "./ConnectionsFixture";
 import { PhoneCheckScreen } from "../auth/PhoneCheckScreen";
 import { PaletteFilterFixture } from "./PaletteFilterFixture";
 import { PaletteResultsFixture } from "./PaletteResultsFixture";
@@ -213,6 +214,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "shared") return <SharedInboxFixture at={first(params.at)} />;
   // `/invite` with three invitations: the shared Card on a real screen.
   if (first(params.screen) === "invites") return <InvitesFixture />;
+  // The Connections page with seven invented AI apps, for a dense screenshot. See its own header.
+  if (first(params.screen) === "connections") return <ConnectionsFixture />;
   if (first(params.screen) === "shared-link") return <SharedLinkFixture anyone={first(params.anyone) !== "no"} folder={first(params.at) === "folder"} />;
 
   /*
