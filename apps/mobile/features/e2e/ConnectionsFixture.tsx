@@ -93,7 +93,7 @@ export function ConnectionsFixture() {
   return (
     <AppFrame
       account={account("avatar")}
-      status={<StatusBar segments={[{ id: "path", text: "Connections", tone: "quiet", mono: true }]} />}
+      status={<StatusBar segments={[{ id: "path", text: "Connections", tone: "quiet" }]} />}
     >
       <View style={{ flex: 1, height: "100%", backgroundColor: colors.ground }}>
         <ScrollView contentContainerStyle={{ padding: space.x8 }}>
