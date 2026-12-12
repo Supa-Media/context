@@ -122,8 +122,11 @@ with the recommended picks).
   ceiling of 128 intercepts caps the list.
 - **Network secrets** are vault entries the person saves in the bot's Environment row (`/app/bots/run` op `secret`):
   one per person, environment and host, header `Authorization` with `Bearer` unless they say otherwise. An agent
-  lists them (hosts and headers, never values), removes one, or gets a link to that row (`bot_run` ops `secrets`,
-  `secret-remove`, `secret-link`); a value offered through the door is refused.
+  lists them (hosts and headers, never values), removes one, or gets a link to add one (`bot_run` ops `secrets`,
+  `secret-remove`, `secret-link`); a value offered through the door is refused. The link is the Bots page beside the
+  person's environments with `?environment=<name>`, which opens that environment's Add secret form with Value focused
+  (Dev, 2026-12-12: "as long as it gives me a simple link to put in the value"); only the name rides in it, and a name
+  the page doesn't hold opens the page as it is.
 - **Repos, setup and variables** reach the run as environment variables, never arguments: before the bot starts,
   each repo is cloned shallow into `~/work/<repo>` (fast-forwarded where a kept workspace has it), and the setup
   script runs as the bot with its output in `/tmp/run/setup.log`, for at most 10 minutes. A failure is the run's last

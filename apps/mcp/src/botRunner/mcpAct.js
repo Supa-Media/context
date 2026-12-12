@@ -14,13 +14,15 @@
  *
  * - `{op: "secrets", bot, environment}`: the environment's network secrets, hosts and headers only, never a value.
  * - `{op: "secret-remove", bot, environment, host}`: removes one.
- * - `{op: "secret-link", bot, environment}`: a link to the bot's page, where the person pastes a network secret in its
- *   Environment row. Like a key, a network secret never passes through an agent.
+ * - `{op: "secret-link", bot, environment}`: a link to the Bots page that holds the person's environments, naming the
+ *   environment (`?environment=<name>`), which the app opens on its Add secret form with Value focused. Like a key, a
+ *   network secret never passes through an agent, and never rides in the link: only the environment's name does.
  *
  * The run settings (runs on, harness, model, billing, plan, daily limit) are lines on the bot's card, which `write`
  * already changes.
  */
 
+import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import noteAppLink from "../../../../packages/shared/src/noteAppLink.cjs";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { toolError, toolText } from "../tools/results.js";
@@ -64,13 +66,16 @@ function answerOf(op, body) {
   return body;
 }
 
-/** A link to the bot's page: for its model key, or with `environment` for a network secret in its Environment row. */
+/**
+ * A link to the bot's page, for its model key; or with `environment`, to the Bots page beside the person's environments,
+ * which opens that environment on its Add secret form (`BotsPage.tsx` reads `?environment=`).
+ */
 async function keyLink(store, raw, session, { environment } = {}) {
   const allowed = environment === undefined ? ["op", "bot"] : ["op", "bot", "environment"];
   const extra = Object.keys(raw).filter((key) => !allowed.includes(key));
   if (extra.length > 0 || typeof raw.bot !== "string" || !BOT.test(raw.bot)) return toolError(`invalid: ${SHAPE}`);
-  if (environment !== undefined && (typeof environment !== "string" || !ENVIRONMENT.test(environment))) return toolError(`invalid: ${SHAPE}`);
-  const where = environment === undefined ? "paste the key in its Keys row" : `add a network secret for the ${environment} environment in its Environment row`;
+  if (environment !== undefined && (typeof environment !== "string" || !ENVIRONMENT.test(environment) || !botEnvironment.validName(environment))) return toolError(`invalid: ${SHAPE}`);
+  const where = environment === undefined ? "paste the key in its Keys row" : `paste a network secret for the ${environment} environment in its Add secret form`;
   if (!hasScope(session, SCOPE_READ)) return toolError("refused: this connection can't change how the bot runs");
   if (!runnerOn(store?.env)) return toolText(JSON.stringify(answerOf("key", { on: false })));
   const card = await runnerCard(store, raw.bot).catch(() => null);
@@ -78,9 +83,14 @@ async function keyLink(store, raw, session, { environment } = {}) {
   if (!card.mine) return toolError("refused: only the bot's own person changes how it runs.");
   const origin = typeof store?.appOrigin === "string" ? store.appOrigin : null;
   const slug = typeof session.workspaceSlug === "string" ? session.workspaceSlug : "";
-  const page = card.path.replace(/\/[^/]+$/, "");
+  // A key: the bot's own folder. A secret: the folder its environments sit beside (`<bots>/environments/<name>.md`).
+  const page = environment === undefined ? card.path.replace(/\/[^/]+$/, "") : (botEnvironment.environmentPathOf(card.path, environment) ?? card.path).replace(/\/environments\/[^/]+$/, "");
   if (origin === null || slug === "" || page === card.path) {
-    return toolText(JSON.stringify({ next: `Tell the person to open ${card.name} on the Bots page in Context and ${where}.` }));
+    return toolText(JSON.stringify({ next: environment === undefined ? `Tell the person to open ${card.name} on the Bots page in Context and ${where}.` : `Tell the person to open the ${environment} environment on the Bots page in Context and ${where}.` }));
+  }
+  if (environment !== undefined) {
+    const link = `${noteLinkUrl(origin, slug, page)}?environment=${encodeURIComponent(environment)}`;
+    return toolText(JSON.stringify({ link, next: `Give the person link: it opens the ${environment} environment's Add secret form, where they paste the value. Never ask them to paste it to you.` }));
   }
   return toolText(JSON.stringify({ link: noteLinkUrl(origin, slug, page), next: `Give the person link: it opens ${card.name}'s page, where they ${where}. Never ask them to paste it to you.` }));
 }
