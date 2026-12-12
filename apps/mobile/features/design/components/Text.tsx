@@ -323,6 +323,28 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.meta, 1.4),
     color: colors.muted,
   },
+  /**
+   * A page's title: the note page's heading, in Libron at 600 (the approved
+   * mock, Dec 9: "a folder page shares the note page's heading: a Libron
+   * title"). Every page, folder page and project draws it through `PageTitle`.
+   */
+  pageTitle: {
+    fontFamily: fonts.reading,
+    fontSize: t.title,
+    lineHeight: leading(t.title, 1.15),
+    fontWeight: "600",
+    letterSpacing: tracking(t.title, -0.01),
+    color: colors.text,
+  },
+  /** The same title on a phone. */
+  pageTitleTouch: {
+    fontFamily: fonts.reading,
+    fontSize: touchType.title,
+    lineHeight: leading(touchType.title, 1.15),
+    fontWeight: "600",
+    letterSpacing: tracking(touchType.title, -0.01),
+    color: colors.text,
+  },
   /** `.note h3`. */
   noteTitle: {
     fontFamily: fonts.display,

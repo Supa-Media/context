@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { AsideStrip } from "../console/aside/AsideStrip";
-import { MailPage } from "../console/mailPage/MailPage";
+import { MailPage, type MailPageFixtureProps } from "../console/mailPage/MailPage";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import type { MailNoteRow } from "../console/mailPage/model";
 import type { MailRead } from "../console/mailPage/receipts";
@@ -12,6 +12,7 @@ import { openAsk, parseMail } from "@context/shared/src/mail.cjs";
 import { mailQueryOf } from "../console/mailPage/mailQuery";
 import { wantThread } from "../console/mailPage/MailRouteContext";
 import { COMMENT_NOTES, commentInboxAsk } from "./commentInboxFixture";
+import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 
 /**
  * `screen=mail-page`: the Mail page beside the right rail's Mail button, on notes shaped like a busy shared
@@ -104,19 +105,9 @@ function searchOf(q: string) {
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-export function MailPageFixture() {
-  const colors = useColors();
-  const compact = densityFor(useWindowDimensions().width) === "compact";
-  const [open, setOpen] = useState(() => {
-    // A wide page opens on the artboard's comment for the reader; a phone starts on the list.
-    if (!compact) wantThread("comment:n-doc|k7f2");
-    return true;
-  });
-  const route = useMemo<MailRoute>(
-    () => ({ open, workspaceId: "ws-fixture", slug: "acme", me: "@ada", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
-    [open],
-  );
-  const fixture = useMemo(
+/** The fixture's notes, text, reads, search and comments door, as the Mail page takes them in place of the gateway. */
+export function useMailFixture(): MailPageFixtureProps {
+  return useMemo<MailPageFixtureProps>(
     () => ({
       load: async () => ({ notes: Object.keys(TEXTS).map(rowOf), complete: true }),
       io: {
@@ -133,6 +124,38 @@ export function MailPageFixture() {
     }),
     [],
   );
+}
+
+/** A wide page opens on the artboard's comment for the reader; a phone starts on the list. */
+function useOpenRoute(compact: boolean, fixture: MailPageFixtureProps): MailRoute {
+  const [open, setOpen] = useState(() => {
+    if (!compact) wantThread("comment:n-doc|k7f2");
+    return true;
+  });
+  return useMemo<MailRoute>(
+    () => ({ open, workspaceId: "ws-fixture", slug: "acme", me: "@ada", fixture, openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
+    [open, fixture],
+  );
+}
+
+/** `screen=mail-page&frame=1`: the whole app window with the file tree, and Agent Mail open in the document slot. */
+export function MailFrameFixture() {
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const fixture = useMailFixture();
+  const route = useOpenRoute(compact, fixture);
+  return (
+    <MailRouteProvider value={route}>
+      <AppFrameVisualFixture />
+    </MailRouteProvider>
+  );
+}
+
+export function MailPageFixture() {
+  const colors = useColors();
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const fixture = useMailFixture();
+  const route = useOpenRoute(compact, fixture);
+  const open = route.open;
   return (
     <MailRouteProvider value={route}>
       <View style={[styles.frame, { backgroundColor: colors.pageSurface }]}>

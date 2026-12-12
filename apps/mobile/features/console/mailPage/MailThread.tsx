@@ -21,7 +21,8 @@ import { botsVersion, subscribeBots } from "../faces/botIdentity";
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Button } from "../../design/components/Button";
-import { pointerType, radii, space } from "../../design/tokens";
+import { TextLink } from "../../design/components/TextLink";
+import { radii, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { UnboundFace } from "../faces/AgentIdentityFace";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -429,14 +430,12 @@ export function MailThread({
       <View style={[styles.head, onClose !== undefined && styles.headBar]}>
         <View style={styles.faces} aria-hidden>
           {people.slice(0, 3).map((name, at) => (
-            <View key={name} style={at === 0 ? undefined : styles.faceBehind}>
-              <OwnerFace face={faceOf(name, appOf(name))} size={at === 0 ? 34 : 24} />
-            </View>
+            <OwnerFace key={name} face={faceOf(name, appOf(name))} size={at === 0 ? 34 : 24} />
           ))}
         </View>
         <View style={styles.grow}>
           <Text variant="tree" style={styles.title} numberOfLines={1}>
-            {conversation.place.kind === "note" ? conversation.title : conversation.title}
+            {conversation.title}
           </Text>
           <Text variant="treeMeta" style={styles.muted} numberOfLines={conversation.pinned === true ? 2 : 1} testID="mail-people">
             {combined !== undefined ? `Combined history · ${combined.chats} ${combined.chats === 1 ? "chat" : "chats"}` : conversation.pinned === true ? BOARD_AUDIENCE : listedNames(people.map((name) => sideName(name, me)))}
@@ -503,11 +502,7 @@ export function MailThread({
                 {...(canWriteIn(event.path) && replies === undefined ? { onReply: () => setOpenRoot(key) } : {})}
               >
                 {source !== null && combined !== undefined ? (
-                  <Pressable onPress={() => combined.onSource(source)} accessibilityRole="link" style={styles.source} testID="mail-source">
-                    <Text variant="treeMeta" style={styles.sourceWord} numberOfLines={1}>
-                      {`in ${combined.sourceTitle(source)}`}
-                    </Text>
-                  </Pressable>
+                  <TextLink label={`in ${combined.sourceTitle(source)}`} onPress={() => combined.onSource(source)} testID="mail-source" />
                 ) : null}
                 {replies !== undefined ? (
                   <RepliesLink replies={replies} open={openRoot === key} faceOf={faceOf} onPress={() => setOpenRoot(openRoot === key ? null : key)} />
@@ -557,8 +552,6 @@ const makeStyles = (colors: Colors) =>
       marginTop: space.x1,
     },
     closed: { opacity: 0.55 },
-    source: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: space.x2, paddingVertical: 1, borderRadius: radii.pill, backgroundColor: colors.accentDim },
-    sourceWord: { color: colors.noteLink },
     thread: { flex: 1, minHeight: 0, minWidth: 0 },
     split: { flex: 1, flexDirection: "row", minHeight: 0 },
     head: {
@@ -571,13 +564,7 @@ const makeStyles = (colors: Colors) =>
       borderBottomColor: colors.line,
     },
     headBar: { height: MAIL_BAR, paddingVertical: 0 },
-    faces: { flexDirection: "row", alignItems: "flex-end" },
-    faceBehind: {
-      marginLeft: -10,
-      borderRadius: radii.pill,
-      borderWidth: 2,
-      borderColor: colors.pageSurface,
-    },
+    faces: { flexDirection: "row", alignItems: "flex-end", gap: space.x1 },
     back: { paddingHorizontal: space.x4, paddingTop: space.x2 },
     hover: { backgroundColor: colors.chrome },
     close: {
@@ -586,7 +573,8 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.control,
     },
     link: { color: colors.noteLink },
-    title: { fontWeight: "700", fontSize: pointerType.body },
+    // The thread's title: sans 17 semibold, like the side panel's h5 in the mock (rules.md), with the muted line under it.
+    title: { fontWeight: "600", fontSize: touchType.lede },
     muted: { color: colors.muted },
     grow: { flexGrow: 1, flexShrink: 1, gap: 2 },
     messages: { flex: 1 },
@@ -601,13 +589,7 @@ const makeStyles = (colors: Colors) =>
       paddingTop: 4,
       paddingBottom: space.x2,
     },
-    receiptFaces: { flexDirection: "row" },
-    receiptFaceBehind: {
-      marginLeft: -5,
-      borderRadius: radii.pill,
-      borderWidth: 1.5,
-      borderColor: colors.pageSurface,
-    },
+    receiptFaces: { flexDirection: "row", gap: 2 },
   });
 
 /**
@@ -631,15 +613,13 @@ function ReadReceipt({ receipt, faceOf }: { receipt: Receipt | "unread" | undefi
   return (
     <View style={styles.receipt} accessible accessibilityLabel={`${words}, ${time}`} testID="mail-read">
       <View style={styles.receiptFaces} aria-hidden>
-        {receipt.readers.slice(0, 3).map((reader, at) => (
-          <View key={`${reader.label}|${at}`} style={at === 0 ? undefined : styles.receiptFaceBehind}>
-            {reader.unbound !== undefined ? (
-              <UnboundFace person={reader.unbound} size={16} />
-            ) : (
-              <OwnerFace face={faceOf(reader.face.name, reader.face.app)} size={16} />
-            )}
-          </View>
-        ))}
+        {receipt.readers.slice(0, 3).map((reader, at) =>
+          reader.unbound !== undefined ? (
+            <UnboundFace key={`${reader.label}|${at}`} person={reader.unbound} size={16} />
+          ) : (
+            <OwnerFace key={`${reader.label}|${at}`} face={faceOf(reader.face.name, reader.face.app)} size={16} />
+          ),
+        )}
       </View>
       <Text variant="treeMeta" style={styles.muted}>{`${words} · ${time}`}</Text>
     </View>
