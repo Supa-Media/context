@@ -33,6 +33,14 @@ const LOOK: Record<StatusTone, SketchLook | null> = {
   yours: null,
 };
 
+/**
+ * An old Pill tone read as status words, for callers whose status data still names Pill tones (plugins, admin):
+ * ok is on track, warn is waiting, crit is blocked, and neutral or accent is a quiet fact (blue never means a status).
+ */
+export function statusToneOf(tone: "ok" | "warn" | "crit" | "neutral" | "accent"): StatusTone {
+  return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
+}
+
 /** The pencil mark a tone draws, or none. */
 export const statusMark = (tone: StatusTone): SketchLook | null => LOOK[tone];
 

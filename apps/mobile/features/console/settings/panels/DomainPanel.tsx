@@ -2,16 +2,15 @@ import { createContext, useContext, useState } from "react";
 import { useConvex } from "convex/react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Grow, Row } from "../../../design/components/Card";
 import { CopyField } from "../../../design/components/CopyField";
-import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, Notice, TextField } from "../../../design/components/Input";
 import { Menu } from "../../../design/components/Menu";
 import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import type { MenuItem } from "../../files/menu";
-import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useArming } from "../../useArming";
@@ -334,9 +333,9 @@ function DomainCard({
             {domain.hostname}
           </Text>
         </Grow>
-        <Pill tone={pill.tone} leading={<Dot tone={pill.tone} />} testID="domain-pill">
+        <StatusWords tone={statusToneOf(pill.tone)} testID="domain-pill">
           {pill.label}
-        </Pill>
+        </StatusWords>
       </Row>
 
       {domain.status === "active" ? (
@@ -403,9 +402,9 @@ function DomainCard({
 function WwwPill({ www }: { www: NonNullable<DomainView["www"]> }) {
   const pill = wwwPill(www);
   return (
-    <Pill tone={pill.tone} leading={<Dot tone={pill.tone} />} testID="domain-www-pill">
+    <StatusWords tone={statusToneOf(pill.tone)} testID="domain-www-pill">
       {pill.label}
-    </Pill>
+    </StatusWords>
   );
 }
 

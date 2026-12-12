@@ -6,11 +6,10 @@ import { useConvex } from "convex/react";
 import type { CheckoutOutcome } from "@context/shared";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../../../design/components/Button";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, Notice } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -329,12 +328,10 @@ export function PremiumBody({
             {returning?.working === true ? (
               <View style={styles.settlingPill}>
                 <ActivityIndicator size="small" />
-                <Pill tone="neutral">Setting up</Pill>
+                <StatusWords tone="quiet">Setting up</StatusWords>
               </View>
             ) : pill === null ? null : (
-              <Pill tone={pill.tone} leading={<Dot tone={pill.tone} />}>
-                {pill.label}
-              </Pill>
+              <StatusWords tone={statusToneOf(pill.tone)}>{pill.label}</StatusWords>
             )}
           </View>
 
