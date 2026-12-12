@@ -36,7 +36,10 @@ import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { runOfCard } from "./runSetup";
 import { BotSpend } from "./BotSpend";
-import { BotRunRows } from "./BotRunRows";
+import { BotRunRows, type RowAsk } from "./BotRunRows";
+import { RunHealthLine } from "./RunHealthLine";
+import { lastRunNote, type HealthFix } from "./runHealth";
+import { environmentFolderOf, environmentsIn } from "./environments";
 import { useBotRun } from "./useBotRun";
 import type { BotRunIO } from "./useBotRunIO";
 import { noteStarted, refreshBot, refreshedThisSession, refreshesVersion, startedMail, subscribeRefreshes } from "./refreshBot";
@@ -64,6 +67,10 @@ export interface BotPanelProps {
   onClose: () => void;
   /** The bot runner's IO, only while its flag is on for the reader: its spend and how it runs (`BotSpend.tsx`). */
   run?: BotRunIO;
+  /** Drawn as the page on a phone: a Back to the list in place of Close (the bot runner mocks, fix 6). */
+  back?: string;
+  /** Opens one of its person's environments in the Bots page's editor (null for a new one). */
+  editEnvironment?: (name: string | null) => void;
 }
 
 type Tab = "activity" | "works" | "routines" | "mail";
@@ -74,7 +81,7 @@ const TABS: readonly { value: Tab; label: string }[] = [
   { value: "mail", label: "Mail" },
 ];
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [tab, setTab] = useState<Tab>("activity");
@@ -102,6 +109,13 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const live = run !== undefined && runner.status?.on === true ? runner.status : null;
   const settings = bot.run ?? runOfCard({}, bot.card.bot);
   const writeRun = (changes: PropertyChanges) => chooseMany(bot.card.path, changes, false);
+  // The health line's fix for its cause: a Setup row opened, the newest run's transcript, or a fresh workspace.
+  const [ask, setAsk] = useState<RowAsk | null>(null);
+  const fix = (how: HealthFix) => {
+    if (how === "fresh") return runner.startFresh();
+    if (how === "last-run") return open(lastRunNote(bot.card.path, notes.map((note) => note.path)) ?? bot.card.path);
+    setAsk({ row: how === "reconnect" ? "billing" : "keys", reconnect: how === "reconnect", n: (ask?.n ?? 0) + 1 });
+  };
   // A conversation opens in Agent Mail where the console has it, else as its note (Dev2, 2026-11-26).
   const mailRoute = useMailRoute();
   const openMail = (path: string) => (mailRoute === undefined ? open(path) : mailRoute.openThread(path));
@@ -162,6 +176,12 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
   return (
     <View style={[styles.panel, { width }]} testID="bot-panel">
+      {back === undefined ? null : (
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
+          <Icon name="chevronLeft" size={20} color={colors.text} />
+          <Text variant="tree">{back}</Text>
+        </Pressable>
+      )}
       <View style={styles.head}>
         <OwnerFace face={faceOf(bot.name)} size={36} />
         <View style={styles.headText}>
@@ -172,9 +192,11 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             {`${(botLabel(bot.card.bot) || "Bot")}${bot.whose ? ` · ${bot.whose}'s` : ""}`}
           </Text>
         </View>
-        <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
-          <Icon name="close" size={14} color={colors.muted} />
-        </Pressable>
+        {back !== undefined ? null : (
+          <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
+            <Icon name="close" size={14} color={colors.muted} />
+          </Pressable>
+        )}
       </View>
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27: "see the health of each bot at a glance,
           even if I dont own the bot"). */}
@@ -186,12 +208,8 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             Paused at limit, owner mailed
           </StatusWords>
         ) : null}
-        {/* The runner's own check, when the bot needs its person (no sign-in, failing runs, mail stuck): one plain line. */}
-        {live !== null && live.run.health.ok === false ? (
-          <Text variant="treeMeta" role="alert" style={styles.problem} testID="bot-run-health">
-            {live.run.health.words}
-          </Text>
-        ) : null}
+        {/* The runner's own check, when the bot needs its person (no sign-in, failing runs, mail stuck): Needs you, why, and its fix. */}
+        {live === null ? null : <RunHealthLine health={live.run.health} fresh={runner} onFix={fix} />}
         {health === undefined ? null : (
           <>
             {live?.run.state === "paused" ? null : <HealthWord health={health} strong />}
@@ -241,7 +259,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         cardPath={bot.card.path}
         chooseMany={chooseMany}
         cloud={live !== null && settings.runsOn === "cloudflare"}
-        {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
+        {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
 
       <ViewSwitch options={TABS} value={tab} onChange={setTab} label="Bot details" optionTestID={(value) => `bot-panel-tab-${value}`} />
 
@@ -381,6 +399,7 @@ const makeStyles = (colors: Colors) =>
     warn: { color: colors.warnText },
     problem: { color: colors.critText },
     iconButton: { padding: space.x1, borderRadius: radii.sm },
+    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
     health: { gap: 2, padding: space.x3, borderRadius: radii.card, backgroundColor: colors.chipFill },
     healthWhy: { color: colors.text2, marginLeft: 14 },
     noIndent: { marginLeft: 0 },

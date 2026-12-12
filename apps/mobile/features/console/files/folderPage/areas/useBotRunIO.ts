@@ -18,6 +18,8 @@ export type Refused = { readonly error: string };
 export interface BotRunIO {
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
   status(bot: string): Promise<RunStatus | null>;
+  /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
+  reset(bot: string): Promise<{ dropped: boolean } | Refused>;
   /** Adds the raise step to today's limit. */
   raise(bot: string): Promise<{ raisedUsd: number } | Refused>;
   /** Seals a new API key (or a Claude token) for the bot; answers its last four characters. */
@@ -70,6 +72,12 @@ function healthOf(value: unknown): RunHealth {
   return { ok: false, why: textOr(raw.why) ?? "unknown", words: textOr(raw.words) ?? "It needs a look." };
 }
 
+/** Whether the bot's workspace is kept, and since its run at `at`; nothing kept unless it says so. */
+function workspaceOf(value: unknown): RunNow["workspace"] {
+  const raw = record(value);
+  return raw !== null && raw.kept === true ? { kept: true, at: typeof raw.at === "number" && Number.isFinite(raw.at) ? raw.at : null } : { kept: false, at: null };
+}
+
 /** The gateway's status answer as the page reads it, or null for anything else. */
 export function runStatusOf(body: unknown): RunStatus | null {
   const raw = record(body);
@@ -88,6 +96,7 @@ export function runStatusOf(body: unknown): RunStatus | null {
     lastRunAt: typeof run.lastRunAt === "number" ? run.lastRunAt : null,
     lastError: textOr(run.lastError),
     health: healthOf(run.health),
+    workspace: workspaceOf(run.workspace),
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
   return { on: true, run: now, key: sealed };
@@ -114,6 +123,11 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "raise", bot });
       const body = ok(answer);
       return body?.ok === true ? { raisedUsd: num(body.raisedUsd) } : refusalOf(answer, "That didn't raise it. Try again.");
+    },
+    reset: async (bot) => {
+      const answer = await call({ op: "reset", bot });
+      const body = ok(answer);
+      return body?.ok === true ? { dropped: body.dropped === true } : refusalOf(answer, "That didn't start it fresh. Try again.");
     },
     key: async (bot, billing, secret) => {
       const answer = await call({ op: "key", bot, billing, secret });

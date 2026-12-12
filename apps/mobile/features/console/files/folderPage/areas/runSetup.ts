@@ -43,6 +43,8 @@ export interface RunNow {
   readonly lastError: string | null;
   /** The runner's own check (`infra/bot-runner/src/health.js`): `words` is one plain line for the person. */
   readonly health: RunHealth;
+  /** Whether its last run's files carry over to the next, and when that run was (`workspace: {kept, at}`). */
+  readonly workspace: { readonly kept: boolean; readonly at: number | null };
 }
 export type RunHealth = { readonly ok: true } | { readonly ok: false; readonly why: string; readonly words: string };
 export interface RunKey {

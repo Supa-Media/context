@@ -1,14 +1,15 @@
 /**
  * How a bot runs, in its Setup (`projects/bot-runner`, "Editing setup and limits"): Harness, Model, Billing, Runs on,
- * Mail batch and Environment (on Cloudflare only: how long its mail waits so a burst is one run, and what its runs may
- * reach, `EnvironmentEditor.tsx`) and Keys, each a row its person clicks to edit in place, with "Applies on next wake", Cancel and Save under it. A
+ * Environment, Workspace and Mail batch (on Cloudflare only: what its runs may reach, `EnvironmentEditor.tsx`, whether
+ * its files carry over, `WorkspaceRow.tsx`, and how long its mail waits so a burst is one run) and Keys, each a row its
+ * person clicks to edit in place, with "Applies on next run", Cancel and Save under it. A
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
  * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
@@ -19,12 +20,22 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ClaudeConnect } from "./ClaudeConnect";
-import { EnvironmentEditor } from "./EnvironmentEditor";
+import { EnvironmentEditor, environmentWords } from "./EnvironmentEditor";
+import type { EnvironmentSummary } from "./environments";
+import { workspaceWords, type KeptWorkspace } from "./runHealth";
+import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-type RowId = "harness" | "model" | "billing" | "runs_on" | "batch" | "environment" | "keys";
+export type RowId = "harness" | "model" | "billing" | "runs_on" | "environment" | "workspace" | "batch" | "keys";
+
+/** A row the panel asks to open, from its health line's fix; `n` changes on every ask, so the same row opens again. */
+export interface RowAsk {
+  readonly row: RowId;
+  readonly reconnect?: boolean;
+  readonly n: number;
+}
 
 export interface BotRunRowsProps {
   /** The bot's mail name, which the gateway keeps its run and key under. */
@@ -37,13 +48,26 @@ export interface BotRunRowsProps {
   /** Writes the card's lines; answers why not, or null. */
   write: (changes: PropertyChanges) => Promise<string | null>;
   onSealed: (key: RunKey) => void;
+  /** Its person's environments, for the Environment row's list. */
+  environments: readonly EnvironmentSummary[];
+  /** Opens an environment in the Bots page's editor; absent where there is none. */
+  onEditEnvironment?: (name: string | null) => void;
+  /** Whether its workspace is kept, from the runner's status. */
+  workspace: KeptWorkspace | undefined;
+  fresh: FreshControl;
+  ask?: RowAsk | null;
 }
 
-export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed }: BotRunRowsProps) {
+export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
+  useEffect(() => {
+    if (ask === null) return;
+    setReconnect(ask.reconnect === true);
+    setOpen(ask.row);
+  }, [ask]);
   const toggle = (id: RowId) => {
     setReconnect(false);
     setOpen(open === id ? null : id);
@@ -69,7 +93,13 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
     ["model", "Model", modelWords(run)],
     ["billing", "Billing", billing],
     ["runs_on", "Runs on", runsOnWords(run.runsOn)],
-    ...(run.runsOn === "cloudflare" ? ([["batch", "Mail batch", batchWords(run)], ["environment", "Environment", environment ?? "None"]] as [RowId, string, React.ReactNode][]) : []),
+    ...(run.runsOn === "cloudflare"
+      ? ([
+          ["environment", "Environment", environmentWords(environment)],
+          ["workspace", "Workspace", workspaceWords(workspace, fresh.fresh !== "no")],
+          ["batch", "Mail batch", batchWords(run)],
+        ] as [RowId, string, React.ReactNode][])
+      : []),
     ["keys", "Keys", keyWords(sealedKey)],
   ];
   const close = () => {
@@ -104,7 +134,13 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
             </Pressable>
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
-                {id === "environment" ? <EnvironmentEditor slug={slug} environment={environment} io={io} write={write} close={close} /> : <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />}
+                {id === "environment" ? (
+                  <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                ) : id === "workspace" ? (
+                  <WorkspaceEditor workspace={workspace} control={fresh} />
+                ) : (
+                  <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />
+                )}
               </View>
             ) : null}
           </View>
