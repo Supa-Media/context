@@ -36,6 +36,6 @@ export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fre
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    line: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline" },
+    line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
     reason: { color: colors.text2 },
   });
