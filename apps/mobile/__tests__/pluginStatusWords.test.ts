@@ -26,11 +26,11 @@ describe("plugin statuses are words", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("old tones read as status words, and blue never means a status", () => {
+  test("old tones read as status words", () => {
     expect(statusToneOf("ok")).toBe("ok");
     expect(statusToneOf("warn")).toBe("waiting");
     expect(statusToneOf("crit")).toBe("blocked");
     expect(statusToneOf("neutral")).toBe("quiet");
-    expect(statusToneOf("accent")).toBe("quiet");
+    expect(statusToneOf("accent")).toBe("yours");
   });
 });
