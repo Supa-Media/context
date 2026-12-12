@@ -124,8 +124,8 @@ const makeStyles = (colors: Colors) =>
     optionWord: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
     foot: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    track: { height: 3, borderRadius: 2, backgroundColor: colors.line, overflow: "hidden" },
-    fill: { height: 3, borderRadius: 2, backgroundColor: colors.accent },
+    track: { height: 3, borderRadius: radii.xs, backgroundColor: colors.line, overflow: "hidden" },
+    fill: { height: 3, borderRadius: radii.xs, backgroundColor: colors.accent },
     fillFull: { backgroundColor: colors.warn },
     warn: { color: colors.warnText },
   });
