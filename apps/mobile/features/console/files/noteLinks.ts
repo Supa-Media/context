@@ -673,6 +673,10 @@ const linkTheme = EditorView.theme({
     textDecorationLine: "none",
     cursor: "text",
   },
+  ".cm-note-link:hover, .cm-note-link:focus-visible, .cm-note-link-unresolved:hover, .cm-note-link-unresolved:focus-visible": {
+    textDecorationLine: "underline",
+    textUnderlineOffset: "2px",
+  },
   ".cm-note-link-tooltip": {
     display: "flex",
     flexDirection: "column",
