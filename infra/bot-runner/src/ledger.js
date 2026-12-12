@@ -7,6 +7,7 @@
  */
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { workspaceOf } from "./workspace.js";
 
 const { costOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
 
@@ -120,7 +121,7 @@ export function usageCost(model, usage) {
 }
 
 /** What the panel shows: never a key, never a line of mail. */
-export function statusOf({ ledger, state, lastRunAt, lastError }, at = Date.now()) {
+export function statusOf({ ledger, state, lastRunAt, lastError, workspace }, at = Date.now()) {
   const today = ledgerFor(ledger, at);
   const paused = state === "paused" && ledger?.day === today.day;
   return {
@@ -132,6 +133,7 @@ export function statusOf({ ledger, state, lastRunAt, lastError }, at = Date.now(
     runsToday: today.runs,
     lastRunAt: Number.isFinite(lastRunAt) ? lastRunAt : null,
     lastError: typeof lastError === "string" ? lastError : null,
+    workspace: workspaceOf(workspace),
   };
 }
 

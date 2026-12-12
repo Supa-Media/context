@@ -53,3 +53,45 @@ helpers, and a mid-run ask reaching a helper in the same run) and
 `apps/mobile/__tests__/botRunner.test.ts`; transcripts: `apps/mcp/test/botTranscript.test.mjs` and
 `infra/bot-runner/test/transcript.test.mjs`. A transcript that skipped the scrub would put a key or a phone number in a
 note every agent can search.
+
+## A bot keeps its workspace between runs, and has a browser (2026-12-12)
+
+Approved by Dev and Seyi on 2026-12-12 (10:55 AM ET, the environments brief, piece 4, with the recommended picks).
+
+- **Kept workspace.** When a run ends, after its transcript is read and before its container is destroyed, the runner
+  takes a Cloudflare container snapshot and keeps its handle in the bot's Durable Object as
+  `workspace: {snapshot: {id}, image, at}` (`infra/bot-runner/src/workspace.js`). The next run starts from it, so
+  `~/work` and Claude Code's session history (`~/.claude/projects`) carry over. A restore that fails starts a fresh
+  container, drops the snapshot, and says "Started fresh: the kept workspace couldn't be restored." in the bot's
+  status.
+- **The image version is the runtime's.** Snapshots need the `durable_object` scheduling policy, where a container
+  starts from a named image, `ctx.container.images.base`, a digest-pinned reference that changes with every build of
+  the Dockerfile. A snapshot is restored only on the image it was taken on; one from an older image is dropped. There
+  is no constant to bump.
+- **No secret is kept.** Right after the harness exits, in the same shell (so the run's secrets are still in its
+  environment, and reach `grep` through a pipe, never an argument), the run checks that none of them is written
+  anywhere under the bot's home, and marks the run clean. Before the snapshot a sweep deletes `/tmp/run` (the MCP
+  config keeps `${CONTEXT_TOKEN}` as a placeholder in any case), every temporary file, `~/.claude/.credentials.json`,
+  `~/.claude.json` and its backups (Claude Code keeps a fragment of an API key there), `~/.git-credentials` and
+  `~/.config/gh/hosts.yml`, and refuses unless the run was marked clean; then the last clean workspace stays. A check
+  that runs over 90 seconds (a very large home) leaves no mark, so that run's workspace is not kept.
+- **Reset.** `manage set_area { bot_run: { op: "reset", bot } }` and the app's `/app/bots/run` `reset` (its own person,
+  with write scope) call the runner's `/reset`, which drops the handle and stops a run going on now from keeping its
+  workspace. A bot moved back to its own computer (the gateway answers a start `self-hosted`) drops it too. Cloudflare
+  offers no snapshot delete from a Worker, so a dropped snapshot is left unreachable (only its id restores it) until
+  its 30-day expiry; a deleted bot gets no more mail, so its handle stays in its object until then. `bot_run status`
+  shows `workspace: {kept, at}`, never the handle or the image.
+- **A browser.** The image has headless Chromium with Playwright (pinned, browsers in `/opt/pw-browsers`,
+  `PLAYWRIGHT_BROWSERS_PATH`), so a bot can screenshot the app it serves on localhost, which Browser Rendering can't
+  reach. The prompt tells it so, and to save screenshots to its own folder in Context.
+- **Deploying it.** The scheduling policy can't change on an existing container application, so the runner is a new
+  class, `BotRunnerKept` (migration `v2`), on a new application with a named image, `instance` given at `start()`
+  (`standard-1`) and no `max_instances` (not supported there; running instances count toward the account's limits).
+  `BOT_RUNNER_DO` binds to it. Durable Object storage does not move: each bot's day's spend, queue and sign-in state
+  start empty once (mail stays in Context, and the next run reads it). `BotRunner` and its application stay, unbound,
+  so a rollback is a config change; delete them (a `deleted_classes` migration and its `containers` entry) once
+  nothing needs one. Needs wrangler 4.173 or later.
+
+What a simplification would cost: a snapshot taken without the sweep would keep a model key or a Context grant in
+storage no request authorizes, restored into every later run; restoring on another image would run a bot on an image
+it was never built for. Tests: `infra/bot-runner/test/workspace.test.mjs` and `apps/mcp/test/botRunMcp.test.mjs`.

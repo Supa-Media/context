@@ -4,8 +4,10 @@
  * every ask `{on: false}` and the panel draws nothing new.
  *
  * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
- *   lastError}, key: {saved, billing, ends}}`.
+ *   lastError, workspace: {kept, at}}, key: {saved, billing, ends}}`.
  * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
+ * - `{op: "reset", bot}` → `{ok, dropped}`: the bot's kept workspace (its last run's container snapshot) is dropped,
+ *   so its next run starts from a fresh container.
  * - `{op: "key", bot, billing, secret}` → `{ok, ends}`: the credential sealed in the vault (`credential.js`).
  * - `{op: "login-start", bot}` → `{loginId, url}`: `claude setup-token` started in a short-lived container; the app
  *   opens `url` and the person signs in to Claude.
@@ -34,11 +36,11 @@ export function runnerOn(env) {
 }
 
 const MAX_BODY_BYTES = 4096;
-const OPS = new Set(["status", "raise", "key", "login-start", "login-finish"]);
+const OPS = new Set(["status", "raise", "reset", "key", "login-start", "login-finish"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set(["raise", "key", "login-start", "login-finish"]);
+const WRITES = new Set(["raise", "reset", "key", "login-start", "login-finish"]);
 
 
 /** The ask, or null for anything malformed: unknown keys are refused. */
@@ -65,7 +67,14 @@ export function askOfBody(body) {
   return body;
 }
 
-const idle = { state: "off", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null };
+const NOTHING_KEPT = { kept: false, at: null };
+const idle = { state: "off", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, workspace: NOTHING_KEPT };
+
+/** Whether the bot's workspace is kept between runs, and since when: nothing else the runner says about it. */
+function workspaceOf(value) {
+  if (value === null || typeof value !== "object" || value.kept !== true) return NOTHING_KEPT;
+  return { kept: true, at: Number.isFinite(value.at) ? value.at : null };
+}
 
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
@@ -79,6 +88,7 @@ function runOf(answer) {
     runsToday: number(answer.runsToday),
     lastRunAt: Number.isFinite(answer.lastRunAt) ? answer.lastRunAt : null,
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
+    workspace: workspaceOf(answer.workspace),
   };
 }
 
@@ -120,6 +130,12 @@ export async function runAct(ask, store, session, env) {
     const answer = await callRunner(env, "/raise", { ...where, usd: RAISE_STEP });
     if (answer === null || !Number.isFinite(answer.raisedUsd)) return refused("The runner couldn't be reached. Try again in a minute.");
     return ok({ ok: true, raisedUsd: answer.raisedUsd });
+  }
+  if (ask.op === "reset") {
+    if (card === null) return refused("Add the bot first.");
+    const answer = await callRunner(env, "/reset", where);
+    if (answer === null || answer.ok !== true) return refused("The runner couldn't be reached. Try again in a minute.");
+    return ok({ ok: true, dropped: answer.dropped === true });
   }
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));

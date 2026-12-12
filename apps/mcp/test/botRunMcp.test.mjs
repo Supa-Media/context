@@ -167,3 +167,28 @@ test("a bot's own person sets its mail batch window on its card through set_area
   assert.match(said(other), /own person/);
   assert.doesNotMatch((await (await store.get("bots/kim/money/about.md")).text()), /batch_minutes/);
 });
+
+test("reset drops the bot's kept workspace through its own runner, and status says whether one is kept", async () => {
+  const status = { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 1, lastRunAt: null, lastError: null, workspace: { kept: true, at: 1234 } };
+  const { call, calls } = await world({ runner: { "/reset": { ok: true, dropped: true }, "/status": status } });
+  assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: true, at: 1234 });
+  const body = answer(await call({ op: "reset", bot: "ledger" }));
+  assert.equal(body.ok, true);
+  assert.equal(body.dropped, true);
+  assert.match(body.next, /starts fresh/);
+  assert.deepEqual(calls.at(-1), { path: "/reset", body: { workspaceId: "ws-test", bot: "ledger" } });
+});
+
+test("reset: another person's bot is refused, and so is a read-only connection, before the runner is reached", async () => {
+  const { store, call, calls } = await world({ runner: { "/reset": { ok: true, dropped: true } } });
+  assert.match(said(await call({ op: "reset", bot: "money" })), /Only the bot's own person/);
+  const readOnly = { workspaceId: "ws-test", workspaceSlug: "team", scopes: ["context:read"] };
+  const result = await callTool("set_area", { bot_run: { op: "reset", bot: "ledger" } }, store, "team", { session: readOnly });
+  assert.equal(result.isError, true);
+  assert.equal(calls.length, 0);
+});
+
+test("status without a kept workspace, or from an older runner, reads as nothing kept", async () => {
+  const { call } = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, workspace: { kept: "yes", at: "x", handle: "snap-1" } } } });
+  assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: false, at: null });
+});

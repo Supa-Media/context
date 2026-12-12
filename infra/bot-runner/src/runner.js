@@ -2,7 +2,8 @@
  * One bot's runner: a Durable Object per bot (`<workspaceId>:<bot>`), with a container started for each run and
  * destroyed when it ends (`projects/bot-runner`, SUPA-208).
  *
- * When a run ends, what it said and which tools it called are saved as a note beside the bot's card (`transcript.js`).
+ * When a run ends, what it said and which tools it called are saved as a note beside the bot's card (`transcript.js`),
+ * and its workspace is kept as a container snapshot the next run starts from (`workspace.js`).
  *
  * Mail for the bot arrives as items (kind and note path, no text). They wait up to 10 minutes so a burst becomes one
  * run; a person's line starts it now. A run asks the gateway to start (`GATEWAY /runner/start`): the gateway mints a
@@ -39,6 +40,7 @@ import {
   BOT_USER,
   HOME,
   PATH,
+  RUN_SECRETS,
   helperAgentsOf,
   inboxCommand,
   itemsOf,
@@ -59,6 +61,7 @@ import {
   runCommand,
 } from "./scripts.js";
 import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
+import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 const SKIPS = {
@@ -129,7 +132,15 @@ export class BotRunner extends DurableObject {
       state: await this.read("state", "idle"),
       lastRunAt: await this.read("lastRunAt"),
       lastError: await this.read("lastError"),
+      workspace: await this.read("workspace"),
     });
+  }
+
+  /** The bot's kept workspace is dropped: its next run starts from a fresh container. */
+  async reset() {
+    const answer = await dropWorkspace(this.storage);
+    log({ event: "workspace_reset", dropped: answer.dropped });
+    return answer;
   }
 
   /** Today's limit raised by `usd`; a paused bot starts again now if mail is waiting. */
@@ -166,6 +177,8 @@ export class BotRunner extends DurableObject {
       raisedUsd: ledger.raisedUsd,
       pausedMailed: ledger.pausedMailed,
     });
+    // A bot moved back to its own computer keeps nothing here.
+    if (answer?.skip === "self-hosted") await dropWorkspace(this.storage);
     if (answer?.paused === true) {
       await this.storage.put("ledger", { ...ledger, pausedMailed: true });
       await this.storage.put("state", "paused");
@@ -178,9 +191,11 @@ export class BotRunner extends DurableObject {
       await this.storage.put({ state: "idle", queue: [], lastError: SKIPS[answer?.skip] ?? "The runner couldn't reach Context. It will try again on the next mail." });
       return;
     }
+    let opened;
     try {
       const container = this.ctx.container;
-      if (!container.running) container.start({ enableInternet: true });
+      // The kept workspace when there is one for this image; a fresh container otherwise (`workspace.js`).
+      opened = await openWorkspace(container, this.storage, { enableInternet: true });
       await container.setInactivityTimeout(keepAliveMs("run"));
       const process = await container.exec(runCommand(), {
         user: BOT_USER,
@@ -196,6 +211,7 @@ export class BotRunner extends DurableObject {
           PROMPT: promptOf({ botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
           AGENTS: helperAgentsOf(run.botName ?? who.botName),
           ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
+          SECRET_NAMES: RUN_SECRETS.join(" "),
         },
       });
       await process.exitCode;
@@ -207,8 +223,8 @@ export class BotRunner extends DurableObject {
     const now = Date.now();
     // The waiting asks are in the orchestrator's inbox now; what it leaves untaken comes back when the run ends.
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
-    const kept = { startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue };
-    await this.storage.put({ state: "running", queue: [], run: kept, lastRunAt: now, lastError: null });
+    const kept = { startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, note: opened.note };
+    await this.storage.put({ state: "running", queue: [], run: kept, lastRunAt: now, lastError: opened.note });
     await this.storage.setAlarm(now + POLL_MS);
   }
 
@@ -248,9 +264,11 @@ export class BotRunner extends DurableObject {
     }
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     if (container.running) await this.transcript(await this.read("who"), run, exit);
+    // The workspace is kept for the next run: swept of every credential, then snapshotted, before the container goes.
+    if (container.running) log({ event: "workspace_keep", ...(await keepWorkspace(container, this.storage, { startedAt: run.startedAt })) });
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
-    const lastError = exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result);
+    const lastError = exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : (errorOf(exit, result) ?? run.note ?? null);
     await this.endRun(await this.read("who"));
     const queue = [...leftover, ...(await this.read("queue", []))].reduce((list, item) => enqueue(list, item), []);
     await this.storage.put({ ledger, queue, lastError, state: queue.length > 0 ? "waiting" : "idle" });
@@ -318,7 +336,7 @@ export class BotRunner extends DurableObject {
     const container = this.ctx.container;
     try {
       if (container.running) await container.destroy();
-      container.start({ enableInternet: true });
+      container.start(freshOptions(container, { enableInternet: true }));
       await container.setInactivityTimeout(keepAliveMs("login"));
       // A pending monitor() keeps this object in memory (up to 15 minutes, `durable_object_io_tasks_prevent_eviction`),
       // so the container never counts as idle while the person signs in (Dev, 2026-12-11: every code came back too late).

@@ -201,7 +201,7 @@ test("a check that finds no mail stays free: no container starts for an empty qu
   const source = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
   const start = source.slice(source.indexOf("  async start() {"), source.indexOf("  async poll() {"));
   const idle = start.indexOf('queue.length === 0) {');
-  assert.ok(idle > 0 && idle < start.indexOf("container.start("), "the empty-queue return must come before any container start");
+  assert.ok(idle > 0 && idle < start.indexOf("openWorkspace("), "the empty-queue return must come before any container start");
   assert.ok(idle < start.indexOf("this.gateway("), "and before the gateway is asked for a run");
   // The window the card set is the one the poll re-arms with when a run leaves mail behind.
   const poll = source.slice(source.indexOf("  async poll() {"), source.indexOf("  async endRun("));

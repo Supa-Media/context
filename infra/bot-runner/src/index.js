@@ -4,6 +4,7 @@
  *
  * - `POST /deliver` `{workspaceId, bot, owner, botName, item, urgent}` → `{ok}`: an item for a bot on Cloudflare.
  * - `POST /status` `{workspaceId, bot}` → today's spend and the run's state.
+ * - `POST /reset` `{workspaceId, bot}` → `{ok, dropped}`: the bot's kept workspace is dropped; its next run starts fresh.
  * - `POST /raise` `{workspaceId, bot, usd}` → `{raisedUsd}`.
  * - `POST /login/start` `{workspaceId, bot}` → `{loginId, url}` or `{error}`.
  * - `POST /login/finish` `{workspaceId, bot, loginId, code}` → `{token}` or `{error}`.
@@ -13,6 +14,13 @@
 
 import { BotRunner, log } from "./runner.js";
 import { askOf } from "./asks.js";
+
+/**
+ * The runner on the `durable_object` scheduling policy, which container snapshots (the kept workspace) need. A policy
+ * can't change on an existing container application, so it is a new class with a container application of its own;
+ * `BotRunner` and its application stay only so a rollback is a config change (`wrangler.jsonc`).
+ */
+export class BotRunnerKept extends BotRunner {}
 
 export { BotRunner };
 
@@ -33,6 +41,7 @@ export default {
     try {
       if (path === "/deliver") return json(await objectOf(env, name).deliver(ask));
       if (path === "/status") return json(await objectOf(env, name).status());
+      if (path === "/reset") return json(await objectOf(env, name).reset());
       if (path === "/raise") return json(await objectOf(env, name).raise(ask));
       if (path === "/login/start") return json(await objectOf(env, `login:${name}`).loginStart());
       if (path === "/login/finish") return json(await objectOf(env, `login:${name}`).loginFinish(ask));

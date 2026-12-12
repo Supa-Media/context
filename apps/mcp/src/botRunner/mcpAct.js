@@ -5,6 +5,7 @@
  *
  * - `{op: "status", bot}`: today's spend, limit raise, runs, and whether a key or Claude sign-in is saved.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
+ * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
  * - `{op: "login-start", bot}`: starts `claude setup-token`; answers the sign-in link to hand the person.
  * - `{op: "login-finish", bot, loginId, code}`: the code Claude showed the person; the token is sealed in the vault.
  * - `{op: "key", bot}`: answers a link to the bot's own page, where the person pastes the API key in its Keys row.
@@ -24,7 +25,7 @@ import { runnerCard } from "./cards.js";
 const { noteLinkUrl } = noteAppLink;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const SHAPE = 'bot_run takes { op: "status" | "raise" | "key" | "login-start" | "login-finish", bot: "<bot mail name>" }, with loginId and code for login-finish.';
+const SHAPE = 'bot_run takes { op: "status" | "raise" | "reset" | "key" | "login-start" | "login-finish", bot: "<bot mail name>" }, with loginId and code for login-finish.';
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
 export async function toolBotRun(store, raw, session) {
@@ -47,6 +48,7 @@ function answerOf(op, body) {
   if (op === "login-start") {
     return { ...body, next: "Give the person url. They sign in to Claude there and copy the code it shows; pass that code back with login-finish and this loginId." };
   }
+  if (op === "reset") return { ...body, next: "The bot's next run starts fresh: its kept workspace is gone." };
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
   return body;
 }
