@@ -123,15 +123,12 @@ export function ShareDialog({
   const [help, setHelp] = useState(false);
 
   /*
-    Open at once, then move under the trigger once it has been measured.
-    `measureInWindow` answers asynchronously on every host, and a menu that
-    waited for it would answer a press a frame late.
+    Open once the trigger has been measured, so the menu is drawn under it and
+    never flashes centred under the top bar first. `measureInWindow` answers
+    asynchronously on every host, within a frame.
   */
   const showMenu: ShowMenu = (spec, measure) => {
-    setMenu({ ...spec, anchor: null });
-    measure((anchor) =>
-      setMenu((current) => (current?.id === spec.id ? { ...current, anchor } : current)),
-    );
+    measure((anchor) => setMenu({ ...spec, anchor }));
   };
 
   /**
@@ -289,6 +286,7 @@ export function ShareDialog({
       headAction={
         more.length === 0 ? null : (
           <MoreButton
+            open={menu?.id === "more"}
             onOpen={(measure) => showMenu({ id: "more", title: `More for ${name}`, items: more }, measure)}
           />
         )
@@ -452,8 +450,10 @@ export function ShareDialog({
 }
 
 function MoreButton({
+  open,
   onOpen,
 }: {
+  open: boolean;
   onOpen: (measure: (done: (anchor: Anchor) => void) => void) => void;
 }) {
   const trigger = useMenuAnchor();
@@ -466,6 +466,7 @@ function MoreButton({
         label="More sharing options"
         testID="share-more"
         hasPopup="menu"
+        expanded={open}
         icon={({ size, color }) => <Icon name="more" size={size} color={color} />}
         onPress={() => onOpen(trigger.measure)}
       />

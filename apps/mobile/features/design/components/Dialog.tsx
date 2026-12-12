@@ -1,5 +1,6 @@
 import { Children, createContext, useContext, type ReactNode } from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -106,6 +107,7 @@ export function Dialog({
       // this way for App Review, and every dialog now is.
       supportedOrientations={ORIENTATIONS}
     >
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
         style={[styles.scrim, asSheet && styles.sheetScrim, placed !== null && styles.anchoredScrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
@@ -152,6 +154,7 @@ export function Dialog({
           </SheetContext.Provider>
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
       {overlay}
     </Modal>
   );
@@ -245,6 +248,8 @@ function intoFirstField(event: NativeSyntheticEvent<TargetedEvent>) {
 }
 
 const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
+  /** The iPhone keyboard lifts the sheet: padding under it, so a field in the dialog stays in view. */
+  avoid: { flex: 1 },
   scrim: {
     flex: 1,
     backgroundColor: colors.scrim,

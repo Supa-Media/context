@@ -94,7 +94,7 @@ export function PublishWebsite({ workspaceId, testID = "website-publish" }: { wo
     <View style={styles.box}>
       <Button
         label={publishLabel(phase)}
-        kind="primary"
+        variant="mini"
         onPress={press}
         disabled={phase === "publishing"}
         testID={testID}

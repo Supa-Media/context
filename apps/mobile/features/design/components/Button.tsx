@@ -133,6 +133,8 @@ export interface ButtonProps {
   accessibilityLabel?: string;
   /** "menu" when the button opens a menu, so a screen reader says so. */
   hasPopup?: "menu" | "dialog";
+  /** Whether the menu or dialog this button opens is open right now. */
+  expanded?: boolean;
   testID?: string;
 }
 
@@ -157,6 +159,7 @@ function SizedButton({
   style,
   accessibilityLabel,
   hasPopup,
+  expanded,
   testID,
 }: ButtonProps & { shape: Shape }) {
   const styles = useThemedStyles(makeSizedStyles);
@@ -180,6 +183,7 @@ function SizedButton({
       {...(hasPopup === undefined
         ? {}
         : ({ "aria-haspopup": hasPopup } as unknown as { "aria-haspopup": string }))}
+      {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       disabled={disabled}
       onPress={onPress}
       // Every press target is 44 on touch; the drawing may be smaller (UI guide, 3-components).

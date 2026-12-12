@@ -25,7 +25,7 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { pointerType as t, radii } from "../design/tokens";
-import { blocker, describeInvite, sendError, UNDO_SHOWN_MS, type MyInvites, type Tone } from "./invites";
+import { blocker, describeInvite, menuDetail, sendError, UNDO_SHOWN_MS, type MyInvites, type Tone } from "./invites";
 
 type Notice = { tone: "ok" | "error"; text: string; undo?: Id<"referralInvites"> };
 
@@ -68,6 +68,8 @@ export function InviteFriendsView({
   }, [notice]);
 
   const stop = mine === undefined || mine === null ? null : blocker(mine);
+  // None while invites are locked or paused: the blocker line says why, so no "N left" above it.
+  const badge = menuDetail(mine);
   const canSend = mine !== undefined && mine !== null && stop === null && email.trim().length > 3 && !busy;
 
   async function submit() {
@@ -110,7 +112,7 @@ export function InviteFriendsView({
       title="Invite friends"
       onClose={onClose}
       testID="invite-friends"
-      badge={mine ? <Text variant="meta" testID="invite-left">{`${mine.left} left`}</Text> : null}
+      badge={badge === undefined ? null : <Text variant="meta" testID="invite-left">{badge}</Text>}
     >
       <Text variant="hint">Each invite works for one email, for 14 days.</Text>
 
@@ -172,7 +174,7 @@ export function InviteFriendsView({
                   </Text>
                   <Text variant="hint">{said.sub}</Text>
                 </View>
-                <StatusWords tone={statusToneOf(said.tone)}>{said.pill}</StatusWords>
+                <StatusWords tone={inviteToneOf(said.tone)}>{said.pill}</StatusWords>
                 {invite.status === "pending" ? (
                   <TextLink
                     label="Cancel"
@@ -195,7 +197,7 @@ export function InviteFriendsView({
   );
 }
 
-function statusToneOf(tone: Tone): StatusTone {
+function inviteToneOf(tone: Tone): StatusTone {
   return tone === "positive" ? "ok" : tone === "attention" ? "waiting" : tone === "negative" ? "blocked" : "done";
 }
 

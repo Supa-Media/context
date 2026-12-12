@@ -123,7 +123,7 @@ describe("the dialog a plugin asked for", () => {
       createElement(PluginSuggestDialog, { runtime: view({ actions: actions() }) }),
     );
     await settle();
-    expect(container.textContent).toContain("obsidian-bible-reference");
+    expect(container.textContent).toContain("Obsidian bible reference");
     expect(container.textContent).toContain("insert");
   });
 

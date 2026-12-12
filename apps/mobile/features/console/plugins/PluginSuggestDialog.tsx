@@ -5,6 +5,7 @@ import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { Text } from "../../design/components/Text";
 import { fonts, pointerType as t, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { shown } from "./PluginSettingsPane";
 import { pluginWorkNote, type RuntimeView } from "./runtime";
 
 /**
@@ -132,7 +133,7 @@ export function PluginSuggestDialog({ runtime }: { runtime?: RuntimeView }) {
 
   return (
     <Dialog
-      title={modal.pluginId}
+      title={shown(modal.pluginId.replace(/[-_]+/g, " "))}
       onClose={() => dismiss?.()}
       testID="plugin-suggest-dialog"
     >
