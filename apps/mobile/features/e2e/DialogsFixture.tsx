@@ -209,7 +209,7 @@ function suggestRuntime(failed: boolean): RuntimeView {
     actions: {
       askModalSuggestions: async () => [
         { text: "Genesis 1:1 In the beginning God created the heaven and the earth." },
-        { text: "John 1:1 In the beginning was the Word, and the Word was with God." },
+        { text: "Ruth 1:16 Where you go I will go, and where you stay I will stay." },
         { text: "Psalm 23:1 The Lord is my shepherd; I shall not want." },
       ],
       pickModalSuggestion: none,
