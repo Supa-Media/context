@@ -17,12 +17,12 @@ import { makeStyles } from "./styles";
 export function Avatar({
   label,
   group = false,
-  owner = false,
   size = "row",
   compact = false,
 }: {
   label: string;
   group?: boolean;
+  /** Kept for callers; the owner is named in the row, not tinted here. */
   owner?: boolean;
   size?: "row" | "chip";
   compact?: boolean;
@@ -38,7 +38,6 @@ export function Avatar({
         compact && !small && styles.avatarCompact,
         small && styles.avatarSmall,
         group && styles.avatarGroup,
-        owner && !group && styles.avatarOwner,
       ]}
     >
       {group ? (
