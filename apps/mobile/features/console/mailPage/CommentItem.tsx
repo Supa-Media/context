@@ -12,8 +12,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text as Span, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
+import { Button } from "../../design/components/Button";
+import { StatusWords } from "../../design/components/StatusWords";
 import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -146,12 +147,9 @@ export function CommentItem({
   );
   const overduePill =
     overdue !== null ? (
-      <View style={styles.overdue} testID="comment-item-overdue">
-        <View style={[styles.dot, { backgroundColor: colors.warn }]} />
-        <Text variant="treeMeta" style={styles.overdueWord} numberOfLines={1}>
-          {overdue}
-        </Text>
-      </View>
+      <StatusWords tone="waiting" numberOfLines={1} testID="comment-item-overdue">
+        {overdue}
+      </StatusWords>
     ) : null;
 
   const head = wide ? (
@@ -287,17 +285,15 @@ const makeStyles = (colors: Colors) =>
     head: { height: MAIL_BAR, flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     titleRow: { flexDirection: "row", alignItems: "center", gap: space.x2, minWidth: 0 },
-    title: { fontWeight: "700", fontSize: pointerType.body, flexShrink: 1 },
-    muted: { color: colors.muted },
+    // The thread's title: sans 17 semibold, as the mail thread head (rules.md).
+    title: { fontWeight: "600", fontSize: touchType.lede, flexShrink: 1 },
     hover: { backgroundColor: colors.chrome },
+    muted: { color: colors.muted },
     quiet: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
     quietWord: { color: colors.text2 },
     // A phone's action row is touch-sized: 44px rows and 16px words (ui-spec, global rules).
     touch: { minHeight: 44, justifyContent: "center", borderRadius: radii.control },
     touchWord: { fontSize: touchType.ui },
-    overdue: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: space.x2, paddingVertical: 2, borderRadius: radii.pill, backgroundColor: colors.warnWash, flexShrink: 0 },
-    dot: { width: 6, height: 6, borderRadius: 3 },
-    overdueWord: { color: colors.warnText, fontWeight: "600" },
     phoneHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
     back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
     backWord: { color: colors.noteLink, fontSize: touchType.ui },

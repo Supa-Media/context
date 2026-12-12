@@ -117,7 +117,7 @@ export function CommentBox({
         testID={inputTestID}
       />
       <Pressable onPress={() => canSend && onSend()} disabled={!canSend} accessibilityRole="button" accessibilityLabel="Send" style={[styles.send, !canSend && styles.sendOff]} testID={sendTestID}>
-        <Icon name="arrowUp" size={16} color={colors.surface} />
+        <Icon name="arrowUp" size={16} color={canSend ? colors.surface : colors.muted} />
       </Pressable>
     </View>
   );
@@ -184,12 +184,13 @@ const makeStyles = (colors: Colors) =>
     who: { flexDirection: "row", alignItems: "baseline", gap: space.x2, flexWrap: "wrap" },
     whoName: { fontWeight: "700" },
     words: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
-    mention: { color: colors.accentText, fontWeight: "600" },
+    mention: { color: colors.text, fontWeight: "600" },
     box: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 42, paddingLeft: space.x3, paddingRight: 4, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
     boxFocused: { borderColor: colors.accent },
     input: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text, outlineStyle: "none" } as never,
     send: { width: 32, height: 32, borderRadius: radii.tile, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
-    sendOff: { opacity: 0.35 },
+    // At rest the key is a quiet outline with a muted arrow; it fills only when there is something to send (never a faded disc).
+    sendOff: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.lineStrong },
     picks: { borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
     pickRow: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26, paddingHorizontal: space.x3, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     pickTouch: { minHeight: 44 },

@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "../../design/components/Text";
+import { Switch } from "../../design/components/Switch";
 import { useFieldFont } from "../../design/fieldFont";
 import { pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -83,25 +84,17 @@ export function MailComposer({
           {sending ? (
             <ActivityIndicator size="small" color={colors.ground} testID={`${testID}-sending`} />
           ) : (
-            <AccessoryGlyph name="mail" size={18} color={colors.ground} />
+            <AccessoryGlyph name="mail" size={18} color={cantSend ? colors.muted : colors.ground} />
           )}
         </Pressable>
       </View>
       {alsoToConversation === true ? (
-        <Pressable onPress={() => setAlso(!also)} role="checkbox" aria-checked={also} style={styles.also} testID={`${testID}-also`}>
-          <View
-            style={[
-              styles.tick,
-              also && {
-                backgroundColor: colors.accent,
-                borderColor: colors.accent,
-              },
-            ]}
-          />
+        <View style={styles.also}>
+          <Switch value={also} onValueChange={setAlso} label="Also send to the conversation" testID={`${testID}-also`} />
           <Text variant="treeMeta" style={styles.muted}>
             Also send to the conversation
           </Text>
-        </Pressable>
+        </View>
       ) : null}
       {readers !== undefined ? (
         <Text variant="treeMeta" style={[styles.muted, styles.readers]} numberOfLines={2} testID={`${testID}-readers`}>
@@ -132,7 +125,7 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderColor: colors.line,
       borderRadius: radii.card,
-      backgroundColor: colors.cardSurface,
+      backgroundColor: colors.ground,
       paddingLeft: space.x3,
       paddingRight: space.x2,
       paddingVertical: space.x2,
@@ -153,7 +146,8 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.sm,
       backgroundColor: colors.accent,
     },
-    sendOff: { opacity: 0.4 },
+    // At rest a quiet outline with a muted mark; filled only when there is something to send (never a faded key).
+    sendOff: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.lineStrong },
     inputSending: { color: colors.muted },
     also: {
       flexDirection: "row",
@@ -161,13 +155,6 @@ const makeStyles = (colors: Colors) =>
       gap: space.x2,
       paddingHorizontal: space.x1,
       paddingTop: space.x1,
-    },
-    tick: {
-      width: 14,
-      height: 14,
-      borderRadius: 3,
-      borderWidth: 1.5,
-      borderColor: colors.muted,
     },
     muted: { color: colors.muted },
     readers: { paddingHorizontal: space.x1 },

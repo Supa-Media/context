@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { noteColumnWidth } from "../../app/frame";
 import { writeClipboard } from "../../design/clipboard";
 import { PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
+import { PageTitle } from "../../design/components/PageTitle";
 import { layout, pointerType as t, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { densityFor } from "../../app/density";
 import { ActivityList } from "./ActivityList";
 import {
   ACTIVITY_PATH,
@@ -14,7 +16,6 @@ import {
   strayRows,
   type ActivityView,
 } from "./activity";
-import { radii } from "../../design/tokens/radii";
 
 /**
  * `activity.md`, opened.
@@ -77,6 +78,9 @@ export function ActivityPage({
 }) {
   const styles = useThemedStyles(sheet);
   const [copied, setCopied] = useState(false);
+  // The page title is Libron at the title size of the density it is drawn in:
+  // 30 on a pointer layout, the phone's title on a phone (rules.md, the mock).
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   /*
     Counted from the file in hand rather than from the entries: the whole point
     is the rows that are *in the file* and did not become entries.
@@ -91,9 +95,9 @@ export function ActivityPage({
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <View style={styles.column}>
-        <Text variant="noteTitle" style={styles.title}>
+        <PageTitle compact={compact} testID="activity-title">
           Activity
-        </Text>
+        </PageTitle>
         <Text variant="hint" style={styles.lede}>
           What has changed in this context, newest first — by the people in it
           and by the AI clients they have connected. Paths and names only; what
@@ -180,9 +184,10 @@ const sheet = (colors: Colors) =>
     },
     /** The note's measure, so the pencil does not move the text sideways. */
     column: { width: "100%", maxWidth: noteColumnWidth },
-    title: { color: colors.text, marginBottom: space.x2 },
+    title: { color: colors.text, fontWeight: "600", marginBottom: space.x2 },
     lede: {
-      color: colors.chromeMuted,
+      color: colors.muted,
+      marginTop: 6,
       marginBottom: space.x5,
       lineHeight: t.body,
     },
@@ -192,17 +197,15 @@ const sheet = (colors: Colors) =>
       borderTopWidth: 1,
       borderTopColor: colors.line,
     },
-    footText: { color: colors.chromeMuted },
+    footText: { color: colors.muted },
     repair: {
       marginTop: space.x5,
-      padding: space.x3,
-      borderRadius: radii.sm,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.chipFill,
+      paddingTop: space.x3,
       gap: space.x2,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.line,
     },
-    repairText: { color: colors.text2 },
+    repairText: { color: colors.muted },
     repairButton: { alignSelf: "flex-start", paddingVertical: space.x1 },
     repairAction: { color: colors.noteLink },
   });

@@ -140,7 +140,8 @@ export function ExplorerFoot({
           hoverStyle={styles.matchHover}
           testID="explorer-activity"
         >
-          <Text variant="treeMeta" numberOfLines={1} style={styles.footGrow}>
+          {/* New is bold ink, never a dot: rules.md, "new" is the name in bold. */}
+          <Text variant="treeMeta" numberOfLines={1} style={[styles.footGrow, { fontWeight: "600", color: colors.text }]} testID="explorer-activity-text">
             {activityLabel}
           </Text>
           <Icon

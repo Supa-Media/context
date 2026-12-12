@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { pointerType, radii, space } from "../../design/tokens";
+import { pointerType, radii, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { MailComposer } from "./MailComposer";
 import { MailMessage } from "./MailMessage";
@@ -149,7 +149,8 @@ const makeStyles = (colors: Colors) =>
     back: { paddingRight: space.x1 },
     link: { color: colors.accent, fontSize: pointerType.body + 6 },
     grow: { flexGrow: 1, flexShrink: 1, gap: 2 },
-    title: { fontWeight: "700", fontSize: pointerType.body },
+    // The thread's title: sans 17 semibold, as the mail thread head (rules.md).
+    title: { fontWeight: "600", fontSize: touchType.lede },
     muted: { color: colors.muted },
     close: {
       paddingVertical: space.x1,

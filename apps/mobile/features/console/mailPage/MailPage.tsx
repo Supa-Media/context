@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useFieldFont } from "../../design/fieldFont";
 import { Text } from "../../design/components/Text";
+import { PageTitle } from "../../design/components/PageTitle";
 import { pointerType } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { groupsFor, waitingCount, type MailView } from "./model";
@@ -51,6 +52,9 @@ export { rowFaces } from "./MailRow";
 /** The combined history's place in the selection: never a note's path. */
 const COMBINED = "\u0000combined";
 
+/** The e2e fixture's notes, their text and its comments door, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
+export type MailPageFixtureProps = { load: () => Promise<{ notes: MailNoteRow[]; complete: boolean }>; io: MailNoteIO; ask?: CommentsAsk };
+
 export function MailPage({
   route,
   compact,
@@ -62,8 +66,7 @@ export function MailPage({
   compact: boolean;
   onOpen: (path: string) => void;
   onClose: () => void;
-  /** The e2e fixture's notes, their text and its comments door, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
-  fixture?: { load: () => Promise<{ notes: MailNoteRow[]; complete: boolean }>; io: MailNoteIO; ask?: CommentsAsk };
+  fixture?: MailPageFixtureProps;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -301,7 +304,7 @@ export function MailPage({
       {drawn.groups.map((group) => (
         <View key={group.key} style={styles.group}>
           {group.title !== "" ? (
-            <Text variant="treeMeta" style={styles.groupTitle}>
+            <Text variant="eyebrow" style={styles.groupTitle}>
               {group.title}
             </Text>
           ) : null}
@@ -337,7 +340,7 @@ export function MailPage({
     </Pressable>
   );
   const search = (
-    <View style={styles.search}>
+    <View style={[styles.search, !compact && styles.searchWide]}>
       <TextInput
         value={query}
         onChangeText={(next) => {
@@ -408,9 +411,7 @@ export function MailPage({
     return (
       <View style={[styles.page, styles.pagePhone]} testID="mail-page">
         <View style={styles.head}>
-          <Text variant="paneTitle" style={styles.phoneTitle}>
-            Agent Mail
-          </Text>
+          <PageTitle compact>Agent Mail</PageTitle>
           {close}
         </View>
         <View style={styles.viewsPhone}>{views}</View>
@@ -418,7 +419,7 @@ export function MailPage({
         {search}
         {emailToggle}
         {faceRow}
-        <ScrollView onScroll={onListScroll} scrollEventThrottle={200}>
+        <ScrollView onScroll={onListScroll} scrollEventThrottle={200} contentContainerStyle={styles.phoneListEnd}>
           {list}
         </ScrollView>
       </View>
@@ -433,7 +434,7 @@ export function MailPage({
     <View style={styles.page} testID="mail-page">
       <View style={styles.column}>
         <View style={[styles.bar, styles.listHead]}>
-          <Text variant="paneTitle">Agent Mail</Text>
+          <PageTitle>Agent Mail</PageTitle>
           {views}
         </View>
         {pills}
