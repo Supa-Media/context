@@ -15,6 +15,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS,
+  batchMsOf,
   POLL_MS,
   RUN_SECONDS,
   keepAliveMs,
@@ -94,8 +95,11 @@ export class BotRunner extends DurableObject {
    * A new item for the bot. While its orchestrator runs, the ask goes straight to it (its inbox), and it hands the ask
    * to a helper now; otherwise it is queued and the next run armed.
    */
-  async deliver({ workspaceId, bot, owner, botName, item, urgent }) {
+  async deliver({ workspaceId, bot, owner, botName, item, urgent, batchMinutes }) {
     await this.storage.put("who", { workspaceId, bot, owner, botName });
+    // The card's window, kept for the poll's own re-arm when a run leaves mail behind.
+    const batchMs = batchMsOf(batchMinutes);
+    await this.storage.put("batchMs", batchMs);
     if (deliveryRoute({ state: await this.read("state", "idle"), containerRunning: this.ctx.container.running }) === "inbox") {
       try {
         const process = await this.ctx.container.exec(inboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
@@ -111,7 +115,7 @@ export class BotRunner extends DurableObject {
       await this.storage.put("state", state);
     }
     const current = await this.storage.getAlarm();
-    const next = nextAlarm({ now: Date.now(), urgent: urgent === true, current, state });
+    const next = nextAlarm({ now: Date.now(), urgent: urgent === true, current, state, batchMs });
     if (next !== null && next !== current) await this.storage.setAlarm(next);
     return { ok: true };
   }
@@ -244,7 +248,7 @@ export class BotRunner extends DurableObject {
     const queue = [...leftover, ...(await this.read("queue", []))].reduce((list, item) => enqueue(list, item), []);
     await this.storage.put({ ledger, queue, lastError, state: queue.length > 0 ? "waiting" : "idle" });
     await this.storage.delete("run");
-    if (queue.length > 0) await this.storage.setAlarm(Date.now() + BATCH_MS);
+    if (queue.length > 0) await this.storage.setAlarm(Date.now() + (await this.read("batchMs", BATCH_MS)));
     log({ event: "run_end", spentUsd: spend.costUsd, exit });
   }
 

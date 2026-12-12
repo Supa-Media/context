@@ -1,6 +1,6 @@
 {
   "name": "@supa-media/tex-contract",
-  "version": "0.16.72",
+  "version": "0.16.73",
   "description": "The contract Context's gateway and Tex both keep: tool names, the MCP catalog snapshot, wire formats and the shared readings Tex takes with it",
   "license": "MIT",
   "repository": {

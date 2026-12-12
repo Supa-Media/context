@@ -36,6 +36,7 @@ import { boundBotsOf } from "../../mail/boundBot.js";
 import { delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { toolBotRun } from "../../botRunner/mcpAct.js";
+import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
 
 const { BOT_KINDS, MODE_ORDER, botLabel, knownModes, mailJoinName } = areaBots;
 const { botShortName, botsHome, parseWorksInEntry, worksInLine } = areaRoutines;
@@ -313,6 +314,12 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
       works = worksIn.lines;
       card.push(["works_in", works.length === 0 ? null : works]);
     }
+    // How long its mail waits on the Cloudflare runner so a burst is one run (`botRunner.cjs`); null goes back to 15.
+    if (bot.batch_minutes !== undefined) {
+      const minutes = bot.batch_minutes === null ? null : botRunner.batchMinutesOf(bot.batch_minutes);
+      if (bot.batch_minutes !== null && minutes === null) return toolError("invalid: bot.batch_minutes is a whole number of minutes from 1 to 30, or null for the default of 15. Pass one, then try again.");
+      card.push(["batch_minutes", minutes === null ? null : String(minutes)]);
+    }
     // A bot's card is `bots/<owner>/<bot>/about.md` beside the Areas folder (Dev2, 2026-11-28: bots grouped by owner),
     // found for this connection's person first, or for `whose` when it is passed; one still in an older home (`bots/<bot>/`,
     // or the Areas folder's `bots/` or `people/`) is changed where it is.
@@ -357,6 +364,10 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
         );
       }
     }
+    // Its run settings are its own person's to set ("Only you", `projects/bot-runner`), never another editor's.
+    if (bot.batch_minutes !== undefined && already !== null && !isSpeaker(store, typeof already.belongs_to === "string" ? already.belongs_to : "")) {
+      return toolError(`refused: ${name}'s run settings are its own person's to change. Ask ${typeof already.belongs_to === "string" && already.belongs_to.trim() !== "" ? already.belongs_to.trim() : "its person"}, then try again.`);
+    }
     if (whose !== undefined) card.push(["belongs_to", whose === "" ? null : whose]);
     // A cards folder inside the Areas folder says `area: false`, so it is never drawn as an area; the one beside it needs none.
     const folderOf = (path) => path.split("/").slice(0, path.endsWith("/about.md") ? -2 : -1).join("/");
@@ -377,7 +388,7 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
       const added = await change(store, scope, rules, overrides, `${root}/about.md`, [["agents", [...have, listed]]], { create: true });
       if (added.error) problems.push(added.error);
     }
-    done.push(`${typeof said === "string" && said.trim() !== "" ? said.trim() : name}: ${botLabel(bot.kind === undefined && typeof saidKind === "string" && saidKind.trim() !== "" ? saidKind.trim() : kind)}${whose ? ` of ${whose}` : ""}${bot.reach ? `, reached by ${bot.reach === "webhook" ? "its webhook" : "checking its mail"}` : ""}${images ? ", with its logo" : ""}${works === undefined ? "" : works.length === 0 ? ", working wherever an area names it" : `, working in ${works.join(", ")}`} (card ${cardAt})`);
+    done.push(`${typeof said === "string" && said.trim() !== "" ? said.trim() : name}: ${botLabel(bot.kind === undefined && typeof saidKind === "string" && saidKind.trim() !== "" ? saidKind.trim() : kind)}${whose ? ` of ${whose}` : ""}${bot.reach ? `, reached by ${bot.reach === "webhook" ? "its webhook" : "checking its mail"}` : ""}${images ? ", with its logo" : ""}${bot.batch_minutes === undefined ? "" : `, mail batched every ${bot.batch_minutes ?? botRunner.DEFAULT_BATCH_MINUTES} min`}${works === undefined ? "" : works.length === 0 ? ", working wherever an area names it" : `, working in ${works.join(", ")}`} (card ${cardAt})`);
   }
 
   // A webhook, sealed by the control plane; never echoed.

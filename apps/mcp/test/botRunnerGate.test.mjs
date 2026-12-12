@@ -217,6 +217,16 @@ test("mail for a Cloudflare bot goes to the runner with no text; any other bot i
   assert.equal(viaRunner({ CONTEXT_BOT_RUNNER: "on" }, WS, message, lookup), null);
 });
 
+test("each delivery carries the card's batch_minutes, 15 when the card has none or a bad one", async () => {
+  const sent = [];
+  const runnerEnv = { CONTEXT_BOT_RUNNER: "on", BOT_RUNNER: { fetch: async (_url, init) => (sent.push(JSON.parse(init.body)), new Response(JSON.stringify({ ok: true }))) } };
+  const card = (extra) => ({ path: "bots/nora/ledger/about.md", props: { ...CLOUD, holder: "Ledger", belongs_to: "@nora", ...extra } });
+  for (const [lines, minutes] of [[{ batch_minutes: "5" }, 5], [{ batch_minutes: 30 }, 30], [{}, 15], [{ batch_minutes: "45" }, 15], [{ batch_minutes: "0" }, 15]]) {
+    await viaRunner(runnerEnv, WS, { bot: "ledger", note: "n.md" }, () => card(lines));
+    assert.equal(sent.at(-1).batchMinutes, minutes, JSON.stringify(lines));
+  }
+});
+
 test("a person's line and an interrupt skip the batch; routines and wakes wait", () => {
   assert.equal(urgentOf({ from: "@nora" }), true);
   assert.equal(urgentOf({ type: "interrupt", from: "tex" }), true);

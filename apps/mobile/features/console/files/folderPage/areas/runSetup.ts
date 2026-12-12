@@ -9,6 +9,9 @@ import {
   BILLING_LABEL,
   CLOUD_HARNESSES,
   DEFAULT_DAILY_LIMIT,
+  MAX_BATCH_MINUTES,
+  MIN_BATCH_MINUTES,
+  batchMinutesOf,
   DEFAULT_MODEL,
   HARNESS_LABEL,
   MODELS,
@@ -84,6 +87,7 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
   if (modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
   if (next.billing !== "subscription") next.plan = null;
   if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $1000." };
+  if (batchMinutesOf(next.batchMinutes) === null) return { error: BATCH_RANGE_WORDS };
   const lines: [keyof RunSettings, string][] = [
     ["runsOn", "runs_on"],
     ["harness", "harness"],
@@ -91,10 +95,15 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
     ["billing", "billing"],
     ["plan", "plan"],
     ["dailyLimit", "daily_limit"],
+    ["batchMinutes", "batch_minutes"],
   ];
   const changes = lines.filter(([field]) => next[field] !== run[field]).map(([field, key]) => [key, next[field] === null ? null : String(next[field])] as const);
   return { changes };
 }
+
+export const BATCH_RANGE_WORDS = `Use a whole number from ${MIN_BATCH_MINUTES} to ${MAX_BATCH_MINUTES}.`;
+/** "15 min": how long a Cloudflare bot's mail waits for more before it runs. */
+export const batchWords = (run: RunSettings) => `${run.batchMinutes} min`;
 
 /** What each Setup row says. */
 export const harnessWords = (run: RunSettings) => HARNESS_LABEL[run.harness];

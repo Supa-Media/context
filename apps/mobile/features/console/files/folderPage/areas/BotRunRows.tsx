@@ -1,6 +1,6 @@
 /**
- * How a bot runs, in its Setup (`projects/bot-runner`, "Editing setup and limits"): Harness, Model, Billing, Runs on
- * and Keys, each a row its person clicks to edit in place, with "Applies on next wake", Cancel and Save under it. A
+ * How a bot runs, in its Setup (`projects/bot-runner`, "Editing setup and limits"): Harness, Model, Billing, Runs on,
+ * Mail batch (on Cloudflare only: how long its mail waits so a burst is one run) and Keys, each a row its person clicks to edit in place, with "Applies on next wake", Cancel and Save under it. A
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
@@ -19,10 +19,10 @@ import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness,
 import type { PropertyChanges } from "../useFolderPage";
 import { ClaudeConnect } from "./ClaudeConnect";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
-import { CLOUD_ONLY_WORDS, BILLING_META, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
+import { BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-type RowId = "harness" | "model" | "billing" | "runs_on" | "keys";
+type RowId = "harness" | "model" | "billing" | "runs_on" | "batch" | "keys";
 
 export interface BotRunRowsProps {
   /** The bot's mail name, which the gateway keeps its run and key under. */
@@ -65,6 +65,7 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
     ["model", "Model", modelWords(run)],
     ["billing", "Billing", billing],
     ["runs_on", "Runs on", runsOnWords(run.runsOn)],
+    ...(run.runsOn === "cloudflare" ? [["batch", "Mail batch", batchWords(run)] as [RowId, string, React.ReactNode]] : []),
     ["keys", "Keys", keyWords(sealedKey)],
   ];
   const close = () => {
@@ -113,6 +114,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
   const styles = useThemedStyles(makeStyles);
   const [draft, setDraft] = useState<RunSettings>(run);
   const [secret, setSecret] = useState("");
+  const [minutes, setMinutes] = useState(String(run.batchMinutes));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const put = (patch: Partial<RunSettings>) => setDraft({ ...draft, ...patch });
@@ -127,7 +129,8 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
         if (!("error" in answer)) onSealed({ saved: true, billing: run.billing, ends: answer.ends });
       }
     } else {
-      const edit = runEdit(run, draft);
+      const typed = id === "batch" ? Number(minutes.trim()) : draft.batchMinutes;
+      const edit = id === "batch" && minutes.trim() === "" ? { error: BATCH_RANGE_WORDS } : runEdit(run, { ...draft, batchMinutes: typed });
       why = "error" in edit ? edit.error : edit.changes.length === 0 ? null : await write(edit.changes);
     }
     setBusy(false);
@@ -172,13 +175,22 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
           <Note>{draft.runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : "Runs on your own machine with the runner. Setup below. No backup."}</Note>
         </>
       ) : null}
+      {id === "batch" ? (
+        <>
+          <View style={styles.minutes}>
+            <TextField label="Mail batch in minutes" labelHidden size="sm" style={styles.minutesBox} error={problem ?? undefined} value={minutes} onChangeText={setMinutes} onSubmitEditing={() => void save()} inputMode="numeric" autoFocus accessibilityLabel="Mail batch in minutes" testID="bot-run-batch-field" />
+            <Text variant="treeMeta" style={styles.minutesUnit}>min</Text>
+          </View>
+          <Note>Mail waits up to this long, so several arrive as one run. A message from a person starts the run at once.</Note>
+        </>
+      ) : null}
       {id === "keys" ? (
         <>
           <TextField label={`New ${sub ? "token" : "key"}`} labelHidden size="sm" value={secret} onChangeText={setSecret} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`Paste a new ${sub ? "token" : "key"}`} accessibilityLabel={`New ${sub ? "token" : "key"}`} testID="bot-run-key-field" />
           <Note>Kept sealed in the vault. Never shown again.</Note>
         </>
       ) : null}
-      {problem === null ? null : (
+      {problem === null || id === "batch" ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem}>
           {problem}
         </Text>
@@ -191,6 +203,10 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     labelled: { gap: space.x1 },
+    // The unit sits beside the 72-wide box, not beside the field's error line under it.
+    minutes: { position: "relative" },
+    minutesBox: { width: 72 },
+    minutesUnit: { position: "absolute", left: 72 + space.x2, top: 0, lineHeight: 28 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.minTouchTarget, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },

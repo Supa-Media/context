@@ -178,3 +178,32 @@ test("sign-in: the code is never written to a pipe nobody reads, and the log nam
   assert.deepEqual(Object.keys(marks).sort(), ["bytes", "finishing", "refused", "token"]);
   assert.equal(JSON.stringify(marks).includes("pasted-code-abc"), false);
 });
+
+test("batch window: the card's batch_minutes (1-30) sets the wait, 15 minutes when it has none", async () => {
+  const { batchMsOf } = await import("../src/ledger.js");
+  const now = 1000;
+  assert.equal(BATCH_MS, 15 * 60 * 1000);
+  assert.equal(batchMsOf(5), 5 * 60 * 1000);
+  assert.equal(batchMsOf(30), 30 * 60 * 1000);
+  for (const bad of [undefined, null, 0, 31, 2.5, "x", -1]) assert.equal(batchMsOf(bad), BATCH_MS, `batch_minutes ${bad}`);
+  assert.equal(nextAlarm({ now, urgent: false, current: null, state: "waiting", batchMs: batchMsOf(5) }), now + 5 * 60 * 1000);
+  // A person's line still skips the wait, and a set alarm is kept.
+  assert.equal(nextAlarm({ now, urgent: true, current: null, state: "waiting", batchMs: batchMsOf(30) }), now);
+  assert.equal(nextAlarm({ now, urgent: false, current: now + 7, state: "waiting", batchMs: batchMsOf(30) }), now + 7);
+
+  assert.equal(askOf("/deliver", deliver({ batchMinutes: 5 })).batchMinutes, 5);
+  assert.equal("batchMinutes" in askOf("/deliver", deliver()), false);
+  for (const bad of [0, 31, 1.5, "5", null]) assert.equal(askOf("/deliver", deliver({ batchMinutes: bad })), null, `batchMinutes ${bad}`);
+});
+
+test("a check that finds no mail stays free: no container starts for an empty queue", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
+  const start = source.slice(source.indexOf("  async start() {"), source.indexOf("  async poll() {"));
+  const idle = start.indexOf('queue.length === 0) {');
+  assert.ok(idle > 0 && idle < start.indexOf("container.start("), "the empty-queue return must come before any container start");
+  assert.ok(idle < start.indexOf("this.gateway("), "and before the gateway is asked for a run");
+  // The window the card set is the one the poll re-arms with when a run leaves mail behind.
+  const poll = source.slice(source.indexOf("  async poll() {"), source.indexOf("  async endRun("));
+  assert.match(poll, /setAlarm\(Date\.now\(\) \+ \(await this\.read\("batchMs", BATCH_MS\)\)\)/);
+});

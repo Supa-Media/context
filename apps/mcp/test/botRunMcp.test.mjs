@@ -140,3 +140,30 @@ test("the bot's card is found at its own path when the tree can't be listed for 
   assert.equal(body.on, true);
   assert.equal(body.run.state, "idle");
 });
+
+test("a bot's own person sets its mail batch window on its card through set_area bot; anyone else is refused", async () => {
+  const { store, session } = await world();
+  const setBot = (bot) => callTool("set_area", { area: "areas/finance", create: true, bot }, store, "team", { session });
+  const read = async () => (await (await store.get("bots/nora/ledger/about.md")).text());
+
+  const set = await setBot({ name: "Ledger", batch_minutes: 5 });
+  assert.equal(set.isError, undefined, said(set));
+  assert.match(await read(), /^batch_minutes: "?5"?$/m);
+
+  for (const bad of [0, 31, 2.5, "ten"]) {
+    const refused = await setBot({ name: "Ledger", batch_minutes: bad });
+    assert.equal(refused.isError, true, `batch_minutes ${bad}`);
+    assert.match(said(refused), /1 to 30/);
+  }
+  assert.match(await read(), /^batch_minutes: "?5"?$/m);
+
+  const cleared = await setBot({ name: "Ledger", batch_minutes: null });
+  assert.equal(cleared.isError, undefined, said(cleared));
+  assert.doesNotMatch(await read(), /batch_minutes/);
+
+  // Kim's bot is Kim's: Nora's connection can't set its window.
+  const other = await setBot({ name: "Money", batch_minutes: 5 });
+  assert.equal(other.isError, true);
+  assert.match(said(other), /own person/);
+  assert.doesNotMatch((await (await store.get("bots/kim/money/about.md")).text()), /batch_minutes/);
+});
