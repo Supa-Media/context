@@ -222,7 +222,9 @@ export function mcpEntry(env, { now = Date.now, surface = "mcp" } = {}) {
  * Which call a JSON-RPC body is: `tools/call:<tool>` for a tool, the method otherwise, `batch` for an array. A
  * `write`, `manage` or `send` call names its action too (`tools/call:manage:archive`), so one action's time is not
  * averaged with the others' (2026-11-03: archive could not be told from a save). Only a name `ACTIONS` lists is
- * kept, never what a caller wrote.
+ * kept, never what a caller wrote. An `orient` check-in that may be held for mail (`check: true` with `wait` above 0, a
+ * bot's long-poll) is `tools/call:orient:wait`: its time is mostly how long nothing arrived, not how long orient took,
+ * and timed as orient it read as orient stalls (2026-12-11, t_gzg6).
  */
 export function callOf(body) {
   if (Array.isArray(body)) return body.length === 1 ? callOf(body[0]) : "batch";
@@ -233,7 +235,17 @@ export function callOf(body) {
   const action = body.params?.arguments?.action;
   const actions = Object.hasOwn(ACTIONS, tool) ? ACTIONS[tool] : null;
   if (actions !== null && typeof action === "string" && Object.hasOwn(actions, action)) return `tools/call:${tool}:${action}`;
+  if (tool === "orient" && heldCheck(body.params?.arguments)) return "tools/call:orient:wait";
   return `tools/call:${tool || "unnamed"}`;
+}
+
+/** An orient check-in that may be held: `check` true and `wait` above 0 seconds, read as orient reads them (`orient/tool.js`, `orient/botCheck.js`; some apps send both as text). */
+function heldCheck(args) {
+  if (!args || typeof args !== "object") return false;
+  if (args.check !== true && args.check !== "true") return false;
+  if (args.wait === undefined || args.wait === null || args.wait === "") return false;
+  const seconds = Number(args.wait);
+  return Number.isFinite(seconds) && seconds > 0;
 }
 
 /**
