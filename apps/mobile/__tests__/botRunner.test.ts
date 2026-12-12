@@ -32,7 +32,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
 import { runEdit, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
-import { botRunIOOver, runStatusOf, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
