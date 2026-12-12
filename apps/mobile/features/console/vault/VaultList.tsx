@@ -51,7 +51,7 @@ import type { VaultLinkCalls } from "../../vault/useVaultLinkFlow";
 import { VaultInline } from "./VaultInline";
 import { VaultBackRow } from "./VaultBackRow";
 import { CutButton, VaultPeople } from "./VaultPeople";
-import { SketchBox } from "../../design/components/sketch/SketchBox";
+import { LoopChoice } from "../../design/components/sketch/LoopChoice";
 
 export type VaultActions = {
   list: () => Promise<VaultEntry[]>;
@@ -91,7 +91,6 @@ export function VaultList({
   layoutWidth?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [entries, setEntries] = useState<VaultEntry[] | null>(null);
   const [picked, setPickedState] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ what: Opened; token: string | null; n: number } | null>(null);
@@ -323,21 +322,15 @@ export function VaultList({
           <View style={wide ? styles.split : null}>
             {(wide || side === null) && entries.length > 0 ? (
               <View style={wide ? styles.listSide : styles.list}>
-                <View style={styles.filters} accessibilityRole="tablist">
+                <View style={styles.filters}>
                   {VAULT_FILTERS.filter((option) => option.key !== "stale").map((option) => (
-                    <Pressable
+                    <LoopChoice
                       key={option.key}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: filter === option.key }}
+                      label={option.label}
+                      on={filter === option.key}
                       onPress={() => setFilter(option.key)}
                       testID={`vault-filter-${option.key}`}
-                    >
-                      <SketchBox look={filter === option.key ? "loop" : null} color={colors.text} seed={`vault-filter:${option.key}`} style={styles.chip}>
-                        <Text variant="rowSub" style={filter === option.key ? styles.chipOnText : styles.chipText}>
-                          {option.label}
-                        </Text>
-                      </SketchBox>
-                    </Pressable>
+                    />
                   ))}
                 </View>
                 {shownEntries.length === 0 ? <Text variant="hint">No keys here.</Text> : null}
@@ -587,11 +580,8 @@ const makeStyles = (colors: Colors) =>
     listSide: { flex: 1, gap: 2, paddingTop: 10, paddingRight: 14 },
     detailSide: { flex: 1.15, paddingTop: 10, paddingLeft: 18, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     list: { gap: 2, marginHorizontal: -8 },
-    // The filter in force is circled in pencil (owner, 2026-11-04, `sketch/`).
-    filters: { flexDirection: "row", flexWrap: "wrap", gap: 2, marginBottom: 2, paddingHorizontal: 2 },
-    chip: { paddingVertical: 5, paddingHorizontal: 10 },
-    chipText: { color: colors.text2 },
-    chipOnText: { color: colors.text, fontWeight: "600" },
+    // The filter in force is circled in pencil (`LoopChoice`, UI guide: filters).
+    filters: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 2, paddingHorizontal: 2 },
     // A row as the file tree draws one: no box, a wash on hover and when picked.
     row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7, paddingHorizontal: 8, borderRadius: radii.md },
     rowHover: { backgroundColor: colors.chipFill },

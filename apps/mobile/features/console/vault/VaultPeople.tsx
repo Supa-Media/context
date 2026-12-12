@@ -23,7 +23,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import type { MenuItem } from "../files/menuItem";
 import { AgentFace } from "../map/live/ui/ActorFace";
 import { PersonFace } from "../faces/PersonFace";
-import { Segmented } from "../../vault/Segmented";
+import { ViewSwitch } from "../../design/components/ViewSwitch";
 import {
   LEVEL_OPTIONS,
   LEVEL_QUESTION,
@@ -196,7 +196,7 @@ export function VaultPeople({
       ) : (
         <View style={styles.give}>
           <Text variant="rowTitle">{LEVEL_QUESTION}</Text>
-          <Segmented label={LEVEL_QUESTION} options={LEVEL_OPTIONS} value={level} onChange={setLevel} disabled={busy} testID="vault-give-level" />
+          <ViewSwitch role="radiogroup" label={LEVEL_QUESTION} options={LEVEL_OPTIONS} value={level} onChange={setLevel} disabled={busy} testID="vault-give-level" />
           <Text variant="rowSub" style={styles.levelHint} testID="vault-give-level-hint">
             {levelHint(level, entry.type)}
           </Text>

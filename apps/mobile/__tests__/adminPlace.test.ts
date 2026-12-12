@@ -77,7 +77,7 @@ describe("every place has one address", () => {
   });
 
   test("every Search view the tab offers has an address", () => {
-    expect(SEARCH_SUBVIEWS.map((entry) => entry.key).sort()).toEqual([...SEARCH_PLACES].sort());
+    expect(SEARCH_SUBVIEWS.map((entry) => entry.value).sort()).toEqual([...SEARCH_PLACES].sort());
   });
 
   test("every search address opens its own view", () => {

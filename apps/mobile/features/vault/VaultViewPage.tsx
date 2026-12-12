@@ -10,7 +10,7 @@ import { leading, pointerType as t } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { useCopy } from "../design/useCopy";
 import { Title } from "../invite/Title";
-import { Segmented } from "./Segmented";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import {
   ENVS,
   ENV_LABEL,
@@ -78,7 +78,8 @@ export function VaultViewPage({
       </Card>
 
       {perEnv ? (
-        <Segmented
+        <ViewSwitch
+          role="tablist"
           label="Environment"
           options={ENVS.map((value) => ({ value, label: ENV_LABEL[value] }))}
           value={env}

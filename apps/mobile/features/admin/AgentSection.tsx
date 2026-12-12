@@ -23,7 +23,7 @@ import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTabl
 import { AgentChart } from "./AgentChart";
 import { AgentTurn, StepStrip } from "./AgentTurn";
 import { useToneColor } from "./Charts";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import {
   AGENT_CLIENTS,
   AGENT_WINDOWS,
@@ -70,8 +70,8 @@ export function AgentSection(props: { openId?: string | null; onOpen?: (id: stri
   return (
     <View style={styles.section} testID="admin-agent">
       <View style={styles.filters}>
-        <Segments options={AGENT_CLIENTS} value={client} onChange={setClient} label="Where the question came from" testID="admin-agent-client" />
-        <Segments options={AGENT_WINDOWS} value={days} onChange={setDays} label="Window" testID="admin-agent-days" />
+        <ViewSwitch options={AGENT_CLIENTS.map((entry) => ({ value: entry.key, label: entry.label }))} value={client} onChange={setClient} label="Where the question came from" wrap testID="admin-agent-client" />
+        <ViewSwitch options={AGENT_WINDOWS.map((entry) => ({ value: entry.key, label: entry.label }))} value={days} onChange={setDays} label="Window" wrap testID="admin-agent-days" />
         <TextField
           label="Workspace"
           labelHidden

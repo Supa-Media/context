@@ -54,6 +54,7 @@ import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "../jobIcons/marker";
 import { fonts, leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { ViewSwitch as SharedViewSwitch } from "../../../design/components/ViewSwitch";
 import { shortWhen } from "../listBlock/words";
 import { NEW_FRONT_NOTE, type FolderPageView, type FolderSummary } from "./model";
 import type { StatusMenuSection } from "./statuses";
@@ -81,49 +82,27 @@ export const AREA_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> 
 /** Shown after status and owner when set, as `priority high`. */
 const QUIET_KEYS = ["priority", "due"];
 
+/** The folder's List · Board (· Lanes) switch: the shared `ViewSwitch`, with the folder's test ids. */
 export function ViewSwitch({
   view,
   onChange,
-  compact,
   views = VIEWS,
 }: {
   view: FolderPageView;
   onChange: (view: FolderPageView) => void;
-  compact: boolean;
+  /** Kept for callers; the shared switch is the same on a phone and a desktop. */
+  compact?: boolean;
   views?: ReadonlyArray<{ view: FolderPageView; label: string }>;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={[styles.switch, compact && styles.switchCompact]} role="tablist" accessibilityLabel="Show this folder as" testID="folder-view-switch">
-      {views.map(({ view: each, label }) => (
-        <SwitchWord key={each} label={label} on={view === each} compact={compact} onPress={() => onChange(each)} testID={`folder-view-${each}`} />
-      ))}
-    </View>
-  );
-}
-
-function SwitchWord({ label, on, compact, onPress, testID }: { label: string; on: boolean; compact: boolean; onPress: () => void; testID: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const [hovered, setHovered] = useState(false);
-  return (
-    <Pressable
-      role="tab"
-      aria-selected={on}
-      accessibilityLabel={label}
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      hitSlop={compact ? 6 : 2}
-      testID={testID}
-    >
-      {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `LoopChoice` does). */}
-      <SketchBox look={on ? "underline" : null} color={colors.text} seed={label} style={styles.wordBox} testID={`${testID}-word`}>
-        <Text variant="tree" style={[styles.word, hovered && styles.wordHover, on && styles.wordOn]}>
-          {label}
-        </Text>
-      </SketchBox>
-    </Pressable>
+    <SharedViewSwitch
+      options={views.map(({ view: each, label }) => ({ value: each, label }))}
+      value={view}
+      onChange={onChange}
+      label="Show this folder as"
+      testID="folder-view-switch"
+      optionTestID={(each) => `folder-view-${each}`}
+    />
   );
 }
 
@@ -396,15 +375,6 @@ const makeStyles = (colors: Colors) =>
     },
     titlePage: { fontSize: pointerType.h2, lineHeight: leading(pointerType.h2, 1.25), letterSpacing: tracking(pointerType.h2, -0.01) },
     titleHover: { textDecorationLine: "underline" },
-    // Plain words in a row, 16 apart: no track, no raised segment (the owner, 2026-12-08: "the words, the current one underlined in pencil").
-    switch: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 16 },
-    switchCompact: { gap: 16 },
-    // The words are the `tree` text (the `ui` size); the chosen one is ink and the rest `text2` from the variant.
-    word: { color: colors.text2 },
-    wordHover: { color: colors.text },
-    wordOn: { color: colors.text },
-    // The underline is drawn 6 in from each side and 3 up from the bottom, so the box carries that room and gives it back, keeping the words where they were.
-    wordBox: { paddingHorizontal: 6, marginHorizontal: -6, paddingBottom: 5, marginBottom: -5 },
     dot: { color: colors.chromeMuted, paddingHorizontal: 6 },
     line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 2 },
     part: { flexDirection: "row", alignItems: "center" },

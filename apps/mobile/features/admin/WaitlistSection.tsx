@@ -33,7 +33,7 @@ import { EmptyNote, NoticeLine, Panel, Skeleton, useCompact } from "./AdminKit";
 import { CommunityLinks } from "./CommunityLinks";
 import { ReferralsView } from "./ReferralsView";
 import { messageFor } from "./SecretDialogs";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SignupAlerts } from "./SignupAlerts";
 import { totalReferrals } from "./referrals";
 import type { WAITLIST_PLACES } from "./place";
@@ -201,20 +201,23 @@ export function WaitlistSection(props: { view?: WaitlistView; onView?: (view: Wa
         </Notice>
       ) : null}
 
-      <Segments
-        options={VIEWS}
+      <ViewSwitch
+        options={VIEWS.map((entry) => ({
+          value: entry.key,
+          label: entry.label,
+          count:
+            entry.key === "friends"
+              ? referrals === undefined
+                ? null
+                : totalReferrals(referrals.counts)
+              : entry.key === "removed" || counts === undefined
+                ? null
+                : counts[entry.key],
+        }))}
         value={view}
         onChange={setView}
-        counts={(key) =>
-          key === "friends"
-            ? referrals === undefined
-              ? null
-              : totalReferrals(referrals.counts)
-            : key === "removed" || counts === undefined
-              ? null
-              : counts[key]
-        }
         label="Waitlist"
+        wrap
         testID="admin-waitlist-filter"
       />
 
