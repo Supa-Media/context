@@ -8,12 +8,38 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
+import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import type { Face } from "../Glyphs";
+import { OwnerFace, type Face } from "../Glyphs";
 import { HelperFace } from "../../../faces/HelperFace";
+import type { HealthTone } from "./botHealth";
 import { endedLine, isLive, statusWords, type Helper } from "./botHelpers";
+
+/** A bot's face: its own picture where it has one, else a neutral face (a 24 circle and the person icon), never a letter. */
+export function BotFace({ face, size = 24 }: { face: Face; size?: number }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const isBot = face.kind === "bot" || face.kind === "agent";
+  const pictured = (face.kind === "bot" && face.src !== null) || (face.kind === "agent" && face.picture !== undefined);
+  if (!isBot || pictured) return <OwnerFace face={face} size={size} />;
+  return (
+    <View style={[styles.neutral, { width: size, height: size, borderRadius: size / 2 }]} testID="bot-face-neutral" aria-hidden>
+      <Icon name="person" size={Math.round(size * 0.6)} color={colors.muted} />
+    </View>
+  );
+}
+
+/** A bot's health tone as the status words draw it: green underline on track, amber waiting, red highlighter blocked. */
+export function healthTone(tone: HealthTone): StatusTone {
+  return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
+}
+
+/** A helper's status as the status words draw it. */
+export function helperTone(helper: Helper): StatusTone {
+  return helper.status === "working" ? "ok" : helper.status === "waiting" ? "waiting" : "done";
+}
 
 export function BotHelpers({ helpers, botFace, now, open }: { helpers: readonly Helper[]; botFace: Face; now: number; open: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -56,10 +82,8 @@ export function BotHelpers({ helpers, botFace, now, open }: { helpers: readonly 
 
 function HelperRow({ helper, botFace, now, open }: { helper: Helper; botFace: Face; now: number; open: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const live = isLive(helper);
   const status = statusWords(helper, now);
-  const dot = helper.status === "working" ? colors.ok : helper.status === "waiting" ? colors.warn : colors.muted;
   return (
     <Pressable
       onPress={() => open(helper.path)}
@@ -76,21 +100,20 @@ function HelperRow({ helper, botFace, now, open }: { helper: Helper; botFace: Fa
           <Text variant="tree" numberOfLines={1} style={[styles.name, !live && styles.muted]}>
             {helper.name}
           </Text>
-          {helper.usage === null ? null : (
-            <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{`${helper.usage}% of its week`}</Text>
-          )}
+          {helper.usage === null ? null : <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{`${helper.usage}% of its week`}</Text>}
         </View>
         <Text variant="tree" numberOfLines={1} style={live ? styles.task : styles.muted}>
           {helper.task}
         </Text>
         <View style={styles.statusLine}>
-          <View aria-hidden style={[styles.dot, { borderColor: dot, backgroundColor: helper.status === "stopped" ? "transparent" : dot }]} />
-          <Text variant="treeMeta" numberOfLines={1} style={styles.status}>
-            <Text variant="treeMeta" style={helper.status === "waiting" ? styles.waiting : styles.muted}>
-              {status}
+          <StatusWords tone={helperTone(helper)} variant="treeMeta" numberOfLines={1}>
+            {status}
+          </StatusWords>
+          {helper.progress === null ? null : (
+            <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
+              {` · ${helper.progress}`}
             </Text>
-            {helper.progress === null ? "" : ` · ${helper.progress}`}
-          </Text>
+          )}
         </View>
       </View>
     </Pressable>
@@ -102,16 +125,31 @@ const makeStyles = (colors: Colors) =>
     section: { gap: 2 },
     title: { marginBottom: space.x1 },
     muted: { color: colors.muted },
-    row: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    neutral: { alignItems: "center", justifyContent: "center", backgroundColor: colors.surface3, borderWidth: 1, borderColor: colors.lineStrong },
+    row: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: space.x3,
+      paddingVertical: space.x2,
+      paddingHorizontal: space.x2,
+      marginHorizontal: -space.x2,
+      borderRadius: radii.sm,
+    },
     hover: { backgroundColor: colors.chipFill },
     face: { paddingTop: 2 },
     text: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 },
     nameLine: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     name: { fontWeight: "600", flexShrink: 1, minWidth: 0, flexGrow: 1 },
     task: { color: colors.text },
-    statusLine: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 1 },
-    dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, flexShrink: 0 },
-    status: { color: colors.muted, flexShrink: 1, minWidth: 0 },
-    waiting: { color: colors.warnText },
-    fold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm, alignSelf: "flex-start" },
+    statusLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 2, marginTop: 1 },
+    fold: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      minHeight: 28,
+      paddingHorizontal: space.x2,
+      marginHorizontal: -space.x2,
+      borderRadius: radii.sm,
+      alignSelf: "flex-start",
+    },
   });

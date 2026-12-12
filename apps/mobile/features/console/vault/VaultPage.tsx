@@ -28,9 +28,7 @@ export function VaultPage({ workspaceId }: { workspaceId: string }) {
           Vault
         </Text>
       )}
-      {actions === null ? null : (
-        <VaultList key={workspaceId} actions={actions} layoutWidth={width || 360} onDepth={setVaultDeep} />
-      )}
+      {actions === null ? null : <VaultList key={workspaceId} actions={actions} layoutWidth={width || 360} onDepth={setVaultDeep} />}
     </View>
   );
 }

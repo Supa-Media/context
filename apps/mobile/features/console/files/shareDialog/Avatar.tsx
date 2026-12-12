@@ -11,8 +11,8 @@ import { makeStyles } from "./styles";
  * workspace icon, or a silhouette), so somebody looks the same in this list
  * as on the note behind it. Initials went everywhere at once (Dev2,
  * 2026-09-28); the name is always printed beside the face here. A group is
- * iris, the palette's colour for "more than one person you did not pick one
- * by one".
+ * its people icon, with no tint behind it. Faces are 28, or 20 in a chip (UI
+ * guide, 3-components: Face 20 / 24 / 28).
  */
 export function Avatar({
   label,
@@ -25,6 +25,7 @@ export function Avatar({
   group?: boolean;
   owner?: boolean;
   size?: "row" | "chip";
+  /** Kept for callers; a face is 28 in a row on a phone as on desktop. */
   compact?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -41,11 +42,7 @@ export function Avatar({
         owner && !group && styles.avatarOwner,
       ]}
     >
-      {group ? (
-        <Icon name="people" size={small ? 12 : 16} color={colors.sharedText} />
-      ) : (
-        <PersonFace name={label} size={small ? 22 : compact ? 36 : 32} />
-      )}
+      {group ? <Icon name="people" size={small ? 12 : 14} color={colors.sharedText} /> : <PersonFace name={label} size={small ? 20 : 28} />}
     </View>
   );
 }

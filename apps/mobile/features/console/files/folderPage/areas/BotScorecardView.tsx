@@ -9,14 +9,24 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { detailRows, feedbackCounts, feedbackIn, headline, SCORECARD_PERIODS, type BotFeedback, type BotScorecard, type ScorecardPeriod } from "./botScorecard";
 
 /** Kudos and critiques listed under the counts; the rest are counted, not listed. */
 const FEEDBACK_LISTED = 5;
 
-export function BotScorecardView({ card, feedback, now, open }: { card: BotScorecard | undefined; feedback: readonly BotFeedback[] | undefined; now: number; open?: (path: string) => void }) {
+export function BotScorecardView({
+  card,
+  feedback,
+  now,
+  open,
+}: {
+  card: BotScorecard | undefined;
+  feedback: readonly BotFeedback[] | undefined;
+  now: number;
+  open?: (path: string) => void;
+}) {
   const styles = useThemedStyles(makeStyles);
   const [period, setPeriod] = useState<ScorecardPeriod>("day");
   const [details, setDetails] = useState(false);
@@ -31,10 +41,12 @@ export function BotScorecardView({ card, feedback, now, open }: { card: BotScore
               onPress={() => setPeriod(each.id)}
               accessibilityRole="tab"
               accessibilityState={{ selected: period === each.id }}
-              style={[styles.segment, period === each.id ? styles.segmentOn : null]}
+              style={styles.segment}
               testID={`bot-panel-period-${each.id}`}
             >
-              <Text variant="treeMeta" style={period === each.id ? styles.text : styles.muted}>{each.label}</Text>
+              <Text variant="treeMeta" style={period === each.id ? styles.segmentWordOn : styles.muted}>
+                {each.label}
+              </Text>
             </Pressable>
           ))}
         </View>
@@ -52,20 +64,32 @@ function Lead({ card, period, now, details, onToggle }: { card: BotScorecard; pe
   return (
     <>
       <View style={styles.lead} accessibilityLabel={`Typical reply ${lead.typical}. ${lead.line}`}>
-        <Text variant="statValue" style={styles.big} testID="bot-panel-typical">{lead.typical}</Text>
-        <Text variant="treeMeta" style={styles.text2}>typical reply</Text>
+        <Text variant="statValue" style={styles.big} testID="bot-panel-typical">
+          {lead.typical}
+        </Text>
+        <Text variant="treeMeta" style={styles.text2}>
+          typical reply
+        </Text>
       </View>
-      <Text variant="treeMeta" style={card.open > 0 ? styles.warn : styles.text2} testID="bot-panel-answered">{lead.line}</Text>
+      <Text variant="treeMeta" style={card.open > 0 ? styles.warn : styles.text2} testID="bot-panel-answered">
+        {lead.line}
+      </Text>
       {rows.length === 0 ? null : (
         <Pressable onPress={onToggle} accessibilityRole="button" style={styles.more} testID="bot-panel-details-toggle">
-          <Text variant="treeMeta" style={styles.text}>{details ? "Hide details" : "Show all numbers"}</Text>
+          <Text variant="treeMeta" style={styles.text}>
+            {details ? "Hide details" : "Show all numbers"}
+          </Text>
         </Pressable>
       )}
       {details
         ? rows.map((row) => (
             <View key={row.label} style={styles.row} testID="bot-panel-detail">
-              <Text variant="treeMeta" style={[styles.label, styles.muted]} numberOfLines={1}>{row.label}</Text>
-              <Text variant="treeMeta" style={styles.text}>{row.value}</Text>
+              <Text variant="treeMeta" style={[styles.label, styles.muted]} numberOfLines={1}>
+                {row.label}
+              </Text>
+              <Text variant="treeMeta" style={styles.text}>
+                {row.value}
+              </Text>
             </View>
           ))
         : null}
@@ -84,33 +108,54 @@ function FeedbackCard({ items, period, open }: { items: readonly BotFeedback[]; 
   return (
     <View style={styles.box} testID="bot-panel-feedback">
       <View style={styles.row}>
-        <Text variant="treeMeta" style={[styles.label, styles.text]}>From other bots</Text>
-        <Text variant="treeMeta" style={styles.muted}>{span}</Text>
+        <Text variant="treeMeta" style={[styles.label, styles.text]}>
+          From other bots
+        </Text>
+        <Text variant="treeMeta" style={styles.muted}>
+          {span}
+        </Text>
       </View>
-      <View style={styles.counts} testID="bot-panel-feedback-counts" accessibilityLabel={`${kudos} kudos, ${critiques} ${critiques === 1 ? "critique" : "critiques"}`}>
+      <View
+        style={styles.counts}
+        testID="bot-panel-feedback-counts"
+        accessibilityLabel={`${kudos} kudos, ${critiques} ${critiques === 1 ? "critique" : "critiques"}`}
+      >
         <Text variant="treeMeta" style={styles.ok}>{`${kudos} kudos`}</Text>
         <Text variant="treeMeta" style={styles.warn}>{`${critiques} ${critiques === 1 ? "critique" : "critiques"}`}</Text>
       </View>
       {items.slice(0, FEEDBACK_LISTED).map((each) => (
-        <Pressable key={`${each.giver}-${each.day}`} onPress={open ? () => open(each.evidence) : undefined} accessibilityRole={open ? "link" : undefined} style={styles.item}>
+        <Pressable
+          key={`${each.giver}-${each.day}`}
+          onPress={open ? () => open(each.evidence) : undefined}
+          accessibilityRole={open ? "link" : undefined}
+          style={styles.item}
+        >
           <Text variant="treeMeta" style={each.kind === "kudos" ? styles.ok : styles.warn} numberOfLines={1}>
             {`${each.kind === "kudos" ? "Kudos" : "Critique"} from ${each.giver} · ${each.day}`}
           </Text>
-          <Text variant="treeMeta" style={styles.text2}>{each.reason}</Text>
-          <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{each.evidence}</Text>
+          <Text variant="treeMeta" style={styles.text2}>
+            {each.reason}
+          </Text>
+          <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
+            {each.evidence}
+          </Text>
         </Pressable>
       ))}
-      <Text variant="treeMeta" style={styles.muted}>Only people who run this workspace see this. Bots never do.</Text>
+      <Text variant="treeMeta" style={styles.muted}>
+        Only people who run this workspace see this. Bots never do.
+      </Text>
     </View>
   );
 }
 
 function makeStyles(colors: Colors) {
   return StyleSheet.create({
-    box: { gap: space.x2, padding: space.x3, borderRadius: radii.card, backgroundColor: colors.chipFill },
-    switch: { flexDirection: "row", alignSelf: "flex-start", gap: 2, padding: 2, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line },
-    segment: { minHeight: 32, paddingHorizontal: space.x3, justifyContent: "center", borderRadius: radii.card },
-    segmentOn: { backgroundColor: colors.line },
+    // Groups are separated by hairlines, not boxes.
+    box: { gap: space.x2, paddingVertical: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
+    // Day / Week / Month as plain words: the chosen one in text colour at 600, the rest muted.
+    switch: { flexDirection: "row", alignSelf: "flex-start", gap: space.x3 },
+    segment: { minHeight: 28, justifyContent: "center" },
+    segmentWordOn: { color: colors.text, fontWeight: "600" },
     lead: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     big: { color: colors.text },
     more: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },

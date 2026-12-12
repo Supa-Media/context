@@ -18,9 +18,7 @@ export function VaultTab({ workspaceId }: { workspaceId: string }) {
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.body} testID="aside-vault-scroll">
       <View onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
-        {actions === null ? null : (
-          <VaultList key={workspaceId} actions={actions} layoutWidth={width || 360} />
-        )}
+        {actions === null ? null : <VaultList key={workspaceId} actions={actions} layoutWidth={width || 360} />}
       </View>
     </ScrollView>
   );

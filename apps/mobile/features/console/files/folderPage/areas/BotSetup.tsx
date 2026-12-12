@@ -19,7 +19,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appOf } from "@context/shared/src/botApps.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES } from "@context/shared/src/botPresence.cjs";
@@ -76,7 +76,14 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
   const failing = health?.bad === true;
   // Drawn open while it isn't working, or before a webhook bot has one; a check-in bot that checks in keeps its Copy.
   const promptOpen = mayChange && (failing || (row === null && way === "webhook"));
-  const again = way === "check" ? (health?.state === "stopped checking" || health?.state === "not answering" ? `Paste it into ${bot.name} again. It sets its 15-minute check-in up again, on a timer that outlasts its chat.` : `Paste it into ${bot.name}. It connects Context and checks in every 15 minutes.`) : row === null ? `Paste it into ${bot.name}. It connects Context, asks you to sign in, and saves its webhook.` : `Paste it into ${bot.name}. It saves its webhook again and sends a test.`;
+  const again =
+    way === "check"
+      ? health?.state === "stopped checking" || health?.state === "not answering"
+        ? `Paste it into ${bot.name} again. It sets its 15-minute check-in up again, on a timer that outlasts its chat.`
+        : `Paste it into ${bot.name}. It connects Context and checks in every 15 minutes.`
+      : row === null
+        ? `Paste it into ${bot.name}. It connects Context, asks you to sign in, and saves its webhook.`
+        : `Paste it into ${bot.name}. It saves its webhook again and sends a test.`;
 
   const saved = row !== null && row !== undefined;
   // Numbered steps tied to its health (`setupSteps.ts`), and a line once the bot this panel first saw failing is
@@ -85,28 +92,41 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
   const sawBad = useRef(false);
   if (health?.bad === true) sawBad.current = true;
   const back = mayChange && sawBad.current && health !== undefined && health.tone === "ok";
-  const promptBlock = steps !== null ? (
-    <SetupStepsCard steps={steps} prompt={prompt} />
-  ) : promptOpen ? (
-    <>
-      <PromptBox title="Setup prompt" text={prompt} copyWord="Copy setup prompt" testID="bot-setup-prompt" />
-      <Text variant="treeMeta" style={styles.muted}>
-        {again}
-      </Text>
-    </>
-  ) : null;
+  const promptBlock =
+    steps !== null ? (
+      <SetupStepsCard steps={steps} prompt={prompt} />
+    ) : promptOpen ? (
+      <>
+        <PromptBox title="Setup prompt" text={prompt} copyWord="Copy setup prompt" testID="bot-setup-prompt" />
+        <Text variant="treeMeta" style={styles.muted}>
+          {again}
+        </Text>
+      </>
+    ) : null;
   const hook =
     way === "check" ? (
-      promptOpen || !mayChange ? null : <CopyPrompt text={prompt} />
+      promptOpen || !mayChange ? null : (
+        <CopyPrompt text={prompt} />
+      )
     ) : workspaceId === undefined || workspaceId === "" ? (
-      saved || mayChange ? null : <Text variant="treeMeta" style={styles.muted}>No webhook yet.</Text>
+      saved || mayChange ? null : (
+        <Text variant="treeMeta" style={styles.muted}>
+          No webhook yet.
+        </Text>
+      )
     ) : (
-      <BotHookFields workspaceId={workspaceId} bot={bot.slug} label={bot.name} canEdit={mayChange} {...(promptOpen ? {} : { extra: <CopyPrompt text={prompt} /> })} />
+      <BotHookFields
+        workspaceId={workspaceId}
+        bot={bot.slug}
+        label={bot.name}
+        canEdit={mayChange}
+        {...(promptOpen ? {} : { extra: <CopyPrompt text={prompt} /> })}
+      />
     );
 
   return (
     <View style={styles.section} testID="bot-setup">
-      <Text variant="eyebrow" style={styles.eyebrow}>
+      <Text variant="treeMeta" style={styles.eyebrow}>
         Setup
       </Text>
       {runRows}
@@ -116,8 +136,15 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
       {mayChange && chooseMany !== undefined && row === null ? (
         <View style={styles.ways} role="radiogroup" accessibilityLabel={`How ${bot.name} reaches Context`}>
           {WAYS.map((option) => (
-            <Pressable key={option.id} role="radio" aria-checked={way === option.id} onPress={() => void choose(option.id)} style={[styles.way, way === option.id && styles.wayOn]} testID={`bot-setup-way-${option.id}`}>
-              <Text variant="treeMeta" style={way === option.id ? styles.wayWordOn : styles.buttonWord}>
+            <Pressable
+              key={option.id}
+              role="radio"
+              aria-checked={way === option.id}
+              onPress={() => void choose(option.id)}
+              style={styles.way}
+              testID={`bot-setup-way-${option.id}`}
+            >
+              <Text variant="treeMeta" style={way === option.id ? styles.wayWordOn : styles.wayWord}>
                 {option.label}
               </Text>
             </Pressable>
@@ -172,8 +199,9 @@ const makeStyles = (colors: Colors) =>
     buttonWord: { color: colors.text, fontWeight: "600" },
     muted: { color: colors.muted },
     problem: { color: colors.critText },
-    ways: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-    way: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
-    wayOn: { borderColor: colors.text, backgroundColor: colors.text },
-    wayWordOn: { color: colors.surface, fontWeight: "600" },
+    // Plain words, the chosen one in text colour at 600: no border, no fill.
+    ways: { flexDirection: "row", flexWrap: "wrap", gap: space.x3 },
+    way: { paddingVertical: 3 },
+    wayWord: { color: colors.text2 },
+    wayWordOn: { color: colors.text, fontWeight: "600" },
   });

@@ -46,6 +46,27 @@ const STATE: RoutineState = {
 
 const faceOf = (who: string | null): Face => (who === null ? { kind: "nobody" } : who.startsWith("@") ? { kind: "person", name: who.slice(1) } : { kind: "bot", name: who, src: null });
 
+/** One bots page on these fakes: the list, or with `only` one bot's panel. For `RailFrameFixture`. */
+export function BotPresencePage({ only }: { only?: string }) {
+  const { width } = useWindowDimensions();
+  return (
+    <BotsPage
+      root="areas"
+      {...(only === undefined ? {} : { only })}
+      notes={NOTES}
+      compact={width < 700}
+      canEdit={false}
+      me="@ada"
+      faceOf={faceOf}
+      label={(owner) => owner}
+      chooseMany={async () => null}
+      open={() => {}}
+      hooks={HOOKS}
+      routineState={STATE}
+    />
+  );
+}
+
 export function BotPresenceFixture({ at }: { at?: string }) {
   const colors = useColors();
   const { width } = useWindowDimensions();

@@ -156,7 +156,7 @@ export function vaultRowPill(entry: VaultEntry, now: Date = new Date()): { text:
   if (proxy.waiting > 0) return { text: `${proxy.waiting} ${proxy.waiting === 1 ? "AI" : "AIs"} waiting for you`, tone: "warn" };
   const last = lastUse(entry);
   if (last !== null) return { text: `used ${vaultAgo(last.at, now)}`, tone: now.getTime() - last.at < HOUR ? "ok" : "neutral" };
-  return { text: proxy.clients.length === 0 ? "no AI yet" : "not used yet", tone: "neutral" };
+  return { text: proxy.clients.length === 0 ? "no AI yet" : "never used", tone: "neutral" };
 }
 
 /** The detail's line under the name. */
