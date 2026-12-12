@@ -71,7 +71,7 @@ import {
   runEnvOf,
   trustCommand,
 } from "./scripts.js";
-import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
+import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
 import { NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
@@ -409,7 +409,11 @@ export class BotRunner extends DurableObject {
     let events = [];
     try {
       const process = await this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" });
-      events = eventsOf(decode((await process.output()).stdout));
+      const stdout = decode((await process.output()).stdout);
+      const failed = readerErrorOf(stdout);
+      // The reader's own error name and message only: never the stream, never transcript text.
+      if (failed) log({ event: "transcript_reader_failed", name: failed.name, message: failed.message });
+      events = eventsOf(stdout);
     } catch {
       events = [];
     }
