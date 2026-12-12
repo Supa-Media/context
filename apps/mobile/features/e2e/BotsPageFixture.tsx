@@ -6,8 +6,8 @@ import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
-import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
-import type { RunStatus } from "../console/files/folderPage/areas/runSetup";
+import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
+import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared
@@ -43,21 +43,45 @@ const RUN: Record<string, Record<string, string>> = {
   socials: { runs_on: "cloudflare", harness: "claude-code", model: "claude-haiku-5-5", billing: "anthropic-key", daily_limit: "5" },
 };
 
-const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: number, tokensOut: number, ends: string | null): RunStatus => ({
+const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
+const HOUR = 3_600_000;
+/** The runner's own check for a bot that needs its person, by cause (`infra/bot-runner/src/health.js`). */
+const HEALTH: Record<string, RunHealth> = {
+  "no-sign-in": { ok: false, why: "no sign-in", words: "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel." },
+  "no-access": { ok: false, why: "no access", words: "It can't run: Context couldn't sign it in, so check that its person can still edit this workspace." },
+  failing: { ok: false, why: "failing", words: "Its last 3 runs failed, the last with: npm install exited 1." },
+  stuck: { ok: false, why: "stuck", words: "Its mail has waited 40 minutes and no run has started." },
+};
+const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: number, tokensOut: number, ends: string | null, health: RunHealth = { ok: true }, keptAt: number | null = null): RunStatus => ({
   on: true,
-  run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health: { ok: true } },
+  run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });
-const STATUS: Record<string, RunStatus> = {
-  architect: run("idle", 4.2, 1_200_000, 80_000, "x7Qa"),
-  pipeline: run("paused", 10, 2_100_000, 150_000, "k2Lm"),
+/** `?health=<cause>` gives Architect that cause; `?needs=off` clears Pipeline's stuck mail. */
+const STATUS = (): Record<string, RunStatus> => ({
+  architect: run("idle", 4.2, 1_200_000, 80_000, "x7Qa", HEALTH[param("health") ?? ""] ?? { ok: true }, Date.now() - 2 * HOUR),
+  pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+});
+
+/** The reader's environments, beside the bot cards (`?envs=none` for none): Web app with one sealed secret. */
+const ENV_TEXT: Record<string, string> = {
+  "bots/environments/web-app.md": '---\nnetwork: allowlist\nhosts: ["registry.npmjs.org", "api.example.com"]\nrepos: ["example-org/web", "example-org/shared"]\n---\n\n## Setup\n\n```bash\npnpm install\npnpm build\n```\n\n## Variables\n\n```\nNODE_ENV=production\nLOG_LEVEL=info\n```\n',
+  "bots/environments/research.md": "---\nnetwork: full\n---\n",
 };
+const ENV_NOTES = (): ListNote[] =>
+  param("envs") === "none"
+    ? []
+    : [
+        { path: "bots/environments/web-app.md", properties: { network: "allowlist", hosts: ["registry.npmjs.org", "api.example.com"], repos: ["example-org/web", "example-org/shared"] } },
+        { path: "bots/environments/research.md", properties: { network: "full" } },
+      ];
 
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
 function fakeRunIO(): BotRunIO {
-  const now = new Map(Object.entries(STATUS));
+  const now = new Map(Object.entries(STATUS()));
+  const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
     status: async (bot) => now.get(bot) ?? run("idle", 0, 0, 0, null),
     raise: async (bot) => {
@@ -69,18 +93,26 @@ function fakeRunIO(): BotRunIO {
     key: async (_bot, _billing, secret) => ({ ends: secret.slice(-4) }),
     loginStart: async () => ({ loginId: "login-fixture", url: "about:blank" }),
     loginFinish: async (_bot, _loginId, code) => (code.trim() === "" ? { error: "Paste the code Claude shows first." } : { ends: "c1aU" }),
-    secrets: async () => ({ secrets: [] }),
-    saveSecret: async (_bot, secret) => ({ host: secret.host }),
-    removeSecret: async () => ({ removed: true }),
+    reset: async () => ({ dropped: true }),
+    secrets: async (_bot, environment) => ({ secrets: secrets.get(environment) ?? [] }),
+    saveSecret: async (_bot, secret) => {
+      secrets.set(secret.environment, [...(secrets.get(secret.environment) ?? []), { environment: secret.environment, host: secret.host, header: secret.header ?? "Authorization", scheme: "" }]);
+      return { host: secret.host };
+    },
+    removeSecret: async (_bot, environment, host) => {
+      secrets.set(environment, (secrets.get(environment) ?? []).filter((each) => each.host !== host));
+      return { removed: true };
+    },
   };
 }
 
-const NOTES: ListNote[] = [
+const NOTES = (): ListNote[] => [
   { path: "areas/about.md", properties: { agents: CARDS.map(([, name]) => name) } },
   ...CARDS.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}) },
+    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "architect" || slug === "pipeline") ? { environment: "web-app" } : {}) },
   })),
+  ...ENV_NOTES(),
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
   { path: "areas/devops/about.md", properties: { owner: "Pipeline" } },
@@ -132,7 +164,7 @@ export function BotsPageFixture() {
       me: ["@ada"],
       source: {
         load: async () => ({ notes, complete: true }),
-        readBody: async () => null,
+        readBody: async (path: string) => (ENV_TEXT[path] === undefined ? null : { text: ENV_TEXT[path], encrypted: false }),
         searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
         readPicture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
         setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
