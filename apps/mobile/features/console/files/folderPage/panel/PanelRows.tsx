@@ -9,7 +9,6 @@ import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
-import { groupLabel } from "../../listBlock/words";
 import { OwnerFace, StatusDot } from "../Glyphs";
 import type { ItemActions } from "../items";
 import type { FolderItem } from "../model";
@@ -47,14 +46,13 @@ export function Subtask({
   const styles = useThemedStyles(makeStyles);
   const list = folderStatuses(governingFolder(item.target), notes).list;
   const tone = groupOfStatus(item.status, list) ?? "unplaced";
-  const words = groupLabel("status", item.status);
   const done = tone === "done";
   const next = tickStatus(item.status, list);
   const owner = ownersOf(item.properties)[0];
   return (
     <View style={styles.line} testID="task-panel-subtask">
       {chooseMany === null || next === null ? (
-        <StatusDot tone={tone}>{words}</StatusDot>
+        <StatusDot tone={tone} />
       ) : (
         <Pressable
           onPress={() => void chooseMany(item.target, [["status", next]], item.creates)}
@@ -63,7 +61,7 @@ export function Subtask({
           hitSlop={6}
           testID="task-panel-tick"
         >
-          <StatusDot tone={tone}>{words}</StatusDot>
+          <StatusDot tone={tone} />
         </Pressable>
       )}
       <Pressable onPress={() => onShow(item.path)} role="link" style={styles.shrink} testID="task-panel-subtask-open">

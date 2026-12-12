@@ -3,47 +3,42 @@
  * plan, step 10, 2026-12-05): its priority, its percent and its area, in the
  * same grid as the task's values (`PanelProperties.tsx`).
  *
- * - **Priority**: P0 to P4 as five pills (Dev, 2026-12-08, replacing the rank
- *   and its Up, Down and Remove rank). One press writes `priority: p2`;
- *   pressing the filled one clears it. Each is the page's own property write
- *   (`choose`), one toast with one Undo.
- * - **Percent**: a menu from 0% to 100% in steps of 10, picked as a value;
- *   each pick is the page's own property write (`choose`).
+ * - **Priority**: the current priority as plain words (P0 to P4, or None) that
+ *   open the panel's priority menu, the same menu the task row uses.
+ *   Not a row of choices.
+ * - **Updated**: when the project last changed.
  * - **Area**: the area the project serves, picked as the page picks it.
  *
  * A member sees the three as words, with nothing to press.
  *
- * As the approved mock draws the panel (Dev2, 2026-12-06): the percent row is
- * called "Done", an "Updated" row says "today · 2026-12-04", and under the
- * title the project's health pill (`ProjectHealthLine`); after the values its
+ * As the approved mock draws the panel (Dev2, 2026-12-06): an "Updated" row
+ * says "today · 2026-12-04" (the step track, not a percent row, says how far
+ * along it is), and under the title the project's health pill (`ProjectHealthLine`); after the values its
  * latest update (an `update:` line, else its `next:` line) and the pull
  * requests its `prs:` line names (`ProjectLinks`).
  */
 
 import { useMemo, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
-import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FolderItem } from "../model";
 import { NEW_FRONT_NOTE } from "../model";
 import { PropertyValue } from "../PropertyValue";
-import { percentOf, priorityOf, priorityWord } from "../taskProps";
+import { priorityOf, priorityWord } from "../taskProps";
 import { textOf } from "../items";
-import { daysAgo, healthOf, PRIORITY_GROUPS, priorityKey, threadsOf } from "../projects/projectFilters";
-import { type PillTone } from "../../../../design/components/StatusWords";
-import { StatusWords, statusToneOf } from "../../../../design/components/StatusWords";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { daysAgo, threadsOf } from "../projects/projectFilters";
+import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
+import { useCardLifecycle } from "../projects/CardSteps";
+import { healthWordsOf } from "../projects/RankedList";
+import type { FolderListSource } from "../../listBlock/model";
 import { prRefsOf, prUrl, usePrStates, type PrInfo, type PrState } from "../projects/prState";
 import { sheetPrsOf, useSheetIndex, withLinePrs } from "../projects/sheetPrs";
 import { isProjectId } from "../projects/projectIds";
 import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
-
-/** The percents a project can be set to: 0 to 100 in steps of 10. */
-export const PERCENT_STEPS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
 
 /** What the rows need of the page: the folder's projects and the areas. */
 export interface PanelProjectWrites {
@@ -61,12 +56,15 @@ export function PanelProjectRows({
   projects,
   now,
   show = "all",
+  onPriority,
 }: {
   /**
    * Which rows: every one ("all"); or, in the mock's order, the priority ("priority"), Done and Updated ("done"),
    * and what the mock leaves out, under the panel's More ("more": Area).
    */
   show?: "all" | "priority" | "done" | "more";
+  /** Opens the panel's priority menu from the priority's words; absent, the words are only drawn. */
+  onPriority?: (anchor: Anchor) => void;
   item: FolderItem;
   /** Null for somebody who may not write: the rows are then words. */
   write: ((key: string, value: string | null) => void) | null;
@@ -74,59 +72,26 @@ export function PanelProjectRows({
   now: number;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const [percentAt, setPercentAt] = useState<Anchor | undefined>(undefined);
   const priority = priorityOf(item.properties);
-  const percent = percentOf(item.properties);
   const area = textOf(item.properties, "area");
+  const priorityWords = priorityWord(priority);
   const priorityRow = (
     <Row label="Priority" testID="task-panel-project-priority">
-      {write === null ? (
+      {write === null || onPriority === undefined ? (
         <Text variant="tree" style={priority === null ? styles.muted : styles.value}>
-          {priorityWord(priority)}
+          {priorityWords}
         </Text>
       ) : (
-        <View style={styles.wrap} role="radiogroup" accessibilityLabel="Priority">
-          {PRIORITY_GROUPS.map((each) => (
-            <LoopChoice
-              key={each}
-              label={priorityWord(each)}
-              on={priority === each}
-              onPress={() => write("priority", priority === each ? null : priorityKey(each))}
-              accessibilityLabel={`Priority ${priorityWord(each)}`}
-              testID={`task-panel-priority-${priorityKey(each)}`}
-            />
-          ))}
-        </View>
+        <Value editable onOpen={onPriority} label={`Change priority, ${priorityWords}`} testID="task-panel-priority-button">
+          <Text variant="tree" style={priority === null ? styles.muted : styles.value}>
+            {priorityWords}
+          </Text>
+        </Value>
       )}
     </Row>
   );
   const doneRows = (
     <>
-      <Row label="Done" testID="task-panel-percent">
-        {write === null ? (
-          <Text variant="tree" style={percent === null ? styles.muted : styles.value}>
-            {percent === null ? "No % yet" : `${percent}%`}
-          </Text>
-        ) : (
-          <Value editable onOpen={setPercentAt} label={percent === null ? "Set a percent" : `Change percent, ${percent}%`} testID="task-panel-percent-button">
-            <Text variant="tree" style={percent === null ? styles.muted : styles.value}>
-              {percent === null ? "No % yet" : `${percent}%`}
-            </Text>
-          </Value>
-        )}
-      </Row>
-      {percentAt === undefined ? null : (
-        <Menu<string>
-          items={PERCENT_STEPS.map((step) => ({ id: String(step), label: `${step}%`, checked: percent === step }))}
-          {...(percentAt === null ? {} : { anchor: percentAt })}
-          title="Percent"
-          onDismiss={() => setPercentAt(undefined)}
-          onSelect={(id) => {
-            setPercentAt(undefined);
-            write?.("percent", id);
-          }}
-        />
-      )}
       {item.updatedAt === null ? null : (
         <Row label="Updated" testID="task-panel-updated">
           <Text variant="tree" style={styles.value}>
@@ -170,27 +135,27 @@ function isoDay(ms: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** The project's health, under its title in the panel, as on its row; a finished project has none. */
-export function ProjectHealthLine({ item, now, done = false }: { item: FolderItem; now: number; done?: boolean }) {
-  if (done) return null;
-  const health = healthOf(item, now);
+/** The project's status under its title in the panel: the same words as its card and row (`cardStatus`), with its pencil mark. */
+export function ProjectHealthLine({ item, now, done = false, source }: { item: FolderItem; now: number; done?: boolean; source?: FolderListSource }) {
+  const lifecycle = useCardLifecycle(source, item.path, item.kind === "folder" ? "folder" : "note");
+  const health = healthWordsOf(item, now, done, source, lifecycle);
   return (
-    <StatusWords tone={statusToneOf(health.tone)} variant="pill" testID="task-panel-health">
-      {health.label}
+    <StatusWords tone={health.tone} variant="meta" testID="task-panel-health">
+      {health.words}
     </StatusWords>
   );
 }
 
 /** How a pull request's state is drawn: live is done, merged and staging on the way, held is stopped, the rest are words. */
-const STATE_TONE: Record<PrState, { tone: PillTone; dashed?: boolean }> = {
-  open: { tone: "ok" },
-  draft: { tone: "neutral", dashed: true },
-  held: { tone: "crit" },
-  merged: { tone: "accent" },
-  staging: { tone: "warn" },
-  live: { tone: "ok" },
-  closed: { tone: "neutral" },
-  unknown: { tone: "neutral", dashed: true },
+const STATE_TONE: Record<PrState, StatusTone> = {
+  open: "ok",
+  draft: "quiet",
+  held: "blocked",
+  merged: "done",
+  staging: "waiting",
+  live: "ok",
+  closed: "done",
+  unknown: "quiet",
 };
 
 /**
@@ -257,9 +222,9 @@ export function ProjectLinks({
                 {thread.words}
               </Text>
               {thread.id === null ? null : (
-                <StatusWords tone="quiet" variant="pill" testID="task-panel-thread-id">
+                <Text variant="meta" style={styles.muted} testID="task-panel-thread-id">
                   {thread.id}
-                </StatusWords>
+                </Text>
               )}
             </Pressable>
           ))
@@ -321,8 +286,8 @@ export function PrLine({ pr }: { pr: PrInfo }) {
         {pr.title !== "" ? pr.title : (pr.repo ?? "")}
       </Text>
       {pr.state !== "unknown" ? (
-        <StatusWords tone={look.dashed === true ? "done" : statusToneOf(look.tone)} variant="pill" testID="task-panel-pr-state">
-          {pr.state}
+        <StatusWords tone={look} variant="meta" testID="task-panel-pr-state">
+          {pr.state.charAt(0).toUpperCase() + pr.state.slice(1)}
         </StatusWords>
       ) : null}
     </Pressable>
@@ -331,7 +296,6 @@ export function PrLine({ pr }: { pr: PrInfo }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    wrap: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
     value: { color: colors.text },
     muted: { color: colors.chromeMuted },
     links: { gap: space.x4 },
@@ -339,7 +303,14 @@ const makeStyles = (colors: Colors) =>
     section: { gap: 0 },
     head: { paddingBottom: space.x1 },
     /** One line of a section, at the mock's height, over a hairline. */
-    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    line: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x2,
+      minHeight: 26,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.line,
+    },
     lineWords: { flex: 1, minWidth: 0, color: colors.text },
     prNumber: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     hover: { textDecorationLine: "underline" },
