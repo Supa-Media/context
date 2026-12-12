@@ -47,6 +47,7 @@ export function gitEnvOf(gitIdentity) {
   if (typeof name !== "string" || typeof email !== "string" || !GIT_NAME.test(name) || !GIT_EMAIL.test(email)) return base;
   return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, ...base };
 }
+const LOGIN_DIR = "/tmp/login";
 
 /** The MCP config for one run: Context, with the run's grant read from the environment. */
 export function mcpConfigOf(mcpUrl) {
@@ -72,6 +73,8 @@ export function promptOf({ botName, cardPath }) {
     `4. While helpers work, run \`${RUN_DIR}/next-asks\` again: mail that arrives now comes to you there, and each new ask goes to a new helper. Stop when it prints \`none\` and every helper has finished.`,
     "5. Check each helper replied in its ask's own thread. Then write what you learned to MEMORY.md, briefly.",
     "The run ends after 45 minutes; anything unfinished is picked up by your next run.",
+    "Your folder ~/work and your Claude Code session history are kept between runs (until your person resets them), so carry long work on there; anything outside them starts fresh.",
+    "A headless Chromium with Playwright is installed. Save each screenshot you take to your own folder in Context (the Context tool write, as an upload), never only on this computer.",
   ].join("\n");
 }
 
@@ -217,10 +220,51 @@ export function runCommand() {
     `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
       ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
       ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`,
-    `  echo $? > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
+    "  code=$?",
+    secretCheckScript(),
+    `  echo $code > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
     ") > /dev/null 2>&1 &",
   ].join("\n");
   return ["bash", "-c", script];
+}
+
+/**
+ * The run's secrets, by the names a run's environment gives them (`apps/mcp/src/botRunner/credential.js`, `gate.js`).
+ * They reach the check as `SECRET_NAMES`, so the run's command names none of them.
+ */
+export const RUN_SECRETS = ["CONTEXT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
+
+/**
+ * Run after the harness, in its own shell, so the run's secrets are still in its environment: marks `/tmp/run/clean`
+ * only when none of them is written anywhere under the bot's home. The values reach `grep` through a pipe (`-f`),
+ * never as arguments. A check that times out or cannot read a file leaves no mark, so the workspace is not kept
+ * (`sweepCommand`). With no secret in the environment (keys injected outside the container) it passes at once.
+ */
+export function secretCheckScript() {
+  return [
+    `  pats=$(for v in \${SECRET_NAMES:-}; do s="\${!v:-}"; [ \${#s} -ge 16 ] && printf '%s\\n' "$s"; done)`,
+    `  if [ -z "$pats" ]; then : > ${RUN_DIR}/clean; else timeout 90 grep -rqsF -f <(printf '%s\\n' "$pats") "$HOME"; [ $? -eq 1 ] && : > ${RUN_DIR}/clean; fi; unset pats`,
+  ].join("\n");
+}
+
+/**
+ * Before a workspace is kept (`workspace.js`): exit 3 unless the run's own secret check passed, then delete the run's
+ * folder (the MCP config, prompt and output), every temporary file, and any file a harness or tool keeps a credential
+ * in. `~/work` and Claude Code's session history (`~/.claude/projects`) stay. Exit 0 only when none of them is left.
+ */
+export function sweepCommand() {
+  const gone = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json", "$HOME/.git-credentials", "$HOME/.config/gh/hosts.yml"];
+  return [
+    "bash",
+    "-c",
+    [
+      `[ -e ${RUN_DIR}/clean ] || exit 3`,
+      `rm -rf ${RUN_DIR} ${LOGIN_DIR} ${gone.join(" ")} $HOME/.claude.json.backup* 2>/dev/null`,
+      "rm -rf /tmp/* /var/tmp/* 2>/dev/null",
+      `for f in ${RUN_DIR} ${gone.join(" ")} $HOME/.claude.json.backup*; do [ -e "$f" ] && exit 4; done`,
+      "exit 0",
+    ].join("\n"),
+  ];
 }
 
 /** Prints the exit code once the run is over, nothing before. */
@@ -268,7 +312,6 @@ export function parseExit(text) {
   return Number(trimmed);
 }
 
-const LOGIN_DIR = "/tmp/login";
 
 /**
  * Starts `claude setup-token` in a terminal (`script`), reading from a pipe so the code can be written to it later.

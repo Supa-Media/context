@@ -7,6 +7,7 @@
  */
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { workspaceOf } from "./workspace.js";
 
 const { costOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
 
@@ -119,8 +120,8 @@ export function usageCost(model, usage) {
   return { tokensIn, tokensOut, costUsd: costOf(model, weightedIn, tokensOut) };
 }
 
-/** What the panel shows, its health included: never a key, never a line of mail. */
-export function statusOf({ ledger, state, lastRunAt, lastError, health }, at = Date.now()) {
+/** What the panel shows, its health and kept workspace included: never a key, never a line of mail. */
+export function statusOf({ ledger, state, lastRunAt, lastError, health, workspace }, at = Date.now()) {
   const today = ledgerFor(ledger, at);
   const paused = state === "paused" && ledger?.day === today.day;
   return {
@@ -134,6 +135,7 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health }, at = D
     lastError: typeof lastError === "string" ? lastError : null,
     // `{ok: true}` or `{ok: false, why, words}` (`health.js`).
     health: health !== null && typeof health === "object" && health.ok === false ? { ok: false, why: health.why, words: health.words } : { ok: true },
+    workspace: workspaceOf(workspace),
   };
 }
 
