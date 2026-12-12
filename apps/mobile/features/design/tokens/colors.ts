@@ -182,8 +182,8 @@ export const darkColors = {
    * at a glance (the comment also carries an underline, this does not).
    */
   markWash: "rgba(255,226,64,0.26)",
-  /** Paper tape behind a tag or a value (`design/components/sketch`): the warm strip the owner liked on the dark board (2026-11-04). */
-  tapeWash: "rgba(220,205,160,0.20)",
+  /** Paper tape behind a tag or a value (`design/components/sketch`): the warm strip the owner liked on the dark board (2026-11-04). Lighter and less olive on dark cards (Mock Verifier, #665, 2026-12-09). */
+  tapeWash: "rgba(232,220,192,0.12)",
 
   crit: "#F08C7C",
   critText: "#F5B0A4",

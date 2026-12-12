@@ -4,6 +4,11 @@
  * task that holds subtasks, when it is due, its estimate ("M"), and whose it
  * is as a face.
  *
+ * With the Projects redesign on, a project's card keeps this body and adds its
+ * step track (`projects/CardSteps.tsx`) under its name in place of the bar and
+ * "2/4": the track is how the guide's card shows how far along it is. On Lanes,
+ * `showFace` is off because the lane's head already shows whose it is.
+ *
  * Moving it is its status, two ways that land in the same write: drag it to
  * another column with a pointer (`boardDrag.web.ts`), or press its status
  * and pick — the only way on a phone or from a keyboard, so for somebody who
@@ -36,6 +41,8 @@ import { StatusWords } from "../../../design/components/StatusWords";
 import { statusWhy } from "./statusWhy";
 import { estimateLabel } from "./EstimateCell";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import type { FolderListSource } from "../listBlock/model";
+import { CardSteps, useCardLifecycle, type CardLifecycle } from "./projects/CardSteps";
 
 export function BoardCard({
   item,
@@ -45,6 +52,9 @@ export function BoardCard({
   done,
   lifted,
   onLift,
+  lifecycleSource,
+  showFace = true,
+  hideUnless,
 }: {
   item: FolderItem;
   now: number;
@@ -54,6 +64,12 @@ export function BoardCard({
   done: boolean;
   lifted: boolean;
   onLift: (lifted: boolean) => void;
+  /** The page's source of files, to read a project's own lifecycle for its step track (redesign only). */
+  lifecycleSource?: FolderListSource;
+  /** Whether the owner's face is drawn (off on Lanes, where the lane's head already shows it). */
+  showFace?: boolean;
+  /** Drawn only when this says so of the card's own lifecycle ("Waiting on me", `projects/boardHead.ts`); absent, always drawn. */
+  hideUnless?: (lifecycle: CardLifecycle | null) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -76,8 +92,13 @@ export function BoardCard({
   const redesign = projectsLook.redesign;
   // With the redesign on, a project's own `percent:` draws the bar when it has no subtasks to count.
   const percent = redesign && item.progress === null ? percentOf(item.properties) : null;
-  const progress = item.progress ?? (percent === null ? null : { done: percent, total: 100 });
+  // The redesign draws no bar, percent or fraction on a card: the step track says how far along it is.
+  const progress = redesign ? null : (item.progress ?? (percent === null ? null : { done: percent, total: 100 }));
+  // The step track reads the project's own lifecycle (redesign only).
+  const lifecycle = useCardLifecycle(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note");
   const selected = actions.selected === item.path;
+  // A card outside the loop the page shows is not drawn at all (the Board's columns stay, empty).
+  if (hideUnless !== undefined && !hideUnless(lifecycle)) return null;
   return (
     <View ref={ref as never} style={lifted && styles.lifted} testID="folder-card-drag">
       <Pressable
@@ -122,6 +143,11 @@ export function BoardCard({
         <Text variant="body" numberOfLines={2} style={done ? styles.nameDone : styles.name}>
           {item.label}
         </Text>
+        {redesign && lifecycleSource !== undefined ? (
+          <View style={styles.steps}>
+            <CardSteps lifecycle={lifecycle} />
+          </View>
+        ) : null}
         {progress === null ? null : (
           <View
             style={styles.bar}
@@ -179,8 +205,8 @@ export function BoardCard({
               {why.words}
             </StatusWords>
           ) : null}
-          <OwnerFace face={faceFor(actions, owners[0])} />
-          {owners.length > 1 ? (
+          {showFace ? <OwnerFace face={faceFor(actions, owners[0])} /> : null}
+          {showFace && owners.length > 1 ? (
             <Text variant="meta" style={styles.meta} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
               {`+${owners.length - 1}`}
             </Text>
@@ -209,17 +235,34 @@ const makeStyles = (colors: Colors) =>
     // Web only, and not in `ViewStyle`s cursor names: asserted through, as `AppFrame` does for its resize cursor.
     grab: { cursor: "grab" as unknown as ViewStyle["cursor"] },
     lifted: { opacity: 0.4 },
-    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minWidth: 0 },
+    line: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x2,
+      minWidth: 0,
+    },
     push: { flexGrow: 1, flexShrink: 1 },
+    // Laid out at the card's width, but adds nothing to how wide the card asks to be: a long step track would otherwise
+    // widen every column of a sideways-scrolling Board (its content sizes to what the cards ask for).
+    steps: { width: 0, minWidth: "100%" },
     // A tag is a strip of paper tape (owner, 2026-11-04, `design/components/sketch`).
     tagBox: { flexShrink: 1, paddingHorizontal: space.x2, paddingVertical: 2 },
     tag: { flexShrink: 1, color: colors.text2 },
     name: { color: colors.text },
     nameDone: { color: colors.muted },
-    bar: { height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, overflow: "hidden" },
+    bar: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.lineStrong,
+      overflow: "hidden",
+    },
     fill: { height: "100%", backgroundColor: colors.accent },
     meta: { flexShrink: 1, color: colors.muted },
-    fraction: { flexShrink: 0, color: colors.muted, fontVariant: ["tabular-nums"] },
+    fraction: {
+      flexShrink: 0,
+      color: colors.muted,
+      fontVariant: ["tabular-nums"],
+    },
     estimate: {
       flexShrink: 0,
       color: colors.text2,

@@ -1,12 +1,14 @@
 /**
  * The end of a ranked List row (`RankedList.tsx`), at the List's density: the mock's columns when wide, a mid
- * row beside an open panel, the phone's face and bar. Its "N PRs" opens them on GitHub (Dev2, 2026-12-07).
+ * row beside an open panel, the phone's face. Its health words are StatusWords, the Board card's words (`healthWordsOf`).
+ * No progress bar and no percent at any width: the step words say how far along a project is (the approved mock, 2026-12-09).
+ * Its "N PRs" opens them on GitHub (Dev2, 2026-12-07).
  */
 
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { StatusWords, statusToneOf } from "../../../../design/components/StatusWords";
+import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -14,22 +16,21 @@ import { OwnerFace, type Face } from "../Glyphs";
 import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import { faceFor } from "../taskFace";
-import { ProgressMeter } from "../ProgressMeter";
-import { percentOf, ownersOf } from "../taskProps";
-import { daysAgo, daysBetween, healthOf, shortAgo, STALE_DAYS } from "./projectFilters";
+import { ownersOf } from "../taskProps";
+import { daysAgo, daysBetween, shortAgo, STALE_DAYS } from "./projectFilters";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
 import { sheetPrsOf, withLinePrs } from "./sheetPrs";
 import { isProjectId } from "./projectIds";
 
-/** The table's columns after the name, as the mock lays them out: health, owner, done, updated, links. */
-export const COLUMNS = { health: 116, owner: 128, done: 128, updated: 44, links: 52 } as const;
+/** The table's columns after the name, as the mock lays them out: health, owner, updated, links. */
+export const COLUMNS = { health: 116, owner: 128, updated: 44, links: 52 } as const;
 /** How much the List has room for (`densityOf` in `RankedList.tsx`). */
 export type ListDensity = "wide" | "mid" | "narrow";
 
 /**
- * A row's end, in the mock's columns: health, owner, a bar and its percent, Updated, and Links.
- * On a phone, the mock's one line: the owner's face and the bar with its percent, and a health
- * dot only for a row that needs a look (Steve Jobs's review of the mock, 2026-12-05).
+ * A row's end, in the mock's columns: health, owner, Updated, and Links. On a phone, the owner's face alone; the health
+ * words sit on the row's second line (`RankedList.tsx`). Beside an open panel the health words are kept for a row that
+ * needs a look, and a done row says nothing there.
  */
 export function RankedTrail({
   item,
@@ -38,6 +39,7 @@ export function RankedTrail({
   repos,
   onLinks,
   done,
+  health,
   faceOf,
   owners,
   sheet,
@@ -50,66 +52,62 @@ export function RankedTrail({
   sheet?: ReadonlyMap<string, readonly PrWritten[]>;
   onLinks: (refs: PrWritten[], anchor: Anchor) => void;
   done: boolean;
+  /** The row's health words and tone (`healthWordsOf`). */
+  health: { tone: StatusTone; words: string };
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const health = healthOf(item, now);
   const owner = ownersOf(item.properties)[0];
-  const percent = percentOf(item.properties);
   const face = faceFor({ ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) }, owner);
   const stale = !done && item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
   const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
   const narrow = density === "narrow";
   const refs = useMemo(
-    () => withLinePrs(sheet === undefined ? [] : sheetPrsOf(sheet, isProjectId(item.properties.id) ? String(item.properties.id) : null), prRefsOf(item.properties, repos)),
+    () =>
+      withLinePrs(
+        sheet === undefined ? [] : sheetPrsOf(sheet, isProjectId(item.properties.id) ? String(item.properties.id) : null),
+        prRefsOf(item.properties, repos),
+      ),
     [sheet, item.properties, repos],
   );
-  const meter =
-    percent === null ? (
-      <Text variant="meta" style={done ? styles.muted : styles.warn} accessibilityLabel="No percent">
-        —
-      </Text>
-    ) : (
-      <ProgressMeter done={percent} total={100} label={`${percent}%`} wide={density === "wide"} short={density !== "wide"} testID="projects-meter" />
-    );
+  // Wide, every row says its health (Done too); beside a panel or on a phone only a row that needs a look does.
+  const healthWords =
+    density === "wide" || (!done && health.tone !== "ok") ? (
+      <StatusWords tone={health.tone} variant="pill" numberOfLines={1} style={styles.healthWords} testID="projects-health">
+        {health.words}
+      </StatusWords>
+    ) : null;
   if (narrow) {
     return (
-      <View style={[styles.trail, styles.trailNarrow]} testID="projects-trail">
+      <View style={styles.trail} testID="projects-trail">
         <OwnerFace face={face} size={18} />
-        <View style={styles.phoneDone} testID="projects-percent">
-          {meter}
-        </View>
       </View>
     );
   }
   const linksCell = (
-    <View style={density === "wide" ? styles.linksCell : styles.linksCellMid}>
-      {refs.length === 0 ? null : <PrCount refs={refs} onPress={onLinks} />}
-    </View>
+    <View style={density === "wide" ? styles.linksCell : styles.linksCellMid}>{refs.length === 0 ? null : <PrCount refs={refs} onPress={onLinks} />}</View>
   );
   const updatedCell = (
     <View style={density === "wide" ? styles.updatedCell : styles.updatedCellMid}>
       {updated === null ? null : (
-        <Text variant="meta" style={stale ? styles.warn : styles.muted} accessibilityLabel={`Updated ${daysAgo(item.updatedAt!, now)}`} testID="projects-updated">
+        <Text
+          variant="meta"
+          style={stale ? styles.warn : styles.muted}
+          accessibilityLabel={`Updated ${daysAgo(item.updatedAt!, now)}`}
+          testID="projects-updated"
+        >
           {updated}
         </Text>
       )}
     </View>
   );
   if (density === "mid") {
-    // Beside an open panel in a laptop window: the name keeps the room, health is a dot where it needs a look, the owner a face.
+    // Beside an open panel in a laptop window: the name keeps the room, health is words where it needs a look, the owner a face.
     return (
       <View style={[styles.trail, styles.trailMid]} testID="projects-trail">
-        {done || health.tone === "ok" ? null : (
-          <StatusWords tone={statusToneOf(health.tone)} variant="pill" numberOfLines={1} testID="projects-health" style={styles.healthWords}>
-            {health.label}
-          </StatusWords>
-        )}
+        {healthWords}
         <OwnerFace face={face} size={18} />
-        <View style={styles.phoneDone} testID="projects-percent">
-          {meter}
-        </View>
         {updatedCell}
         {linksCell}
       </View>
@@ -117,13 +115,7 @@ export function RankedTrail({
   }
   return (
     <View style={styles.trail} testID="projects-trail">
-      <View style={styles.healthCell}>
-        {done ? null : (
-          <StatusWords tone={statusToneOf(health.tone)} variant="pill" numberOfLines={1} testID="projects-health" style={styles.healthWords}>
-            {health.label}
-          </StatusWords>
-        )}
-      </View>
+      <View style={styles.healthCell}>{healthWords}</View>
       <View style={styles.ownerCell}>
         <OwnerFace face={face} size={18} />
         {owner === undefined ? null : (
@@ -131,9 +123,6 @@ export function RankedTrail({
             {ownerLabel(owners, owner)}
           </Text>
         )}
-      </View>
-      <View style={styles.doneCell} testID="projects-percent">
-        {meter}
       </View>
       {updatedCell}
       {linksCell}
@@ -166,26 +155,20 @@ function PrCount({ refs, onPress }: { refs: PrWritten[]; onPress: (refs: PrWritt
   );
 }
 
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
-    /** A phone row's end: face, bar and percent, close together so the name keeps the room. */
-    trailNarrow: { gap: space.x2 },
     healthCell: { width: COLUMNS.health },
+    healthWords: { flexShrink: 1, minWidth: 0 },
     ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
     ownerName: { color: colors.text2, flexShrink: 1 },
-    doneCell: { width: COLUMNS.done },
     updatedCell: { width: COLUMNS.updated },
     linksCell: { width: COLUMNS.links },
     /** The mid row's narrower cells: "3d" and "12 PRs" at their own widths. */
     updatedCellMid: { width: 36 },
     linksCellMid: { width: 48 },
-    healthWords: { flexShrink: 1, minWidth: 0 },
     trailMid: { gap: space.x2 },
     linkHover: { color: colors.noteLink, textDecorationLine: "underline" },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
     warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
-    /** A phone row's short bar and percent, the mock's 54-wide column. */
-    phoneDone: { width: 56 },
   });

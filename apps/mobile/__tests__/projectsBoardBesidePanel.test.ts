@@ -95,7 +95,9 @@ describe("A-P19: the lifecycle's waiting box", () => {
 });
 
 describe("SUPA-191 fix 2: a project with no lifecycle of its own", () => {
-  const FOLDER = parseLifecycle(["id,step,type,owner,approvers,done when", "brief,Write the brief,blocking,,Lin,all", "code,Code complete,blocking,,,merged"].join("\n"));
+  const FOLDER = parseLifecycle(
+    ["id,step,type,owner,approvers,done when", "brief,Write the brief,blocking,,Lin,all", "code,Code complete,blocking,,,merged"].join("\n"),
+  );
 
   async function drawFrom(props: Record<string, unknown>): Promise<HTMLElement> {
     const container = document.createElement("div");
@@ -112,7 +114,8 @@ describe("SUPA-191 fix 2: a project with no lifecycle of its own", () => {
     let started = 0;
     const box = await drawFrom({ me: ["Lin"], onStart: () => (started += 1), onApprove: () => {} });
     expect(box.textContent).toContain("Not started · steps from projects/lifecycle.csv");
-    expect(box.textContent).toContain("Status · 0 of 2 steps");
+    expect(box.textContent).toContain("Steps");
+    expect(box.textContent).toContain("0 of 2 done");
     // Nothing is open, so nobody is asked to approve and no step offers Skip.
     expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
     expect(box.querySelector('[data-testid="lifecycle-skip"]')).toBeNull();
@@ -162,7 +165,9 @@ describe("Skip and Blocked on the open step (the Dec 7 mock)", () => {
     const { box } = await drawActs();
     await act(async () => (box.querySelector('[data-testid="lifecycle-block"]') as HTMLElement).click());
     expect((box.querySelector("input") as HTMLInputElement).placeholder).toBe("What blocks it?");
-    const blocked = parseLifecycle(["id,step,type,owner,approvers,done when,state,note", "brief,Write the brief,blocking,Ada,Lin,all,blocked,vendor late"].join("\n"));
+    const blocked = parseLifecycle(
+      ["id,step,type,owner,approvers,done when,state,note", "brief,Write the brief,blocking,Ada,Lin,all,blocked,vendor late"].join("\n"),
+    );
     const drawn = await drawActs(blocked);
     expect(drawn.box.textContent).toContain("Write the brief: blocked, vendor late");
     expect(drawn.box.textContent).toContain("Blocked by vendor late");

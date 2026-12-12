@@ -13,7 +13,7 @@ import { Menu } from "../../../../design/components/Menu";
 import { anchorFromEvent } from "../../../../design/components/menuAnchor";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { CONTRIBUTIONS, type Contribution } from "./seat";
 
@@ -73,8 +73,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     block: { gap: space.x1 },
     row: { flexDirection: "row" },
-    pill: { flexDirection: "row", alignItems: "center", gap: 2, paddingVertical: 2, paddingLeft: space.x2, paddingRight: space.x1, borderRadius: radii.pill, backgroundColor: colors.chipFill },
-    pillHover: { backgroundColor: colors.line },
+    pill: { flexDirection: "row", alignItems: "center", gap: 2, paddingVertical: 2, paddingHorizontal: 0 },
+    pillHover: { opacity: 0.7 },
     word: { color: colors.text, fontWeight: "600" },
     muted: { color: colors.muted },
   });

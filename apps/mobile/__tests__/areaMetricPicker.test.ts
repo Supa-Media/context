@@ -68,7 +68,12 @@ const LISTINGS: Record<string, FolderListing> = {
 const NOTES: ListNote[] = [
   note("data/stripe/about.md", { source: "stripe" }),
   note("data/cloudflare/about.md", { source: "cloudflare" }),
-  note("data/metrics/revenue-per-ai-dollar.md", { metric: "Revenue per AI dollar", formula: "sum(stripe/revenue.usd) / sum(cloudflare/ai-spend.usd)", every: "month", format: "$0.00" }),
+  note("data/metrics/revenue-per-ai-dollar.md", {
+    metric: "Revenue per AI dollar",
+    formula: "sum(stripe/revenue.usd) / sum(cloudflare/ai-spend.usd)",
+    every: "month",
+    format: "$0.00",
+  }),
   note("areas/about.md"),
   note("areas/finance/about.md", { owner: "@dev", metrics: ["revenue per AI dollar · target over $5"] }),
   note("areas/design/about.md", { owner: "@nora" }),
@@ -185,11 +190,11 @@ describe("an area's metric on the Areas page", () => {
     expect(document.body.textContent).not.toContain("ai-spend");
   });
 
-  test("an area with no metric leaves its cell blank; its menu's Pick a metric opens the picker, and Save writes the seat line and says so", async () => {
+  test("an area with no metric says No metric yet on its line; its menu's Pick a metric opens the picker, and Save writes the seat line and says so", async () => {
     const w = world();
     await render(w);
     const design = one("area-row-areas/design");
-    expect(strip(design.textContent)).not.toContain("metric");
+    expect(strip(design.textContent)).toContain("No metric yet");
     expect(all("area-pick-areas/design")).toHaveLength(0);
     await press(one("area-more-areas/design"));
     await press(one("menu-item-metric"));
@@ -227,9 +232,9 @@ describe("an area's metric on the Areas page", () => {
     expect(one("metric-target-over").getAttribute("aria-checked")).toBe("true");
   });
 
-  test("a reader sees a blank cell too", async () => {
+  test("a reader sees No metric yet on the line too", async () => {
     await render(world(), { canEdit: false });
-    expect(strip(one("area-row-areas/design").textContent)).not.toContain("metric");
+    expect(strip(one("area-row-areas/design").textContent)).toContain("No metric yet");
     expect(all("area-pick-areas/design")).toHaveLength(0);
   });
 

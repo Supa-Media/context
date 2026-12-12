@@ -19,9 +19,9 @@
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
-import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
-import { fonts, pointerType, radii, space, touchType } from "../../../../design/tokens";
+import { PanelHead } from "../panel/PanelHead";
+import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { folderLabel } from "../../paths";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -32,6 +32,8 @@ import { PanelRoutines, type PanelRoutinesTools } from "./PanelRoutines";
 import { PanelNotes, PanelOwnerRows, PanelRules, type PanelSeatTools } from "./PanelSeatFields";
 import { PanelContribution } from "./PanelContribution";
 import { PanelGoal } from "./PanelGoal";
+import { areaStatus } from "./areaStatus";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { PanelTrend } from "./PanelTrend";
 import type { Reading } from "./readings";
 import { readingSource, type AreaReading } from "./areaMetric";
@@ -99,24 +101,28 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
   }, [onClose]);
 
   const quiet = headline?.status === "hidden" || headline?.status === "loading" || headline?.proposed === true;
-  const ink = quiet ? colors.muted : headline?.state === "met" ? colors.okText : headline?.state === "missed" ? colors.warnText : colors.text;
+  // Numbers stay plain ink (the approved mock): colour belongs to the status words beside the value only.
+  const ink = quiet ? colors.muted : colors.text;
+  const status = quiet ? null : areaStatus(headline?.verdict ?? null, null);
   const owner = seat.owner;
   const trail = seat.folder.split("/").slice(0, -1).map(folderLabel).join(" / ");
   return (
     <View style={styles.panel} testID="area-panel">
       <View style={styles.headBlock}>
+        {/* The shared panel head: where the area is, then Expand (its own page) and Close. The workspace row has nothing to expand. */}
+        <PanelHead
+          where={top ?? (trail === "" ? areaTitle(seat.name) : `${trail} / ${areaTitle(seat.name)}`)}
+          parent={null}
+          onShow={() => {}}
+          onExpand={top === undefined ? () => onOpen(seat.folder) : null}
+          onNewTab={null}
+          onClose={onClose}
+        />
         <View style={styles.head}>
-          <OwnerFace face={faceOf(owner)} size={22} />
           <Text variant="paneTitle" style={styles.title} numberOfLines={1} role="heading" aria-level={2}>
             {top ?? areaTitle(seat.name)}
           </Text>
-          <Pressable onPress={onClose} role="button" accessibilityLabel="Close" hitSlop={6} style={styles.close} testID="area-panel-close">
-            <Icon name="close" size={13} color={colors.chromeMuted} />
-          </Pressable>
         </View>
-        {top !== undefined || trail === "" ? null : (
-          <Text variant="treeMeta" style={[styles.muted, styles.trail]} numberOfLines={1}>{`${trail} / ${areaTitle(seat.name)}`}</Text>
-        )}
         {top !== undefined ? null : (
           <Button label="Open area" kind="primary" size="sm" onPress={() => onOpen(seat.folder)} accessibilityLabel={`Open ${areaTitle(seat.name)}`} style={{ marginLeft: 30, alignSelf: "center" }} testID="area-panel-open" />
         )}
@@ -128,24 +134,45 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
       )}
 
       <Section title="Metric">
-        <View style={styles.metricHead}>
-          <Text variant="tree" style={[styles.metricName, metric === undefined && styles.muted]} numberOfLines={2} testID="area-panel-metric">
-            {metric?.name ?? (onPick === undefined ? "No metric yet" : "No metric")}
-          </Text>
-          {onPick === undefined ? null : (
-            <Button label={metric === undefined ? "Pick a metric" : "Change"} kind="quiet" size="sm" style={{ alignSelf: "center" }} onPress={() => onPick(seat)} accessibilityLabel={metric === undefined ? "Pick a metric" : "Change metric"} testID="area-panel-pick" />
-          )}
+        {/* Label and value rows, as the approved mock draws the panel: Metric, Now (the number in plain ink, its status words), Goal. */}
+        <View style={styles.kv}>
+          <Text variant="meta" style={styles.kvLabel}>Metric</Text>
+          <View style={styles.kvValue}>
+            <Text variant="tree" style={[styles.metricName, metric === undefined && styles.muted]} numberOfLines={2} testID="area-panel-metric">
+              {metric?.name ?? (onPick === undefined ? "No metric yet" : "No metric")}
+            </Text>
+            {onPick === undefined ? null : (
+              <Button label={metric === undefined ? "Pick a metric" : "Change"} kind="quiet" size="sm" style={{ alignSelf: "center" }} onPress={() => onPick(seat)} accessibilityLabel={metric === undefined ? "Pick a metric" : "Change metric"} testID="area-panel-pick" />
+            )}
+          </View>
         </View>
         {metric === undefined ? null : (
-          <View style={styles.valueLine}>
-            {headline?.value != null ? (
-              <Text style={[styles.value, { color: ink }]} testID="area-panel-value">
-                {headline.value}
-              </Text>
-            ) : (
-              <Text variant="tree" style={styles.noData}>No data yet</Text>
-            )}
-            <PanelGoal target={metric.target} canEdit={canEdit} onSave={setGoal} />
+          <View style={styles.kv}>
+            <Text variant="meta" style={styles.kvLabel}>Now</Text>
+            <View style={styles.kvValue}>
+              {headline?.value != null ? (
+                <>
+                  <Text variant="tree" style={[styles.value, { color: ink }]} testID="area-panel-value">
+                    {headline.value}
+                  </Text>
+                  {status === null ? null : (
+                    <StatusWords tone={status.tone} variant="meta" testID="area-panel-status">
+                      {status.words}
+                    </StatusWords>
+                  )}
+                </>
+              ) : (
+                <Text variant="tree" style={styles.noData}>No data yet</Text>
+              )}
+            </View>
+          </View>
+        )}
+        {metric === undefined ? null : (
+          <View style={styles.kv}>
+            <Text variant="meta" style={styles.kvLabel}>Goal</Text>
+            <View style={styles.kvValue}>
+              <PanelGoal target={metric.target} canEdit={canEdit} onSave={setGoal} inRow />
+            </View>
           </View>
         )}
         {headline?.trend == null ? null : (
@@ -174,17 +201,6 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
         )}
       </Section>
 
-      {top !== undefined || (!canEdit && (seat.contributes ?? null) === null) ? null : (
-        <Section title="Helps the objective">
-          <PanelContribution value={seat.contributes ?? null} canEdit={canEdit} onSave={(next) => void write({ contributes: next })} />
-        </Section>
-      )}
-
-      {projects === undefined || top !== undefined ? null : (
-        <Section title="Projects">
-          <PanelProjects area={seat.folder} tools={projects} onProblem={setProblem} />
-        </Section>
-      )}
 
       <Section title="Owner">
         <PanelOwnerRows
@@ -197,12 +213,25 @@ export function AreaPanel({ node, top, width, canEdit, faceOf, readingOf, onPick
         />
       </Section>
 
+      {projects === undefined || top !== undefined ? null : (
+        <Section title="Projects">
+          <PanelProjects area={seat.folder} tools={projects} onProblem={setProblem} />
+        </Section>
+      )}
+
+
       {/* Who holds the area, what they're sent on a schedule, then where they answer. */}
       {/* Routines go to the area's bot, so an area only a person holds has none to show (Dev, 2026-11-27), unless some
           are already there: they say they can't be sent. */}
       {routines === undefined || top !== undefined || (!routines.hasBot && routines.routines.length === 0) ? null : (
         <Section title="Routines">
           <PanelRoutines key={seat.folder} tools={routines} />
+        </Section>
+      )}
+
+      {top !== undefined || (!canEdit && (seat.contributes ?? null) === null) ? null : (
+        <Section title="Helps the objective">
+          <PanelContribution value={seat.contributes ?? null} canEdit={canEdit} onSave={(next) => void write({ contributes: next })} />
         </Section>
       )}
 
@@ -266,7 +295,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.section}>
-      <Text variant="eyebrow" style={styles.sectionTitle}>{title}</Text>
+      <Text variant="meta" style={styles.sectionTitle}>{title}</Text>
       {children}
     </View>
   );
@@ -279,20 +308,17 @@ const makeStyles = (colors: Colors) =>
     headBlock: { gap: space.x3, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: colors.line },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     title: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600" },
-    // Under the name, as the prototype draws it.
-    close: { padding: space.x1, borderRadius: radii.sm },
     problem: { color: colors.critText },
     // A hairline between sections, as the prototype draws them.
     section: { gap: space.x2, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: colors.line },
-    sectionTitle: { color: colors.muted },
+    sectionTitle: { color: colors.muted, fontWeight: "600" },
     muted: { color: colors.muted },
-    trail: { marginLeft: 30, marginTop: -space.x2 },
-    metricHead: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     metricName: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
     noData: { color: colors.muted },
-    // Wraps the goal under the value in a narrow panel instead of running off its edge.
-    valueLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
-    value: { flexShrink: 0, fontFamily: fonts.body, fontSize: touchType.h3, lineHeight: 26, fontWeight: "600" },
+    value: { flexShrink: 0, fontWeight: "600" },
+    kv: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 32, paddingVertical: space.x1, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    kvLabel: { width: 72, flexShrink: 0, color: colors.muted },
+    kvValue: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
     subMet: { color: colors.okText },
     subMissed: { color: colors.warnText },
     sub: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 30, paddingHorizontal: space.x1, marginHorizontal: -space.x1, borderRadius: radii.sm },

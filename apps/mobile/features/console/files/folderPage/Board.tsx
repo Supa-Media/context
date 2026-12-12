@@ -31,11 +31,13 @@ import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { BoardCard } from "./BoardCard";
+import type { CardLifecycle } from "./projects/CardSteps";
 import { boardLayout, cutColumnWidth, type BoardParked } from "./boardLayout";
 import { useColumnDrop } from "./boardDrag";
 import { ChooseGroup } from "./ChooseGroup";
 import type { ItemActions } from "./items";
 import { dropValue, type FolderGroup, type FolderItem } from "./model";
+import type { FolderListSource } from "../listBlock/model";
 import type { StatusBand } from "./statuses";
 import type { StatusTone } from "./StatusPill";
 import { projectsLook } from "./projectsLook";
@@ -54,6 +56,8 @@ export interface ColumnSpot {
 /** A column's width at rest; columns narrow to `BOARD_COLUMN_MIN` before the board scrolls. */
 export const BOARD_COLUMN = 240;
 const BOARD_COLUMN_MIN = 200;
+/** With the Projects redesign, a lane is as wide as the approved mock draws it (about 250 to 340), so a card's status, tape and priority fit on one line. */
+const LANE_MIN = 250;
 /** The space between two columns (`styles.columns`). */
 const COLUMN_GAP = space.x4;
 /** Cards a Done column shows before "Show N more". */
@@ -67,6 +71,9 @@ export function FolderBoard({
   parked = null,
   onSpotDrop,
   laneLead,
+  lifecycleSource,
+  showFace,
+  hideUnless,
 }: {
   bands: readonly StatusBand[];
   compact: boolean;
@@ -81,6 +88,12 @@ export function FolderBoard({
   onSpotDrop?: (path: string, column: string, spot: ColumnSpot) => void;
   /** What a column's head draws before its label: Lanes' owner face. */
   laneLead?: (group: FolderGroup) => ReactNode;
+  /** The page's file source, for a project card's step track (`BoardCard`, the redesign). */
+  lifecycleSource?: FolderListSource;
+  /** Whether a card draws its owner's face; off on Lanes, where the lane's head already shows it. */
+  showFace?: boolean;
+  /** Which cards are drawn, by their own lifecycle ("Waiting on me", `projects/boardHead.ts`); absent, all are. */
+  hideUnless?: (lifecycle: CardLifecycle | null) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -89,9 +102,7 @@ export function FolderBoard({
   const board = boardLayout(bands);
   const { columns } = board;
   const backlog: FolderGroup | null =
-    parked === null
-      ? board.backlog
-      : { value: board.backlog?.value ?? "backlog", label: "Backlog", items: [...(board.backlog?.items ?? []), ...parked.items] };
+    parked === null ? board.backlog : { value: board.backlog?.value ?? "backlog", label: "Backlog", items: [...(board.backlog?.items ?? []), ...parked.items] };
   const all = [...bands.flatMap((band) => band.columns.flatMap((column) => column.items)), ...(parked?.items ?? [])];
   const isParked = (path: string) => parked?.items.some((each) => each.path === path) === true;
   const drop = (path: string, column: string) => {
@@ -118,8 +129,10 @@ export function FolderBoard({
   // The room the columns scroll in; past it the columns take one width so the room ends at a column's edge (`cutColumnWidth`).
   const [room, setRoom] = useState(0);
   const onRoom = (event: LayoutChangeEvent) => setRoom(Math.round(event.nativeEvent.layout.width));
-  const cut = compact ? null : cutColumnWidth(room, columns.length + (backlog !== null && backlogOpen ? 1 : 0), BOARD_COLUMN_MIN, COLUMN_GAP);
-  const shared = { compact, now, actions, dragging, onLift: setDragging, canMove: edit !== null, width: cut };
+  const cut = compact
+    ? null
+    : cutColumnWidth(room, columns.length + (backlog !== null && backlogOpen ? 1 : 0), projectsLook.redesign ? LANE_MIN : BOARD_COLUMN_MIN, COLUMN_GAP);
+  const shared = { compact, now, actions, dragging, onLift: setDragging, canMove: edit !== null, width: cut, lifecycleSource, showFace, hideUnless };
   const canPark = parked === null ? edit !== null : parked.park !== null;
   // The tall drop place opens a beat after the lift: changing the layout inside `dragstart` can cancel the drag.
   const [dropShown, setDropShown] = useState(false);
@@ -143,7 +156,14 @@ export function FolderBoard({
           onPress={() => setBacklogOpen((open) => !open)}
         />
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={cut !== null} onLayout={onRoom} contentContainerStyle={styles.columns} testID="folder-board" {...cutData(cut)}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={cut !== null}
+        onLayout={onRoom}
+        contentContainerStyle={styles.columns}
+        testID="folder-board"
+        {...cutData(cut)}
+      >
         {backlog === null ? null : backlogOpen ? (
           <Column {...shared} group={backlog} tone="not-started" onDrop={(path) => drop(path, backlog.value)} testID="folder-board-backlog" end={null} />
         ) : dropShown ? (
@@ -234,6 +254,7 @@ export function GroupHead({
   end,
   onDrop,
   caps = false,
+  noRule = false,
   testID,
 }: {
   label: string;
@@ -244,6 +265,8 @@ export function GroupHead({
   tint?: string;
   /** The rule under the head; defaults to `tint`. */
   rule?: string;
+  /** No rule under the head at all (the redesign's Lanes: the owner's face and name stand alone). */
+  noRule?: boolean;
   lead?: ReactNode;
   end?: ReactNode;
   onDrop?: (path: string) => void;
@@ -253,7 +276,16 @@ export function GroupHead({
   const colors = useColors();
   const ref = useColumnDrop({ enabled: onDrop !== undefined, onOver: () => undefined, onDrop: onDrop ?? (() => undefined) });
   return (
-    <View ref={ref as never} style={[styles.head, caps && styles.headCaps, { borderBottomColor: rule ?? tint ?? (caps ? colors.line : colors.lineStrong) }]} testID={testID}>
+    <View
+      ref={ref as never}
+      style={[
+        styles.head,
+        caps && styles.headCaps,
+        { borderBottomColor: rule ?? tint ?? (caps ? colors.line : colors.lineStrong) },
+        noRule && styles.headNoRule,
+      ]}
+      testID={testID}
+    >
       {lead}
       {caps ? (
         <Text variant="eyebrow" numberOfLines={1} style={styles.headLabel}>
@@ -304,6 +336,9 @@ function Column({
   end,
   testID,
   width = null,
+  lifecycleSource,
+  showFace,
+  hideUnless,
 }: {
   group: FolderGroup;
   tone: StatusTone;
@@ -323,6 +358,9 @@ function Column({
   /** Drawn at the end of the head: Choose group for a word nobody placed. */
   end: ReactNode;
   testID: string;
+  lifecycleSource?: FolderListSource;
+  showFace?: boolean;
+  hideUnless?: (lifecycle: CardLifecycle | null) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -352,16 +390,30 @@ function Column({
       done={done}
       lifted={dragging === item.path}
       onLift={(lifted) => onLift(lifted ? item.path : null)}
+      {...(lifecycleSource === undefined ? {} : { lifecycleSource })}
+      {...(showFace === undefined ? {} : { showFace })}
+      {...(hideUnless === undefined ? {} : { hideUnless })}
     />
   );
   return (
-    <View ref={ref as never} style={[styles.column, compact && styles.columnTouch, width !== null && !compact && { flexGrow: 0, flexBasis: "auto", width, minWidth: width, maxWidth: width }]} testID={testID} aria-label={`${group.label}, ${group.items.length}`}>
+    <View
+      ref={ref as never}
+      style={[
+        styles.column,
+        projectsLook.redesign && styles.columnWide,
+        compact && styles.columnTouch,
+        width !== null && !compact && { flexGrow: 0, flexBasis: "auto", width, minWidth: width, maxWidth: width },
+      ]}
+      testID={testID}
+      aria-label={`${group.label}, ${group.items.length}`}
+    >
       <GroupHead
         label={group.label}
         count={group.items.length}
         lead={lead}
         tint={tint}
         rule={colors.lineStrong}
+        noRule={showFace === false && projectsLook.redesign}
         end={end}
         {...(splitOn ? { onDrop: (path: string) => split?.(path, { before: null, onHeader: true, groupEmpty: empty }) } : {})}
         testID={`${testID}-head`}
@@ -410,10 +462,12 @@ const makeStyles = (colors: Colors) =>
     dropPlace: { width: BOARD_COLUMN_MIN, minHeight: 240, borderRadius: radii.card, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.accent },
     dropPlaceOver: { backgroundColor: colors.surface3 },
     column: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: BOARD_COLUMN_MIN, maxWidth: BOARD_COLUMN + 40 },
+    columnWide: { minWidth: LANE_MIN, maxWidth: 340 },
     columnTouch: { flexGrow: 0, flexBasis: "auto", width: 264, minWidth: 264, maxWidth: 264 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingBottom: space.x2, borderBottomWidth: 2 },
     headLabel: { flexShrink: 1, fontWeight: "600" },
     headCaps: { minHeight: 28, paddingBottom: space.x1, borderBottomWidth: StyleSheet.hairlineWidth },
+    headNoRule: { borderBottomWidth: 0 },
     count: { color: colors.chromeMuted },
     headEnd: { marginLeft: "auto" },
     // A column is a drop target down its whole height, not only where its cards end.

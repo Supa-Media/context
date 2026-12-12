@@ -258,10 +258,10 @@ describe("on a phone", () => {
     expect(all("areas-phone-panel")).toHaveLength(1);
     expect(strip(one("areas-phone-panel").textContent)).toContain("Manager loop");
     expect(all("task-panel-peek")).toHaveLength(0);
-    await press(one("area-panel-open"));
+    await press(one("task-panel-expand"));
     expect(selected).toEqual(["areas/finance"]);
     await press(one("area-row-areas/engineering"));
-    await press(one("area-panel-close"));
+    await press(one("task-panel-close"));
     expect(all("areas-phone-panel")).toHaveLength(0);
   });
 });

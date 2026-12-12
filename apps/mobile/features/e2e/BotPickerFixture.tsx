@@ -10,7 +10,9 @@ import { LOGOS } from "./BotsPageFixture";
 /**
  * `screen=bot-picker`: the Areas page of a busy shared workspace, for the area side panel's Owner and Delegate
  * pickers: two people's bots (some with logos, one named in lower case as typed), Tex, and the plain agents a
- * workspace collects. Fake names only. Writes land in memory; nothing here reaches a gateway.
+ * workspace collects. The Areas are dense, as the mock: five top-level areas with one to three sub-areas each,
+ * and a reading for every one but the design area, which says "No metric yet". Fake names only. Writes land in
+ * memory; nothing here reaches a gateway.
  */
 const BOTS: [string, string, string, string][] = [
   ["finance", "Finance", "@ada", "grok"],
@@ -28,26 +30,91 @@ const BOTS: [string, string, string, string][] = [
 ];
 const PLAIN = ["Architect", "Capabilities", "Pipeline", "Reviewer", "Speed", "Velocity"];
 
+/** Top-level areas: five with a metric and one with none ("No metric yet", the design area). */
 const AREAS: [string, Record<string, unknown>][] = [
-  ["growth", { owner: "@lin", delegate: "Socials", modes: ["Visionary"] }],
-  ["finance", { owner: "Finance" }],
-  ["product", { owner: "@ada", delegate: "Atlas" }],
-  ["operations", { owner: "Grok Bot" }],
+  ["growth", { owner: "@lin", delegate: "Socials", modes: ["Visionary"], metric: "Weekly signups", target: "at least 100" }],
+  ["finance", { owner: "Finance", metric: "Net burn", target: "under $600" }],
+  ["product", { owner: "@ada", delegate: "Atlas", metric: "Weekly deploys", target: "at least 300" }],
+  ["operations", { owner: "Grok Bot", modes: ["Manager"], metric: "Tickets closed", target: "at least 40" }],
   ["design", { owner: "Juno" }],
-  ["devops", { owner: "Ledger" }],
+  ["devops", { owner: "Ledger", metric: "Uptime", target: "at least 99.9%" }],
 ];
+
+/** Sub-areas by parent: each has its own about.md, owner and metric. Mix: exceeds, on pace, under, a broken limit. */
+const SUB_AREAS: [string, string, Record<string, unknown>][] = [
+  ["growth", "paid-ads", { owner: "@lin", metric: "Cost per signup", target: "under $40" }],
+  ["growth", "referrals", { owner: "Socials", metric: "Referral signups", target: "at least 300 by 2026-12-31" }],
+  ["finance", "payroll", { metric: "Payroll run on time", target: "100%" }],
+  ["finance", "receivables", { owner: "Finance", metric: "Collected revenue", target: "at least 50000 by 2026-12-31" }],
+  ["product", "checkout", { owner: "@ada", metric: "Checkout errors", target: "0" }],
+  ["product", "search", { owner: "Atlas", metric: "Search p95", target: "under 800 ms" }],
+  ["operations", "support", { owner: "Socials", metric: "First reply", target: "under 2 h" }],
+  ["devops", "ci-cd", { owner: "Ledger", metric: "Build minutes", target: "under 10 min" }],
+  ["devops", "backups", { owner: "Ledger", metric: "Restore drills", target: "at least 4" }],
+  ["design", "system", { owner: "Juno", metric: "Components shipped", target: "at least 12" }],
+];
+
+/** Each area's readings, as its metrics.csv: folder, metric, value, date. Oldest first where a pace line starts. */
+const READINGS: [string, string, string, string][] = [
+  ["areas/growth", "Weekly signups", "186", "2026-12-08"],
+  ["areas/growth/paid-ads", "Cost per signup", "$52", "2026-12-08"],
+  ["areas/growth/referrals", "Referral signups", "40", "2026-10-01"],
+  ["areas/growth/referrals", "Referral signups", "260", "2026-12-08"],
+  ["areas/finance", "Net burn", "$412", "2026-12-08"],
+  ["areas/finance/payroll", "Payroll run on time", "100%", "2026-12-08"],
+  ["areas/finance/receivables", "Collected revenue", "10000", "2026-10-01"],
+  ["areas/finance/receivables", "Collected revenue", "20000", "2026-12-08"],
+  ["areas/product", "Weekly deploys", "412", "2026-12-08"],
+  ["areas/product/checkout", "Checkout errors", "3", "2026-12-08"],
+  ["areas/product/search", "Search p95", "620 ms", "2026-12-08"],
+  ["areas/operations", "Tickets closed", "36", "2026-12-08"],
+  ["areas/operations/support", "First reply", "3 h", "2026-12-08"],
+  ["areas/devops", "Uptime", "99.95%", "2026-12-08"],
+  ["areas/devops/ci-cd", "Build minutes", "8 min", "2026-12-08"],
+  ["areas/devops/backups", "Restore drills", "2", "2026-12-08"],
+  ["areas/design/system", "Components shipped", "12", "2026-12-08"],
+];
+
+/** The metrics.csv text of an area folder, or null when it has no readings. */
+function sheetFor(folder: string): string | null {
+  const rows = READINGS.filter(([at]) => at === folder);
+  if (rows.length === 0) return null;
+  return ["metric,value,date", ...rows.map(([, metric, value, date]) => `${metric},${value},${date}`)].join("\n");
+}
 
 const NOTES: ListNote[] = [
   { path: "areas/about.md", properties: { agents: [...BOTS.map(([, name]) => name), ...PLAIN] } },
   ...BOTS.map(([slug, name, whose, kind]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: kind, belongs_to: whose, reach: kind === "grok" ? "webhook" : "mail", ...(LOGOS[slug] === undefined ? {} : { avatar: `upload-${slug}.png` }) },
+    properties: {
+      holder: name,
+      kind: "agent",
+      bot: kind,
+      belongs_to: whose,
+      reach: kind === "grok" ? "webhook" : "mail",
+      ...(LOGOS[slug] === undefined ? {} : { avatar: `upload-${slug}.png` }),
+    },
   })),
   ...AREAS.map(([slug, props]) => ({ path: `areas/${slug}/about.md`, properties: props }) as ListNote),
+  ...SUB_AREAS.map(([parent, slug, props]) => ({ path: `areas/${parent}/${slug}/about.md`, properties: props }) as ListNote),
 ];
 
-const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({ kind, path, name, visibility: "team", inherited: "team", exception: false, readOnly: false });
-const LISTING: FolderListing = { path: "areas", folderDefault: "team", entries: AREAS.map(([slug]) => entry("folder", `areas/${slug}`, slug)), truncated: false, manifestUsable: true };
+const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({
+  kind,
+  path,
+  name,
+  visibility: "team",
+  inherited: "team",
+  exception: false,
+  readOnly: false,
+});
+const LISTING: FolderListing = {
+  path: "areas",
+  folderDefault: "team",
+  entries: AREAS.map(([slug]) => entry("folder", `areas/${slug}`, slug)),
+  truncated: false,
+  manifestUsable: true,
+};
 
 export function BotPickerFixture() {
   const colors = useColors();
@@ -58,8 +125,9 @@ export function BotPickerFixture() {
       setNotes((was) => {
         const found = was.find((note) => note.path === path);
         const properties = { ...(found?.properties ?? {}) } as Record<string, unknown>;
-        for (const [key, value] of changes) if (value === null) delete properties[key];
-        else properties[key] = value;
+        for (const [key, value] of changes)
+          if (value === null) delete properties[key];
+          else properties[key] = value;
         return [...was.filter((note) => note.path !== path), { path, properties } as ListNote];
       });
     return {
@@ -68,8 +136,19 @@ export function BotPickerFixture() {
       me: ["@ada"],
       source: {
         load: async () => ({ notes, complete: true }),
-        readBody: async () => null,
-        searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
+        readBody: async (path: string) => {
+          const folder = path.endsWith("/metrics.csv") ? path.slice(0, -"/metrics.csv".length) : null;
+          const text = folder === null ? null : sheetFor(folder);
+          return text === null ? null : { text, encrypted: false };
+        },
+        searchOwners: async () => ({
+          people: [
+            { value: "@ada", name: "Ada", isMe: true },
+            { value: "@lin", name: "Lin", isMe: false },
+          ],
+          agents: [],
+          truncated: false,
+        }),
         readPicture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
         setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
