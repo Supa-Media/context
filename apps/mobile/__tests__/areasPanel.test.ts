@@ -116,7 +116,7 @@ describe("the Areas side panel", () => {
     // Another area replaces it; the panel's own sub-area row shows that one.
     await press(one("area-panel-sub-areas/finance/payroll"));
     expect(strip(one("area-panel").textContent)).toContain("Payroll");
-    await press(one("area-panel-close"));
+    await press(one("task-panel-close"));
     expect(all("area-panel")).toHaveLength(0);
   });
 
@@ -128,11 +128,11 @@ describe("the Areas side panel", () => {
     expect(selected).toEqual(["areas/engineering"]);
   });
 
-  test("Open area opens it", async () => {
+  test("Expand opens it", async () => {
     windowOf(1440);
     const { selected } = await mount(host([], { notes: AREAS }), LISTING);
     await press(one("area-row-areas/finance"));
-    await press(one("area-panel-open"));
+    await press(one("task-panel-expand"));
     expect(selected).toEqual(["areas/finance"]);
   });
 
@@ -314,9 +314,11 @@ describe("the Areas side panel", () => {
     };
     await mount(withPictures, LISTING);
     await settle();
-    // The list draws Pipeline's logo, read through its card; Finance keeps the robot.
+    // The mock's rows carry no owner face (the owner is the words after the name), so no logo is read by the list.
+    expect(all("owner-face-logo")).toHaveLength(0);
+    await press(one("area-row-areas/engineering"));
+    await settle();
     expect(reads).toContain("areas/people/pipeline.md upload-0123456789abcdef.png");
-    expect(all("owner-face-logo").length).toBeGreaterThan(0);
     await press(one("area-row-areas/finance"));
     await settle();
     await press(one("area-panel-upload-logo"));
@@ -353,17 +355,21 @@ describe("the Areas side panel", () => {
     };
     await mount(page, { ...LISTING, path: "areas/engineering", entries: [entry("folder", "areas/engineering/ci")] });
     await settle();
-    expect(reads).toContain("areas/people/pipeline.md upload-00112233445566aa.png");
-    expect(all("owner-face-logo").length).toBeGreaterThan(0);
+    // The open area's row names its owner in words and draws no face; its card's logo is read by its panel, not the list.
+    expect(all("owner-face-logo")).toHaveLength(0);
+    expect(reads).not.toContain("areas/people/pipeline.md upload-00112233445566aa.png");
   });
 
-  test("a bot named by its card's full words is drawn with its logo", async () => {
+  test("a bot named by its card's full words is named on the row by its name, with no face on the row", async () => {
     // Dev, 2026-11-26: "Tex Quality · Tex reply quality" is on the agents list as Tex Quality, and was drawn as a person.
     windowOf(1440);
     const notes: ListNote[] = [
       { path: "areas/about.md", properties: { agents: ["Tex Quality"] } },
       { path: "areas/quality/about.md", properties: { owner: "Tex Quality · Tex reply quality" } },
-      { path: "bots/tex-quality/about.md", properties: { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@nora", avatar: "upload-55ce2aa2414a28d4.webp" } },
+      {
+        path: "bots/tex-quality/about.md",
+        properties: { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@nora", avatar: "upload-55ce2aa2414a28d4.webp" },
+      },
     ];
     const reads: string[] = [];
     const base = host([], { notes });
@@ -379,8 +385,10 @@ describe("the Areas side panel", () => {
     };
     await mount(page, { ...LISTING, entries: [entry("folder", "areas/quality")] });
     await settle();
-    expect(reads).toContain("bots/tex-quality/about.md upload-55ce2aa2414a28d4.webp");
-    expect(all("owner-face-logo").length).toBeGreaterThan(0);
+    // The row names its owner in words (the mock has no owner face); the card's logo is read where the card is drawn.
+    expect(strip(one("area-row-areas/quality").textContent)).toContain("Quality · Tex Quality · Tex reply quality");
+    expect(all("owner-face-logo")).toHaveLength(0);
+    expect(reads).not.toContain("bots/tex-quality/about.md upload-55ce2aa2414a28d4.webp");
   });
 
   test("an area's delegate bot shows as its delegate, acting for the area's owner there", async () => {
@@ -443,7 +451,9 @@ describe("the Areas side panel", () => {
     await press(one("area-panel-mail-send"));
     await settle();
     expect(files).toHaveLength(1);
-    expect(files[0]).toMatch(/^create areas\/finance\/mail\/nora\.md\n# Mail with @nora\n\n```mail\n- \S+ @nora to everyone: Why did spend jump on Friday\?\n```\n$/);
+    expect(files[0]).toMatch(
+      /^create areas\/finance\/mail\/nora\.md\n# Mail with @nora\n\n```mail\n- \S+ @nora to everyone: Why did spend jump on Friday\?\n```\n$/,
+    );
     expect(all("area-panel-mail-input")).toHaveLength(0);
     await press(one("area-panel-mail").querySelector<HTMLElement>('[data-testid^="area-panel-thread-"]')!);
     expect(selected).toEqual(["areas/finance/mail/pipeline.md"]);
@@ -459,7 +469,7 @@ describe("the Areas side panel", () => {
     expect(all("aside-area")).toHaveLength(1);
     expect(one("aside-area").querySelector('[data-testid="area-panel"]')).not.toBeNull();
     expect(all("task-panel-peek")).toHaveLength(0);
-    await press(one("area-panel-close"));
+    await press(one("task-panel-close"));
     expect(all("aside-area")).toHaveLength(0);
   });
 
@@ -472,10 +482,10 @@ describe("the Areas side panel", () => {
     expect(selected).toEqual([]);
     expect(all("area-panel")).toHaveLength(1);
     expect(strip(one("area-panel").textContent)).toContain("Nora");
-    expect(all("area-panel-open")).toHaveLength(0);
+    expect(all("task-panel-expand")).toHaveLength(0);
   });
 
-  test("a phone draws the panel full width as the area's own screen, and Open area opens it", async () => {
+  test("a phone draws the panel full width as the area's own screen, and Expand opens it", async () => {
     // Dev approved the phone boards on 2026-11-27: the same panel, full width, in place of the list.
     windowOf(390);
     const { selected } = await mount(host([], { notes: AREAS }), LISTING);
@@ -483,7 +493,7 @@ describe("the Areas side panel", () => {
     expect(all("area-panel")).toHaveLength(1);
     expect(all("task-panel-peek")).toHaveLength(0);
     expect(selected).toEqual([]);
-    await press(one("area-panel-open"));
+    await press(one("task-panel-expand"));
     expect(selected).toEqual(["areas/finance"]);
   });
 });

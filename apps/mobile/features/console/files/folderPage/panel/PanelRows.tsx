@@ -4,12 +4,12 @@
  */
 
 import { Pressable, StyleSheet, View } from "react-native";
+import { groupLabel } from "../../listBlock/words";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
-import { groupLabel } from "../../listBlock/words";
 import { OwnerFace, StatusDot } from "../Glyphs";
 import type { ItemActions } from "../items";
 import type { FolderItem } from "../model";

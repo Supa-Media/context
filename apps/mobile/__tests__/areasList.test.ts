@@ -5,18 +5,16 @@
 /**
  * THE AREAS LIST DRAWS THE OPEN FOLDER AS ITS ROOT AND NESTS EVERYTHING UNDER IT.
  *
- * The owner's board, 2026-11-24 ("E Trend"), trimmed on 2026-11-26 (the
- * simplified Areas page, option A): a top row for the open folder, sub-areas
- * nested under it and folded, and on every area row its owner's face, its one
- * metric as the latest value with the goal in words, and ⋯. Then, where the
- * verdict words were (the owner, 2026-11-26: "instead of exceeds targets etc,
- * just show x projects", in "the green and yellow colors"), how many of its
- * projects are in progress, in the verdict's colour, unfolding them under the
- * row. No trend, period tag or notes count on a row: those are in the side
- * panel. The properties with teeth: the root row carries the workspace's name,
- * a sub-area indents deeper than its parent, a value is drawn against its goal
- * with the verdict on its hover tip, the projects count takes the verdict's
- * colour and unfolds the projects, and an unowned area draws the empty face.
+ * The owner's approved mock (2026-12-10): a top row for the open folder,
+ * sub-areas nested under it and folded. Each area row is two lines on the left,
+ * its name with ` · Owner` in muted words and its one metric beneath it, and on
+ * the right its status in words ("On track", "Under target", "Needs a look"),
+ * with ⋯ on hover. No owner face, no sub-area count, no projects column, no
+ * trend or period tag on a row: those are in the side panel. The properties
+ * with teeth: the root row carries the workspace's name, a sub-area indents
+ * deeper than its parent, the metric is drawn with its goal and its verdict on
+ * the hover tip, the status words follow the verdict, and an area with no metric
+ * says so and shows no status.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
@@ -28,7 +26,6 @@ import { createRoot, type Root } from "react-dom/client";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { AreasList, type AreasListProps } from "../features/console/files/folderPage/areas/AreasList";
 import { areaTree } from "../features/console/files/folderPage/areas/seat";
-import type { AreaProject, AreaProjects } from "../features/console/files/folderPage/areas/areaProjects";
 import { AreasChart, type AreasChartProps } from "../features/console/files/folderPage/areas/AreasChart";
 import { forgetFolds } from "../features/console/files/folderPage/areas/foldMemory";
 import { periodBeside } from "../features/console/files/folderPage/areas/headline";
@@ -60,7 +57,6 @@ const NOTES: ListNote[] = [
   { path: "areas/design/three.md", properties: {} },
   { path: "areas/design/four.md", properties: {} },
 ];
-
 
 let mounted: Root | null = null;
 let container: HTMLElement | null = null;
@@ -146,22 +142,39 @@ describe("the Areas List", () => {
     expect(all("area-file-areas/design/brand.md")).toHaveLength(0);
   });
 
-  test("a sub-area count sits beside the name of an area that has some", async () => {
+  test("the row draws no sub-area count: the chevron alone says an area has sub-areas", async () => {
     await render();
-    expect(strip(one("area-inside-areas/finance").textContent)).toBe("1");
-    expect(all("area-inside-areas/design")).toHaveLength(0);
+    expect(all("area-inside-areas/finance")).toHaveLength(0);
+    expect(all("area-toggle-areas/finance")).toHaveLength(1);
+    expect(all("area-toggle-areas/design")).toHaveLength(0);
   });
 
-  test("a value is drawn against its goal in words, with one verdict and no trend on the row", async () => {
+  test("a value is drawn against its goal in words on the metric line, with its verdict on the hover tip and no trend", async () => {
     // Finance's Monthly cost is $640 against "under $600": a broken limit.
     await render({ readingOf: (seat) => (seat.folder === "areas/finance" ? { value: "$640", date: "2026-11-23", series: [480, 560, 640] } : undefined) });
     const finance = one("area-row-areas/finance");
-    expect(strip(finance.textContent)).toContain("$640 under $600 · Monthly cost");
-    // The verdict's words left the row for the projects count; they stay on the hover tip.
-    expect(strip(finance.textContent)).not.toContain("Needs a look");
-    expect(all("area-verdict-over", finance)).toHaveLength(0);
+    expect(strip(finance.textContent)).toContain("Monthly cost · $640, under $600");
     expect(one("area-metric", finance).getAttribute("title")).toContain("Needs a look");
     expect(all("area-trend", finance)).toHaveLength(0);
+  });
+
+  test("the row's status words follow the verdict: On track, Under target, Needs a look, and nothing without a metric", async () => {
+    const reading = (value: string) =>
+      ({
+        readingOf: (seat: { folder: string }) => (seat.folder === "areas/finance" ? { value, date: "2026-11-23", series: [value] } : undefined),
+      }) as Partial<AreasListProps>;
+    await render(reading("$420"));
+    expect(strip(one("area-row-areas/finance").textContent)).toContain("On track");
+    act(() => mounted!.unmount());
+    container?.remove();
+    await render(reading("$640"));
+    expect(strip(one("area-row-areas/finance").textContent)).toContain("Needs a look");
+    // Design names no metric: no status, and the metric line says so.
+    const design = strip(one("area-row-areas/design").textContent);
+    expect(design).toContain("No metric yet");
+    expect(design).not.toContain("On track");
+    expect(design).not.toContain("Needs a look");
+    expect(design).not.toContain("Under target");
   });
 
   test("a value past its limit says Exceeds target on its hover tip", async () => {
@@ -169,75 +182,23 @@ describe("the Areas List", () => {
     expect(one("area-metric", one("area-row-areas/finance")).getAttribute("title")).toContain("Exceeds target");
   });
 
-  test("a metric with no reading yet shows its goal and name, with no placeholder and no verdict", async () => {
+  test("a metric with no reading yet shows its name and goal, with no placeholder and no verdict", async () => {
     await render();
     const finance = strip(one("area-row-areas/finance").textContent);
-    expect(finance).toContain("under $600 · Monthly cost");
+    expect(finance).toContain("Monthly cost · under $600");
     expect(finance).not.toContain("No data");
     expect(finance).not.toContain("target");
     expect(all("area-trend", one("area-row-areas/finance"))).toHaveLength(0);
   });
 
-  describe("an area's projects, where the verdict words were", () => {
-    const project = (name: string, area: string): AreaProject => ({ folder: `projects/${name}`, name, status: "In progress", group: "in-progress", owner: null, area, target: `projects/${name}/about.md`, creates: false });
-    const NONE: AreaProjects = { inProgress: [], notStarted: [], done: [], other: [] };
-    const projectsOf = (folder: string): AreaProjects =>
-      folder === "areas/finance"
-        ? { inProgress: [project("Stripe sync", "areas/finance"), project("Payroll move", "areas/finance/payroll")], notStarted: [project("Audit", "areas/finance")], done: [], other: [] }
-        : folder === "areas/engineering"
-          ? { ...NONE, inProgress: [project("On-call rota", "areas/engineering")] }
-          : NONE;
-    const finance = (value: string) => ({ readingOf: (seat: { folder: string }) => (seat.folder === "areas/finance" ? { value, date: "2026-11-23", series: [value] } : undefined), projectsOf }) as Partial<AreasListProps>;
-    const toneOf = (el: HTMLElement) => el.getAttribute("data-tone");
-
-    test("the count says how many are in progress, in the verdict's yellow when the number needs a look", async () => {
-      await render(finance("$640"));
-      const count = one("area-projects-areas/finance");
-      expect(strip(count.textContent)).toBe("2 projects");
-      expect(toneOf(count)).toBe("bad");
-      expect(count.getAttribute("aria-label")).toContain("Needs a look");
-    });
-
-    test("and in green when the number is past its target", async () => {
-      await render(finance("$420"));
-      expect(toneOf(one("area-projects-areas/finance"))).toBe("good");
-    });
-
-    test("muted with no verdict, one project in the singular, and nothing when none are in progress", async () => {
-      await render({ projectsOf });
-      const count = one("area-projects-areas/engineering");
-      expect(strip(count.textContent)).toBe("1 project");
-      expect(toneOf(count)).toBe("quiet");
-      expect(all("area-projects-areas/design")).toHaveLength(0);
-      expect(all("area-projects-areas")).toHaveLength(0);
-    });
-
-    test("a press unfolds the projects in progress under the row, with the rest on one line, and a project row opens it", async () => {
-      const opened: string[] = [];
-      await render({ ...finance("$640"), onOpen: (path) => opened.push(path) });
-      expect(all("area-project-projects/Stripe sync")).toHaveLength(0);
-      await press(one("area-projects-areas/finance"));
-      expect(all("area-project-projects/Stripe sync")).toHaveLength(1);
-      expect(strip(one("area-project-projects/Payroll move").textContent)).toContain("Payroll");
-      expect(strip(one("area-projects-rest-areas/finance").textContent)).toBe("1 not started");
-      await press(one("area-project-projects/Stripe sync"));
-      expect(opened).toEqual(["projects/Stripe sync"]);
-      await press(one("area-projects-areas/finance"));
-      expect(all("area-project-projects/Stripe sync")).toHaveLength(0);
-    });
-
-    test("on a phone the count sits at the end of the name line and unfolds the same way", async () => {
-      await render({ ...finance("$640"), compact: true });
-      await press(one("area-projects-areas/finance"));
-      expect(all("area-project-projects/Stripe sync")).toHaveLength(1);
-    });
-  });
-
-  test("an unowned area draws the empty face and says No owner to a screen reader", async () => {
+  test("an unowned area draws no owner face and no owner words after its name", async () => {
     await render();
     const design = one("area-row-areas/design");
-    expect(all("owner-face-nobody", design)).toHaveLength(1);
-    expect(design.querySelector('[aria-label="No owner"]')).not.toBeNull();
+    expect(all("owner-face-nobody", design)).toHaveLength(0);
+    expect(all("area-owner", design)).toHaveLength(0);
+    expect(strip(design.textContent)).not.toContain("·");
+    // An owned area names its owner after its name, in the same line.
+    expect(strip(one("area-row-areas/finance").textContent)).toContain("Finance · @nora");
   });
 
   test("on open only the top level is unfolded: areas show, their sub-areas wait for the chevron", async () => {
@@ -329,10 +290,7 @@ describe("the Areas List", () => {
   });
 
   describe("the Chart's cards (the owner, 2026-11-26)", () => {
-    const DEEP: ListNote[] = [
-      ...NOTES,
-      { path: "areas/finance/payroll/taxes/about.md", properties: { owner: "@nora", metrics: ["Late filings, target 0"] } },
-    ];
+    const DEEP: ListNote[] = [...NOTES, { path: "areas/finance/payroll/taxes/about.md", properties: { owner: "@nora", metrics: ["Late filings, target 0"] } }];
     const chartOf = async (notes: ListNote[], overrides: Partial<AreasChartProps> = {}) => {
       if (mounted !== null) act(() => mounted!.unmount());
       container?.remove();
@@ -355,7 +313,9 @@ describe("the Areas List", () => {
       mounted = createRoot(container);
       await act(async () => mounted!.render(createElement(AreasChart, props)));
     };
-    const withNora = DEEP.map((note) => (note.path === "areas/finance/payroll/about.md" ? { ...note, properties: { ...note.properties, owner: "@nora" } } : note));
+    const withNora = DEEP.map((note) =>
+      note.path === "areas/finance/payroll/about.md" ? { ...note, properties: { ...note.properties, owner: "@nora" } } : note,
+    );
 
     test("a sub-area's box names its metric beside the value, so a bare 7 of 50 never stands alone", async () => {
       await chartOf(withNora, { readingOf: (seat) => (seat.folder === "areas/finance/payroll" ? { value: "7", date: "2026-11-23", series: [7] } : undefined) });
@@ -366,7 +326,9 @@ describe("the Areas List", () => {
     });
 
     test("the verdict is the value's colour, its words only on the hover tip and to a screen reader", async () => {
-      await chartOf(withNora, { readingOf: (seat) => (seat.folder === "areas/finance" ? { value: "$640", date: "2026-11-23", series: [480, 640] } : undefined) });
+      await chartOf(withNora, {
+        readingOf: (seat) => (seat.folder === "areas/finance" ? { value: "$640", date: "2026-11-23", series: [480, 640] } : undefined),
+      });
       const finance = one("area-box-areas/finance");
       expect(strip(finance.textContent)).toContain("$640");
       expect(strip(one("area-metric", finance).textContent)).not.toContain("Needs a look");

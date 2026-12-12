@@ -11,6 +11,7 @@
 
 import { StyleSheet } from "react-native";
 import { StatusWords } from "../../../../design/components/StatusWords";
+import { projectsLook } from "../projectsLook";
 import { Text } from "../../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMemo } from "react";
@@ -40,6 +41,14 @@ export function RowStep({ source, project, kind }: { source: FolderListSource; p
   const own = nearest !== null && nearest.path === candidates[0] && nearest.body.kind === "text" ? nearest.body.text : null;
   const step = useMemo(() => rowStepOf(own), [own]);
   if (step === null) return null;
+  // With the redesign the row's status column says why with its pencil mark (`cardStatus`): the step is plain words, once.
+  if (projectsLook.redesign) {
+    return (
+      <Text variant="meta" numberOfLines={1} style={styles.quiet} testID="projects-row-step">
+        {currentSteps(parseLifecycle(own ?? "")).map((open) => open.step).join(" + ")}
+      </Text>
+    );
+  }
   if (step.kind === "moving") {
     return (
       <Text variant="meta" numberOfLines={1} style={styles.quiet} testID="projects-row-step">

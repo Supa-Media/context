@@ -3,22 +3,22 @@
  * projects in groups under a toolbar that filters them and says how they are
  * grouped. Each group head is `GroupHead` (the Board's own); each project is a
  * `FolderRow` called by its note's heading (its file name when it has none:
- * Steve Jobs, 2026-12-05) and ending in its health word, owner, percent and
+ * Steve Jobs, 2026-12-05) and ending in its health words, owner and
  * "N days ago".
  *
  * A project is dragged by its row: grouped by priority, dropped anywhere in a
  * group it takes that group's priority; grouped otherwise, dropped on a head or
  * an empty group it changes that field (`dropPlans.ts` says which).
- * Under 880 wide the owner's name and the percent are dropped, and names take
- * two lines. Rows are drawn inside the page's `RowExtrasProvider`, which gives
- * them their status dot.
+ * Under 880 wide the owner's name is dropped, and names take two lines. The
+ * List draws no status mark, progress bar or percent (the approved mock, 2026-12-09):
+ * the step words and the health words say where each project stands.
  *
  * Drawn as the approved mock (Dev2, 2026-12-06: "the project page looks
  * nothing like the mock"): count chips over the list (active, in progress,
  * to do, need attention, no priority; each one filters), then a table of
- * compact rows: its priority ("P1"; Dev, 2026-12-08, replacing the rank), the status mark, the short name, the health pill (On
- * track too), the owner, a bar and its percent, Updated ("today", "3d") and
- * Links (the pull requests the project's `prs:` line names).
+ * compact rows: its priority (P0 and P1 only), the short name, its health
+ * words (the Board card's, `cardStatus`), the owner, Updated ("today", "3d")
+ * and Links (the pull requests the project's `prs:` line names).
  */
 
 import type { FolderListSource } from "../../listBlock/model";
@@ -30,7 +30,7 @@ import { SideScroll } from "../../../../design/components/SideScroll";
 import { Menu } from "../../../../design/components/Menu";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
-import { StatusWords, statusToneOf } from "../../../../design/components/StatusWords";
+import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -45,6 +45,7 @@ import type { FolderItem } from "../model";
 import {
   areaLabelOf,
   filterProjects,
+  foldLowPriorities,
   groupProjects,
   healthOf,
   inQuick,
@@ -63,13 +64,15 @@ import { prUrl, type PrWritten } from "./prState";
 import { COLUMNS, RankedTrail, type ListDensity } from "./RankedTrail";
 import { ownersOf, priorityOf, priorityWord } from "../taskProps";
 import { projectAreaTag } from "../areas/areaProjects";
+import { useCardLifecycle, type CardLifecycle } from "./CardSteps";
+import { cardStatus } from "./cardStatus";
 
 /** Under this many pixels a page is narrow: a phone's List, and a row's panel opens in place of it. */
 export const NARROW_BELOW = 880;
 /**
  * The List draws by its own width, not the page's (Dev2, 2026-12-07: with the panel open in a laptop window the
  * names were squeezed to nothing and "12 PRs" ran past the panel's rule): from `WIDE_FROM` the mock's full table,
- * from `MID_FROM` a row of priority, mark, name, a health dot, face, bar, Updated and Links, and under it the phone's row.
+ * from `MID_FROM` a row of priority, name, health words, face, Updated and Links, and under it the phone's row.
  */
 export const WIDE_FROM = 760;
 export const MID_FROM = 520;
@@ -80,7 +83,7 @@ export function densityOf(width: number): ListDensity {
 /** A name's width at its widest; longer names wrap or are cut. */
 export const NAME_WIDTH = 360;
 export { COLUMNS };
-/** A wide page's List keeps this much: its priority, mark and name, and the columns after it. */
+/** A wide page's List keeps this much: its priority and name, and the columns after it. */
 export const RANKED_WIDTH = NAME_WIDTH + 620;
 /** The panel beside the ranked List: the mock's narrow detail column, so the table keeps its columns. */
 export const RANKED_PANEL_WIDTH = 380;
@@ -147,13 +150,15 @@ export function RankedList(props: RankedListProps) {
     () => filterProjects(items, filter).filter((item) => quick === "active" || inQuick(item, quick, now, isDone)),
     [items, filter, quick, now, isDone],
   );
-  const groups = useMemo(() => {
+  const allGroups = useMemo(() => {
     const found = groupProjects(visible, by, isDone);
     // A priority with nothing in it is still a group to drop on, in its place, when nothing is filtered out.
     if (by === "priority") {
       if (filtering || quick !== "active") return found;
       const present = new Map(found.map((group) => [group.key, group]));
-      const priorities = PRIORITY_GROUPS.map((priority) => present.get(priorityKey(priority)) ?? { key: priorityKey(priority), label: priorityWord(priority), count: 0, items: [] as FolderItem[] });
+      const priorities = PRIORITY_GROUPS.map(
+        (priority) => present.get(priorityKey(priority)) ?? { key: priorityKey(priority), label: priorityWord(priority), count: 0, items: [] as FolderItem[] },
+      );
       return [...priorities, ...found.filter((group) => !/^p[0-4]$/.test(group.key))];
     }
     // A status with nothing in it is still a column to drop on, when nothing is filtered out.
@@ -162,6 +167,8 @@ export function RankedList(props: RankedListProps) {
     const empty = props.statusWords.filter((word) => !present.has(word)).map((word) => ({ key: word, label: word, count: 0, items: [] as FolderItem[] }));
     return [...found, ...empty];
   }, [visible, by, filtering, quick, isDone, props.statusWords]);
+  // A phone names P0 and P1 only; later priorities fold under one "Other" head (the approved mock, 2026-12-09).
+  const groups = useMemo(() => (by === "priority" && density === "narrow" ? foldLowPriorities(allGroups) : allGroups), [allGroups, by, density]);
 
   const rowOf = useMemo(() => new Map(rows.map((row) => [row.path, row])), [rows]);
   const ownerOptions = useMemo(() => distinct(items.flatMap((item) => ownersOf(item.properties).map((owner) => owner.toLowerCase()))), [items]);
@@ -203,7 +210,7 @@ export function RankedList(props: RankedListProps) {
     if (kind === "owner" || kind === "status" || kind === "area") toggle(kind, value);
   };
 
-  // The approved mock's quiet count chips: the number in bold, the picked one in ink.
+  // The quick filters as words, the pick circled in pencil (the UI/UX guide, section 3: LoopChoice; no capsule chips).
   const chips = counts.map((each) => (
     <LoopChoice
       key={each.quick}
@@ -251,7 +258,7 @@ export function RankedList(props: RankedListProps) {
           tools
         ) : (
           <Text variant="meta" style={styles.captionText} numberOfLines={1}>
-            Priority · Health · Owner · Done · Updated · Links
+            Priority · Health · Owner · Updated · Links
           </Text>
         )}
       </View>
@@ -261,7 +268,11 @@ export function RankedList(props: RankedListProps) {
             id: String(at),
             label: `#${ref.number}${ref.written === "" ? "" : `  ${ref.written}`}`,
             // The repository only where they differ; one with none known opens the project instead.
-            ...(ref.repo === null ? { detail: "Open the project" } : new Set(links.refs.map((each) => each.repo)).size > 1 ? { detail: ref.repo.split("/")[1]! } : {}),
+            ...(ref.repo === null
+              ? { detail: "Open the project" }
+              : new Set(links.refs.map((each) => each.repo)).size > 1
+                ? { detail: ref.repo.split("/")[1]! }
+                : {}),
           }))}
           anchor={links.anchor}
           title="Pull requests"
@@ -300,11 +311,7 @@ export function RankedList(props: RankedListProps) {
           <View key={group.key || "none"} style={[styles.group, quietEmpty && styles.groupQuiet]} testID="projects-group-block">
             <GroupHead caps label={group.label} count={group.count} {...(groupDrop === undefined ? {} : { onDrop: groupDrop })} testID="projects-group-head" />
             {quietEmpty ? null : group.items.length === 0 ? (
-              <EmptyGroup
-                canWrite={canDrop}
-                onDrop={(path) => drop(path, group, false, true)}
-                color={colors.chromeMuted}
-              />
+              <EmptyGroup canWrite={canDrop} onDrop={(path) => drop(path, group, false, true)} color={colors.chromeMuted} />
             ) : (
               group.items.map((item) => (
                 <RankedRow
@@ -313,6 +320,7 @@ export function RankedList(props: RankedListProps) {
                   row={rowOf.get(item.path) ?? fallbackRow(item)}
                   now={now}
                   density={density}
+                  groupedByPriority={by === "priority"}
                   repos={repos}
                   {...(props.lifecycleSource === undefined ? {} : { lifecycleSource: props.lifecycleSource })}
                   {...(props.sheet === undefined ? {} : { sheet: props.sheet })}
@@ -337,6 +345,27 @@ export function RankedList(props: RankedListProps) {
       })}
     </View>
   );
+}
+
+const HEALTH_TONE: Record<ReturnType<typeof healthOf>["tone"], StatusTone> = { ok: "ok", warn: "waiting", crit: "blocked" };
+
+/**
+ * A row's health words, the Board card's (`cardStatus`, from the project's own lifecycle; a folder's copy above it says
+ * Not started). With no lifecycle source to read, today's `healthOf` words in the same tones. A done project says Done.
+ */
+export function healthWordsOf(
+  item: FolderItem,
+  now: number,
+  done: boolean,
+  lifecycleSource: FolderListSource | undefined,
+  lifecycle: CardLifecycle | null,
+): { tone: StatusTone; words: string } {
+  if (done) return { tone: "done", words: "Done" };
+  if (lifecycleSource === undefined) {
+    const health = healthOf(item, now);
+    return { tone: HEALTH_TONE[health.tone], words: health.label };
+  }
+  return cardStatus(lifecycle?.own === true ? lifecycle.steps : null, done);
 }
 
 /** The write a field change makes for a group: its status word, its owner, or its area folder; null to clear. */
@@ -394,6 +423,7 @@ function RankedRow({
   row,
   now,
   density,
+  groupedByPriority = false,
   repos,
   lifecycleSource,
   sheet,
@@ -410,6 +440,8 @@ function RankedRow({
   row: FileEntry;
   now: number;
   density: ListDensity;
+  /** Grouped by priority, the group head already says it: the row draws none. */
+  groupedByPriority?: boolean;
   repos: readonly string[] | undefined;
   lifecycleSource?: FolderListSource;
   sheet?: ReadonlyMap<string, readonly PrWritten[]>;
@@ -429,26 +461,46 @@ function RankedRow({
   const card = useCardDrag({ path: item.path, enabled: canWrite, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: () => onDrop(item.path) });
   const narrow = density === "narrow";
-  const trail = <RankedTrail item={item} now={now} density={density} repos={repos} {...(sheet === undefined ? {} : { sheet })} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
-  // A phone row is the mock's priority, name, face, bar and percent. No coloured attention dot in the ring's slot
-  // (the owner, 2026-12-08): the status word rides in the trail instead, and the slot stays empty so the name has room.
-  const glyph = !narrow ? undefined : null;
-  // On a phone the health word with its pencil mark takes the row's second line, so the name never gives way to it
-  // (guide section 5: a row drops its least important part first). On track says nothing.
-  const health = healthOf(item, now);
+  // The health words, the Board card's (`healthWordsOf`); the trail draws them at its own density.
+  const lifecycle = useCardLifecycle(lifecycleSource, item.path, item.kind);
+  const health = healthWordsOf(item, now, done, lifecycleSource, lifecycle);
+  const trail = (
+    <RankedTrail
+      item={item}
+      now={now}
+      density={density}
+      repos={repos}
+      {...(sheet === undefined ? {} : { sheet })}
+      onLinks={onLinks}
+      done={done}
+      health={health}
+      faceOf={faceOf}
+      owners={owners}
+    />
+  );
+  // No status mark before the name at any width (the approved mock, 2026-12-09): the glyph slot is drawn empty, so the name keeps its place.
+  // On a phone the health words take the row's second line, so the name never gives way to them (guide section 5: a row
+  // drops its least important part first). On track says nothing.
   const healthLine =
     !narrow || done || health.tone === "ok" ? null : (
       <View style={styles.healthLine}>
-        <StatusWords tone={statusToneOf(health.tone)} variant="pill" numberOfLines={1} testID="projects-health">
-          {health.label}
+        <StatusWords tone={health.tone} variant="pill" numberOfLines={1} testID="projects-health">
+          {health.words}
         </StatusWords>
       </View>
     );
-  // Its priority leads the row: "P0" in ink, the others muted, a dash for none (the design, 2026-12-08).
+  // Its priority leads the row, but only P0 and P1 are drawn (the approved mock: priority only where it matters), and none
+  // when the list is grouped by priority (the group head says it); the cell keeps its width.
   const priority = priorityOf(item.properties);
+  const shown = !groupedByPriority && (priority === 0 || priority === 1) ? priorityWord(priority) : "";
   const lead = (
-    <Text variant="meta" style={[styles.priority, priority === 0 && styles.priorityTop]} accessibilityLabel={priorityWord(priority)} testID="projects-priority">
-      {priority === null ? "–" : priorityWord(priority)}
+    <Text
+      variant="meta"
+      style={[styles.priority, priority === 0 && styles.priorityTop]}
+      {...(shown === "" ? {} : { accessibilityLabel: shown })}
+      testID="projects-priority"
+    >
+      {shown}
     </Text>
   );
   return (
@@ -461,7 +513,8 @@ function RankedRow({
           title={projectName(item)}
           lead={lead}
           {...(lifecycleSource === undefined || narrow ? {} : { titleAfter: <RowStep source={lifecycleSource} project={item.path} kind={item.kind} /> })}
-          {...(narrow ? { glyph } : density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
+          glyph={null}
+          {...(density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
         />
         {healthLine}
       </View>
@@ -491,7 +544,14 @@ const makeStyles = (colors: Colors) =>
     priority: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     priorityTop: { color: colors.text, fontWeight: "600" },
     empty: { paddingVertical: space.x3, color: colors.chromeMuted },
-    emptyGroup: { paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.md, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
+    emptyGroup: {
+      paddingVertical: space.x3,
+      paddingHorizontal: space.x3,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderColor: colors.lineStrong,
+    },
     lifted: { opacity: 0.4 },
     chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },

@@ -60,7 +60,7 @@ export function PanelProperties({
   write: PanelWrite | null;
   tagSuggestions: readonly string[];
   now: number;
-  /** With the Projects redesign on, a project's priority, percent and area rows (`PanelProjectRows.tsx`); null otherwise. */
+  /** With the Projects redesign on, a project's priority, updated and area rows (`PanelProjectRows.tsx`); null otherwise. */
   projects?: PanelProjectWrites | null;
   /** For a project in the redesign: the mock's rows ("lead"), the rest under More ("more"), or every row ("all"). */
   part?: "all" | "lead" | "more";
@@ -81,69 +81,69 @@ export function PanelProperties({
   const today = new Date(now);
   const project = projectsLook.redesign && projects !== null;
   const statusRow = (
-      <Row label="Status" testID="task-panel-status">
-        <PropertyValue
-          property="status"
-          value={item.status}
-          choices={actions.choices("status")}
-          sections={actions.statusMenu}
-          onEditList={actions.onEditStatuses}
-          savesTo={item.creates ? NEW_FRONT_NOTE : null}
-          onChoose={write === null ? null : (value) => write("status", value)}
-          unsetLabel="No status"
-          style={styles.value}
-          {...(write === null ? {} : { testID: "task-panel-status-button" })}
-        />
-      </Row>
+    <Row label="Status" testID="task-panel-status">
+      <PropertyValue
+        property="status"
+        value={item.status}
+        choices={actions.choices("status")}
+        sections={actions.statusMenu}
+        onEditList={actions.onEditStatuses}
+        savesTo={item.creates ? NEW_FRONT_NOTE : null}
+        onChoose={write === null ? null : (value) => write("status", value)}
+        unsetLabel="No status"
+        style={styles.value}
+        {...(write === null ? {} : { testID: "task-panel-status-button" })}
+      />
+    </Row>
   );
   const estimateRow = (
-      <Row label="Estimate" testID="task-panel-estimate">
-        <Value
-          editable={write !== null}
-          onOpen={open("estimate")}
-          label={estimate === null ? "Set an estimate" : `Change estimate, ${estimate}`}
-          testID="task-panel-estimate-button"
-        >
-          <Text variant="tree" style={estimate === null ? styles.muted : styles.value}>
-            {estimate === null ? NO_ESTIMATE : `${estimate} · ${ESTIMATE_HINTS[estimate].toLowerCase()}`}
-          </Text>
-        </Value>
-      </Row>
+    <Row label="Estimate" testID="task-panel-estimate">
+      <Value
+        editable={write !== null}
+        onOpen={open("estimate")}
+        label={estimate === null ? "Set an estimate" : `Change estimate, ${estimate}`}
+        testID="task-panel-estimate-button"
+      >
+        <Text variant="tree" style={estimate === null ? styles.muted : styles.value}>
+          {estimate === null ? NO_ESTIMATE : `${estimate} · ${ESTIMATE_HINTS[estimate].toLowerCase()}`}
+        </Text>
+      </Value>
+    </Row>
   );
   const ownersRow = (
-      <Row label="Owners" testID="task-panel-owners">
-        <View style={styles.wrap}>
-          {owners.length === 0 ? (
-            <View style={styles.chip}>
-              <OwnerFace face={{ kind: "nobody" }} size={20} />
-              <Text variant="tree" style={styles.muted}>
-                No owner
+    <Row label="Owners" testID="task-panel-owners">
+      <View style={styles.wrap}>
+        {owners.length === 0 ? (
+          <View style={styles.chip}>
+            <OwnerFace face={{ kind: "nobody" }} size={20} />
+            <Text variant="tree" style={styles.muted}>
+              No owner
+            </Text>
+          </View>
+        ) : (
+          owners.map((owner) => (
+            <View key={owner.toLowerCase()} style={styles.chip}>
+              <OwnerFace face={faceFor(actions, owner)} size={20} />
+              <Text variant="tree" numberOfLines={1} style={styles.value}>
+                {label(owner)}
               </Text>
+              {write === null ? null : (
+                <Remove
+                  label={`Remove ${ownerLabel(actions.owners, owner)}`}
+                  onPress={() => write("owner", ownersValue(owners.filter((each) => each !== owner)))}
+                  testID="task-panel-owner-remove"
+                />
+              )}
             </View>
-          ) : (
-            owners.map((owner) => (
-              <View key={owner.toLowerCase()} style={styles.chip}>
-                <OwnerFace face={faceFor(actions, owner)} size={20} />
-                <Text variant="tree" numberOfLines={1} style={styles.value}>
-                  {label(owner)}
-                </Text>
-                {write === null ? null : (
-                  <Remove
-                    label={`Remove ${ownerLabel(actions.owners, owner)}`}
-                    onPress={() => write("owner", ownersValue(owners.filter((each) => each !== owner)))}
-                    testID="task-panel-owner-remove"
-                  />
-                )}
-              </View>
-            ))
-          )}
-          {write === null || actions.owners === undefined ? null : (
-            <Value editable onOpen={open("owner")} label="Add an owner" testID="task-panel-owner-add">
-              <Icon name="plus" size={14} color={colors.chromeMuted} />
-            </Value>
-          )}
-        </View>
-      </Row>
+          ))
+        )}
+        {write === null || actions.owners === undefined ? null : (
+          <Value editable onOpen={open("owner")} label="Add an owner" testID="task-panel-owner-add">
+            <Icon name="plus" size={14} color={colors.chromeMuted} />
+          </Value>
+        )}
+      </View>
+    </Row>
   );
   const tagsRows = (
     <>
@@ -160,7 +160,11 @@ export function PanelProperties({
                 {isolateForDisplay(tag)}
               </Text>
               {write === null ? null : (
-                <Remove label={`Remove tag ${tag}`} onPress={() => write("tags", tagsValue(tags.filter((each) => each !== tag)))} testID="task-panel-tag-remove" />
+                <Remove
+                  label={`Remove tag ${tag}`}
+                  onPress={() => write("tags", tagsValue(tags.filter((each) => each !== tag)))}
+                  testID="task-panel-tag-remove"
+                />
               )}
             </SketchBox>
           ))}
@@ -196,7 +200,12 @@ export function PanelProperties({
   const dueRows = (
     <>
       <Row label="Due" testID="task-panel-due">
-        <Value editable={write !== null} onOpen={open("due")} label={due === null ? "Set a due date" : `Change due date, ${dueLong(due, now)}`} testID="task-panel-due-button">
+        <Value
+          editable={write !== null}
+          onOpen={open("due")}
+          label={due === null ? "Set a due date" : `Change due date, ${dueLong(due, now)}`}
+          testID="task-panel-due-button"
+        >
           <Text variant="tree" style={due === null ? styles.muted : styles.value}>
             {due === null ? "No due date" : dueLong(due, now)}
           </Text>
@@ -228,7 +237,12 @@ export function PanelProperties({
             {...(actions.owners.addAgent === undefined ? {} : { onAddAgent: actions.owners.addAgent })}
             anchor={menu.anchor === null ? null : { x: menu.anchor.x, y: menu.anchor.y + (menu.anchor.height ?? 0) + GAP }}
             savesTo={item.creates ? NEW_FRONT_NOTE : null}
-            onChoose={(value) => write("owner", value === null ? null : ownersValue(owners.some((each) => each.toLowerCase() === value.toLowerCase()) ? owners : [...owners, value]))}
+            onChoose={(value) =>
+              write(
+                "owner",
+                value === null ? null : ownersValue(owners.some((each) => each.toLowerCase() === value.toLowerCase()) ? owners : [...owners, value]),
+              )
+            }
             onDismiss={() => setMenu(null)}
           />
         )
@@ -238,15 +252,15 @@ export function PanelProperties({
             menu.kind === "estimate"
               ? estimateChoices(estimate)
               : menu.kind === "priority"
-              ? [
-                  ...PRIORITIES.map((id, at) => ({ id, label: priorityWord(at as Priority), checked: item.priority === at })),
-                  { id: "none", label: priorityWord(null), checked: item.priority === null },
-                ]
-              : [
-                  ...(Object.keys(DUE_PRESET_LABELS) as DuePreset[]).map((id) => ({ id, label: DUE_PRESET_LABELS[id] })),
-                  { id: "pick", label: "Pick a date…" },
-                  ...(due === null ? [] : [{ id: "clear", label: "No due date", separatorBefore: true }]),
-                ]
+                ? [
+                    ...PRIORITIES.map((id, at) => ({ id, label: priorityWord(at as Priority), checked: item.priority === at })),
+                    { id: "none", label: priorityWord(null), checked: item.priority === null },
+                  ]
+                : [
+                    ...(Object.keys(DUE_PRESET_LABELS) as DuePreset[]).map((id) => ({ id, label: DUE_PRESET_LABELS[id] })),
+                    { id: "pick", label: "Pick a date…" },
+                    ...(due === null ? [] : [{ id: "clear", label: "No due date", separatorBefore: true }]),
+                  ]
           }
           {...(menu.anchor === null ? {} : { anchor: menu.anchor })}
           title={menu.kind === "priority" ? "Priority" : menu.kind === "estimate" ? "Estimate" : "Due date"}
@@ -268,7 +282,7 @@ export function PanelProperties({
   if (project && projects !== null && part === "lead") {
     return (
       <View style={styles.grid}>
-        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="priority" />
+        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="priority" onPriority={open("priority")} />
         {ownersRow}
         {statusRow}
         <PanelProjectRows item={item} write={write} projects={projects} now={now} show="done" />
@@ -290,9 +304,9 @@ export function PanelProperties({
   return (
     <View style={styles.grid}>
       {statusRow}
-      {/* With the redesign on, a project's priority, percent and area are its own rows (`PanelProjectRows`). */}
+      {/* With the redesign on, a project's priority, updated and area are its own rows (`PanelProjectRows`). */}
       {projectsLook.redesign && projects !== null ? (
-        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="all" />
+        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="all" onPriority={open("priority")} />
       ) : (
         <Row label="Priority" testID="task-panel-priority">
           <Value

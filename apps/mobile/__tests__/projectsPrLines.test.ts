@@ -45,7 +45,7 @@ test("a private repository's PR shows the note's mark; one with no mark shows no
     await new Promise((done) => setTimeout(done, 0));
   });
   const lines = [...container.querySelectorAll<HTMLElement>('[data-testid="task-panel-pr"]')];
-  expect(lines.map((line) => line.textContent)).toEqual(["#7Menu screensstaging", "#8Lab test chats"]);
+  expect(lines.map((line) => line.textContent)).toEqual(["#7Menu screensStaging", "#8Lab test chats"]);
   expect(container.textContent).not.toContain("unknown");
   expect(container.textContent).not.toContain("no repo:");
   expect(container.textContent).toContain("Pull requests · live state");

@@ -312,6 +312,19 @@ export function PropertyLine({
   }
   for (const key of QUIET_KEYS) {
     const value = text(key);
+    // A priority reads as the cards do (the approved mock): "P0" or "P1" only; P2 to P4 say nothing here.
+    if (key === "priority") {
+      const rank = /^p?([0-4])$/i.exec(value.trim());
+      if (rank !== null) {
+        if (Number(rank[1]) > 1) continue;
+        parts.push(
+          <Text key={key} variant={variant} style={styles.value}>
+            {`P${rank[1]}`}
+          </Text>,
+        );
+        continue;
+      }
+    }
     if (value !== "") {
       parts.push(
         <Text key={key} variant={variant} style={styles.value}>

@@ -18,9 +18,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPage/rowExtras";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { DROP_FINISHED_NOTE, DROP_HEADER_NOTE, planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
-import { RankedList, densityOf } from "../features/console/files/folderPage/projects/RankedList";
+import { RankedList, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
+import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
-import type { ListNote } from "../features/console/files/listBlock/model";
+import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry } from "../features/console/files/types";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -57,6 +58,10 @@ const ENTRIES: FileEntry[] = NOTES.map((each) => ({
 const ITEMS: FolderItem[] = folderItems(FOLDER, ENTRIES, NOTES).items;
 const byName = (name: string) => ITEMS.find((item) => item.path === `${FOLDER}/${name}`)!;
 
+const HEAD = "id,step,type,owner,approvers,state,by,at,approved,note,due";
+/** The steps of a lifecycle.csv with these rows (fake names only). */
+const sheet = (...rows: string[]) => parseLifecycle([HEAD, ...rows].join("\n"));
+
 const roots: (() => void)[] = [];
 afterEach(() => {
   while (roots.length > 0) roots.pop()!();
@@ -81,9 +86,18 @@ async function mount(node: (items: FolderItem[]) => ReturnType<typeof createElem
     act(() => root.unmount());
     container.remove();
   });
-  const extras = rowExtras(ITEMS, () => "not-started", () => ({ kind: "nobody" }));
+  const extras = rowExtras(
+    ITEMS,
+    () => "not-started",
+    () => ({ kind: "nobody" }),
+  );
   await act(async () => {
-    root.render(createElement(SafeAreaProvider, { initialMetrics: { frame: { x: 0, y: 0, width: 1280, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }, children: createElement(RowExtrasProvider, { extras, children: node(ITEMS) }) }));
+    root.render(
+      createElement(SafeAreaProvider, {
+        initialMetrics: { frame: { x: 0, y: 0, width: 1280, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } },
+        children: createElement(RowExtrasProvider, { extras, children: node(ITEMS) }),
+      }),
+    );
   });
   await act(async () => {});
   return container;
@@ -149,7 +163,21 @@ describe("the list by priority", () => {
   // Sabotage: drop the empty priorities' heads and P3 and P4 go missing here.
   test("P0 to P4 in order, an empty one still a head to drop on, then No priority newest first, with the counts", async () => {
     setProjectsRedesign(true);
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
     const heads = testIds(container, "projects-group-head");
     expect(heads.map((head) => head.textContent)).toEqual(["P0 · 1", "P1 · 1", "P2 · 1", "P3 · 0", "P4 · 0", "No priority · 3"]);
     // An empty priority's head is its drop place: no dashed box under it.
@@ -161,7 +189,21 @@ describe("the list by priority", () => {
   // The approved mock (Dev2, 2026-12-06): a row is the project's short name, never its long heading.
   // Sabotage: FolderRow ignoring `title` draws "alpha.md", and this fails.
   test("a row is called by its short name: its file or folder name in words, first letter up", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
     const text = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, "") ?? "");
     expect(text.some((each) => each.includes("Alpha"))).toBe(true);
     expect(text.some((each) => each.includes("alpha.md"))).toBe(false);
@@ -170,14 +212,132 @@ describe("the list by priority", () => {
 
   // Sabotage: hide the ok pill again and the first "On track" goes missing.
   test("every row has its health pill, On track included, and Updated says today or Nd", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["On track", "At risk: Supplier is late", "Blocked: no reason written", "No update 3d", "No update 20d", "No status"]);
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
+    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual([
+      "On track",
+      "At risk: Supplier is late",
+      "Blocked: no reason written",
+      "No update 3d",
+      "No update 20d",
+      "No status",
+    ]);
     expect(testIds(container, "projects-updated").map((node) => node.textContent)).toEqual(["1d", "2d", "1d", "3d", "20d"]);
-    expect(testIds(container, "projects-priority").map((node) => node.textContent)).toEqual(["P0", "P1", "P2", "–", "–", "–"]);
+    // Grouped by priority the group head says it: no row repeats it (Mock Verifier, 2026-12-10).
+    expect(
+      testIds(container, "projects-priority")
+        .map((node) => node.textContent)
+        .filter((text) => text !== ""),
+    ).toEqual([]);
+  });
+
+  // The approved mock (priority only where it matters): a P3 row draws no "P3" text at all, and its group head still says P3.
+  // Sabotage: draw every priority again and "P3" comes back in the row, and this fails.
+  test("a P3 row draws no P3 text; its head still names the group", async () => {
+    const p3 = folderItems(FOLDER, [ENTRIES[0]!], [note("alpha.md", { status: "to do", priority: "p3" }, NOW - DAY, "Alpha")]).items;
+    const container = await mount(() =>
+      createElement(RankedList, {
+        items: p3,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
+    expect(testIds(container, "folder-row")).toHaveLength(1);
+    expect(testIds(container, "projects-group-head").map((head) => head.textContent)).toContain("P3 · 1");
+    // The priority cell keeps its place, empty.
+    expect(testIds(container, "projects-priority").map((node) => node.textContent)).toEqual([""]);
+    const rowText = testIds(container, "folder-row")
+      .map((row) => row.textContent ?? "")
+      .join(" ");
+    expect(rowText).not.toContain("P3");
+  });
+
+  // Sabotage: put the bar or the percent back into a row and this fails.
+  test("no row draws a progress bar or a percent, at any width", async () => {
+    for (const width of [1280, 800, 600, 390]) {
+      act(() => windowOf(width));
+      const container = await mount((items) =>
+        createElement(RankedList, {
+          items,
+          by: "priority",
+          filter: { owner: [], status: [], area: [] },
+          onState: () => undefined,
+          now: NOW,
+          rows: ENTRIES,
+          owners: undefined,
+          canWrite: false,
+          write: null,
+          onOpen: () => undefined,
+          pageWidth: width,
+        }),
+      );
+      expect(testIds(container, "projects-meter")).toHaveLength(0);
+      expect(testIds(container, "projects-percent")).toHaveLength(0);
+      expect(container.textContent).not.toMatch(/\d+%/);
+      expect(container.textContent).not.toContain("Done");
+    }
+  });
+
+  // Sabotage: give the row back its circle or half-moon and this fails.
+  test("no status mark or dot before a name at any width", async () => {
+    windowOf(1280);
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
+    expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-mark-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-dot-"]')).toBeNull();
   });
 
   test("the count chips say how many are active, in progress, to do, need attention and have no priority, and each one filters", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
     const chips = testIds(container, "projects-counts")[0]!;
     expect(chips.textContent).toBe("6 active2 in progress2 to do5 need attention3 no priority");
     await act(async () => {
@@ -187,18 +347,25 @@ describe("the list by priority", () => {
     expect(names).toEqual(["Bravo", "Charlie", "Echo", "Delta", "Foxtrot"]);
   });
 
-  test("a project's percent is a bar and its number; one with none is a dash", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(testIds(container, "projects-meter")).toHaveLength(1);
-    expect(testIds(container, "projects-percent").map((cell) => cell.textContent)).toEqual(["80%", "—", "—", "—", "—", "—"]);
-  });
-
-  test("under 880 wide a row is the mock's one line: the face, a short bar and its percent, and the status word for a row that needs a look (no dot: the owner, 2026-12-08)", async () => {
+  test("under 880 wide a row is the mock's one line: the face, and the health words for a row that needs a look (no dot: the owner, 2026-12-08)", async () => {
     windowOf(800);
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 800 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 800,
+      }),
+    );
     expect(container.textContent).not.toContain("@ada");
-    expect(container.textContent).toContain("80%");
-    expect(testIds(container, "projects-meter").length).toBeGreaterThan(0);
+    expect(container.textContent).not.toContain("80%");
     expect(container.textContent).not.toContain("On track");
     expect(container.textContent).toContain("At risk");
   });
@@ -207,7 +374,21 @@ describe("the list by priority", () => {
     // Sabotage: drop FolderRow's `glyph` and the rings come back here, and this fails.
     projectsLook.redesign = true;
     windowOf(390);
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 390 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 390,
+      }),
+    );
     expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
     expect(container.querySelector('[data-testid^="status-mark-"]')).toBeNull();
     const trails = testIds(container, "projects-trail");
@@ -231,34 +412,100 @@ describe("the list by priority", () => {
 
   test("beside a panel (mid) a row keeps its name, Updated and its PR count, and drops the owner's name and the On track word", async () => {
     windowOf(600);
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 600 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 600,
+      }),
+    );
     expect(container.textContent).not.toContain("@ada");
     expect(container.textContent).not.toContain("On track");
     expect(testIds(container, "projects-updated").length).toBeGreaterThan(0);
     expect(container.textContent).toContain("At risk");
   });
 
-  test("wide, the owner and the percent are drawn", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+  test("wide, the owner is drawn and the percent is not", async () => {
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
     expect(container.textContent).toContain("@ada");
-    expect(container.textContent).toContain("80%");
+    expect(container.textContent).not.toContain("80%");
   });
 
-  // Sayo, 2026-12-09, the approved pages mock: status says why, and no half-moon ring. Sabotage: draw the ring again.
-  test("each project says its health in words that say why, never a ring or a bare group word", async () => {
-    for (const redesign of [true, false]) {
-      projectsLook.redesign = redesign;
-      const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-      expect(container.querySelector('[data-testid^="status-ring-"], [data-testid^="status-mark-"]')).toBeNull();
-      const words = testIds(container, "projects-health").map((node) => node.textContent);
-      expect(words.length).toBeGreaterThan(0);
-      for (const said of words) expect(said).not.toMatch(/^(In progress|To do|Active|Stalled|At risk)$/);
-      container.remove();
-    }
+  // The status circles are the Board card's concern; the List has no mark of its own, with the redesign on or off.
+  test("each project's row has no ring, stalled mark or dot, with the redesign on", async () => {
+    projectsLook.redesign = true;
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
+    expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-mark-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-dot-"]')).toBeNull();
+    expect(testIds(container, "folder-row")).toHaveLength(6);
+  });
+
+  // The health words are the Board card's (`cardStatus`) when the page has a lifecycle source; without one, healthOf's words.
+  // Sabotage: read healthOf while a lifecycle source is set and the blocked row says "On track", and this fails.
+  test("health words: cardStatus's from the project's own lifecycle, healthOf's with no lifecycle source, Done for a done project", () => {
+    const alpha = byName("alpha.md");
+    const source = { load: async () => null } as unknown as FolderListSource;
+    const blocked = { own: true, steps: sheet("code,Code complete,blocking,Ada,,blocked,,,,no crane quote,") };
+    expect(healthWordsOf(alpha, NOW, false, source, blocked)).toEqual({ tone: "blocked", words: "Blocked: no crane quote" });
+    expect(healthWordsOf(alpha, NOW, false, source, null)).toEqual({ tone: "quiet", words: "Not started" });
+    expect(healthWordsOf(alpha, NOW, true, source, blocked)).toEqual({ tone: "done", words: "Done" });
+    expect(healthWordsOf(byName("bravo.md"), NOW, false, undefined, null)).toEqual({ tone: "waiting", words: "At risk: Supplier is late" });
+    expect(healthWordsOf(alpha, NOW, false, undefined, null)).toEqual({ tone: "ok", words: "On track" });
   });
 
   test("a filter that matches nothing says so", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: ["@nobody"], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: ["@nobody"], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
     expect(testIds(container, "folder-row")).toHaveLength(0);
     expect(testIds(container, "projects-empty")).toHaveLength(1);
   });
@@ -267,7 +514,21 @@ describe("the list by priority", () => {
 // Dev, 2026-12-08: "remove the proposal thing". Sabotage: draw any line under a row again and this fails.
 describe("no proposal lines", () => {
   test("a row is its one line: nothing proposed, approved or undone under it", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "priority", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: true, write: () => undefined, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: true,
+        write: () => undefined,
+        onOpen: () => undefined,
+        pageWidth: 1280,
+      }),
+    );
     expect(container.textContent).not.toMatch(/proposes|Approve|Decline|changed rank/);
     for (const row of testIds(container, "projects-row")) expect(row.children).toHaveLength(1);
   });
