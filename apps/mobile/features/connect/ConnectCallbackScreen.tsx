@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
-import { CenteredScroll } from "../design/components/CenteredScroll";
-import { StageBackdrop } from "../design/components/StageBackdrop";
+import { FlowPage } from "../design/components/FlowPage";
 import { Text } from "../design/components/Text";
-import { clamp, fonts, leading, pointerType as t } from "../design/tokens";
+import { leading, pointerType as t, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { firstParam } from "../invite/invite";
@@ -35,8 +33,6 @@ const SIGN_IN_FIRST = "Sign in to Context in this browser, then open the link fr
 export function ConnectCallbackScreen() {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
   const params = useLocalSearchParams<{
     provider?: string | string[];
     code?: string | string[];
@@ -114,77 +110,53 @@ export function ConnectCallbackScreen() {
 
   if (outcome === null) {
     return (
-      <View style={styles.ground}>
-        <StageBackdrop />
-        <CenteredScroll testID="connect-callback-page">
-          <View style={styles.wrap}>
-            <Text variant="mark" style={styles.mark}>
-              Context
-              <Text variant="mark" style={styles.markSuffix}>
-                .lc
-              </Text>
-            </Text>
-            <Card style={styles.card}>
-              <View style={styles.loadingRow}>
-                <ActivityIndicator color={colors.text2} size="small" />
-                <Text variant="rowSub" role="status" style={styles.loadingBody}>
-                  Finishing the connection…
-                </Text>
-              </View>
-            </Card>
-          </View>
-        </CenteredScroll>
+      <View style={styles.loading} testID="connect-callback-page">
+        <ActivityIndicator color={colors.text2} size="small" />
+        <Text role="status" style={styles.muted}>
+          Finishing the connection…
+        </Text>
       </View>
     );
   }
 
   const message: CallbackMessage = callbackMessage(outcome);
   return (
-    <View style={styles.ground}>
-      <StageBackdrop />
-      <CenteredScroll testID="connect-callback-page">
-        <View style={styles.wrap}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          <Text
-            role="heading"
-            aria-level={1}
-            style={[styles.title, { fontSize: titleSize, lineHeight: leading(titleSize, 1.08) }]}
-          >
-            {message.headline}
-          </Text>
-          <Text variant="heroSub" role={outcome.kind === "connected" ? "status" : undefined} style={styles.sub}>
-            {message.body}
-          </Text>
-          <View style={styles.actions}>
-            <Button label="Back to console" variant="decision" onPress={() => router.replace(CONSOLE_ROUTE)} />
-          </View>
-        </View>
-      </CenteredScroll>
-    </View>
+    <FlowPage
+      title={message.headline}
+      lede={
+        <Text role={outcome.kind === "connected" ? "status" : undefined} style={styles.lede}>
+          {message.body}
+        </Text>
+      }
+      testID="connect-callback-page"
+    >
+      <Button
+        kind="primary"
+        size="lg"
+        label="Back to console"
+        style={{ alignSelf: "stretch" }}
+        onPress={() => router.replace(CONSOLE_ROUTE)}
+      />
+    </FlowPage>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-    wrap: {
-      width: "100%",
-      maxWidth: 560,
-      marginHorizontal: "auto",
-      paddingHorizontal: 28,
-      paddingVertical: 48,
+    loading: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+      backgroundColor: colors.ground,
+      paddingHorizontal: space.x5,
     },
-    mark: { alignSelf: "flex-start", marginBottom: 30 },
-    markSuffix: { color: colors.muted },
-    title: { fontFamily: fonts.display, fontWeight: "500", color: colors.text, letterSpacing: 0 },
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    card: { width: "100%" },
-    loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-    loadingBody: { flex: 1, minWidth: 0 },
-    actions: { marginTop: 24, flexDirection: "row", alignItems: "center", gap: 16, flexWrap: "wrap" },
+    muted: { fontSize: t.ui, color: colors.muted, textAlign: "center" },
+    lede: {
+      marginTop: space.x2,
+      fontSize: t.body,
+      lineHeight: leading(t.body, 1.55),
+      color: colors.text2,
+      textAlign: "center",
+    },
   });

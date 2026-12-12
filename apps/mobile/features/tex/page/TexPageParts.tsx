@@ -55,7 +55,6 @@ export function T({
   serif = false,
   mono = false,
   line,
-  upper = false,
   numberOfLines,
   selectable,
   style,
@@ -69,7 +68,6 @@ export function T({
   mono?: boolean;
   /** Line height as a multiple; the mock's body is 1.5. */
   line?: number;
-  upper?: boolean;
   numberOfLines?: number;
   /** Lets the reader select and copy it, as a code they type elsewhere. */
   selectable?: boolean;
@@ -91,7 +89,6 @@ export function T({
           fontFamily: mono ? fonts.mono : serif ? fonts.reading : fonts.body,
           lineHeight: Math.round(size * (line ?? 1.5)),
         },
-        upper ? { textTransform: "uppercase", letterSpacing: size * 0.05 } : null,
         style,
       ]}
     >
@@ -100,10 +97,10 @@ export function T({
   );
 }
 
-/** `.eh`: a section's small capital heading. */
+/** `.eh`: a section's heading, sentence case, 13 semibold muted. */
 export function SectionHead({ children }: { children: ReactNode }) {
   return (
-    <T size={12} weight="600" tone="muted" upper style={{ marginBottom: 4 }}>
+    <T size={13} weight="600" tone="muted" style={{ marginBottom: 4 }}>
       {children}
     </T>
   );
@@ -169,7 +166,7 @@ export function Back({ onPress, label = "‹ Tex", testID = "tex-back" }: { onPr
 export function SubPage({ title, lead, children, testID }: { title: string; lead?: string; children?: ReactNode; testID?: string }) {
   return (
     <View style={{ gap: 18 }} testID={testID}>
-      <T size={26} serif line={1.25}>
+      <T size={useWide() ? 32 : 26} serif weight="600" line={1.25}>
         {title}
       </T>
       {lead ? (
@@ -229,12 +226,12 @@ export function ListRow({
   );
 }
 
-/** `.ghost`: a small outlined button. */
-export function Ghost({ label, onPress, danger = false, testID, disabled }: { label: string; onPress: () => void; danger?: boolean; testID?: string; disabled?: boolean }) {
+/** `.ghost`: a small outlined button, drawn quiet: red is for the final confirm of a delete only. */
+export function Ghost({ label, onPress, testID, disabled }: { label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={[styles.ghost, disabled ? { opacity: 0.5 } : null]} testID={testID}>
-      <T size={12} weight="500" tone={danger ? "crit" : "text"} line={1.4}>
+      <T size={12} weight="500" tone="text" line={1.4}>
         {label}
       </T>
     </Pressable>
@@ -251,15 +248,12 @@ export function ThinkBlock({ children, testID }: { children: ReactNode; testID?:
   );
 }
 
-/** `.hint`: a tinted line that says how to do what the page does not. */
+/** `.hint`: a plain line that says how to do what the page does not. No fill. */
 export function Hint({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.hint}>
-      <T size={14} tone="text2">
-        {children}
-      </T>
-    </View>
+    <T size={14} tone="text2" line={1.5}>
+      {children}
+    </T>
   );
 }
 
@@ -287,25 +281,23 @@ const makeStyles = (colors: Colors) =>
       alignSelf: "flex-start",
       borderWidth: 1,
       borderColor: colors.lineStrong,
-      backgroundColor: colors.surface,
+      backgroundColor: "transparent",
       borderRadius: radii.sm,
       paddingVertical: 4,
       paddingHorizontal: 10,
     },
     think: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
-    hint: { backgroundColor: colors.accentDim, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12 },
   });
 
 /** The styles the page's own sections share, for the screens. */
 export const pageStyles = (colors: Colors) =>
   StyleSheet.create({
-    card: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.surface },
+    card: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card },
     input: {
       height: 36,
       borderRadius: radii.sm,
       borderWidth: 1,
       borderColor: colors.lineStrong,
-      backgroundColor: colors.surface2,
       color: colors.text,
       paddingHorizontal: 12,
       fontSize: texPageType.field,

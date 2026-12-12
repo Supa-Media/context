@@ -36,6 +36,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 /**
  * `ConsentBody` uses no router. `ConsentScreen`, in the same module, does — and
@@ -155,6 +156,7 @@ function mount(contexts: ConsentContext[], request = REQUEST): Screen {
 
   act(() => {
     root.render(
+      createElement(SafeAreaProvider, { initialMetrics: { frame: { x: 0, y: 0, width: 1280, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } } },
       createElement(Harness, {
         contexts,
         request,
@@ -162,6 +164,7 @@ function mount(contexts: ConsentContext[], request = REQUEST): Screen {
           last = decision;
         },
       }),
+      ),
     );
   });
 

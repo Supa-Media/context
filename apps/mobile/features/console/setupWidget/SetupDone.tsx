@@ -123,15 +123,10 @@ export function SetupDone({
     >
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body} testID="setup-done-body">
         <View style={styles.head}>
-          <View style={styles.badge} aria-hidden>
-            <Text style={styles.badgeMark}>✓</Text>
-          </View>
-          <View style={styles.headText}>
-            <Text role="heading" aria-level={2} style={styles.title}>
-              You're set up.
-            </Text>
-            <Text style={styles.lede}>Handle, storage, notes and a tool are all connected.</Text>
-          </View>
+          <Text role="heading" aria-level={2} style={styles.title}>
+            You're set up.
+          </Text>
+          <Text style={styles.lede}>Handle, storage, notes and a tool are all connected.</Text>
         </View>
 
         <Text style={styles.exit} testID="setup-done-exit">
@@ -148,7 +143,7 @@ export function SetupDone({
                   {row.body}
                 </Text>
               </View>
-              <Button label={row.action} variant="mini" onPress={row.onPress} testID={row.testID} />
+              <Button label={row.action} kind="quiet" size="sm" onPress={row.onPress} testID={row.testID} />
             </View>
           ))}
         </View>
@@ -209,9 +204,9 @@ const makeStyles = (colors: Colors) =>
       width: "100%",
       maxWidth: 460,
       borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.tile,
-      backgroundColor: colors.ground,
+      borderColor: colors.line,
+      borderRadius: radii.control,
+      backgroundColor: colors.surface2,
       overflow: "hidden",
       boxShadow: "0 20px 48px rgba(26,23,20,.16)",
     },
@@ -223,26 +218,16 @@ const makeStyles = (colors: Colors) =>
       right: 10,
       width: 28,
       height: 28,
-      borderRadius: radii.tile,
+      borderRadius: radii.control,
       alignItems: "center",
       justifyContent: "center",
     },
-    head: { flexDirection: "row", alignItems: "center", gap: 12, paddingRight: 28 },
-    badge: {
-      width: 32,
-      height: 32,
-      borderRadius: radii.tile,
-      backgroundColor: colors.hintWash,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    badgeMark: { fontSize: t.ui, fontWeight: "700", color: colors.accent },
-    headText: { flex: 1, minWidth: 0 },
+    head: { gap: 2, paddingRight: 28 },
     title: { fontSize: t.h3, fontWeight: "600", color: colors.text },
-    lede: { marginTop: 2, fontSize: t.meta, lineHeight: leading(t.meta, 1.5), color: colors.text2 },
+    lede: { fontSize: t.meta, lineHeight: leading(t.meta, 1.5), color: colors.text2 },
     exit: { fontSize: t.meta, lineHeight: leading(t.meta, 1.5), color: colors.text2 },
     next: { borderTopWidth: 1, borderTopColor: colors.line },
-    nextRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 9 },
+    nextRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 },
     nextRule: { borderTopWidth: 1, borderTopColor: colors.line },
     nextText: { flex: 1, minWidth: 0 },
     nextTitle: { fontSize: t.ui, fontWeight: "600", color: colors.text },

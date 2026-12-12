@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ScreenScroll } from "../app/Screen";
+import { FlowPage } from "../design/components/FlowPage";
 import { Text } from "../design/components/Text";
-import { StageBackdrop } from "../design/components/StageBackdrop";
-import { clamp, fonts, layout, leading, radii, tracking } from "../design/tokens";
+import { leading, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { browseHref } from "../console/nav";
 import {
@@ -64,8 +63,10 @@ export function CreateWorkspaceScreen() {
 }
 
 /**
- * The page around a step. Separated from the screen for `WelcomeChrome`'s
- * reason: it can be rendered, and looked at, without a session or a deployment.
+ * The page around a step: the shared narrow `FlowPage`, with the step's own
+ * body inside it. The first step is "New workspace"; later steps keep their own
+ * titles. Separated from the screen for `WelcomeChrome`'s reason: it can be
+ * rendered, and looked at, without a session or a deployment.
  */
 export function CreateWorkspaceChrome({
   step,
@@ -77,51 +78,20 @@ export function CreateWorkspaceChrome({
   children: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(27, 3.1, 38, width);
-
   return (
-    <ScreenScroll
-      style={styles.ground}
-      contentContainerStyle={styles.scroll}
-      chrome={CREATE_TAIL}
-    >
-      <StageBackdrop />
-      <View style={styles.wrap}>
-        <View style={styles.mark}>
-          <Text variant="mark">
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-        </View>
-
-        <StepRail step={step} shape={shape} />
-
-        <Text
-          role="heading"
-          aria-level={1}
-          style={[
-            styles.title,
-            {
-              fontSize: titleSize,
-              lineHeight: leading(titleSize, 1.05),
-              letterSpacing: tracking(titleSize, -0.03),
-            },
-          ]}
-        >
-          {workspaceStepTitle(step)}
-        </Text>
-
-        <View style={styles.card}>{children}</View>
-
+    <FlowPage
+      title={step === "name" ? "New workspace" : workspaceStepTitle(step)}
+      width="narrow"
+      foot={
         <Text variant="foot" style={styles.foot}>
           A workspace is a context several people share. Its notes live in a bucket you own,
           and `team` here means its members — never the internet.
         </Text>
-      </View>
-    </ScreenScroll>
+      }
+    >
+      <StepRail step={step} shape={shape} />
+      {children}
+    </FlowPage>
   );
 }
 
@@ -150,7 +120,7 @@ function StepBody({
   }
 }
 
-/** The steps, as a row of labels. See `WelcomeChrome`'s `StepRail`. */
+/** The steps, as a row of plain words: the current one in text, the rest muted. */
 function StepRail({ step, shape }: { step: WorkspaceStepKey; shape: WorkspaceFlowShape }) {
   const styles = useThemedStyles(makeStyles);
   const steps = workspaceStepsFor(shape);
@@ -159,63 +129,21 @@ function StepRail({ step, shape }: { step: WorkspaceStepKey; shape: WorkspaceFlo
   return (
     <View style={styles.rail} accessibilityLabel={`Step ${current + 1} of ${steps.length}`}>
       {steps.map((key, index) => (
-        <View key={key} style={styles.railItem}>
-          <View
-            style={[
-              styles.railPip,
-              index < current && styles.railPipDone,
-              index === current && styles.railPipOn,
-            ]}
-            aria-hidden
-          />
-          <Text
-            variant="foot"
-            style={[styles.railLabel, index === current && styles.railLabelOn]}
-          >
-            {WORKSPACE_STEP_LABELS[key]}
-          </Text>
-        </View>
+        <Text
+          key={key}
+          variant="foot"
+          style={[styles.railLabel, index === current && styles.railLabelOn]}
+        >
+          {WORKSPACE_STEP_LABELS[key]}
+        </Text>
       ))}
     </View>
   );
 }
 
-const CREATE_TAIL = { bottom: 60 } as const;
-
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  ground: { flex: 1, backgroundColor: colors.ground },
-  scroll: { minHeight: "100%" },
-  wrap: {
-    width: "100%",
-    maxWidth: 640,
-    marginHorizontal: "auto",
-    paddingHorizontal: layout.gutter,
-  },
-  mark: { alignSelf: "flex-start", paddingTop: 30, marginBottom: 30 },
-  markSuffix: { color: colors.muted },
-  rail: { flexDirection: "row", flexWrap: "wrap", gap: 18, marginBottom: 22 },
-  railItem: { flexDirection: "row", alignItems: "center", gap: 7 },
-  railPip: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.surface3,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-  },
-  railPipDone: { backgroundColor: colors.ok, borderColor: colors.ok },
-  railPipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  rail: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.x4, marginBottom: space.x4 },
   railLabel: { color: colors.muted },
-  railLabelOn: { color: colors.text },
-  title: { fontFamily: fonts.display, fontWeight: "500", color: colors.text },
-  card: {
-    marginTop: 22,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.card,
-    backgroundColor: colors.surface2,
-    paddingVertical: 22,
-    paddingHorizontal: 22,
-  },
-  foot: { marginTop: 22, lineHeight: leading(12.5, 1.6) },
+  railLabelOn: { color: colors.text, fontWeight: "600" },
+  foot: { lineHeight: leading(12.5, 1.6), textAlign: "center" },
 });

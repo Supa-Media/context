@@ -65,7 +65,6 @@ export { FocusRing } from "./components/FocusRing";
 export { Reveal } from "./components/Reveal";
 export { SideScroll, sideScrollFade, sideScrollEdges, SIDE_SCROLL_FADE, SIDE_SCROLL_ROOM } from "./components/SideScroll";
 export type { SideScrollProps, SideScrollEdges } from "./components/SideScroll";
-export { StageBackdrop, ConsoleHalo } from "./components/StageBackdrop";
 
 export { useCopy } from "./useCopy";
 export { createCopyController, COPY_RESET_MS } from "./copyController";

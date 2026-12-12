@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
+import { FlowPage } from "../design/components/FlowPage";
 import { Text } from "../design/components/Text";
 import { writeClipboard } from "../design/clipboard";
-import { clamp, fonts, leading, pointerType as t, radii } from "../design/tokens";
+import { fonts, leading, pointerType as t } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { InvitePage, Title } from "../invite/InviteScreen";
 import { firstParam } from "../invite/invite";
 import { resolveTextsLinkView, type Claim, type TextsLinkView } from "./textsLink";
 
@@ -44,19 +43,13 @@ export function TextsLinkScreen() {
   if (view.kind === "wait") return <View style={styles.ground} />;
   if (view.kind === "signIn" || view.kind === "setUp") return <Redirect href={view.href} />;
 
-  return (
-    <InvitePage testID="texts-link-page">
-      <TextsLinkBody view={view} />
-    </InvitePage>
-  );
+  return <TextsLinkBody view={view} />;
 }
 
 /** Every state but the redirects, drawable without a session. */
 export function TextsLinkBody({ view }: { view: TextsLinkView }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
   const [copied, setCopied] = useState(false);
   const message = view.kind === "ready" ? view.message : null;
   const copy = useCallback(async () => {
@@ -70,45 +63,37 @@ export function TextsLinkBody({ view }: { view: TextsLinkView }) {
       return null;
     case "loading":
       return (
-        <Card>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">Getting your code…</Text>
-          </View>
-        </Card>
+        <FlowPage title="Getting your code…" width="narrow">
+          <ActivityIndicator color={colors.text2} size="small" />
+        </FlowPage>
       );
     case "dead":
       return (
-        <View testID="texts-link-dead">
-          <Title size={titleSize}>{view.headline}</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            {view.detail}
-          </Text>
-        </View>
+        <FlowPage title={view.headline} lede={view.detail} width="narrow" testID="texts-link-dead" />
       );
     case "ready":
       return (
-        <View testID="texts-link-ready">
-          <Title size={titleSize}>Text this back</Title>
-          <Text variant="heroSub" style={styles.sub}>
-            {`Go back to Messages and send this to your Context from the phone ending in ${view.phoneEnding}. It works for 10 minutes.`}
+        <FlowPage
+          title="Text this back"
+          lede={`Go back to Messages and send this to your Context from the phone ending in ${view.phoneEnding}. It works for 10 minutes.`}
+          width="narrow"
+          testID="texts-link-ready"
+        >
+          <Text selectable style={styles.code} testID="texts-link-code">
+            {view.message}
           </Text>
-          <View style={styles.codeBox}>
-            <Text selectable style={styles.code} testID="texts-link-code">
-              {view.message}
-            </Text>
-          </View>
           <Button
             label={copied ? "Copied" : "Copy"}
-            variant="decision"
-            style={styles.copy}
+            kind="primary"
+            size="lg"
+            style={styles.full}
             onPress={() => void copy()}
             testID="texts-link-copy"
           />
           <Text variant="foot" style={styles.foot}>
             The code only works from that phone, so nobody else can use it to read your notes.
           </Text>
-        </View>
+        </FlowPage>
       );
   }
 }
@@ -116,24 +101,15 @@ export function TextsLinkBody({ view }: { view: TextsLinkView }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ground: { flex: 1, backgroundColor: colors.ground },
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-    codeBox: {
-      marginTop: 24,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-      paddingVertical: 22,
-      paddingHorizontal: 18,
-      alignItems: "center",
-    },
+    // The code is a line to copy, so it is the one monospace on the page: no box, no fill.
     code: {
+      alignSelf: "center",
       fontFamily: fonts.mono,
       fontSize: t.title,
       letterSpacing: 2,
       color: colors.text,
+      textAlign: "center",
     },
-    copy: { marginTop: 16 },
-    foot: { marginTop: 18, color: colors.muted, lineHeight: leading(12.5, 1.5) },
+    full: { alignSelf: "stretch" },
+    foot: { color: colors.muted, lineHeight: leading(12.5, 1.5), textAlign: "center" },
   });

@@ -7,11 +7,10 @@ import { texPageType } from "../../design/tokens";
 import type { ViewProps } from "./TexPageBody";
 import { ListBox, ListRow, SectionHead, SubPage, T, pageStyles, useNow } from "./TexPageParts";
 import { TexSelect, type SelectOption } from "./TexSelect";
-import { Button, ButtonRow, Chevron, DotLine, Meter, Notice, Pips, RowLink, Stepper } from "./TexMachineParts";
+import { Button, ButtonRow, Chevron, StateLine, Meter, Notice, Pips, RowLink, Stepper } from "./TexMachineParts";
 import {
   OTHERS_PER_DAY,
   TOOL_LABEL,
-  dotOf,
   folderExample,
   folderProblem,
   detailStatus,
@@ -110,10 +109,10 @@ export function MachinePage(props: ViewProps) {
     if (installing && installing.state !== "done") {
       sub = installLine(installing, hereOf(m));
       if (installing.state === "failed" && online) {
-        right = <Button label="Try again" look="primary" onPress={() => startInstall(tool)} testID={`tex-machine-tool-${tool}-install`} />;
+        right = <Button label="Try again" look="outline" onPress={() => startInstall(tool)} testID={`tex-machine-tool-${tool}-install`} />;
       }
     } else if (state === "missing" && (m.canInstall ?? []).includes(tool) && online) {
-      right = <Button label="Install" look="primary" onPress={() => startInstall(tool)} testID={`tex-machine-tool-${tool}-install`} />;
+      right = <Button label="Install" look="outline" onPress={() => startInstall(tool)} testID={`tex-machine-tool-${tool}-install`} />;
     } else if (state === "signedIn" || state === "off") {
       right = (
         <Switch
@@ -125,7 +124,7 @@ export function MachinePage(props: ViewProps) {
         />
       );
     } else if (state === "installed" && (m.canSignIn ?? []).includes(tool) && online) {
-      right = <Button label="Sign in" look="primary" onPress={() => startSignIn(tool)} testID={`tex-machine-tool-${tool}-signin`} />;
+      right = <Button label="Sign in" look="outline" onPress={() => startSignIn(tool)} testID={`tex-machine-tool-${tool}-signin`} />;
     } else {
       const label = state === "installed" ? "How to sign in" : "How to add it";
       right = <RowLink label={label} onPress={() => void Linking.openURL(TOOL_HELP[tool])} testID={`tex-machine-tool-${tool}-link`} />;
@@ -370,9 +369,9 @@ export function MachinePage(props: ViewProps) {
   return (
     <SubPage title={m.name} testID="tex-machine">
       <View style={styles.status}>
-        <DotLine tone={dotOf(m.state)} size={14} testID="tex-machine-status">
+        <StateLine size={14} testID="tex-machine-status">
           {detailStatus(m, now)}
-        </DotLine>
+        </StateLine>
         {nameRow}
       </View>
       {notReady ? (
@@ -428,7 +427,7 @@ export function MachinePage(props: ViewProps) {
           <ButtonRow>
             <Button
               label="Disconnect"
-              look="danger"
+              look="quiet"
               onPress={() => {
                 void page.act({ type: "machine.disconnect", id: m.id });
                 go({ view: "machines" });
@@ -440,14 +439,14 @@ export function MachinePage(props: ViewProps) {
         </View>
       ) : (
         <ButtonRow aside={`Tex stops using it at once. Nothing on ${where} is touched.`}>
-          <Button label="Disconnect this machine" look="danger" onPress={() => setConfirming(true)} testID="tex-machine-disconnect" />
+          <Button label="Disconnect this machine" look="quiet" onPress={() => setConfirming(true)} testID="tex-machine-disconnect" />
         </ButtonRow>
       )}
     </SubPage>
   );
 }
 
-/** A section: its small capital head, then its rows. */
+/** A section: its small head in sentence case, then its rows. */
 function Section({ head, children }: { head: string; children: ReactNode }) {
   return (
     <View>

@@ -3,11 +3,11 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
-import { CenteredScroll } from "../design/components/CenteredScroll";
+import { FlowPage } from "../design/components/FlowPage";
+import { TextLink } from "../design/components/TextLink";
 import { PhoneNumberField } from "./PhoneNumberField";
 import { Text } from "../design/components/Text";
-import { TextLink } from "../design/components/TextLink";
-import { fonts, layout, leading, pointerType as t, space, tracking } from "../design/tokens";
+import { leading, pointerType as t, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { useSwitchAccount } from "./useSwitchAccount";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
@@ -40,6 +40,9 @@ import {
  * account may skip (`canSkip`: everyone but a work-domain joiner). The skip is
  * saved on the account, so the layout's subscription answers "not required"
  * on every device and this screen is not drawn again.
+ *
+ * Drawn on the shared flow page, narrow: the title and a line under it, the
+ * number boxed, one solid button, and the way out as quiet links.
  */
 export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSentTo?: string; canSkip?: boolean } = {}) {
   const colors = useColors();
@@ -107,157 +110,135 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
 
   const spinner = busy ? <ActivityIndicator color={colors.ink} size="small" /> : null;
 
+  const title = joined ? JOINED_TITLE : sentTo === null ? PHONE_CHECK_TITLE : "Check your texts.";
+  const lede = joined ? (
+    JOINED_BODY
+  ) : sentTo === null ? (
+    canSkip ? PHONE_CHECK_WHY_SKIPPABLE : PHONE_CHECK_WHY
+  ) : (
+    <Text style={styles.lede}>
+      We sent a code to <Text style={styles.strong}>{sentTo}</Text>.
+    </Text>
+  );
+
   return (
-    <View style={styles.ground}>
-      <CenteredScroll testID="phone-check">
-        <View style={styles.form}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          {joined ? (
-            <>
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                {JOINED_TITLE}
-              </Text>
-              <Text variant="rowSub" style={styles.body}>
-                {JOINED_BODY}
-              </Text>
-              <View style={styles.primaryRow}>
-                <Button label="Sign in again" variant="accent" onPress={useAnotherAccount} testID="phone-check-sign-in" />
-              </View>
-            </>
-          ) : sentTo === null ? (
-            <>
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                {PHONE_CHECK_TITLE}
-              </Text>
-              <Text variant="rowSub" style={styles.body}>
-                {canSkip ? PHONE_CHECK_WHY_SKIPPABLE : PHONE_CHECK_WHY}
-              </Text>
-              <View style={styles.field}>
-                <PhoneNumberField
-                  value={phone}
-                  onChangeText={setPhone}
-                  editable={!busy}
-                  onSubmitEditing={() => void send()}
-                  testID="phone-check-number"
-                />
-              </View>
-            </>
-          ) : (
-            <>
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                Check your texts.
-              </Text>
-              <Text variant="rowSub" style={styles.body}>
-                We sent a code to <Text style={styles.strong}>{sentTo}</Text>.
-              </Text>
-              <Text variant="eyebrow" style={styles.label}>
-                Code
-              </Text>
-              <CodeBoxes
-                value={code}
-                editable={!busy}
-                onChange={(value) => {
-                  setCode(value);
-                  if (value.length === OTP_LENGTH) void confirm(value);
-                }}
-                testID="phone-check-code"
-              />
-            </>
-          )}
-
-          {error ? (
-            <Text variant="error" role="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-
-          {joined ? null : sentTo === null ? (
-            <View style={styles.primaryRow}>
-              <Button
-                label="Text me a code"
-                variant="accent"
-                disabled={busy || phone.trim() === ""}
+    <FlowPage
+      title={title}
+      lede={lede}
+      width="narrow"
+      testID="phone-check"
+      links={
+        joined ? undefined : (
+          <>
+            {sentTo === null ? null : (
+              <TextLink
+                label="Send a new code"
+                tone="quiet"
                 onPress={() => void send()}
-                trailing={spinner}
-                testID="phone-check-send"
+                testID="phone-check-resend"
               />
-              {canSkip ? (
-                <TextLink label="Skip for now" onPress={() => void skip()} testID="phone-check-skip" style={styles.skip} />
-              ) : null}
-            </View>
-          ) : (
-            <>
-              <View style={styles.verifyRow}>
-                <Button
-                  label="Send a new code"
-                  variant="decision"
-                  disabled={busy}
-                  onPress={() => void send()}
-                  testID="phone-check-resend"
-                />
-                <Button
-                  label="Continue →"
-                  variant="accent"
-                  disabled={busy || code.length !== OTP_LENGTH}
-                  onPress={() => void confirm()}
-                  trailing={spinner}
-                  testID="phone-check-confirm"
-                />
-              </View>
-              <TextLink label="Use a different number" onPress={() => {
+            )}
+            {sentTo === null && canSkip ? (
+              <TextLink label="Skip for now" tone="quiet" onPress={() => void skip()} testID="phone-check-skip" />
+            ) : null}
+            {sentTo === null ? null : (
+              <TextLink
+                label="Use a different number"
+                tone="quiet"
+                onPress={() => {
                   setSentTo(null);
                   setCode("");
                   setError(null);
-                }} testID="phone-check-change" style={styles.link} />
-            </>
-          )}
+                }}
+                testID="phone-check-change"
+              />
+            )}
+            <TextLink
+              label="Sign out"
+              tone="quiet"
+              onPress={useAnotherAccount}
+              testID="phone-check-sign-out"
+            />
+          </>
+        )
+      }
+    >
+      {joined ? (
+        <Button kind="primary" size="lg" label="Sign in again" onPress={useAnotherAccount} style={styles.full} testID="phone-check-sign-in" />
+      ) : sentTo === null ? (
+        <>
+          <PhoneNumberField
+            value={phone}
+            onChangeText={setPhone}
+            editable={!busy}
+            onSubmitEditing={() => void send()}
+            testID="phone-check-number"
+          />
+          <Button
+            kind="primary"
+            size="lg"
+            label="Text me a code"
+            disabled={busy || phone.trim() === ""}
+            onPress={() => void send()}
+            trailing={spinner}
+            style={styles.full}
+            testID="phone-check-send"
+          />
+          {canSkip ? <Text variant="foot" style={styles.later}>{PHONE_CHECK_LATER}</Text> : null}
+        </>
+      ) : (
+        <>
+          <View style={styles.codeRow}>
+            <CodeBoxes
+              value={code}
+              editable={!busy}
+              onChange={(value) => {
+                setCode(value);
+                if (value.length === OTP_LENGTH) void confirm(value);
+              }}
+              testID="phone-check-code"
+            />
+          </View>
+          {/* The code goes on by itself at six digits; the button is only there once they are all in. */}
+          {code.length === OTP_LENGTH ? (
+            <Button
+              kind="primary"
+              size="lg"
+              label="Continue →"
+              disabled={busy}
+              onPress={() => void confirm()}
+              trailing={spinner}
+              style={styles.full}
+              testID="phone-check-confirm"
+            />
+          ) : busy ? (
+            <View style={styles.codeRow}>{spinner}</View>
+          ) : null}
+        </>
+      )}
 
-          {joined ? null : (
-            <Text variant="foot" style={styles.signOut}>
-              {canSkip && sentTo === null ? `${PHONE_CHECK_LATER} · ` : null}
-              {/* Kept on one line where the sentence before it wraps. */}
-              <TextLink label={"Sign\u00a0out"} onPress={useAnotherAccount} testID="phone-check-sign-out" />
-            </Text>
-          )}
-        </View>
-      </CenteredScroll>
-    </View>
+      {error ? (
+        <Text variant="error" role="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+    </FlowPage>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
-    form: {
-      width: "100%",
-      maxWidth: 400,
-      alignSelf: "center",
-      paddingHorizontal: layout.gutter,
-      paddingVertical: 48,
+    // The body line FlowPage draws for a string lede, for the one lede that carries a number in bold.
+    lede: {
+      fontSize: t.body,
+      lineHeight: leading(t.body, 1.55),
+      color: colors.text2,
+      textAlign: "center",
     },
-    mark: { marginBottom: 32 },
-    markSuffix: { color: colors.accent },
-    pitch: {
-      fontFamily: fonts.display,
-      fontSize: t.h2,
-      lineHeight: leading(26, 1.25),
-      letterSpacing: tracking(26, -0.015),
-      fontWeight: "600",
-      color: colors.text,
-    },
-    body: { marginTop: space.x3, color: colors.text2, lineHeight: leading(12.5, 1.5) },
     strong: { fontWeight: "600", color: colors.text },
-    field: { marginTop: space.x6 },
-    label: { marginTop: space.x5, marginBottom: space.x2, color: colors.muted },
-    error: { marginTop: space.x3 },
-    primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
-    verifyRow: { marginTop: space.x5, flexDirection: "row", justifyContent: "space-between", gap: space.x3 },
-    link: { marginTop: space.x4 },
-    skip: { marginTop: space.x5 },
-    signOut: { marginTop: space.x6, color: colors.muted },
+    full: { alignSelf: "stretch" },
+    // The code boxes sit centred in the column, with no label above them: the title already asks.
+    codeRow: { alignItems: "center" },
+    later: { alignSelf: "center", color: colors.muted, textAlign: "center", marginTop: space.x1 },
+    error: { alignSelf: "stretch" },
   });

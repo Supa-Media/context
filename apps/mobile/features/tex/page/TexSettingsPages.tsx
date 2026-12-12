@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Image, Pressable, TextInput, View } from "react-native";
 import { writeClipboard } from "../../design/clipboard";
+import { Button } from "../../design/components/Button";
 import { useColors } from "../../design/theme";
 import { texPageType } from "../../design/tokens";
 import { useFieldFont } from "../../design/fieldFont";
@@ -9,7 +10,6 @@ import type { ViewProps } from "./TexPageBody";
 import { ListBox, ListRow, SubPage, T, pageStyles } from "./TexPageParts";
 import { useTexList, useTexMachines } from "./useTexPage";
 import { GroupMachines } from "./TexGroupMachines";
-import { Button } from "../../design/components/Button";
 import { Switch } from "../../design/components/Switch";
 import { thisMacLine, useThisMac } from "./useThisMac";
 import { Chevron } from "./TexMachineParts";
@@ -139,7 +139,7 @@ export function SettingsPage({ source, page, chat, go }: ViewProps) {
           testID="tex-settings-signout-row"
           right={
             <Pressable accessibilityRole="button" accessibilityLabel="Sign Tex out of websites" onPress={() => setConfirming(true)} testID="tex-settings-signout">
-              <T size={13} tone="crit" numberOfLines={1}>
+              <T size={13} tone="accent" numberOfLines={1}>
                 Sign out
               </T>
             </Pressable>
@@ -246,7 +246,7 @@ export function ComputerPage({
   );
 }
 
-/** `.steer button`: a 36-high outlined button beside its sibling. */
+/** An outlined button beside its sibling: the shared quiet Button. */
 function SteerButton({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
   return <Button label={label} kind="quiet" size="md" onPress={onPress} testID={testID} />;
 }

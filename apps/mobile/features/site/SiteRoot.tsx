@@ -2,10 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Card } from "../design/components/Card";
 import { CenteredScroll } from "../design/components/CenteredScroll";
-import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
+import { fonts, pointerType as t } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { ShareScreen } from "../share/ShareScreen";
 import { PLATFORM_ORIGIN, siteRoutePathFrom } from "./host";
@@ -144,10 +143,9 @@ function Message({ title, body }: { title: string; body?: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.ground} testID="site-message">
-      <StageBackdrop />
       <CenteredScroll>
-        <Card>
-          <Text variant="paneTitle" role="heading" aria-level={1}>
+        <View style={styles.column}>
+          <Text role="heading" aria-level={1} style={styles.title}>
             {title}
           </Text>
           {body !== undefined ? (
@@ -155,7 +153,7 @@ function Message({ title, body }: { title: string; body?: string }) {
               {body}
             </Text>
           ) : null}
-        </Card>
+        </View>
       </CenteredScroll>
     </View>
   );
@@ -164,5 +162,8 @@ function Message({ title, body }: { title: string; body?: string }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ground: { flex: 1, backgroundColor: colors.ground },
-    body: { marginTop: 6 },
+    // A reading page: the serif reading face, no card, no halo, no capitals.
+    column: { alignSelf: "center", maxWidth: 600, paddingHorizontal: 24, paddingVertical: 48, width: "100%" },
+    title: { fontFamily: fonts.reading, fontSize: t.title, fontWeight: "600", color: colors.text },
+    body: { marginTop: 8 },
   });

@@ -2,11 +2,11 @@ import { StyleSheet, View } from "react-native";
 import { Switch } from "../../design/components/Switch";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
-import { Button, DotLine, Glyph, GlyphSquare, RowLink, Stepper, type MachineGlyph } from "./TexMachineParts";
+import { Button, StateLine, Glyph, GlyphSquare, RowLink, Stepper, type MachineGlyph } from "./TexMachineParts";
 import { ListBox, SectionHead, T } from "./TexPageParts";
 import { TexSelect, type SelectOption } from "./TexSelect";
 import { useTexList, useTexMachines } from "./useTexPage";
-import { dotOf, hereOf, whoLabel } from "./texMachineFormat";
+import { hereOf, whoLabel } from "./texMachineFormat";
 import type { Machine, MachineChat, MachineState, MachineWho } from "./texMachineTypes";
 
 /** The indent of a machine's own settings, under its header row, on every width. */
@@ -69,9 +69,9 @@ function MachineBlock({
           <T size={14} weight="500">
             {m.name}
           </T>
-          <DotLine tone={dotOf(m.state)} size={13}>
+          <StateLine size={13}>
             {sub}
-          </DotLine>
+          </StateLine>
         </View>
         {c ? null : (
           <Button label="Add to this chat" look="outline" onPress={() => void page.act({ type: "machine.chat.add", id: m.id, chat })} testID={`${base}-add`} />
@@ -167,7 +167,7 @@ function ChatSettings({
             {`Others' jobs stay in ${lockFor} chosen folders. Computer use is only for your own asks.`}
           </T>
         </View>
-        <RowLink label="Remove from this chat" tone="crit" onPress={() => void page.act({ type: "machine.chat.remove", id: m.id, chat })} testID={`${base}-remove`} />
+        <RowLink label="Remove from this chat" onPress={() => void page.act({ type: "machine.chat.remove", id: m.id, chat })} testID={`${base}-remove`} />
       </View>
     </>
   );

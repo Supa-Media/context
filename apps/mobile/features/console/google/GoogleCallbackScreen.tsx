@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../../design/components/Button";
-import { Card } from "../../design/components/Card";
-import { CenteredScroll } from "../../design/components/CenteredScroll";
-import { StageBackdrop } from "../../design/components/StageBackdrop";
+import { FlowPage } from "../../design/components/FlowPage";
 import { Text } from "../../design/components/Text";
-import { clamp, fonts, leading, pointerType as t } from "../../design/tokens";
+import { leading, pointerType as t, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { CONSOLE_ROUTE } from "../../auth/redirect";
 import { completeGoogleCallbackOnce, joinGoogleCallback } from "./completeGoogleCallback";
@@ -33,8 +31,6 @@ export function GoogleCallbackScreen() {
   );
   const router = useRouter();
   const colors = useColors();
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
   const started = useRef(false);
   const [status, setStatus] = useState<"working" | "done" | "failed">(
     callback.kind === "ready" ? "working" : "failed",
@@ -92,82 +88,54 @@ export function GoogleCallbackScreen() {
 
   if (status === "done" && gmailFirst !== null) return <GmailDone mode={gmailFirst} />;
 
+  if (status === "working") {
+    return (
+      <View style={styles.loading} testID="google-callback-page">
+        <ActivityIndicator color={colors.text2} size="small" />
+        <Text role="status" style={styles.muted}>
+          {detail}
+        </Text>
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.ground}>
-      <StageBackdrop />
-      <CenteredScroll testID="google-callback-page">
-        <View style={styles.wrap}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-          {status === "working" ? (
-            <Card style={styles.card}>
-              <View style={styles.loadingRow}>
-                <ActivityIndicator color={colors.text2} size="small" />
-                <Text variant="rowSub" role="status" style={styles.loadingBody}>
-                  {detail}
-                </Text>
-              </View>
-            </Card>
-          ) : (
-            <View style={styles.stack}>
-              <Text
-                role="heading"
-                aria-level={1}
-                style={[
-                  styles.title,
-                  {
-                    fontSize: titleSize,
-                    lineHeight: leading(titleSize, 1.08),
-                    letterSpacing: 0,
-                  },
-                ]}
-              >
-                {headline}
-              </Text>
-              <Text variant="heroSub" role={status === "done" ? "status" : undefined} style={styles.sub}>
-                {detail}
-              </Text>
-              <View style={styles.actions}>
-                <Button
-                  label="Back to console"
-                  variant="decision"
-                  onPress={() => router.replace(CONSOLE_ROUTE)}
-                />
-              </View>
-            </View>
-          )}
-        </View>
-      </CenteredScroll>
-    </View>
+    <FlowPage
+      title={headline}
+      lede={
+        <Text role={status === "done" ? "status" : undefined} style={styles.lede}>
+          {detail}
+        </Text>
+      }
+      testID="google-callback-page"
+    >
+      <Button
+        kind="primary"
+        size="lg"
+        label="Back to console"
+        style={{ alignSelf: "stretch" }}
+        onPress={() => router.replace(CONSOLE_ROUTE)}
+      />
+    </FlowPage>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-  wrap: {
-    width: "100%",
-    maxWidth: 560,
-    marginHorizontal: "auto",
-    paddingHorizontal: 28,
-    paddingVertical: 48,
-  },
-  mark: { alignSelf: "flex-start", marginBottom: 30 },
-  markSuffix: { color: colors.muted },
-  title: { fontFamily: fonts.display, fontWeight: "500", color: colors.text },
-  sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-  stack: { width: "100%" },
-  card: { width: "100%" },
-  loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-  loadingBody: { flex: 1, minWidth: 0 },
-  actions: {
-    marginTop: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    flexWrap: "wrap",
-  },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    loading: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+      backgroundColor: colors.ground,
+      paddingHorizontal: space.x5,
+    },
+    muted: { fontSize: t.ui, color: colors.muted, textAlign: "center" },
+    lede: {
+      marginTop: space.x2,
+      fontSize: t.body,
+      lineHeight: leading(t.body, 1.55),
+      color: colors.text2,
+      textAlign: "center",
+    },
+  });

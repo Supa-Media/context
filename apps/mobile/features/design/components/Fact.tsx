@@ -1,11 +1,15 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
-import { leading } from "../tokens";
+import { fonts, leading, pointerType as t } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
 
 /**
- * A short titled statement: a mono key over a sentence of plain English.
+ * A short titled statement: a quiet label over a sentence of plain English.
+ *
+ * The label was mono in `colors.codeKey` blue until Dec 9, 2026: the mock
+ * keeps blue for "where you are" and monospace for things you copy, so the
+ * label is now the mock's quiet one, sans, semibold and muted.
  *
  * Lifted verbatim out of `onboarding/steps/DoneStep.tsx`, where four of them
  * explain `index.md`, `privacy.md`, plain Markdown, and revoking a key. The
@@ -36,7 +40,7 @@ export function Fact({
   return (
     <View style={[styles.fact, style]} testID={testID}>
       <View style={styles.head}>
-        <Text variant="mono" style={styles.title}>
+        <Text style={styles.title}>
           {title}
         </Text>
         {trailing}
@@ -54,6 +58,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // beside the title instead of pushing the body down. `flexWrap` keeps a long
   // title and its pill readable in a 390px column.
   head: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  title: { color: colors.codeKey },
+  title: { fontFamily: fonts.body, fontSize: t.ui, fontWeight: "600", color: colors.muted },
   body: { lineHeight: leading(12.5, 1.7) },
 });

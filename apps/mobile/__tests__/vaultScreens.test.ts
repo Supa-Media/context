@@ -6,6 +6,11 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+// The body now draws its own page (FlowPage's scroll column), which reads the
+// safe area; the screen used to provide it. Zero insets, as on a desktop window.
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 jest.mock("expo-router", () => ({
   Redirect: () => null,
   Stack: () => null,

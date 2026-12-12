@@ -1,9 +1,10 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { FlowLabel } from "../../design/components/FlowPage";
 import { TextLink } from "../../design/components/TextLink";
 import { Text } from "../../design/components/Text";
 import { useCopy } from "../../design/useCopy";
-import { fonts, leading, radii, space } from "../../design/tokens";
+import { leading, radii, space } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 
@@ -48,9 +49,7 @@ export function BootstrapStep({
         pass what it knows across.
       </Text>
 
-      <Text variant="eyebrow" style={styles.head}>
-        The bootstrap prompt
-      </Text>
+      <FlowLabel>The bootstrap prompt</FlowLabel>
       <View style={styles.block}>
         <Text variant="code" style={styles.body} selectable>
           {prompt}
@@ -59,7 +58,9 @@ export function BootstrapStep({
       <View style={styles.actions}>
         <Button
           label={label === "Copy" ? "Copy the prompt" : label}
-          variant="accent"
+          kind="primary"
+          size="lg"
+          style={styles.fullWidth}
           onPress={copy}
           testID="welcome-bootstrap-copy"
         />
@@ -69,16 +70,16 @@ export function BootstrapStep({
         </Text>
       </View>
 
-      <View style={styles.foot}>
-        <Text variant="eyebrow" style={styles.footTitle}>What lands in your context</Text>
+      <FlowLabel>What lands in your context</FlowLabel>
+      <View style={styles.list}>
         <BulletRow label="Areas" value="a short note about you: who you are and what you're working on now" />
         <BulletRow label="Projects" value="one note per active project: goal, state, decisions open" />
         <BulletRow label="Resources" value="reusable preferences, tools, conventions" />
       </View>
 
       <View style={styles.pageActions}>
-        <Button label="Continue" variant="accent" onPress={onDone} />
-        <TextLink label="Skip — I'll write my own notes" onPress={onSkip} />
+        <Button label="Continue" kind="quiet" onPress={onDone} />
+        <TextLink label="Skip — I'll write my own notes" tone="quiet" onPress={onSkip} />
       </View>
     </View>
   );
@@ -97,58 +98,51 @@ function BulletRow({ label, value }: { label: string; value: string }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     lede: {
-      marginBottom: space.x5,
+      marginBottom: space.x3,
       lineHeight: leading(12.5, 1.7),
       color: colors.text2,
     },
-    head: { marginTop: space.x2, marginBottom: space.x2 },
+    /** The copyable prompt: monospace in a hairline box, the one faint fill on the page. */
     block: {
-      backgroundColor: colors.well,
-      borderColor: colors.line,
+      backgroundColor: colors.surface2,
+      borderColor: colors.lineStrong,
       borderWidth: 1,
-      borderRadius: radii.md,
+      borderRadius: radii.control,
       padding: space.x4,
     },
     body: { lineHeight: leading(12.5, 1.75), color: colors.text },
     actions: {
-      marginTop: space.x4,
-      gap: space.x3,
+      marginTop: space.x3,
+      gap: space.x2,
     },
+    fullWidth: { alignSelf: "stretch" },
     hint: { color: colors.muted, lineHeight: leading(12.5, 1.6) },
-    foot: {
-      marginTop: space.x6,
-      paddingTop: space.x4,
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
-    },
-    footTitle: {
-      marginBottom: space.x3,
-    },
+    list: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     row: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: space.x3,
-      paddingVertical: space.x2,
+      paddingVertical: space.x3,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.line,
     },
     rowLabel: {
-      fontFamily: fonts.body,
       fontSize: t.meta,
       fontWeight: "600",
       color: colors.text,
       minWidth: 76,
     },
     rowValue: {
-      fontFamily: fonts.body,
       fontSize: t.meta,
       color: colors.text2,
       lineHeight: leading(12.5, 1.6),
       flex: 1,
     },
     pageActions: {
-      marginTop: space.x6,
+      marginTop: space.x5,
       flexDirection: "row",
       alignItems: "center",
-      gap: 14,
+      gap: space.x4,
       flexWrap: "wrap",
     },
   });

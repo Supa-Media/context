@@ -1,13 +1,12 @@
 import { Fragment, type ReactNode } from "react";
-import { ActivityIndicator, View } from "react-native";
-import { useColors } from "../../design/theme";
+import { ActivityIndicator } from "react-native";
 import type { Read } from "./texPageSource";
 import type { ViewProps } from "./TexPageBody";
 import { JobRow, LinkWord, ListBox, More, SubPage, T, ThinkBlock, useNow } from "./TexPageParts";
 import { actionPieces, clock, draftReason, endedLine, turnHead, turnTail, VERDICT_LABEL } from "./texPageFormat";
 import type { AdvisorAsk, ListItems, ListKind, ListPage, MailCheck, Turn, TurnAction, Verdict } from "./texPageTypes";
 import { useTexList } from "./useTexPage";
-import { radii } from "../../design/tokens/radii";
+import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 
 /** Where a turn's action link leads: the advisor's or email check's view, or the job's page. */
 function openAction(action: TurnAction, go: ViewProps["go"]): void {
@@ -73,35 +72,30 @@ function AdvisorBlock({ ask }: { ask: AdvisorAsk }) {
       <T size={15} serif line={1.55}>
         {ask.answer}
       </T>
-      <T size={12} mono tone="muted">
+      <T size={12} tone="muted">
         {`${ask.read} · ${Math.round(ask.ms / 1000)} s`}
       </T>
     </ThinkBlock>
   );
 }
 
-const TAGS: Record<Verdict, { tone: "ok" | "warn" | "crit"; wash: "okWash" | "warnWash" | "critWash" }> = {
-  sent: { tone: "ok", wash: "okWash" },
-  waiting: { tone: "warn", wash: "warnWash" },
-  stopped: { tone: "crit", wash: "critWash" },
+/** A verdict is plain words with its pencil mark, never a capsule. */
+const TONE: Record<Verdict, StatusTone> = {
+  sent: "ok",
+  waiting: "waiting",
+  stopped: "blocked",
 };
 
 function MailCheckBlock({ check }: { check: MailCheck }) {
-  const colors = useColors();
   const now = useNow();
-  const tag = TAGS[check.verdict];
   return (
     <ThinkBlock testID={`tex-mailcheck-${check.id}`}>
-      <View style={{ alignSelf: "flex-start", paddingVertical: 2, paddingHorizontal: 7, borderRadius: radii.sm, backgroundColor: colors[tag.wash] }}>
-        <T size={11} weight="600" tone={tag.tone} style={{ letterSpacing: 0.33 }}>
-          {VERDICT_LABEL[check.verdict]}
-        </T>
-      </View>
+      <StatusWords tone={TONE[check.verdict]}>{VERDICT_LABEL[check.verdict]}</StatusWords>
       <T>{`To ${check.to} · “${check.subject}”`}</T>
       <T size={15} serif line={1.55}>
         {check.why}
       </T>
-      <T size={12} mono tone="muted">
+      <T size={12} tone="muted">
         {`${clock(check.at, new Date(now))} · from ${check.from}`}
       </T>
     </ThinkBlock>

@@ -2,9 +2,9 @@ import { STAGING_DATA_WARNING } from "../../app/StagingNotice";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
-import { Card, Row } from "../../design/components/Card";
+import { FlowLabel } from "../../design/components/FlowPage";
 import { Hint } from "../../design/components/Field";
-import { FormError, Notice, ToggleGroup } from "../../design/components/Input";
+import { FormError, ToggleGroup } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { leading, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -116,7 +116,7 @@ export function ManagedConfirm({
   return (
     <View>
       <Text variant="rowTitle">Context keeps your notes</Text>
-      {free ? <Notice tone="warn"><Text variant="rowSub">{STAGING_DATA_WARNING}</Text></Notice> : null}
+      {free ? <Text variant="rowSub" style={styles.warn}>{STAGING_DATA_WARNING}</Text> : null}
       <Text variant="rowSub" style={styles.lede}>
         {free ? "Create a dedicated bucket for this staging workspace. No payment or card is required."
           : founding ? `Your founding membership includes a bucket we run for this workspace. ${FOUNDING_NOTES_LINE} You are not buying your files — those are yours either way, and always leave with you.`
@@ -128,14 +128,14 @@ export function ManagedConfirm({
         thing people get wrong: they assume an account is being upgraded, and
         they find out otherwise on the second context.
       */}
-      <Notice style={styles.gap} testID="managed-confirm-unit">
+      <View style={styles.gap} testID="managed-confirm-unit">
         <Text variant="rowSub">
           This applies to {contextName} and nothing else. Every other workspace
           you can reach stays exactly as it is.
         </Text>
-      </Notice>
+      </View>
 
-      <Card style={styles.gap}>
+      <View style={styles.gap}>
         <ToggleGroup
           label="What Premium includes"
           hint={entitlementsHint(status)}
@@ -145,18 +145,18 @@ export function ManagedConfirm({
           testID="managed-confirm-entitlement"
         />
         {founding ? (
-          <Row divided style={styles.priceRow}>
+          <View style={styles.priceRow}>
             <Text variant="rowSub" testID="managed-confirm-founding">
               {FOUNDING_PRICE_LINE}
             </Text>
-          </Row>
+          </View>
         ) : (
-          <Row divided style={styles.priceRow}>
+          <View style={styles.priceRow}>
             <Text variant="rowSub">Price</Text>
             <Text variant="rowTitle" testID="managed-confirm-price">
               {price}
             </Text>
-          </Row>
+          </View>
         )}
         {/*
           What the number on the row above actually is, before the terms that
@@ -179,10 +179,10 @@ export function ManagedConfirm({
             before it matters.
           </Text>
         </Hint>
-      </Card>
+      </View>
 
       <View style={styles.gap}>
-        <Text variant="eyebrow">{noPayment ? "What happens next" : "What happens after you pay"}</Text>
+        <FlowLabel>{noPayment ? "What happens next" : "What happens after you pay"}</FlowLabel>
         <View style={styles.steps}>
           {(noPayment ? FIRST_RUN_AFTER_PAY.slice(1) : afterPay).map((line, index) => (
             <View key={line} style={styles.stepRow}>
@@ -213,7 +213,7 @@ export function ManagedConfirm({
         </Hint>
       )}
 
-      <Row style={styles.actions}>
+      <View style={styles.actions}>
         {/*
           Two presses, and the second one is the one that leaves: minting the
           page needs the payment key, which only a scheduled action may open,
@@ -222,6 +222,9 @@ export function ManagedConfirm({
           the kind a browser blocks and a person does not trust.
         */}
         <Button
+          kind="primary"
+          size="lg"
+          style={styles.full}
           label={
             free ? (state === "opening" ? "Creating…" : "Create staging storage") : state === "opening"
               ? "Opening…"
@@ -234,20 +237,22 @@ export function ManagedConfirm({
               ? "Open the payment page, which is hosted by Stripe"
               : "Continue to payment"
           }
-          variant="decision"
           disabled={!chosen || state === "opening"}
           trailing={state === "ready" ? <Text variant="rowSub">↗</Text> : undefined}
           onPress={onContinue}
           testID="managed-confirm-continue"
         />
-        <TextLink
-          label="Not now"
-          disabled={state === "opening"}
-          onPress={onBack}
-          testID="managed-confirm-back"
-        />
-        {state === "opening" ? <ActivityIndicator size="small" /> : null}
-      </Row>
+        <View style={styles.way}>
+          <TextLink
+            label="Not now"
+            tone="quiet"
+            disabled={state === "opening"}
+            onPress={onBack}
+            testID="managed-confirm-back"
+          />
+          {state === "opening" ? <ActivityIndicator size="small" /> : null}
+        </View>
+      </View>
       {founding ? null : (
         <Text variant="foot" style={styles.foot}>
           {free ? "This workspace uses staging storage." : "Payment is handled by Stripe. We never see your card."}
@@ -262,9 +267,9 @@ export function ManagedConfirm({
         can take them back. Constant, unconditional, and the same words the
         settings section uses.
       */}
-      <Notice style={styles.gap} testID="managed-confirm-export-promise">
+      <View style={styles.gap} testID="managed-confirm-export-promise">
         <Text variant="rowSub">{EXPORT_PROMISE}</Text>
-      </Notice>
+      </View>
     </View>
   );
 }
@@ -278,12 +283,24 @@ export const MANAGED_FIRST_CHOICE: PremiumEntitlements = {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     lede: { marginTop: space.x2, lineHeight: leading(12.5, 1.7) },
+    warn: { marginTop: space.x2, lineHeight: leading(12.5, 1.6), color: colors.warnText },
     gap: { marginTop: space.x4 },
-    priceRow: { marginTop: space.x3, justifyContent: "space-between", alignItems: "center" },
+    // A row of the price group: a hairline above it, no fill.
+    priceRow: {
+      marginTop: space.x3,
+      paddingTop: space.x3,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
     steps: { marginTop: space.x3, gap: space.x2 },
     stepRow: { flexDirection: "row", gap: space.x3 },
     stepNumber: { color: colors.muted, width: 14 },
     stepBody: { flex: 1, minWidth: 0, lineHeight: leading(13, 1.6) },
-    actions: { marginTop: space.x4, gap: space.x3, flexWrap: "wrap", alignItems: "center" },
+    actions: { marginTop: space.x4, alignSelf: "stretch", gap: space.x3 },
+    full: { alignSelf: "stretch" },
+    way: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: space.x3 },
     foot: { marginTop: space.x3, color: colors.muted },
   });

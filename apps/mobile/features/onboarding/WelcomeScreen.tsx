@@ -2,12 +2,10 @@ import { useEffect, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useLocalSearchParams, Redirect, useRouter } from "expo-router";
 import { checkoutOutcomeFrom } from "@context/shared";
-import { ScreenScroll } from "../app/Screen";
-import { Text } from "../design/components/Text";
-import { fonts, layout, leading, pointerType as t, tracking } from "../design/tokens";
+import { FlowPage } from "../design/components/FlowPage";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { browseHref } from "../console/nav";
-import { headerLabel, stepTitle, type FlowShape, type StepKey } from "./flow";
+import { stepTitle, type FlowShape, type StepKey } from "./flow";
 import { resolveWelcomeRoute, welcomeNextFrom } from "./route";
 import { useOnboarding } from "./useOnboarding";
 import { NameStep } from "./steps/NameStep";
@@ -151,68 +149,37 @@ export function WelcomeScreen() {
 }
 
 /**
- * The page around a step: the wordmark and the header line, the title, the step.
+ * The page around a step: the step's title on the shared flow page, the step beneath it.
  *
  * Separated from the screen so the chrome can be rendered — and looked at —
  * without a session or a Convex deployment behind it. The gate above is a pure
  * decision; this is pure presentation; the controller is the only part that
  * needs a backend.
+ *
+ * The top bar (wordmark and the caps step label) is gone: the mock has no bar,
+ * and the step count, where it matters, is said in plain words in the lede.
  */
 export function WelcomeChrome({
   step,
   shape,
-  slug = null,
   notice = null,
   children,
 }: {
   step: StepKey;
   shape: FlowShape;
-  /** The claimed handle, once there is one — it is what the header names. */
+  /**
+   * The claimed handle, once there is one. No longer drawn (the top bar that
+   * named it is gone); kept so the controller's props stay as they were.
+   */
   slug?: string | null;
-  /** Drawn above the title — the resume line, when there is one. */
+  /** Drawn under the title — the resume line, when there is one. */
   notice?: ReactNode;
   children: ReactNode;
 }) {
-  const styles = useThemedStyles(makeStyles);
-
   return (
-    <ScreenScroll
-      style={styles.ground}
-      contentContainerStyle={styles.scroll}
-      /*
-        The tail this page has always had, moved off `styles.scroll` and onto
-        the inset arithmetic. Left on the content container it would *replace*
-        the home indicator's inset rather than add to it — see `Screen.tsx`.
-      */
-      chrome={WELCOME_TAIL}
-    >
-      {/*
-        The canvas's first-run frame (A-03, A-04, B1-01): the wordmark and where
-        you are on one line, then the question as a plain heading and the step
-        beneath it — no card around it, no rail of step names, and no footer.
-        The header line is the canvas's, board by board (`headerLabel`).
-      */}
-      <View style={styles.header}>
-        <Text variant="mark">
-          Context
-          <Text variant="mark" style={styles.markSuffix}>
-            .lc
-          </Text>
-        </Text>
-        <Text variant="eyebrow" style={styles.progress} testID="welcome-progress">
-          {headerLabel(step, slug)}
-        </Text>
-      </View>
-
-      <View style={styles.wrap}>
-        {notice}
-        <Text role="heading" aria-level={1} style={styles.title}>
-          {stepTitle(step, shape)}
-        </Text>
-
-        <View style={styles.body}>{children}</View>
-      </View>
-    </ScreenScroll>
+    <FlowPage title={stepTitle(step, shape)} lede={notice ?? undefined} width="narrow">
+      {children}
+    </FlowPage>
   );
 }
 
@@ -252,40 +219,6 @@ function StepBody({ controller }: { controller: ReturnType<typeof useOnboarding>
   }
 }
 
-/** The page's own tail, added to the home indicator rather than replacing it. */
-const WELCOME_TAIL = { bottom: 60 } as const;
-
 const makeStyles = (colors: Colors) => StyleSheet.create({
   ground: { flex: 1, backgroundColor: colors.ground },
-  scroll: { minHeight: "100%" },
-  header: {
-    width: "100%",
-    maxWidth: 620,
-    marginHorizontal: "auto",
-    paddingHorizontal: layout.gutter,
-    paddingTop: 30,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    flexWrap: "wrap",
-  },
-  markSuffix: { color: colors.accent },
-  progress: { color: colors.muted },
-  wrap: {
-    width: "100%",
-    maxWidth: 520,
-    marginHorizontal: "auto",
-    paddingHorizontal: layout.gutter,
-    marginTop: 32,
-  },
-  title: {
-    fontFamily: fonts.display,
-    fontSize: t.title,
-    lineHeight: leading(30, 1.1),
-    letterSpacing: tracking(30, -0.02),
-    fontWeight: "600",
-    color: colors.text,
-  },
-  body: { marginTop: 14 },
 });

@@ -1,21 +1,20 @@
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useConvexAuth, useMutation, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
-import { Fact } from "../design/components/Fact";
 import { FormError } from "../design/components/Input";
+import { FlowPage } from "../design/components/FlowPage";
 import { Text } from "../design/components/Text";
-import { clamp, leading, pointerType as t } from "../design/tokens";
+import { leading, pointerType as t, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
 import { ContextOverview } from "../overview/ContextOverview";
 import { ReportLink } from "../report/ReportLink";
-import { DeadEnd, InvitePage, Title } from "./InviteScreen";
+import { DeadEnd } from "./InviteScreen";
 import {
   acceptanceLine,
   contextLabel,
@@ -89,15 +88,13 @@ export function InviteListScreen() {
   if (view.kind === "joined") return <Redirect href={view.href} />;
 
   return (
-    <InvitePage testID="invite-list-page">
-      <InviteListBody
-        view={view}
-        now={Date.now()}
-        onDecide={decide}
-        onLeaveForConsole={() => router.replace(CONSOLE_ROUTE)}
-        onLeaveForWelcome={() => router.replace(WELCOME_ROUTE)}
-      />
-    </InvitePage>
+    <InviteListBody
+      view={view}
+      now={Date.now()}
+      onDecide={decide}
+      onLeaveForConsole={() => router.replace(CONSOLE_ROUTE)}
+      onLeaveForWelcome={() => router.replace(WELCOME_ROUTE)}
+    />
   );
 }
 
@@ -117,8 +114,6 @@ export function InviteListBody({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const titleSize = clamp(26, 2.9, 36, width);
 
   switch (view.kind) {
     case "wait":
@@ -128,18 +123,14 @@ export function InviteListBody({
 
     case "loading":
       return (
-        <Card>
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="rowSub">Checking your invitations…</Text>
-          </View>
-        </Card>
+        <FlowPage title="Checking your invitations…" width="wide" testID="invite-list-page">
+          <ActivityIndicator color={colors.text2} size="small" />
+        </FlowPage>
       );
 
     case "unavailable":
       return (
         <DeadEnd
-          titleSize={titleSize}
           headline="We couldn't check your invitations"
           detail="Something went wrong reading them, not with any link you were sent. Reload the page, or open the link from your email again."
           onLeaveForConsole={onLeaveForConsole}
@@ -155,7 +146,6 @@ export function InviteListBody({
       // on resolve themselves for whatever this account turns out to have.
       return (
         <DeadEnd
-          titleSize={titleSize}
           headline="Nothing to answer"
           detail="You have no invitations waiting. If you just accepted or declined one in another tab, that was it — and if somebody told you they invited you, ask them to send it again."
           onLeaveForConsole={onLeaveForConsole}
@@ -166,26 +156,21 @@ export function InviteListBody({
 
     case "list":
       return (
-        <>
-          <Title size={titleSize}>
-            {view.invitations.length === 1
+        <FlowPage
+          title={
+            view.invitations.length === 1
               ? "You've been invited to a context"
-              : "You've been invited to these contexts"}
-          </Title>
-          <Text variant="heroSub" style={styles.sub}>
-            Accepting puts a context in your console alongside your own. Declining shares
-            nothing and spends the link.
-          </Text>
-
+              : "You've been invited to these contexts"
+          }
+          lede="Accepting puts a context in your console alongside your own. Declining shares nothing and spends the link."
+          width="wide"
+          testID="invite-list-page"
+        >
           {view.error ? (
-            <FormError
-              headline={view.error.headline}
-              next={view.error.next}
-              style={styles.error}
-            />
+            <FormError headline={view.error.headline} next={view.error.next} style={styles.error} />
           ) : null}
 
-          <View style={styles.rows} role="list">
+          <View style={styles.list} role="list">
             {view.invitations.map((invitation) => (
               <InvitationRow
                 key={invitation.token}
@@ -202,7 +187,7 @@ export function InviteListBody({
           </View>
 
           <ContextOverview style={styles.overview} />
-        </>
+        </FlowPage>
       );
   }
 }
@@ -225,58 +210,60 @@ function InvitationRow({
   const label = contextLabel(invitation);
 
   return (
-    <View role="listitem">
-      <Card style={styles.row}>
-        <Fact title="The context" body={label} />
-        <Fact title="Your role" body={acceptanceLine(invitation.role)} />
-        <Fact title="This link" body={invitationTerms(invitation, now)} />
-        <View style={styles.decisions}>
-          <Button
-            label={busy === "decline" ? "Declining…" : "Decline"}
-            variant="decision"
-            style={styles.decision}
-            disabled={disabled}
-            accessibilityLabel={`Decline the invitation to ${label}`}
-            onPress={() => onDecide(invitation.token, "decline")}
-            trailing={
-              busy === "decline" ? <ActivityIndicator color={colors.text} size="small" /> : null
-            }
-            testID={`invite-decline-${invitation.token}`}
-          />
-          <Button
-            label={busy === "accept" ? "Accepting…" : "Accept"}
-            variant="decisionPrimary"
-            style={styles.decision}
-            disabled={disabled}
-            accessibilityLabel={`Accept the invitation to ${label}`}
-            onPress={() => onDecide(invitation.token, "accept")}
-            trailing={
-              busy === "accept" ? <ActivityIndicator color={colors.ink} size="small" /> : null
-            }
-            testID={`invite-accept-${invitation.token}`}
-          />
-        </View>
-        <View style={styles.report}>
-          <ReportLink
-            target={{ kind: "invitation", token: invitation.token }}
-            person={{ handle: invitation.invitedByHandle ?? null, name: null }}
-            testID={`invite-report-${invitation.token}`}
-          />
-        </View>
-      </Card>
+    <View role="listitem" style={styles.row}>
+      <Text style={styles.name}>{label}</Text>
+      <Text variant="rowSub" style={styles.text2}>
+        {acceptanceLine(invitation.role)}
+      </Text>
+      <Text variant="foot" style={styles.muted}>
+        {invitationTerms(invitation, now)}
+      </Text>
+      <View style={styles.actions}>
+        <Button
+          label={busy === "decline" ? "Declining…" : "Decline"}
+          kind="quiet"
+          size="sm"
+          disabled={disabled}
+          accessibilityLabel={`Decline the invitation to ${label}`}
+          onPress={() => onDecide(invitation.token, "decline")}
+          trailing={busy === "decline" ? <ActivityIndicator color={colors.text} size="small" /> : null}
+          testID={`invite-decline-${invitation.token}`}
+        />
+        <Button
+          label={busy === "accept" ? "Accepting…" : "Accept"}
+          kind="primary"
+          size="sm"
+          disabled={disabled}
+          accessibilityLabel={`Accept the invitation to ${label}`}
+          onPress={() => onDecide(invitation.token, "accept")}
+          trailing={busy === "accept" ? <ActivityIndicator color={colors.text} size="small" /> : null}
+          testID={`invite-accept-${invitation.token}`}
+        />
+      </View>
+      <ReportLink
+        target={{ kind: "invitation", token: invitation.token }}
+        person={{ handle: invitation.invitedByHandle ?? null, name: null }}
+        testID={`invite-report-${invitation.token}`}
+      />
     </View>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-  sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-  loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-  error: { marginTop: 14 },
-  rows: { marginTop: 26, gap: 14 },
-  row: { gap: 13 },
-  overview: { marginTop: 26 },
-  decisions: { marginTop: 6, flexDirection: "row", gap: 12 },
-  decision: { flex: 1, alignSelf: "auto" },
-  report: { alignItems: "flex-start" },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    ground: { flex: 1, backgroundColor: colors.ground },
+    list: { alignSelf: "stretch", borderTopWidth: 1, borderColor: colors.line },
+    row: {
+      alignSelf: "stretch",
+      gap: space.x2,
+      paddingVertical: space.x3,
+      borderBottomWidth: 1,
+      borderColor: colors.line,
+    },
+    name: { fontSize: t.lede, fontWeight: "600", color: colors.text },
+    text2: { color: colors.text2, lineHeight: leading(t.ui, 1.55) },
+    muted: { color: colors.muted, lineHeight: leading(12.5, 1.5) },
+    actions: { flexDirection: "row", gap: space.x2, marginTop: space.x1 },
+    error: { alignSelf: "stretch" },
+    overview: { alignSelf: "stretch" },
+  });

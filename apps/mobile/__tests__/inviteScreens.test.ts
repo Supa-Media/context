@@ -5,6 +5,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 /**
  * `InviteBody` and `InviteListBody` use no router. Their modules do — and
@@ -85,12 +86,14 @@ interface Screen {
   unmount: () => void;
 }
 
+const SAFE_AREA_METRICS = { frame: { x: 0, y: 0, width: 1280, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+
 function mount(node: ReturnType<typeof createElement>): Screen {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   act(() => {
-    root.render(node);
+    root.render(createElement(SafeAreaProvider, { initialMetrics: SAFE_AREA_METRICS }, node));
   });
   const q = (testID: string) =>
     container.querySelector(`[data-testid="${testID}"]`) as HTMLElement | null;
@@ -245,9 +248,8 @@ describe("the invitation itself", () => {
   test("names the context, the role, and when the link runs out", () => {
     const screen = mountInvite(view);
     // B2-01: the eyebrow, then the one thing being asked.
-    expect(screen.text).toContain("You've been invited");
+    expect(screen.text).toContain("Join @ignite");
     expect(screen.q("invite-context")?.textContent).toContain("Ignite Media (@ignite)");
-    expect(screen.q("invite-context")?.textContent).toContain("IM");
     expect(screen.q("invite-accept")?.textContent).toContain("Accept and open @ignite");
     expect(screen.text).toContain("A member — can read notes.");
     expect(screen.text).toContain("expires in 6 days");

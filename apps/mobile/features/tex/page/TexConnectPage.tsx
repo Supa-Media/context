@@ -5,7 +5,7 @@ import { writeClipboard } from "../../design/clipboard";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
 import { Hint, SubPage, T, pageStyles, useWide } from "./TexPageParts";
-import { Button, ButtonRow, DotLine, GlyphSquare } from "./TexMachineParts";
+import { Button, ButtonRow, StateLine, GlyphSquare } from "./TexMachineParts";
 import { pairingFacts } from "./texMachineFormat";
 import type { Read } from "./texPageSource";
 import type { MachinesPage, Pairing } from "./texMachineTypes";
@@ -135,14 +135,14 @@ export function ConnectPage({ source, page, chat, go }: ViewProps) {
         </View>
       </View>
 
-      <DotLine tone="warn" testID="tex-connect-wait">
+      <StateLine testID="tex-connect-wait">
         Waiting for a code. This page updates on its own.
-      </DotLine>
+      </StateLine>
     </SubPage>
   );
 }
 
-/** A path card's heading: the tinted icon square, then the title at 15 semibold. */
+/** A path card's heading: the bare glyph, then the title at 15 semibold. */
 function Heading({ glyph, title }: { glyph: "laptop" | "terminal"; title: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -163,6 +163,6 @@ const makeStyles = (colors: Colors) =>
     heading: { flexDirection: "row", alignItems: "center", gap: 10 },
     /** Pushes the button to the card's foot, so the two cards' buttons share a line. */
     pinned: { marginTop: "auto", paddingTop: 6, alignSelf: "flex-start" },
-    code: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, padding: 10, backgroundColor: colors.surface2 },
+    code: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, padding: 10 },
     pair: { padding: 16, gap: 12 },
   });

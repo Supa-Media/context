@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
 import { pointerType as t, radii, space } from "../../design/tokens";
@@ -87,12 +88,14 @@ export function SetupWidget({
           <View style={styles.foot}>
             <TextLink
               label="Take everything with you →"
+              tone="quiet"
               onPress={actions.onOpenStorage}
               style={styles.footLink}
               testID="setup-widget-exit"
             />
             <TextLink
               label="Hide"
+              tone="quiet"
               onPress={actions.onPutAway}
               style={styles.footLink}
               accessibilityLabel="Hide the setup checklist"
@@ -138,24 +141,30 @@ function actionFor(row: SetupRow, actions: SetupActions): { label: string; onPre
 
 function Row({ row, action }: { row: SetupRow; action: { label: string; onPress?: () => void } }) {
   const styles = useThemedStyles(makeStyles);
+  // A done row is muted words; the current one is in text; the rest sit between.
   const body = (
     <>
-      <Text
-        style={[styles.mark, row.state === "done" ? styles.markDone : styles.markOpen]}
-        aria-hidden
-      >
-        {row.state === "done" ? "✓" : row.state === "current" ? "●" : "○"}
-      </Text>
       <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{row.title}</Text>
+        <Text
+          style={[
+            styles.rowTitle,
+            row.state === "done" ? styles.rowTitleDone : row.state === "todo" ? styles.rowTitleTodo : null,
+          ]}
+        >
+          {row.title}
+        </Text>
         <Text style={styles.rowSub}>{row.sub}</Text>
       </View>
       {action.label ? (
-        <Text style={action.onPress ? styles.actionOn : styles.actionOff}>{action.label}</Text>
+        action.onPress ? (
+          <Button label={action.label} kind="quiet" size="sm" onPress={action.onPress} />
+        ) : (
+          <Text style={styles.doneWord}>{action.label}</Text>
+        )
       ) : null}
     </>
   );
-  const style = [styles.row, row.state === "current" && styles.rowCurrent];
+  const style = styles.row;
   if (action.onPress === undefined) {
     return (
       <View style={style} testID={`setup-row-${row.key}`}>
@@ -164,9 +173,10 @@ function Row({ row, action }: { row: SetupRow; action: { label: string; onPress?
     );
   }
   return (
+    // The row is a press target for the whole line; its button inside is the
+    // one that is announced, so the row is not a second button of its own.
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${row.title}: ${row.sub}. ${action.label}`}
+      role="presentation"
       onPress={action.onPress}
       style={style}
       testID={`setup-row-${row.key}`}
@@ -181,9 +191,9 @@ const makeStyles = (colors: Colors) =>
     card: {
       width: 340,
       borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.ground,
+      borderColor: colors.line,
+      borderRadius: radii.control,
+      backgroundColor: colors.surface2,
       overflow: "hidden",
       boxShadow: "0 8px 24px rgba(26,23,20,.10)",
     },
@@ -194,7 +204,6 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "space-between",
       paddingVertical: 12,
       paddingHorizontal: 14,
-      backgroundColor: colors.surface2,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
@@ -203,28 +212,23 @@ const makeStyles = (colors: Colors) =>
     row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      paddingVertical: 13,
+      gap: 12,
+      paddingVertical: 12,
       paddingHorizontal: 14,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
-    rowCurrent: { backgroundColor: colors.hintWash },
-    mark: { width: 22, textAlign: "center", fontSize: t.ui, fontWeight: "700" },
-    markDone: { color: colors.okText },
-    markOpen: { color: colors.accent },
     rowText: { flex: 1, minWidth: 0, gap: 1 },
-    rowTitle: { fontSize: t.ui, fontWeight: "500", color: colors.text },
+    rowTitle: { fontSize: t.ui, fontWeight: "600", color: colors.text },
+    rowTitleTodo: { fontWeight: "500", color: colors.text2 },
+    rowTitleDone: { fontWeight: "500", color: colors.muted },
     rowSub: { fontSize: t.meta, color: colors.text2 },
-    actionOn: { fontSize: t.meta, color: colors.noteLink },
-    actionOff: { fontSize: t.meta, fontWeight: "500", color: colors.muted },
+    doneWord: { fontSize: t.meta, color: colors.muted },
     sub: {
       paddingTop: space.x1,
       paddingBottom: 14,
-      paddingLeft: 46,
-      paddingRight: 14,
+      paddingHorizontal: 14,
       gap: 10,
-      backgroundColor: colors.surface3,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
@@ -233,8 +237,8 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      paddingVertical: 4,
       paddingHorizontal: 14,
-      backgroundColor: colors.surface2,
     },
     footLink: { fontSize: t.meta },
   });

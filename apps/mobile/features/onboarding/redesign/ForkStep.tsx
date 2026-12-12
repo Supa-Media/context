@@ -25,18 +25,20 @@ export type ForkOffer =
 /**
  * A-04 — "Where should we start you?"
  *
- * Two cards side by side and one way on, as the canvas draws it:
+ * Two choices side by side and one way on:
  *
- *  - **Start fresh** is the selected card, and "Take me to the console →" is
+ *  - **Start fresh** is the chosen one, and "Take me to the console →" is
  *    what it does: our bucket, the five standard folders, and straight into
- *    the workspace. It is not a card with its own button inside it — one
- *    screen, one primary action.
- *  - **I already have notes** is a card you press. It goes to the
+ *    the workspace. One screen, one primary action.
+ *  - **I already have notes** is the other choice, pressed to go to the
  *    point-at-your-bucket track, which is a different kind of step (a form and
  *    a report) and so is a different screen rather than a second primary here.
  *
- * Where "Start fresh" cannot be offered at all, the other card is the only one
- * and the primary action is its own.
+ * Where "Start fresh" cannot be offered at all, the other choice is the only
+ * one and the primary action is its own.
+ *
+ * Each choice is a hairline box with no fill; the chosen one has a 1px text
+ * border.
  */
 export function ForkStep({
   offer,
@@ -68,7 +70,7 @@ export function ForkStep({
       <View style={[styles.cards, sideBySide && styles.cardsRow]}>
         {offer === null ? null : (
           <View
-            style={[styles.card, styles.cardOn, sideBySide && styles.cardHalf]}
+            style={[styles.card, styles.chosen, sideBySide && styles.cardHalf]}
             accessibilityRole="radio"
             accessibilityState={{ checked: true }}
             testID="welcome-fork-fresh"
@@ -92,7 +94,7 @@ export function ForkStep({
           accessibilityRole="button"
           accessibilityLabel="I already have notes — point at my bucket"
           onPress={onPickBYO}
-          style={[styles.card, styles.cardOff, sideBySide && styles.cardHalf]}
+          style={[styles.card, offer === null ? styles.chosen : styles.idle, sideBySide && styles.cardHalf]}
           testID="welcome-fork-own"
         >
           <Text style={styles.cardTitle}>I already have notes</Text>
@@ -109,7 +111,9 @@ export function ForkStep({
         {offer === null ? (
           <Button
             label="Point at my bucket →"
-            variant="accent"
+            kind="primary"
+            size="lg"
+            style={styles.fullWidth}
             onPress={onPickBYO}
             testID="welcome-fork-primary"
           />
@@ -124,7 +128,9 @@ export function ForkStep({
                     // console — the label says so.
                     "Continue →"
             }
-            variant="accent"
+            kind="primary"
+            size="lg"
+            style={styles.fullWidth}
             onPress={onPickManaged}
             disabled={starting}
             testID="welcome-fork-primary"
@@ -133,6 +139,7 @@ export function ForkStep({
         {offer === null ? null : (
           <TextLink
             label="What is the difference?"
+            tone="quiet"
             onPress={() => setExplaining((open) => !open)}
             testID="welcome-fork-difference"
           />
@@ -155,27 +162,26 @@ export function ForkStep({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    lede: { color: colors.text2, fontSize: t.lede, lineHeight: leading(15, 1.6), marginBottom: space.x5 },
-    cards: { gap: 12 },
+    lede: { color: colors.text2, fontSize: t.lede, lineHeight: leading(15, 1.6), marginBottom: space.x3 },
+    cards: { gap: space.x3 },
     cardsRow: { flexDirection: "row", alignItems: "stretch" },
     card: {
       borderWidth: 1,
-      borderRadius: radii.card,
-      paddingVertical: 18,
-      paddingHorizontal: 18,
-      gap: 4,
+      borderRadius: radii.control,
+      paddingVertical: space.x4,
+      paddingHorizontal: space.x4,
+      gap: space.x1,
     },
     cardHalf: { flex: 1, flexBasis: 0 },
-    cardOn: {
-      borderColor: colors.accent,
-      backgroundColor: colors.hintWash,
-      boxShadow: `0 0 0 3px ${colors.hintWash}`,
-    },
-    cardOff: { borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
+    /** The one picked: a 1px text border, no fill. */
+    chosen: { borderColor: colors.text },
+    /** The one not picked: a hairline box, no fill. */
+    idle: { borderColor: colors.lineStrong },
     cardTitle: { fontSize: t.lede, fontWeight: "600", color: colors.text },
     cardBody: { color: colors.text2, lineHeight: leading(13, 1.5) },
-    cardNote: { marginTop: space.x3, fontSize: t.meta, color: colors.muted, lineHeight: leading(12, 1.5) },
+    cardNote: { marginTop: space.x2, fontSize: t.meta, color: colors.muted, lineHeight: leading(12, 1.5) },
     failure: { marginTop: space.x3 },
-    actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
+    fullWidth: { alignSelf: "stretch" },
+    actions: { marginTop: space.x4, gap: space.x3, alignItems: "center" },
     difference: { marginTop: space.x2, color: colors.text2, lineHeight: leading(13, 1.6) },
   });

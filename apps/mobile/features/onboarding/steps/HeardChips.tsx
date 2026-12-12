@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Text } from "../../design/components/Text";
-import { pointerType as t, radii } from "../../design/tokens";
+import { FlowLabel } from "../../design/components/FlowPage";
+import { LoopChoice } from "../../design/components/sketch/LoopChoice";
+import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { firstTouch } from "../../auth/firstTouch";
 import { useSignupChannel } from "../../auth/useSignupChannel";
@@ -17,6 +18,9 @@ import { useSignupChannel } from "../../auth/useSignupChannel";
  * Shown only when nothing said where the person came from: this browser saw no
  * referrer, utm or ref, and the server has no channel but `direct` for the
  * account (`signupChannels.heardAsk`).
+ *
+ * The choices are `LoopChoice`s, a pencil loop round the one picked, in a
+ * wrapping row under a sentence-case label. No pills.
  */
 export const HEARD_CHOICES = [
   { answer: "search", label: "Search" },
@@ -51,27 +55,25 @@ export function HeardChipsView({ answered, onAnswer }: { answered: Answer | null
 
   return (
     <View style={styles.wrap} testID="welcome-heard">
-      <Text variant="rowSub" style={styles.question} nativeID="welcome-heard-question">
-        How did you hear about us? <Text variant="rowSub" style={styles.optional}>Optional</Text>
-      </Text>
-      <View style={styles.chips} role="radiogroup" aria-labelledby="welcome-heard-question">
+      <FlowLabel>How did you hear about us? Optional</FlowLabel>
+      <View style={styles.row} role="radiogroup" aria-label="How did you hear about us? Optional">
         {HEARD_CHOICES.map((choice) => {
           const on = chosen === choice.answer;
           return (
-            <Pressable
-              key={choice.answer}
-              role="radio"
-              aria-checked={on}
-              disabled={chosen !== null}
-              onPress={() => {
-                setPicked(choice.answer);
-                void onAnswer(choice.answer).catch(() => setPicked(null));
-              }}
-              style={[styles.chip, on ? styles.chipOn : null]}
-              testID={`welcome-heard-${choice.answer}`}
-            >
-              <Text style={[styles.chipText, on ? styles.chipTextOn : null]}>{choice.label}</Text>
-            </Pressable>
+            // The radio wrapper carries the state; LoopChoice draws the pencil loop and takes the press.
+            <View key={choice.answer} role="radio" aria-checked={on}>
+              <LoopChoice
+                label={choice.label}
+                on={on}
+                onPress={() => {
+                  // One answer per account: once one is chosen, the others are not offered.
+                  if (chosen !== null) return;
+                  setPicked(choice.answer);
+                  void onAnswer(choice.answer).catch(() => setPicked(null));
+                }}
+                testID={`welcome-heard-${choice.answer}`}
+              />
+            </View>
           );
         })}
       </View>
@@ -79,21 +81,8 @@ export function HeardChipsView({ answered, onAnswer }: { answered: Answer | null
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = (_colors: Colors) =>
   StyleSheet.create({
-    wrap: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
-    question: { color: colors.text2 },
-    optional: { color: colors.muted },
-    chips: { marginTop: 10, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    chip: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.well,
-      borderRadius: radii.pill,
-      paddingHorizontal: 13,
-      paddingVertical: 7,
-    },
-    chipOn: { borderColor: colors.accent, backgroundColor: colors.accentDim },
-    chipText: { fontSize: t.ui, color: colors.text2 },
-    chipTextOn: { color: colors.accentText, fontWeight: "600" },
+    wrap: { marginTop: space.x6 },
+    row: { marginTop: space.x2, flexDirection: "row", flexWrap: "wrap", columnGap: space.x4, rowGap: space.x2 },
   });

@@ -30,7 +30,7 @@ const NO_PAD = { top: 0, bottom: 0, side: 0 };
 export function HistoryPage({ source, chat, group, history }: ViewProps) {
   const wide = useWide();
   const head = (
-    <T size={wide ? 22 : 20} serif line={1.25} numberOfLines={1}>
+    <T size={wide ? 32 : 24} serif weight="600" line={1.25} numberOfLines={1}>
       {group ? `History · ${group}` : "History"}
     </T>
   );
@@ -101,5 +101,5 @@ function WhatTexSees({ source, chat }: Pick<ViewProps, "source" | "chat">) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    raw: { backgroundColor: colors.surface2, borderRadius: radii.sm, padding: 10, marginBottom: 8 },
+    raw: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control, padding: 10, marginBottom: 8 },
   });

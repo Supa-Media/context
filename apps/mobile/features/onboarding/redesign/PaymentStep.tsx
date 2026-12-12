@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { FlowLabel } from "../../design/components/FlowPage";
 import { Text } from "../../design/components/Text";
 import { fonts, leading, radii, space, tracking } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
@@ -46,7 +47,7 @@ export function PaymentStep({
           : "You're using the managed bucket we run for you. It has a soft cap so the free tier stays free."}
       </Text>
 
-      <View style={styles.panel}>
+      <View style={styles.meterBlock}>
         <View style={styles.meter}>
           <View style={[styles.meterFill, { width: `${pct}%` }]} />
         </View>
@@ -60,10 +61,8 @@ export function PaymentStep({
       </View>
 
       <View style={styles.grid}>
-        <View style={[styles.card, styles.cardPrimary]}>
-          <Text variant="eyebrow" style={styles.eyebrowOn}>
-            Level up
-          </Text>
+        <View style={styles.card}>
+          <FlowLabel>Level up</FlowLabel>
           <Text style={styles.cardTitle}>{founding ? "Full Premium" : "Managed bucket"}</Text>
           <Text variant="rowSub" style={styles.cardBody}>
             {`No note cap, up to ${ceiling}. Same bucket, same endpoint — everything you've written stays where it is.`}
@@ -71,14 +70,19 @@ export function PaymentStep({
           <Text style={styles.price}>{monthly}</Text>
           {onLevelUp ? (
             <View style={styles.cardAction}>
-              <Button label="Level up" variant="accent" onPress={onLevelUp} testID="payment-level-up" />
+              <Button
+                label="Level up"
+                kind="primary"
+                size="lg"
+                style={styles.fullWidth}
+                onPress={onLevelUp}
+                testID="payment-level-up"
+              />
             </View>
           ) : null}
         </View>
-        <View style={[styles.card, styles.cardSecondary]}>
-          <Text variant="eyebrow" style={styles.eyebrow}>
-            Bring your own
-          </Text>
+        <View style={styles.card}>
+          <FlowLabel>Bring your own</FlowLabel>
           <Text style={styles.cardTitle}>Point at your bucket</Text>
           <Text variant="rowSub" style={styles.cardBody}>
             Cloudflare R2, Amazon S3, or anything S3-compatible, from Settings ›
@@ -87,7 +91,7 @@ export function PaymentStep({
           </Text>
           {onBringOwn ? (
             <View style={styles.cardAction}>
-              <Button label="Bring my own bucket" variant="decision" onPress={onBringOwn} testID="payment-bring-own" />
+              <Button label="Bring my own bucket" kind="quiet" onPress={onBringOwn} testID="payment-bring-own" />
             </View>
           ) : null}
         </View>
@@ -103,18 +107,15 @@ export function PaymentStep({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     lede: {
-      marginBottom: space.x5,
+      marginBottom: space.x3,
       lineHeight: leading(12.5, 1.7),
       color: colors.text2,
     },
-    panel: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.md,
-      backgroundColor: colors.surface2,
-      padding: space.x5,
-      marginBottom: space.x5,
+    meterBlock: {
+      paddingVertical: space.x4,
       gap: space.x2,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.line,
     },
     meter: {
       height: 6,
@@ -135,25 +136,16 @@ const makeStyles = (colors: Colors) =>
     metricNum: { fontWeight: "700" },
     metricDim: { color: colors.muted, fontWeight: "500" },
     metricHint: { color: colors.muted, lineHeight: leading(12.5, 1.6) },
-    grid: { gap: space.x3 },
+    grid: { gap: space.x3, marginTop: space.x4 },
     card: {
       borderWidth: 1,
-      borderRadius: radii.md,
-      padding: space.x5,
+      borderColor: colors.lineStrong,
+      borderRadius: radii.control,
+      padding: space.x4,
       gap: space.x2,
     },
-    cardPrimary: {
-      borderColor: colors.accent,
-      backgroundColor: colors.hintWash,
-    },
-    cardSecondary: {
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-    },
-    eyebrow: { color: colors.muted, marginBottom: space.x1 },
-    eyebrowOn: { color: colors.accent, marginBottom: space.x1 },
     cardTitle: {
-      fontFamily: fonts.display,
+      fontFamily: fonts.reading,
       fontSize: t.body,
       fontWeight: "600",
       color: colors.text,
@@ -165,17 +157,15 @@ const makeStyles = (colors: Colors) =>
       fontSize: t.h3,
       fontWeight: "700",
       color: colors.text,
-      marginTop: space.x2,
+      marginTop: space.x1,
       letterSpacing: tracking(20, -0.02),
     },
-    cardAction: { marginTop: space.x3, flexDirection: "row" },
+    cardAction: { marginTop: space.x2 },
+    fullWidth: { alignSelf: "stretch" },
     exit: {
       marginTop: space.x5,
       color: colors.muted,
       lineHeight: leading(12.5, 1.6),
-      paddingTop: space.x4,
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
     },
     exitBold: { color: colors.text, fontWeight: "600" },
   });
