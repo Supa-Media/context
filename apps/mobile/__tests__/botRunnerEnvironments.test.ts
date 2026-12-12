@@ -32,7 +32,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { parseEnvironment } from "@context/shared/src/botEnvironment.cjs";
-import { checkForm, EMPTY_FORM, formOf, noteOf, summaryWords } from "../features/console/files/folderPage/areas/environments";
+import { checkForm, EMPTY_FORM, environmentsIn, formOf, noteOf, summaryWords } from "../features/console/files/folderPage/areas/environments";
 import { healthLine, workspaceWords } from "../features/console/files/folderPage/areas/runHealth";
 import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
 import { UNDO_MS } from "../features/console/files/folderPage/areas/useBotRun";
@@ -184,6 +184,7 @@ describe("environments", () => {
     expect(text).toContain("You already have an environment called Web app.");
     expect(text).toContain('"api example.com" isn\'t a host. Remove the space.');
     expect(text).toContain("Line 2 needs KEY=value.");
+    expect(strip(one("env-variables-help", container).textContent)).toBe("Bots can read these. Put API keys in Network secrets.");
     expect(one("env-save", container).getAttribute("aria-disabled")).not.toBe("true");
     expect(document.activeElement).toBe(one("env-name", container));
     expect(created).toEqual([]);
@@ -196,10 +197,51 @@ describe("environments", () => {
     expect(parseEnvironment(created[0]![1], "docs-site")).toEqual({ environment: { name: "docs-site", network: "allowlist", hosts: ["registry.npmjs.org"], repos: [], setup: "", variables: { NODE_ENV: "production" } } });
   });
 
+  test("the bot's Environment list counts each one's secrets, as the page's list does", async () => {
+    const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, environment: "web-app" }, notes: [WEB] });
+    await press(one("bot-run-row-environment", container));
+    expect(strip(one("bot-run-editor-environment", container).textContent)).toContain("Only these hosts · 2 repos · 1 secret");
+  });
+
+  test("the most used environment is listed first, then by name", () => {
+    const notes = [
+      { path: "bots/a/about.md", properties: { environment: "web-app" } },
+      { path: "bots/environments/research.md", properties: { network: "full" } },
+      { path: "bots/environments/web-app.md", properties: {} },
+      { path: "bots/environments/docs.md", properties: {} },
+    ];
+    expect(environmentsIn("bots/environments", notes).map((each) => each.name)).toEqual(["web-app", "docs", "research"]);
+  });
+
   test("the note it writes reads back as the same environment", () => {
     const form = { ...EMPTY_FORM, title: "Web app", network: "allowlist" as const, hosts: "registry.npmjs.org\n*.pypi.org", setup: "pnpm install\npnpm build", variables: "NODE_ENV=production", repos: ["example-org/web"] };
     expect(checkForm(form, [])).toEqual({});
     expect(formOf("web-app", noteOf(form))).toEqual(form);
     expect(checkForm({ ...form, variables: "API_TOKEN=abcdefghijklmnopqrstuvwxyz123456" }, []).variables).toBe("Line 1 looks like a secret. Put it in Network secrets.");
+  });
+});
+
+describe("a saved environment, opened", () => {
+  const TEXT = '---\nnetwork: allowlist\nhosts: ["registry.npmjs.org", "api.example.com"]\nrepos: ["example-org/web"]\n---\n\n## Setup\n\n```bash\npnpm install\n```\n\n## Variables\n\n```\nNODE_ENV=production\n```\n';
+  const WEB = { path: "bots/environments/web-app.md", properties: { network: "allowlist", hosts: ["registry.npmjs.org", "api.example.com"], repos: ["example-org/web"] } };
+
+  test("the editor shows its hosts, setup, variables and repositories, read from its note", async () => {
+    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB], read: async (path) => (path === WEB.path ? { text: TEXT, encrypted: false } : null) });
+    await press(one("bots-environment-web-app", container));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect((one("env-hosts", container) as HTMLTextAreaElement).value).toBe("registry.npmjs.org\napi.example.com");
+    expect((one("env-setup", container) as HTMLTextAreaElement).value).toBe("pnpm install");
+    expect((one("env-variables", container) as HTMLTextAreaElement).value).toBe("NODE_ENV=production");
+    expect(all("env-repo-example-org/web", container)).toHaveLength(1);
+  });
+
+  test("a note that can't be read is never written over with empty boxes", async () => {
+    const created: string[] = [];
+    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB], read: async () => Promise.reject(new Error("offline")), create: async (path) => created.push(path) });
+    await press(one("bots-environment-web-app", container));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await press(one("env-save", container));
+    expect(strip(one("env-panel", container).textContent)).toContain("Its note couldn't be read, so nothing is saved.");
+    expect(created).toEqual([]);
   });
 });

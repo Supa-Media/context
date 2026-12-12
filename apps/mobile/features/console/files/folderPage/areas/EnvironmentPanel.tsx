@@ -24,6 +24,9 @@ import { NEXT_RUN } from "./EnvironmentEditor";
 import { Ways } from "./RunParts";
 import type { BotRunIO } from "./useBotRunIO";
 
+const VARIABLES_HELP = "Bots can read these. Put API keys in Network secrets.";
+const UNREAD = "Its note couldn't be read, so nothing is saved. Close it and open it again.";
+
 /** Reads a note with its version and writes it back; a write with no version makes a new note. */
 export interface EnvironmentNotes {
   read(path: string): Promise<{ text: string; etag?: string } | null>;
@@ -57,26 +60,41 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
   const [errors, setErrors] = useState<FormErrors>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A saved environment is written back only once its note was read: saving the form unread would replace its hosts,
+  // setup, variables and repositories with the empty boxes.
+  const [loaded, setLoaded] = useState(isNew);
   const [repo, setRepo] = useState<string | null>(null);
   const fields = { name: useRef<TextInput>(null), hosts: useRef<TextInput>(null), variables: useRef<TextInput>(null), repos: useRef<TextInput>(null) } satisfies Record<FormField, unknown>;
   const put = (patch: Partial<EnvironmentForm>) => setForm((was) => ({ ...was, ...patch }));
 
+  // Read once per environment: the page hands in a new reader on each of its renders, and reading again would put the
+  // note's words back over what is being typed.
+  const reader = useRef(notes);
+  reader.current = notes;
   useEffect(() => {
     if (name === null) return;
     let live = true;
-    void notes.read(`${folder}/${name}.md`).then((found) => {
-      if (!live || found === null) return;
-      const read = formOf(name, found.text);
-      if (read === null) setProblem("Its note has a mistake. Saving writes it again from what is here.");
-      else setForm(read);
-      setEtag(found.etag);
-    });
+    reader.current
+      .read(`${folder}/${name}.md`)
+      .then((found) => {
+        if (!live) return;
+        if (found === null) return setProblem(UNREAD);
+        const read = formOf(name, found.text);
+        if (read === null) setProblem("Its note has a mistake. Saving writes it again from what is here.");
+        else setForm(read);
+        setEtag(found.etag);
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (live) setProblem(UNREAD);
+      });
     return () => {
       live = false;
     };
-  }, [name, folder, notes]);
+  }, [name, folder]);
 
   const save = async () => {
+    if (!loaded) return setProblem(UNREAD);
     const taken = environments.map((each) => each.name).filter((each) => each !== name);
     const found = checkForm(form, taken);
     setErrors(found);
@@ -117,7 +135,7 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
         <View>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="env-panel-back">
             <Icon name="chevronLeft" size={20} color={colors.text} />
-            <Text variant="tree">{back}</Text>
+            <Text variant="tree" style={styles.strong}>{back}</Text>
           </Pressable>
           <Text variant="tree" style={styles.pageTitle} numberOfLines={1}>{title}</Text>
         </View>
@@ -130,7 +148,11 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
         <Ways<Network> label="Network access" options={NETWORKS.map((each) => ({ id: each, label: NETWORK_LABEL[each] }))} value={form.network} onPick={(network) => put({ network })} testID="env-network" />
         <Text variant="treeMeta" style={styles.muted}>{NETWORK_HELP[form.network]}</Text>
         {form.network === "allowlist" ? (
-          <TextField ref={fields.hosts} label="Allowed hosts" multiline value={form.hosts} onChangeText={(hosts) => put({ hosts })} autoCapitalize="none" autoCorrect={false} placeholder="registry.npmjs.org" style={styles.mono} hint="One host per line." {...(errors.hosts === undefined ? {} : { error: errors.hosts })} testID="env-hosts" />
+          <View style={styles.field}>
+            {/* A box inside Network access: its name is read in the regular weight, under the section's. */}
+            <Text variant="treeMeta" style={styles.muted}>Allowed hosts</Text>
+            <TextField ref={fields.hosts} label="Allowed hosts" labelHidden multiline value={form.hosts} onChangeText={(hosts) => put({ hosts })} autoCapitalize="none" autoCorrect={false} placeholder="registry.npmjs.org" style={styles.mono} hint="One host per line." {...(errors.hosts === undefined ? {} : { error: errors.hosts })} testID="env-hosts" />
+          </View>
         ) : null}
       </View>
 
@@ -141,7 +163,11 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
 
       <TextField label="Setup script" multiline value={form.setup} onChangeText={(setup) => put({ setup })} autoCapitalize="none" autoCorrect={false} placeholder="pnpm install" style={[styles.mono, styles.tall]} hint="Runs before the bot starts, when its workspace is new or the script changed." testID="env-setup" />
 
-      <TextField ref={fields.variables} label="Variables" multiline value={form.variables} onChangeText={(variables) => put({ variables })} autoCapitalize="none" autoCorrect={false} placeholder="KEY=value" style={styles.mono} hint="Bots can read these. Put API keys in Network secrets." {...(errors.variables === undefined ? {} : { error: errors.variables })} testID="env-variables" />
+      <View style={styles.field}>
+        <TextField ref={fields.variables} label="Variables" multiline value={form.variables} onChangeText={(variables) => put({ variables })} autoCapitalize="none" autoCorrect={false} placeholder="KEY=value" style={styles.mono} {...(errors.variables === undefined ? { hint: VARIABLES_HELP } : { error: errors.variables })} testID="env-variables" />
+        {/* The field draws its error in the hint's place; where secrets go still has to be said beside the mistake. */}
+        {errors.variables === undefined ? null : <Text variant="treeMeta" style={styles.muted} testID="env-variables-help">{VARIABLES_HELP}</Text>}
+      </View>
 
       <View style={styles.block}>
         <Text variant="eyebrow">Repositories</Text>
@@ -183,8 +209,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { gap: space.x5 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    title: { flexGrow: 1, flexShrink: 1, fontSize: pointerType.lede, fontWeight: "600" },
-    pageTitle: { fontSize: pointerType.h3, fontWeight: "600", paddingVertical: space.x1 },
+    title: { flexGrow: 1, flexShrink: 1, fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
+    pageTitle: { fontSize: pointerType.h3, fontWeight: "600", paddingVertical: space.x1, color: colors.text },
+    strong: { color: colors.text },
+    field: { gap: space.x1 },
     back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
     iconButton: { padding: space.x1, borderRadius: radii.sm },
     block: { gap: space.x2 },
