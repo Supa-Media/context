@@ -20,21 +20,42 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../design/components/Button";
 import { TextField } from "../design/components/Input";
-import { Pill, type PillTone } from "../design/components/Pill";
+import { StatusWords, type StatusTone } from "../design/components/StatusWords";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { pointerType as t, radii } from "../design/tokens";
-import { blocker, describeInvite, dots, sendError, UNDO_SHOWN_MS, type Tone } from "./invites";
+import { blocker, describeInvite, menuDetail, sendError, UNDO_SHOWN_MS, type MyInvites, type Tone } from "./invites";
 
 type Notice = { tone: "ok" | "error"; text: string; undo?: Id<"referralInvites"> };
 
 export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
-  const styles = useThemedStyles(makeStyles);
   const mine = useQuery(api.functions.referrals.mine, {});
   const send = useMutation(api.functions.referrals.send);
   const cancel = useMutation(api.functions.referrals.cancel);
   const undoCancel = useMutation(api.functions.referrals.undoCancel);
+  return <InviteFriendsView onClose={onClose} mine={mine} send={send} cancel={cancel} undoCancel={undoCancel} />;
+}
+
+/**
+ * The dialog with its server calls passed in, so a fixture can draw every state
+ * without a Convex client. `InviteFriendsDialog` is the only caller and wires
+ * the real queries and mutations.
+ */
+export function InviteFriendsView({
+  onClose,
+  mine,
+  send,
+  cancel,
+  undoCancel,
+}: {
+  onClose: () => void;
+  mine: MyInvites | null | undefined;
+  send: (args: { email: string }) => Promise<{ status: string }>;
+  cancel: (args: { inviteId: Id<"referralInvites"> }) => Promise<{ changed: boolean }>;
+  undoCancel: (args: { inviteId: Id<"referralInvites"> }) => Promise<{ changed: boolean }>;
+}) {
+  const styles = useThemedStyles(makeStyles);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -47,6 +68,8 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
   }, [notice]);
 
   const stop = mine === undefined || mine === null ? null : blocker(mine);
+  // None while invites are locked or paused: the blocker line says why, so no "N left" above it.
+  const badge = menuDetail(mine);
   const canSend = mine !== undefined && mine !== null && stop === null && email.trim().length > 3 && !busy;
 
   async function submit() {
@@ -89,15 +112,7 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
       title="Invite friends"
       onClose={onClose}
       testID="invite-friends"
-      badge={
-        mine ? (
-          <View style={styles.dots} accessibilityLabel={`${mine.left} of ${mine.total} left`}>
-            {dots(mine).map((used, index) => (
-              <View key={index} style={[styles.dot, used ? styles.dotUsed : null, mine.locked ? styles.dotLocked : null]} />
-            ))}
-          </View>
-        ) : null
-      }
+      badge={badge === undefined ? null : <Text variant="meta" testID="invite-left">{badge}</Text>}
     >
       <Text variant="hint">Each invite works for one email, for 14 days.</Text>
 
@@ -129,7 +144,7 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
           <Button
             label={busy ? "Sending…" : "Send invite"}
             onPress={() => void submit()}
-            variant="dialogPrimary"
+            kind="primary"
             disabled={!canSend}
             testID="invite-send"
           />
@@ -159,7 +174,7 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
                   </Text>
                   <Text variant="hint">{said.sub}</Text>
                 </View>
-                <Pill tone={pillToneOf(said.tone)}>{said.pill}</Pill>
+                <StatusWords tone={inviteToneOf(said.tone)}>{said.pill}</StatusWords>
                 {invite.status === "pending" ? (
                   <TextLink
                     label="Cancel"
@@ -176,22 +191,18 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
       ) : null}
 
       <DialogActions>
-        <Button label="Done" onPress={onClose} variant="dialog" />
+        <Button label="Done" kind="quiet" onPress={onClose} testID="invite-done" />
       </DialogActions>
     </Dialog>
   );
 }
 
-function pillToneOf(tone: Tone): PillTone {
-  return tone === "positive" ? "ok" : tone === "attention" ? "warn" : tone === "negative" ? "crit" : "neutral";
+function inviteToneOf(tone: Tone): StatusTone {
+  return tone === "positive" ? "ok" : tone === "attention" ? "waiting" : tone === "negative" ? "blocked" : "done";
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    dots: { flexDirection: "row", gap: 6, marginLeft: "auto" },
-    dot: { width: 12, height: 12, borderRadius: radii.sm, borderWidth: 1.5, borderColor: colors.accent },
-    dotUsed: { backgroundColor: colors.accent },
-    dotLocked: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
     field: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     emailField: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
     blocker: { fontSize: t.ui, color: colors.text2 },

@@ -527,23 +527,23 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   note: { marginTop: 6 },
 
   groupHint: { marginTop: 6 },
-  options: { marginTop: 10, gap: 8 },
+  options: { marginTop: 6 },
+  // A plain row on a hairline, as the approved mock draws one-of-a-few choices: the pick is
+  // the filled ink radio and the bolder words, never a tinted box (Verifier, Dec 10, 2026).
   choice: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 11,
     paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
   },
-  choiceHover: { borderColor: colors.lineStrong, backgroundColor: colors.surface3 },
-  choiceOn: { borderColor: colors.accent, backgroundColor: colors.accentDim },
+  choiceHover: { backgroundColor: colors.surface2 },
+  choiceOn: {},
   choiceDisabled: { opacity: 0.45 },
   choiceText: { flex: 1, minWidth: 0 },
-  choiceLabelOn: { color: colors.accentText },
+  choiceLabelOn: { color: colors.text, fontWeight: "600" },
   choiceDetail: { marginTop: 3 },
   radio: {
     width: 16,
@@ -555,12 +555,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     justifyContent: "center",
     marginTop: 2,
   },
-  radioOn: { borderColor: colors.accent },
+  radioOn: { borderColor: colors.text },
   radioPip: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.text,
   },
 
   // Square where the radio is round, so "one of these" and "any of these" are
@@ -575,7 +575,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     justifyContent: "center",
     marginTop: 2,
   },
-  tickOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  tickOn: { borderColor: colors.text, backgroundColor: colors.text },
   tickMark: {
     width: 8,
     height: 8,
