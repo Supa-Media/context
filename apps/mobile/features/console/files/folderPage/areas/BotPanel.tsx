@@ -228,8 +228,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       </View>
 
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27): one word, why, and its one fix. */}
-      <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} lastCallAt={hookRow?.lastCallAt ?? null} />
-      {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
+      <View style={styles.top}>
+        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} lastCallAt={hookRow?.lastCallAt ?? null} />
+        {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
+      </View>
 
       <View style={styles.tabs}>
         <ViewSwitch options={tabs} value={tab} onChange={setTab} label="Bot details" optionTestID={(value) => `bot-panel-tab-${value}`} />
@@ -376,6 +378,7 @@ const makeStyles = (colors: Colors) =>
     iconButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
     body: { gap: space.x1 },
+    top: { gap: space.x2 },
     tabs: { borderBottomWidth: 1, borderBottomColor: colors.line },
     week: { alignSelf: "flex-start", paddingBottom: space.x1 },
     line: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 32 },

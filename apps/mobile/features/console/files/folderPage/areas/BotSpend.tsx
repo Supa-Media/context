@@ -129,7 +129,7 @@ export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     spend: { gap: space.x1 },
-    limit: { gap: 2, paddingBottom: space.x2 },
+    limit: { gap: 2 },
     amountRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
     amount: { color: colors.text, fontWeight: "600" },
     of: { color: colors.text2, flexShrink: 1, minWidth: 0 },
