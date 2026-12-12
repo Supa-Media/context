@@ -12,7 +12,7 @@ const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "f
 const MAX_BYTES = 4096;
 
 const KEYS = {
-  "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent"],
+  "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
   "/status": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
   "/login/start": ["workspaceId", "bot"],
@@ -49,7 +49,9 @@ export function askOf(path, text) {
     const item = itemOf(body.item);
     if (item === null) return null;
     const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
-    return { ...ask, owner: body.owner, botName, item, urgent: body.urgent === true };
+    // The card's batch window: a whole number of minutes from 1 to 30, or left out for the default.
+    if (body.batchMinutes !== undefined && !(Number.isInteger(body.batchMinutes) && body.batchMinutes >= 1 && body.batchMinutes <= 30)) return null;
+    return { ...ask, owner: body.owner, botName, item, urgent: body.urgent === true, ...(body.batchMinutes === undefined ? {} : { batchMinutes: body.batchMinutes }) };
   }
   if (path === "/raise") {
     if (typeof body.usd !== "number" || !Number.isFinite(body.usd) || body.usd <= 0 || body.usd > 100) return null;

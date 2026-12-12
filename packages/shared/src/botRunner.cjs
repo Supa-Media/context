@@ -14,6 +14,8 @@
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
+ * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
+ *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
  * Pure and dependency-free.
  */
@@ -28,6 +30,10 @@ const CLAUDE_SIGN_IN = BILLINGS[0];
 const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
 const DEFAULT_DAILY_LIMIT = 10;
 const MAX_DAILY_LIMIT = 1000;
+/** A mail batch window, in whole minutes, and the one a card with none gets. */
+const MIN_BATCH_MINUTES = 1;
+const MAX_BATCH_MINUTES = 30;
+const DEFAULT_BATCH_MINUTES = 15;
 /** What "Raise for today" adds. */
 const RAISE_STEP = 5;
 
@@ -69,6 +75,12 @@ function dollars(value) {
   return Math.round(raw * 100) / 100;
 }
 
+/** A batch window from a card line (`5`, `"15"`): a whole number of minutes from 1 to 30, or null. */
+function batchMinutesOf(value) {
+  const raw = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value.trim()) : NaN;
+  return Number.isInteger(raw) && raw >= MIN_BATCH_MINUTES && raw <= MAX_BATCH_MINUTES ? raw : null;
+}
+
 /**
  * The card's run settings, every field read with its default. `props` is the card's front matter. The model falls
  * back to the billing's default when the card names one its billing can't pay for.
@@ -83,7 +95,8 @@ function runSettings(props) {
   const model = named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
   const plan = billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
-  return { runsOn, harness, model, billing, plan, dailyLimit };
+  const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
+  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes };
 }
 
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
@@ -133,12 +146,16 @@ module.exports = {
   DEFAULT_DAILY_LIMIT,
   MAX_DAILY_LIMIT,
   RAISE_STEP,
+  MIN_BATCH_MINUTES,
+  MAX_BATCH_MINUTES,
+  DEFAULT_BATCH_MINUTES,
   HARNESS_LABEL,
   BILLING_LABEL,
   PLAN_LABEL,
   modelOf,
   providerOf,
   dollars,
+  batchMinutesOf,
   runSettings,
   runsOnCloudflare,
   costOf,

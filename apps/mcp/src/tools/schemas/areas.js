@@ -54,6 +54,10 @@ export function areaToolDefinitions() {
                 description: "Its cap in each area it holds: the whole percent of its weekly usage that area may spend (left out for no cap). Replaces the list; an area not on it, or null, has no cap.",
                 items: { type: "object", properties: { area: { type: "string" }, cap: { type: "number" } }, required: ["area"], additionalProperties: false },
               },
+              batch_minutes: {
+                type: ["integer", "null"],
+                description: "On the Cloudflare runner, how many minutes its mail waits so a burst becomes one run: 1 to 30; null for the default, 15. A person's line skips the wait. Only the bot's own person sets it.",
+              },
             },
             required: ["name"],
             additionalProperties: false,
@@ -113,7 +117,7 @@ export function areaToolDefinitions() {
           bot_run: {
             type: "object",
             description:
-              "A bot's Run and Spend, for its own person. Its run settings (runs on, harness, model, billing, plan, daily_limit) are lines on its card: change them with write. Needs no area.",
+              "A bot's Run and Spend, for its own person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes) are lines on its card: change them with write, or batch_minutes with bot. Needs no area.",
             properties: {
               op: { type: "string", enum: ["status", "raise", "key", "login-start", "login-finish"], description: "key answers a link where the person pastes the bot's API key; the key never passes through you." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },

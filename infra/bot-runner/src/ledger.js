@@ -8,10 +8,19 @@
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 
-const { costOf, spendDay } = botRunner;
+const { costOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
 
-/** Items wait this long so a burst of mail becomes one run. A person's line or an interrupt skips the wait. */
-export const BATCH_MS = 10 * 60 * 1000;
+/**
+ * Items wait this long so a burst of mail becomes one run, unless the bot's card sets `batch_minutes` (1 to 30). A
+ * person's line or an interrupt skips the wait.
+ */
+export const BATCH_MS = DEFAULT_BATCH_MINUTES * 60 * 1000;
+
+/** The card's batch window in milliseconds, or the default for a missing or malformed one. */
+export function batchMsOf(minutes) {
+  const valid = batchMinutesOf(minutes);
+  return valid === null ? BATCH_MS : valid * 60 * 1000;
+}
 /** A run is stopped after 45 minutes; the poll checks on it this often. */
 export const RUN_SECONDS = 45 * 60;
 export const POLL_MS = 30 * 1000;
@@ -79,13 +88,14 @@ export function enqueue(queue, item) {
 
 /**
  * When the next run starts, given the alarm already set (or null). An urgent item starts it now; any other keeps a set
- * alarm or waits `BATCH_MS`. A bot that is running or paused is not started by mail: its own poll picks the queue up.
+ * alarm or waits the bot's batch window (`batchMs`, `BATCH_MS` by default). A bot that is running or paused is not
+ * started by mail: its own poll picks the queue up.
  */
-export function nextAlarm({ now, urgent, current, state }) {
+export function nextAlarm({ now, urgent, current, state, batchMs = BATCH_MS }) {
   if (state === "running" || state === "finishing") return current;
   if (state === "paused") return current ?? now + PAUSED_RECHECK_MS;
   if (urgent) return now;
-  return current ?? now + BATCH_MS;
+  return current ?? now + batchMs;
 }
 
 /**

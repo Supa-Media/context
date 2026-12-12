@@ -6,8 +6,8 @@
  *
  * What goes over: the bot's mail name, its person's handle and name, and the item's kind and note path, never a line
  * of mail. A bot that is running gets the item at once: its orchestrator hands it to a helper. Otherwise the runner
- * batches items for 10 minutes (a person's line or an interrupt skips the wait) and starts one run for them; the run
- * reads the mail itself through Context.
+ * batches items for the card's `batch_minutes` (15 when it has none; a person's line or an interrupt skips the wait)
+ * and starts one run for them; the run reads the mail itself through Context. A batch that finds no mail starts nothing.
  */
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
@@ -15,7 +15,7 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { cardName, cardOwner } = botFolders;
-const { runsOnCloudflare } = botRunner;
+const { runSettings, runsOnCloudflare } = botRunner;
 
 const word = (value, max = 300) => (typeof value === "string" ? value.slice(0, max) : undefined);
 
@@ -57,5 +57,6 @@ export function viaRunner(env, workspaceId, message, cardOfMail) {
     botName: cardName(card) || message.bot,
     item: itemOf(message),
     urgent: urgentOf(message),
+    batchMinutes: runSettings(card.props).batchMinutes,
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
 }

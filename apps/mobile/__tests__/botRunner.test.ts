@@ -194,6 +194,29 @@ describe("the panel", () => {
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["daily_limit", "25"]]]]);
   });
 
+  test("Mail batch shows the card's window (15 min when it has none) and writes batch_minutes; out of range is refused", async () => {
+    const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
+    expect(strip(one("bot-run-value-batch", container).textContent)).toBe("15 min");
+    await press(one("bot-run-row-batch", container));
+    expect(strip(one("bot-run-editor-batch", container).textContent)).toContain("A message from a person starts the run at once.");
+    await type(one("bot-run-batch-field", container), "45");
+    await press(one("bot-run-batch-save", container));
+    expect(writes).toEqual([]);
+    expect(strip(one("bot-run-editor-batch", container).textContent)).toContain("Use a whole number from 1 to 30.");
+    // The field itself carries the error: red edge, aria-invalid, and the message once.
+    expect(one("bot-run-batch-field", container).getAttribute("aria-invalid")).toBe("true");
+    expect(strip(one("bot-run-editor-batch", container).textContent).split("Use a whole number").length).toBe(2);
+    await type(one("bot-run-batch-field", container), "5");
+    await press(one("bot-run-batch-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["batch_minutes", "5"]]]]);
+
+    const set = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, batch_minutes: "5" } });
+    expect(strip(one("bot-run-value-batch", set.container).textContent)).toBe("5 min");
+    // A self-hosted bot batches nothing here, so it has no such row.
+    const self = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    expect(all("bot-run-row-batch", self.container)).toHaveLength(0);
+  });
+
   test("picking a model and saving writes the card's model line", async () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 4.2)) });
     expect(strip(one("bot-run-value-model", container).textContent)).toBe("Claude Sonnet 5.5");
