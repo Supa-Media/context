@@ -22,7 +22,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { Button, Card, Pill, Text, TextField, leading, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, Skeleton, useCompact } from "./AdminKit";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { messageFor } from "./SecretDialogs";
 import { joinedLabel, phoneSentence, roleLabel, type PersonRole, type PhoneResult } from "./people";
 
@@ -30,10 +30,10 @@ import { joinedLabel, phoneSentence, roleLabel, type PersonRole, type PhoneResul
 const SEARCH_PAUSE_MS = 250;
 
 const VIEWS = [
-  { key: "active", label: "People" },
-  { key: "archived", label: "Archived" },
+  { value: "active", label: "People" },
+  { value: "archived", label: "Archived" },
 ] as const;
-type PeopleView = (typeof VIEWS)[number]["key"];
+type PeopleView = (typeof VIEWS)[number]["value"];
 
 interface Person {
   userId: Id<"users">;
@@ -79,7 +79,7 @@ export function PeopleSection() {
         autoCorrect={false}
         testID="admin-people-search"
       />
-      <Segments options={VIEWS} value={view} onChange={setView} label="Which accounts" testID="admin-people-view" />
+      <ViewSwitch options={VIEWS} value={view} onChange={setView} label="Which accounts" wrap testID="admin-people-view" />
       {people === undefined ? (
         <View style={styles.list}>
           <Skeleton width="100%" height={140} />

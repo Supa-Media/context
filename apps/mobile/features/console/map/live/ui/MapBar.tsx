@@ -2,7 +2,8 @@ import { StyleSheet, View } from "react-native";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles } from "../../../../design/theme";
 import type { MapPageState } from "../hooks/useMapPage";
-import { Chip, LiveDot, Segmented } from "./controls";
+import { ViewSwitch } from "../../../../design/components/ViewSwitch";
+import { Chip, LiveDot } from "./controls";
 import { SettingsButton } from "./MapDock";
 
 /**
@@ -23,17 +24,19 @@ export function MapBar({ page, onSettings }: { page: MapPageState; onSettings: (
       ) : null}
       <View style={styles.phoneRow}>
         {page.many ? (
-          <Segmented
-            label="Which workspaces"
-            value={page.scope}
-            onChange={page.setScope}
-            testID="map-scope"
-            grow={1.25}
-            options={[
-              { value: "one", label: "This one" },
-              { value: "all", label: "All" },
-            ]}
-          />
+          <View style={styles.scope}>
+            <ViewSwitch
+              role="radiogroup"
+              label="Which workspaces"
+              value={page.scope}
+              onChange={page.setScope}
+              testID="map-scope"
+              options={[
+                { value: "one", label: "This one" },
+                { value: "all", label: "All" },
+              ]}
+            />
+          </View>
         ) : null}
         <SettingsButton open={false} onPress={onSettings} />
       </View>
@@ -47,4 +50,6 @@ const makeStyles = () =>
     // and tracks that share a row by `flexBasis: 0` have no width of their own.
     phone: { alignSelf: "stretch", gap: space.x2, paddingHorizontal: space.x4, paddingTop: space.x2, paddingBottom: space.x2 },
     phoneRow: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    // The workspaces' words take a larger share of the row beside the gear.
+    scope: { flexGrow: 1.25 },
   });

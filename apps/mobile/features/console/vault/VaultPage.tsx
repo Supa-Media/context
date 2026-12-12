@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { Text } from "../../design/components/Text";
-import { type Colors, useThemedStyles } from "../../design/theme";
-import { fonts, leading, space, touchType, tracking } from "../../design/tokens";
+import { PageTitle } from "../../design/components/PageTitle";
+import { useThemedStyles } from "../../design/theme";
+import { space } from "../../design/tokens";
 import { DocumentPage } from "../panes/browsePane/DocumentPage";
 import { PhoneBack } from "../home/PhoneBack";
 import { VaultList } from "./VaultList";
@@ -24,9 +24,9 @@ export function VaultPage({ workspaceId }: { workspaceId: string }) {
   return (
     <View style={styles.page} testID="vault-page" onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
       {deep ? null : (
-        <Text role="heading" aria-level={1} style={styles.title} testID="vault-page-title">
+        <PageTitle compact level={1} testID="vault-page-title">
           Vault
-        </Text>
+        </PageTitle>
       )}
       {actions === null ? null : (
         <VaultList key={workspaceId} actions={actions} layoutWidth={width || 360} onDepth={setVaultDeep} />
@@ -58,16 +58,7 @@ export function VaultTopLeft({ children }: { children: React.ReactNode }) {
   return <PhoneBack levels={[{ folder: null, label: "Notes", view: "inbox" }]} onGo={route.closeVault} />;
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
     page: { paddingTop: space.x2, paddingBottom: space.x8, gap: space.x3 },
-    // 34pt, as the Notes page's title (`home/PhoneHome.tsx`).
-    title: {
-      fontFamily: fonts.display,
-      fontSize: touchType.page,
-      lineHeight: leading(touchType.page, 1.12),
-      fontWeight: "700",
-      letterSpacing: tracking(34, -0.02),
-      color: colors.text,
-    },
   });

@@ -32,7 +32,7 @@ import { AgentChart } from "./AgentChart";
 import { IndexesView, useIndexesAttention } from "./IndexesView";
 import { NoteIdsView } from "./NoteIdsView";
 import { whenLabel } from "./agent";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import {
   SEARCH_RETENTION_DAYS,
   SEARCH_VIEWS,
@@ -50,10 +50,10 @@ import { formatCount } from "./report";
 
 export type SearchSubview = "indexes" | "notes" | "speed";
 
-export const SEARCH_SUBVIEWS: readonly { key: SearchSubview; label: string }[] = [
-  { key: "indexes", label: "Indexes" },
-  { key: "notes", label: "Notes by id" },
-  { key: "speed", label: "Speed" },
+export const SEARCH_SUBVIEWS: readonly { value: SearchSubview; label: string }[] = [
+  { value: "indexes", label: "Indexes" },
+  { value: "notes", label: "Notes by id" },
+  { value: "speed", label: "Speed" },
 ];
 
 /**
@@ -67,12 +67,15 @@ export function SearchSection({ view, onView }: { view?: SearchSubview; onView?:
   const attention = useIndexesAttention();
   return (
     <View style={styles.section} testID="admin-search">
-      <Segments
-        options={SEARCH_SUBVIEWS}
+      <ViewSwitch
+        options={SEARCH_SUBVIEWS.map((entry) => ({
+          ...entry,
+          count: entry.value === "indexes" && attention ? attention : null,
+        }))}
         value={shown}
         onChange={(next) => (onView ? onView(next) : setOwn(next))}
-        counts={(key) => (key === "indexes" && attention ? attention : null)}
         label="Search"
+        wrap
         testID="admin-search-subview"
       />
       {shown === "indexes" ? (
@@ -101,7 +104,7 @@ function SpeedView() {
   return (
     <View style={styles.section} testID="admin-search-speed">
       <View style={styles.filters}>
-        <Segments options={SEARCH_WINDOWS} value={days} onChange={setDays} label="Window" testID="admin-search-days" />
+        <ViewSwitch options={SEARCH_WINDOWS.map((entry) => ({ value: entry.key, label: entry.label }))} value={days} onChange={setDays} label="Window" wrap testID="admin-search-days" />
         <TextField
           label="Workspace"
           labelHidden
