@@ -7,7 +7,6 @@ import { writeClipboard } from "../design/clipboard";
 import { ViewSwitch } from "../console/files/folderPage/Head";
 import type { FolderPageView } from "../console/files/folderPage/model";
 import { Button } from "../design/components/Button";
-import { writeClipboard } from "../design/clipboard";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { fonts, leading, pointerType as t, space } from "../design/tokens";
 import { PLATFORM_ORIGIN } from "../site/host";
@@ -217,7 +216,6 @@ const makeStyles = (colors: Colors) =>
     aside: { marginTop: 20 },
     // A flat section: a hairline above it, no box, no fill, no radius.
     agent: { marginTop: space.x7, paddingTop: space.x7, gap: space.x3, borderTopWidth: 1, borderTopColor: colors.line },
-    agentHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
     agentTitle: { fontFamily: fonts.body, fontSize: t.h3, fontWeight: "600", color: colors.text },
     prompt: { fontFamily: fonts.mono, fontSize: t.meta, lineHeight: leading(t.meta, 1.6), color: colors.text2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radii.sm, padding: 12 },
     foot: { marginTop: 24, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
