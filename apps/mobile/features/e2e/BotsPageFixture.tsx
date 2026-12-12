@@ -8,6 +8,7 @@ import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
 import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
 import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
+import { withMail } from "../console/mailPage/MailThread";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared
@@ -78,6 +79,13 @@ const ENV_NOTES = (): ListNote[] =>
         { path: "bots/environments/research.md", properties: { network: "full" } },
       ];
 
+/** Ada's mail with Architect, holding the Refresh she sent it this morning: the panel says when it last went. */
+const ARCHITECT_MAIL = "bots/architect/mail/ada.md";
+const REFRESHED = (() => {
+  const sent = withMail("", "@ada", "Please refresh your Context setup: your card, picture and relay.");
+  return "text" in sent ? sent.text : "";
+})();
+
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
 function fakeRunIO(): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
@@ -110,9 +118,10 @@ const NOTES = (): ListNote[] => [
   { path: "areas/about.md", properties: { agents: CARDS.map(([, name]) => name) } },
   ...CARDS.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "architect" || slug === "pipeline") ? { environment: "web-app" } : {}) },
+    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
+  { path: ARCHITECT_MAIL, properties: {} },
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
   { path: "areas/devops/about.md", properties: { owner: "Pipeline" } },
@@ -129,6 +138,8 @@ export function BotsPageFixture() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const [notes, setNotes] = useState(NOTES);
+  // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
+  const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT, [ARCHITECT_MAIL]: REFRESHED }));
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
   // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
   const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
@@ -156,22 +167,28 @@ export function BotsPageFixture() {
         else properties[key] = value;
         return [...was.filter((note) => note.path !== path), { path, properties } as ListNote];
       });
+    const create = async (path: string, text: string) => {
+      setBodies((was) => ({ ...was, [path]: text }));
+      setNotes((was) => (was.some((note) => note.path === path) ? was : [...was, { path, properties: {} } as ListNote]));
+    };
     return {
-      workspaceId: "ws_fixture",
+      // No workspace: the panels read and write through what this fixture hands them, never a gateway it has not got.
+      workspaceId: "",
+      tasks: { io: { create }, say: () => {}, refresh: () => {} },
       seat: seatIO,
       ...(botRun === undefined ? {} : { botRun }),
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
         load: async () => ({ notes, complete: true }),
-        readBody: async (path: string) => (ENV_TEXT[path] === undefined ? null : { text: ENV_TEXT[path], encrypted: false }),
+        readBody: async (path: string) => (bodies[path] === undefined ? null : { text: bodies[path], encrypted: false }),
         searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
         readPicture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
         setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
       },
     } as unknown as FolderPageHost;
-  }, [notes, seatIO, botRun]);
+  }, [notes, bodies, seatIO, botRun]);
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
       <View style={styles.inner}>
