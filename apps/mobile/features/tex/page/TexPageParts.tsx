@@ -55,7 +55,8 @@ export function T({
   serif = false,
   mono = false,
   line,
-  upper = false,
+  // Kept so callers need no change: section labels are sentence case now (UI guide, call 5), never capitals.
+  upper: _upper = false,
   numberOfLines,
   selectable,
   style,
@@ -91,7 +92,6 @@ export function T({
           fontFamily: mono ? fonts.mono : serif ? fonts.reading : fonts.body,
           lineHeight: Math.round(size * (line ?? 1.5)),
         },
-        upper ? { textTransform: "uppercase", letterSpacing: size * 0.05 } : null,
         style,
       ]}
     >
@@ -293,7 +293,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 10,
     },
     think: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
-    hint: { backgroundColor: colors.accentDim, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12 },
+    hint: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12 },
   });
 
 /** The styles the page's own sections share, for the screens. */

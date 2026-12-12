@@ -11,11 +11,12 @@
 
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -23,16 +24,15 @@ import { agoLabel, timeLabel } from "../../mail/model";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
-import { OwnerFace, type Face } from "../Glyphs";
+import type { Face } from "../Glyphs";
 import { firstMailNote, type Thread } from "./areaMail";
 import { botMailNote, cardFacts, mailOfBot, routinesOfBot, type Bot, type Conversation } from "./bots";
 import { BotSetup } from "./BotSetup";
-import { HealthWord, MailCounts, cardPresence, useBotHealth, useBotFeedback, useBotMail, useBotScorecard } from "./botHealth";
+import { MailCounts, cardPresence, mailWords, useBotHealth, useBotFeedback, useBotMail, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";
-import { BotHelpers } from "./BotHelpers";
+import { BotFace, BotHelpers, healthTone } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName";
-import { StatusWords } from "../../../../design/components/StatusWords";
 import { runOfCard } from "./runSetup";
 import { BotSpend } from "./BotSpend";
 import { BotRunRows } from "./BotRunRows";
@@ -65,6 +65,19 @@ export interface BotPanelProps {
   run?: BotRunIO;
 }
 
+/** One fact: a 72-wide muted label, its value in text colour, and a hairline under the row. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.fact}>
+      <Text variant="treeMeta" style={styles.factLabel}>
+        {label}
+      </Text>
+      <View style={styles.factValue}>{children}</View>
+    </View>
+  );
+}
+
 type Tab = "activity" | "works" | "routines" | "mail";
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: "activity", label: "Activity" },
@@ -73,7 +86,26 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: "mail", label: "Mail" },
 ];
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run }: BotPanelProps) {
+export function BotPanel({
+  bot,
+  root,
+  notes,
+  conversations,
+  threads,
+  width,
+  canEdit,
+  me,
+  faceOf,
+  label,
+  create,
+  io,
+  workspace,
+  workspaceId,
+  chooseMany,
+  open,
+  onClose,
+  run,
+}: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [tab, setTab] = useState<Tab>("activity");
@@ -140,7 +172,13 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     if (hasMine && io === undefined) return openMail(mine);
     setRefreshing(true);
     try {
-      const sentNow = await refreshBot(bot, { me, ...(workspace === undefined ? {} : { workspace }), exists: hasMine, create, ...(io === undefined ? {} : { io }) });
+      const sentNow = await refreshBot(bot, {
+        me,
+        ...(workspace === undefined ? {} : { workspace }),
+        exists: hasMine,
+        create,
+        ...(io === undefined ? {} : { io }),
+      });
       if ("error" in sentNow) return setProblem(sentNow.error);
       if (sentNow.started) {
         noteStarted(sentNow.path);
@@ -162,13 +200,13 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   return (
     <View style={[styles.panel, { width }]} testID="bot-panel">
       <View style={styles.head}>
-        <OwnerFace face={faceOf(bot.name)} size={36} />
+        <BotFace face={faceOf(bot.name)} size={24} />
         <View style={styles.headText}>
           <Text variant="tree" style={styles.title} numberOfLines={1}>
             {bot.name}
           </Text>
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-            {`${(botLabel(bot.card.bot) || "Bot")}${bot.whose ? ` · ${bot.whose}'s` : ""}`}
+            {`${botLabel(bot.card.bot) || "Bot"}${bot.whose ? ` · ${bot.whose}'s` : ""}`}
           </Text>
         </View>
         <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
@@ -178,28 +216,54 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27: "see the health of each bot at a glance,
           even if I dont own the bot"). */}
       {/* Its card's facts sit under its health, and show while its health is still being read. */}
-      <View style={styles.health} testID="bot-panel-health">
+      {/* Label and value rows, no box: the status, its last check, its routines and mail, then how it runs. */}
+      <View testID="bot-panel-health">
         {/* At its daily limit the runner paused it and mailed its person (`projects/bot-runner`). */}
         {live?.run.state === "paused" ? (
-          <StatusWords tone="waiting" variant="tree" testID="bot-run-paused">
-            Paused at limit, owner mailed
-          </StatusWords>
+          <Fact label="Run">
+            <StatusWords tone="waiting" variant="tree" testID="bot-run-paused">
+              Paused at limit, owner mailed
+            </StatusWords>
+          </Fact>
         ) : null}
         {health === undefined ? null : (
           <>
-            {live?.run.state === "paused" ? null : <HealthWord health={health} strong />}
-            <Text variant="treeMeta" style={styles.healthWhy}>{health.why}</Text>
-            {health.routines === null ? null : <Text variant="treeMeta" style={styles.healthWhy}>{health.routines}</Text>}
-            <View style={styles.indent}>
-              <MailCounts mail={waiting} testID="bot-panel-mail" />
-            </View>
+            {live?.run.state === "paused" ? null : (
+              <Fact label="Status">
+                <StatusWords tone={healthTone(health.tone)} variant="tree" accessibilityLabel={health.word}>
+                  {health.word}
+                </StatusWords>
+              </Fact>
+            )}
+            <Fact label="Last check">
+              <Text variant="tree" style={styles.value}>
+                {health.why.replace(/^Last check /, "")}
+              </Text>
+            </Fact>
+            {health.routines === null ? null : (
+              <Fact label="Routines">
+                <Text variant="tree" style={styles.value}>
+                  {health.routines}
+                </Text>
+              </Fact>
+            )}
+            {/* No empty row: Mail shows only when there is mail to count. */}
+            {mailWords(waiting) === null ? null : (
+              <Fact label="Mail">
+                <MailCounts mail={waiting} testID="bot-panel-mail" />
+              </Fact>
+            )}
           </>
         )}
-        <Text variant="treeMeta" style={[styles.healthWhy, health === undefined && styles.noIndent]} testID="bot-panel-card">
-          {live !== null && settings.runsOn === "cloudflare" ? "Runs on Cloudflare" : facts.runs}
-          {facts.backup === null ? " · No backup" : facts.backupRefused === null ? ` · Backup ${facts.backup}` : null}
-          {facts.backupRefused === null ? null : <Text variant="treeMeta" style={styles.warn}>{` · Backup ${facts.backup} ignored: ${facts.backupRefused}`}</Text>}
-        </Text>
+        <Fact label="Runs">
+          <Text variant="tree" style={styles.value} testID="bot-panel-card">
+            {live !== null && settings.runsOn === "cloudflare" ? "Runs on Cloudflare" : facts.runs}
+            {facts.backup === null ? " · No backup" : facts.backupRefused === null ? ` · Backup ${facts.backup}` : null}
+            {facts.backupRefused === null ? null : (
+              <Text variant="tree" style={styles.warn}>{` · Backup ${facts.backup} ignored: ${facts.backupRefused}`}</Text>
+            )}
+          </Text>
+        </Fact>
         {live === null ? null : <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} />}
       </View>
 
@@ -211,7 +275,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
       <View style={styles.lockRow}>
         <Text variant="treeMeta" style={styles.lock} testID="bot-panel-whose">
-          {bot.mine ? "Yours: only you change its setup, where it works and its caps." : `Only ${bot.whose || "its person"} changes its setup, where it works and its caps.`}
+          {bot.mine
+            ? "Yours: only you change its setup, where it works and its caps."
+            : `Only ${bot.whose || "its person"} changes its setup, where it works and its caps.`}
         </Text>
         {/* Refresh is mail to the bot: with no webhook and no check-ins nothing would reach it. */}
         {canWrite && health?.state !== "not set up" ? (
@@ -234,12 +300,22 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         cardPath={bot.card.path}
         chooseMany={chooseMany}
         cloud={live !== null && settings.runsOn === "cloudflare"}
-        {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
+        {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} /> })}
+        {...(workspace === undefined ? {} : { workspace })}
+        {...(workspaceId === undefined ? {} : { workspaceId })}
+      />
 
       <View style={styles.tabs} role="tablist">
         {TABS.map((each) => (
-          <Pressable key={each.id} role="tab" aria-selected={tab === each.id} onPress={() => setTab(each.id)} style={[styles.tab, tab === each.id && styles.tabOn]} testID={`bot-panel-tab-${each.id}`}>
-            <Text variant="treeMeta" style={tab === each.id ? styles.tabWordOn : styles.muted}>
+          <Pressable
+            key={each.id}
+            role="tab"
+            aria-selected={tab === each.id}
+            onPress={() => setTab(each.id)}
+            style={styles.tab}
+            testID={`bot-panel-tab-${each.id}`}
+          >
+            <Text variant="treeMeta" style={tab === each.id ? styles.tabWordOn : styles.tabWord}>
               {each.label}
             </Text>
           </Pressable>
@@ -249,7 +325,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       <View style={styles.body}>
         {tab === "activity" ? (
           activity.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>Nothing yet. What it writes in Context mail shows here.</Text>
+            <Text variant="treeMeta" style={styles.muted}>
+              Nothing yet. What it writes in Context mail shows here.
+            </Text>
           ) : (
             activity.map(({ each, last }) => (
               <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line}>
@@ -257,7 +335,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
                   {last ? agoLabel(last.at) : ""}
                 </Text>
                 <View style={styles.lineText}>
-                  <Text variant="tree" numberOfLines={1}>{`${last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail"} in ${each.placeTitle}`}</Text>
+                  <Text
+                    variant="tree"
+                    numberOfLines={1}
+                  >{`${last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail"} in ${each.placeTitle}`}</Text>
                   <Text variant="treeMeta" style={styles.muted} numberOfLines={2}>
                     {last?.text ?? ""}
                   </Text>
@@ -269,11 +350,17 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
         {tab === "works" ? (
           <>
-            {bot.areas.length === 0 ? <Text variant="treeMeta" style={styles.muted}>Holds no area yet. Make it an area's owner or delegate from the area's panel.</Text> : null}
+            {bot.areas.length === 0 ? (
+              <Text variant="treeMeta" style={styles.muted}>
+                Holds no area yet. Make it an area's owner or delegate from the area's panel.
+              </Text>
+            ) : null}
             {bot.areas.map((area) => (
               <View key={area.folder} style={styles.line} testID={`bot-panel-area-${area.folder}`}>
                 <View style={styles.lineText}>
-                  <Text variant="tree" numberOfLines={1}>{area.title}</Text>
+                  <Text variant="tree" numberOfLines={1}>
+                    {area.title}
+                  </Text>
                   <Text variant="treeMeta" style={styles.muted}>
                     {area.role === "owner" ? "Owns it" : "Delegate for its person owner"}
                   </Text>
@@ -281,24 +368,31 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
                 {editsCaps ? (
                   <CapField value={area.cap} label={`Weekly cap for ${area.title}`} onCommit={(raw) => void setCap(area.folder, raw)} />
                 ) : (
-                  <Text variant="treeMeta" style={styles.muted}>{area.cap === null ? "no cap" : `${area.cap}%`}</Text>
+                  <Text variant="treeMeta" style={styles.muted}>
+                    {area.cap === null ? "no cap" : `${area.cap}%`}
+                  </Text>
                 )}
               </View>
             ))}
             <Text variant="treeMeta" style={styles.muted}>
-              A cap is the share of the bot's week an area may spend. The bot says what each answer used; once an area's share is spent, its routines and mail wait until Monday.
+              A cap is the share of the bot's week an area may spend. The bot says what each answer used; once an area's share is spent, its routines and mail
+              wait until Monday.
             </Text>
           </>
         ) : null}
 
         {tab === "routines" ? (
           routines.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>No routines. A routine is a note in an area's routines/ folder; Context runs it on time and sends it here.</Text>
+            <Text variant="treeMeta" style={styles.muted}>
+              No routines. A routine is a note in an area's routines/ folder; Context runs it on time and sends it here.
+            </Text>
           ) : (
             routines.map((routine) => (
               <Pressable key={routine.path} onPress={() => open(routine.path)} style={styles.line}>
                 <View style={styles.lineText}>
-                  <Text variant="tree" numberOfLines={1}>{routine.name}</Text>
+                  <Text variant="tree" numberOfLines={1}>
+                    {routine.name}
+                  </Text>
                   <Text variant="treeMeta" style={styles.muted}>{`${routine.how} · ${routine.area}`}</Text>
                 </View>
               </Pressable>
@@ -308,16 +402,30 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
         {tab === "mail" ? (
           mail.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text>
+            <Text variant="treeMeta" style={styles.muted}>
+              No mail yet.
+            </Text>
           ) : (
             mail.map((each) => {
               const last = threads.get(each.path)?.last;
               const helper = each.mine ? null : helperName(each.sender);
               return (
                 <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line} testID={`bot-panel-mail-${each.path}`}>
-                  <OwnerFace face={each.mine ? { kind: "person", name: "You" } : helper !== null ? { kind: "helper", helper: helper.split(" ")[0]!, via: faceOf(bot.name) } : faceOf(each.sender)} size={18} />
+                  <BotFace
+                    face={
+                      each.mine
+                        ? { kind: "person", name: "You" }
+                        : helper !== null
+                          ? { kind: "helper", helper: helper.split(" ")[0]!, via: faceOf(bot.name) }
+                          : faceOf(each.sender)
+                    }
+                    size={18}
+                  />
                   <View style={styles.lineText}>
-                    <Text variant="tree" numberOfLines={1}>{`${each.mine ? "You" : (helper ?? each.sender)} ↔ ${each.with === null ? "nobody" : label(each.with)}`}</Text>
+                    <Text
+                      variant="tree"
+                      numberOfLines={1}
+                    >{`${each.mine ? "You" : (helper ?? each.sender)} ↔ ${each.with === null ? "nobody" : label(each.with)}`}</Text>
                     <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
                       {last ? `${helperName(last.from) ?? last.from}: ${last.text}` : each.placeTitle}
                     </Text>
@@ -330,8 +438,16 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       </View>
 
       {canWrite && mine !== null ? <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} /> : null}
-      {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
-      {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent as mail. Open the conversation later to read its answer.</Text>}
+      {problem === null ? null : (
+        <Text variant="treeMeta" role="alert" style={styles.problem}>
+          {problem}
+        </Text>
+      )}
+      {sent === null ? null : (
+        <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">
+          Sent as mail. Open the conversation later to read its answer.
+        </Text>
+      )}
     </View>
   );
 }
@@ -341,14 +457,40 @@ function CapField({ value, label, onCommit }: { value: number | null; label: str
   const [text, setText] = useState(value === null ? "" : String(value));
   return (
     <View style={styles.cap}>
-      <TextField label={label} labelHidden size="sm" containerStyle={styles.capInput} style={styles.capText} value={text} onChangeText={setText} onBlur={() => onCommit(text)} onSubmitEditing={() => onCommit(text)} accessibilityLabel={label} placeholder="none" inputMode="numeric" testID={`bot-panel-cap-${label}`} />
-      <Text variant="treeMeta" style={styles.muted}>%</Text>
+      <TextField
+        label={label}
+        labelHidden
+        size="sm"
+        containerStyle={styles.capInput}
+        style={styles.capText}
+        value={text}
+        onChangeText={setText}
+        onBlur={() => onCommit(text)}
+        onSubmitEditing={() => onCommit(text)}
+        accessibilityLabel={label}
+        placeholder="none"
+        inputMode="numeric"
+        testID={`bot-panel-cap-${label}`}
+      />
+      <Text variant="treeMeta" style={styles.muted}>
+        %
+      </Text>
     </View>
   );
 }
 
 /** The box to write to the bot: mail, and it says so. */
-function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean; reach: "webhook" | "check" | "none"; onSend: (text: string) => Promise<void> }) {
+function Composer({
+  bot,
+  hasMine,
+  reach,
+  onSend,
+}: {
+  bot: Bot;
+  hasMine: boolean;
+  reach: "webhook" | "check" | "none";
+  onSend: (text: string) => Promise<void>;
+}) {
   const styles = useThemedStyles(makeStyles);
   const [text, setText] = useState("");
   const go = () => {
@@ -382,19 +524,36 @@ const makeStyles = (colors: Colors) =>
     warn: { color: colors.warnText },
     problem: { color: colors.critText },
     iconButton: { padding: space.x1, borderRadius: radii.sm },
-    health: { gap: 2, padding: space.x3, borderRadius: radii.card, backgroundColor: colors.chipFill },
-    healthWhy: { color: colors.text2, marginLeft: 14 },
-    noIndent: { marginLeft: 0 },
-    indent: { marginLeft: 14 },
+    fact: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x2,
+      minHeight: 32,
+      paddingVertical: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
+    },
+    factLabel: { width: 72, color: colors.muted, fontWeight: "600" },
+    factValue: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+    value: { color: colors.text },
     lockRow: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingBottom: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
     lock: { flexGrow: 1, flexShrink: 1, color: colors.muted },
     refreshBox: { alignItems: "flex-end", gap: 2, flexShrink: 0 },
-    tabs: { flexDirection: "row", gap: space.x1 },
-    tab: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.pill },
-    tabOn: { backgroundColor: colors.chipFill },
+    // Plain words in a row, the chosen one in text colour at 600 and the rest text2: no pill, no fill.
+    tabs: { flexDirection: "row", flexWrap: "wrap", gap: space.x3 },
+    tab: { paddingVertical: 3 },
+    tabWord: { color: colors.text2 },
     tabWordOn: { color: colors.text, fontWeight: "600" },
     body: { gap: space.x2 },
-    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 34 },
+    line: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x2,
+      minHeight: 34,
+      paddingVertical: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
+    },
     lineText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     when: { color: colors.muted, width: 56 },
     cap: { flexDirection: "row", alignItems: "center", gap: 2 },

@@ -4,6 +4,7 @@ import { Button } from "../../design/components/Button";
 import { Grow, Row } from "../../design/components/Card";
 import { Hint } from "../../design/components/Field";
 import { ChoiceGroup, FormError, TextField } from "../../design/components/Input";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import {
@@ -85,10 +86,7 @@ export function MembersSection({
   if (view.failure) {
     return (
       <View testID="members-failure">
-        <FormError
-          headline={view.failure.headline}
-          next={[view.failure.next, view.failure.detail].filter(Boolean).join(" ")}
-        />
+        <FormError headline={view.failure.headline} next={[view.failure.next, view.failure.detail].filter(Boolean).join(" ")} />
       </View>
     );
   }
@@ -101,13 +99,16 @@ export function MembersSection({
         under it — people first, then who is still invited.
       */}
       <View style={styles.headRow}>
-        <Text variant="noteTitle">
+        {/* A small sentence-case label, muted: the section heading the mock draws, not a title. */}
+        <Text variant="rowSub" style={styles.sectionLabel}>
           People
         </Text>
         {actions !== undefined ? (
+          // One solid button per view: while the invite form is open, its Send is the solid one and this closes it.
           <Button
-            label={inviting ? "Close" : "+ Invite"}
-            variant={inviting ? "mini" : "accent"}
+            label={inviting ? "Close" : "Invite"}
+            kind={inviting ? "quiet" : "primary"}
+            size="md"
             accessibilityLabel={inviting ? "Close the invite form" : "Invite someone to this workspace"}
             onPress={() => setInviting((open) => !open)}
             testID="members-invite-open"
@@ -115,17 +116,14 @@ export function MembersSection({
         ) : null}
       </View>
 
-      {actions !== undefined && inviting ? (
-        <InviteForm invite={actions.invite} shareBackWith={shareBackWith ?? []} />
-      ) : null}
+      {actions !== undefined && inviting ? <InviteForm invite={actions.invite} shareBackWith={shareBackWith ?? []} /> : null}
 
+      {/* No fill and no box: the people are rows, separated by hairlines. */}
       <View style={styles.list}>
         {view.members.length === 0 ? (
           <Row>
             <Grow>
-              <Text variant="rowSub">
-                {view.loading ? "Loading…" : "Nobody has access to this workspace yet."}
-              </Text>
+              <Text variant="rowSub">{view.loading ? "Loading…" : "Nobody has access to this workspace yet."}</Text>
             </Grow>
           </Row>
         ) : null}
@@ -150,12 +148,7 @@ export function MembersSection({
           for two different lists.
         */}
         {view.invitations.map((invitation) => (
-          <InvitationRow
-            key={invitation.invitationId}
-            invitation={invitation}
-            now={now}
-            actions={actions}
-          />
+          <InvitationRow key={invitation.invitationId} invitation={invitation} now={now} actions={actions} />
         ))}
 
       </View>
@@ -169,17 +162,7 @@ export function MembersSection({
   );
 }
 
-function MemberRow({
-  member,
-  actions,
-  first,
-  layer,
-}: {
-  member: ConsoleMember;
-  actions?: MemberActions;
-  first: boolean;
-  layer: number;
-}) {
+function MemberRow({ member, actions, first, layer }: { member: ConsoleMember; actions?: MemberActions; first: boolean; layer: number }) {
   const styles = useThemedStyles(makeStyles);
   const [failure, setFailure] = useState<MembersFailure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -223,11 +206,9 @@ function MemberRow({
   return (
     <View style={[styles.rowWrap, first ? null : styles.divided, { zIndex: layer }]}>
       <View style={styles.row}>
-        <FaceView face={face} name={member.name ?? member.email ?? null} size={30} />
+        <FaceView face={face} name={member.name ?? member.email ?? null} size={28} />
         <Grow>
-          <Text variant="rowTitle">
-            {member.isMe ? `${memberLabel(member)} · you` : memberLabel(member)}
-          </Text>
+          <Text variant="rowTitle">{member.isMe ? `${memberLabel(member)} · you` : memberLabel(member)}</Text>
           <Text variant="rowSub" style={styles.rowSub}>
             {detail ?? describeRole(member.role === "owner" && member.isOwner !== true ? "co-owner" : member.role)}
           </Text>
@@ -282,22 +263,12 @@ function MemberRow({
           </View>
         </Hint>
       ) : null}
-      {failure !== null ? (
-        <FormError headline={failure.headline} next={failure.next} style={styles.rowError} />
-      ) : null}
+      {failure !== null ? <FormError headline={failure.headline} next={failure.next} style={styles.rowError} /> : null}
     </View>
   );
 }
 
-function InvitationRow({
-  invitation,
-  now,
-  actions,
-}: {
-  invitation: ConsoleInvitation;
-  now: number;
-  actions?: MemberActions;
-}) {
+function InvitationRow({ invitation, now, actions }: { invitation: ConsoleInvitation; now: number; actions?: MemberActions }) {
   const styles = useThemedStyles(makeStyles);
   const [failure, setFailure] = useState<MembersFailure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -309,9 +280,10 @@ function InvitationRow({
         <View style={styles.pending} aria-hidden />
         <Grow>
           <Text variant="rowTitle">{invitation.invitee}</Text>
-          <Text variant="rowSub" style={[styles.rowSub, styles.waiting]}>
+          {/* A pending invitation is a status: plain words with the amber pencil mark, never a tinted badge. */}
+          <StatusWords tone="waiting" variant="rowSub" style={styles.rowSub}>
             {`${invitedLine(invitation.role)} · ${expiryLabel(invitation.expiresAt, now)}`}
-          </Text>
+          </StatusWords>
         </Grow>
         {actions !== undefined ? (
           <Button
@@ -331,9 +303,7 @@ function InvitationRow({
           />
         ) : null}
       </View>
-      {failure !== null ? (
-        <FormError headline={failure.headline} next={failure.next} style={styles.rowError} />
-      ) : null}
+      {failure !== null ? <FormError headline={failure.headline} next={failure.next} style={styles.rowError} /> : null}
     </View>
   );
 }
@@ -405,13 +375,7 @@ export function invitedLine(role: string): string {
  * `functions/invitations.ts` is shaped to prevent, and the interface must not
  * hand it back.
  */
-function InviteForm({
-  invite,
-  shareBackWith,
-}: {
-  invite: (invitee: string, role: AssignableRole) => Promise<void>;
-  shareBackWith: readonly string[];
-}) {
+function InviteForm({ invite, shareBackWith }: { invite: (invitee: string, role: AssignableRole) => Promise<void>; shareBackWith: readonly string[] }) {
   const styles = useThemedStyles(makeStyles);
   const [invitee, setInvitee] = useState("");
   const [role, setRole] = useState<AssignableRole>("member");
@@ -435,7 +399,7 @@ function InviteForm({
   }
 
   return (
-    <View style={styles.spaced} testID="members-invite-form">
+    <View style={styles.inviteBox} testID="members-invite-form">
 
       {/*
         The people who shared with you first. Reciprocity is the highest-
@@ -492,7 +456,8 @@ function InviteForm({
 
       <Button
         label={busy ? "Sending…" : "Send invitation"}
-        variant="accent"
+        kind="primary"
+        size="md"
         disabled={busy || invitee.trim().length === 0}
         accessibilityLabel="Send the invitation"
         testID="invite-send"
@@ -522,38 +487,48 @@ function InviteForm({
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  headRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    marginBottom: 10,
-  },
-  spaced: { marginBottom: 11 },
-  list: { paddingVertical: 0 },
-  rowWrap: { paddingVertical: 10 },
-  divided: { borderTopWidth: 1, borderTopColor: colors.line },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" },
-  roleWord: { color: colors.text2 },
-  pending: {
-    width: 30,
-    height: 30,
-    borderRadius: radii.tile,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: colors.muted,
-  },
-  waiting: { color: colors.warnText },
-  rowSub: { marginTop: 2 },
-  rowError: { marginTop: 8 },
-  shareBack: { gap: 8, marginBottom: 4 },
-  shareBackRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  roles: { marginTop: 13 },
-  send: { marginTop: 13, alignSelf: "flex-start" },
-  readOnly: { marginTop: 13 },
-  hintStrong: { color: colors.hintStrong, fontWeight: "600" },
-  // A step nobody can take back: bold red, inline (`docs/decisions/app-and-console`).
-  oneWay: { color: colors.crit, fontWeight: "700" },
-  confirmRow: { flexDirection: "row", marginTop: 8 },
-});
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    headRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      marginBottom: 4,
+    },
+    sectionLabel: { color: colors.muted, fontWeight: "600" },
+    // The invite form: a hairline box, no fill.
+    inviteBox: {
+      marginBottom: 11,
+      paddingVertical: 17,
+      paddingHorizontal: 18,
+      borderRadius: radii.card,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: "transparent",
+    },
+    list: { backgroundColor: "transparent" },
+    rowWrap: { paddingVertical: 10 },
+    divided: { borderTopWidth: 1, borderTopColor: colors.line },
+    row: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" },
+    roleWord: { color: colors.text2 },
+    pending: {
+      width: 28,
+      height: 28,
+      borderRadius: radii.tile,
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderColor: colors.muted,
+    },
+    rowSub: { marginTop: 2 },
+    rowError: { marginTop: 8 },
+    shareBack: { gap: 8, marginBottom: 4 },
+    shareBackRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    roles: { marginTop: 13 },
+    send: { marginTop: 13, alignSelf: "flex-start" },
+    readOnly: { marginTop: 13 },
+    hintStrong: { color: colors.hintStrong, fontWeight: "600" },
+    // A step nobody can take back: bold red, inline (`docs/decisions/app-and-console`).
+    oneWay: { color: colors.crit, fontWeight: "700" },
+    confirmRow: { flexDirection: "row", marginTop: 8 },
+  });

@@ -120,8 +120,11 @@ export function AppFrameVisualFixture({
   shape,
   aside: asideOverride,
   nextMeeting = false,
+  main,
 }: {
   panel?: boolean;
+  /** The window's main area, instead of `BrowsePane`: a whole page (members, the bots list) drawn in the real frame. */
+  main?: ReactNode;
   /**
    * `?panel=meetings-list`: the Meetings panel open beside the note on today's
    * list, with New meeting and Resume at its top, instead of a meeting running.
@@ -433,7 +436,7 @@ export function AppFrameVisualFixture({
           ) : undefined)
         }
       >
-        <BrowsePane data={data} />
+        {main ?? <BrowsePane data={data} />}
         {panel ? <OpenAside /> : null}
         {sharing ? (
           <ShareDialog

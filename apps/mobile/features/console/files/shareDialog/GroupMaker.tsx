@@ -60,8 +60,9 @@ export function GroupMaker({
           placeholder="Group name"
           accessibilityLabel="Group name"
         />
-        <Button label="Create" variant="dialogPrimary" disabled={!ready} onPress={onCreate} />
-        <Button label="Cancel" variant="dialog" onPress={onCancel} />
+        {/* Outline, not solid: the dialog's Done is its one primary button. */}
+        <Button label="Create" kind="quiet" size="md" disabled={!ready} onPress={onCreate} />
+        <Button label="Cancel" kind="quiet" size="md" onPress={onCancel} />
       </View>
 
       {problem === null ? null : (
@@ -99,13 +100,11 @@ export function GroupMaker({
               onPress={() =>
                 onChange({
                   ...state,
-                  picked: on
-                    ? state.picked.filter((id) => id !== member.userId)
-                    : [...state.picked, member.userId],
+                  picked: on ? state.picked.filter((id) => id !== member.userId) : [...state.picked, member.userId],
                 })
               }
             >
-              <Text variant="meta" style={on ? { color: colors.accentText } : styles.meta}>
+              <Text variant="meta" style={on ? { color: colors.text } : styles.meta}>
                 {`${on ? "✓ " : ""}${memberLabel(member)}`}
               </Text>
             </Pressable>

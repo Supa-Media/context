@@ -11,6 +11,9 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
  * and one small action at the end. The same row everywhere in the Vault, so
  * the panel never stacks a list's head, a back link and a second title
  * (Dev, 2026-11-23: "what the heck is this ugly header").
+ *
+ * Drawn as the side panel's head: the name in the interface face, 17 and
+ * 600, a muted 12.5 line under it, no fill behind the way back.
  */
 export function VaultBackRow({
   title,
@@ -33,7 +36,7 @@ export function VaultBackRow({
   const colors = useColors();
   const words = (
     <View style={styles.words}>
-      <Text variant="rowTitle" style={styles.title} numberOfLines={1}>
+      <Text variant="paneTitle" style={styles.title} numberOfLines={1}>
         {title}
       </Text>
       {sub ? (
@@ -53,7 +56,7 @@ export function VaultBackRow({
           testID={testID}
           style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [styles.back, (hovered || pressed) && styles.hover]}
         >
-          <Icon name="chevronLeft" size={16} color={colors.accent} />
+          <Icon name="chevronLeft" size={16} color={colors.muted} />
           {words}
         </Pressable>
       ) : (
@@ -64,13 +67,65 @@ export function VaultBackRow({
   );
 }
 
+/** A group's sentence-case label: 12.5, 600, muted. Never uppercase, never tracked. */
+export function VaultSectionLabel({ children, testID }: { children: ReactNode; testID?: string }) {
+  const styles = useThemedStyles(makeSharedStyles);
+  return (
+    <Text variant="rowSub" style={styles.label} testID={testID}>
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * One fact of a picked key: a 72-wide muted label, the value in text colour,
+ * and a hairline under the row. No fill. `value` is the drawn value, which
+ * may hold its own test id.
+ */
+export function VaultFact({ label, children }: { label: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeSharedStyles);
+  return (
+    <View style={styles.fact}>
+      <Text variant="rowSub" style={styles.factLabel}>
+        {label}
+      </Text>
+      <View style={styles.factValue}>{children}</View>
+    </View>
+  );
+}
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: -8, paddingRight: 8, minHeight: 48 },
-    back: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, paddingLeft: 4, paddingRight: 8, borderRadius: radii.md },
+    back: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingVertical: 4,
+      paddingLeft: 4,
+      paddingRight: 8,
+      borderRadius: radii.md,
+    },
     still: { flex: 1, minWidth: 0, paddingHorizontal: 8 },
-    hover: { backgroundColor: colors.chipFill },
+    hover: { opacity: 0.82 },
     words: { flex: 1, minWidth: 0 },
-    title: { fontWeight: "600" },
+    title: { flexShrink: 1 },
     sub: { color: colors.muted },
+  });
+
+const makeSharedStyles = (colors: Colors) =>
+  StyleSheet.create({
+    label: { fontWeight: "600", color: colors.muted },
+    fact: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+      paddingVertical: 8,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    factLabel: { width: 72, color: colors.muted },
+    factValue: { flex: 1, minWidth: 0, gap: 2 },
   });

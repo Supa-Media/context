@@ -13,12 +13,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
-import { OwnerFace, type Face } from "../Glyphs";
+import { type Face } from "../Glyphs";
 import { DelegateBar, type SeatIO } from "./DelegateBar";
 import { threadOf, type Thread } from "./areaMail";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
@@ -28,7 +29,8 @@ import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, HealthWord, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotLookupsScope, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotFace, healthTone } from "./BotHelpers";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
@@ -128,7 +130,10 @@ export function BotsPage(props: BotsPageProps) {
   const whoseChoices = me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
   // `only` is a bot's own folder (`bots/shyoh/muse`), or an owner's (`bots/shyoh`), whose bots are listed (bots grouped
   // by owner, Dev2 2026-11-28). An older caller's bare slug still finds its bot.
-  const onlyBot = only === undefined ? undefined : bots.find((each) => each.mailFolder === `${only}/mail`) ?? (only.includes("/") ? undefined : bots.find((each) => each.slug === only));
+  const onlyBot =
+    only === undefined
+      ? undefined
+      : (bots.find((each) => each.mailFolder === `${only}/mail`) ?? (only.includes("/") ? undefined : bots.find((each) => each.slug === only)));
   const ownersBots = only !== undefined && onlyBot === undefined ? bots.filter((each) => each.mailFolder.startsWith(`${only}/`)) : [];
   const listOnly = ownersBots.length > 0 ? undefined : only;
   const bot = listOnly !== undefined ? onlyBot : selected === null ? undefined : bots.find((each) => each.slug === selected);
@@ -263,7 +268,21 @@ export function capWords(bot: Bot): string {
   return capped.length === 1 ? `${total}% of its week here` : `${total}% of its week over ${capped.length} areas`;
 }
 
-function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; face: Face; selected: boolean; compact: boolean; helpers: string | null; onPress: () => void }) {
+function BotRow({
+  bot,
+  face,
+  selected,
+  compact,
+  helpers,
+  onPress,
+}: {
+  bot: Bot;
+  face: Face;
+  selected: boolean;
+  compact: boolean;
+  helpers: string | null;
+  onPress: () => void;
+}) {
   const styles = useThemedStyles(makeStyles);
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   const mail = useBotMail(bot.slug);
@@ -272,32 +291,33 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
+      accessibilityLabel={`${bot.name}, ${botLabel(bot.card.bot) || "Bot"}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
-      <OwnerFace face={face} size={28} />
+      <BotFace face={face} size={24} />
       <View style={styles.rowText}>
         <Text variant="tree" numberOfLines={1} style={styles.name}>
           {bot.shown}
         </Text>
         <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-          {`${(botLabel(bot.card.bot) || "Bot")} · ${where}`}
+          {`${botLabel(bot.card.bot) || "Bot"} · ${where}`}
         </Text>
         {/* "2 helpers working": the sessions it started for deep work, when any is live (`botHelpers.ts`). */}
         {helpers === null ? null : (
-          <View style={styles.helpers} testID={`areas-bot-helpers-${bot.name}`}>
-            <View aria-hidden style={styles.helperDot} />
-            <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-              {helpers}
-            </Text>
-          </View>
+          <Text variant="treeMeta" numberOfLines={1} style={styles.muted} testID={`areas-bot-helpers-${bot.name}`}>
+            {helpers}
+          </Text>
         )}
       </View>
       {/* Its health, for everyone who sees the list, its person or not (Dev, 2026-11-27); its caps under it, where
           there is room (a phone leaves them to the bot's Works in tab). */}
       <View style={styles.side}>
-        {health === undefined ? null : <HealthWord health={health} testID={`areas-bot-health-${bot.name}`} />}
+        {health === undefined ? null : (
+          <StatusWords tone={healthTone(health.tone)} variant="treeMeta" accessibilityLabel={health.word} testID={`areas-bot-health-${bot.name}`}>
+            {health.word}
+          </StatusWords>
+        )}
         {/* Its mail waiting, read or not (projects/legible-messaging-state): a silent bot reads apart from a busy one. */}
         <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
         {compact ? null : (
@@ -321,8 +341,6 @@ const makeStyles = (colors: Colors) =>
     rowText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     name: { fontWeight: "600" },
     side: { alignItems: "flex-end", gap: 2, flexShrink: 0, maxWidth: "45%" },
-    helpers: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 1 },
-    helperDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ok },
     addRow: { minHeight: 40, marginTop: space.x1 },
     addWord: { color: colors.noteLink },
   });

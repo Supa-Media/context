@@ -16,8 +16,9 @@
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
-import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
+import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
+import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { blankDraft, clockAt, type Draft, type Outcome, type RoutineBudget, type RoutineRow } from "./areaRoutines";
@@ -132,10 +133,16 @@ export function PanelRoutines({ tools }: { tools: PanelRoutinesTools }) {
                   <Button label="Turn on pulse checks" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
                 )}
                 <Pressable hitSlop={8} role="button" onPress={() => setAdding(blankDraft())} style={styles.add} testID="area-panel-routine-add">
-                  <Text variant="treeMeta" style={styles.addWord}>+ Add routine</Text>
+                  <Text variant="treeMeta" style={styles.addWord}>
+                    + Add routine
+                  </Text>
                 </Pressable>
               </View>
-              {tools.pulseOn === undefined ? null : <Text variant="treeMeta" style={styles.muted}>{pulseLine(tools.pulse, tools.areaName)}</Text>}
+              {tools.pulseOn === undefined ? null : (
+                <Text variant="treeMeta" style={styles.muted}>
+                  {pulseLine(tools.pulse, tools.areaName)}
+                </Text>
+              )}
             </>
           ) : null}
         </View>
@@ -146,7 +153,9 @@ export function PanelRoutines({ tools }: { tools: PanelRoutinesTools }) {
           <View style={styles.emptyActions}>
             <Button label="Turn on pulse checks" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
           </View>
-          <Text variant="treeMeta" style={styles.muted}>{pulseLine(tools.pulse, tools.areaName)}</Text>
+          <Text variant="treeMeta" style={styles.muted}>
+            {pulseLine(tools.pulse, tools.areaName)}
+          </Text>
         </View>
       ) : null}
       {routines.map((routine) =>
@@ -162,10 +171,16 @@ export function PanelRoutines({ tools }: { tools: PanelRoutinesTools }) {
         <RoutineEditor key="add" area={tools.area} root={tools.root} draft={adding} onCreate={tools.create} onDone={() => setAdding(null)} />
       ) : routines.length > 0 && canEdit && tools.create !== undefined ? (
         <Pressable hitSlop={8} role="button" onPress={() => setAdding(blankDraft())} style={styles.add} testID="area-panel-routine-add">
-          <Text variant="treeMeta" style={styles.addWord}>+ Add routine</Text>
+          <Text variant="treeMeta" style={styles.addWord}>
+            + Add routine
+          </Text>
         </Pressable>
       ) : null}
-      {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.crit}>{problem}</Text>}
+      {problem === null ? null : (
+        <Text variant="treeMeta" role="alert" style={styles.crit}>
+          {problem}
+        </Text>
+      )}
     </View>
   );
 }
@@ -192,7 +207,11 @@ function BudgetLine({ tools }: { tools: PanelRoutinesTools }) {
     );
   }
   if (budget === null) {
-    return <Text variant="treeMeta" style={[styles.warn, styles.budget]} testID="area-panel-routines-budget">No bot holds this area, so its routines aren't sent. Pick a delegate under Owner.</Text>;
+    return (
+      <Text variant="treeMeta" style={[styles.warn, styles.budget]} testID="area-panel-routines-budget">
+        No bot holds this area, so its routines aren't sent. Pick a delegate under Owner.
+      </Text>
+    );
   }
   // Nothing known of its week: no line rather than one that guesses.
   if (budget.used === null) return null;
@@ -205,10 +224,17 @@ function BudgetLine({ tools }: { tools: PanelRoutinesTools }) {
         : `${budget.bot} · ${budget.used}% of its ${budget.cap}% here this week`;
   return (
     <View style={styles.budget} testID="area-panel-routines-budget">
-      <Text variant="treeMeta" style={spent ? styles.warn : styles.muted}>{line}</Text>
+      <Text variant="treeMeta" style={spent ? styles.warn : styles.muted}>
+        {line}
+      </Text>
       {budget.cap === null ? null : (
         <View style={[styles.meter, styles.meterTrack]} aria-hidden>
-          <View style={[styles.meter, { width: `${Math.min(100, (budget.used / Math.max(1, budget.cap)) * 100)}%`, backgroundColor: spent ? colors.warn : colors.muted }]} />
+          <View
+            style={[
+              styles.meter,
+              { width: `${Math.min(100, (budget.used / Math.max(1, budget.cap)) * 100)}%`, backgroundColor: spent ? colors.warn : colors.muted },
+            ]}
+          />
         </View>
       )}
     </View>
@@ -217,7 +243,6 @@ function BudgetLine({ tools }: { tools: PanelRoutinesTools }) {
 
 function Row({ routine, tools, onPress }: { routine: RoutineRow; tools: PanelRoutinesTools; onPress: (() => void) | undefined }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [running, setRunning] = useState(false);
   const [ranProblem, setRanProblem] = useState<string | null>(null);
   // A second tap before the first answer would send the routine twice.
@@ -237,7 +262,6 @@ function Row({ routine, tools, onPress }: { routine: RoutineRow; tools: PanelRou
       setRunning(false);
     }
   };
-  const glyph = routine.problem !== null ? { name: "info" as const, color: colors.crit } : routine.paused ? { name: "pause" as const, color: colors.muted } : { name: "clock" as const, color: colors.muted };
   const next = routine.next == null ? null : clockAt(routine.next, tools.now);
   const sub = `${routine.when}${routine.paused ? " · paused" : next === null ? "" : ` · next ${next}`}`;
   // Run now sits beside the row, never inside it: a button inside a button is no button on the web.
@@ -251,39 +275,44 @@ function Row({ routine, tools, onPress }: { routine: RoutineRow; tools: PanelRou
         style={({ hovered }: HoverState) => [styles.row, hovered && onPress !== undefined && styles.hover]}
         testID={`area-panel-routine-${routine.path}`}
       >
-        <View style={styles.glyph}>
-          <Icon name={glyph.name} size={14} color={glyph.color} />
-        </View>
         <View style={styles.rowText}>
           <View style={styles.rowHead}>
-            <Text variant="tree" style={[styles.name, routine.paused && styles.muted]} numberOfLines={1}>{routine.title}</Text>
-            {routine.mode === null ? null : <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{routine.mode}</Text>}
+            <Text variant="tree" style={[styles.name, routine.paused && styles.muted]} numberOfLines={1}>
+              {routine.title}
+            </Text>
+            {routine.mode === null ? null : (
+              <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
+                {routine.mode}
+              </Text>
+            )}
           </View>
           {routine.problem !== null ? (
-            <Text variant="treeMeta" style={styles.crit}>{`Won't run: ${routine.problem}`}</Text>
+            <StatusWords tone="blocked" variant="treeMeta">{`Won't run: ${routine.problem}`}</StatusWords>
           ) : (
-            <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{sub}</Text>
+            <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
+              {sub}
+            </Text>
           )}
           {routine.problem !== null || routine.last === null ? null : routine.last === undefined ? (
             <View style={[styles.skeleton, styles.lastSkeleton]} />
           ) : (
             <Last last={routine.last} bot={tools.budget?.bot ?? null} now={tools.now} />
           )}
-          {ranProblem === null ? null : <Text variant="treeMeta" role="alert" style={styles.crit}>{ranProblem}</Text>}
+          {ranProblem === null ? null : (
+            <Text variant="treeMeta" role="alert" style={styles.crit}>
+              {ranProblem}
+            </Text>
+          )}
         </View>
       </Pressable>
       {canRun ? (
-        <Pressable
-          hitSlop={8}
-          role="button"
-          accessibilityLabel={`Run ${routine.title} now`}
-          disabled={running}
+        <TextLink
+          label={running ? "Running…" : "Run now"}
           onPress={() => void runIt()}
-          style={({ hovered }: HoverState) => [styles.run, hovered && !running && styles.runHover]}
+          disabled={running}
+          accessibilityLabel={`Run ${routine.title} now`}
           testID={`area-panel-routine-run-${routine.path}`}
-        >
-          <Text variant="treeMeta" style={[styles.addWord, running && styles.muted]}>{running ? "Running…" : "Run now"}</Text>
-        </Pressable>
+        />
       ) : null}
     </View>
   );
@@ -320,15 +349,26 @@ function lastWords(last: NonNullable<RoutineRow["last"]>, bot: string | null, no
 /** The last run, its outcome first and in its tone, then when. The word carries the meaning, never the colour alone. */
 function Last({ last, bot, now }: { last: NonNullable<RoutineRow["last"]>; bot: string | null; now: number }) {
   const styles = useThemedStyles(makeStyles);
-  if (last.at === null || last.outcome === null) return <Text variant="treeMeta" style={styles.muted}>Hasn't run yet</Text>;
+  if (last.at === null || last.outcome === null)
+    return (
+      <Text variant="treeMeta" style={styles.muted}>
+        Hasn't run yet
+      </Text>
+    );
   const [word, rest, tone] = lastWords(last, bot, now);
-  const ink = tone === "ok" ? styles.ok : tone === "warn" ? styles.warn : tone === "crit" ? styles.crit : styles.muted;
   return (
-    <Text variant="treeMeta" style={styles.muted} numberOfLines={2}>
-      <Text variant="treeMeta" style={[ink, styles.strong]}>{word}</Text>
-      {` · ${rest}`}
-    </Text>
+    <View style={styles.lastLine}>
+      <StatusWords tone={lastTone(tone)} variant="treeMeta">
+        {word}
+      </StatusWords>
+      {rest === "" ? null : <Text variant="treeMeta" style={styles.muted} numberOfLines={2}>{` · ${rest}`}</Text>}
+    </View>
   );
+}
+
+/** A last run's tone as the status words draw it: green underline answered, amber waiting, red highlighter failed. */
+function lastTone(tone: "ok" | "muted" | "warn" | "crit"): StatusTone {
+  return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
 }
 
 const makeStyles = (colors: Colors) =>
@@ -350,15 +390,23 @@ const makeStyles = (colors: Colors) =>
     meterTrack: { backgroundColor: colors.line, overflow: "hidden" },
     skeleton: { height: 10, borderRadius: 3, backgroundColor: colors.chipFill },
     lastSkeleton: { width: "48%", marginTop: 4 },
-    // The projects list's row, three lines tall.
-    row: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: space.x2, paddingVertical: 6, paddingHorizontal: space.x1, marginHorizontal: -space.x1, borderRadius: radii.sm },
+    // A flat row with a hairline under it: no box, no fill.
+    row: {
+      flexGrow: 1,
+      flexShrink: 1,
+      minWidth: 0,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: space.x2,
+      paddingVertical: 8,
+      paddingHorizontal: space.x1,
+      marginHorizontal: -space.x1,
+      borderRadius: radii.sm,
+    },
     hover: { backgroundColor: colors.chipFill },
-    glyph: { width: 16, alignItems: "center", paddingTop: 3 },
-    rowText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 },
+    rowText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     rowHead: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    // "+ Attach a project"'s link, at the end of the row's first line.
-    rowLine: { flexDirection: "row", alignItems: "flex-start", gap: space.x1 },
-    run: { flexShrink: 0, marginTop: 6, paddingVertical: 2, paddingHorizontal: space.x1, borderRadius: radii.sm },
-    runHover: { backgroundColor: colors.chipFill },
+    rowLine: { flexDirection: "row", alignItems: "flex-start", gap: space.x2, borderBottomWidth: 1, borderBottomColor: colors.line },
+    lastLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 2 },
   });

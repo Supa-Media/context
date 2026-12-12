@@ -45,6 +45,9 @@ import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
+import { RailFrameFixture } from "./RailFrameFixture";
+import { ShareDialogFixture } from "./ShareDialogFixture";
+import { VaultPanelFixture } from "./VaultPanelFixture";
 
 /**
  * Which fixture `/e2e-fixture` is showing, decided off the query.
@@ -193,18 +196,17 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "text-tex") return <TextTexFixture at={first(params.at)} />;
   // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
   if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;
+  // The real share dialog open over a plain page, with dense invented sharing. See its own header.
+  if (first(params.screen) === "share-dialog") return <ShareDialogFixture />;
+  if (first(params.screen) === "vault-panel") return <VaultPanelFixture />;
+  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
   if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;
   // The phone check; `at=code` opens on the code step. Nothing is sent until a button is pressed.
   if (first(params.screen) === "phone-check") {
-    return (
-      <PhoneCheckScreen
-        initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined}
-        canSkip={first(params.skip) === "1"}
-      />
-    );
+    return <PhoneCheckScreen initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined} canSkip={first(params.skip) === "1"} />;
   }
   // ⌘K's in: filter and workspace chips, on invented workspaces. See its own header.
   if (first(params.screen) === "palette-filters") return <PaletteFilterFixture />;
@@ -247,12 +249,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // Every surface that offers a stopped meeting back. See its own header.
   if (first(params.screen) === "resume") {
     const surface = first(params.surface);
-    return (
-      <ResumeFixture
-        surface={isResumeSurface(surface) ? surface : "menu"}
-        noteOpen={first(params.note) !== "0"}
-      />
-    );
+    return <ResumeFixture surface={isResumeSurface(surface) ? surface : "menu"} noteOpen={first(params.note) !== "0"} />;
   }
 
   /*
@@ -285,10 +282,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.tex) === "fake" && texInNoteFixture() === null) setTexInNoteFixture(fakeNoteRunFetch());
   // The console, and whatever a return from Stripe said on the way in.
   return (
-    <E2EFixtureScreen
-      returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))}
-      note={first(params.note) ?? null}
-      trashed={first(params.trashed) === "1"}
-    />
+    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) === "1"} />
   );
 }

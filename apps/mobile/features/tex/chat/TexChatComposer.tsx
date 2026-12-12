@@ -4,7 +4,7 @@ import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { useFieldFont } from "../../design/fieldFont";
 import { pointerType, radii, space, texChatType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useColors, useScheme, useThemedStyles, type Colors } from "../../design/theme";
 import { useHoverTitle } from "../../design/useHoverTitle";
 import { MAX_ATTACHMENTS, MAX_FILE_BYTES, MAX_TEXT } from "./appChatGateway";
 import type { PickedFile } from "./appChatFiles";
@@ -131,6 +131,8 @@ export function TexChatComposer({
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont(pointerType.lede);
   const colors = useColors();
+  // The send and live-mic keys take the primary pair: Tex blue on paper, cream on the dark board. Never #8A9BF2.
+  const primaryDark = useScheme() === "dark" ? styles.primaryDark : undefined;
   const [text, setText] = useState("");
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [files, setFiles] = useState<PickedFile[]>([]);
@@ -182,11 +184,7 @@ export function TexChatComposer({
     if (!canSend) return;
     dictation.close();
     const words = text.trim();
-    onSend(
-      words,
-      editing ? [] : pictures.map((picture) => picture.file),
-      editing ? [] : files,
-    );
+    onSend(words, editing ? [] : pictures.map((picture) => picture.file), editing ? [] : files);
     if (!editing) {
       pictures.forEach(forget);
       setPictures([]);
@@ -362,7 +360,7 @@ export function TexChatComposer({
           accessibilityLabel={stopping ? "Stop Tex" : micKey ? (dictation.live ? "Stop dictating" : "Dictate") : editing ? "Save edit" : "Send"}
           accessibilityState={{ disabled: !buttonEnabled }}
           style={({ pressed }) => [
-            stopping ? styles.stop : micKey ? (dictation.live ? styles.micLive : styles.mic) : styles.send,
+            stopping ? styles.stop : micKey ? (dictation.live ? [styles.micLive, primaryDark] : styles.mic) : [styles.send, primaryDark],
             !buttonEnabled && styles.sendDisabled,
             pressed && buttonEnabled && styles.pressed,
           ]}
@@ -519,6 +517,7 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.tile,
       backgroundColor: colors.accent,
     },
+    primaryDark: { backgroundColor: colors.white },
     listening: { color: colors.muted, fontSize: texChatType.small, paddingHorizontal: 4, paddingBottom: 6 },
     sendDisabled: { opacity: 0.35 },
     pressed: { transform: [{ scale: 0.9 }] },
