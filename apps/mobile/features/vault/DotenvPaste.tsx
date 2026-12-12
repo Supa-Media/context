@@ -6,7 +6,7 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { fonts, radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
-import { Segmented } from "./Segmented";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { ENVS, ENV_LABEL, applyDotenv, parseDotenv, type Env, type FieldDraft } from "./vaultFields";
 
 /**
@@ -86,7 +86,8 @@ export function DotenvPaste({
       <Text variant="rowSub">
         Each KEY=value line fills that field for one environment, and adds the field if it isn't here yet.
       </Text>
-      <Segmented
+      <ViewSwitch
+        role="radiogroup"
         label="Environment to fill"
         options={ENVS.map((value) => ({ value, label: ENV_LABEL[value] }))}
         value={env}

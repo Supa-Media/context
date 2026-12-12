@@ -48,58 +48,6 @@ export function Chip({
   );
 }
 
-/**
- * The phone's pick-one control: one track with the options inside it,
- * evenly split, the chosen one filled. Two of these fit across a phone where
- * a row of separate pills scrolled sideways, and a track reads as "pick one"
- * at a glance.
- */
-export function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  testID,
-  grow = 1,
-}: {
-  label: string;
-  /** `accessibilityLabel` names a segment whose visible words are not its whole name, such as an icon alone. */
-  options: ReadonlyArray<{ value: T; label: string; leading?: ReactNode; accessibilityLabel?: string }>;
-  /** `null` when the choice is something the track does not offer, so none is chosen. */
-  value: T | null;
-  onChange: (value: T) => void;
-  testID?: string;
-  /** Share of the row this track takes beside others. */
-  grow?: number;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={[styles.track, { flexGrow: grow }]} accessibilityRole="radiogroup" accessibilityLabel={label} testID={testID}>
-      {options.map((option) => {
-        const on = option.value === value;
-        return (
-          <Pressable
-            key={option.value}
-            onPress={() => onChange(option.value)}
-            accessibilityRole="radio"
-            accessibilityLabel={option.accessibilityLabel ?? option.label}
-            accessibilityState={{ checked: on }}
-            style={({ pressed }: { pressed: boolean }) => [styles.segment, on ? styles.segmentOn : pressed ? styles.chipHover : null]}
-            testID={testID === undefined ? undefined : `${testID}-${option.value}`}
-          >
-            {option.leading}
-            {option.label === "" ? null : (
-              <Text style={[styles.segmentText, on && styles.chipTextOn]} numberOfLines={1}>
-                {option.label}
-              </Text>
-            )}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 /** Live's dot: teal, breathing while the map is live, still under reduced motion. */
 export function LiveDot({ pulsing, reducedMotion }: { pulsing: boolean; reducedMotion: boolean }) {
   const colors = useColors();
@@ -198,30 +146,6 @@ export const makeStyles = (colors: Colors) =>
     chipOn: { backgroundColor: colors.text, borderColor: colors.text },
     chipText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text2 },
     chipTextOn: { color: colors.pageSurface },
-    track: {
-      flexBasis: 0,
-      minWidth: 0,
-      height: 36,
-      borderRadius: radii.card,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface2,
-      padding: 3,
-      flexDirection: "row",
-      gap: 2,
-    },
-    segment: {
-      flex: 1,
-      minWidth: 0,
-      borderRadius: radii.sm,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      paddingHorizontal: 6,
-    },
-    segmentOn: { backgroundColor: colors.text },
-    segmentText: { fontFamily: fonts.body, fontSize: pointerType.label, fontWeight: "600", color: colors.text2 },
     round: {
       alignItems: "center",
       justifyContent: "center",

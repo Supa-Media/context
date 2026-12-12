@@ -23,6 +23,7 @@ import { TextField } from "../design/components/Input";
 import { Pill, type PillTone } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
+import { UndoLine } from "../design/components/UndoLine";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { pointerType as t, radii } from "../design/tokens";
 import { blocker, describeInvite, dots, sendError, UNDO_SHOWN_MS, type Tone } from "./invites";
@@ -136,16 +137,20 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
         </View>
       )}
 
-      {notice !== null ? (
+      {notice === null ? null : notice.undo !== undefined ? (
+        <UndoLine
+          message={notice.text}
+          tone={notice.tone === "error" ? "crit" : "neutral"}
+          onUndo={() => void undo(notice.undo!)}
+          undoTestID="invite-undo"
+        />
+      ) : (
         <View style={styles.notice} role="status">
           <Text variant={notice.tone === "error" ? "error" : "hint"} style={styles.flex}>
             {notice.text}
           </Text>
-          {notice.undo !== undefined ? (
-            <TextLink label="Undo" onPress={() => void undo(notice.undo!)} testID="invite-undo" />
-          ) : null}
         </View>
-      ) : null}
+      )}
 
       {mine && mine.invites.length > 0 ? (
         <ScrollView style={styles.list}>

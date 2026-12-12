@@ -15,14 +15,14 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button, Card, Pill, Text, space, useThemedStyles, type Colors } from "../design";
 import { EmptyNote, Skeleton, useCompact } from "./AdminKit";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { relativeTime } from "./report";
 
 type ShowKey = "open" | "all";
 
 const SHOW = [
-  { key: "open", label: "Open" },
-  { key: "all", label: "All" },
+  { value: "open", label: "Open" },
+  { value: "all", label: "All" },
 ] as const;
 
 type ReportKind = "share" | "grant" | "invitation" | "workspace_note" | "public_page";
@@ -63,7 +63,7 @@ export function ReportsSection() {
           promise a review within 24 hours.
         </Text>
       </View>
-      <Segments options={SHOW} value={show} onChange={setShow} label="Which reports" testID="admin-reports-show" />
+      <ViewSwitch options={SHOW} value={show} onChange={setShow} label="Which reports" wrap testID="admin-reports-show" />
       {reports === undefined ? (
         <View style={styles.list}>
           <Skeleton width="100%" height={140} />
