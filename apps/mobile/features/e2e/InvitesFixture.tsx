@@ -32,11 +32,11 @@ const INVITATIONS: PendingInvitation[] = [
 export function InvitesFixture() {
   return (
     <InviteListBody
-        view={{ kind: "list", invitations: INVITATIONS, busy: null }}
-        now={NOW}
-        onDecide={() => {}}
-        onLeaveForConsole={() => {}}
-        onLeaveForWelcome={() => {}}
+      view={{ kind: "list", invitations: INVITATIONS, busy: null }}
+      now={NOW}
+      onDecide={() => {}}
+      onLeaveForConsole={() => {}}
+      onLeaveForWelcome={() => {}}
     />
   );
 }
