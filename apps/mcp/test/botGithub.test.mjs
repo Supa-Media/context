@@ -55,7 +55,7 @@ test("the App signs an RS256 JWT a GitHub check would accept, and asks for the r
 
   const body = JSON.parse(init.body);
   assert.deepEqual(body.repositories, ["context", "tex"]);
-  assert.deepEqual(body.permissions, { contents: "write", pull_requests: "write", checks: "read", actions: "read", statuses: "read" });
+  assert.deepEqual(body.permissions, { contents: "write", pull_requests: "write", checks: "read", actions: "write", statuses: "write" });
   assert.deepEqual(BOT_GITHUB_PERMISSIONS, body.permissions);
   for (const never of ["administration", "workflows", "secrets", "members"]) assert.equal(never in body.permissions, false, `${never} is never asked for`);
 
