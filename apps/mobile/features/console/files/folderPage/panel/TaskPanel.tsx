@@ -230,7 +230,7 @@ export function TaskPanel(props: TaskPanelProps) {
             <Text variant="paneTitle" testID="task-panel-title">
               {projectName(item)}
             </Text>
-            <ProjectHealthLine item={item} now={now} done={done} source={props.source} />
+            <ProjectHealthLine item={item} now={now} done={done} />
           </View>
           <ProjectLifecycle
             host={props.lifecycle}
