@@ -110,8 +110,9 @@ export function placeContainerLabels(env: DrawEnv): ContainerLabel[] {
           top: f.collapsed ? q.y - ir - 9 : env.screen({ x: f.x, y: f.top }).y - 9,
           bottom: f.collapsed ? q.y + ir + size + 9 : env.screen({ x: f.x, y: f.bottom }).y + size + 8,
           size,
-          weight: 700,
-          text: f.label.toUpperCase(),
+          weight: 600,
+          // Sentence case, as every label in the app (UI guide 1, call 5): the folder's own name.
+          text: f.label,
           color: C.muted,
           halo,
           alpha: a,

@@ -17,7 +17,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { createMapEngine, type MapData } from "../features/console/map/live/engine";
 import type { MapActor } from "../features/console/map/live/engine/timeline";
-import { botTint, DEFAULT_LOOK } from "../features/console/map/live/engine/draw/primitives";
 import { WHO, ev, fakeCanvas, para, palette } from "./liveMapFixture";
 
 const NOW = Date.UTC(2026, 9, 9, 12, 0, 0);
@@ -71,19 +70,18 @@ function drawn(actors: MapActor[]) {
 }
 
 describe("the canvas draws each agent as who it is", () => {
-  const style = { palette, font: "", faceFor: null, look: DEFAULT_LOOK };
 
-  test("a bot is its initial on its own colour, never an app's tint", () => {
+  test("a bot with no logo is the faceless mark, never its initial or an app's tint (UI guide 3)", () => {
     const { fills, texts } = drawn([finance]);
-    expect(fills).toContain(botTint("Finance", style));
-    expect(texts).toContain("F");
+    expect(fills).toContain(palette.faceGround);
+    expect(texts).not.toContain("F");
     for (const tint of [palette.agent.agentClaude, palette.agent.agentCodex, palette.agent.agentChatgpt]) expect(fills).not.toContain(tint);
   });
 
   test("an app's name alone is 'An agent', never the app's colour", () => {
     const { fills, texts } = drawn([claude]);
     expect(fills).not.toContain(palette.agent.agentClaude);
-    expect(texts).toContain("A");
+    expect(texts).not.toContain("A");
   });
 
   test("an unbound connection is its person's face", () => {

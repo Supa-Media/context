@@ -76,8 +76,8 @@ describe("folders grouped by space", () => {
   test("names, no numbers", () => {
     const { calls } = frame(data([para("ws-a", "Personal", 30)]));
     const text = calls.filter((c) => c.op === "fillText").map((c) => String(c.args[0]));
-    expect(text).toContain("PROJECTS");
-    expect(text.filter((t) => /^(INBOX|PROJECTS|AREAS|RESOURCES|ARCHIVE)\s+\d/.test(t))).toEqual([]);
+    expect(text).toContain("Projects");
+    expect(text.filter((t) => /^(Inbox|Projects|Areas|Resources|Archive)\s+\d/.test(t))).toEqual([]);
   });
 
   test("a clear gap between root folders, also with twenty of them", () => {

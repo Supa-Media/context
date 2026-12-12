@@ -191,7 +191,9 @@ const makeStyles = (colors: Colors) =>
     title: { flex: 1, minWidth: 0, color: colors.text },
     mark: { color: colors.text, fontWeight: "600" },
     reason: { flexShrink: 0, color: colors.muted },
-    meaning: { color: colors.sharedText },
+    // A reason is plain words that count, the same muted ink for every kind (UI guide 1: iris means someone
+    // else's workspace and nothing else).
+    meaning: { color: colors.muted },
     snippet: { color: colors.text2, marginTop: 1 },
     snippetMark: { color: colors.text, fontWeight: "600" },
     meta: { marginTop: 2 },

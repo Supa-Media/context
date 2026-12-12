@@ -152,21 +152,20 @@ export function renderFolders(
     ctx.stroke();
     ctx.setLineDash([]);
     hit.rect({ x: lane.x, y: lane.y, w: lane.w, h: lane.h }, { kind: "folder", workspaceId: ws, path: `${lane.folder.name}/` }, LAYER.folder);
-    ctx.font = fontOf(style, 12, 700);
+    ctx.font = fontOf(style, 12, 600);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = C.muted;
-    fillText(ctx, lane.folder.label.toUpperCase(), lane.x + 14, lane.y + 28);
+    // Sentence case, as every label in the app (UI guide 1, call 5).
+    fillText(ctx, lane.folder.label, lane.x + 14, lane.y + 28);
     const b = bumps.get(lane.folder.name) ?? 0;
     const text = String(shownCount);
-    ctx.font = fontOf(style, 13, 700);
-    const cw = ctx.measureText(text).width + 14;
-    roundRect(ctx, lane.x + lane.w - 14 - cw, lane.y + 12 - b * 3, cw, 22, 11);
-    ctx.fillStyle = b > 0 ? C.accent : C.chip;
-    ctx.fill();
-    ctx.fillStyle = b > 0 ? C.ground : C.text2;
-    ctx.textAlign = "center";
-    fillText(ctx, text, lane.x + lane.w - 14 - cw / 2, lane.y + 27 - b * 3);
+    // The count is plain meta words beside the name, never a chip (UI guide 3: no pills or badges); a new arrival
+    // lifts it a little and turns it ink for a moment instead of filling a blue capsule.
+    ctx.font = fontOf(style, 12, b > 0 ? 600 : 400);
+    ctx.fillStyle = b > 0 ? C.text : C.muted;
+    ctx.textAlign = "right";
+    fillText(ctx, text, lane.x + lane.w - 14, lane.y + 28 - b * 3);
     // Cards.
     let y = 0;
     let drawn = 0;

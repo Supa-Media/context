@@ -80,10 +80,9 @@ export function MailPills({ view, owed, onView }: { view: MailView; owed: number
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    count: { color: colors.text2, fontWeight: "600" },
     emailRow: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2, paddingHorizontal: space.x3 },
     emailWord: { fontSize: pointerType.label, color: colors.muted },
-    // One row under the tabs, as the artboard draws it: 6px apart, 10px inside, so all five fit a 360px list.
+    // One row under the tabs, as the artboard draws it: words with the chosen one circled in pencil.
     pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: space.x4, paddingTop: space.x3 },
     waitCount: { color: colors.warnText },
   });
