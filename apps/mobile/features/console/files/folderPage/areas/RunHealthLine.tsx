@@ -21,10 +21,11 @@ export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fre
   return (
     <View role="alert" testID="bot-run-health">
       <View style={styles.line}>
-        <StatusWords tone="blocked" variant="treeMeta" testID="bot-run-health-word">
-          Needs you
-        </StatusWords>
+        {/* One Text, as the Bots list draws it, so the swipe and the reason share a baseline. */}
         <Text variant="treeMeta" style={styles.reason} testID="bot-run-health-reason">
+          <StatusWords tone="blocked" variant="treeMeta" testID="bot-run-health-word">
+            Needs you
+          </StatusWords>
           {` · ${line.reason}${line.fix === null || asked ? "" : " · "}`}
         </Text>
         {line.fix === null || asked ? null : <TextLink label={FIX_LABEL[line.fix]} onPress={() => onFix(line.fix!)} testID="bot-run-health-fix" />}
@@ -36,6 +37,6 @@ export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fre
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
+    line: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline" },
     reason: { color: colors.text2 },
   });
