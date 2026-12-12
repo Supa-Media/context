@@ -119,8 +119,12 @@ describe("the panel", () => {
     const io = fakeIO(status("idle", 4.2));
     const { container } = await panel({ run: io });
     expect(strip(one("bot-spend-amount", container).textContent)).toBe("$4.20");
-    expect(strip(one("bot-spend-of", container).textContent)).toBe("of $10 today, estimated");
-    expect(strip(one("bot-spend-tokens", container).textContent)).toBe("1.2M in · 80K out · read-only, input + output");
+    expect(strip(one("bot-spend-of", container).textContent)).toBe("of $10 today");
+    // The tokens behind it, and that a subscription's dollars are estimated, show while the limit is being changed.
+    expect(all("bot-spend-tokens", container)).toHaveLength(0);
+    await press(one("bot-spend-limit-edit", container));
+    expect(strip(one("bot-spend-tokens", container).textContent)).toBe("Today: 1.2M in · 80K out · read-only, input + output · estimated");
+    await press(one("bot-spend-limit-cancel", container));
     await press(one("bot-spend-raise", container));
     expect(io.calls).toContainEqual(["raise", "steve-jobs"]);
     expect(strip(one("bot-spend-raised", container).textContent)).toBe("Raised for today");
@@ -129,11 +133,15 @@ describe("the panel", () => {
 
   test("paused at its limit, it says so; someone else's bot reads its spend without Raise or Setup rows", async () => {
     const { container } = await panel({ run: fakeIO(status("paused", 10)) });
-    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused at limit, owner mailed");
+    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused");
+    expect(strip(one("bot-panel-health", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     const theirs = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(all("bot-spend", theirs.container)).toHaveLength(1);
     expect(all("bot-spend-raise", theirs.container)).toHaveLength(0);
-    expect(all("bot-run-rows", theirs.container)).toHaveLength(0);
+    // Its rows read their values for someone else, and open nothing (UI guide: shown, never hidden without a reason).
+    expect(all("bot-run-row-harness", theirs.container)).toHaveLength(1);
+    expect(all("bot-run-row-keys", theirs.container)).toHaveLength(0);
+    expect(theirs.container.querySelectorAll('[data-testid="bot-run-rows"] [role="button"]')).toHaveLength(0);
   });
 
   test("the daily limit is edited in place and written to the card", async () => {
@@ -181,7 +189,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted", harness: "hermes" } });
     await press(one("bot-run-row-runs_on", container));
     expect(one("bot-run-runs-on-cloudflare", container).getAttribute("aria-disabled")).toBe("true");
-    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Cloudflare runs Claude Code only for now");
+    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context managed runs Claude Code only for now");
   });
 
   test("a new key goes to the gateway, never to the card", async () => {
@@ -201,7 +209,7 @@ describe("the panel", () => {
     // Inside the health block, as one line: the red swipe's words, the reason, the fix.
     expect(one("bot-panel-health", container).contains(one("bot-run-health", container))).toBe(true);
     expect(strip(one("bot-run-health-word", container).textContent)).toBe("Needs you");
-    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you · No model sign-in · Reconnect");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you no model sign-in Reconnect");
     const fine = await panel({ run: fakeIO(status("idle", 0)) });
     expect(all("bot-run-health", fine.container)).toHaveLength(0);
   });

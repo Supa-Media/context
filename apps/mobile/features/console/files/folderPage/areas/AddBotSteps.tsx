@@ -99,7 +99,7 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "host") {
     return (
       <>
-        <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Cloudflare", disabled: !cloudAllowed(d.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={d.runsOn} onPick={(runsOn) => put({ runsOn })} testID="add-bot-runs-on" />
+        <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(d.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={d.runsOn} onPick={(runsOn) => put({ runsOn })} testID="add-bot-runs-on" />
         {!cloudAllowed(d.harness) ? <Note>{CLOUD_ONLY_WORDS}</Note> : null}
         <Note>{d.runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : "Runs on your own machine with the runner. You copy its setup prompt next."}</Note>
       </>

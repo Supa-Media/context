@@ -14,6 +14,7 @@ import type { RunHealth, RunStatus } from "../../features/console/files/folderPa
 import type { BotRunIO } from "../../features/console/files/folderPage/areas/useBotRunIO";
 import type { ListNote } from "../../features/console/files/listBlock/model";
 import type { PropertyChanges } from "../../features/console/files/folderPage/useFolderPage";
+import { one, press } from "../projectPage/fixtures";
 
 export const unmounts: Array<() => void> = [];
 afterEach(() => {
@@ -85,6 +86,8 @@ export async function panel(options: { run?: BotRunIO; props?: Record<string, st
       ...(options.run === undefined ? {} : { run: options.run }),
     }),
   );
+  // How it runs is on the Setup tab (the compact panel, Dev 2026-12-12); the status line and spend are above the tabs.
+  await press(one("bot-panel-tab-setup", container));
   return { container, writes };
 }
 

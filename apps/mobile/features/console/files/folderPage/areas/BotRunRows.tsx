@@ -11,12 +11,11 @@
 
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { layout, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { radii, space } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ClaudeConnect } from "./ClaudeConnect";
@@ -56,24 +55,30 @@ export interface BotRunRowsProps {
   workspace: KeptWorkspace | undefined;
   fresh: FreshControl;
   ask?: RowAsk | null;
+  /** The rows to draw, in their order: the panel splits them across its Setup groups. All of them when absent. */
+  only?: readonly RowId[];
+  /** Someone else's bot: each row reads its value and opens nothing. */
+  readOnly?: boolean;
 }
 
-export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null }: BotRunRowsProps) {
+export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
+
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
   useEffect(() => {
-    if (ask === null) return;
+    if (ask === null || readOnly || (only !== undefined && !only.includes(ask.row))) return;
     setReconnect(ask.reconnect === true);
     setOpen(ask.row);
+    // Only a new ask opens a row; which rows this group draws doesn't change while it is shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
   const toggle = (id: RowId) => {
     setReconnect(false);
     setOpen(open === id ? null : id);
   };
   const billing =
-    run.billing === "subscription" && open !== "billing" ? (
+    run.billing === "subscription" && open !== "billing" && !readOnly ? (
       <Text variant="tree" style={styles.value} numberOfLines={1}>
         {`${billingWords(run)} · `}
         <TextLink
@@ -88,7 +93,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
     ) : (
       billingWords(run)
     );
-  const rows: [RowId, string, React.ReactNode][] = [
+  const every: [RowId, string, React.ReactNode][] = [
     ["harness", "Harness", harnessWords(run)],
     ["model", "Model", modelWords(run)],
     ["billing", "Billing", billing],
@@ -102,6 +107,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
       : []),
     ["keys", "Keys", keyWords(sealedKey)],
   ];
+  const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
   const close = () => {
     setOpen(null);
     setReconnect(false);
@@ -110,6 +116,14 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
     <View testID="bot-run-rows">
       {rows.map(([id, label, value]) => {
         const on = open === id;
+        if (readOnly) {
+          return (
+            <View key={id} style={styles.row} testID={`bot-run-row-${id}`}>
+              <Text variant="tree" style={styles.label}>{label}</Text>
+              {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
+            </View>
+          );
+        }
         return (
           <View key={id}>
             <Pressable
@@ -130,7 +144,6 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
               ) : (
                 value
               )}
-              <Icon name={on ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
             </Pressable>
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
@@ -210,7 +223,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
       ) : null}
       {id === "runs_on" ? (
         <>
-          <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Cloudflare", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
+          <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
           {!cloudAllowed(run.harness) ? <Note testID="bot-run-cloud-only">{CLOUD_ONLY_WORDS}</Note> : null}
           <Note>{draft.runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : "Runs on your own machine with the runner. Setup below. No backup."}</Note>
         </>
@@ -247,7 +260,7 @@ const makeStyles = (colors: Colors) =>
     minutes: { position: "relative" },
     minutesBox: { width: 72 },
     minutesUnit: { position: "absolute", left: 72 + space.x2, top: 0, lineHeight: 28 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.minTouchTarget, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     label: { flexGrow: 1, flexShrink: 0 },
