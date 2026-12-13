@@ -91,9 +91,9 @@ export async function runPictureCompressionChecks() {
 
     // -- an upload link
     const asked = await call("priv-token", "write_note", { path: NOTE, upload: [{ name: "link.png", sha256: sha(LINK_PNG), bytes: LINK_PNG.byteLength }] });
-    const match = text(asked).match(/Authorization: Bearer ([^']+)' --data-binary @'[^']+' (\S+)/);
+    const match = text(asked).match(/X-Context-Ticket: ([^']+)' --data-binary @'[^']+' (\S+)/);
     const response = await worker.fetch(
-      new Request(match[2], { method: "PUT", headers: { Authorization: `Bearer ${match[1]}` }, body: LINK_PNG }),
+      new Request(match[2], { method: "PUT", headers: { "X-Context-Ticket": match[1] }, body: LINK_PNG }),
       env,
       { waitUntil() {} },
     );
