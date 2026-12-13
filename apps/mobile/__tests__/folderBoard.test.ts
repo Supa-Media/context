@@ -43,6 +43,8 @@ afterEach(() => {
 });
 
 const column = (label: string) => all("folder-board-column").find((node) => node.getAttribute("aria-label")?.startsWith(`${label},`));
+/** The resolved value react-native-web gave this node. */
+const styleOf = (node: HTMLElement, property: string) => window.getComputedStyle(node).getPropertyValue(property);
 const card = (name: string) => all("folder-card-drag").find((node) => strip(node.textContent).includes(name))!;
 
 async function board(writes: Write[] | null, notes = NOTES, listing = LISTING) {
@@ -132,6 +134,33 @@ describe("the board", () => {
     expect(one("owner-face-nobody", card("Take photos"))).toBeDefined();
     expect(all("folder-card-progress", card("Take photos"))).toHaveLength(0);
     expect(strip(container.textContent)).not.toMatch(/\bp[0-4]\b/);
+  });
+
+  /**
+   * The why words wrap to 2 lines and then end in an ellipsis, and the face stays on line 1 (Urkel's spec, Steve
+   * Jobs's go, 2026-12-12): the bottom line sits its items at the top, so a 2-line why grows down past the face
+   * rather than pulling it to the middle. Both ways a card says why: a writer's (the status menu's lead) and a
+   * member's (bare words).
+   *
+   * SABOTAGE: `numberOfLines={2}` back to `{1}` on either StatusWords, or `lineTop` dropped from the bottom line.
+   * Fails here.
+   */
+  test.each([
+    ["a writer's", [] as Write[]],
+    ["a member's", null],
+  ])("%s card wraps its why to 2 lines and keeps the face on line 1", async (_who, writes) => {
+    await board(writes);
+    const kitchen = card("Get the kitchen ready");
+    const words = one("folder-card-status-words", kitchen);
+    expect(strip(words.textContent)).not.toBe("");
+    // react-native-web draws numberOfLines={2} as a 2-line clamp; {1} has no clamp, only a one-line ellipsis.
+    const clamps = [...words.querySelectorAll<HTMLElement>("*")].map((node) => styleOf(node, "-webkit-line-clamp")).filter(Boolean);
+    expect(clamps).toEqual(["2"]);
+    const line = one("folder-card-line", kitchen);
+    expect(styleOf(line, "align-items")).toBe("flex-start");
+    // The face is the line's own child, never pushed below it.
+    expect(line.contains(one("owner-face-person", kitchen))).toBe(true);
+    expect(styleOf(line, "flex-wrap")).not.toBe("wrap");
   });
 
   test("a long Finished column shows its first few and says how many more", async () => {

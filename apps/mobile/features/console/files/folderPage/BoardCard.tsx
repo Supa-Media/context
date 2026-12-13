@@ -18,7 +18,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Text } from "../../../design/components/Text";
-import { radii, space } from "../../../design/tokens";
+import { leading, pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useCardDrag } from "./boardDrag";
 import { useNoteIntent } from "../noteIntent";
@@ -135,28 +135,28 @@ export function BoardCard({
             <View style={[styles.fill, { width: `${progressPercent(progress.done, progress.total)}%` }]} />
           </View>
         )}
-        <View style={styles.line}>
+        <View style={[styles.line, styles.lineTop]} testID="folder-card-line">
           {progress === null ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.fraction} testID="folder-card-progress">
+            <Text variant="meta" numberOfLines={1} style={[styles.fraction, styles.onLine1]} testID="folder-card-progress">
               {percent !== null ? `${percent}%` : `${progress.done}/${progress.total}`}
             </Text>
           )}
           {area === undefined ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.meta} testID="folder-card-area">
+            <Text variant="meta" numberOfLines={1} style={[styles.meta, styles.onLine1]} testID="folder-card-area">
               {area.label}
             </Text>
           )}
           {due === null ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.meta} testID="folder-card-due">
+            <Text variant="meta" numberOfLines={1} style={[styles.meta, styles.onLine1]} testID="folder-card-due">
               {`Due ${dueWord(due, now)}`}
             </Text>
           )}
           {estimate === null ? null : (
-            <Text variant="meta" style={styles.estimate} accessibilityLabel={estimateLabel(estimate)} testID="folder-card-estimate">
+            <Text variant="meta" style={[styles.estimate, styles.onLine1Boxed]} accessibilityLabel={estimateLabel(estimate)} testID="folder-card-estimate">
               {estimate}
             </Text>
           )}
-          <View style={styles.push} />
+          <View style={[styles.push, styles.pushFirst]} />
           {edit === null ? null : (
             <PropertyValue
               property="status"
@@ -169,19 +169,19 @@ export function BoardCard({
               variant="meta"
               style={[styles.meta, styles.why]}
               quiet={bare}
-              lead={<StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">{why.words}</StatusWords>}
+              lead={<StatusWords tone={why.tone} variant="meta" numberOfLines={2} style={[styles.why, styles.onLine1Boxed]} testID="folder-card-status-words">{why.words}</StatusWords>}
               glyph
               testID="folder-card-status"
             />
           )}
           {edit === null && !bare ? (
-            <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
+            <StatusWords tone={why.tone} variant="meta" numberOfLines={2} style={[styles.why, styles.onLine1Boxed]} testID="folder-card-status-words">
               {why.words}
             </StatusWords>
           ) : null}
           <OwnerFace face={faceFor(actions, owners[0])} />
           {owners.length > 1 ? (
-            <Text variant="meta" style={styles.meta} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
+            <Text variant="meta" style={[styles.meta, styles.onLine1]} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
               {`+${owners.length - 1}`}
             </Text>
           ) : null}
@@ -191,10 +191,29 @@ export function BoardCard({
   );
 }
 
+/**
+ * The bottom line's first line is the owner's face, 24 tall, and a meta line is shorter, so with the row's items at
+ * the top each one steps down to sit centred on the face, where `alignItems: "center"` used to put it. A boxed item
+ * (the estimate's 1px borders, status words' 2px room under the mark) is 2 taller and steps down 1 less.
+ */
+const FACE = 24;
+const META_LINE = leading(pointerType.meta, 1.55);
+const LINE_1 = (FACE - META_LINE) / 2;
+const LINE_1_BOXED = (FACE - META_LINE - 2) / 2;
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    /** The why words give way before the face: they end in an ellipsis rather than push it off the card. */
+    /**
+     * The why words give way before the face: they wrap to 2 lines and then end in an ellipsis rather than push it
+     * off the card (Urkel, 2026-12-12). The face, the +N, the due and the estimate stay on line 1.
+     */
     why: { flexShrink: 1, minWidth: 0 },
+    /** The bottom line only: items sit at the top, so a 2-line why grows down and leaves line 1 where it was. */
+    lineTop: { alignItems: "flex-start" },
+    onLine1: { marginTop: LINE_1 },
+    onLine1Boxed: { marginTop: LINE_1_BOXED },
+    /** The spacer gives way first: the why claims the width before the spacer does. */
+    pushFirst: { flexBasis: 0 },
     card: {
       backgroundColor: colors.chipFill,
       borderWidth: 1,
