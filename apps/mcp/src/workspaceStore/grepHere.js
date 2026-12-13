@@ -70,7 +70,7 @@ export function grepHere(store, judge, fields) {
     const prefix = folder === "" ? "" : `${folder}/`;
     // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
     const under = store.rows.filesUnder(prefix, null);
-    if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, notes: [], total: 0, read: 0, encrypted: 0, cursor: null };
+    if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null };
     const askedArchive = isArchived(`${folder}/x`);
     const candidates = under
       .filter((row) => isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row))

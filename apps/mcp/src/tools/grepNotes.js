@@ -153,7 +153,7 @@ export async function toolGrepNotes(store, scope, rules, overrides, args = {}, {
     const answer = await store.objectGrep({ pattern: args.grep, regex, caseSensitive, folder: prefix, files, cursor: cursor || undefined, limit });
     if (answer?.error) return toolError(answer.error === "invalid pattern" ? "grep needs a pattern in query, at most 300 characters" : answer.error);
     if (answer && Array.isArray(answer.notes)) {
-      const left = answer.total - answer.before;
+      const left = (Number.isFinite(answer.total) ? answer.total : 0) - (Number.isFinite(answer.before) ? answer.before : 0);
       const scanned = `read ${answer.read} of ${left} note${left === 1 ? "" : "s"}${cursor ? " from the cursor" : ""}`;
       return grepAnswer({ what, notes: answer.notes, scanned, encrypted: answer.encrypted ?? 0, remaining: left - answer.read, cursor: answer.cursor, rules, overrides, markPrivate });
     }
