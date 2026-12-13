@@ -264,7 +264,7 @@ test("a bot that can't see its secret gets a one-time command to send the header
   assert.equal(result.isError, undefined, said(result));
   assert.deepEqual(hookCalls.at(-1), { action: "ticket", bot: "Pipeline", address: "https://bot.example.com/hook", headerName: "Authorization" });
   const answer = said(result);
-  assert.match(answer, /curl -sS --fail-with-body -X PUT -H 'Authorization: Bearer tkt_abcdefghijklmnop0123' --data-binary "Bearer \$WEBHOOK_SECRET" https:\/\/mcp\.example\.com\/api\/bot-hook/);
+  assert.match(answer, /curl -sS --fail-with-body -X PUT -H 'X-Context-Ticket: tkt_abcdefghijklmnop0123' --data-binary "Bearer \$WEBHOOK_SECRET" https:\/\/mcp\.example\.com\/api\/bot-hook/);
   assert.match(answer, /test_webhook: "Pipeline"/);
   // Never both: a header typed in the call is the thing this is for avoiding.
   assert.equal((await run(store, { area: "areas/finance", webhook: { bot: "Pipeline", address: "https://bot.example.com/hook", header_from_shell: "Authorization", header: "Authorization: Bearer x" } })).isError, true);

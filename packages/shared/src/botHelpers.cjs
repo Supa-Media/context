@@ -158,7 +158,7 @@ function startHelperAnswer({ shown, mail, helperId, ends, note, ticket, url, bri
     "",
     "Do these from your shell, in order:",
     "1. Save the helper's own Context connection (one use, within 10 minutes; the token goes only into the file):",
-    `   mkdir -p "$HOME/.context-helpers" && (umask 077; curl -sS --fail-with-body -X POST -H 'Authorization: Bearer ${ticket}' ${url} -o "${file}")`,
+    `   mkdir -p "$HOME/.context-helpers" && (umask 077; curl -sS --fail-with-body -X POST -H 'X-Context-Ticket: ${ticket}' ${url} -o "${file}")`,
     `2. Save its brief, exactly as below, to "${briefFile}".`,
     `3. Start it with both: claude -p --mcp-config "${file}" --append-system-prompt "$(cat "${briefFile}")" "<the job, in full>"`,
     "   (any other agent: give it that MCP config and that brief as its own instructions).",

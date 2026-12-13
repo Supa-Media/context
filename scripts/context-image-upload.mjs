@@ -14,7 +14,7 @@
  *     prints {"name","sha256","bytes"} to pass in write { action: "upload", args: { files: [...] } }
  *   CONTEXT_IMAGE_UPLOAD_TOKEN=<token> node scripts/context-image-upload.mjs put <file> <url> [--sha256 <hex>] [--bytes <n>]
  *     PUTs the file's raw bytes to the URL from the upload answer, with the
- *     Bearer token from that answer; prints the HTTP status and one line.
+ *     ticket from that answer (sent as X-Context-Ticket); prints the HTTP status and one line.
  *   node scripts/context-image-upload.mjs --self-test
  *
  * The token comes from CONTEXT_IMAGE_UPLOAD_TOKEN (preferred: it stays out of
@@ -73,9 +73,9 @@ export async function putBytes(buf, url, token, fetchImpl = fetch) {
   const contentType = sniffContentType(buf) ?? "application/octet-stream";
   const response = await fetchImpl(url, {
     method: "PUT",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType, "Content-Length": String(buf.length) },
+    headers: { "X-Context-Ticket": token, "Content-Type": contentType, "Content-Length": String(buf.length) },
     body: buf,
-    // A redirect would carry the Authorization header somewhere else; refuse it.
+    // A redirect would carry the ticket header somewhere else; refuse it.
     redirect: "error",
   });
   const text = await response.text().catch(() => "");
@@ -117,7 +117,7 @@ export async function main(argv, { env = process.env, out = console.log, err = c
   if (mode === "put" && file && url) {
     const token = env[TOKEN_ENV] || flags.token;
     if (!token) {
-      err(`failed: no token; set ${TOKEN_ENV} to the Bearer token from the upload answer`);
+      err(`failed: no token; set ${TOKEN_ENV} to the ticket from the upload answer`);
       return 2;
     }
     const urlProblem = checkUrl(url);
@@ -182,7 +182,8 @@ export async function selfTest(out = console.log, err = console.error) {
   check("body is the Buffer, not a string", Buffer.isBuffer(sent.init.body) && typeof sent.init.body !== "string");
   check("body is the exact bytes", Buffer.compare(sent.init.body, png) === 0);
   check("Content-Type sniffed", sent.init.headers["Content-Type"] === "image/png");
-  check("Bearer header", sent.init.headers.Authorization === `Bearer ${token}`);
+  check("ticket header", sent.init.headers["X-Context-Ticket"] === token);
+  check("no Authorization header (a bot box's egress replaces it)", !("Authorization" in sent.init.headers));
   check("redirects refused", sent.init.redirect === "error");
   check("status returned", result.status === 201 && result.ok);
   check("token redacted from the answer", !result.body.includes(token));

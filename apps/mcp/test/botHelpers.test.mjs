@@ -115,7 +115,7 @@ test("start_helper writes the helper's note in its bot's folder and answers with
   assert.match(note, /## Progress/);
   const answer = said(result);
   // The ticket goes to a shell command whose output is a file; the token is never in this answer.
-  assert.match(answer, /umask 077; curl -sS --fail-with-body -X POST -H 'Authorization: Bearer tkt_abcdefghijklmnopqrstuv' https:\/\/mcp\.example\/api\/bot-helper -o/);
+  assert.match(answer, /umask 077; curl -sS --fail-with-body -X POST -H 'X-Context-Ticket: tkt_abcdefghijklmnopqrstuv' https:\/\/mcp\.example\/api\/bot-helper -o/);
   assert.match(answer, /claude -p --mcp-config/);
   assert.match(answer, /Claude via Grok Bot/);
   assert.match(answer, /every 5 minutes for up to 30 minutes/);
