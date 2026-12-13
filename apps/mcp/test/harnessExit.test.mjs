@@ -40,7 +40,9 @@ const HARNESS = new URL("./harness.mjs", import.meta.url).href;
  * `stdio: "pipe"` keeps the child's own PASS/FAIL lines out of this run's
  * output, where they would read as results of the suite rather than of a
  * deliberate fixture. A non-zero status arrives as a thrown error from
- * `execFileSync`, so both paths are read off the same object.
+ * `execFileSync`, so both paths are read off the same object. The child takes
+ * this run's own flags (`process.execArgv`), so it loads the harness's imports
+ * as this run does (`test/tsRegister.mjs`: a `.wasm` import).
  *
  * **The output is returned because the status alone proves too little.** A
  * child that cannot even import the harness — a syntax error, a renamed export,
@@ -50,7 +52,7 @@ const HARNESS = new URL("./harness.mjs", import.meta.url).href;
  */
 function ranWith(source) {
   try {
-    const output = execFileSync(process.execPath, ["--input-type=module", "-e", source], {
+    const output = execFileSync(process.execPath, [...process.execArgv, "--input-type=module", "-e", source], {
       stdio: "pipe",
       encoding: "utf8",
     });

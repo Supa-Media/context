@@ -273,6 +273,9 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
     "areas/bots/finance/about.md": { properties: { bot: "claude", holder: "Finance", belongs_to: "@nora", checks_every: "15 min", backup: "Ledger" } },
     "areas/bots/ledger/about.md": { properties: { bot: "claude", holder: "Ledger", belongs_to: "@nora", backup: "Pipeline" } },
     "areas/bots/pipeline/about.md": { properties: { bot: "grok", holder: "Pipeline", belongs_to: "@kim", paused: true } },
+    // Context managed (Dev, 2026-12-13): no check-in cadence; offline only when mail waited unread past its batch and a run.
+    "areas/bots/scout/about.md": { properties: { bot: "claude", holder: "Scout", belongs_to: "@nora", runs_on: "cloudflare", harness: "claude-code" } },
+    "areas/bots/stall/about.md": { properties: { bot: "claude", holder: "Stall", belongs_to: "@nora", runs_on: "cloudflare", harness: "claude-code" } },
   };
   const base = store();
   const cards = Object.keys(props).filter((path) => path.startsWith("areas/bots/"));
@@ -287,8 +290,13 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
       { bot: "finance", at: now - 40 * 60_000 },
       { bot: "ledger", at: now - 46 * 60_000 },
       { bot: "pipeline", at: now - 5 * 24 * 60 * 60_000 },
+      { bot: "scout", at: now - 3 * 60 * 60_000 },
+      { bot: "stall", at: now - 3 * 60 * 60_000 },
     ],
-    inbox: [],
+    inbox: [
+      { bot: "scout", count: 1, asks: 1, unread: 1, unreadSince: now - 10 * 60_000 },
+      { bot: "stall", count: 1, asks: 1, unread: 1, unreadSince: now - 50 * 60_000 },
+    ],
   };
   const withState = {
     ...base,
@@ -304,6 +312,8 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
   assert.match(out, /- Ledger \(@nora's\)[^\n]*; loop, checks every 15 min, backup Pipeline refused \(not @nora's bot\) — offline \(missed 3 checks\), last check-in /);
   assert.match(out, /- Pipeline \(@kim's\)[^\n]*; webhook, woken by its webhook — paused, last check-in /);
   assert.doesNotMatch(out, /^- Pipeline[^\n]*offline/m);
+  assert.match(out, /- Scout \(@nora's\)[^\n]*; Context managed, runs when mail arrives — online, last check-in /);
+  assert.match(out, /- Stall \(@nora's\)[^\n]*; Context managed, runs when mail arrives — offline \(mail unread since [^)]*, no run picked it up\), last check-in /);
 });
 
 // Poke, 2026-11-28: "the orient topic "webhook" does not exist ... A bot looking for webhook help has nowhere to start".

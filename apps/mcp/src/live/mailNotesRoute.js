@@ -6,8 +6,9 @@
  *
  * The answer is `{kind: "mailNotes", notes: [{path, count, joined, last, waiting}], complete}`, newest message first; `last`
  * carries the newest message's sender, recipient and first words, which the reader could read in the note itself.
- * What this route does not serve answers 409 `not_object`: a workspace whose notes are not in its object yet, one
- * behind on a change, a reader the object cannot judge. The app then shows mail folders only.
+ * What this route does not serve answers 409 `not_object`: a workspace whose notes are not in its object yet, a reader
+ * the object cannot judge. The app then shows mail folders only. A workspace behind on a change answers 503
+ * `unavailable`, which the app asks again in seconds.
  *
  * With `{q}` the answer adds `hits`: the lines holding those words, each `{path, at, from, replyTo, text}`, in notes the
  * reader may see (`workspaceStore/mailIndex.js`; Dev2, 2026-11-28: "agent mail needs its own search").
@@ -155,12 +156,15 @@ async function serveMailNotes(request, store, session) {
   if (asked.read !== undefined) return receipts(asked.read, store, session);
 
   const reader = objectReader(store?.objectReading ?? {});
+  // A binding behind on a change is one that will catch up in seconds: asked again, never "not gathered here".
+  if (reader === null && store?.objectReading?.behind === true) return json({ error: "unavailable" }, 503);
   if (reader === null || typeof reader.client.facts !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
 
   const [privacy, answer] = await Promise.all([loadPrivacyState(store), onceMore(() => client.facts({ ask: "mail", ...(asked.q === undefined ? {} : { q: asked.q }), ...judged })).catch(() => null)]);
-  if (privacy.error || answer === null) return json({ error: "unavailable" }, 503);
-  if (settledBehind(answer)) return notServed();
+  // Behind is a change on its way, not a workspace whose mail is not gathered: the app asks again in seconds rather
+  // than showing no mail for minutes (Dev, 2026-12-13: "it always randomly does not work").
+  if (privacy.error || answer === null || settledBehind(answer)) return json({ error: "unavailable" }, 503);
   if (answer?.served !== true || !Array.isArray(answer.mail)) return notServed();
   const { rules, overrides } = privacy;
   const names = session.grantedGroups;

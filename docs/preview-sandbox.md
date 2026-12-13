@@ -48,6 +48,12 @@ A preview is the quick way to iterate on a code change: open the pull request as
    group in the Lab with `code: "#<this pull request>"`. To pick up a new tex
    commit, push the tex branch and run `pnpm preview <this pull request>` in
    tex: about a minute, Tex's Worker only, no Preview build here.
+   An agent texts it with `tex_dev` `test_chat { op: "open", code: "#<this
+   pull request>", source: "maya" }`, then `send`: Tex's Worker starts **Lab
+   preview chat** (`.github/workflows/lab-preview-chat.yml`) on main, which
+   signs `alpha` in on this preview and carries each call to its texting
+   Worker and back (`packages/sandbox/src/lab-bridge.mjs`; about a minute to
+   start, stops after twenty minutes unused).
 2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
    Cloudflare Access with your supa.media account, and pick a persona
    (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same

@@ -30,14 +30,17 @@ const TS = ["--experimental-transform-types", "--disable-warning=ExperimentalWar
 const ISOLATED_SHARDS = 3;
 // Every `node --test` run, the whole unit list or the `--only` files, takes the same flags from here.
 const unitArgs = (files, extra = []) => [...TS, "--test", "--test-timeout=120000", ...extra, ...files];
+// The integration entries load gateway code too, so they take the hook that loads a `.wasm` import as Wrangler does
+// (`test/tsHook.mjs`, `src/search/grepEngine.js`).
+const HOOK = ["--import", "./test/tsRegister.mjs"];
 const ENTRIES = [
-  ["test.mjs", ["test/test.mjs"]],
+  ["test.mjs", [...HOOK, "test/test.mjs"]],
   ...Array.from({ length: ISOLATED_SHARDS }, (_, shard) => [
     `isolated.mjs ${shard + 1}/${ISOLATED_SHARDS}`,
-    ["test/isolated.mjs", String(shard), String(ISOLATED_SHARDS)],
+    [...HOOK, "test/isolated.mjs", String(shard), String(ISOLATED_SHARDS)],
   ]),
-  ["bulkMoves.mjs move", ["test/bulkMoves.mjs", "move"]],
-  ["bulkMoves.mjs folder", ["test/bulkMoves.mjs", "folder"]],
+  ["bulkMoves.mjs move", [...HOOK, "test/bulkMoves.mjs", "move"]],
+  ["bulkMoves.mjs folder", [...HOOK, "test/bulkMoves.mjs", "folder"]],
   // One test that never settles fails by its name after two minutes, rather than holding its slice to the job timeout.
   ["node --test", unitArgs(unit)],
 ];

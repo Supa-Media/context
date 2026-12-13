@@ -494,7 +494,7 @@ jobs:
       - name: Run test suite
         if: steps.scope.outputs.affected == 'true'
         working-directory: apps/desktop
-        run: node --experimental-strip-types test/test.mjs
+        run: node --experimental-strip-types --import ../mcp/test/wasmRegister.mjs test/test.mjs
 
       - name: Typecheck
         if: steps.scope.outputs.affected == 'true'

@@ -473,6 +473,15 @@ binding = "TEXTING"
 service = "context-agent"
 entrypoint = "TexRoutines"
 
+# Staging's texting Worker, for `tex_dev` calls with `on: "staging"`
+# (`src/http/texDevForward.js`): handed the caller's own grant, which staging
+# checks with this control plane again. Production only; staging and previews
+# never bind it. Self-hosting without a staging Tex: delete this block.
+[[services]]
+binding = "TEXTING_STAGING"
+service = "context-agent-staging"
+entrypoint = "TexRoutines"
+
 # Tex's eval service: `/tex-eval/*` (all but the search Test Set's own paths) is
 # passed to it untouched (`src/http/texEvalPass.js`); it lets in only main's Test
 # Set workflow, by GitHub OIDC. Kept until the service has a hostname of its own.

@@ -550,6 +550,7 @@ test/bugRoutingMail.test.mjs
 test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
+test/mailIndexScan.test.mjs
 test/stagingGroup.test.mjs
 test/stagingPersona.test.mjs
 test/stagingDevelopers.test.mjs
@@ -584,3 +585,5 @@ test/botEnvironmentGate.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
 test/jobsOnce.test.mjs
+test/grepGlob.test.mjs
+test/grepInObject.test.mjs

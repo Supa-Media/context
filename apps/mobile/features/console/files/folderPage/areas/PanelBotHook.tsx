@@ -48,6 +48,7 @@ export function BotHookView({
   test,
   remove,
   extra,
+  compact = false,
 }: {
   bot: string;
   /** The name to show people, when it is not the mail name `bot` (the copy only; `bot` keys the webhook). */
@@ -63,6 +64,8 @@ export function BotHookView({
   remove?: () => Promise<void>;
   /** More buttons beside Send a test and Replace (its setup prompt's Copy). */
   extra?: React.ReactNode;
+  /** Drawn under a Webhook row that already names its host (the bot panel's Setup): its actions alone. */
+  compact?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [editing, setEditing] = useState(false);
@@ -136,7 +139,7 @@ export function BotHookView({
         <View style={styles.saved}>
           {/* The host alone: the header's last characters and who saved it meant nothing to its person (Dev, 2026-11-27,
               of "Header ends lbM= · set by @seyi": "what does this mean? and why do we have to show it"). */}
-          <Text variant="tree" numberOfLines={1} testID="area-panel-hook-saved">{`Webhook at ${row.host}`}</Text>
+          {compact ? null : <Text variant="tree" numberOfLines={1} testID="area-panel-hook-saved">{`Webhook at ${row.host}`}</Text>}
           {canEdit ? (
             <View style={styles.actions}>
               <Button label="Send a test" kind="quiet" size="sm" onPress={() => void onTest()} testID="area-panel-hook-test" />
@@ -161,7 +164,7 @@ export function BotHookView({
           {tested === null ? null : <Text variant="treeMeta" style={styles.muted} testID="area-panel-hook-last">{tested}</Text>}
         </View>
       )}
-      {row === null && !canEdit ? <Text variant="treeMeta" style={styles.muted}>No webhook yet.</Text> : null}
+      {row === null && !canEdit && !compact ? <Text variant="treeMeta" style={styles.muted}>No webhook yet.</Text> : null}
       {row === null && canEdit && !editing ? (
         <View style={styles.saved}>
           <TextLink tone="quiet" label="Set the webhook up by hand" onPress={() => setEditing(true)} testID="area-panel-hook-by-hand" />
@@ -220,7 +223,7 @@ export function BotHookView({
 }
 
 /** The webhook of one bot in one workspace, read and saved through the account server. */
-export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra }: { workspaceId: string; bot: string; label?: string; canEdit: boolean; extra?: React.ReactNode }) {
+export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra, compact = false }: { workspaceId: string; bot: string; label?: string; canEdit: boolean; extra?: React.ReactNode; compact?: boolean }) {
   const id = workspaceId as Id<"workspaces">;
   const rows = useQuery(api.functions.botHooks.botHookList, { workspaceId: id });
   const setHook = useAction(api.functions.botHooks.setBotHook);
@@ -242,6 +245,7 @@ export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra }:
         await removeHook({ workspaceId: id, bot });
       }}
       extra={extra}
+      compact={compact}
     />
   );
 }

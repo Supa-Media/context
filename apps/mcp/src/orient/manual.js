@@ -78,6 +78,15 @@ async function offeredToolsOf(store) {
   }
 }
 
+const SEARCH_ARGS = [
+  "- `prefix`: a folder to search within; the archive is left out of every other search, so prefix `archive/` searches it",
+  "- `grep: true`: every line holding `query` exactly, with its line number, in every note you may read in one workspace, nothing ranked or left out; `regex: true` for a regex (ripgrep's syntax), `case: true` to match case, `files` a glob to narrow the notes, `limit`, and `cursor` from the last answer to go on",
+  "- `glob: true`: the note paths `query` matches (`projects/**/status.md`, `*.md`), with `limit` and `cursor`",
+  "- `from`, `to` (YYYY-MM-DD, at most 14 days): every note line naming each day",
+  "- `email: true`: their Gmail, live, in Gmail's search syntax",
+  "- `texts: true` with `with`, `since`: their texts, when their Mac backs them up",
+].join("\n");
+
 const FETCH_IDS = [
   "- a note path, e.g. `projects/togather/status.md`: that note",
   "- a file path, e.g. a PDF, Word, Excel or picture file a note links (an email's attachments): the words in it; a long one in parts with args `{ from }`, and a CSV's totals with args `{ summary: { by, where: [{ column, contains }], dates } }`",
@@ -113,6 +122,7 @@ export async function toolsManual(store, scope) {
       "`write` takes a note's `path`, `content` and `expected_etag` at the top level; an action that " +
       "does not name a note takes none. `orient about: \"<action>\"` gives one action in full.\n\n" +
       families.join("\n\n"),
+    "## Search args\n\n`search` takes `query` and, in `args`:\n" + SEARCH_ARGS,
     "## Fetch ids\n\n`fetch` takes one id:\n" + FETCH_IDS,
   ].join("\n\n");
 }

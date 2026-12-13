@@ -288,9 +288,18 @@ test("a workspace whose notes are not in its object yet is handed back, its obje
     assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], String(home));
     assert.deepEqual(asked, [], String(home));
   }
-  const behind = handlerStore([]);
-  behind.store.objectReading.behind = true;
-  assert.equal((await handleMailNotes(request({}), behind.store, TEAM)).status, 409);
+});
+
+test("a workspace behind on a change answers unavailable, so the app asks again in seconds, not minutes (Dev, 2026-12-13)", async () => {
+  const binding = handlerStore([row("areas/a.md")]);
+  binding.store.objectReading.behind = true;
+  const response = await handleMailNotes(request({}), binding.store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }]);
+  assert.deepEqual(binding.asked, []);
+  // The object's own word that a change is coming is the same: asked again soon.
+  const object = handlerStore([]);
+  object.store.objectReading.client.facts = async () => ({ served: true, mail: [], complete: true, behind: true });
+  assert.equal((await handleMailNotes(request({}), object.store, TEAM)).status, 503);
 });
 
 test("a session without read access is refused before anything is asked", async () => {

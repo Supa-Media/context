@@ -33,6 +33,8 @@ import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { devSharedChats, labReaches, ownGroupChats, sharedChats } from "./lib/texLabShared";
 import { getMembership } from "./lib/workspaceAuth";
 import { pageForUser } from "./texPage";
+import { isIsolatedPreview } from "./lib/previewDeployment";
+import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { toolStatsReport } from "./lib/adminFns/texToolStats";
 import { personalWorkspaceOf } from "./textLinks";
 
@@ -45,9 +47,14 @@ async function callerOf(ctx: QueryCtx, hashedAccessToken: string): Promise<Calle
   return { userId, clientId: live.grant.clientId };
 }
 
-/** Whether a caller develops on Tex: their own AI client, an owner or editor of the pinned context, and staff. */
+/**
+ * Whether a caller develops on Tex: their own AI client, an owner or editor of the pinned context, and staff. On an
+ * isolated preview only, the app's own console grant counts too: that is the grant the Lab's preview workflow mints for
+ * the fictional `alpha` persona (`packages/sandbox/src/lab-bridge.mjs`) to carry a preview test chat's calls, and a
+ * preview holds only seeded data (Dev, 2026-12-13: every preview test chat was refused with 403 at this check).
+ */
 export async function developsOnTex(ctx: QueryCtx, caller: Caller): Promise<boolean> {
-  if (caller.clientId.startsWith("context_")) return false;
+  if (caller.clientId.startsWith("context_") && !(caller.clientId === CONSOLE_CLIENT_ID && isIsolatedPreview())) return false;
   return await editsPinnedAsStaff(ctx, caller.userId);
 }
 

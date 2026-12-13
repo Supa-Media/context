@@ -32,7 +32,7 @@ import { botKindLine } from "../features/console/files/folderPage/areas/botKindL
 import { shortWhy } from "../features/console/files/folderPage/areas/BotPanelStatus";
 import type { BotHealth } from "../features/console/files/folderPage/areas/botHealth";
 import { BOT_APPS } from "@context/shared/src/botApps.cjs";
-import { fakeIO, panel, status } from "./botRunner/fixtures";
+import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, strip } from "./projectPage/fixtures";
 
 describe("what the bot is, under its name", () => {
@@ -47,8 +47,9 @@ describe("what the bot is, under its name", () => {
     expect(line("antigravity")).toBe("Antigravity · checks in on a schedule");
     // A saved webhook reaches it whatever its app's default.
     expect(line("muse", { hooked: true })).toBe("Muse · woken by its webhook");
-    // A type of the card's own stays as written.
+    // A type of the card's own stays as written, starting upper case.
     expect(line("Codex thread", { reach: "mail" })).toBe("Codex thread · checks in every 15 min");
+    expect(line("claude", { hooked: true })).toBe("Claude · woken by its webhook");
   });
 
   test("a bot Context runs reads Context managed and its harness, never Cloudflare; someone else's says whose", () => {
@@ -89,6 +90,25 @@ describe("the panel", () => {
     expect(all("bot-spend", container)).toHaveLength(1);
     expect(["activity", "mail", "setup"].map((tab) => all(`bot-panel-tab-${tab}`, container).length)).toEqual([1, 1, 1]);
     expect(strip(one("bot-panel-whose", container).textContent)).toBe("Changes apply on its next run.");
+  });
+
+  test("a card that says Context managed is drawn so even when the runner can't be read, never as its old webhook (Dev, 2026-12-13: Urkel)", async () => {
+    const io = { ...fakeIO(status("idle", 0)), status: async () => null };
+    const { container } = await panel({ run: io, props: { ...CARD, reach: "webhook" } });
+    expect(strip(one("bot-panel-kind", container).textContent)).toBe("Context managed · Claude Code");
+    expect(strip(one("bot-panel-status", container).textContent)).toBe("No answer from the runner. New mail still starts a run.");
+    expect(all("bot-setup-reach", container)).toHaveLength(0);
+    expect(all("bot-setup-hook", container)).toHaveLength(0);
+    expect(all("bot-setup-steps", container)).toHaveLength(0);
+  });
+
+  test("a bot in its own app has one row each for how it is reached, its webhook and its prompt; Poke, whose chat is its webhook, has none", async () => {
+    const self = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, bot: "grok", runs_on: "self-hosted" } });
+    expect(strip(one("bot-setup-reach", self.container).textContent)).toBe("Reached byWebhook");
+    expect(strip(one("bot-setup-copy", self.container).textContent)).toBe("Setup promptCopy");
+    const poke = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, bot: "poke", runs_on: "self-hosted" } });
+    expect(all("bot-setup-reach", poke.container)).toHaveLength(0);
+    expect(all("bot-setup-copy", poke.container)).toHaveLength(0);
   });
 
   test("while the runner has not answered it says it is checking, and draws no setup", async () => {

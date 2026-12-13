@@ -76,6 +76,7 @@ import { normalizePath } from "../notes/paths.js";
 import { toolOpenAiSearch, toolSearchNotes } from "./search.js";
 import { toolOpenAiFetch } from "./notes/openAiFetch.js";
 import { toolSearchDated } from "./searchDates.js";
+import { toolGlobNotes, toolGrepNotes } from "./grepNotes.js";
 import { toolRelatedNotes } from "./related.js";
 import { toolOrient, toolScopeInfo } from "../orient/tool.js";
 import { toolReadActivity } from "../activity/readActivity.js";
@@ -288,6 +289,9 @@ async function runTool(name, args, store, scope, options = {}) {
     case "fetch":
       return toolOpenAiFetch(store, scope, rules, overrides, args.id);
     case "search_notes":
+      // Exact lines, or note paths by pattern, in this one workspace (`grepNotes.js`).
+      if (typeof args.grep === "string") return toolGrepNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
+      if (typeof args.glob === "string") return toolGlobNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
       // A range of days: what the notes say is on each, across workspaces (`searchDates.js`).
       if (args.from !== undefined || args.to !== undefined) return toolSearchDated(store, scope, rules, overrides, args);
       // `boost` ranks a named workspace's hits up and never filters (`search.js`).

@@ -104,7 +104,8 @@ function searchOf(q: string) {
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-export function MailPageFixture() {
+/** `at=retrying`: every mail ask fails, as when the gateway is slow or restarting; comments still load. */
+export function MailPageFixture({ at }: { at?: string } = {}) {
   const colors = useColors();
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const [open, setOpen] = useState(() => {
@@ -118,7 +119,7 @@ export function MailPageFixture() {
   );
   const fixture = useMemo(
     () => ({
-      load: async () => ({ notes: Object.keys(TEXTS).map(rowOf), complete: true }),
+      load: async () => (at === "retrying" ? null : { notes: Object.keys(TEXTS).map(rowOf), complete: true }),
       io: {
         read: async (path: string) => ({ text: TEXTS[path] ?? COMMENT_NOTES[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false, visibility: "team", exception: false }),
         picture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
@@ -131,7 +132,7 @@ export function MailPageFixture() {
       },
       ask: commentInboxAsk(),
     }),
-    [],
+    [at],
   );
   return (
     <MailRouteProvider value={route}>
