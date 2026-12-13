@@ -8,10 +8,10 @@
  *  1. A list of folders and notes moves in one call, one outcome line each, in order, and reads back at the new paths.
  *  2. The list is checked first: one item that cannot move (missing) moves nothing at all.
  *  3. Each item passes the ordinary write gate: a read-only grant moves none.
- *  4. A malformed list (a folder twice, one inside another, over 100, an unknown field) moves nothing, and the
- *     carrier's own name is no tool a client may call.
+ *  4. A malformed list (a folder twice, one inside another, over 100, an unknown field, a list beside a single
+ *     move) moves nothing.
  *  5. dry_run checks every item and changes nothing.
- *  6. A single move still works for a note (as before) and now for a folder too.
+ *  6. A single move still works for a note (as before) and now for a folder too; `move_note` by name takes a list.
  *  7. A call that runs out of time stops starting folder moves and names each one it did not start.
  *
  * Sabotage-checked (2026-12-13): handing each item straight to its handler past `callToolForSession` fails 3;
@@ -173,10 +173,10 @@ test("a malformed move list moves nothing", async () => {
     const extra = await call("manage", { action: "move", args: { moves: [{ ...archiving(["alpha"])[0], destination_context: "@other" }] } });
     assert.equal(extra.isError, true);
 
-    // Only `manage` action `move` reaches it: the carrier's own name is no tool a client may call.
-    const direct = await call("move_items", { moves: archiving(["alpha"]) });
-    assert.equal(direct.isError, true);
+    const both = await call("manage", { action: "move", args: { ...archiving(["beta"])[0], moves: archiving(["alpha"]) } });
+    assert.equal(both.isError, true);
     assert.equal(await exists("1-projects/alpha/brief.md"), true);
+    assert.equal(await exists("1-projects/beta/brief.md"), true);
   } finally {
     restore();
   }
@@ -205,6 +205,18 @@ test("a single move still moves a note, and now a folder", async () => {
     const folder = await call("manage", { action: "move", args: { source: "1-projects/beta", destination: "4-archive/projects/beta" } });
     assert.ok(!folder.isError, textOf(folder));
     assert.match(textOf(await call("fetch", { id: "4-archive/projects/beta/brief.md" })), /# beta/);
+  } finally {
+    restore();
+  }
+});
+
+test("a client that learned move_note by name moves a list with it too", async () => {
+  const { restore } = await setUp();
+  try {
+    const result = await call("move_note", { moves: archiving(["gamma"]) });
+    assert.ok(!result.isError, textOf(result));
+    assert.match(textOf(result), /^1 of 1 items moved/);
+    assert.equal(await exists("4-archive/projects/gamma/brief.md"), true);
   } finally {
     restore();
   }

@@ -167,8 +167,7 @@ test("write report_problem passes its args to report_problem", () => {
 // --- manage: one row each -----------------------------------------------------
 
 const MANAGE = [
-  // `move` takes notes and folders, one or many: its carrier fans each out to move_note, move_notes or move_folder (`moveItems.js`).
-  ["move", "move_items", { source: "a.md", destination: "b.md" }],
+  ["move", "move_note", { source: "a.md", destination: "b.md" }],
   ["move_many", "move_notes", { moves: [{ source: "a.md", destination: "b.md" }] }],
   ["move_folder", "move_folder", { source: "1-projects/x", destination: "2-areas/x" }],
   ["archive", "archive_note", { path: "a.md" }],

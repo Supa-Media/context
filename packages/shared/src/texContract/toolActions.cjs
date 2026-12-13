@@ -134,52 +134,7 @@ const ACTIONS = {
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
   },
   manage: {
-    move: {
-      tool: "move_items",
-      summary: "Move or rename notes and folders, one or up to 100 in one call (moves: a list); also one note into another workspace.",
-      take: plain,
-      // Never a listed tool: `callToolForSession` turns the call into the `move_note`, `move_notes` and `move_folder`
-      // calls it stands for (`moveItems.js`). This is only the shape `orient` describes its arguments from.
-      carrier: {
-        name: "move_items",
-        description:
-          "Move or rename notes and folders. One: args { source, destination } (a path ending in .md is a note, anything else a folder; " +
-          "kind: \"note\" or \"folder\" says which when the name cannot). Many, in one call, whenever more than one thing moves (such as " +
-          "archiving finished projects to archive/projects/<name>): args { moves: [{ source, destination }] }, up to 100 notes and folders " +
-          "mixed. A list is checked whole first; if anything cannot move, nothing moves and the answer says which. Links follow every " +
-          "move. dry_run: true only checks. One note into another workspace: source_context and destination_context, as \"@name\".",
-        inputSchema: {
-          type: "object",
-          properties: {
-            source: { type: "string", description: "A note or folder path, for one move" },
-            destination: { type: "string", description: "Its new path" },
-            kind: { type: "string", enum: ["note", "folder"], description: "Only when the path does not say: a note ends in .md" },
-            expected_source_etag: { type: "string", description: "For one note: the etag read_note gave, for a conflict-safe move" },
-            source_context: { type: "string", description: "One note only: the workspace it is in, as \"@name\"" },
-            destination_context: { type: "string", description: "One note only: the workspace it goes to, as \"@name\"" },
-            moves: {
-              type: "array",
-              minItems: 1,
-              maxItems: 100,
-              description: "Instead of source and destination: every note and folder to move, in one call",
-              items: {
-                type: "object",
-                properties: {
-                  source: { type: "string" },
-                  destination: { type: "string" },
-                  kind: { type: "string", enum: ["note", "folder"] },
-                  expected_source_etag: { type: "string" },
-                },
-                required: ["source", "destination"],
-                additionalProperties: false,
-              },
-            },
-            dry_run: { type: "boolean", description: "When true, check everything and change nothing" },
-          },
-          additionalProperties: false,
-        },
-      },
-    },
+    move: { tool: "move_note", summary: "Move or rename notes and folders, one or up to 100 in one call (moves: a list); also one note into another workspace.", take: plain },
     move_many: { tool: "move_notes", summary: "Move up to 100 notes at once, all or none (move takes notes and folders together).", take: plain },
     move_folder: { tool: "move_folder", summary: "Move or rename one folder and everything in it (move takes many folders in one call).", take: plain },
     archive: { tool: "archive_note", summary: "Move a note into the archive (there is no delete).", take: plain },

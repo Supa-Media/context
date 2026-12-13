@@ -1,10 +1,11 @@
 /**
- * `manage` action `move`: one action that moves notes and folders, one or many, in one call.
+ * `move_note` (`manage` action `move`): one move for notes and folders, one or many, in one call.
  *
  * Asked for by Dev on 2026-12-13, after Tex archived 29 finished project folders with 29 `move_folder` calls, one
  * model step each, and took two and a half minutes; and "why not one unified tool, move folders and notes, and
  * whatever in one go". `move_many` (notes only) and `move_folder` (one folder) stay as they were for clients that
- * learned them; `move` takes either a single `{ source, destination }` or a list of them under `moves`.
+ * learned them; `move` takes either a single `{ source, destination }`, a note or a folder, or a list under `moves`.
+ * One note moved for real is `move_note` itself, untouched; this file takes a list, a folder or a dry run.
  *
  * It is not a second way to move anything: each item is handed back to `callToolForSession` as the ordinary call a
  * client would have made for it, `move_folder` for a folder and `move_notes` (or `move_note`) for the notes, so routing,
@@ -32,8 +33,15 @@ export const MOVE_CHECK_CONCURRENCY = 8;
 /** How long one call keeps starting folder moves (`saveMany.js` `SAVE_MANY_BUDGET_MS`, the same reason). */
 export const MOVE_ITEMS_BUDGET_MS = 20_000;
 
-/** The carrying tool's name: never dispatched itself (`callToolForSession` fans it out). */
-export const MOVE_ITEMS_TOOL = "move_items";
+/**
+ * Whether a `move_note` call is fanned out here rather than run as itself: a list, a folder, or a dry run (which
+ * `move_note` has none of). One note moved for real, also between workspaces, stays the one call it always was.
+ */
+export function fansOut(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return false;
+  if (args.moves !== undefined || args.dry_run === true || args.kind === "folder") return true;
+  return typeof args.source === "string" && kindOfItem(args) !== "note" && kindOfItem(args) !== "file";
+}
 
 /** What a single move may carry, as `move_note` and `move_folder` take it; `kind` says which when a name cannot. */
 const SINGLE_FIELDS = new Set(["source", "destination", "kind", "expected_source_etag", "source_context", "destination_context", "dry_run"]);
