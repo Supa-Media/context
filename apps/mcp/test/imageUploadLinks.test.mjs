@@ -28,13 +28,13 @@ const leafOf = (bytes) => `upload-${sha(bytes)}.png`;
 
 /** The ticket and URL out of an answer's curl line, the way an agent would run it. */
 function commandIn(answer) {
-  const match = text(answer).match(/Authorization: Bearer ([^']+)' --data-binary @'[^']+' (\S+)/);
+  const match = text(answer).match(/X-Context-Ticket: ([^']+)' --data-binary @'[^']+' (\S+)/);
   return match ? { ticket: match[1], url: match[2] } : null;
 }
 
 async function put(url, ticket, body) {
   const response = await worker.fetch(
-    new Request(url, { method: "PUT", headers: ticket ? { Authorization: `Bearer ${ticket}` } : {}, body }),
+    new Request(url, { method: "PUT", headers: ticket ? { "X-Context-Ticket": ticket } : {}, body }),
     env,
     { waitUntil() {} },
   );
