@@ -48,7 +48,7 @@ const SESSION_FIELDS = [
   "grantId", "clientId", "clientName", "actorUserId", "scopes", "workspaces", "defaultWorkspaceId", "expiresAt",
   "toolsListedAt", "flags", "helper", "texChatId", "texTaggerId", "texterIdentity", "texLivePersona", "texStagingChat",
 ];
-const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn"];
+const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn", "people", "roomRoles", "askerRole"];
 
 const pick = (from, names) => Object.fromEntries(names.filter((name) => Object.hasOwn(from, name)).map((name) => [name, from[name]]));
 

@@ -75,6 +75,7 @@ import { CALENDAR_TOOL } from "./calendarWrite.js";
 import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
+import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
 
 /**
  * Reads that list a tree or carry many notes' words, capped per isolate so a few slow ones can't take every request
@@ -541,6 +542,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     const badArguments = toolArgumentRefusal(params?.name, supplied, target.scope);
     if (badArguments) return toolError(badArguments);
     if (!hasScope(sourceTarget.session, SCOPE_WRITE)) {
+      // A group chat reading as a room (rule A): the same view_only refusal as the one write gate below.
+      const viewOnly = viewOnlyRefusal(sourceTarget.session);
+      if (viewOnly) return viewOnly;
       return toolError(
         writesAnywhere(session)
           ? `permission denied: you have read-only access to @${sourceTarget.session.workspaceSlug}.`
@@ -549,6 +553,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       );
     }
     if (!hasScope(destinationTarget.session, SCOPE_WRITE)) {
+      const viewOnly = viewOnlyRefusal(destinationTarget.session);
+      if (viewOnly) return viewOnly;
       return toolError(
         writesAnywhere(session)
           ? `permission denied: you have read-only access to @${destinationTarget.session.workspaceSlug}.`
@@ -606,6 +612,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     // A group chat's email or calendar change is its tagger's own, not the workspace's (`groupTurn.js`).
     !actsOnOwnAccount(session, params?.name)
   ) {
+    // A group chat reading as a room (rule A): the asker's own role cannot change it there, said as Tex says it.
+    const viewOnly = viewOnlyRefusal(target);
+    if (viewOnly) return viewOnly;
     /*
       Two refusals, because there are two causes and the fix differs. A grant
       that was never given write is a reconnection; a role that cannot back one
@@ -711,6 +720,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     if (error instanceof InFlightBusy) return toolError(HEAVY_BUSY);
     throw error;
   }
+  // A note the room could not open that the asker alone could (rule A, `roomRefusal.js`): still refused, marked.
+  result = await withAskerCanOpen(result, args, { target, targetStore });
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);

@@ -186,15 +186,16 @@ export function sessionFromPayload(resolved, slug, token) {
   // the raw grant instead would give private-tier to a scope the clamp had just
   // removed — two answers to one question, which is the shape of every
   // privilege bug in this neighbourhood.
-  const scopes = effectiveScopes(session.scopes, workspace.role);
-  const grantedGroups = workspace.askerOwn === true ? askerOwnNames() : grantedGroupsOf(workspace.grantedNames);
+  const room = roomReading(workspace, session.actorUserId, session.scopes);
+  const scopes = room?.scopes ?? effectiveScopes(session.scopes, workspace.role);
+  const grantedGroups = room?.grantedGroups ?? (workspace.askerOwn === true ? askerOwnNames() : grantedGroupsOf(workspace.grantedNames));
   const resolvedSession = {
     grantId: session.grantId,
     workspaceId: workspace.workspaceId,
     workspaceSlug: workspace.slug,
     workspaceKind: workspace.kind,
-    role: workspace.role,
-    scope: visibilityTierForGrant(scopes, workspace.role),
+    role: room?.role ?? workspace.role,
+    scope: room?.scope ?? visibilityTierForGrant(scopes, workspace.role),
     actorUserId: session.actorUserId,
     actorClientId: session.clientId,
     /*
@@ -208,7 +209,9 @@ export function sessionFromPayload(resolved, slug, token) {
       typeof session.clientName === "string" && session.clientName ? session.clientName : null,
     scopes,
     grantedGroups,
-    chatNames: chatNamesOf(workspace.grantedNames),
+    chatNames: room !== null ? null : chatNamesOf(workspace.grantedNames),
+    // Rule A: the room this session reads as (`roomReading`), for `view_only` and `askerCanOpen` (`tools/roomRefusal.js`).
+    room: roomFactsOf(room),
     /**
      * The grant's own scopes, before this workspace's role clamped them, and
      * the set of contexts this connection may address.
@@ -303,20 +306,23 @@ export function sessionForContext(session, name) {
   if (!covered) throw refuse();
   if (covered.workspaceId === session.workspaceId) return session;
 
-  const scopes = effectiveScopes(session.grantScopes, covered.role);
+  const room = roomReading(covered, session.actorUserId, session.grantScopes);
+  const scopes = room?.scopes ?? effectiveScopes(session.grantScopes, covered.role);
   const sibling = {
     ...session,
     workspaceId: covered.workspaceId,
     workspaceSlug: covered.slug,
     workspaceKind: covered.kind,
-    role: covered.role,
-    scope: visibilityTierForGrant(scopes, covered.role),
+    role: room?.role ?? covered.role,
+    scope: room?.scope ?? visibilityTierForGrant(scopes, covered.role),
     // Whether it is the group asker's own, for the tools that act as their own account (`tools/ownAccountTarget.js`).
     ...(covered.askerOwn === true ? { askerOwn: true } : {}),
     scopes,
     // A group asker's own personal workspace opens none of its notes to the chat (`askerOwnNames`).
-    grantedGroups: covered.askerOwn === true ? askerOwnNames() : grantedGroupsOf(covered.grantedNames),
-    chatNames: covered.askerOwn === true ? null : chatNamesOf(covered.grantedNames),
+    grantedGroups: room?.grantedGroups ?? (covered.askerOwn === true ? askerOwnNames() : grantedGroupsOf(covered.grantedNames)),
+    chatNames: room !== null || covered.askerOwn === true ? null : chatNamesOf(covered.grantedNames),
+    // Always set, so a sibling never keeps another workspace's room.
+    room: roomFactsOf(room),
   };
   Object.defineProperty(sibling, "accessToken", {
     value: session.accessToken,
@@ -373,6 +379,7 @@ export function sessionForSetup(session) {
     grantedGroups: new Set(),
     // Never a chat's names: the setup read's own rules judge it, as a member reading at `team` with none.
     chatNames: null,
+    room: null,
     setupReach: null,
     // Asked of the control plane as Tex's setup read, never as the person's reach (`sessionStore.js`).
     setupRead: true,
@@ -402,6 +409,7 @@ export function sessionForChatHome(session) {
     scopes,
     grantedGroups: grantedGroupsOf(setup.grantedNames),
     chatNames: chatNamesOf(setup.grantedNames),
+    room: null,
     setupReach: null,
     chatHome: setup.chatHome,
   };
@@ -435,6 +443,61 @@ function normalizeContextName(name) {
  * a session's own rules are read this way: `accessForLiveGrant` judges a grant by somebody else's rules and keeps
  * every name, so there the guest marker still shuts `team`.
  */
+/**
+ * Rule A (`CONTEXT_GROUP_RULE_A`; `docs/decisions/texting-assistant/group-rule-a.md`): how a group chat reads a workspace
+ * whose row carries its people (`sessionPayload.js` `roomPeopleOf`). A note opens only when it opens for every person,
+ * and a write goes only where the asker's own role can write. This is the one place it is decided: every `canSee` call
+ * site already judges with the session's `scope` and `grantedGroups`, so they are set here to the room's, and nothing
+ * downstream changes. Null for a row with no people (rule A off, or a chat with a guest): today's reading stands.
+ *
+ * Why one tier and one set of names is exact (`privacy/engine.js` `canSee`):
+ *  - `private` exactly when every person is an owner there. This lifts the team-tier cap group grants were minted
+ *    with (`textGroups.ts`: never `context:private`) for such a room alone. The grant's scopes still never hold
+ *    `context:private`, so what asks for that scope itself (the person's texts backup, `readsPrivateAnywhere`) stays shut;
+ *  - a sealed note opens through a row token alone, whatever the tier, so row tokens (`#...`) are those every person
+ *    holds. An owner is handed the row tokens the others hold outside sealed folders (`textGroupReach.ts`
+ *    `ownerRoomNames`), which opens nothing new to them, so a note shared by name with everyone else opens;
+ *  - any other named note opens at `private` regardless, so only the `team`-tier people's names have to agree on it.
+ *
+ * The asker's own personal workspace (`askerOwn`) is never written and never read at `private` from a chat: it reads
+ * at `team` with the guest marker, so only a note shared by name with everyone else in the chat opens there.
+ *
+ * The asker is the grant's own person (`actorUserId`). One missing from the room reads as a `member`: read only.
+ * `asker` is how the asker alone would read it, for `askerCanOpen` (`tools/roomRefusal.js`), and is never what a
+ * call is answered with.
+ */
+export function roomReading(entry, actorUserId, grantScopes) {
+  const people = entry?.people;
+  if (!Array.isArray(people) || people.length === 0) return null;
+  const own = entry.askerOwn === true;
+  const asker = people.find((person) => person.userId === actorUserId) ?? null;
+  const role = own ? "member" : (asker?.role ?? "member");
+  const scopes = effectiveScopes(grantScopes, role);
+  const scope = !own && people.every((person) => person.tier === "private") ? "private" : "team";
+  const held = (person) => new Set(person.grantedNames);
+  const all = people.map(held);
+  const teamTier = people.filter((person) => person.tier !== "private").map(held);
+  const names = [];
+  for (const name of all[0]) {
+    if (name.startsWith("#") && all.every((set) => set.has(name))) names.push(name);
+  }
+  const candidates = new Set(teamTier.flatMap((set) => [...set]));
+  for (const name of candidates) {
+    if (!name.startsWith("#") && teamTier.every((set) => set.has(name))) names.push(name);
+  }
+  const grantedGroups = grantedGroupsOf(names);
+  if (own) grantedGroups.add(READS_AS_GUEST);
+  const askerNames = asker === null ? null : grantedGroupsOf(asker.grantedNames);
+  const askerReads = asker === null ? null : { scope: asker.tier === "private" ? "private" : "team", grantedGroups: askerNames };
+  return { role, scopes, scope, grantedGroups, askerCanEdit: role === "owner" || role === "editor", asker: askerReads };
+}
+
+/** What a session keeps of its room (`roomReading`), or null: whether the asker may write, and how they alone read. */
+export function roomFactsOf(room) {
+  if (room === null) return null;
+  return Object.freeze({ askerCanEdit: room.askerCanEdit, asker: room.asker });
+}
+
 /**
  * The names a group chat reads its asker's own personal workspace with (`sessionPayload.js` `askerOwn`): the guest
  * marker alone, at the `team` tier, so no private, `team`, sealed or named note there opens (`privacy/engine.js`
