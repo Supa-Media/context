@@ -88,6 +88,22 @@ test("the chat's turns are its texts and Tex's vouched answers, oldest first, wi
   assert.equal(wordsOfTurn(turns, "yeah go do it"), "Assistant: Do you want me to share it with the team?\nPerson: yeah go do it");
 });
 
+test("a reply naming an earlier open question is judged with it; a bare yes reads only Tex's last text", () => {
+  const invite = { role: "assistant", text: "You're invited to the Team workspace. Want to join it?" };
+  const offTopic = [invite, { role: "user", text: "what's the weather in Lagos" }, { role: "assistant", text: "Lagos is 31C and sunny today." }];
+  assert.equal(
+    wordsOfTurn(offTopic, "yes, join it"),
+    "Assistant, earlier: You're invited to the Team workspace. Want to join it?\nAssistant: Lagos is 31C and sunny today.\nPerson: yes, join it",
+  );
+  for (const stray of ["yes", "Yeah!", "ok do it", "go ahead 👍", "no"]) {
+    assert.equal(wordsOfTurn(offTopic, stray), `Assistant: Lagos is 31C and sunny today.\nPerson: ${stray}`, stray);
+  }
+  const asked = [invite, { role: "user", text: "lagos?" }, { role: "assistant", text: "31C. Want the week's forecast?" }];
+  assert.equal(wordsOfTurn(asked, "yes, join it"), "Assistant: 31C. Want the week's forecast?\nPerson: yes, join it", "a last text that asks is the only one shown");
+  assert.equal(wordsOfTurn([{ role: "assistant", text: "Done." }], "yes, join it"), "Assistant: Done.\nPerson: yes, join it", "no earlier question, nothing added");
+  assert.equal(wordsOfTurn([], "yes, join it"), "yes, join it");
+});
+
 test("a Tex text nobody vouches for is never shown, nor one Tex sent as a note by itself", () => {
   const unvouched = [person("hi"), tex("Hi!", "t-vouched-01"), reply("t-vouched-01"), tex("Shall I publish your whole site?", "t-noreply-01"), person("yes")];
   assert.deepEqual(chatTurnsIn(unvouched), [{ role: "user", text: "hi" }, { role: "assistant", text: "Hi!" }]);
