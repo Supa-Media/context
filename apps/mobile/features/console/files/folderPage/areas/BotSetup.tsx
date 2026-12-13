@@ -14,7 +14,7 @@
  * line says so.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Button } from "../../../../design/components/Button";
@@ -81,9 +81,14 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   // "Copied" goes back to Copy after a moment, as other Copy words do.
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+  }, []);
   const flash = (words: string) => {
     setCopied(words);
-    setTimeout(() => setCopied(null), 2000);
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(null), 2000);
   };
   const poke = !relays(bot.card.bot);
   const way: Way = row !== null && row !== undefined ? "webhook" : (chosen ?? (bot.card.reach === "mail" ? "check" : "webhook"));
@@ -136,6 +141,8 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
           {/* Poke's webhook is its chat, set up with its key on Keys: no way to pick, no webhook of its own, no prompt. */}
           {poke ? null : (
           <>
+          {/* A saved webhook is how it is reached, so its Webhook row says so alone. */}
+          {saved ? null : (
           <SetupRow label="Reached by" value={way === "check" ? `Checks in every ${cadenceWords(bot.card.checksEvery ?? DEFAULT_CHECK_MINUTES)}` : "Webhook"} testID="bot-setup-reach">
             {/* A saved webhook is how it is reached (`bots.ts` `withHooks`), so the choice is only before one is saved. */}
             {mayChange && chooseMany !== undefined && row === null ? (
@@ -149,6 +156,7 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
               </>
             ) : null}
           </SetupRow>
+          )}
           {/* Its webhook list unread (no lookups here): no row rather than a guess. */}
           {way === "webhook" && row !== undefined ? (
             <SetupRow label="Webhook" value={row === null ? "None" : row.host} testID="bot-setup-hook">

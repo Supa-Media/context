@@ -324,8 +324,8 @@ describe("The bots folder", () => {
     await mount(host([], { notes: NOTES, bodies: BODIES, files: [] }), GROK);
     await settle();
     await press(one("bot-panel-tab-setup"));
-    expect(strip(one("bot-setup-reach").textContent)).toBe("Reached byWebhook");
-    await press(one("bot-setup-reach"));
+    // A saved webhook is how it is reached: no Reached by row, no way to pick.
+    expect(all("bot-setup-reach")).toHaveLength(0);
     expect(all("bot-setup-way-check")).toHaveLength(0);
     // One row names its host; opened, its actions, without saying the host twice.
     expect(strip(one("bot-setup-hook").textContent)).toBe("Webhookbot.example.com");
