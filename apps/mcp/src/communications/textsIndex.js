@@ -33,6 +33,7 @@
 
 import { BACKUP_PREFIX, recordKey } from "../../../../packages/communications/src/backup.js";
 import { createD1Client } from "../search/d1/client.js";
+import { TEXTS_STAGE, logTextsFailure, staged } from "./textsFailure.js";
 
 export const TEXTS_LOG = `${BACKUP_PREFIX}log/`;
 export const TEXTS_PENDING = `${BACKUP_PREFIX}pending/`;
@@ -76,7 +77,8 @@ export function textsClientOf(store) {
   if (!descriptor || typeof descriptor !== "object") return null;
   try {
     return createD1Client(descriptor);
-  } catch {
+  } catch (error) {
+    logTextsFailure(store, { tool: "texts_index", fallback: TEXTS_STAGE.noIndex, error });
     return null;
   }
 }
@@ -153,10 +155,12 @@ export function rowsOfObject(key, text) {
   return rows;
 }
 
-async function readText(store, key) {
-  const object = await store.get(key);
-  if (!object) return null;
-  return typeof object.text === "function" ? await object.text() : typeof object.body === "string" ? object.body : null;
+function readText(store, key) {
+  return staged(TEXTS_STAGE.readLog, async () => {
+    const object = await store.get(key);
+    if (!object) return null;
+    return typeof object.text === "function" ? await object.text() : typeof object.body === "string" ? object.body : null;
+  });
 }
 
 /** The marker a batch leaves when it could not be projected as it was written. */
@@ -177,19 +181,22 @@ export async function projectBatch(store, objects) {
   try {
     if (client === null) throw new Error("no database");
     await client.runAll([...ensureStatements(), ...upsertStatements(rows)]);
-  } catch {
+  } catch (error) {
+    // No database is a known state (a workspace without fast search), not a failure.
+    if (client !== null) logTextsFailure(store, { tool: "texts_backup", fallback: TEXTS_STAGE.writeIndex, error });
     for (const [key] of objects) {
       try {
         await store.put(pendingKeyOf(key), "");
-      } catch {
+      } catch (marking) {
         // A rebuild (`texts_ready` unset) walks the whole log in any case.
+        logTextsFailure(store, { tool: "texts_backup", fallback: TEXTS_STAGE.writeIndex, error: marking });
       }
     }
   }
 }
 
 async function readState(client) {
-  const rows = await client.query("SELECT key, value FROM index_state WHERE key IN (?1, ?2)", [TEXTS_STATE.ready, TEXTS_STATE.walkAfter]);
+  const rows = await staged(TEXTS_STAGE.query, () => client.query("SELECT key, value FROM index_state WHERE key IN (?1, ?2)", [TEXTS_STATE.ready, TEXTS_STATE.walkAfter]));
   return Object.fromEntries(rows.map((row) => [row.key, row.value]));
 }
 
@@ -199,22 +206,31 @@ function setState(key, value) {
     : { sql: "INSERT INTO index_state (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params: [key, String(value)] };
 }
 
+function writeIndex(client, statements) {
+  return staged(TEXTS_STAGE.writeIndex, () => client.runAll(statements));
+}
+
+function listLog(store, options) {
+  return staged(TEXTS_STAGE.fetchLog, () => store.list(options));
+}
+
 /**
  * Bring the index up to the log, a bounded amount at a time. Answers
  * `{ ok, complete }`: `complete` is false while a first walk is under way,
- * so an answer can say that older texts are still being indexed.
+ * so an answer can say that older texts are still being indexed. Anything it
+ * throws carries the stage that failed (`textsFailure.js`).
  */
 export async function textsCatchUp(store, client, { most = CATCH_UP_OBJECTS } = {}) {
-  await client.runAll(ensureStatements());
+  await writeIndex(client, ensureStatements());
   let budget = most;
 
   // Markers first: a batch the write path could not project.
-  const pending = await store.list({ prefix: TEXTS_PENDING, limit: budget });
+  const pending = await listLog(store, { prefix: TEXTS_PENDING, limit: budget });
   for (const object of pending?.objects ?? []) {
     const logKey = `${TEXTS_LOG}${object.key.slice(TEXTS_PENDING.length)}`;
     const text = await readText(store, logKey);
-    if (text !== null) await client.runAll(upsertStatements(rowsOfObject(logKey, text)));
-    await store.delete(object.key);
+    if (text !== null) await writeIndex(client, upsertStatements(rowsOfObject(logKey, text)));
+    await staged(TEXTS_STAGE.writeIndex, () => store.delete(object.key));
     budget -= 1;
   }
 
@@ -222,16 +238,17 @@ export async function textsCatchUp(store, client, { most = CATCH_UP_OBJECTS } = 
   if (state[TEXTS_STATE.ready]) return { ok: true, complete: true };
   if (budget <= 0) return { ok: true, complete: false };
 
-  const page = await store.list({ prefix: TEXTS_LOG, limit: budget, ...(state[TEXTS_STATE.walkAfter] ? { startAfter: state[TEXTS_STATE.walkAfter] } : {}) });
+  const page = await listLog(store, { prefix: TEXTS_LOG, limit: budget, ...(state[TEXTS_STATE.walkAfter] ? { startAfter: state[TEXTS_STATE.walkAfter] } : {}) });
   const objects = page?.objects ?? [];
   let last = state[TEXTS_STATE.walkAfter] ?? null;
   for (const object of objects) {
     const text = await readText(store, object.key);
-    if (text !== null) await client.runAll(upsertStatements(rowsOfObject(object.key, text)));
+    if (text !== null) await writeIndex(client, upsertStatements(rowsOfObject(object.key, text)));
     last = object.key;
   }
   const done = !page?.truncated || objects.length === 0;
-  await client.runAll(
+  await writeIndex(
+    client,
     done ? [setState(TEXTS_STATE.ready, Date.now()), setState(TEXTS_STATE.walkAfter, null)] : [setState(TEXTS_STATE.walkAfter, last)],
   );
   return { ok: true, complete: done };

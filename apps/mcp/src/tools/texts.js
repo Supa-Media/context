@@ -13,6 +13,7 @@
 
 import { chatsFor, listTextChats, namesFor, readTextChat, searchTexts } from "../communications/textsRead.js";
 import { textsCatchUp, textsClientOf } from "../communications/textsIndex.js";
+import { TEXTS_STAGE, logTextsFailure } from "../communications/textsFailure.js";
 import { recordRead } from "../../../../packages/communications/src/backupReads.js";
 import { toolError, toolText } from "./results.js";
 import { TEXTS_ID_PREFIX } from "../../../../packages/shared/src/texContract/toolContract.cjs";
@@ -61,15 +62,28 @@ function lineOf(record, names) {
   return `${stamp(record.at)} · ${who}: ${words}${record.edited ? " (edited)" : ""}`;
 }
 
-async function open(store) {
+/**
+ * The refusal a failed read answers: the same words the person always saw,
+ * with the stage that failed as `reason` on the result. Whether the call
+ * counts as failed is unchanged (`isError` as before).
+ */
+function unavailable(store, tool, fallback, error) {
+  return { ...toolError(TEXTS_REFUSED.unavailable), reason: logTextsFailure(store, { tool, fallback, error }) };
+}
+
+function refusalOf(opened) {
+  return opened.result ?? toolError(opened.error);
+}
+
+async function open(store, tool) {
   if (!store?.texts) return { error: TEXTS_REFUSED.not_allowed };
   const client = textsClientOf(store);
-  if (client === null) return { error: TEXTS_REFUSED.no_index };
+  if (client === null) return { error: TEXTS_REFUSED.no_index, result: { ...toolError(TEXTS_REFUSED.no_index), reason: TEXTS_STAGE.noIndex } };
   try {
     const progress = await textsCatchUp(store, client);
     return { client, complete: progress.complete };
-  } catch {
-    return { error: TEXTS_REFUSED.unavailable };
+  } catch (error) {
+    return { error: TEXTS_REFUSED.unavailable, result: unavailable(store, tool, TEXTS_STAGE.writeIndex, error) };
   }
 }
 
@@ -85,13 +99,13 @@ export async function toolSearchTexts(store, args = {}) {
   const withWho = typeof args.with === "string" && args.with.trim() !== "" ? args.with.trim().slice(0, 100) : null;
   const since = dateArg(args.since, "since");
   if (since.error) return toolError(since.error);
-  const opened = await open(store);
-  if (opened.error) return toolError(opened.error);
+  const opened = await open(store, "search_texts");
+  if (opened.error) return refusalOf(opened);
   let found;
   try {
     found = await searchTexts(opened.client, { query, withWho, since: since.value, limit: limitArg(args.limit, 50) ?? 20 });
-  } catch {
-    return toolError(TEXTS_REFUSED.unavailable);
+  } catch (error) {
+    return unavailable(store, "search_texts", TEXTS_STAGE.query, error);
   }
   if (found.refused) return toolError(found.refused);
   await noted(store, "searched");
@@ -103,13 +117,13 @@ export async function toolSearchTexts(store, args = {}) {
 }
 
 export async function toolListTexts(store, args = {}) {
-  const opened = await open(store);
-  if (opened.error) return toolError(opened.error);
+  const opened = await open(store, "list_texts");
+  if (opened.error) return refusalOf(opened);
   let chats;
   try {
     chats = await listTextChats(opened.client, { limit: limitArg(args.limit, 50) ?? 30 });
-  } catch {
-    return toolError(TEXTS_REFUSED.unavailable);
+  } catch (error) {
+    return unavailable(store, "list_texts", TEXTS_STAGE.query, error);
   }
   await noted(store, "listed");
   const names = await namesFor(opened.client, chats.flatMap(({ chat }) => chat.members ?? []));
@@ -125,13 +139,13 @@ export async function toolReadTexts(store, args = {}) {
   if (since.error) return toolError(since.error);
   const before = dateArg(args.before, "before");
   if (before.error) return toolError(before.error);
-  const opened = await open(store);
-  if (opened.error) return toolError(opened.error);
+  const opened = await open(store, "read_texts");
+  if (opened.error) return refusalOf(opened);
   let read;
   try {
     read = await readTextChat(opened.client, { chat, since: since.value, before: before.value, limit: limitArg(args.limit, 50) ?? 50 });
-  } catch {
-    return toolError(TEXTS_REFUSED.unavailable);
+  } catch (error) {
+    return unavailable(store, "read_texts", TEXTS_STAGE.query, error);
   }
   if (read.chat === null && read.records.length === 0) return toolError("No conversation has that id.");
   await noted(store, "read");
