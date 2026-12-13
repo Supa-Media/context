@@ -586,3 +586,4 @@ test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
 test/grepGlob.test.mjs
 test/grepInObject.test.mjs
+test/grepObjectFallback.test.mjs
