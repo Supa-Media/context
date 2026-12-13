@@ -29,7 +29,6 @@ import { useMailIO } from "./useMailIO";
 import type { MailLoad } from "./useMailNotes";
 import { MailHits } from "./MailHits";
 import { mailboxNames, mailboxQuery, suggestedMailboxes } from "./mailQuery";
-import type { MailNoteRow } from "./model";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { FaceRow } from "./FaceRow";
 import { MAIL_ROWS, firstEntries, nearEnd } from "./listWindow";
