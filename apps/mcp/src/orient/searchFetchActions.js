@@ -18,7 +18,7 @@
  */
 
 /** search's actions: one row a route of `translateSearch`. */
-export const SEARCH_ACTIONS = [
+const SEARCH_ROWS = [
   {
     name: "notes",
     action: "notes",
@@ -61,7 +61,7 @@ export const SEARCH_ACTIONS = [
 ];
 
 /** fetch's actions: one row a route of `translateFetch`. */
-export const FETCH_ACTIONS = [
+const FETCH_ROWS = [
   {
     name: "note",
     action: "note",
@@ -141,6 +141,11 @@ export const FETCH_ACTIONS = [
   { name: "chat:", action: "chat_spaces", call: { id: "chat:" }, args: ["account"], line: "`chat:`: their Google Chat spaces" },
   { name: "chat:<space>", action: "chat", call: { id: "chat:spaces/abc" }, args: ["limit", "account"], line: "`chat:<spaces/…>`: one Google Chat space, live; `chat:` with args `{ to }` (a work email) the direct message with that person" },
 ];
+
+// Exported by name below, not where they are written: the import guard (`scripts/check-gateway-imports.mjs`) reads
+// `export … from "…"` across up to 400 characters, and an args list ending in "from" looked like one.
+export const SEARCH_ACTIONS = SEARCH_ROWS;
+export const FETCH_ACTIONS = FETCH_ROWS;
 
 /** Every action label a row routes to, for the coverage check. */
 export const ROUTED_ACTIONS = {
