@@ -70,7 +70,13 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_lifecycle_asks (note_id TEXT NOT NULL, step TEXT NOT NULL, bot TEXT NOT NULL, path TEXT NOT NULL, project TEXT NOT NULL, step_name TEXT NOT NULL, roles TEXT NOT NULL, via TEXT NOT NULL DEFAULT '', due INTEGER, since INTEGER NOT NULL, PRIMARY KEY (note_id, step, bot))",
   // A name an open step waits on that reaches no inbox.
   "CREATE TABLE IF NOT EXISTS ws_lifecycle_unknown (note_id TEXT NOT NULL, step TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, step_name TEXT NOT NULL, PRIMARY KEY (note_id, step, name))",
+  // One-time cleanups this object has run (`dropOrphans`), so a later wake never runs one again.
+  "CREATE TABLE IF NOT EXISTS ws_lifecycle_cleanups (name TEXT PRIMARY KEY, dropped INTEGER NOT NULL, at INTEGER NOT NULL)",
 ];
+/** The one-time cleanup of step rows a hand-over stranded before `dropDoc` matched `handed_from` (t_z66u). */
+export const ORPHAN_CLEANUP = "handover-orphans-2026-12";
+/** Orphans one cleanup lists or drops at most. */
+const MAX_ORPHANS = 500;
 /** The unblock note's columns on `ws_lifecycle_asks`, added to a table made before them. */
 const NOTE_COLUMNS = ["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "done_when TEXT NOT NULL DEFAULT ''", "prompt TEXT NOT NULL DEFAULT ''"];
 /** The longest `done when` or `prompt` kept for the unblock note. */
@@ -406,8 +412,48 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
   }
 
+  /**
+   * Step rows in the bots' queue that no open step holds: a `lifecycle:` doc row with no `ws_lifecycle_asks` row for its
+   * note and step under its bot or the bot it was handed over from. Before `dropDoc` matched `handed_from`, a step that
+   * moved after its row was handed over left the row with the backup for good (Hermes, t_w1je). Oldest first, at most
+   * `MAX_ORPHANS`: `[{id, bot, handedFrom, noteKey, note, step}]`.
+   */
+  function orphans() {
+    const held = new Set(all(sql.exec("SELECT note_id, step, bot FROM ws_lifecycle_asks")).map((each) => `${each.note_id}\u0000${each.step}\u0000${mailJoinName(each.bot)}`));
+    const holds = (row, bot) => typeof bot === "string" && bot !== "" && held.has(`${row.note_key}\u0000${String(row.thread_key).slice(LIFECYCLE_THREAD.length)}\u0000${mailJoinName(bot)}`);
+    return all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE kind = 'doc' AND thread_key LIKE 'lifecycle:%' ORDER BY at, rowid"))
+      .filter((row) => !holds(row, row.bot) && !holds(row, row.handed_from))
+      .slice(0, MAX_ORPHANS)
+      .map((row) => ({ id: row.id, bot: row.bot, handedFrom: row.handed_from ?? null, noteKey: row.note_key, note: row.note, step: String(row.thread_key).slice(LIFECYCLE_THREAD.length) }));
+  }
+
+  /**
+   * The one-time cleanup of `orphans` (Steve Jobs's go, t_z66u, 2026-12-13). Without `apply` it is the dry run: it
+   * lists them and changes nothing. With `apply: true` it drops each, logged as closed by the doc under the bot that
+   * held it, and marks the cleanup run, so it never runs again on this object. `{ran, dryRun, dropped, rows}`; nothing
+   * when it already ran or the lifecycle inbox is off. Rows carry note ids, paths, steps and bot names, never words.
+   */
+  function dropOrphans({ apply = false } = {}) {
+    if (!enabled()) return { ran: false, dryRun: false, dropped: 0, rows: [] };
+    if (all(sql.exec("SELECT 1 AS done FROM ws_lifecycle_cleanups WHERE name = ?", ORPHAN_CLEANUP)).length > 0) return { ran: false, dryRun: false, dropped: 0, rows: [] };
+    const found = orphans();
+    const rows = found.map(({ id, ...row }) => row);
+    if (apply !== true) return { ran: false, dryRun: true, dropped: 0, rows };
+    const queue = inbox();
+    const at = now();
+    for (const row of found) {
+      sql.exec("DELETE FROM ws_bot_asks WHERE rowid = ?", row.id);
+      queue?.events?.record?.({ bot: row.bot, event: "closed", noteKey: row.noteKey, note: row.note, mailKind: "ask", by: "doc", at });
+      queue?.states?.settle?.(row.bot, { noteId: row.noteKey, note: row.note });
+    }
+    sql.exec("INSERT INTO ws_lifecycle_cleanups (name, dropped, at) VALUES (?, ?, ?)", ORPHAN_CLEANUP, found.length, at);
+    return { ran: true, dryRun: false, dropped: found.length, rows };
+  }
+
   return {
     saved,
+    orphans,
+    dropOrphans,
     /**
      * Lifecycle sheets whose newest save this object has not read (never read, the row's etag moved since, or read under
      * the other pinned rules), that
@@ -486,6 +532,25 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       return found;
     },
   };
+}
+
+/**
+ * Runs the one-time orphan cleanup as `CONTEXT_LIFECYCLE_ORPHANS` says, when an object wakes: `"dry"` logs the rows it
+ * would drop, `"on"` drops them once, anything else does nothing. A line is logged only when there are rows: note ids,
+ * steps and bot names, never a path or words. It never fails the wake. Returns the cleanup's answer, or null.
+ */
+export function lifecycleOrphans(watch, mode) {
+  if (mode !== "dry" && mode !== "on") return null;
+  try {
+    const answer = watch.dropOrphans({ apply: mode === "on" });
+    if (answer.rows.length > 0) {
+      const rows = answer.rows.map((row) => ({ noteId: row.noteKey, step: row.step, bot: row.bot, handedFrom: row.handedFrom }));
+      console.log(JSON.stringify({ event: "lifecycle_orphans", mode, count: answer.rows.length, dropped: answer.dropped, rows }));
+    }
+    return answer;
+  } catch {
+    return null;
+  }
 }
 
 /** The words orient and the Status line use for a name with no inbox. */

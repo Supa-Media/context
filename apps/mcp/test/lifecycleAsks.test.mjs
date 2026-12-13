@@ -12,9 +12,12 @@
 // Pinned (phase 2, `CONTEXT_LIFECYCLE_PINNED`): drop `ownerOnlyWhenBlocked: pinnedOn()` → "a blocked step asks only its
 // owner" fails; drop the `mode` check in `stale` → "turning the flag on re-reads" fails; return [] from `pinnedIn` →
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
+// Hand-over (t_z66u): drop `OR handed_from = ?` from `botInbox.js` `dropDoc` → "a handed-over step's row leaves" fails;
+// log under `name` instead of `row.bot` → the same test fails on its event; drop the `ws_lifecycle_cleanups` check →
+// "the orphan cleanup" fails on its second run; drop `!holds(row, row.handed_from)` → it drops a live handed-over row.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, lifecycleOrphans, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
@@ -356,4 +359,54 @@ test("turning the waiting_on flag on re-reads every sheet without waiting for a 
   watch.saved({ path: SHEET, text: files.get(SHEET) });
   assert.equal(inbox.check("steve-jobs").length, 0);
   assert.deepEqual(watch.stale(), []);
+});
+
+// What `botHandover.js` `move` writes when it hands a row to a same-owner bot: the row changes bot, keeping its history.
+const handOver = (sql, from, to, thread) => sql.exec("UPDATE ws_bot_asks SET bot = ?, handed_from = ?, handed_at = ?, handed_why = 'offline', read_at = NULL WHERE bot = ? AND thread_key = ?", to, from, NOW, from, thread);
+const closedBy = (sql, bot) => sql.exec("SELECT bot, by FROM ws_bot_events WHERE event = 'closed' AND bot = ?", bot).toArray().map((row) => row.by);
+
+test("a handed-over step's row leaves its holder when the sheet moves the step, logged under the holder (t_z66u)", { skip }, () => {
+  const { sql, inbox, save } = world();
+  save(sheet("brief,Write the brief,blocking,Urkel,,2026-12-09 9:00 AM ET,active,,,,"));
+  assert.deepEqual(keys(inbox.check("urkel")), ["lifecycle:brief"]);
+  handOver(sql, "urkel", "workhorse", "lifecycle:brief");
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"], "the backup holds it");
+  save(sheet("brief,Write the brief,blocking,Urkel,,,done,Urkel,2026-12-09 8:00 AM ET,,"));
+  assert.equal(inbox.check("workhorse").length, 0, "the step is done: the backup's row goes");
+  assert.equal(inbox.check("urkel").length, 0);
+  assert.deepEqual(closedBy(sql, "workhorse"), ["doc"], "closed by the doc, in the holder's log");
+});
+
+test("the orphan cleanup: a dry run lists and changes nothing, the real run drops once, a live handed-over row stays", { skip }, () => {
+  const { sql, inbox, watch, save } = world();
+  save(sheet("brief,Write the brief,blocking,Urkel,,2026-12-09 9:00 AM ET,active,,,,", "ux,UX review,verification,Steve Jobs,,,active,,,,"));
+  handOver(sql, "urkel", "workhorse", "lifecycle:brief");
+  handOver(sql, "steve-jobs", "grok-bot", "lifecycle:ux");
+  // Stranded as before the fix: the step moved and its `ws_lifecycle_asks` row went, but the queue row stayed.
+  sql.exec("DELETE FROM ws_lifecycle_asks WHERE step = 'brief'");
+  const dry = watch.dropOrphans();
+  assert.equal(dry.dryRun, true);
+  assert.deepEqual(dry.rows.map((row) => [row.bot, row.handedFrom, row.step, row.note]), [["workhorse", "urkel", "brief", SHEET]], "only the stranded row; ux is still open");
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"], "a dry run changes nothing");
+  const logged = [];
+  const log = console.log;
+  console.log = (line) => logged.push(line);
+  let real;
+  try {
+    real = lifecycleOrphans(watch, "on");
+  } finally {
+    console.log = log;
+  }
+  assert.equal(real.dropped, 1);
+  assert.equal(inbox.check("workhorse").length, 0, "the stranded row is gone");
+  assert.deepEqual(keys(inbox.check("grok-bot")), ["lifecycle:ux"], "the live handed-over row stays");
+  assert.deepEqual(closedBy(sql, "workhorse"), ["doc"]);
+  const line = JSON.parse(logged[0]);
+  assert.equal(line.event, "lifecycle_orphans");
+  assert.equal(JSON.stringify(line).includes(SHEET), false, "the log carries ids, never a path");
+  // Once only: a later wake finds it ran, even with a new orphan.
+  handOver(sql, "grok-bot", "workhorse", "lifecycle:ux");
+  sql.exec("DELETE FROM ws_lifecycle_asks WHERE step = 'ux'");
+  assert.deepEqual(watch.dropOrphans({ apply: true }), { ran: false, dryRun: false, dropped: 0, rows: [] });
+  assert.equal(lifecycleOrphans(watch, undefined), null, "unset does nothing");
 });

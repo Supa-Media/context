@@ -269,14 +269,19 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
     /**
      * A doc ask (`docAsks.js`) left its note: its line was ticked, struck, edited or removed, its comment thread was
      * resolved, or its bot answered in that thread. Only that one row goes, logged as closed by the doc.
+     *
+     * The row may have been handed over (`botHandover.js`): it then sits under the backup or the seat's new holder, with
+     * `handed_from` naming `bot`. It goes too, logged under the bot that held it. Matching `bot` alone left such rows in
+     * the holder's check for good, since nothing else clears a lifecycle or doc row (Hermes, t_w1je; Steve Jobs's go,
+     * t_z66u, 2026-12-13).
      */
     dropDoc(bot, { noteId = null, note = "" }, threadKey) {
       const name = mailJoinName(bot);
       const key = keyOf(noteId, note);
-      const gone = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'doc'", name, key, String(threadKey ?? "")));
+      const gone = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE (bot = ? OR handed_from = ?) AND note_key = ? AND thread_key = ? AND kind = 'doc'", name, name, key, String(threadKey ?? "")));
       for (const row of gone) {
         drop(row);
-        events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: "ask", by: "doc", at: now() });
+        events.record({ bot: row.bot, event: "closed", noteKey: key, note: row.note, mailKind: "ask", by: "doc", at: now() });
       }
       return { closed: gone.length };
     },
