@@ -126,7 +126,9 @@ test("the full list stays compact", () => {
   // changes a role, removes someone or takes an invitation back, Agent parity): the list stood at 19,617.
   // Raised to 20,300 on 2026-12-07 for `project_ids` (manage project_ids: the owner numbers every project with a stable
   // id, asked for by Dev): the list stood at 20,015.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 20_300);
+  // Raised to 20,700 on 2026-12-13 for search_notes' grep, glob, files, regex, case, cursor and limit (search with grep
+  // or glob: exact lines and note paths by pattern, asked for by Dev): the list stood at 20,389.
+  assert.ok(liveToolListSection(toolDefinitions()).length < 20_700);
 });
 
 /* -------------------------------------------------------------------------- */

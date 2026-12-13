@@ -176,3 +176,7 @@ Moved to [The words that only say how a question is asked are left out of the wo
 ### Regular search leaves the archive out; a search inside `archive/` is the archive's search
 
 Moved to [Regular search leaves the archive out; a search inside `archive/` is the archive's search](./search/archive-apart.md#regular-search-leaves-the-archive-out-a-search-inside-archive-is-the-archives-search).
+
+### Grep and glob: exact lines and note paths by pattern
+
+See [Grep and glob](./search/grep-and-glob.md).

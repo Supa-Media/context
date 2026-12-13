@@ -22,7 +22,8 @@ export function searchAndMoveToolDefinitions() {
         "repeating the same search before every write. For a stretch of days (this week, the last week " +
         "of October, before the trip), pass from and to (YYYY-MM-DD, at most 14 days) instead of " +
         "listing dates in the query: it answers what every note says is on each day, across workspaces; " +
-        "a query beside them narrows it to those words.",
+        "a query beside them narrows it to those words. For exact text, pass grep (a string, or a regex with regex: true) " +
+        "instead of query: every matching line in this one workspace, with its line number; for note paths by pattern, glob.",
       inputSchema: {
         type: "object",
         properties: {
@@ -37,6 +38,13 @@ export function searchAndMoveToolDefinitions() {
           },
           from: { type: "string", description: "First day of a range, YYYY-MM-DD: every note line naming a day in it" },
           to: { type: "string", description: "Last day of the range, YYYY-MM-DD, at most 14 days after from" },
+          grep: { type: "string", description: "Instead of query: every line holding this text (or regex, with regex: true), in every note of this one workspace, with line numbers" },
+          glob: { type: "string", description: "Instead of query: every note path matching this pattern in this one workspace, like projects/**/status.md or *.md" },
+          files: { type: "string", description: "With grep: a glob the notes searched must match" },
+          regex: { type: "boolean", description: "With grep: the pattern is a JavaScript regular expression" },
+          case: { type: "boolean", description: "With grep: match case exactly" },
+          cursor: { type: "integer", description: "With grep or glob: where to go on from, as the last answer said" },
+          limit: { type: "integer", description: "With grep: most lines (default 100, at most 500); with glob: most paths (default 200, at most 1,000)" },
         },
         required: [],
         additionalProperties: false,
