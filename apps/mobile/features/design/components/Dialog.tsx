@@ -1,5 +1,6 @@
 import { Children, createContext, useContext, type ReactNode } from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -37,6 +38,7 @@ import { Text } from "./Text";
  */
 export function Dialog({
   title,
+  accessibleName,
   children,
   onClose,
   sheet,
@@ -46,11 +48,15 @@ export function Dialog({
   dismissable = true,
   alert = false,
   badge,
+  headAction,
+  overlay,
   titleTestID,
   scrimProps,
   testID,
 }: {
   title: string;
+  /** The card's name for a screen reader, when it is not the title itself. */
+  accessibleName?: string;
   children: ReactNode;
   onClose: () => void;
   /** Force the sheet or the card. Omitted, an unanchored dialog in a phone-width window is a sheet. */
@@ -70,6 +76,13 @@ export function Dialog({
   alert?: boolean;
   /** A short mark beside the title: how many invitations are left. */
   badge?: ReactNode;
+  /** A control beside the title that is not a mark, such as a More menu's button. */
+  headAction?: ReactNode;
+  /**
+   * Drawn over the whole window, beside the card rather than inside it: a menu
+   * that opens from a control in the dialog, positioned in window coordinates.
+   */
+  overlay?: ReactNode;
   titleTestID?: string;
   /** Extra props for the scrim: the feedback dialog marks itself out of its own screenshot. */
   scrimProps?: Record<string, unknown>;
@@ -94,6 +107,7 @@ export function Dialog({
       // this way for App Review, and every dialog now is.
       supportedOrientations={ORIENTATIONS}
     >
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.avoid}>
       <Pressable
         style={[styles.scrim, asSheet && styles.sheetScrim, placed !== null && styles.anchoredScrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
@@ -110,7 +124,7 @@ export function Dialog({
             placed !== null && [styles.anchored, placed],
           ]}
           onPress={() => {}}
-          accessibilityLabel={title}
+          accessibilityLabel={accessibleName ?? title}
           role={alert ? "alertdialog" : "dialog"}
           aria-modal
           testID={testID ?? (asSheet ? "dialog-sheet" : "dialog-card")}
@@ -120,6 +134,7 @@ export function Dialog({
               {title}
             </Text>
             {badge}
+            {headAction}
             {closable ? (
               <Button
                 kind="icon"
@@ -139,6 +154,8 @@ export function Dialog({
           </SheetContext.Provider>
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
+      {overlay}
     </Modal>
   );
 }
@@ -231,6 +248,8 @@ function intoFirstField(event: NativeSyntheticEvent<TargetedEvent>) {
 }
 
 const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
+  /** The iPhone keyboard lifts the sheet: padding under it, so a field in the dialog stays in view. */
+  avoid: { flex: 1 },
   scrim: {
     flex: 1,
     backgroundColor: colors.scrim,

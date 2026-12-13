@@ -17,7 +17,7 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
-import { LINKS_NOTE, PluginSettingsPane } from "../features/console/plugins/PluginSettingsPane";
+import { LINKS_NOTE, PluginSettingsPane, shown } from "../features/console/plugins/PluginSettingsPane";
 import type { PluginSettingRow, RuntimeView } from "../features/console/plugins/runtime";
 import { parsePluginSandboxMessage } from "@context/obsidian-runtime";
 
@@ -117,7 +117,13 @@ describe("a plugin's settings pane", () => {
 
   test("and whose settings they are is named", () => {
     const body = mount(createElement(PluginSettingsPane, { runtime: view() }));
-    expect(body.textContent).toContain("obsidian-bible-reference");
+    expect(body.textContent).toContain("Obsidian bible reference settings");
+  });
+
+  test("lowercase keys are shown starting with a capital", () => {
+    expect(shown("fontsize")).toBe("Fontsize");
+    expect(shown("Verse Rendering")).toBe("Verse Rendering");
+    expect(shown("")).toBe("");
   });
 
   test("working a toggle sends its index and the new value", () => {
