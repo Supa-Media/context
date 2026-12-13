@@ -318,11 +318,12 @@ async function runTool(name, args, store, scope, options = {}) {
         toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, args.dry_run === true)
       );
     // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
-    case "move_folders": {
+    case "move_folders":
       if (options.folderBatch !== true) return toolError(`unknown tool: ${name}`);
-      const destinations = Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [];
-      return (await strayBotsMove(store, scope, rules, overrides, destinations, true)) ?? toolMoveFolderBatch(store, scope, rules, overrides, args.moves);
-    }
+      return (
+        (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [], true)) ??
+        toolMoveFolderBatch(store, scope, rules, overrides, args.moves)
+      );
     // `archive_chat` is the name this tool shipped under, and a client holding
     // a cached tool list is still calling it. It is no longer *listed* — the
     // rename is the point — but refusing it would drop sessions on the floor
