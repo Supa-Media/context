@@ -111,6 +111,9 @@ describe("a bot Context runs", () => {
     // Relative within a day, then a clock time (UI guide 8-copy; Urkel's review): never "180 min ago".
     expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 5 * MIN }).why).toBe("Runs when mail arrives · last run 5 min ago");
     expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 3 * 60 * MIN }).why).toBe("Runs when mail arrives · last run 3 hr ago");
+    // Never "0 hr ago" just under the hour (Urkel's re-score).
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 59.7 * MIN }).why).toBe("Runs when mail arrives · last run 60 min ago");
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 60 * MIN }).why).toBe("Runs when mail arrives · last run 1 hr ago");
     const dayOld = botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 26 * 60 * MIN }).why;
     expect(dayOld).not.toMatch(/min ago|hr ago/);
     expect(dayOld).toMatch(/^Runs when mail arrives · last run (yesterday|[A-Z][a-z]{2} \d+)/);

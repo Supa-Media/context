@@ -109,8 +109,7 @@ const ago = (at: number, now: number) => {
  * read "600 min ago" overnight (Urkel's review of #759).
  */
 const since = (at: number, now: number) => {
-  const minutes = Math.max(0, Math.round((now - at) / MINUTE));
-  if (minutes < 60) return ago(at, now);
+  if (now - at < HOUR) return ago(at, now);
   if (now - at < 24 * HOUR) return `${Math.floor((now - at) / HOUR)} hr ago`;
   return clockAt(at, now);
 };
