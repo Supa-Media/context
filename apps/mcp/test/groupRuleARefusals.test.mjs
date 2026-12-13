@@ -6,6 +6,7 @@
 //
 // Sabotage record (run by hand; each must fail a test here):
 //   `viewOnlyRefusal` returning null                         -> "a viewer's change is refused as view_only" fails
+//   cross-context `move_note` skipping `viewOnlyRefusal`    -> "a move or rename from a viewer is refused as view_only" fails
 //   `withAskerCanOpen` skipping the asker's own `canSee`      -> "askerCanOpen only when the asker alone could open it" fails
 //   `roomReading` dropping the guest marker on `askerOwn`     -> "a personal note opens only when shared by name with everyone" fails
 //   `roomReading` letting the asker write `askerOwn`          -> "a personal note opens only ..." (role member) fails
@@ -77,6 +78,30 @@ test("a viewer's change is refused as view_only, in the words Tex says", async (
   assert.equal(viewOnlyRefusal(editor), null);
   // Rule A off (no people): no room, today's refusal stands.
   assert.equal(viewOnlyRefusal(sessionFromPayload(payload(undefined), null, TOKEN)), null);
+});
+
+test("a move or rename from a viewer is refused as view_only, on both move routes", async () => {
+  const room = [person("u-ana", "member"), person("u-ben", "editor")];
+  const viewer = sessionFromPayload(payload(room), null, TOKEN);
+  const store = memoryStore({ "shared/plan.md": "# Plan\n" }, RULES);
+  store.openContext = async () => ({ session: viewer, store });
+  // Inside one context: the one write gate.
+  for (const call of [
+    { name: "move_note", arguments: { source: "shared/plan.md", destination: "shared/renamed.md" } },
+    { name: "move_folder", arguments: { source: "shared", destination: "moved" } },
+  ]) {
+    const result = await callToolForSession(call, store, viewer);
+    assert.equal(result.refusal, VIEW_ONLY, call.name);
+    assert.doesNotMatch(text(result), /unauthori[sz]ed|permission denied/i);
+  }
+  // Naming a context: routed before the write gate, refused the same way.
+  const across = await callToolForSession(
+    { name: "move_note", arguments: { source: "shared/plan.md", destination: "shared/renamed.md", source_context: "@meadow-made-up", destination_context: "@meadow-made-up" } },
+    store,
+    viewer,
+  );
+  assert.equal(across.refusal, VIEW_ONLY);
+  assert.doesNotMatch(text(across), /unauthori[sz]ed|permission denied/i);
 });
 
 test("askerCanOpen only when the asker alone could open it, and the note is still refused", async () => {

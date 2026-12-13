@@ -542,6 +542,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     const badArguments = toolArgumentRefusal(params?.name, supplied, target.scope);
     if (badArguments) return toolError(badArguments);
     if (!hasScope(sourceTarget.session, SCOPE_WRITE)) {
+      // A group chat reading as a room (rule A): the same view_only refusal as the one write gate below.
+      const viewOnly = viewOnlyRefusal(sourceTarget.session);
+      if (viewOnly) return viewOnly;
       return toolError(
         writesAnywhere(session)
           ? `permission denied: you have read-only access to @${sourceTarget.session.workspaceSlug}.`
@@ -550,6 +553,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       );
     }
     if (!hasScope(destinationTarget.session, SCOPE_WRITE)) {
+      const viewOnly = viewOnlyRefusal(destinationTarget.session);
+      if (viewOnly) return viewOnly;
       return toolError(
         writesAnywhere(session)
           ? `permission denied: you have read-only access to @${destinationTarget.session.workspaceSlug}.`
