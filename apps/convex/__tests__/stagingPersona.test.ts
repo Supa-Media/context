@@ -459,6 +459,42 @@ describe("named developers on the staging texting door", () => {
   });
 });
 
+// The Lab's own routes on staging (Dev, 2026-12-13: tex_dev test chats on staging Tex): `lab-who` and `lab-own-chat`
+// open to a named developer's own live grant, and to nobody else's; every other Lab route stays closed to staging.
+// Sabotage: let `stagingBodyIsDeveloperOnly`'s `accessToken` branch take any live grant, and "anyone else's grant" fails;
+// register every Lab route with the subject, and "the rest of the Lab stays closed" fails.
+describe("the Lab's routes on the staging door", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("a named developer's own grant reaches lab-who and lab-own-chat on staging; anyone else's grant is refused", async () => {
+    const { t, alice, aliceWs } = await twoConnectedTenants();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    const status = async (path: string, body: unknown) => await postOn(t, path, body, STAGING_SECRET);
+    // Off: nobody is named, so even the developer's own grant is refused.
+    expect(await status("/agent-texts/lab-who", { accessToken: ACCESS_A })).toBe(403);
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${alice} ${aliceWs}`);
+    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-own-chat"]) {
+      expect([401, 403]).not.toContain(await status(path, { accessToken: ACCESS_A }));
+      // Anyone else's grant, a made-up token, no token, or the developer's grant beside someone else's ids.
+      expect(await status(path, { accessToken: ACCESS_B })).toBe(403);
+      expect(await status(path, { accessToken: "cat_not_a_real_grant_000000000" })).toBe(403);
+      expect(await status(path, {})).toBe(403);
+      expect(await status(path, { accessToken: ACCESS_A, userId: "user_someone" })).toBe(403);
+      expect(await status(path, { accessToken: ACCESS_A, phone: "+12025550199" })).toBe(403);
+    }
+    expect((await (await t.fetch("/agent-texts/lab-who", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${STAGING_SECRET}` }, body: JSON.stringify({ accessToken: ACCESS_A }) })).json())).toMatchObject({ status: "ok", userId: alice });
+  });
+
+  test("the rest of the Lab stays closed to staging, the developer's own grant included", async () => {
+    const { t, alice, aliceWs } = await twoConnectedTenants();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${alice} ${aliceWs}`);
+    for (const path of ["/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats", "/agent-texts/lab-group-session", "/agent-texts/own-line"]) {
+      expect(await postOn(t, path, { accessToken: ACCESS_A }, STAGING_SECRET)).toBe(403);
+    }
+  });
+});
+
 // Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
 // 1. `stagingBodyIsSimulatedGroup` not looking up who each phone is linked to: "the simulator's group…" fails.
 // 2. `/agent-texts/group` not opting in (`simulatedGroup`): the same test fails on its first pass.
