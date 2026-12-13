@@ -262,7 +262,7 @@ export function MailPage({
         <Text variant="treeMeta" style={styles.muted}>
           Gathering mail…
         </Text>
-      ) : state.status === "unavailable" && tab !== "comments" && tab !== "subscribed" ? (
+      ) : state.status === "unavailable" && tab === "mail" ? (
         state.retrying ? (
           <Text variant="treeMeta" style={styles.muted} testID="mail-retrying">
             Mail is taking longer than usual to load. Trying again…

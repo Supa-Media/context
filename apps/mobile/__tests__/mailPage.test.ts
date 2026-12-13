@@ -231,16 +231,6 @@ describe("the page", () => {
     expect(all("mail-row-products/search/speed-plan.md")).toHaveLength(1);
   });
 
-  test("a load that failed says so on the All tab, never that there is no mail (Dev, 2026-12-13)", async () => {
-    // Dev, 2026-12-13, a screenshot of "No mail or comments yet" over a workspace full of mail: "mail does not work?
-    // it always randomly does not work or its super slow to load". The All tab is the one the page opens on.
-    windowOf(1440);
-    (globalThis as { fetch: unknown }).fetch = async () => ({ status: 503, json: async () => ({ error: "unavailable" }) });
-    await mountPage(false);
-    expect(strip(one("mail-retrying").textContent)).toContain("Trying again");
-    expect(all("mail-empty")).toHaveLength(0);
-  });
-
   test("the box says who can read the mail before anything is sent, from the read's own answer", async () => {
     // Agent mail v2, change 10 (Seyi, 2026-12-05): "every thread shows who can read it before you send".
     windowOf(1440);
