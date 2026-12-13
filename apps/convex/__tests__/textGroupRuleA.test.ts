@@ -3,7 +3,7 @@ import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.he
 import { groupRuleACovers, liveReach } from "../functions/lib/textGroupReach";
 
 /**
- * RULE A, CONTROL-PLANE HALF (Sayo's rule, Seyi's sign-off 2026-12-11; `docs/decisions/texting-assistant/group-rule-a.md`).
+ * RULE A, CONTROL-PLANE HALF (signed 2026-12-11; `docs/decisions/texting-assistant/group-rule-a.md`).
  *
  * Behind `CONTEXT_GROUP_RULE_A`, off by default: each workspace a chat reaches carries every person's own standing
  * there (role, tier, names), re-read on every call, so the gateway can open a note only when it opens for all of them.
