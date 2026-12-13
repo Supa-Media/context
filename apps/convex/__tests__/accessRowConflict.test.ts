@@ -4,13 +4,16 @@
  *  (a) a change to another note's row is no CONFLICT for this row (the staff-share bug);
  *  (b) a removal on the same row made elsewhere is a CONFLICT, so a stale dialog cannot add that person back;
  *  (c) a caller that sends only `expectedVersion` is judged as before;
- *  and a role change alone changes the fingerprint.
+ *  and a role change alone changes the fingerprint; and, through the dialog's own calls (`shareList` then
+ *  `setGrantees`), the list hands out the row's fingerprint, which `setGrantees` passes through as `expectedRow`.
  *
  * Sabotage, confirmed to fail here: drop the `expectedRow` compare in setAccess.ts ((b) fails); drop
  * `args.expectedRow === undefined &&` from the version check ((a) fails); leave the role out of
- * `accessRowText` (the role test fails).
+ * `accessRowText` (the role test fails); drop `expectedRow` from `setGranteesHandler`'s `setAccessRow` call, or the
+ * `row` from `shareListHandler` (the dialog test fails).
  */
-import { seedTreeRows, addMember, createWorkspace } from "./fixtures.helpers";
+import { seedTreeRows, addMember, asUser, createWorkspace } from "./fixtures.helpers";
+import { api } from "../_generated/api";
 import { expect, test } from "vitest";
 import { convexTest } from "convex-test";
 import type { Id } from "../_generated/dataModel";
@@ -44,7 +47,7 @@ async function world() {
       return rowFingerprint(row!, grants);
     });
   const version = () => t.run(async (ctx) => (await ctx.db.query("nodeAccessState").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).unique())?.version ?? 0);
-  return { t, ws, bob, set, fingerprint, version };
+  return { t, ws, owner, bob, set, fingerprint, version };
 }
 
 test("(a) a change to another note's row is no CONFLICT for this row", async () => {
@@ -90,4 +93,25 @@ test("a path with no row yet is compared too: a pending base set elsewhere is a 
   const team = (expectedRow: string) => set({ path: NEW, expectedRow, base: "team" } as never);
   expect(await team(empty)).toEqual({ ok: false, code: "CONFLICT" });
   expect(await team(accessRowFingerprint("private", []))).toMatchObject({ ok: true });
+});
+
+test("the dialog's calls: shareList hands out the row's fingerprint, and setGrantees judges by it", async () => {
+  const { t, ws, owner, bob, set, fingerprint } = await world();
+  const read = () => asUser(t, owner).query(api.functions.nodesAccess.shareList, { workspaceId: ws, path: PLAN });
+  const write = (expectedRow: string, expectedVersion: number) =>
+    asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId: ws, path: PLAN, base: "private", grantees: [{ userId: bob, role: "view" }], expectedVersion, expectedRow });
+  // A row following its folder hands out its own (empty) setting, which is what a write compares.
+  const first = await read();
+  expect(first?.row).toBe(await fingerprint(PLAN));
+  // Another note changes: the version moves, but this row's fingerprint does not, so the dialog's write lands.
+  await set({ path: OTHER, grantees: [{ kind: "user", userId: bob, role: "view" }] });
+  expect(await write(first!.row!, first!.version)).toMatchObject({ ok: true });
+  const granted = await read();
+  expect(granted?.row).toBe(await fingerprint(PLAN));
+  expect(granted?.row).not.toBe(first?.row);
+  // Bob is removed elsewhere: the dialog still holding the granted list cannot add him back.
+  await set({ path: PLAN, grantees: [] });
+  const removed = await fingerprint(PLAN);
+  expect(await write(granted!.row!, (await read())!.version)).toEqual({ ok: false, code: "CONFLICT" });
+  expect(await fingerprint(PLAN)).toBe(removed);
 });
