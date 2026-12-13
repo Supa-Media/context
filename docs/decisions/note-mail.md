@@ -511,8 +511,9 @@ before it was stored while its sender read "sent to everyone".
 - **A bot Context runs keeps no check-in cadence** (Dev, 2026-12-13: "it shouldnt matter how often it checks its mail,
   it should just be that it didnt miss its schedule"). A card with `runs_on: cloudflare` is woken by the runner when
   mail arrives, so a quiet hour is not absence. It reads offline only when mail has waited unread longer than its
-  `batch_minutes` plus 30 minutes for a run (`presenceOf`'s `unreadSince`, the oldest unread item's arrival, from
-  `botInbox.js` `counts`). The roster says "Context managed, runs when mail arrives". Tested by
+  `batch_minutes` plus 30 minutes for a run (`presenceOf`'s `unreadSince`, the arrival of the oldest unread item
+  that came after its last check-in, from `botInbox.js` `counts`: a run already woken for an item doesn't count it again,
+  read or not). The roster says "Context managed, runs when mail arrives". Tested by
   `apps/mcp/test/botPresence.test.mjs` and `orientArea.test.mjs`.
 
 Tested by `apps/mcp/test/mailNamedReaders.test.mjs` and `botLogins.test.mjs` ("a several-bot send that names no bot,
