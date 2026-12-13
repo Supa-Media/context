@@ -379,7 +379,8 @@ test("a handed-over step's row leaves its holder when the sheet moves the step, 
 
 test("the orphan cleanup: a dry run lists and changes nothing, the real run drops once, a live handed-over row stays", { skip }, () => {
   const { sql, inbox, watch, save } = world();
-  save(sheet("brief,Write the brief,blocking,Urkel,,2026-12-09 9:00 AM ET,active,,,,", "ux,UX review,verification,Steve Jobs,,,active,,,,"));
+  // Two neighbouring verification steps, so both are open at once and the ux row is live when the cleanup runs.
+  save(sheet("brief,Write the brief,verification,Urkel,,2026-12-09 9:00 AM ET,active,,,,", "ux,UX review,verification,Steve Jobs,,,active,,,,"));
   handOver(sql, "urkel", "workhorse", "lifecycle:brief");
   handOver(sql, "steve-jobs", "grok-bot", "lifecycle:ux");
   // Stranded as before the fix: the step moved and its `ws_lifecycle_asks` row went, but the queue row stayed.
