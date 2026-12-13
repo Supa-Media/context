@@ -14,3 +14,6 @@ export async function resolve(specifier, context, next) {
   }
   return next(specifier, context);
 }
+
+// A `.wasm` import is a compiled `WebAssembly.Module`, as Wrangler bundles one (`wasmHook.mjs`).
+export { load } from "./wasmHook.mjs";

@@ -185,6 +185,8 @@ export function workspaceClient(env, workspaceId) {
     },
     facts: async (request) => await ask("ws.facts", request),
     orientSurvey: async (request) => await ask("ws.orient.survey", request),
+    // `search` with `grep` over this object's own notes, for one reader (`workspaceStore/grepHere.js`).
+    grep: async (request) => await ask("ws.grep", request),
     factRows: async (request) => await ask("ws.facts.rows", request),
     // The control plane's share reads (`serveShares.js`), unfiltered like `factRows`: each caller judges what it shows.
     shares: {

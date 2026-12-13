@@ -2,17 +2,14 @@
  * The matching half of `search` with `grep` or `glob` (`tools/grepNotes.js`): a path pattern turned into a test, and a
  * line pattern turned into one, with nothing read from storage here.
  *
- * Grep runs in the gateway's own invocation over text the caller may already read, so a slow pattern costs only that
- * one call; the checks below still refuse the patterns known to run away (nested quantifiers, backreferences,
- * lookbehind), and every line is cut to `LINE_TEST_CAP` characters before it is tested.
+ * Lines are matched by ripgrep's engine (`grepEngine.js`), in linear time, in the gateway or in the workspace object.
  */
 
 import comments from "../../../../packages/shared/src/comments.cjs";
+import { charColumn, compilePattern } from "./grepEngine.js";
 
 /** Longest pattern grep or glob takes. */
 export const PATTERN_CAP = 300;
-/** Characters of one line a pattern is tested against. */
-export const LINE_TEST_CAP = 4_000;
 /** Characters of one matching line shown. */
 export const LINE_SHOW_CAP = 240;
 
@@ -67,79 +64,36 @@ export function globBase(glob) {
 }
 
 /**
- * A pattern that can run for a very long time on a short line: a group holding a quantifier that is itself repeated
- * (`(a+)+`, `(\w*x?)*`, `(a|aa){2,}`), a backreference, or a lookbehind. Conservative on purpose: a pattern refused
- * here can be written another way, and one let through runs inside a person's search.
- */
-function runaway(source) {
-  if (/\\[1-9]|\\k</.test(source)) return "backreferences";
-  if (/\(\?<[=!]/.test(source)) return "lookbehind";
-  // Drop escapes and character classes, then look for a repeated group that holds a quantifier or an alternation.
-  const plain = source.replace(/\\./g, "x").replace(/\[(?:[^\]\\]|\\.)*\]/g, "x");
-  const stack = [];
-  for (let i = 0; i < plain.length; i += 1) {
-    const c = plain[i];
-    if (c === "(") stack.push({ inner: false });
-    else if (c === ")") {
-      const group = stack.pop();
-      if (!group) continue;
-      const next = plain[i + 1];
-      const repeated = next === "*" || next === "+" || (next === "{" && /^\{\d*,/.test(plain.slice(i + 1)));
-      if (repeated && group.inner) return "a repeated group that already repeats";
-      if (stack.length) stack[stack.length - 1].inner ||= group.inner || repeated;
-    } else if ((c === "*" || c === "+" || c === "|" || (c === "{" && /^\{\d*,/.test(plain.slice(i)))) && stack.length) {
-      stack[stack.length - 1].inner = true;
-    }
-  }
-  return null;
-}
-
-/**
- * A line pattern as a test: a literal string by default, a JavaScript regular expression with `regex`; case is
- * ignored unless `caseSensitive`.
+ * A line pattern as a matcher: literal text by default, a regular expression with `regex` (the Rust `regex` crate's
+ * syntax, which is ripgrep's: no lookaround or backreferences); case is ignored unless `caseSensitive`. Matching runs
+ * in time linear in the text (`grepEngine.js`), so no pattern is refused for being slow. Release it when done.
  *
- * @returns {{find: (line: string) => number} | {error: string}} `find` answers where in the line the match starts, or -1
+ * @returns {{lines: (text: string, limit?: number) => {index: number, column: number}[], release: () => void} | {error: string}}
  */
 export function compileGrep(pattern, { regex = false, caseSensitive = false } = {}) {
   if (typeof pattern !== "string" || pattern === "") return { error: "grep needs a pattern in query" };
   if (pattern.length > PATTERN_CAP) return { error: `a grep pattern is at most ${PATTERN_CAP} characters` };
-  if (!regex) {
-    const needle = caseSensitive ? pattern : pattern.toLowerCase();
-    return { find: (line) => (caseSensitive ? line : line.toLowerCase()).indexOf(needle) };
+  const compiled = compilePattern(pattern, { regex, caseSensitive });
+  if (compiled === null) {
+    return { error: "not a valid regex here: grep takes ripgrep's syntax (no lookaround or backreferences), or pass the text without regex: true" };
   }
-  const refused = runaway(pattern);
-  if (refused) return { error: `this regex uses ${refused}, which can run for a very long time; write it without that` };
-  let re;
-  try {
-    re = new RegExp(pattern, caseSensitive ? "" : "i");
-  } catch (error) {
-    return { error: `not a valid regex: ${String(error?.message ?? error).slice(0, 120)}` };
-  }
-  return {
-    find: (line) => {
-      const match = re.exec(line);
-      return match ? match.index : -1;
-    },
-  };
+  return compiled;
 }
 
 /**
- * Every line of `text` the pattern matches, numbered from 1 as `fetch` with `lines` numbers them, each cut to show the
- * match. Comment markers are taken out of what is shown; the line numbers are the note's own.
+ * Every line of `text` the matcher matches, numbered from 1 as `fetch` with `lines` numbers them, each cut to show the
+ * match. Comment markers are taken out first (they sit inside a line, so line numbers stay the note's own).
  *
  * @returns {{line: number, text: string}[]}
  */
-export function matchingLines(text, find, limit = Infinity) {
-  const out = [];
-  const lines = String(text).split("\n");
-  for (let i = 0; i < lines.length && out.length < limit; i += 1) {
-    const raw = lines[i].replace(comments.MARKER_RE, "");
-    const tested = raw.length > LINE_TEST_CAP ? raw.slice(0, LINE_TEST_CAP) : raw;
-    const at = find(tested);
-    if (at < 0) continue;
+export function matchingLines(text, matcher, limit = Infinity) {
+  const plain = String(text).replace(comments.MARKER_RE, "");
+  const lines = plain.split("\n");
+  return matcher.lines(plain, Number.isFinite(limit) ? limit : undefined).map(({ index, column }) => {
+    const raw = (lines[index] ?? "").replace(/\r$/, "");
+    const at = charColumn(raw, column);
     const start = raw.length <= LINE_SHOW_CAP || at < LINE_SHOW_CAP / 3 ? 0 : at - Math.floor(LINE_SHOW_CAP / 3);
     const shown = raw.slice(start, start + LINE_SHOW_CAP).trim();
-    out.push({ line: i + 1, text: `${start > 0 ? "…" : ""}${shown}${start + LINE_SHOW_CAP < raw.length ? "…" : ""}` });
-  }
-  return out;
+    return { line: index + 1, text: `${start > 0 ? "…" : ""}${shown}${start + LINE_SHOW_CAP < raw.length ? "…" : ""}` };
+  });
 }

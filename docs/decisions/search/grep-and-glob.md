@@ -10,8 +10,8 @@ about meaning as much as words, so "every line that says `TODO(sam)`" or
 ## The shape
 
 Both ride on `search` (`search_notes` inside), so no new tool, grant or
-capability: `args { grep: true }` makes `query` exact text (a JavaScript
-regex with `regex: true`, case matched with `case: true`, notes narrowed by
+capability: `args { grep: true }` makes `query` exact text (a regex in
+ripgrep's syntax with `regex: true`, case matched with `case: true`, notes narrowed by
 `files`, a glob), and `args { glob: true }` makes `query` a path pattern.
 `tools/grepNotes.js` answers both; `search/grep.js` holds the matching.
 
@@ -22,21 +22,33 @@ regex with `regex: true`, case matched with `case: true`, notes narrowed by
   caller may not see is never listed, read, counted or quoted. Encrypted
   bodies are never matched, as in search. The archive is left out unless the
   prefix or glob starts with it, as in search.
-- **Bounded per call, never cut short silently.** Grep reads notes through the
-  search budget, at most 250 notes and 500 lines a call, and says where to go
-  on from (`cursor`, an index into the sorted visible paths). A note is read
-  whole, past the opening the word index keeps.
+- **Bounded per call, never cut short silently.** At most 500 lines a call,
+  and a `cursor` (the last path read) says where to go on from. A note is
+  read whole, past the opening the word index keeps.
 - **Line numbers are the note's own**, so `fetch` with `lines` opens the
   match.
 
-## Patterns that run away are refused
+## Grep runs in the workspace object (2026-12-13)
 
-A regex runs in the gateway's own invocation, never in a workspace object, so
-a slow one costs only its own call. Patterns known to backtrack without end
-are still refused before they run: a repeated group that already repeats
-(`(a+)+`, `(a|aa){2,}`), backreferences and lookbehind. Each line is cut to
-4,000 characters before it is tested.
+Dev asked for grep to search everything, in one call, the way ripgrep does
+(projects/grep-in-object in @supa). Where a workspace's notes live in its
+object, `ws.grep` (`workspaceStore/grepHere.js`) reads them there, judged by
+the same `judgeFor` as the object's listing, so a hidden folder answers as an
+empty one and a note the reader may not see is never read for them. Where
+they do not, the gateway greps as before, through the search budget, at most
+250 notes a call. Both answer the same cursor.
 
-**What a simplification would cost:** grep inside the workspace object would
-save the per-note reads, but a runaway pattern there stalls every reader of
-that workspace. **Test:** `apps/mcp/test/grepGlob.test.mjs`.
+Lines are matched by the Rust `regex` crate, ripgrep's engine, compiled to
+WebAssembly (`apps/mcp/wasm/grep`, built to `src/search/grep.wasm` by
+`node apps/mcp/wasm/grep/build.mjs`). It runs in time linear in the text, so
+no pattern can run away and none is refused for being slow; it has no
+lookaround or backreferences, and those are refused as invalid. A Durable
+Object's clock does not move while it computes, so a call is capped by the
+bytes it reads (24 MB, about a quarter of a second of the object's time),
+stopping after the note it is on.
+
+**What a simplification would cost:** a JavaScript regex in the object can
+backtrack without end and stall every reader of that workspace; a cap by time
+never fires inside an object; dropping the object path leaves a large
+workspace at 250 notes a call. **Test:** `apps/mcp/test/grepInObject.test.mjs`
+and `apps/mcp/test/grepGlob.test.mjs`.

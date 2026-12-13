@@ -8,7 +8,8 @@
  *   `isEncryptedNote` skip removed                              → "an encrypted note is never quoted" fails.
  *   `shownPath` never marking                                   → "a group chat's grep and glob mark a private note" fails.
  *   `selectedKeys` listing `store` instead of `namesOf(store)`  → "grep and glob list names from the tree" fails.
- *   `runaway` returning null                                    → "a regex that can run away is refused" fails.
+ *   `ws.grep` judging no row (`judge.sees` → true)              → "in the object, a team reader never sees a private note" fails.
+ *   `GREP_BYTES_PER_CALL` check removed in `grepHere`           → "in the object, a call stops past its bytes" fails.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -80,7 +81,7 @@ test("grep with case: true matches case exactly", async () => {
 });
 
 test("grep with regex, narrowed by files", async () => {
-  const out = text(await call({ grep: "^TODO\\b(?!\\()", regex: true, files: "projects/**" }));
+  const out = text(await call({ grep: "^TODO\\b[^(]", regex: true, files: "projects/**" }));
   assert.match(out, /projects\/garden\/status\.md\n {2}3: TODO: compost/, out);
   assert.doesNotMatch(out, /kiln|diary/, out);
 });
@@ -113,11 +114,18 @@ test("an encrypted note is never quoted", async () => {
   assert.match(out, /1 encrypted note was not searched/, out);
 });
 
-test("a regex that can run away is refused, and a broken one is said to be broken", async () => {
-  for (const pattern of ["(a+)+$", "(\\w*x?)*", "(a|aa){2,}", "(x)\\1", "(?<=a)b"]) {
-    const result = await call({ grep: pattern, regex: true });
-    assert.equal(result.isError, true, pattern);
+test("a regex runs in linear time, and lookaround, backreferences and broken ones are refused", async () => {
+  for (const pattern of ["(a+)+$", "(\\w*x?)*", "(a|aa){2,}"]) {
+    assert.equal((await call({ grep: pattern, regex: true })).isError, undefined, pattern);
   }
+  for (const pattern of ["(x)\\1", "(?<=a)b", "a(?!b)"]) {
+    assert.equal((await call({ grep: pattern, regex: true })).isError, true, pattern);
+  }
+  const started = Date.now();
+  const matcher = compileGrep("(a+)+$", { regex: true });
+  assert.deepEqual(matcher.lines(`${"a".repeat(200_000)}b\naaa`), [{ index: 1, column: 0 }]);
+  matcher.release();
+  assert.ok(Date.now() - started < 2_000, "no backtracking blowup");
   assert.equal((await call({ grep: "([a-z]+)-[0-9]+", regex: true })).isError, undefined);
   assert.match(text(await call({ grep: "(unclosed", regex: true })), /not a valid regex/);
 });
@@ -126,9 +134,9 @@ test("grep goes on from a cursor when one call cannot read every note", async ()
   const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`log/day-${String(i).padStart(2, "0")}.md`, `# Day ${i}\n\nneedle ${i}\n`]));
   const first = text(await call({ grep: "needle", limit: 10 }, "private", many));
   assert.match(first, /^10 matching lines/, first);
-  const next = /cursor: (\d+)\]/.exec(first);
+  const next = /cursor: ("[^"]+")\]/.exec(first);
   assert.ok(next, first);
-  const second = text(await call({ grep: "needle", limit: 50, cursor: Number(next[1]) }, "private", many));
+  const second = text(await call({ grep: "needle", limit: 50, cursor: JSON.parse(next[1]) }, "private", many));
   assert.match(second, /^20 matching lines/, second);
   assert.match(second, /log\/day-29\.md/);
   assert.doesNotMatch(second, /log\/day-00\.md/);
@@ -138,7 +146,7 @@ test("the note that reaches the limit gives all its lines, so a cursor never ski
   const notes = { "a.md": "hit 1\nhit 2\nhit 3\n", "b.md": "hit 4\n" };
   const out = text(await call({ grep: "hit", limit: 2 }, "private", notes));
   assert.match(out, /^3 matching lines/, out);
-  assert.match(out, /cursor: 1\]/, out);
+  assert.match(out, /cursor: "a\.md"\]/, out);
 });
 
 test("glob lists note paths by pattern, a name with no folder anywhere", async () => {
@@ -172,7 +180,7 @@ test("compileGlob: folders, stars and braces", () => {
 
 test("matchingLines cuts a long line around its match and strips comment markers", () => {
   const long = `${"x".repeat(1_000)} needle ${"y".repeat(1_000)}`;
-  const [hit] = matchingLines(long, compileGrep("needle").find);
+  const [hit] = matchingLines(long, compileGrep("needle"));
   assert.match(hit.text, /^…x+ needle y+…$/);
   assert.ok(hit.text.length < 260);
 });
@@ -185,4 +193,16 @@ test("search with args { grep: true } and { glob: true } translates to search_no
   });
   assert.deepEqual(translateSearch({ query: "*.md", args: { glob: true, limit: 5 } }), { name: "search_notes", arguments: { glob: "*.md", limit: 5 }, action: "glob" });
   assert.ok(translateSearch({ query: "x", args: { glob: true, regex: true } }).error, "glob takes no regex");
+});
+
+test("the engine answers for texts of every small size, one after another (its buffers stay aligned)", () => {
+  const matcher = compileGrep("x");
+  try {
+    for (let n = 1; n <= 64; n += 1) {
+      const text = `${"a".repeat(n)}\nx${"b".repeat(n % 7)}`;
+      assert.deepEqual(matcher.lines(text), [{ index: 1, column: 0 }], `size ${n}`);
+    }
+  } finally {
+    matcher.release();
+  }
 });

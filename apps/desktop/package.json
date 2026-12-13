@@ -12,7 +12,7 @@
     "start": "electron dist/main/index.cjs",
     "dev": "node scripts/build.mjs --watch",
     "build": "node scripts/build.mjs",
-    "test": "node --experimental-strip-types test/test.mjs",
+    "test": "node --experimental-strip-types --import ../mcp/test/wasmRegister.mjs test/test.mjs",
     "smoke": "node test/launch.smoke.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint configured yet\" && exit 0",
