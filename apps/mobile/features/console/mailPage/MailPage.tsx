@@ -26,6 +26,7 @@ import { onWantedThread, takeWantedThread, type MailRoute } from "./MailRouteCon
 import { MailThread, type MailFocus, type MailHit, type MailNoteIO } from "./MailThread";
 import { useConversations } from "./useConversations";
 import { useMailIO } from "./useMailIO";
+import type { MailLoad } from "./useMailNotes";
 import { MailHits } from "./MailHits";
 import { mailboxNames, mailboxQuery, suggestedMailboxes } from "./mailQuery";
 import type { MailNoteRow } from "./model";
@@ -63,7 +64,7 @@ export function MailPage({
   onOpen: (path: string) => void;
   onClose: () => void;
   /** The e2e fixture's notes, their text and its comments door, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
-  fixture?: { load: () => Promise<{ notes: MailNoteRow[]; complete: boolean }>; io: MailNoteIO; ask?: CommentsAsk };
+  fixture?: { load: MailLoad; io: MailNoteIO; ask?: CommentsAsk };
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
