@@ -434,3 +434,14 @@ test("expectedRow (c): a caller with only expectedVersion is judged as before; a
   assert.notEqual(accessRowFingerprint(null, [U]), accessRowFingerprint(null, [{ ...U, role: "edit" }]));
   assert.notEqual(accessRowFingerprint("private", [U]), accessRowFingerprint(null, [U]));
 });
+
+test("expectedRow on a path with no row yet: a pending base set elsewhere is a CONFLICT for a stale dialog; a fresh one is taken", async () => {
+  const { store } = await ready();
+  const empty = accessRowFingerprint(null, []);
+  assert.equal((await write(store, { path: "projects/new.md", base: "private", actor: OWNER, expectedRow: empty })).body.ok, true);
+  const stale = await write(store, { path: "projects/new.md", base: "team", actor: OWNER, expectedRow: empty });
+  assert.equal(stale.body.code, "CONFLICT");
+  assert.equal(stale.body.row, accessRowFingerprint("private", []));
+  assert.equal(store.access.set().pending.find((entry) => entry.path === "projects/new.md").base, "private");
+  assert.equal((await write(store, { path: "projects/new.md", base: "team", actor: OWNER, expectedRow: accessRowFingerprint("private", []) })).body.ok, true);
+});

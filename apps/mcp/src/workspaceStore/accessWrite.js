@@ -265,6 +265,11 @@ function writePending(ctx, body, set, actor, asked) {
   const kind = body.kind ?? "file";
   const base = body.base === "inherit" ? null : body.base;
   const waiting = set.pending.find((entry) => entry.path === body.path && entry.at >= ctx.now - PENDING_TTL_MS) ?? null;
+  // A path with no row yet is compared too: its fingerprint is the waiting entry's base with no list, or the empty row
+  // (Steve Jobs, t_c1t8, 06:59Z Dec 13: a pending path can't go unchecked).
+  if (body.expectedRow !== undefined && body.expectedRow !== accessRowFingerprint(waiting?.base ?? null, [])) {
+    return refusal("CONFLICT", { version: set.version, row: accessRowFingerprint(waiting?.base ?? null, []) });
+  }
   if (waiting === null ? base === null : waiting.base === base && waiting.kind === kind) {
     return { answer: { ok: true, version: set.version }, change: null, narrows: false };
   }

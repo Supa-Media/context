@@ -81,3 +81,13 @@ test("a role change alone changes the row's fingerprint", async () => {
   await set({ path: PLAN, grantees: [{ kind: "user", userId: bob, role: "edit" }] });
   expect(await fingerprint(PLAN)).not.toBe(asView);
 });
+
+test("a path with no row yet is compared too: a pending base set elsewhere is a CONFLICT for a stale dialog", async () => {
+  const { set } = await world();
+  const NEW = "1-projects/new.md";
+  const empty = accessRowFingerprint(null, []);
+  expect(await set({ path: NEW, expectedRow: empty })).toMatchObject({ ok: true });
+  const team = (expectedRow: string) => set({ path: NEW, expectedRow, base: "team" } as never);
+  expect(await team(empty)).toEqual({ ok: false, code: "CONFLICT" });
+  expect(await team(accessRowFingerprint("private", []))).toMatchObject({ ok: true });
+});

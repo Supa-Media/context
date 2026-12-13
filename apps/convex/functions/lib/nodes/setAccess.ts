@@ -193,6 +193,9 @@ async function setPendingAccess(
   const version = state?.version ?? 0;
   const waiting = livePending(state?.pending, now);
   const had = waiting.find((entry) => entry.path === path);
+  // A path with no row yet is compared too: its fingerprint is the waiting entry's base with no list, or the empty row
+  // (Steve Jobs, t_c1t8, 06:59Z Dec 13: a pending path can't go unchecked).
+  if (args.expectedRow !== undefined && args.expectedRow !== accessRowFingerprint(had?.base ?? null, [])) return { ok: false, code: "CONFLICT" };
   const others = waiting.filter((entry) => entry.path !== path);
   const expired = (state?.pending?.length ?? 0) !== waiting.length;
   let next = others;
