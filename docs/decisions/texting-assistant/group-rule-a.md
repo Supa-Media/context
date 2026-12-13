@@ -17,13 +17,15 @@ Sayo set the rule through Billy (2026-12-11, 1:07 PM ET). Seyi signed it through
 
 ## How it's enforced
 
-- Behind `CONTEXT_GROUP_RULE_A`, off when unset. It takes `on` or a list of handles, the same shape as `CONTEXT_BATCH_READS`.
+- Behind `CONTEXT_GROUP_RULE_A` in the Convex env. It takes `on`, `off` or a list of handles, the same shape as `CONTEXT_BATCH_READS`. Unset, it's on for staging and isolated previews only and off in production, as `TEX_NAME_FIRST_SETUP` is. No deploy pushes it; a person sets it in production by hand.
 - The control plane (`liveReach`) gives each reached workspace a per-person list `{ userId, role, tier, grantedNames }`, re-read from membership and `grantedNamesFor` on every call, with nothing cached. A chat with a guest who has no account keeps today's rule, since a guest has no standing to check a note against.
-- The gateway checks `canSee` for every person in that list, and all of them must pass. That check sits at one point in the session's resolved reader. It is not a new `...Check` or `...Gate` function and doesn't touch the call sites.
+- The gateway checks `canSee` for every person in that list, and all of them must pass. That check sits at one point, `apps/mcp/src/session.js` `roomReading`, which sets the session's tier, names and role to the room's. It is not a new `...Check` or `...Gate` function and doesn't touch the call sites. The gateway has no flag of its own: it acts only on rows that carry people, which the control plane sends only with the flag on.
+- One tier and one name set give the exact all-must-pass answer: `private` only when every person is an owner and the grant reads private; row tokens (`#...`) only when every person holds them; other names only when every `team`-tier person holds them (an owner opens those by tier). A row token on a note that isn't sealed is held to every person too, which can only hide more.
+- Writes take the asker's own role (the grant's person); an asker missing from the room reads as a `member`.
 - Disclosure is unchanged: opening a note for the group turn doesn't license copying private-origin facts into group memory ([[products/tex/privacy-model]]).
 
 ## Rollback
 
 Unset `CONTEXT_GROUP_RULE_A` (it's off by default), then revert the pull request. The revert also restores the team-tier cap and the old P-8 text.
 
-Tests: `apps/convex/__tests__/textGroupRuleA.test.ts` (control-plane half). The gateway isolation tests are added with the gateway half.
+Tests: `apps/convex/__tests__/textGroupRuleA.test.ts` (control-plane half) and `apps/mcp/test/groupRuleARoom.test.mjs` (gateway half, five made-up-workspace isolation tests).

@@ -38,6 +38,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { pendingPhoneInvitation } from "./textGroupInvited";
+import { isIsolatedPreview } from "./previewDeployment";
 import { grantedNamesFor } from "./grantedNames";
 import { getMembership, type WorkspaceRole } from "./workspaceAuth";
 
@@ -80,12 +81,19 @@ function bySlug(a: ReachRow, b: ReachRow): number {
 }
 
 /**
- * Whether `CONTEXT_GROUP_RULE_A` covers the workspace named `slug`: unset is off, `on` is every workspace, otherwise
- * a comma-separated list of handles (`@slug` or `slug`), the same shape as `CONTEXT_BATCH_READS`. Off by default.
+ * Whether `CONTEXT_GROUP_RULE_A` covers the workspace named `slug`: `on` is every workspace, `off` none, otherwise a
+ * comma-separated list of handles (`@slug` or `slug`), the same shape as `CONTEXT_BATCH_READS`. Unset, it is off in
+ * production and on only where nobody outside the team texts: staging and isolated previews (as `TEX_NAME_FIRST_SETUP`,
+ * `lib/textSetup/nameFirst.ts`). So no deploy can turn it on in production; a person sets it there by hand.
  */
-export function groupRuleACovers(slug: string, value: string | undefined = process.env.CONTEXT_GROUP_RULE_A): boolean {
+export function groupRuleACovers(
+  slug: string,
+  value: string | undefined = process.env.CONTEXT_GROUP_RULE_A,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
   const setting = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (setting === "") return false;
+  if (setting === "") return env.APP_ENV === "staging" || isIsolatedPreview(env);
+  if (setting === "off") return false;
   if (setting === "on") return true;
   const wanted = slug.toLowerCase();
   return setting.split(",").some((entry) => {

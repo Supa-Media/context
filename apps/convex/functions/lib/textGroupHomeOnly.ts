@@ -29,7 +29,7 @@ import { READS_AS_CHAT_NAME } from "./nodes/chatFolders";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
 import { personalWorkspaceOf } from "../textLinks";
-import { askerReach, liveReach, reachOf } from "./textGroupReach";
+import { askerReach, liveReach, reachOf, type RoomPerson } from "./textGroupReach";
 import { reachBlockers, type Blocker } from "./textGroupBlockers";
 import { speaksUpOf } from "./texChatRules";
 import { peopleHashes, unlockedSlugs } from "./groupHoldPeople";
@@ -300,6 +300,8 @@ export interface HomeOnlyRow {
   chatHome?: string;
   homeOnly?: true;
   askerOwn?: true;
+  /** Rule A only (`CONTEXT_GROUP_RULE_A`): each person in the chat as they stand in this workspace now (`RoomPerson`). */
+  people?: RoomPerson[];
 }
 
 /**
@@ -329,7 +331,7 @@ export async function homeOnlyRows(ctx: QueryCtx, grant: Doc<"oauthGrants">, wor
   // An asker's own grant also reads their own personal workspace (`lib/textGroupReach.ts` `askerOwnPersonal`).
   const askerGrant = grant.texGroup?.reachFor === "asker" && grant.texGroup.taggerId === grant.userId;
   for (const reach of await liveReach(ctx, grant.texGroup?.reach, grant.texGroup?.reachPeople, grant.userId, grant.texGroup?.reachGuests ?? [], Date.now(), askerGrant)) {
-    rows.push({ workspaceId: reach.workspace._id, slug: reach.workspace.slug, role: reach.role, kind: reach.workspace.kind, ...(reach.askerOwn === true ? { askerOwn: true as const } : {}) });
+    rows.push({ workspaceId: reach.workspace._id, slug: reach.workspace.slug, role: reach.role, kind: reach.workspace.kind, ...(reach.askerOwn === true ? { askerOwn: true as const } : {}), ...(reach.people !== undefined ? { people: reach.people } : {}) });
   }
   return rows;
 }

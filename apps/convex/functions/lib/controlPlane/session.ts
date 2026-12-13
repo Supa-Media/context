@@ -195,6 +195,17 @@ export const resolveGrantByAccessTokenReturns = v.union(
         // A home-only group chat's grant (`lib/textGroupHomeOnly.ts`): the one row it reads, the chat's home in the pin.
         homeOnly: v.optional(v.literal(true)),
         askerOwn: v.optional(v.literal(true)),
+        // Rule A (`CONTEXT_GROUP_RULE_A`, `lib/textGroupReach.ts` `RoomPerson`): each person in a group chat as they stand here.
+        people: v.optional(
+          v.array(
+            v.object({
+              userId: v.id("users"),
+              role: v.union(v.literal("member"), v.literal("editor"), v.literal("owner")),
+              tier: v.union(v.literal("private"), v.literal("team")),
+              grantedNames: v.array(v.string()),
+            }),
+          ),
+        ),
       }),
     ),
   }),

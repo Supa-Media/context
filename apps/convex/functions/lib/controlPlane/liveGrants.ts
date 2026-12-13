@@ -16,6 +16,7 @@ import { getMembership } from "../workspaceAuth";
 import { pinnedContextRow, pinnedContextWorkspace } from "../pinnedContext";
 import { PINNED_CONTEXT_ROLE } from "@context/shared";
 import { homeOnlyRows, homeOnlyStillShares } from "../textGroupHomeOnly";
+import type { RoomPerson } from "../textGroupReach";
 import { guestNamesIn, pinReaderNames } from "../pinnedReaders";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { TEXTS_GROUP_CLIENT_ID } from "../../textGroups";
@@ -300,6 +301,7 @@ export async function contextsForGrant(
     chatHome?: string;
     homeOnly?: true;
     askerOwn?: true;
+    people?: RoomPerson[];
   }>
 > {
   // The app's own client and every AI connection the person makes (Claude, ChatGPT, any OAuth client) hold the names

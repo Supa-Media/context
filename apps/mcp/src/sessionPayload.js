@@ -47,6 +47,33 @@ function helperField(helper, fail) {
   return { helper: Object.freeze({ helperId, workspaceId, bot, botName: botName.trim(), name: name.trim(), mail, note }) };
 }
 
+const ROOM_ROLES = new Set(["member", "editor", "owner"]);
+/** Most people a group chat's row may carry; a chat is far smaller. */
+const MAX_ROOM_PEOPLE = 64;
+
+/**
+ * A row's people under rule A, checked: each a user id, a role, a tier (`private` only for an owner) and the names they
+ * hold there (`@`-less, as `grantedNames`). An empty list is malformed: a room with nobody in it judges nothing.
+ */
+export function roomPeopleOf(raw, fail) {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROOM_PEOPLE) throw fail();
+  return raw.map((person) => {
+    if (!person || typeof person !== "object") throw fail();
+    const { userId, role, tier, grantedNames } = person;
+    if (typeof userId !== "string" || userId === "") throw fail();
+    if (!ROOM_ROLES.has(role)) throw fail();
+    if (tier !== "private" && tier !== "team") throw fail();
+    if (tier === "private" && role !== "owner") throw fail();
+    if (!Array.isArray(grantedNames) || grantedNames.some((name) => typeof name !== "string")) throw fail();
+    const names = grantedNames.map((name) => {
+      const normalized = name.trim().replace(/^@/, "").toLowerCase();
+      if (!/^[a-z0-9][a-z0-9-]{1,64}$/.test(normalized) && !ROW_NAME_PATTERN.test(normalized)) throw fail();
+      return normalized;
+    });
+    return { userId, role, tier, grantedNames: names };
+  });
+}
+
 /**
  * Reject a session payload that is not the documented shape.
  *
@@ -102,7 +129,10 @@ export function normalizeSession(raw) {
     // `askerOwnPersonal`): it opens none of its notes to the chat (`session.js` `askerOwnNames`). Honoured for the group client
     // alone, on a personal row never held as its owner, so it never reads as the person themselves.
     const askerOwn = entry.askerOwn === true && clientId === TEXTS_GROUP_CLIENT && kind === "personal" && entry.role !== "owner";
-    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}) };
+    // Rule A (`CONTEXT_GROUP_RULE_A`, `apps/convex/functions/lib/textGroupReach.ts` `RoomPerson`): each person in a group
+    // chat as they stand in this workspace. Honoured for the group client alone; malformed is an auth failure.
+    const people = clientId === TEXTS_GROUP_CLIENT && entry.people !== undefined ? roomPeopleOf(entry.people, fail) : null;
+    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}) };
   });
   if (typeof defaultWorkspaceId !== "string" || !defaultWorkspaceId) throw fail();
   // A group chat's grant carries the pin marked setup-only (`liveGrants.ts`):

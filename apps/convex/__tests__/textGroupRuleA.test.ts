@@ -41,6 +41,13 @@ describe("CONTEXT_GROUP_RULE_A", () => {
     expect(groupRuleACovers("meadow-made-up", "other")).toBe(false);
   });
 
+  test("unset: on for staging alone, never production; `off` turns staging off", () => {
+    expect(groupRuleACovers("meadow-made-up", undefined, { APP_ENV: "staging" })).toBe(true);
+    expect(groupRuleACovers("meadow-made-up", undefined, { APP_ENV: "production" })).toBe(false);
+    expect(groupRuleACovers("meadow-made-up", undefined, {})).toBe(false);
+    expect(groupRuleACovers("meadow-made-up", "off", { APP_ENV: "staging" })).toBe(false);
+  });
+
   test("flag off: rows carry no people, as today", async () => {
     const w = await world();
     vi.stubEnv("CONTEXT_GROUP_RULE_A", "");
