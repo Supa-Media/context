@@ -74,7 +74,9 @@ export function transcriptCommand() {
 export function readerOf(harness) {
   const reader = EVENT_READERS[harness];
   if (typeof reader !== "function") return null;
-  return `const read = ${reader.toString()};\nlet s = "";\nprocess.stdin.setEncoding("utf8");\nprocess.stdin.on("data", (d) => { s += d; }).on("end", () => process.stdout.write(JSON.stringify(read(s))));`;
+  // The Worker is bundled with keep_names, so the reader's source can call esbuild's `__name(fn, "name")`; the
+  // container's node has no such helper, and without this every run read as having no visible output.
+  return `const __name = (target) => target;\nconst read = ${reader.toString()};\nlet s = "";\nprocess.stdin.setEncoding("utf8");\nprocess.stdin.on("data", (d) => { s += d; }).on("end", () => process.stdout.write(JSON.stringify(read(s))));`;
 }
 
 /** What the events sent to the gateway may weigh, inside its limit for this call (`gate.js`). */
