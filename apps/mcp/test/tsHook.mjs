@@ -15,20 +15,5 @@ export async function resolve(specifier, context, next) {
   return next(specifier, context);
 }
 
-/**
- * A `.wasm` import is a compiled `WebAssembly.Module`, as Wrangler's default `CompiledWasm` rule bundles one
- * (`src/search/grepEngine.js`).
- */
-export async function load(url, context, next) {
-  if (url.endsWith(".wasm")) {
-    const { readFileSync } = await import("node:fs");
-    const { fileURLToPath } = await import("node:url");
-    const bytes = readFileSync(fileURLToPath(url)).toString("base64");
-    return {
-      format: "module",
-      shortCircuit: true,
-      source: `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(bytes)}), (c) => c.charCodeAt(0)));`,
-    };
-  }
-  return next(url, context);
-}
+// A `.wasm` import is a compiled `WebAssembly.Module`, as Wrangler bundles one (`wasmHook.mjs`).
+export { load } from "./wasmHook.mjs";
