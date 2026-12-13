@@ -167,6 +167,9 @@ export function offenceOf(specifier, allowNode, file = "", allowances = []) {
   // `--allow-import=<package>:<file>`: one named package, in one named file, and
   // nowhere else. The CLI's installer is the only user; see its header.
   if (allowances.some((allow) => allow.specifier === specifier && file.endsWith(allow.file))) return null;
+  // The grep engine's compiled module (`apps/mcp/package.json` `imports`): the `.wasm` file in a Worker, read by
+  // `apps/mcp/node/grepWasm.js` under Node. Declared in the gateway's own manifest, so nothing hoisted resolves here.
+  if (specifier === "#grep-wasm" && file.endsWith("search/grepEngine.js")) return null;
   // One reviewed boundary for the bucket-backed Yjs engine; no arbitrary npm imports.
   if (!allowNode && specifier === "@context/collaboration") return null;
   if (allowNode && isNodeBuiltin(specifier)) return null;
@@ -188,6 +191,8 @@ function selfTest() {
     ['import { readDocument } from "@context/collaboration";', true, "explicit collaboration boundary"],
     ['import { x } from "@context/collaboration/unchecked";', false, "no unchecked collaboration subpaths"],
     ['import * as Y from "yjs";', false, "Yjs only inside the collaboration package"],
+    ['import grepModule from "#grep-wasm";', true, "the grep engine's module, in its one file", false, "apps/mcp/src/search/grepEngine.js"],
+    ['import grepModule from "#grep-wasm";', false, "the grep engine's module nowhere else", false, "apps/mcp/src/tools/grepNotes.js"],
     // The flag widens the rule to node: built-ins and nothing else. Asserted
     // here so "allow Node" cannot quietly become "allow anything".
     ['import fs from "node:fs";', true, "node builtin under --allow-node-builtins", true],
