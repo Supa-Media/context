@@ -29,6 +29,7 @@ import { WriteOpRefused } from "./writeRefusal.js";
 import { handleKey } from "./handleCache.js";
 import { texFolderOf } from "./lookupMiss.js";
 import { texEditRefused, texTeamRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
+import { accessRowFingerprint, isAccessRowFingerprint } from "../../../../packages/shared/src/accessRowFingerprint.cjs";
 
 /** The client the chat homes are kept under (`lib/nodes/sealedChats.ts` `CHAT_HOMES_CLIENT_ID`). */
 export const CHAT_HOMES_CLIENT_ID = "context_chat_homes";
@@ -99,7 +100,11 @@ const sameList = (a, b) => {
 
 /**
  * `ctx`: `{rows, access, now}` (`serveWrites.js`). `body`: `{path, base?, grantees?, mode?: "set" | "add",
- * expectedVersion?, kind?, actor: {role, userId?, clientId?}}`.
+ * expectedVersion?, expectedRow?, kind?, actor: {role, userId?, clientId?}}`.
+ *
+ * `expectedRow` (`accessRowFingerprint.cjs`) is the fingerprint of the row the caller read: when given, the write is
+ * judged against that row alone, and `expectedVersion` is not asked. A caller that sends only `expectedVersion` is
+ * judged against the whole workspace's version, as before.
  */
 export function writeAccess(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an access write names its path");
@@ -108,6 +113,7 @@ export function writeAccess(ctx, body) {
   const mode = body.mode ?? "set";
   if (mode !== "set" && mode !== "add") throw new WriteOpRefused("an access write sets or adds");
   if (body.expectedVersion !== undefined && !Number.isFinite(body.expectedVersion)) throw new WriteOpRefused("a version is a number");
+  if (body.expectedRow !== undefined && !isAccessRowFingerprint(body.expectedRow)) throw new WriteOpRefused("not a row fingerprint");
   if (body.workspaceKind !== undefined && body.workspaceKind !== "personal" && body.workspaceKind !== "shared") throw new WriteOpRefused("a workspace is personal or shared");
   const actor = body.actor ?? {};
   if (!ACTOR_ROLES.has(actor.role)) throw new WriteOpRefused("an access write names its actor's role");
@@ -122,7 +128,7 @@ export function writeAccess(ctx, body) {
 
   const set = judgingSet(ctx);
   if (set === null) return refusal("NOT_READY");
-  if (body.expectedVersion !== undefined && body.expectedVersion !== set.version) return refusal("CONFLICT", { version: set.version });
+  if (body.expectedRow === undefined && body.expectedVersion !== undefined && body.expectedVersion !== set.version) return refusal("CONFLICT", { version: set.version });
   if (sealedHere(ctx, body.path) && actor.clientId !== CHAT_HOMES_CLIENT_ID) return refusal("FORBIDDEN");
   // Nobody but the person and their Tex writes in a personal workspace's Tex folder (`texFolderEdit.cjs`): no edit grant
   // and no team base there. The gateway says when the workspace is shared; told nothing, the object refuses, as the
@@ -146,6 +152,11 @@ export function writeAccess(ctx, body) {
   const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
   const heldBase = held?.base ?? null;
   const heldList = held?.grantees ?? [];
+  // The row as held now against the row the caller read, in the same synchronous step as the write below, so nothing
+  // lands in between: a removal made elsewhere is never silently re-added by a stale dialog.
+  if (body.expectedRow !== undefined && body.expectedRow !== accessRowFingerprint(heldBase, heldList)) {
+    return refusal("CONFLICT", { version: set.version, row: accessRowFingerprint(heldBase, heldList) });
+  }
   const nextBase = body.base === undefined ? heldBase : body.base === "inherit" ? null : body.base;
   let nextList;
   if (mode === "add") nextList = checkGrantees([...heldList, ...asked]);

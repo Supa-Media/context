@@ -20,6 +20,7 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { renderAccess } from "../src/privacy/rowAccess.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { accessRowFingerprint } from "../../../packages/shared/src/accessRowFingerprint.cjs";
 
 // Fake identifiers only.
 const WS = "ws_one";
@@ -403,4 +404,33 @@ test("a team base in the person's Tex folder is refused, pending or not; their h
   }
   assert.equal((await write(store, { path: "tex/history.ledger.json", base: "team", actor: OWNER }, 8)).body.ok, true);
   assert.equal((await write(store, { path: "tex/heartbeat.md", base: "team", actor: OWNER, workspaceKind: "shared" }, 9)).body.ok, true);
+});
+
+// expectedRow (accessRowFingerprint.cjs; Steve Jobs, t_c1t8, 2026-12-13). Sabotage, confirmed to fail here: drop the
+// expectedRow compare in accessWrite.js ((b) fails); drop `body.expectedRow === undefined &&` from the version check ((a) fails).
+test("expectedRow (a): a change to another note's row is no CONFLICT for this row", async () => {
+  const { store } = await ready();
+  await write(store, { path: "projects/plan.md", grantees: [U], actor: OWNER });
+  const read = accessRowFingerprint(null, [U]);
+  await write(store, { path: "notes/me.md", grantees: [U], actor: OWNER });
+  assert.deepEqual((await write(store, { path: "projects/plan.md", grantees: [], actor: OWNER, expectedRow: read, expectedVersion: 6 })).body.ok, true);
+});
+
+test("expectedRow (b): a removal on the same row made elsewhere is a CONFLICT; the stale dialog does not add the person back", async () => {
+  const { store } = await ready();
+  await write(store, { path: "projects/plan.md", grantees: [U], actor: OWNER });
+  const stale = accessRowFingerprint(null, [U]);
+  await write(store, { path: "projects/plan.md", grantees: [], actor: OWNER });
+  const answer = await write(store, { path: "projects/plan.md", grantees: [U], actor: OWNER, expectedRow: stale });
+  assert.equal(answer.body.code, "CONFLICT");
+  assert.equal(answer.body.row, accessRowFingerprint(null, []));
+  assert.deepEqual(store.access.set().rows.find((row) => row.token === PLAN)?.grantees ?? [], []);
+});
+
+test("expectedRow (c): a caller with only expectedVersion is judged as before; a role change alone changes the fingerprint", async () => {
+  const { store } = await ready();
+  await write(store, { path: "notes/me.md", grantees: [U], actor: OWNER });
+  assert.equal((await write(store, { path: "projects/plan.md", grantees: [U], actor: OWNER, expectedVersion: 5 })).body.code, "CONFLICT");
+  assert.notEqual(accessRowFingerprint(null, [U]), accessRowFingerprint(null, [{ ...U, role: "edit" }]));
+  assert.notEqual(accessRowFingerprint("private", [U]), accessRowFingerprint(null, [U]));
 });
