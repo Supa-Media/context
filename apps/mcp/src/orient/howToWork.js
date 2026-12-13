@@ -10,6 +10,7 @@ export const HOW_TO_WORK = [
   "- To work on a note, fetch its path and keep the etag it returns. Pass that etag back as expected_etag when you write, so a concurrent edit is caught rather than overwritten. Any etag a tool hands out works with every other tool. A change's answer ends with an outcome line (applied, path, visibility, etag, or an error code such as CONFLICT): read it rather than retrying.",
   "- Write back what you learn: write with action remember for a durable fact about the person, as you learn it, and write with action save_session before you end a session.",
   "- Pass context: \"@name\" on any call to work in another workspace. A path never names a workspace other than the one the call addresses.",
+  "- Search ranks and shows the best few. To find every line that says something exactly, or to prove nothing does, search with args { grep: true } (the query is the text; regex: true for a regex, files: a glob); search with args { glob: true } lists the note paths a pattern matches.",
   "- Update the note that already covers a topic. Never start a near-duplicate of it.",
   "- Follow their conventions, not a template. The front page says how this workspace is organized and where things go; where it is silent, ask rather than inventing a filing system for somebody else's notes.",
   "- Do not invent folders. File into the built-in folders listed above. Where you cannot write a folder, tell the person rather than filing the note somewhere else.",
@@ -28,6 +29,7 @@ export const HOW_TO_WORK = [
 const OLDER_NAMES = [
   ["and search before", "and search_notes before"],
   ["fetch its path", "read it with read_note"],
+  ["search with args { grep: true } (the query is the text; regex: true for a regex, files: a glob); search with args { glob: true } lists", "search_notes with grep: \"<text>\" (regex: true for a regex, files: a glob); search_notes with glob: \"<pattern>\" lists"],
   ["write with action remember", "remember"],
   ["write with action save_session", "save_context"],
   ["use write with action save_session", "use save_context"],
