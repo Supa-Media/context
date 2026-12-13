@@ -312,6 +312,66 @@ describe("what a short link reaches", () => {
     expect(JSON.stringify(never)).toBe(JSON.stringify(revoked));
   });
 
+  test("a short link to a named-recipient share still refuses anyone else (off-convex bug 1)", async () => {
+    /*
+      A memorable address for a share addressed to named people must not
+      widen who reads it: the slug is a way to find the share, never a grant.
+      Both an anonymous reader and a member of the workspace who is not the
+      recipient are refused, with and without an in-share `?path=`, and the
+      refusal is the same one an unclaimed name gets, so the slug's existence
+      does not leak either.
+    */
+    const f = await fixture();
+    const created = await asUser(f.t, f.owner).mutation(
+      api.functions.shares.createShare,
+      { workspaceId: f.workspaceId, path: ENTRY, recipient: "@dan" },
+    );
+    const rows = await asUser(f.t, f.owner).query(api.functions.shares.listShares, {
+      workspaceId: f.workspaceId,
+    });
+    const row = rows.find((candidate) => candidate.token === created.token)!;
+    await asUser(f.t, f.owner).mutation(api.functions.shares.setShareSlug, {
+      shareId: row.shareId,
+      slug: "named",
+    });
+
+    const never = await captureError(() => openAnonymously(f, "nothing-here"));
+    expect(never).not.toBeNull();
+    const asMember = (path?: string) =>
+      asUser(f.t, f.member).action(api.functions.shares.readShortLink, {
+        handle: "nora",
+        slug: "named",
+        ...(path === undefined ? {} : { path }),
+      });
+    for (const attempt of [
+      () => openAnonymously(f, "named"),
+      () => openAnonymously(f, "named", ENTRY),
+      () => asMember(),
+      () => asMember(ENTRY),
+    ]) {
+      const failure = await captureError(attempt);
+      expect(failure).not.toBeNull();
+      expect(JSON.stringify(failure)).toBe(JSON.stringify(never));
+      expect(JSON.stringify(failure)).not.toContain("New project intake");
+    }
+  });
+
+  test("an expired short link refuses exactly as an unclaimed name does (off-convex bug 1)", async () => {
+    const f = await fixture();
+    const share = await shortLink(f, "intake");
+    expect((await openAnonymously(f, "intake")).path).toBe(ENTRY);
+
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(share.shareId, { expiresAt: Date.now() - 1_000 });
+    });
+    const never = await captureError(() => openAnonymously(f, "nothing-here"));
+    const expired = await captureError(() => openAnonymously(f, "intake"));
+    const expiredWithPath = await captureError(() => openAnonymously(f, "intake", ENTRY));
+    expect(expired).not.toBeNull();
+    expect(JSON.stringify(expired)).toBe(JSON.stringify(never));
+    expect(JSON.stringify(expiredWithPath)).toBe(JSON.stringify(never));
+  });
+
   test("revoking the share kills the token too, so there is one revocation", async () => {
     const f = await fixture();
     const share = await shortLink(f, "intake");
