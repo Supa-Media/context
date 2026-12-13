@@ -81,7 +81,9 @@ async function selectedKeys(store, scope, rules, overrides, { prefix: prefixArg,
     else if (compiled.base && prefix && !prefix.startsWith(`${compiled.base}/`) && prefix !== compiled.base) return { keys: [] };
   }
   const askedArchive = isArchived(`${base || ""}/x`) || isArchived(base);
-  const visible = await listVisibleNoteKeys(store, scope, rules, overrides, base, listed);
+  // Names from the tree, as `list_notes` lists them: `search_notes` is not a tree-listing tool in `dispatch.js`, so the
+  // store it is handed lists the bucket, which in a keyed workspace holds notes by id, not by name.
+  const visible = await listVisibleNoteKeys(namesOf(store), scope, rules, overrides, base, listed);
   const keys = visible
     .filter(({ key }) => (askedArchive || !isArchived(key)) && (test === null || test(key)))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
