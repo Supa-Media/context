@@ -112,7 +112,7 @@ describe("a bot Context runs", () => {
 
   test("mail unread past its batch window and a run is Offline; an unanswered routine is Not answering", () => {
     expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 90 * MIN, unreadSince: NOW - 44 * MIN }).word).toBe("Online");
-    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 90 * MIN, unreadSince: NOW - 46 * MIN })).toMatchObject({ word: "Offline", tone: "crit", why: expect.stringContaining("Missed its run") });
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 90 * MIN, unreadSince: NOW - 46 * MIN })).toMatchObject({ word: "Offline", tone: "crit", why: expect.stringContaining("Missed a run") });
     expect(botHealth(null, [unanswered], NOW, { ...managed, checkedAt: NOW - 5 * MIN })).toMatchObject({ word: "Not answering" });
   });
 

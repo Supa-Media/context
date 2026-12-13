@@ -119,9 +119,9 @@ export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: n
   // window and a run.
   if (reach.managedBatch !== undefined) {
     const presence = presenceOf({ props: null, checkedAt, now, managedBatch: reach.managedBatch, unreadSince: reach.unreadSince ?? null });
-    if (presence.state === "offline") return { state: "stopped checking", tone: "crit", word: "Offline", why: `Missed its run · mail waiting since ${clockAt(presence.overdueSince ?? now, now)}`, routines, bad: true, via: "check" };
+    if (presence.state === "offline") return { state: "stopped checking", tone: "crit", word: "Offline", why: `Missed a run · mail waiting since ${clockAt(presence.overdueSince ?? now, now)}`, routines, bad: true, via: "check" };
     if (missed > 0) return { state: "not answering", tone: "warn", word: "Not answering", why: `It runs, but ${missed === 1 ? "a routine has" : `${missed} routines have`} no answer.`, routines, bad: true, via: "check" };
-    return { state: "checking", tone: "ok", word: "Online", why: checkedAt === null ? "Runs when mail arrives." : `Runs when mail arrives · last run ${clockAt(checkedAt, now)}`, routines, bad: false, via: "check" };
+    return { state: "checking", tone: "ok", word: "Online", why: checkedAt === null ? "Runs when mail arrives." : `Runs when mail arrives · last run ${ago(checkedAt, now)}`, routines, bad: false, via: "check" };
   }
   if (row === null && (reach.reach === "mail" || checkedAt !== null)) {
     if (checkedAt === null) return { state: "not checking", tone: "quiet", word: "Not checking yet", why: "It hasn't checked in yet.", routines, bad: true, via: "check" };
