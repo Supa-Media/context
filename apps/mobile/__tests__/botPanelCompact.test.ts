@@ -67,7 +67,10 @@ describe("the status line's reason", () => {
   const health = (state: BotHealth["state"], word: string, why: string): BotHealth => ({ state, word, why, tone: "ok", routines: null, bad: false, via: "webhook" });
 
   test("a webhook that took its last call says when, without its status code", () => {
-    const why = shortWhy(health("reachable", "Reachable", "Webhook took the last call (200) · today 1:56 pm. No routines this week."), Date.parse("2026-12-12T14:04:00"));
+    // Today at 2:04 PM local, so the label stays a bare time on any day the suite runs.
+    const today204 = new Date();
+    today204.setHours(14, 4, 0, 0);
+    const why = shortWhy(health("reachable", "Reachable", "Webhook took the last call (200) · today 1:56 pm. No routines this week."), today204.getTime());
     expect(why).toMatch(/^its webhook took a call at \d{1,2}:04\s?PM$/);
     expect(why).not.toContain("200");
   });
