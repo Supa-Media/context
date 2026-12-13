@@ -59,10 +59,22 @@ export function purposeOf(description) {
 export { argumentsLine, typeOf } from "../../../../packages/shared/src/texContract/actionManual.cjs";
 import { argumentsLine } from "../../../../packages/shared/src/texContract/actionManual.cjs";
 
-/** One tool, as two lines: name and purpose, then its arguments. */
-export function toolLine(tool) {
+/**
+ * One tool: name and purpose, then its arguments, then, for a tool that carries actions, every action by name and a
+ * line for each one that is used most (Dev, 2026-12-13: "show all the list of actions that someone can do, even if we
+ * don't show all the arguments"; `orient/searchFetchActions.js`).
+ *
+ * @param {{name: string, description?: string, inputSchema?: object}} tool
+ * @param {{names: string[], hot?: string[]} | null} [actions]
+ */
+export function toolLine(tool, actions = null) {
   const args = argumentsLine(tool.inputSchema?.properties, tool.inputSchema?.required, ADDRESSING_ARGUMENTS);
-  return `- ${tool.name} — ${purposeOf(tool.description)}\n  ${args === "none" ? "(no arguments)" : args}`;
+  const lines = [`- ${tool.name} — ${purposeOf(tool.description)}`, `  ${args === "none" ? "(no arguments)" : args}`];
+  if (actions?.names?.length) {
+    lines.push(`  actions: ${actions.names.join(" · ")}`);
+    for (const hot of actions.hot ?? []) lines.push(`    - ${hot}`);
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -131,8 +143,9 @@ export function appOf(store) {
  *
  * @param {Array<{name: string, description?: string, inputSchema?: object}>} tools
  * @param {{dropsUnknown?: boolean, client?: string | null}} [app]
+ * @param {(name: string) => ({names: string[], hot?: string[]} | null)} [actionsOf] each tool's actions, where it carries any
  */
-export function liveToolListSection(tools, app = {}) {
+export function liveToolListSection(tools, app = {}, actionsOf = () => null) {
   const shared = tools.some((tool) => tool.inputSchema?.properties?.[SHARED_ARGUMENT]);
   return (
     "## Context's tools as they are today\n\n" +
@@ -145,6 +158,6 @@ export function liveToolListSection(tools, app = {}) {
         "the person's own words asking for anything that lets more people see something."
       : "") +
     "\n\n" +
-    tools.map(toolLine).join("\n")
+    tools.map((tool) => toolLine(tool, actionsOf(tool.name))).join("\n")
   );
 }

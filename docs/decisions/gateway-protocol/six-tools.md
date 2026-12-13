@@ -160,3 +160,24 @@ The exact mapping and limitations are in `docs/connectors/chatgpt-capabilities.j
 and the new endpoint's orientation manual. Its census test rejects an existing
 action silently missing from that inventory. Both original interfaces remain
 unchanged; no client-name or reviewer-specific behavior selects the contract.
+
+## Orient names every action, search's and fetch's too (Dev, 2026-12-13)
+
+Six tools are the shape a client approves; the actions inside them are the
+real tools, so an agent has to see the whole list of them on every orient
+even where it does not see each one's arguments (Dev, 2026-12-13: "it's so
+important that we still show all the list of actions that someone can do,
+even if we don't show all the arguments"). write, manage and send carry their
+actions as rows; search and fetch carry theirs in `args` and in the shape of
+the id, and orient showed those two as `args: object` with a hand-written
+section far below. Tex read the top of that list and told a group chat it had
+no grep or glob.
+
+So orient's tool list gives each tool an `actions:` line naming every action,
+and a line under it for each one used most (search's grep and glob, fetch's
+note reads, `notes:`, `calendar:`). search's and fetch's actions are the rows
+of `apps/mcp/src/orient/searchFetchActions.js`, and `orient about: "<action>"`
+answers any of them in full. `test/searchFetchActions.test.mjs` sends each
+row's example call through `v2SearchFetch.cjs` with every argument the row
+names, fails on a route that no row names, and fails when a tool's line stops
+naming one of its actions.
