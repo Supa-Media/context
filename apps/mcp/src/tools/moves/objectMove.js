@@ -69,6 +69,59 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
   }));
 }
 
+/**
+ * A list of moves made in the object in one transaction, all or nothing (`ws.write.moveMany`, SUPA-220). `items` are
+ * `{source, destination?, archive?, expectedEtag?}`; `action` and `kind` name the change once for the whole list, and
+ * the bookkeeping beside the rows (`afterObjectMoves`) runs once for all of them, so thirty folders cost one trip and
+ * one activity record rather than thirty.
+ *
+ * `null` sends the list the old way, item by item: the object does not serve this caller, could not be reached, or
+ * left an item to the control plane (`DEFER`, `UNKEYED`); nothing moved in any of those. A refusal names its item and
+ * says nothing moved, because the object rolled every earlier item back with it.
+ *
+ * @returns {Promise<object|null>} `{pairs, files}` once every item moved, a tool error, or null
+ */
+export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode }) {
+  const reading = objectFor(store, scope);
+  if (reading === null || typeof reading.client.write.moveMany !== "function") return null;
+  let answer;
+  try {
+    answer = await phase(store, "move_many", () =>
+      reading.client.write.moveMany({
+        moves: items.map((item) => ({
+          from: item.source,
+          ...(item.archive === undefined ? { to: item.destination } : { archive: item.archive }),
+          ...(typeof item.expectedEtag === "string" && item.expectedEtag !== "" ? { expectedEtag: item.expectedEtag } : {}),
+        })),
+        scope: reading.scope,
+        groups: [...(reading.names ?? [])],
+        userId: reading.userId ?? null,
+      }),
+    );
+  } catch (error) {
+    reading.log?.("workspace_object_move_failed", { workspaceId: reading.workspaceId, error: error?.name ?? "Error", batch: items.length });
+    return null;
+  }
+  if (answer?.ok !== true) {
+    const item = Number.isInteger(answer?.index) ? items[answer.index] : undefined;
+    const worded = item === undefined || typeof onCode !== "function" ? undefined : onCode(answer?.code, item);
+    const refusal = worded ?? (REFUSALS.has(answer?.code) ? toolError(REFUSALS.get(answer.code)) : undefined);
+    if (refusal === undefined || item === undefined) {
+      reading.log?.("workspace_object_move_passed", { workspaceId: reading.workspaceId, code: answer?.code ?? null, batch: items.length });
+      return null;
+    }
+    const why = (refusal.content ?? []).map((part) => part?.text ?? "").join("\n");
+    return toolError(`nothing was moved: ${item.source} was refused (${why}); fix or drop it and send the list again`);
+  }
+  phaseTook(store, "move", answer.took);
+  phaseTook(store, "move_commit", answer.commit);
+  const moved = Array.isArray(answer.moves) ? answer.moves : [];
+  const pairs = items.map((item, index) => ({ from: item.source, to: typeof moved[index]?.to === "string" ? moved[index].to : item.destination }));
+  const files = moved.flatMap((move, index) => (Array.isArray(move?.files) ? move.files : [pairs[index]]));
+  await afterObjectMoves(store, scope, { action, kind, privacy, pairs, files });
+  return { pairs, files };
+}
+
 /** Whether this request's object would be asked a move for a caller of `scope` (it may still leave it to Convex). */
 export function objectServesMoves(store, scope) {
   return objectFor(store, scope) !== null;
