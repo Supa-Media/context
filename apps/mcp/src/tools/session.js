@@ -20,6 +20,7 @@ import { callTool } from "./dispatch.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
+import { fansOut, moveItems } from "./v2/moveItems.js";
 import { readNotesAcross, readsAcross } from "./readNotesAcross.js";
 import { checkEtagPlaces, etagRefusalByName, noteOwnWorkspace, placeAnswerEtags } from "./etagPlace.js";
 import { addressByPath } from "./pathAddress.js";
@@ -380,6 +381,15 @@ export async function callToolForSession(params, store, session, options = {}) {
   // `save_many` is one ordinary `write` per note, each back through this function and every gate in it (`saveMany.js`).
   if (v2 && call?.name === SAVE_MANY_TOOL) {
     return inWordsOf(v2, await saveMany(call.arguments, (one) => callToolForSession({ name: "write", arguments: one }, store, session, { appLinks: options.appLinks })));
+  }
+  // `move_note` (`manage move`) with a list, a folder or a dry run is the ordinary `move_note`, `move_notes` and
+  // `move_folder` calls its notes and folders stand for, each back through this function and every gate in it
+  // (`moveItems.js`); those inner calls are never fanned out again.
+  if (canonicalToolName(call?.name) === "move_note" && options.movedItem !== true && fansOut(call.arguments)) {
+    const { context, mailbox, person_said: personSaid, ...moving } = call.arguments ?? {};
+    const addressing = Object.fromEntries(Object.entries({ context, mailbox, person_said: personSaid }).filter(([, value]) => value !== undefined));
+    const run = (tool, args) => callToolForSession({ name: tool, arguments: { ...args, ...addressing } }, store, session, { appLinks: options.appLinks, legacy: true, movedItem: true });
+    return inWordsOf(v2, await moveItems(moving, run));
   }
   // Paths in other workspaces (`@band/...`, as search writes them): one read per workspace, each back through here (`readNotesAcross.js`).
   if (readsAcross(call?.name, call?.arguments)) {

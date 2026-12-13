@@ -40,6 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-13", text: "manage action move moves notes and folders, one or many in one call: args { source, destination } for one (a path ending in .md is a note, anything else a folder; kind: \"note\" or \"folder\" when the name cannot say), or args { moves: [{ source, destination }] } for up to 100 mixed, such as archiving many projects at once. A list is checked whole first and nothing moves if anything in it cannot; dry_run only checks. move_many and move_folder still work." },
   { date: "2026-12-13", text: "search takes args { grep: true }: query is exact text (or a regex, with regex: true; case: true to match case; files: a glob to narrow the notes) and the answer is every matching line in one workspace with its line number, nothing ranked or left out, paged with cursor. args { glob: true } lists the note paths query matches (projects/**/status.md, *.md). Both leave the archive out unless prefix or the glob starts with it." },
   { date: "2026-12-12", text: "manage area { bot_run: { op: \"status\", bot } } now answers run.health: { ok: true }, or { ok: false, why, words } when a Cloudflare bot can't run (no sign-in, no access), has failed 3 runs in a row (failing) or has mail waiting with no run started (stuck); words is one plain line to tell the person, who is also mailed by the bot once a day per problem." },
   { date: "2026-12-12", text: "A Cloudflare bot can run in an environment: a note at bots/<you>/environments/<name>.md (network none, allowlist or full; hosts; repos as owner/repo; ## Setup and ## Variables blocks, never a secret), picked with manage area { bot: { name, environment } }. manage area { bot_run } op secrets lists its network secrets (hosts only), secret-remove removes one, and secret-link answers a link where the person adds one; Cloudflare adds them to the bot's requests, so neither the bot nor you sees a value. The model key and the run's Context grant are added the same way." },
@@ -652,7 +653,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "4bdc69e4";
+export const TOOL_SHAPE = "529087ad";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

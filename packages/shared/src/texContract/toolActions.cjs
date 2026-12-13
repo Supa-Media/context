@@ -134,9 +134,9 @@ const ACTIONS = {
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
   },
   manage: {
-    move: { tool: "move_note", summary: "Move or rename one note, also into another workspace.", take: plain },
-    move_many: { tool: "move_notes", summary: "Move up to 100 notes at once, all or none.", take: plain },
-    move_folder: { tool: "move_folder", summary: "Move or rename a folder and everything in it.", take: plain },
+    move: { tool: "move_note", summary: "Move or rename notes and folders, one or up to 100 in one call (moves: a list); also one note into another workspace.", take: plain },
+    move_many: { tool: "move_notes", summary: "Move up to 100 notes at once, all or none (move takes notes and folders together).", take: plain },
+    move_folder: { tool: "move_folder", summary: "Move or rename one folder and everything in it (move takes many folders in one call).", take: plain },
     archive: { tool: "archive_note", summary: "Move a note into the archive (there is no delete).", take: plain },
     visibility: { tool: "set_visibility", summary: "Make one note private or team, or name people who may open it.", take: plain },
     folder_visibility: { tool: "set_folder_visibility", summary: "Make a folder private, team or inherited.", take: plain },
