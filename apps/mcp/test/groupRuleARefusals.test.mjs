@@ -7,6 +7,8 @@
 // Sabotage record (run by hand; each must fail a test here):
 //   `viewOnlyRefusal` returning null                         -> "a viewer's change is refused as view_only" fails
 //   cross-context `move_note` skipping `viewOnlyRefusal`    -> "a move or rename from a viewer is refused as view_only" fails
+//   cross-context `move_note` skipping the destination's `viewOnlyRefusal`
+//                                                            -> "a move from a writable context into a room it only views ..." fails
 //   `withAskerCanOpen` skipping the asker's own `canSee`      -> "askerCanOpen only when the asker alone could open it" fails
 //   `roomReading` dropping the guest marker on `askerOwn`     -> "a personal note opens only when shared by name with everyone" fails
 //   `roomReading` letting the asker write `askerOwn`          -> "a personal note opens only ..." (role member) fails
@@ -102,6 +104,29 @@ test("a move or rename from a viewer is refused as view_only, on both move route
   );
   assert.equal(across.refusal, VIEW_ONLY);
   assert.doesNotMatch(text(across), /unauthori[sz]ed|permission denied/i);
+});
+
+test("a move from a writable context into a room it only views is refused as view_only", async () => {
+  // A one-session move is refused at its source first; only a writable source reaches the destination's check.
+  const editor = sessionFromPayload(payload([person("u-ana", "editor"), person("u-ben", "editor")]), null, TOKEN);
+  const orchard = payload([person("u-ana", "member"), person("u-ben", "editor")]);
+  orchard.defaultWorkspaceId = "w-orchard";
+  orchard.workspaces[0] = { ...orchard.workspaces[0], workspaceId: "w-orchard", slug: "orchard-made-up" };
+  const viewer = sessionFromPayload(orchard, null, TOKEN);
+  assert.equal(viewOnlyRefusal(editor), null, "the source is writable");
+  assert.equal(viewer.room?.askerCanEdit, false, "the destination is a room the asker only views");
+  const source = memoryStore({ "shared/plan.md": "# Plan\n" }, RULES);
+  const destination = memoryStore({}, RULES);
+  const contexts = { "@meadow-made-up": { session: editor, store: source }, "@orchard-made-up": { session: viewer, store: destination } };
+  source.openContext = async (name) => contexts[name];
+  const result = await callToolForSession(
+    { name: "move_note", arguments: { source: "shared/plan.md", destination: "shared/plan.md", source_context: "@meadow-made-up", destination_context: "@orchard-made-up" } },
+    source,
+    editor,
+  );
+  assert.equal(result.refusal, VIEW_ONLY);
+  assert.match(text(result), new RegExp(VIEW_ONLY_TEXT));
+  assert.doesNotMatch(text(result), /unauthori[sz]ed|permission denied/i);
 });
 
 test("askerCanOpen only when the asker alone could open it, and the note is still refused", async () => {
