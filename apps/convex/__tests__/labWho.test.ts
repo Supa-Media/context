@@ -370,3 +370,26 @@ describe("the gateway's counts door lists every chat's ledger owner, for a devel
     expect((await listAll(t, { accessToken: ACCESS_A })).status).toBe("ok");
   });
 });
+
+describe("the Lab's preview workflow on a preview", () => {
+  const PREVIEW = {
+    APP_ENV: "preview", PREVIEW_NAME: "pr42",
+    APP_ORIGIN: "https://context-router-pr42.example-sub.workers.dev",
+    CONVEX_CLOUD_URL: "https://example-deployment.convex.cloud",
+  };
+  test("a staff developer's console grant is a developer only on an isolated preview", async () => {
+    const { t, alice, aliceWs } = await world();
+    const CONSOLE_TOKEN = token("alice_console");
+    for (const clientId of ["context_console", "context_tex_fixture"]) {
+      await t.run((ctx) => ctx.db.insert("oauthClients", { clientId, clientName: clientId, redirectUris: [], hashedClientSecret: null, tokenEndpointAuthMethod: "none", grantTypes: [], responseTypes: [], createdAt: Date.now() }));
+    }
+    await seedConnectedClient(t, { workspaceId: aliceWs, userId: alice, clientId: "context_console", accessToken: CONSOLE_TOKEN });
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: CONSOLE_TOKEN })).body).toMatchObject({ status: "ok", developer: false });
+    for (const [key, value] of Object.entries(PREVIEW)) vi.stubEnv(key, value);
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: CONSOLE_TOKEN })).body).toMatchObject({ status: "ok", developer: true });
+    // Another of Context's own clients stays refused, preview or not.
+    const OTHER = token("alice_context_other");
+    await seedConnectedClient(t, { workspaceId: aliceWs, userId: alice, clientId: "context_tex_fixture", accessToken: OTHER });
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: OTHER })).body).toMatchObject({ status: "ok", developer: false });
+  });
+});
