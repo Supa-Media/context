@@ -105,7 +105,11 @@ export async function runImageUploadLinkChecks() {
     badOwn.status === 401 && controlPlane.gatewayJobs.get(shadowedCommand.ticket)?.status === "queued",
   );
   const onlyMcpToken = await put(shadowedCommand.url, null, shadowed, { Authorization: "Bearer priv-token" });
-  check("an MCP token where the ticket belongs stores nothing", onlyMcpToken.status === 403 && (await stored(leafOf(shadowed))) === null);
+  // The stub MCP token is too short to pass the ticket shape check, so it is refused before the control plane is asked.
+  check(
+    "an MCP token where the ticket belongs stores nothing and spends nothing",
+    onlyMcpToken.status === 401 && (await stored(leafOf(shadowed))) === null && controlPlane.gatewayJobs.get(shadowedCommand.ticket)?.status === "queued",
+  );
   const expired = new Uint8Array([...PNG, 0x34]);
   const expiredCommand = commandIn(await linkFor("priv-token", expired));
   // Expiry is the control plane's to judge; the stub stands in by no longer opening the job, as it does a spent one.
