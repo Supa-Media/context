@@ -97,3 +97,28 @@ describe("a bot's mail waiting", () => {
     expect(mailWords(undefined)).toBeNull();
   });
 });
+
+// Dev, 2026-12-13: "steve jobs is now context managed bot, so it shouldnt matter how often it checks its mail, it should
+// just be that it didnt miss its schedule". Sabotage: drop the managed branch in `botHealth` and the quiet hour reads
+// Offline again.
+describe("a bot Context runs", () => {
+  const managed = { reach: "mail", managedBatch: 15 } as const;
+
+  test("a quiet hour is Online, whatever its old webhook says", () => {
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 52 * MIN })).toMatchObject({ state: "checking", word: "Online", bad: false });
+    expect(botHealth({ ...ROW, lastCallOk: false, lastCallStatus: 400 }, [], NOW, { ...managed, checkedAt: NOW - 3 * 60 * MIN })).toMatchObject({ word: "Online" });
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: null }).why).toBe("Runs when mail arrives.");
+  });
+
+  test("mail unread past its batch window and a run is Offline; an unanswered routine is Not answering", () => {
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 90 * MIN, unreadSince: NOW - 44 * MIN }).word).toBe("Online");
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 90 * MIN, unreadSince: NOW - 46 * MIN })).toMatchObject({ word: "Offline", tone: "crit", why: expect.stringContaining("Missed its run") });
+    expect(botHealth(null, [unanswered], NOW, { ...managed, checkedAt: NOW - 5 * MIN })).toMatchObject({ word: "Not answering" });
+  });
+
+  test("the page's lookups pass the oldest unread mail on", () => {
+    const state = readRoutineState({ served: true, week: "2026-W48", routines: [], usage: [], checks: [{ bot: "steve-jobs", at: NOW - 90 * MIN }], inbox: [{ bot: "steve-jobs", count: 1, unread: 1, unreadSince: NOW - 50 * MIN }] });
+    const health = botLookups([], state, NOW).healthOf("steve-jobs", "mail", { managedBatch: 15 });
+    expect(health).toMatchObject({ word: "Offline" });
+  });
+});

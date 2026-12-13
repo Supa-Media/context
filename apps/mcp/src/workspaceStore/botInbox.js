@@ -395,7 +395,8 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
     /**
      * How many items are owed an answer to each bot in notes `sees` lets this reader read (`isOwedAsk`; unreplied),
      * how many of them are mail, and how many its bot has not read since their newest line: `[{bot, count, asks,
-     * unread}]`. `unread` is a subset of `count`. Read state is the bot's own, never a person's, and counted only where
+     * unread, unreadSince}]`. `unread` is a subset of `count`; `unreadSince` is when the oldest unread one arrived (left out
+     * with none), which says whether a Context managed bot missed its run (`botPresence.cjs`). Read state is the bot's own, never a person's, and counted only where
      * the reader may read the note (reviewed by Sayo and Billy before it showed, Grok Bot's condition, 2026-12-01).
      */
     counts(sees = () => true) {
@@ -403,10 +404,13 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       for (const row of all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot"))) {
         const path = pathOf(row);
         if (path === null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
-        const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0 };
-        counted.set(row.bot, { count: was.count + 1, asks: was.asks + (row.kind === "mail" ? 1 : 0), unread: was.unread + (unread(row) ? 1 : 0) });
+        const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0, unreadSince: null };
+        const isUnread = unread(row);
+        const at = Number(row.at);
+        const unreadSince = isUnread && Number.isFinite(at) && (was.unreadSince === null || at < was.unreadSince) ? at : was.unreadSince;
+        counted.set(row.bot, { count: was.count + 1, asks: was.asks + (row.kind === "mail" ? 1 : 0), unread: was.unread + (isUnread ? 1 : 0), unreadSince });
       }
-      return [...counted].map(([bot, each]) => ({ bot, count: each.count, asks: each.asks, unread: each.unread }));
+      return [...counted].map(([bot, each]) => ({ bot, count: each.count, asks: each.asks, unread: each.unread, ...(each.unreadSince === null ? {} : { unreadSince: each.unreadSince }) }));
     },
     /**
      * Every item owed an answer that arrived at or after `since` and its bot has not read since its newest line:
