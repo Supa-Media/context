@@ -69,6 +69,7 @@ import { withRoutineBrief } from "../orient/routineBrief.js";
 import { toolListPlugins } from "../plugins/listPluginsTool.js";
 import { toolMigrateStorageLayout } from "../notes/storage.js";
 import { toolMoveFolder } from "./moves/folder.js";
+import { toolMoveFolderBatch } from "./moves/keyedFolder.js";
 import { toolMoveNote } from "./moves/note.js";
 import { toolMoveNotes } from "./moves/notes.js";
 import { botsRootRefusal } from "./notes/botsRoot.js";
@@ -316,6 +317,12 @@ async function runTool(name, args, store, scope, options = {}) {
         (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
         toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, args.dry_run === true)
       );
+    // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
+    case "move_folders": {
+      if (options.folderBatch !== true) return toolError(`unknown tool: ${name}`);
+      const destinations = Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [];
+      return (await strayBotsMove(store, scope, rules, overrides, destinations, true)) ?? toolMoveFolderBatch(store, scope, rules, overrides, args.moves);
+    }
     // `archive_chat` is the name this tool shipped under, and a client holding
     // a cached tool list is still calling it. It is no longer *listed* — the
     // rename is the point — but refusing it would drop sessions on the floor
