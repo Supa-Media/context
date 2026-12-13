@@ -224,6 +224,7 @@ export function workspaceClient(env, workspaceId) {
       restore: async (body) => await ask("ws.write.restore", body),
       erase: async (body) => await ask("ws.write.erase", body),
       move: async (body) => await ask("ws.write.move", body),
+      moveMany: async (body) => await ask("ws.write.moveMany", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {

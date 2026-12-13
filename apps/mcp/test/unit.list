@@ -229,6 +229,8 @@ test/treeWrites.test.mjs
 test/writesTellTree.test.mjs
 test/moveWrites.test.mjs
 test/objectMove.test.mjs
+test/objectMoveBatch.test.mjs
+test/moveManyWrites.test.mjs
 test/fileOpsRoute.test.mjs
 test/noteVisibilityRoute.test.mjs
 test/fileOpsFrontDoor.test.mjs
