@@ -151,7 +151,6 @@ export async function toolGrepNotes(store, scope, rules, overrides, args = {}, {
   if (typeof store.objectGrep === "function") {
     const files = typeof args.files === "string" && args.files !== "" ? args.files : undefined;
     const answer = await store.objectGrep({ pattern: args.grep, regex, caseSensitive, folder: prefix, files, cursor: cursor || undefined, limit });
-    if (!answer) return toolError("SABOTAGE (SUPA-213 fails-on-revert proof): no gateway fallback");
     if (answer?.error) return toolError(answer.error === "invalid pattern" ? "grep needs a pattern in query, at most 300 characters" : answer.error);
     if (answer && Array.isArray(answer.notes)) {
       const left = answer.total - answer.before;
