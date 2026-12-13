@@ -14,7 +14,7 @@ import { workspaceMailIndex } from "../src/workspaceStore/mailIndex.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const id = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
-const MAIL = "# Hi\n\n```mail\n[2026-12-01 10:00] seyi → workhorse: hello there\n```\n";
+const MAIL = "# Hi\n\n```mail\n[2026-12-01 10:00] nora → workhorse: hello there\n```\n";
 
 async function world(notes) {
   const { sql, transact } = durableSqlite();
@@ -27,16 +27,16 @@ async function world(notes) {
 
 test("a note read once and holding no mail is never judged again", async () => {
   const { index } = await world([
-    { path: "areas/a/mail/seyi.md", text: MAIL },
+    { path: "areas/a/mail/nora.md", text: MAIL },
     { path: "areas/a/plain.md", text: "# Plain\n\nno mail here" },
     { path: "areas/a/other.md", text: "# Other\n\nnone either" },
   ]);
   const first = [];
-  assert.deepEqual(index.mail({}, (path) => (first.push(path), true)).mail.map((note) => note.path), ["areas/a/mail/seyi.md"]);
+  assert.deepEqual(index.mail({}, (path) => (first.push(path), true)).mail.map((note) => note.path), ["areas/a/mail/nora.md"]);
   assert.equal(first.length, 3);
   const again = [];
-  assert.deepEqual(index.mail({}, (path) => (again.push(path), true)).mail.map((note) => note.path), ["areas/a/mail/seyi.md"]);
-  assert.deepEqual(again, ["areas/a/mail/seyi.md"]);
+  assert.deepEqual(index.mail({}, (path) => (again.push(path), true)).mail.map((note) => note.path), ["areas/a/mail/nora.md"]);
+  assert.deepEqual(again, ["areas/a/mail/nora.md"]);
 });
 
 test("a note that gains mail is read again and listed", async () => {
@@ -56,7 +56,7 @@ test("the later row at a path still wins", async () => {
 });
 
 test("a note the reader may not see is never read for them", async () => {
-  const { index } = await world([{ path: "areas/a/mail/seyi.md", text: MAIL }]);
+  const { index } = await world([{ path: "areas/a/mail/nora.md", text: MAIL }]);
   assert.deepEqual(index.mail({}, () => false).mail, []);
-  assert.deepEqual(index.mail({}, () => true).mail.map((note) => note.path), ["areas/a/mail/seyi.md"]);
+  assert.deepEqual(index.mail({}, () => true).mail.map((note) => note.path), ["areas/a/mail/nora.md"]);
 });
