@@ -19,6 +19,10 @@
  *   three of its checks missed                       → Offline          (crit)
  *   a routine sent >1 h ago this week, no answer yet → Not answering    (warn)
  *   otherwise                                        → Online           (ok)
+ * A bot Context runs (`runs_on: cloudflare`), whatever its webhook row (Dev, 2026-12-13):
+ *   mail unread past its batch window and a run      → Offline          (crit)
+ *   a routine sent >1 h ago this week, no answer yet → Not answering    (warn)
+ *   otherwise                                        → Online           (ok)
  * Any other bot                                      → Not set up       (grey, hollow)
  * A bot whose card says `paused: true`               → Paused           (grey), never offline, whatever else is true
  *
@@ -76,14 +80,22 @@ export interface ReachFacts {
   readonly minutes?: number;
   /** Its card says it is paused. */
   readonly paused?: boolean;
+  /** Context runs it (`runs_on: cloudflare`): its mail batch window in minutes. */
+  readonly managedBatch?: number;
+  /** When the oldest mail it hasn't read arrived, if any. */
+  readonly unreadSince?: number | null;
 }
 
 /** What the card adds to its health: its cadence and whether it is paused. */
-export type CardPresence = Pick<ReachFacts, "minutes" | "paused">;
+export type CardPresence = Pick<ReachFacts, "minutes" | "paused" | "managedBatch">;
 
 /** A card's cadence and pause, as its health reads them. */
-export function cardPresence(card: { readonly checksEvery?: number; readonly paused?: boolean } | null | undefined): CardPresence {
-  return { ...(card?.checksEvery === undefined ? {} : { minutes: card.checksEvery }), ...(card?.paused === true ? { paused: true } : {}) };
+export function cardPresence(card: { readonly checksEvery?: number; readonly paused?: boolean; readonly managedBatch?: number } | null | undefined): CardPresence {
+  return {
+    ...(card?.checksEvery === undefined ? {} : { minutes: card.checksEvery }),
+    ...(card?.paused === true ? { paused: true } : {}),
+    ...(card?.managedBatch === undefined ? {} : { managedBatch: card.managedBatch }),
+  };
 }
 
 const ago = (at: number, now: number) => {
@@ -102,6 +114,15 @@ export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: n
   const via: BotHealth["via"] = row !== null ? "webhook" : reach.reach === "mail" || checkedAt !== null ? "check" : null;
   // Paused on its card: not expected to check in, so never offline and never a bad state (agent mail v2, change 7).
   if (reach.paused === true) return { state: "paused", tone: "quiet", word: "Paused", why: checkedAt === null ? "Paused. It isn't expected to check in." : `Paused · last check ${clockAt(checkedAt, now)}`, routines, bad: false, via };
+  // Context runs it (Dev, 2026-12-13: "it should just be that it didnt miss its schedule"): no check-in cadence, and
+  // whatever webhook its card once had is not how it is reached. Offline only when mail waited unread past its batch
+  // window and a run.
+  if (reach.managedBatch !== undefined) {
+    const presence = presenceOf({ props: null, checkedAt, now, managedBatch: reach.managedBatch, unreadSince: reach.unreadSince ?? null });
+    if (presence.state === "offline") return { state: "stopped checking", tone: "crit", word: "Offline", why: `Missed a run · mail waiting since ${clockAt(presence.overdueSince ?? now, now)}`, routines, bad: true, via: "check" };
+    if (missed > 0) return { state: "not answering", tone: "warn", word: "Not answering", why: `It runs, but ${missed === 1 ? "a routine has" : `${missed} routines have`} no answer.`, routines, bad: true, via: "check" };
+    return { state: "checking", tone: "ok", word: "Online", why: checkedAt === null ? "Runs when mail arrives." : `Runs when mail arrives · last run ${ago(checkedAt, now)}`, routines, bad: false, via: "check" };
+  }
   if (row === null && (reach.reach === "mail" || checkedAt !== null)) {
     if (checkedAt === null) return { state: "not checking", tone: "quiet", word: "Not checking yet", why: "It hasn't checked in yet.", routines, bad: true, via: "check" };
     const presence = presenceOf({ props: null, checkedAt, now, minutes });
@@ -182,6 +203,7 @@ export function botLookups(rows: readonly HookRow[] | undefined, state: RoutineS
         ...card,
         reach: reach ?? null,
         checkedAt: checks.find((check) => key(check.bot) === key(bot))?.at ?? null,
+        unreadSince: inbox?.find((each) => key(each.bot) === key(bot))?.unreadSince ?? null,
       }),
   };
 }
