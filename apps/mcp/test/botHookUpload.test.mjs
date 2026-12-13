@@ -43,6 +43,16 @@ test("no ticket, another method, an empty or multi-line value are refused before
   assert.deepEqual(calls, []);
 });
 
+test("the ticket in X-Upload-Ticket is read while Authorization holds another token (a bot box's egress, problem 16957544)", async () => {
+  const { calls, controlPlane } = plane();
+  const response = await handleBotHookUpload(put("Bearer grok-secret-fbb2", { "x-upload-ticket": TICKET, authorization: "Bearer mcp-token-of-the-bot" }), {}, { controlPlane });
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [[TICKET, "Bearer grok-secret-fbb2"]]);
+  const malformed = await handleBotHookUpload(put("Bearer x", { "x-upload-ticket": "no", authorization: `Bearer ${TICKET}` }), {}, { controlPlane });
+  assert.equal(malformed.status, 401);
+  assert.equal(calls.length, 1);
+});
+
 test("a value the shell never filled in is refused", async () => {
   const { calls, controlPlane } = plane();
   const response = await handleBotHookUpload(put("Bearer $WEBHOOK_SECRET"), {}, { controlPlane });

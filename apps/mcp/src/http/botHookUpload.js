@@ -4,7 +4,7 @@
  * variable and may not see it). `manage area` with `webhook.header_from_shell`
  * answers with the command (`tools/notes/setArea.js`); the bot runs it:
  *
- *   curl -X PUT -H 'Authorization: Bearer <ticket>' --data-binary "Bearer $SECRET" <origin>/api/bot-hook
+ *   curl -X PUT -H 'X-Upload-Ticket: <ticket>' --data-binary "Bearer $SECRET" <origin>/api/bot-hook
  *
  * The ticket in the header is the whole authority, minted by the person's own
  * grant for one bot, address and header name, once, for ten minutes; the body
@@ -15,6 +15,7 @@
 
 import { createControlPlane } from "../controlPlane.js";
 import { json } from "./responses.js";
+import { UPLOAD_TICKET_HEADER, uploadTicketFrom } from "./uploadTicket.js";
 
 export const BOT_HOOK_PATH = "/api/bot-hook";
 
@@ -23,8 +24,8 @@ const VALUE_MAX = 4096;
 
 export async function handleBotHookUpload(request, env, deps = {}) {
   if (request.method !== "PUT") return new Response(null, { status: 405, headers: { Allow: "PUT" } });
-  const ticket = /^Bearer (\S+)$/.exec(request.headers.get("authorization") || "")?.[1] ?? "";
-  if (!TICKET_PATTERN.test(ticket)) return json({ error: "send the command's ticket as Authorization: Bearer <ticket>" }, 401);
+  const ticket = uploadTicketFrom(request);
+  if (!TICKET_PATTERN.test(ticket)) return json({ error: `send the command's ticket as ${UPLOAD_TICKET_HEADER}: <ticket>` }, 401);
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > VALUE_MAX) return json({ error: "the header's value is too long" }, 413);
   const text = await request.text();
