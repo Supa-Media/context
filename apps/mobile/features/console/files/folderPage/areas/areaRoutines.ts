@@ -58,8 +58,6 @@ export interface BotMailCount {
   readonly bot: string;
   readonly count: number;
   readonly unread: number;
-  /** When the oldest item its bot hasn't read arrived; left out with none, or from a gateway that doesn't say. */
-  readonly unreadSince?: number;
 }
 
 /** What the panel knows of the runs: the answer, still asking, or nothing (no gateway, or it doesn't keep runs). */
@@ -146,8 +144,7 @@ export function readRoutineState(body: unknown): RoutineState | null {
     if (bot === null || count === null || count < 0) continue;
     // An older gateway sends no `unread`: then nothing is said about reads.
     const unread = num(one.unread);
-    const unreadSince = num(one.unreadSince);
-    inbox.push({ bot, count, unread: unread === null ? -1 : Math.min(Math.max(unread, 0), count), ...(unreadSince === null ? {} : { unreadSince }) });
+    inbox.push({ bot, count, unread: unread === null ? -1 : Math.min(Math.max(unread, 0), count) });
   }
   // No `inbox` at all is a gateway that doesn't count it: nothing is said, rather than "none waiting".
   const scorecards = readScorecards(fields.scorecards);
