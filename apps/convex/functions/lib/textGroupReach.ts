@@ -38,6 +38,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { pendingPhoneInvitation } from "./textGroupInvited";
+import { grantedNamesFor } from "./grantedNames";
 import { getMembership, type WorkspaceRole } from "./workspaceAuth";
 
 /** Most workspaces read per person when intersecting; nobody is in this many. */
@@ -45,10 +46,26 @@ const MEMBERSHIP_SCAN = 200;
 
 const RANK: Record<WorkspaceRole, number> = { member: 0, editor: 1, owner: 2 };
 
+/**
+ * One person of a chat in one workspace it reaches, under rule A (`CONTEXT_GROUP_RULE_A`, Sayo's rule, signed by Seyi
+ * 2026-12-11; `docs/decisions/texting-assistant/group-rule-a.md`): their own role, their own tier (`private` only for an
+ * owner of that workspace, `team` otherwise) and the names they reach rules through. The gateway opens a note to the
+ * chat only when it opens for every one of these, and writes only when the asker's own role can edit. Re-read on every
+ * call (`liveReach`), never cached.
+ */
+export interface RoomPerson {
+  userId: Id<"users">;
+  role: WorkspaceRole;
+  tier: "private" | "team";
+  grantedNames: string[];
+}
+
 /** One workspace a chat reaches, and the role the whole chat holds there. */
 export interface ReachRow {
   workspace: Doc<"workspaces">;
   role: WorkspaceRole;
+  /** Under rule A only: every person in the chat (sponsor included), as they stand in this workspace now. */
+  people?: RoomPerson[];
   /** The asker's own personal workspace, on their own ask (`askerOwnPersonal`): none of its notes opens, never written. */
   askerOwn?: true;
 }
@@ -60,6 +77,33 @@ function lowest(a: WorkspaceRole, b: WorkspaceRole): WorkspaceRole {
 
 function bySlug(a: ReachRow, b: ReachRow): number {
   return a.workspace.slug < b.workspace.slug ? -1 : a.workspace.slug > b.workspace.slug ? 1 : 0;
+}
+
+/**
+ * Whether `CONTEXT_GROUP_RULE_A` covers the workspace named `slug`: unset is off, `on` is every workspace, otherwise
+ * a comma-separated list of handles (`@slug` or `slug`), the same shape as `CONTEXT_BATCH_READS`. Off by default.
+ */
+export function groupRuleACovers(slug: string, value: string | undefined = process.env.CONTEXT_GROUP_RULE_A): boolean {
+  const setting = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (setting === "") return false;
+  if (setting === "on") return true;
+  const wanted = slug.toLowerCase();
+  return setting.split(",").some((entry) => {
+    const name = entry.trim();
+    return (name.startsWith("@") ? name.slice(1) : name) === wanted;
+  });
+}
+
+/** Each of `who` as they stand in `workspace` now (rule A), or null when any of them is not a live member. */
+async function roomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, who: Id<"users">[]): Promise<RoomPerson[] | null> {
+  const people: RoomPerson[] = [];
+  for (const userId of who) {
+    const membership = await getMembership(ctx, workspace._id, userId);
+    if (membership === null) return null;
+    const role = membership.role as WorkspaceRole;
+    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: await grantedNamesFor(ctx, workspace._id, userId) });
+  }
+  return people;
 }
 
 /** Whether `workspace` may be in any chat's reach at all: shared, and not the pin. */
@@ -227,7 +271,17 @@ export async function liveReach(
       }
       role = role === null ? (membership.role as WorkspaceRole) : lowest(role, membership.role as WorkspaceRole);
     }
-    if (role !== null) rows.push({ workspace, role });
+    if (role === null) continue;
+    // Rule A (off by default): carry each person's own standing so the gateway checks the note for every one of them.
+    // A guest with no account has no standing to check a note against, so a chat with one keeps today's rule.
+    if (guests.length === 0 && groupRuleACovers(workspace.slug)) {
+      const people = await roomOf(ctx, workspace, who);
+      if (people !== null) {
+        rows.push({ workspace, role, people });
+        continue;
+      }
+    }
+    rows.push({ workspace, role });
   }
   return (await invitedByNumber(ctx, rows, guests, now)).sort(bySlug);
 }
