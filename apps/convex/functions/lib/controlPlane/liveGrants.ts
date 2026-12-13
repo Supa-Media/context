@@ -16,7 +16,7 @@ import { getMembership } from "../workspaceAuth";
 import { pinnedContextRow, pinnedContextWorkspace } from "../pinnedContext";
 import { PINNED_CONTEXT_ROLE } from "@context/shared";
 import { homeOnlyRows, homeOnlyStillShares } from "../textGroupHomeOnly";
-import type { RoomPerson } from "../textGroupReach";
+import type { RoomPerson, RoomRole } from "../textGroupReach";
 import { guestNamesIn, pinReaderNames } from "../pinnedReaders";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { TEXTS_GROUP_CLIENT_ID } from "../../textGroups";
@@ -302,6 +302,8 @@ export async function contextsForGrant(
     homeOnly?: true;
     askerOwn?: true;
     people?: RoomPerson[];
+    roomRoles?: RoomRole[];
+    askerRole?: "member" | "editor" | "owner";
   }>
 > {
   // The app's own client and every AI connection the person makes (Claude, ChatGPT, any OAuth client) hold the names
@@ -341,7 +343,7 @@ export async function contextsForGrant(
     // pin reader's names (`lib/textGroupHomeOnly.ts`).
     if (live.grant.texGroup?.homeOnly === true) {
       const homeRows = await homeOnlyRows(ctx, live.grant, live.workspace);
-      return options.withoutNames === true ? homeRows.map(({ grantedNames: _names, ...row }) => row) : homeRows;
+      return options.withoutNames === true ? homeRows.map(({ grantedNames: _names, people: _people, ...row }) => row) : homeRows;
     }
     const setup = await groupSetupRow(ctx, live, own.workspaceId, options.withoutNames === true);
     // An invited person's tag: the binder's grant, never past the invitation's role, and never an owner's tools.

@@ -74,6 +74,30 @@ export function roomPeopleOf(raw, fail) {
   });
 }
 
+/** Longest display name a room row carries (`textGroupReach.ts` `MAX_ROOM_NAME`). */
+const MAX_ROOM_NAME = 80;
+
+/**
+ * A shared row's `roomRoles` and `askerRole` under rule A, checked: each a display name (never an address, so no `@`)
+ * and a role, for Tex's RIGHT NOW line (`texContract` `turnSession`). Malformed is an auth failure, as `people` is.
+ */
+export function roomRolesOf(entry, fail) {
+  const out = {};
+  if (entry.roomRoles !== undefined) {
+    if (!Array.isArray(entry.roomRoles) || entry.roomRoles.length > MAX_ROOM_PEOPLE) throw fail();
+    out.roomRoles = entry.roomRoles.map((row) => {
+      const person = typeof row?.person === "string" ? row.person.trim() : "";
+      if (person === "" || person.length > MAX_ROOM_NAME || person.includes("@") || !ROOM_ROLES.has(row?.role)) throw fail();
+      return { person, role: row.role };
+    });
+  }
+  if (entry.askerRole !== undefined) {
+    if (!ROOM_ROLES.has(entry.askerRole)) throw fail();
+    out.askerRole = entry.askerRole;
+  }
+  return out;
+}
+
 /**
  * Reject a session payload that is not the documented shape.
  *
@@ -131,8 +155,10 @@ export function normalizeSession(raw) {
     const askerOwn = entry.askerOwn === true && clientId === TEXTS_GROUP_CLIENT && kind === "personal" && entry.role !== "owner";
     // Rule A (`CONTEXT_GROUP_RULE_A`, `apps/convex/functions/lib/textGroupReach.ts` `RoomPerson`): each person in a group
     // chat as they stand in this workspace. Honoured for the group client alone; malformed is an auth failure.
-    const people = clientId === TEXTS_GROUP_CLIENT && entry.people !== undefined ? roomPeopleOf(entry.people, fail) : null;
-    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}) };
+    // Only a shared row or the asker's own personal one (read only, `askerOwn`) is ever judged by a room.
+    const people = clientId === TEXTS_GROUP_CLIENT && entry.people !== undefined && (kind === "shared" || askerOwn) ? roomPeopleOf(entry.people, fail) : null;
+    const roles = people !== null && kind === "shared" ? roomRolesOf(entry, fail) : {};
+    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}), ...roles };
   });
   if (typeof defaultWorkspaceId !== "string" || !defaultWorkspaceId) throw fail();
   // A group chat's grant carries the pin marked setup-only (`liveGrants.ts`):

@@ -206,6 +206,9 @@ export const resolveGrantByAccessTokenReturns = v.union(
             }),
           ),
         ),
+        // Rule A, a shared workspace only: display names and roles for Tex's RIGHT NOW line, and the asker's role.
+        roomRoles: v.optional(v.array(v.object({ person: v.string(), role: v.union(v.literal("member"), v.literal("editor"), v.literal("owner")) }))),
+        askerRole: v.optional(v.union(v.literal("member"), v.literal("editor"), v.literal("owner"))),
       }),
     ),
   }),

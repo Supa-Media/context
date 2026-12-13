@@ -53,9 +53,11 @@ test("a private note stays shut while one person is not an owner, and opens when
   const owners = sessionFromPayload(payload([person("u-ana", "owner"), person("u-ben", "owner")]), null, TOKEN);
   assert.equal(owners.scope, "private");
   assert.equal(sees(owners, "owners/salary.md"), true);
-  // The grant's own scopes still bound it: no context:private, no private tier, however many owners.
-  const capped = sessionFromPayload(payload([person("u-ana", "owner"), person("u-ben", "owner")], { scopes: ["context:read"] }), null, TOKEN);
-  assert.equal(capped.scope, "team");
+  // The team-tier cap is lifted for an all-owner room: a group grant is minted without context:private and still reads
+  // private here, while its scopes never gain context:private (the texts backup and owner-scope checks stay shut).
+  const capped = sessionFromPayload(payload([person("u-ana", "owner"), person("u-ben", "owner")], { scopes: ["context:read", "context:write"] }), null, TOKEN);
+  assert.equal(capped.scope, "private");
+  assert.equal(capped.scopes.includes("context:private"), false);
 });
 
 test("a named note opens only when every team-tier person holds the name", () => {
