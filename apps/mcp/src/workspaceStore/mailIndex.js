@@ -94,7 +94,13 @@ export function mailSummaryOf(text) {
 export function workspaceMailIndex(sql, objects) {
   for (const statement of SCHEMA) sql.exec(statement);
 
-  /** Live Markdown notes, later rows winning a path, with their stored etag and the one their summary was read at. */
+  /**
+   * Live Markdown notes that hold mail or have not been read at their stored text, the later row winning a path, with
+   * their stored etag and the one their summary was read at. A note read at its text and holding no mail never leaves
+   * SQLite: in a workspace of 20,000 notes and a few hundred with mail, building and judging every row on each ask kept
+   * the object busy for seconds while bots asked it too, and Agent Mail took that long to open (Dev, 2026-12-13: "it
+   * always randomly does not work or its super slow to load").
+   */
   function notes() {
     const found = all(
       sql.exec(
@@ -103,6 +109,12 @@ export function workspaceMailIndex(sql, objects) {
          LEFT JOIN objects o ON o.key = ${KEY}
          LEFT JOIN ws_mail_index m ON m.key = ${KEY}
          WHERE r.gone = 0 AND r.kind = 'file' AND r.path LIKE '%.md'
+           AND (m.summary IS NOT NULL OR m.etag IS NULL OR m.etag IS NOT o.etag)
+           AND NOT EXISTS (
+             SELECT 1 FROM ws_rows later
+             WHERE later.path = r.path AND later.gone = 0 AND later.kind = 'file'
+               AND (later.at > r.at OR (later.at = r.at AND later.rowid > r.rowid))
+           )
          ORDER BY r.at`,
       ),
     );
@@ -183,7 +195,8 @@ export function workspaceMailIndex(sql, objects) {
           sql.exec("DELETE FROM ws_mail_index WHERE key = ?", note.key);
         }
       }
-      if (complete) sql.exec("DELETE FROM ws_mail_index WHERE key NOT IN (SELECT key FROM objects)");
+      // Summaries of notes no longer stored go once anything was read again, not on every ask: each sweep is a write.
+      if (complete && left < MAIL_READ_BUDGET) sql.exec("DELETE FROM ws_mail_index WHERE key NOT IN (SELECT key FROM objects)");
       const hits = typeof _fields?.q === "string" ? search(_fields.q, out) : undefined;
       out.sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? "") || a.path.localeCompare(b.path));
       return { served: true, mail: out.slice(0, MAIL_NOTES_CAP), complete, more: out.length > MAIL_NOTES_CAP, ...(hits === undefined ? {} : { hits }) };
