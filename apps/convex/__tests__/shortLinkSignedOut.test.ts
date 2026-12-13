@@ -145,8 +145,8 @@ function openAnonymously(f: Fixture, slug: string, path?: string) {
   the token path's one `NOT_AUTHENTICATED` (`anonymousSafe`), so a real
   recipient still gets the sign-in prompt and a stranger learns nothing about
   which slugs exist or who they are addressed to. A signed-in non-recipient has
-  a name, so they keep `SHARE_UNAVAILABLE` for every case alike. Billy's interim
-  privacy call for Sayo, option (c), scoped by Steve Jobs in t_py6e (2026-12-13).
+  a name, so they keep `SHARE_UNAVAILABLE` for every case alike. Option (c) of
+  the privacy call in mail thread t_py6e (2026-12-13); the credit is in readPath.ts.
   Revert the `anonymousSafe` in `readShortLinkHandler` and the unclaimed,
   released, revoked and expired cases below answer `SHARE_UNAVAILABLE` while the
   named-recipient case answers `NOT_AUTHENTICATED`, which is the leak.
