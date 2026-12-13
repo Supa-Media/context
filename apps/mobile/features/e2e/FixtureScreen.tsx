@@ -165,7 +165,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "cast-studio-folders") return <CastStudioFixture folders />;
   if (first(params.screen) === "mail") return <MailFixture />;
   // The Mail page beside the rail's Mail button, on long, real-shaped mail. See its own header.
-  if (first(params.screen) === "mail-page") return <MailPageFixture />;
+  if (first(params.screen) === "mail-page") return <MailPageFixture at={first(params.at)} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture />;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
   // An area panel's Owner and Delegate menus over many bots and agents, so a long menu's scrolling can be shot.
