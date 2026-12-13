@@ -245,8 +245,10 @@ describe("the panel", () => {
 
   test("on Cloudflare its webhook and setup prompt are left out", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)) });
-    expect(all("bot-setup-way-webhook", container)).toHaveLength(0);
+    expect(all("bot-setup-reach", container)).toHaveLength(0);
     const self = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    // How it is reached is one row, opened to pick (mock v3).
+    await press(one("bot-setup-reach", self.container));
     expect(all("bot-setup-way-webhook", self.container)).toHaveLength(1);
   });
 });

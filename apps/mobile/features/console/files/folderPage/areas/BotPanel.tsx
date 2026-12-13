@@ -13,7 +13,7 @@
  */
 
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
@@ -112,6 +112,19 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const live = run !== undefined && runner.status?.on === true ? runner.status : null;
   const settings = bot.run ?? runOfCard({}, bot.card.bot);
   const managed = live !== null && settings.runsOn === "cloudflare";
+  // What its card says, before and whatever the runner answers: a Context managed bot is never drawn as a webhook bot
+  // while the runner is asked or can't be reached (Dev, 2026-12-13, of Urkel's panel showing its old Cursor webhook).
+  const managedCard = settings.runsOn === "cloudflare";
+  // The numbered steps show on Setup only once the status line's fix asks for them (Set it up again, Show it).
+  const [stepsShown, setStepsShown] = useState(false);
+  // Once it is working again, the next problem asks for them again.
+  useEffect(() => {
+    if (health?.bad !== true) setStepsShown(false);
+  }, [health?.bad]);
+  const showSteps = () => {
+    setStepsShown(true);
+    setTab("setup");
+  };
   const writeRun = (changes: PropertyChanges) => chooseMany(bot.card.path, changes, false);
   // The status line's fix for its cause: a Setup row opened, the newest run's transcript, or a fresh workspace.
   const [ask, setAsk] = useState<RowAsk | null>(null);
@@ -192,7 +205,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         {managed ? <BotLimit run={settings} now={live.run} editable={editsCaps} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} /> : null}
       </>
     );
-  const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managed ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
+  const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
   const prompt = setupPromptOf(bot, hookRow !== null && hookRow !== undefined ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
   const week = scorecard === undefined ? null : headline(scorecard, "week");
   const unreplied = waiting?.unreplied ?? 0;
@@ -229,7 +242,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27): one word, why, and its one fix. */}
       <View style={styles.top}>
-        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} lastCallAt={hookRow?.lastCallAt ?? null} />
+        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
       </View>
 
@@ -305,7 +318,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             canEdit={canEdit}
             cardPath={bot.card.path}
             chooseMany={chooseMany}
-            cloud={managed}
+            cloud={managedCard}
+            compact
+            steps={stepsShown}
             {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
           <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>

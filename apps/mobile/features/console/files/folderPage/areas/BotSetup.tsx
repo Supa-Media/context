@@ -21,7 +21,7 @@ import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { appOf } from "@context/shared/src/botApps.cjs";
+import { appOf, relays } from "@context/shared/src/botApps.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES } from "@context/shared/src/botPresence.cjs";
 import { PromptBox, botSetupPrompt } from "./PanelBotFields";
 import { Ways } from "./RunParts";
@@ -29,6 +29,7 @@ import { BotHookFields } from "./PanelBotHook";
 import type { Bot } from "./bots";
 import { useBotHookRow, type BotHealth } from "./botHealth";
 import { SetupDone, SetupStepsCard } from "./SetupStepsCard";
+import { SetupRow } from "./SetupRow";
 import { backWords, setupSteps } from "./setupSteps";
 import type { PropertyChanges } from "../useFolderPage";
 
@@ -48,6 +49,12 @@ export interface BotSetupProps {
   runRows?: React.ReactNode;
   /** It runs on Cloudflare: the webhook, the check-in and the setup prompt are a self-hosted bot's, so none is drawn. */
   cloud?: boolean;
+  /**
+   * The bot panel's Setup tab (mock v3): how it is reached, its webhook and its prompt as one row each, and the numbered
+   * steps only when `steps` is on, which the status line's fix turns on (Dev, 2026-12-13: the old steps card stayed).
+   */
+  compact?: boolean;
+  steps?: boolean;
 }
 
 type Way = "webhook" | "check";
@@ -66,12 +73,19 @@ const WAYS: readonly { id: Way; label: string }[] = [
   { id: "check", label: "Checks in every 15 min" },
 ];
 
-export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPath, chooseMany, runRows, cloud = false }: BotSetupProps) {
+export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPath, chooseMany, runRows, cloud = false, compact = false, steps: stepsShown = true }: BotSetupProps) {
   const styles = useThemedStyles(makeStyles);
   const row = useBotHookRow(bot.slug);
   const mayChange = canEdit && (bot.mine || row?.canReplace === true);
   const [chosen, setChosen] = useState<Way | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  // "Copied" goes back to Copy after a moment, as other Copy words do.
+  const flash = (words: string) => {
+    setCopied(words);
+    setTimeout(() => setCopied(null), 2000);
+  };
+  const poke = !relays(bot.card.bot);
   const way: Way = row !== null && row !== undefined ? "webhook" : (chosen ?? (bot.card.reach === "mail" ? "check" : "webhook"));
   const choose = async (next: Way) => {
     if (chooseMany === undefined || next === way) return;
@@ -87,7 +101,7 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
   const saved = row !== null && row !== undefined;
   // Numbered steps tied to its health (`setupSteps.ts`), and a line once the bot this panel first saw failing is
   // working again (Dev, 2026-11-27: "fix this side panel to be more clear on how to set things up").
-  const steps = promptOpen ? setupSteps(bot.name, appOf(bot.card.bot)?.label.replace(/ bot$/i, "") ?? null, health, way) : null;
+  const steps = promptOpen && stepsShown ? setupSteps(bot.name, appOf(bot.card.bot)?.label.replace(/ bot$/i, "") ?? null, health, way) : null;
   const sawBad = useRef(false);
   if (health?.bad === true) sawBad.current = true;
   const back = mayChange && sawBad.current && health !== undefined && health.tone === "ok";
@@ -111,12 +125,52 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
     );
 
   return (
-    <View style={styles.section} testID="bot-setup">
+    <View style={compact ? undefined : styles.section} testID="bot-setup">
       <Text variant="treeMeta" style={styles.group}>
         How it runs
       </Text>
       {runRows}
-      {cloud ? null : (
+      {cloud ? null : compact ? (
+        <View>
+          {steps === null ? null : <SetupStepsCard steps={steps} prompt={prompt} />}
+          {/* Poke's webhook is its chat, set up with its key on Keys: no way to pick, no webhook of its own, no prompt. */}
+          {poke ? null : (
+          <>
+          <SetupRow label="Reached by" value={way === "check" ? `Checks in every ${cadenceWords(bot.card.checksEvery ?? DEFAULT_CHECK_MINUTES)}` : "Webhook"} testID="bot-setup-reach">
+            {/* A saved webhook is how it is reached (`bots.ts` `withHooks`), so the choice is only before one is saved. */}
+            {mayChange && chooseMany !== undefined && row === null ? (
+              <>
+                <Ways<Way> label={`How ${bot.name} reaches Context`} options={WAYS} value={way} onPick={(next) => void choose(next)} testID="bot-setup-way" />
+                {appOf(bot.card.bot) === null ? null : (
+                  <Text variant="treeMeta" style={styles.muted} testID="bot-setup-why">
+                    {appOf(bot.card.bot)?.why}
+                  </Text>
+                )}
+              </>
+            ) : null}
+          </SetupRow>
+          {/* Its webhook list unread (no lookups here): no row rather than a guess. */}
+          {way === "webhook" && row !== undefined ? (
+            <SetupRow label="Webhook" value={row === null ? "None" : row.host} testID="bot-setup-hook">
+              {mayChange && workspaceId !== undefined && workspaceId !== "" ? <BotHookFields workspaceId={workspaceId} bot={bot.slug} label={bot.name} canEdit={mayChange} compact /> : null}
+            </SetupRow>
+          ) : null}
+          {mayChange ? <SetupRow label="Setup prompt" value={copied ?? "Copy"} onPress={() => void writeClipboard(prompt).then((ok) => flash(ok ? "Copied" : "Couldn't copy"))} testID="bot-setup-copy" /> : null}
+          </>
+          )}
+          {problem === null ? null : (
+            <Text variant="treeMeta" style={styles.problem}>
+              {problem}
+            </Text>
+          )}
+          {failing && !mayChange ? (
+            <Text variant="treeMeta" style={styles.muted} testID="bot-setup-fix">
+              {`To fix it, ${bot.whose || "its person"} pastes its setup prompt into ${bot.name} again.`}
+            </Text>
+          ) : null}
+          {back && health !== undefined ? <SetupDone words={backWords(bot.name, health)} /> : null}
+        </View>
+      ) : (
         <>
       {/* A saved webhook is how it is reached (`bots.ts` `withHooks`), so the choice is only before one is saved. */}
       {mayChange && chooseMany !== undefined && row === null ? (
