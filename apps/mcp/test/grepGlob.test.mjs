@@ -7,6 +7,7 @@
  *   `selectedKeys` listing without `canSee` (`listAllNoteKeys`)  → "a team reader never sees a private note's lines" fails.
  *   `isEncryptedNote` skip removed                              → "an encrypted note is never quoted" fails.
  *   `shownPath` never marking                                   → "a group chat's grep and glob mark a private note" fails.
+ *   `selectedKeys` listing `store` instead of `namesOf(store)`  → "grep and glob list names from the tree" fails.
  *   `runaway` returning null                                    → "a regex that can run away is refused" fails.
  */
 import test from "node:test";
@@ -54,6 +55,17 @@ const RULES = { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects
 const call = (args, scope = "private", notes = NOTES, extra = {}, client = "some-client") =>
   callToolForSession({ name: "search_notes", arguments: args }, workspaceStore(notes, RULES, extra), { scope, workspaceId: "ws-own", actorClientId: client });
 const text = (result) => result.content.map((part) => part.text).join("\n");
+
+test("grep and glob list names from the tree, not the bucket's keys", async () => {
+  // In a keyed workspace the bucket lists notes by id; only the tree has their names (`search/shards/listing.js`).
+  const named = workspaceStore(NOTES, RULES);
+  const tree = { list: named.list.bind(named) };
+  named.list = async () => ({ objects: [{ key: "notes/0b5e.md", size: 10, etag: "e" }], truncated: false });
+  withServedTree(named, tree);
+  const run = (args) => callToolForSession({ name: "search_notes", arguments: args }, named, { scope: "private", workspaceId: "ws-own", actorClientId: "c" });
+  assert.match(text(await run({ grep: "order cones", prefix: "projects/kiln" })), /projects\/kiln\/status\.md/);
+  assert.match(text(await run({ glob: "projects/*/status.md" })), /^2 notes match/);
+});
 
 test("grep finds every line holding the text, with line numbers, case ignored", async () => {
   const out = text(await call({ grep: "todo(sam)" }));
