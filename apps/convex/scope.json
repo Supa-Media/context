@@ -436,7 +436,7 @@
     "functions/sheetSources.ts": ["appendThroughSource","create","insertSource","list","noteSourceUse","revoke","sourceByKeyHash","spendSourceRows"],
     "functions/signInAlerts.ts": ["alertUnlessKnownDevice","myPhonePause","purgeExpiredAlerts","purgeExpiredDevices","recordSignInDevice","reportDevice","reportNotMe","resumePhoneSignIn","sendAlert","storeAlert","useAlert"],
     "functions/signInCodes.ts": ["issue","mailToTeam"],
-    "functions/signInEmails.ts": ["adoptGoogleAddress","codeFor","confirmAddEmail","consumeCode","mailCode","myEmails","prepareCode","removeEmail","setMailEmail","startAddEmail"],
+    "functions/signInEmails.ts": ["adoptGoogleAddress","codeFor","confirmAddEmail","consumeCode","mailCode","myEmails","prepareCode","previewReissue","removeEmail","setMailEmail","startAddEmail"],
     "functions/signupAlerts.ts": ["facts","send"],
     "functions/signupChannels.ts": ["atCreation","fromApp","heard","heardAsk"],
     "functions/smallData.ts": ["dropIcons","emojiLeaf","emojiList","exported","forward","icons","imported","ledger","putEmoji","recordForwarding","released","remapIcons","removeEmoji","request","setIcon","snapshot"],
