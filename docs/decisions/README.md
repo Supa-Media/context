@@ -216,6 +216,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A drawing merges by element, and by Excalidraw's own rules
 - A new argument reaches a client that a new tool cannot
 - [Six tools that never change, and new capabilities are actions](./gateway-protocol/six-tools.md)
+- [One move for notes and folders, one or many](./gateway-protocol/one-move.md)
 - [No proposals](./gateway-protocol/no-proposals.md)
 - [Agent proposals on projects: removed](./gateway-protocol/agent-proposals.md) (held agents' project changes 2026-12-05 to 2026-12-08)
 - [An agent sets a workspace up, and only a third party's sign-in needs a browser](./gateway-protocol/workspace-setup.md)

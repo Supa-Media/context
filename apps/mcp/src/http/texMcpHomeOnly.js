@@ -44,9 +44,10 @@ const WIDER = Object.freeze(["site", "mail", "mailbox", "share", "share_short", 
 
 /**
  * The note tools whose paths are checked against what the chat holds to view only, and whose moves must stay inside it:
- * Tex's dispatcher's five, and the six's `save_many` carrier (`write_notes`), which saves each of its notes as one write.
+ * Tex's dispatcher's five, the six's `save_many` carrier (`write_notes`), which saves each of its notes as one write,
+ * and its `move` carrier (`move_items`), which moves each of its notes and folders as one ordinary move.
  */
-const NOTE_TOOLS = new Set(["write_note", "write_notes", "move_note", "move_notes", "move_folder", "archive_note"]);
+const NOTE_TOOLS = new Set(["write_note", "write_notes", "move_note", "move_notes", "move_folder", "move_items", "archive_note"]);
 
 /** Whether `session`'s grant reads as its chat's home only: the privacy engine's answer for its own names. */
 export function readsOnlyItsHome(session) {
@@ -78,7 +79,7 @@ const slugOf = (value) => (typeof value === "string" ? value.trim().replace(/^@/
 
 /** Every note path a note tool's arguments name, and the ones a move would put a note at. */
 function notePaths(name, args) {
-  const moves = name === "move_notes" && Array.isArray(args.moves) ? args.moves : [];
+  const moves = (name === "move_notes" || name === "move_items") && Array.isArray(args.moves) ? args.moves : [];
   const notes = name === "write_notes" && Array.isArray(args.notes) ? args.notes : [];
   const from = [args.path, args.source, args.folder, ...moves.map((move) => move?.source), ...notes.map((note) => note?.path)];
   const to = [args.destination, ...moves.map((move) => move?.destination)];
