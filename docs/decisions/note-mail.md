@@ -513,8 +513,9 @@ before it was stored while its sender read "sent to everyone".
   mail arrives, so a quiet hour is not absence. It reads offline only when mail has waited unread longer than its
   `batch_minutes` plus 30 minutes for a run (`presenceOf`'s `unreadSince`, the arrival of the oldest unread item
   that came after its last check-in, from `botInbox.js` `counts`: a run already woken for an item doesn't count it again,
-  read or not). The roster says "Context managed, runs when mail arrives". Tested by
-  `apps/mcp/test/botPresence.test.mjs` and `orientArea.test.mjs`.
+  read or not). The roster says "Context managed, runs when mail arrives", and the app's bot status reads
+  Online, Not answering or Offline ("Missed a run") on the same rule, whatever webhook its card once had. Tested by
+  `apps/mcp/test/botPresence.test.mjs`, `orientArea.test.mjs` and `apps/mobile/__tests__/botHealth.test.ts`.
 
 Tested by `apps/mcp/test/mailNamedReaders.test.mjs` and `botLogins.test.mjs` ("a several-bot send that names no bot,
 and an ask to nobody, are sent and told the dry run").
