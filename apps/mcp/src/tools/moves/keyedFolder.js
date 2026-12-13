@@ -22,7 +22,7 @@ import { nameTwinRefusal, protectedFolderRefusal } from "../../tree/twins.js";
 import { destinationRefusal } from "./destination.js";
 import { startQueuedFolderMove } from "./queuedFolder.js";
 import { phase } from "../../mcp/phase.js";
-import { objectServesMoves } from "./objectMove.js";
+import { objectServesMoves, startObjectMoveBatch } from "./objectMove.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 
 /** What the control plane says when the folder holds something this caller cannot see (`rowMoveStart.ts`). */
@@ -92,3 +92,24 @@ async function keyedFolderPreflight(store, scope, rules, overrides, source, dest
       moves.map((move) => `- ${move.source} → ${move.destination} [${move.visibility}]`).join("\n"),
   );
 }
+
+/** The answer (a fresh one: the gateway rewrites an answer's etags in place) that sends a folder list back to be moved one at a time (`moveItems.js` `FOLDER_BATCH_TOOL`). */
+const notBatched = () => ({ content: [{ type: "text", text: "not batched: move the folders one at a time" }], batched: false });
+
+/**
+ * A list of folders moved in the workspace's object in one transaction, all or nothing (SUPA-220). Reached only from
+ * `moveItems.js` after each folder's `move_folder` dry run passed (the protected-folder, twin, destination and bots
+ * checks, and every gate in `callToolForSession`); the object judges each move again as the caller, in the same
+ * transaction that makes it. Anything the object does not take answers `batched: false`, and nothing moved.
+ */
+export async function toolMoveFolderBatch(store, scope, rules, overrides, moves) {
+  if (!Array.isArray(moves) || moves.length === 0 || !objectServesMoves(store, scope)) return notBatched();
+  const items = moves.map((move) => ({ source: normalized(move?.source), destination: normalized(move?.destination) }));
+  if (items.some((item) => item.source === "" || item.destination === "")) return notBatched();
+  const batch = await startObjectMoveBatch(store, scope, items, { kind: "folder", action: "move_folder", privacy: { rules, overrides } });
+  if (batch === null) return notBatched();
+  if (batch.isError === true) return batch;
+  return toolText(`moved folders: ${batch.pairs.length}\n` + batch.pairs.map((pair) => `- ${pair.from}/ → ${pair.to}/`).join("\n"));
+}
+
+const normalized = (path) => (typeof path === "string" ? path.trim().replace(/^\/+/, "").replace(/\/+$/, "") : "");

@@ -13,9 +13,11 @@
  *  5. dry_run checks every item and changes nothing.
  *  6. A single move still works for a note (as before) and now for a folder too; `move_note` by name takes a list.
  *  7. A call that runs out of time stops starting folder moves and names each one it did not start.
+ *  8. (SUPA-220) A folder list goes to the workspace object as one all-or-nothing batch after every folder's dry run;
+ *     a refused batch moves none and tries none one at a time; a client naming the batch itself is refused.
  *
  * Sabotage-checked (2026-12-13): handing each item straight to its handler past `callToolForSession` fails 3;
- * skipping the check pass fails 2; dropping the overlap check fails 4; dropping the time check fails 7.
+ * skipping the check pass fails 2; dropping the overlap check fails 4; dropping the time check fails 7; dropping the `folderBatch` check in dispatch.js fails 8's client case.
  */
 
 import { test } from "node:test";
@@ -34,7 +36,7 @@ import {
   worker,
 } from "./searchProjection/fixtures.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
-import { MOVE_ITEMS_MAX, moveItems } from "../src/tools/v2/moveItems.js";
+import { FOLDER_BATCH_TOOL, MOVE_ITEMS_MAX, moveItems } from "../src/tools/v2/moveItems.js";
 
 const TOKEN = `cat_move_${"0".repeat(28)}`;
 const READ_ONLY = `cat_move_ro_${"0".repeat(25)}`;
@@ -227,6 +229,8 @@ test("a move list out of time names the folders it did not start, and starts no 
   const moves = Array.from({ length: 10 }, (_, index) => ({ source: `p/${index}`, destination: `a/${index}` }));
   const started = [];
   const result = await moveItems({ moves }, async (tool, one) => {
+    // A workspace whose object does not take the list: the folders move one at a time, on the clock.
+    if (tool === FOLDER_BATCH_TOOL) return { content: [{ type: "text", text: "not batched" }], batched: false };
     assert.equal(tool, "move_folder");
     if (one.dry_run) return { content: [{ type: "text", text: "plan" }] };
     started.push(one.source);
@@ -237,4 +241,49 @@ test("a move list out of time names the folders it did not start, and starts no 
   assert.equal(started.length, 3);
   assert.equal(started.length + notStarted.length, 10);
   assert.deepEqual(started, moves.slice(0, 3).map((move) => move.source));
+});
+
+// SUPA-220: a list's folders go to the workspace object as one all-or-nothing transaction when it takes them.
+const FOLDERS = Array.from({ length: 4 }, (_, index) => ({ source: `p/${index}`, destination: `a/${index}` }));
+
+test("a folder list the object takes moves in one batch call after every folder's dry run, never one move_folder each", async () => {
+  const asked = [];
+  const result = await moveItems({ moves: FOLDERS }, async (tool, one) => {
+    asked.push(one.dry_run ? `check ${one.source}` : tool);
+    if (one.dry_run) return { content: [{ type: "text", text: "plan" }] };
+    assert.equal(tool, FOLDER_BATCH_TOOL);
+    assert.deepEqual(one.moves, FOLDERS);
+    return { content: [{ type: "text", text: "moved folders: 4" }] };
+  });
+  assert.deepEqual(asked, [...FOLDERS.map((move) => `check ${move.source}`), FOLDER_BATCH_TOOL]);
+  assert.match(textOf(result), /^4 of 4 items moved/);
+  assert.ok(outcomes(result).every((line) => line.applied === true));
+});
+
+test("a folder list the object refuses moves none of the folders, and none is tried one at a time", async () => {
+  const asked = [];
+  const result = await moveItems({ moves: FOLDERS }, async (tool, one) => {
+    if (one.dry_run) return { content: [{ type: "text", text: "plan" }] };
+    asked.push(tool);
+    return { content: [{ type: "text", text: "nothing was moved: p/2 was refused (conflict: destination already exists)" }], isError: true };
+  });
+  assert.deepEqual(asked, [FOLDER_BATCH_TOOL]);
+  assert.equal(result.isError, true);
+  assert.ok(outcomes(result).every((line) => line.applied === false && /p\/2 was refused/.test(line.message)));
+});
+
+test("a client cannot call the folder batch itself: unknown, and nothing moves", async () => {
+  const { restore } = await setUp();
+  try {
+    for (const [name, args] of [
+      [FOLDER_BATCH_TOOL, { moves: archiving(PROJECTS) }],
+      ["manage", { action: FOLDER_BATCH_TOOL, args: { moves: archiving(PROJECTS) } }],
+    ]) {
+      const result = await call(name, args);
+      assert.equal(result?.isError, true, textOf(result));
+    }
+    assert.equal(await exists("1-projects/alpha/brief.md"), true);
+  } finally {
+    restore();
+  }
 });

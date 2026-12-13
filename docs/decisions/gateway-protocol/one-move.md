@@ -29,6 +29,17 @@ anything else a folder; `kind` says which when the name cannot.
 What a simplification would cost: running a list straight in the move
 handlers skips the per-item gates, and a read-only grant would move
 folders; `apps/mcp/test/bulkMove.test.mjs` fails. Moving folders concurrently
-races link rewrites in a note two moves both touch. Making the whole list one
-storage transaction is the follow-up (the object's batch move), under the same
-action.
+races link rewrites in a note two moves both touch. The folders of a list
+now move as one storage transaction where the workspace's object takes them
+(SUPA-220, below).
+
+Folders in one transaction (Dev, 2026-12-13, SUPA-220): after every folder's
+`move_folder` dry run passes, the fan-out asks `move_folders`, a name never
+listed and refused to any caller but the fan-out itself (`folderBatch`, set
+only in `callToolForSession`), which hands the list to the object's
+`ws.write.moveMany` (`storage-and-credentials/object-row-writes.md`): all or
+nothing, judged again as the caller inside the transaction, one round of
+bookkeeping. A workspace not on its object, or a list the object leaves to the
+control plane, answers `batched: false` and the folders move one at a time as
+above. Letting a client call `move_folders` would skip the per-folder gates the
+dry runs stand for; `bulkMove.test.mjs` fails.
