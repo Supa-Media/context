@@ -584,3 +584,4 @@ test/botEnvironment.test.mjs
 test/botEnvironmentGate.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
+test/grepGlob.test.mjs
