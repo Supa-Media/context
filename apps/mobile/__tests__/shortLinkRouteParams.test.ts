@@ -52,7 +52,7 @@ jest.mock("convex/react", () => ({
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { act, createElement } from "react";
+import { act, createElement, type FC } from "react";
 import { createRoot } from "react-dom/client";
 import { ShareScreen } from "../features/share/ShareScreen";
 
@@ -90,7 +90,7 @@ async function open(params: Record<string, string | string[]>, slug: string) {
     container.remove();
   });
   await act(async () => {
-    root.render(createElement(ShareScreen, { shortLink: { handle: "@nora", slug } }));
+    root.render(createElement(ShareScreen as FC<{ shortLink: { handle: string; slug: string } }>, { shortLink: { handle: "nora", slug } }));
   });
 }
 
@@ -101,13 +101,13 @@ describe("a short link opened at /@handle/<slug>", () => {
 
   test("a bare short link asks for the share's own note, with no path", async () => {
     await open(paramsFor("@nora", ["intake"]), "intake");
-    expect(mockCalls).toEqual([{ handle: "@nora", slug: "intake" }]);
+    expect(mockCalls).toEqual([{ handle: "nora", slug: "intake" }]);
   });
 
   test("?path= inside a folder short link is still passed through", async () => {
     await open(paramsFor("@nora", ["intake"], { path: "1-projects/intake/rates.md" }), "intake");
     expect(mockCalls).toEqual([
-      { handle: "@nora", slug: "intake", path: "1-projects/intake/rates.md" },
+      { handle: "nora", slug: "intake", path: "1-projects/intake/rates.md" },
     ]);
   });
 });

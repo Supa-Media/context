@@ -316,10 +316,20 @@ describe("what a short link reaches", () => {
     /*
       A memorable address for a share addressed to named people must not
       widen who reads it: the slug is a way to find the share, never a grant.
-      Both an anonymous reader and a member of the workspace who is not the
-      recipient are refused, with and without an in-share `?path=`, and the
-      refusal is the same one an unclaimed name gets, so the slug's existence
-      does not leak either.
+      A member of the workspace who is not the recipient is refused with the
+      same answer an unclaimed name gets. An anonymous reader is refused with
+      no text and asked to sign in (NOT_AUTHENTICATED), exactly as through the
+      share's token, because a real recipient opening their link signed out
+      needs the sign-in prompt, not "not available" (Steve Jobs, t_c1t8,
+      2026-12-13). Both hold with and without an in-share `?path=`.
+
+      KNOWN LEAK, pinned here on purpose so nobody mistakes it for intended:
+      a slug can be guessed where a token cannot, so NOT_AUTHENTICATED versus
+      an unclaimed name's SHARE_UNAVAILABLE tells a signed-out stranger that
+      the slug exists and is addressed to named people. No note text leaks.
+      Closing it changes what a signed-out recipient sees, so it is a separate
+      follow-up that needs the privacy owner's call; when it lands, this
+      assertion changes with it.
     */
     const f = await fixture();
     const created = await asUser(f.t, f.owner).mutation(
@@ -337,6 +347,18 @@ describe("what a short link reaches", () => {
 
     const never = await captureError(() => openAnonymously(f, "nothing-here"));
     expect(never).not.toBeNull();
+    const byToken = await captureError(() =>
+      f.t.action(api.functions.shares.readSharedNote, { token: created.token }),
+    );
+    expect(errorCode(byToken)).toBe("NOT_AUTHENTICATED");
+    for (const attempt of [
+      () => openAnonymously(f, "named"),
+      () => openAnonymously(f, "named", ENTRY),
+    ]) {
+      const failure = await captureError(attempt);
+      expect(JSON.stringify(failure)).toBe(JSON.stringify(byToken));
+      expect(JSON.stringify(failure)).not.toContain("New project intake");
+    }
     const asMember = (path?: string) =>
       asUser(f.t, f.member).action(api.functions.shares.readShortLink, {
         handle: "nora",
@@ -344,8 +366,6 @@ describe("what a short link reaches", () => {
         ...(path === undefined ? {} : { path }),
       });
     for (const attempt of [
-      () => openAnonymously(f, "named"),
-      () => openAnonymously(f, "named", ENTRY),
       () => asMember(),
       () => asMember(ENTRY),
     ]) {
