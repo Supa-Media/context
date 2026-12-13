@@ -108,6 +108,12 @@ describe("a bot Context runs", () => {
     expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 52 * MIN })).toMatchObject({ state: "checking", word: "Online", bad: false });
     expect(botHealth({ ...ROW, lastCallOk: false, lastCallStatus: 400 }, [], NOW, { ...managed, checkedAt: NOW - 3 * 60 * MIN })).toMatchObject({ word: "Online" });
     expect(botHealth(null, [], NOW, { ...managed, checkedAt: null }).why).toBe("Runs when mail arrives.");
+    // Relative within a day, then a clock time (UI guide 8-copy; Urkel's review): never "180 min ago".
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 5 * MIN }).why).toBe("Runs when mail arrives · last run 5 min ago");
+    expect(botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 3 * 60 * MIN }).why).toBe("Runs when mail arrives · last run 3 hr ago");
+    const dayOld = botHealth(null, [], NOW, { ...managed, checkedAt: NOW - 26 * 60 * MIN }).why;
+    expect(dayOld).not.toMatch(/min ago|hr ago/);
+    expect(dayOld).toMatch(/^Runs when mail arrives · last run (yesterday|[A-Z][a-z]{2} \d+)/);
   });
 
   test("mail unread past its batch window and a run is Offline; an unanswered routine is Not answering", () => {

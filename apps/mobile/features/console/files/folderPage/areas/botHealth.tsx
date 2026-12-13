@@ -103,6 +103,18 @@ const ago = (at: number, now: number) => {
   return minutes === 0 ? "just now" : `${minutes} min ago`;
 };
 
+/**
+ * When a managed bot last ran, relative within a day and then a clock time (UI guide 8-copy, numbers and times): "5 min
+ * ago", "3 hr ago", "yesterday 3:10 am". A managed bot stays Online however long it is quiet, so minutes alone would
+ * read "600 min ago" overnight (Urkel's review of #759).
+ */
+const since = (at: number, now: number) => {
+  const minutes = Math.max(0, Math.round((now - at) / MINUTE));
+  if (minutes < 60) return ago(at, now);
+  if (now - at < 24 * HOUR) return `${Math.floor((now - at) / HOUR)} hr ago`;
+  return clockAt(at, now);
+};
+
 export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: number, reach: ReachFacts = {}): BotHealth {
   const week = runs.filter((run) => run.lastAt !== null && now - run.lastAt < WEEK && (run.outcome === "sent" || run.outcome === "failed"));
   const answered = week.filter((run) => run.answeredAt !== null).length;
@@ -121,7 +133,7 @@ export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: n
     const presence = presenceOf({ props: null, checkedAt, now, managedBatch: reach.managedBatch, unreadSince: reach.unreadSince ?? null });
     if (presence.state === "offline") return { state: "stopped checking", tone: "crit", word: "Offline", why: `Missed a run · mail waiting since ${clockAt(presence.overdueSince ?? now, now)}`, routines, bad: true, via: "check" };
     if (missed > 0) return { state: "not answering", tone: "warn", word: "Not answering", why: `It runs, but ${missed === 1 ? "a routine has" : `${missed} routines have`} no answer.`, routines, bad: true, via: "check" };
-    return { state: "checking", tone: "ok", word: "Online", why: checkedAt === null ? "Runs when mail arrives." : `Runs when mail arrives · last run ${ago(checkedAt, now)}`, routines, bad: false, via: "check" };
+    return { state: "checking", tone: "ok", word: "Online", why: checkedAt === null ? "Runs when mail arrives." : `Runs when mail arrives · last run ${since(checkedAt, now)}`, routines, bad: false, via: "check" };
   }
   if (row === null && (reach.reach === "mail" || checkedAt !== null)) {
     if (checkedAt === null) return { state: "not checking", tone: "quiet", word: "Not checking yet", why: "It hasn't checked in yet.", routines, bad: true, via: "check" };
