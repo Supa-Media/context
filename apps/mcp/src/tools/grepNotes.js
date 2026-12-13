@@ -10,9 +10,10 @@
  *
  * Both work in one workspace: this one, or the one `context` names. Both list through the same `listVisibleNoteKeys`
  * as `list_notes`, so a note this caller may not see is never listed, read, counted or quoted, and both leave the
- * archive out unless the prefix or glob names it, as search does. Grep reads each note through the search budget
- * (`searchSubrequestBudget`), so a call reads at most `GREP_NOTES_PER_CALL` notes and says where to go on from
- * (`cursor`).
+ * archive out unless the prefix or glob names it, as search does. Grep runs in the workspace's object where its notes
+ * live there, reading the whole workspace in one call (projects/grep-in-object in @supa); elsewhere it reads each note
+ * through the search budget (`searchSubrequestBudget`), at most `GREP_NOTES_PER_CALL` notes a call. Either says where
+ * to go on from (`cursor`, the last path read). Lines are matched by ripgrep's engine (`search/grepEngine.js`).
  *
  * In a group chat (`markPrivate`), a private note's path carries `(private note)`, as a search hit does
  * (`search.js` `PRIVATE_HIT_LABEL`), so the chat's Tex keeps it out of the group unless its asker names it.
@@ -107,70 +108,109 @@ export async function toolGlobNotes(store, scope, rules, overrides, args = {}, {
   return toolText(out);
 }
 
-/** `search` with `grep`: every line that holds the pattern, in every note this caller may read. */
-export async function toolGrepNotes(store, scope, rules, overrides, args = {}, { markPrivate = false } = {}) {
-  const matcher = compileGrep(args.grep, { regex: args.regex === true, caseSensitive: args.case === true });
-  if (matcher.error) return toolError(matcher.error);
-  const cursor = cursorOf(args.cursor);
-  if (cursor === null) return toolError("cursor is the number the last answer gave: pass it as it was, or leave it out");
-  const limit = limitOf(args.limit, GREP_LINES_DEFAULT, GREP_LINES_MAX);
-  const selected = await selectedKeys(store, scope, rules, overrides, { prefix: args.prefix, glob: args.files, listed: isNotePath });
-  if (selected.error) return toolError(selected.error);
-  const { keys } = selected;
+/** A grep cursor: the last path the previous call read, or a number from before paths (read from the start then). */
+function grepCursorOf(value) {
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value === "number" || /^\d+$/.test(String(value))) return "";
+  const text = String(value);
+  return text.length <= 1024 ? text : null;
+}
 
-  const budget = createSearchBudget(store.searchSubrequestBudget ?? SEARCH_SUBREQUEST_BUDGET);
-  const reader = budgetedStore(namesOf(store), budget, BUDGET_RESERVE);
-  const notes = [];
-  let lines = 0;
-  let at = cursor;
-  let read = 0;
-  let encrypted = 0;
-  let stoppedOnBudget = false;
-  while (at < keys.length && lines < limit && read < GREP_NOTES_PER_CALL && !stoppedOnBudget) {
-    const batch = keys.slice(at, Math.min(keys.length, at + READ_CONCURRENCY, at + (GREP_NOTES_PER_CALL - read)));
-    const texts = await mapInBatches(batch, READ_CONCURRENCY, async ({ key }) => {
-      try {
-        const obj = await reader.get(key);
-        return obj ? { key, text: await obj.text() } : { key, text: null };
-      } catch (error) {
-        if (error?.[BUDGET_EXHAUSTED]) return { key, refused: true };
-        throw error;
-      }
-    });
-    for (const one of texts) {
-      if (one.refused) {
-        stoppedOnBudget = true;
-        break;
-      }
-      at += 1;
-      read += 1;
-      if (one.text === null) continue;
-      // An encrypted note's body is never matched or quoted (`docs/decisions/encryption.md`, "What search does").
-      if (isEncryptedNote(one.text)) {
-        encrypted += 1;
-        continue;
-      }
-      // A note is never split across calls: the cursor moves past it, so the one that reaches the limit gives every
-      // matching line it holds (up to the hard cap), not only the ones that fit.
-      const found = matchingLines(one.text, matcher.find, GREP_LINES_MAX);
-      if (found.length === 0) continue;
-      notes.push({ key: one.key, found });
-      lines += found.length;
-      if (lines >= limit) break;
-    }
-  }
-
-  const what = `${args.regex === true ? "/" : "\""}${args.grep}${args.regex === true ? "/" : "\""}`;
-  const scanned = `read ${at - cursor} of ${keys.length - cursor} note${keys.length - cursor === 1 ? "" : "s"}${cursor > 0 ? ` from cursor ${cursor}` : ""}`;
+function grepAnswer({ what, notes, scanned, encrypted, remaining, cursor, rules, overrides, markPrivate }) {
+  const lines = notes.reduce((sum, one) => sum + one.found.length, 0);
   let out = notes.length
     ? `${lines} matching line${lines === 1 ? "" : "s"} for ${what} in ${notes.length} note${notes.length === 1 ? "" : "s"} (${scanned})\n\n` +
-      notes.map(({ key, found }) => `${shownPath(key, rules, overrides, markPrivate)}\n${found.map(({ line, text }) => `  ${line}: ${text}`).join("\n")}`).join("\n\n")
+      notes.map(({ path, found }) => `${shownPath(path, rules, overrides, markPrivate)}\n${found.map(({ line, text }) => `  ${line}: ${text}`).join("\n")}`).join("\n\n")
     : `(no lines match ${what}; ${scanned})`;
   if (encrypted > 0) out += `\n\n[${encrypted} encrypted note${encrypted === 1 ? " was" : "s were"} not searched]`;
-  if (at < keys.length) {
-    out += `\n\n[more: ${keys.length - at} note${keys.length - at === 1 ? "" : "s"} not read yet; call search again with the same query and args, and cursor: ${at}]`;
+  if (cursor) {
+    out += `\n\n[more: ${remaining} note${remaining === 1 ? "" : "s"} not read yet; call search again with the same query and args, and cursor: ${JSON.stringify(cursor)}]`;
   } else if (notes.length === 0) {
     out += "\n\nGrep matches the exact text (case ignored unless case: true), not its meaning: search without grep for that. The archive is left out unless prefix or files starts with it.";
   }
   return toolText(out);
+}
+
+/**
+ * `search` with `grep`: every line that holds the pattern, in every note this caller may read. Answered by the
+ * workspace's object where its notes live there (`store.objectGrep`, `workspaceStore/grepHere.js`), which reads the
+ * whole workspace in one call; else read here through the search budget, `GREP_NOTES_PER_CALL` notes a call. Both
+ * answer the same cursor, the last path read, so a call can go on from either.
+ */
+export async function toolGrepNotes(store, scope, rules, overrides, args = {}, { markPrivate = false } = {}) {
+  const regex = args.regex === true;
+  const caseSensitive = args.case === true;
+  const cursor = grepCursorOf(args.cursor);
+  if (cursor === null) return toolError("cursor is the text the last answer gave: pass it as it was, or leave it out");
+  const limit = limitOf(args.limit, GREP_LINES_DEFAULT, GREP_LINES_MAX);
+  const prefixArg = args.prefix === undefined || args.prefix === null ? "" : String(args.prefix);
+  const prefix = prefixArg ? normalizePath(prefixArg.replace(/\/+$/, "")) : "";
+  if (prefixArg && !prefix) return toolError("invalid prefix: pass a folder path, like projects/, or leave prefix out");
+  const what = `${regex ? "/" : "\""}${args.grep}${regex ? "/" : "\""}`;
+
+  if (typeof store.objectGrep === "function") {
+    const files = typeof args.files === "string" && args.files !== "" ? args.files : undefined;
+    const answer = await store.objectGrep({ pattern: args.grep, regex, caseSensitive, folder: prefix, files, cursor: cursor || undefined, limit });
+    if (answer?.error) return toolError(answer.error === "invalid pattern" ? "grep needs a pattern in query, at most 300 characters" : answer.error);
+    if (answer && Array.isArray(answer.notes)) {
+      const left = answer.total - answer.before;
+      const scanned = `read ${answer.read} of ${left} note${left === 1 ? "" : "s"}${cursor ? " from the cursor" : ""}`;
+      return grepAnswer({ what, notes: answer.notes, scanned, encrypted: answer.encrypted ?? 0, remaining: left - answer.read, cursor: answer.cursor, rules, overrides, markPrivate });
+    }
+  }
+
+  const matcher = compileGrep(args.grep, { regex, caseSensitive });
+  if (matcher.error) return toolError(matcher.error);
+  try {
+    const selected = await selectedKeys(store, scope, rules, overrides, { prefix: args.prefix, glob: args.files, listed: isNotePath });
+    if (selected.error) return toolError(selected.error);
+    const all = selected.keys;
+    const keys = cursor ? all.filter(({ key }) => key > cursor) : all;
+
+    const budget = createSearchBudget(store.searchSubrequestBudget ?? SEARCH_SUBREQUEST_BUDGET);
+    const reader = budgetedStore(namesOf(store), budget, BUDGET_RESERVE);
+    const notes = [];
+    let lines = 0;
+    let at = 0;
+    let encrypted = 0;
+    let stoppedOnBudget = false;
+    while (at < keys.length && lines < limit && at < GREP_NOTES_PER_CALL && !stoppedOnBudget) {
+      const batch = keys.slice(at, Math.min(keys.length, at + READ_CONCURRENCY, GREP_NOTES_PER_CALL));
+      const texts = await mapInBatches(batch, READ_CONCURRENCY, async ({ key }) => {
+        try {
+          const obj = await reader.get(key);
+          return obj ? { key, text: await obj.text() } : { key, text: null };
+        } catch (error) {
+          if (error?.[BUDGET_EXHAUSTED]) return { key, refused: true };
+          throw error;
+        }
+      });
+      for (const one of texts) {
+        if (one.refused) {
+          stoppedOnBudget = true;
+          break;
+        }
+        at += 1;
+        if (one.text === null) continue;
+        // An encrypted note's body is never matched or quoted (`docs/decisions/encryption.md`, "What search does").
+        if (isEncryptedNote(one.text)) {
+          encrypted += 1;
+          continue;
+        }
+        // A note is never split across calls: the cursor moves past it, so the one that reaches the limit gives every
+        // matching line it holds (up to the hard cap), not only the ones that fit.
+        const found = matchingLines(one.text, matcher, GREP_LINES_MAX);
+        if (found.length === 0) continue;
+        notes.push({ path: one.key, found });
+        lines += found.length;
+        if (lines >= limit) break;
+      }
+    }
+    const scanned = `read ${at} of ${keys.length} note${keys.length === 1 ? "" : "s"}${cursor ? " from the cursor" : ""}`;
+    if (at === 0 && keys.length > 0) return toolError("grep could not read any note this call: try again in a moment");
+    const next = at < keys.length ? keys[at - 1].key : null;
+    return grepAnswer({ what, notes, scanned, encrypted, remaining: keys.length - at, cursor: next, rules, overrides, markPrivate });
+  } finally {
+    matcher.release();
+  }
 }

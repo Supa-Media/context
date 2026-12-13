@@ -13,7 +13,7 @@
 
 import { gatewayTexStore } from "./texStore/wire.js";
 import { workspaceClient } from "./workspaceStore/api.js";
-import { objectFirstFacts, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
+import { objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
 import { objectFirstMail } from "./store/objectMail.js";
 import { objectFirstBots } from "./store/objectBots.js";
 import { objectFirstComments } from "./store/objectComments.js";
@@ -383,6 +383,13 @@ async function openSessionStore(session, env, controlPlane) {
   // Orient's map of this workspace, drawn in its object (`workspaceStore/orientSurvey.js`) where its notes live there.
   Object.defineProperty(store, "objectSurvey", {
     value: objectFirstSurvey(objectReading),
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
+  // `search` with `grep`, over the notes in its object (`workspaceStore/grepHere.js`) where they live there.
+  Object.defineProperty(store, "objectGrep", {
+    value: objectFirstGrep(objectReading),
     enumerable: false,
     writable: false,
     configurable: true,

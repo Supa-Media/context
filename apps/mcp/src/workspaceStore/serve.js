@@ -23,6 +23,7 @@ import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.
 import { childrenPage, manifestPage } from "./manifest.js";
 import { trashListPage } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
+import { grepHere } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, applyAccess } from "./serveAccess.js";
@@ -505,6 +506,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(
           await settledAnswer(store, () => orientSurvey(rows, judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request })))
         );
+      case "ws.grep":
+        // `search` with `grep`, over this object's own notes for one reader (`grepHere.js`).
+        if (!store.objects || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        return Response.json(await settledAnswer(store, () => grepHere(store, judgeFor(rows, fields, store.members ?? null), fields)));
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
