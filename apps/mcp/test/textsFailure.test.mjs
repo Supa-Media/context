@@ -23,7 +23,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { textsCatchUp, rowsOfObject, TEXTS_LOG, TEXTS_PENDING } from "../src/communications/textsIndex.js";
 import { TEXTS_STAGE, logTextsFailure, redactFailureText } from "../src/communications/textsFailure.js";
-import { TEXTS_REFUSED } from "../src/tools/texts.js";
+import { TEXTS_REFUSED, toolSearchTexts, toolListTexts, toolReadTexts } from "../src/tools/texts.js";
+import { DESCRIPTOR, createD1Backend } from "./searchProjection/fixtures.mjs";
 
 const KEY = `${TEXTS_LOG}2026/10/1760000000000-+15550100100.jsonl`;
 
@@ -116,7 +117,6 @@ test("a key, a phone number, a URL query or an address never reaches the log lin
 });
 
 test("the person sees the same words, and the call still counts as failed", async () => {
-  const { toolSearchTexts } = await import("../src/tools/texts.js");
   assert.equal(TEXTS_REFUSED.unavailable, "Their texts could not be read just now.");
   // No database descriptor: the no_index refusal, worded as before, with its reason.
   const plain = await toolSearchTexts({ texts: { reader: "Claude" }, workspaceId: "ws_fake_1" }, { query: "flight" });
@@ -126,6 +126,46 @@ test("the person sees the same words, and the call still counts as failed", asyn
   // Not allowed: unchanged, and no reason.
   const refused = await toolSearchTexts({ workspaceId: "ws_fake_1" }, { query: "flight" });
   assert.deepEqual(refused, { content: [{ type: "text", text: TEXTS_REFUSED.not_allowed }], isError: true });
+});
+
+test("a database that fails answers the same words, still failed, with its stage as reason", async () => {
+  const d1 = createD1Backend();
+  const restore = d1.install();
+  d1.state.fail = 503;
+  const store = {
+    texts: { reader: "Claude" },
+    workspaceId: "ws_fake_1",
+    searchIndex: { ...DESCRIPTOR, state: "ready" },
+    async list() {
+      return { objects: [] };
+    },
+    async get() {
+      return null;
+    },
+    async delete() {},
+  };
+  const captured = captureErrors();
+  try {
+    for (const [tool, args] of [
+      [toolSearchTexts, { query: "flight" }],
+      [toolListTexts, {}],
+      [toolReadTexts, { chat: "chat-ada" }],
+    ]) {
+      const answer = await tool(store, args);
+      assert.deepEqual(answer, { content: [{ type: "text", text: TEXTS_REFUSED.unavailable }], isError: true, reason: TEXTS_STAGE.writeIndex });
+    }
+  } finally {
+    captured.restore();
+    restore();
+    d1.close();
+  }
+  const lines = captured.lines.map((line) => JSON.parse(line));
+  assert.deepEqual(lines.map((line) => [line.tool, line.stage]), [
+    ["search_texts", "write_index"],
+    ["list_texts", "write_index"],
+    ["read_texts", "write_index"],
+  ]);
+  assert.equal(lines[0].error.name, "D1Error");
 });
 
 test("a line that is not a record stays silent", () => {
