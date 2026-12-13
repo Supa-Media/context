@@ -314,64 +314,39 @@ describe("what a short link reaches", () => {
 
   test("a short link to a named-recipient share still refuses anyone else (off-convex bug 1)", async () => {
     /*
-      A memorable address for a share addressed to named people must not
-      widen who reads it: the slug is a way to find the share, never a grant.
-      A member of the workspace who is not the recipient is refused with the
-      same answer an unclaimed name gets. An anonymous reader is refused with
-      no text and asked to sign in (NOT_AUTHENTICATED), exactly as through the
-      share's token, because a real recipient opening their link signed out
-      needs the sign-in prompt, not "not available" (Steve Jobs, t_c1t8,
-      2026-12-13). Both hold with and without an in-share `?path=`.
-
-      KNOWN LEAK, pinned here on purpose so nobody mistakes it for intended:
-      a slug can be guessed where a token cannot, so NOT_AUTHENTICATED versus
-      an unclaimed name's SHARE_UNAVAILABLE tells a signed-out stranger that
-      the slug exists and is addressed to named people. No note text leaks.
-      Closing it changes what a signed-out recipient sees, so it is a separate
-      follow-up that needs the privacy owner's call; when it lands, this
-      assertion changes with it.
+      The slug finds the share; it never grants it. A non-recipient member gets
+      an unclaimed name's refusal. A signed-out reader gets no text and the
+      token path's NOT_AUTHENTICATED, so a real recipient is asked to sign in
+      (Steve Jobs, t_c1t8, 2026-12-13). Both with and without `?path=`.
+      KNOWN LEAK, pinned on purpose: a slug can be guessed where a token cannot,
+      so NOT_AUTHENTICATED vs SHARE_UNAVAILABLE tells a stranger the slug exists
+      and is addressed to named people (no text leaks). Closing it is its own
+      follow-up awaiting the privacy owner's call; this assertion moves with it.
     */
     const f = await fixture();
-    const created = await asUser(f.t, f.owner).mutation(
-      api.functions.shares.createShare,
-      { workspaceId: f.workspaceId, path: ENTRY, recipient: "@dan" },
-    );
-    const rows = await asUser(f.t, f.owner).query(api.functions.shares.listShares, {
-      workspaceId: f.workspaceId,
+    const created = await asUser(f.t, f.owner).mutation(api.functions.shares.createShare, {
+      workspaceId: f.workspaceId, path: ENTRY, recipient: "@dan",
     });
+    const rows = await asUser(f.t, f.owner).query(api.functions.shares.listShares, { workspaceId: f.workspaceId });
     const row = rows.find((candidate) => candidate.token === created.token)!;
-    await asUser(f.t, f.owner).mutation(api.functions.shares.setShareSlug, {
-      shareId: row.shareId,
-      slug: "named",
-    });
+    await asUser(f.t, f.owner).mutation(api.functions.shares.setShareSlug, { shareId: row.shareId, slug: "named" });
 
     const never = await captureError(() => openAnonymously(f, "nothing-here"));
-    expect(never).not.toBeNull();
-    const byToken = await captureError(() =>
-      f.t.action(api.functions.shares.readSharedNote, { token: created.token }),
-    );
+    const byToken = await captureError(() => f.t.action(api.functions.shares.readSharedNote, { token: created.token }));
     expect(errorCode(byToken)).toBe("NOT_AUTHENTICATED");
-    for (const attempt of [
-      () => openAnonymously(f, "named"),
-      () => openAnonymously(f, "named", ENTRY),
-    ]) {
-      const failure = await captureError(attempt);
-      expect(JSON.stringify(failure)).toBe(JSON.stringify(byToken));
-      expect(JSON.stringify(failure)).not.toContain("New project intake");
-    }
     const asMember = (path?: string) =>
       asUser(f.t, f.member).action(api.functions.shares.readShortLink, {
-        handle: "nora",
-        slug: "named",
-        ...(path === undefined ? {} : { path }),
+        handle: "nora", slug: "named", ...(path === undefined ? {} : { path }),
       });
-    for (const attempt of [
-      () => asMember(),
-      () => asMember(ENTRY),
-    ]) {
+    for (const [attempt, expected] of [
+      [() => openAnonymously(f, "named"), byToken],
+      [() => openAnonymously(f, "named", ENTRY), byToken],
+      [() => asMember(), never],
+      [() => asMember(ENTRY), never],
+    ] as const) {
       const failure = await captureError(attempt);
       expect(failure).not.toBeNull();
-      expect(JSON.stringify(failure)).toBe(JSON.stringify(never));
+      expect(JSON.stringify(failure)).toBe(JSON.stringify(expected));
       expect(JSON.stringify(failure)).not.toContain("New project intake");
     }
   });
