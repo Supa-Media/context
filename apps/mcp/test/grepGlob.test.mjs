@@ -18,6 +18,7 @@ import { callToolForSession } from "../src/tools/session.js";
 import { PRIVATE_HIT_LABEL } from "../src/tools/search.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../src/machines/reach.js";
 import { compileGlob, compileGrep, matchingLines } from "../src/search/grep.js";
+import { GREP_NOTES_PER_CALL } from "../src/tools/grepNotes.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 
@@ -140,6 +141,16 @@ test("grep goes on from a cursor when one call cannot read every note", async ()
   assert.match(second, /^20 matching lines/, second);
   assert.match(second, /log\/day-29\.md/);
   assert.doesNotMatch(second, /log\/day-00\.md/);
+});
+
+test("the gateway's partial grep with no match yet says it is not a final answer", async () => {
+  const many = Object.fromEntries(Array.from({ length: GREP_NOTES_PER_CALL + 3 }, (_, i) => [`log/day-${String(i).padStart(3, "0")}.md`, `# Day ${i}\n`]));
+  const out = text(await call({ grep: "needle" }, "private", many));
+  const said = /^\(no lines match "needle" yet; read (\d+) of (\d+) notes, (\d+) not read, so this is not a final answer\)/.exec(out);
+  assert.ok(said, out);
+  assert.equal(Number(said[2]), GREP_NOTES_PER_CALL + 3);
+  assert.equal(Number(said[1]) + Number(said[3]), GREP_NOTES_PER_CALL + 3);
+  assert.match(out, new RegExp(`\\[more: ${said[3]} notes not read yet`), out);
 });
 
 test("the note that reaches the limit gives all its lines, so a cursor never skips one", async () => {
