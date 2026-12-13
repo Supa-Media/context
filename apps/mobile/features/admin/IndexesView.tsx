@@ -28,7 +28,7 @@ import { Button, Card, Dot, Text, TextField, space, useThemedStyles, type Colors
 import { EmptyNote, NoticeLine, Panel, Skeleton } from "./AdminKit";
 import { IndexRows, type IndexActions } from "./IndexRows";
 import { messageFor } from "./SecretDialogs";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { whenLabel } from "./agent";
 import { fastRestartedLine, restartedLine, stuckMeaningCount } from "./meaningIndexes";
 import {
@@ -189,15 +189,15 @@ export function IndexesView() {
       ) : null}
 
       <View style={styles.filters}>
-        <Segments
+        <ViewSwitch
           options={[
-            { key: "attention", label: "Needs attention" },
-            { key: "all", label: "All" },
+            { value: "attention", label: "Needs attention", count: attention.length },
+            { value: "all", label: "All", count: rows.length },
           ]}
           value={show}
           onChange={setShow}
-          counts={(key) => (key === "attention" ? attention.length : rows.length)}
           label="Show"
+          wrap
           testID="admin-indexes-show"
         />
         <TextField

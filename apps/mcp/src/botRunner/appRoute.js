@@ -4,13 +4,22 @@
  * every ask `{on: false}` and the panel draws nothing new.
  *
  * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
- *   lastError}, key: {saved, billing, ends}}`.
+ *   lastError, health, workspace: {kept, at}}, key: {saved, billing, ends}}`. `health` is `{ok: true}` or `{ok: false, why, words}`: the
+ *   runner's own check (`infra/bot-runner/src/health.js`), `words` one plain sentence for the panel.
  * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
+ * - `{op: "reset", bot}` → `{ok, dropped}`: the bot's kept workspace (its last run's container snapshot) is dropped,
+ *   so its next run starts from a fresh container.
  * - `{op: "key", bot, billing, secret}` → `{ok, ends}`: the credential sealed in the vault (`credential.js`).
  * - `{op: "login-start", bot}` → `{loginId, url}`: `claude setup-token` started in a short-lived container; the app
  *   opens `url` and the person signs in to Claude.
  * - `{op: "login-finish", bot, loginId, code}` → `{ok, ends}`: the code Claude showed goes to that container, and the
  *   token it prints is sealed in the vault here. Nobody sees it.
+ *
+ * - `{op: "secret", bot, environment, host, header?, scheme?, secret}` → `{ok, host, header, scheme}`: a network secret
+ *   for the environment, sealed in the vault (`networkSecrets.js`); Cloudflare adds it to the run's requests to `host`.
+ *   The app's only: an agent's `secret` is refused (`mcpAct.js`).
+ * - `{op: "secrets", bot, environment}` → `{secrets: [{environment, host, header, scheme}]}`: never a value.
+ * - `{op: "secret-remove", bot, environment, host}` → `{ok, removed}`.
  *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
@@ -23,6 +32,7 @@ import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
+import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN, RAISE_STEP } = botRunner;
@@ -34,11 +44,14 @@ export function runnerOn(env) {
 }
 
 const MAX_BODY_BYTES = 4096;
-const OPS = new Set(["status", "raise", "key", "login-start", "login-finish"]);
+const OPS = new Set(["status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set(["raise", "key", "login-start", "login-finish"]);
+const WRITES = new Set(["raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
+const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const HOST = /^[A-Za-z0-9.*-]{1,253}$/;
 
 
 /** The ask, or null for anything malformed: unknown keys are refused. */
@@ -57,15 +70,33 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
-  const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code"]);
+  const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
+  if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
+  if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
+  if (body.op === "secret" && (typeof body.secret !== "string" || !["undefined", "string"].includes(typeof body.header) || !["undefined", "string"].includes(typeof body.scheme))) return null;
   if (body.op === "login-finish" && (typeof body.loginId !== "string" || !LOGIN_ID.test(body.loginId) || typeof body.code !== "string" || !CODE.test(body.code.trim()))) return null;
   return body;
 }
 
-const idle = { state: "off", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null };
+const NOTHING_KEPT = { kept: false, at: null };
+const idle = { state: "off", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, health: { ok: true }, workspace: NOTHING_KEPT };
+
+/** The runner's health, bounded: `{ok: true}` unless it says plainly that it is not. */
+function healthOf(health) {
+  if (health === null || typeof health !== "object" || health.ok !== false) return { ok: true };
+  const why = typeof health.why === "string" && /^[a-z -]{1,20}$/.test(health.why) ? health.why : "unknown";
+  const words = typeof health.words === "string" && health.words.trim() !== "" ? health.words.slice(0, 300) : "It needs a look: open its panel.";
+  return { ok: false, why, words };
+}
+
+/** Whether the bot's workspace is kept between runs, and since when: nothing else the runner says about it. */
+function workspaceOf(value) {
+  if (value === null || typeof value !== "object" || value.kept !== true) return NOTHING_KEPT;
+  return { kept: true, at: Number.isFinite(value.at) ? value.at : null };
+}
 
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
@@ -79,6 +110,8 @@ function runOf(answer) {
     runsToday: number(answer.runsToday),
     lastRunAt: Number.isFinite(answer.lastRunAt) ? answer.lastRunAt : null,
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
+    health: healthOf(answer.health),
+    workspace: workspaceOf(answer.workspace),
   };
 }
 
@@ -121,9 +154,24 @@ export async function runAct(ask, store, session, env) {
     if (answer === null || !Number.isFinite(answer.raisedUsd)) return refused("The runner couldn't be reached. Try again in a minute.");
     return ok({ ok: true, raisedUsd: answer.raisedUsd });
   }
+  if (ask.op === "reset") {
+    if (card === null) return refused("Add the bot first.");
+    const answer = await callRunner(env, "/reset", where);
+    if (answer === null || answer.ok !== true) return refused("The runner couldn't be reached. Try again in a minute.");
+    return ok({ ok: true, dropped: answer.dropped === true });
+  }
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
     return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
+  }
+  if (ask.op === "secrets") return ok({ secrets: await listNetworkSecrets(store, ask.environment) });
+  if (ask.op === "secret") {
+    const saved = await saveNetworkSecret(store, { environment: ask.environment, host: ask.host, header: ask.header, scheme: ask.scheme, value: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
+    return saved.error ? refused(saved.error) : ok(saved);
+  }
+  if (ask.op === "secret-remove") {
+    const removed = await removeNetworkSecret(store, { environment: ask.environment, host: ask.host }).catch(() => null);
+    return removed === null ? refused("The vault couldn't be reached. Try again.") : ok(removed);
   }
   if (ask.op === "login-start") {
     const answer = await callRunner(env, "/login/start", where, { timeoutMs: 90_000 });

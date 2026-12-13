@@ -201,9 +201,49 @@ test("a check that finds no mail stays free: no container starts for an empty qu
   const source = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
   const start = source.slice(source.indexOf("  async start() {"), source.indexOf("  async poll() {"));
   const idle = start.indexOf('queue.length === 0) {');
-  assert.ok(idle > 0 && idle < start.indexOf("container.start("), "the empty-queue return must come before any container start");
+  assert.ok(idle > 0 && idle < start.indexOf("openWorkspace("), "the empty-queue return must come before any container start");
   assert.ok(idle < start.indexOf("this.gateway("), "and before the gateway is asked for a run");
   // The window the card set is the one the poll re-arms with when a run leaves mail behind.
   const poll = source.slice(source.indexOf("  async poll() {"), source.indexOf("  async endRun("));
   assert.match(poll, /setAlarm\(Date\.now\(\) \+ \(await this\.read\("batchMs", BATCH_MS\)\)\)/);
+});
+
+test("github: commits are by the bot, gh starts with a placeholder token, and the run's secrets never reach the container's environment", async () => {
+  const { gitEnvOf, GH_TOKEN_PLACEHOLDER } = await import("../src/scripts.js");
+  const identity = { name: "Ledger", email: "424242+context-bots[bot]@users.noreply.github.com" };
+  assert.deepEqual(gitEnvOf(identity), {
+    GIT_AUTHOR_NAME: "Ledger",
+    GIT_AUTHOR_EMAIL: identity.email,
+    GIT_COMMITTER_NAME: "Ledger",
+    GIT_COMMITTER_EMAIL: identity.email,
+    GH_TOKEN: GH_TOKEN_PLACEHOLDER,
+    GIT_TERMINAL_PROMPT: "0",
+  });
+  assert.equal(GH_TOKEN_PLACEHOLDER, "placeholder-injected");
+  // No identity, or a malformed one: gh still starts, and git keeps its own defaults.
+  for (const bad of [null, undefined, {}, { name: "x", email: "not an email" }, { name: "a\nb", email: identity.email }]) {
+    assert.deepEqual(gitEnvOf(bad), { GH_TOKEN: GH_TOKEN_PLACEHOLDER, GIT_TERMINAL_PROMPT: "0" }, JSON.stringify(bad));
+  }
+
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/runner.js", import.meta.url), "utf8");
+  const start = source.slice(source.indexOf("async start()"), source.indexOf("async poll()"));
+  assert.match(start, /\.\.\.gitEnvOf\(run\.gitIdentity\)/);
+  assert.doesNotMatch(start, /\.\.\.run\.secrets|secrets:/, "the injected secrets are the intercept's, never the process's environment");
+});
+
+test("github: helpers ship code as pull requests on auto-merge, never to main", () => {
+  const agents = JSON.parse(helperAgentsOf("Tex Worker"));
+  assert.match(agents.helper.prompt, /open a pull request following the repository's CLAUDE\.md/);
+  assert.match(agents.helper.prompt, /gh pr merge --auto --squash/);
+  assert.match(agents.helper.prompt, /never push to main/i);
+});
+
+test("github: the image has gh, in a block of its own", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+  assert.match(dockerfile, /https:\/\/cli\.github\.com\/packages stable main/);
+  assert.match(dockerfile, /apt-get install -y --no-install-recommends gh/);
+  // Root installs it, before the bot's user takes over.
+  assert.ok(dockerfile.indexOf("install -y --no-install-recommends gh") < dockerfile.indexOf("USER bot"));
 });

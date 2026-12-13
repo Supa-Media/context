@@ -14,6 +14,7 @@ const MAX_BYTES = 4096;
 const KEYS = {
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
   "/status": ["workspaceId", "bot"],
+  "/reset": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
   "/login/start": ["workspaceId", "bot"],
   "/login/finish": ["workspaceId", "bot", "loginId", "code"],

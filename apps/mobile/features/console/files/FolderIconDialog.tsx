@@ -6,6 +6,7 @@ import { densityFor } from "../../app/frame";
 import { Button } from "../../design/components/Button";
 import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
+import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { pointerType as t, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useCustomEmoji } from "../emoji/context";
@@ -171,25 +172,20 @@ export function FolderIconDialog({
         testID="folder-icon-search"
       />
       {query.trim() !== "" ? null : (
-        <View style={styles.tabs} role="tablist" testID="folder-icon-tabs">
-          {(["context", "emoji"] as const).map((one) => (
-            <Pressable
-              key={one}
-              role="tab"
-              accessibilityState={{ selected: tab === one }}
-              onPress={() => {
-                setTab(one);
-                setShown(EMOJI_PAGE);
-              }}
-              style={[styles.tab, tab === one && styles.tabOn]}
-              testID={`folder-icon-tab-${one}`}
-            >
-              <Text variant="meta" style={tab === one ? styles.tabTextOn : styles.tabText}>
-                {one === "context" ? "Context icons" : "Emoji"}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <ViewSwitch
+          options={[
+            { value: "context", label: "Context icons" },
+            { value: "emoji", label: "Emoji" },
+          ]}
+          value={tab}
+          onChange={(one) => {
+            setTab(one);
+            setShown(EMOJI_PAGE);
+          }}
+          label="Icon set"
+          testID="folder-icon-tabs"
+          optionTestID={(value) => `folder-icon-tab-${value}`}
+        />
       )}
       {query.trim() !== "" ? null : (
         <View style={styles.picks} testID="folder-icon-picks">
@@ -403,12 +399,6 @@ const makeStyles = (colors: Colors) =>
     cellChosen: { borderColor: colors.accent, backgroundColor: colors.accentDim },
     glyph: { fontSize: t.title, lineHeight: 32 },
     empty: { paddingVertical: space.x3 },
-    // Plain tabs, a line under the open one: no tinted track (no tinted boxes).
-    tabs: { flexDirection: "row", gap: space.x4 },
-    tab: { paddingVertical: 6, borderBottomWidth: 2, borderBottomColor: "transparent" },
-    tabOn: { borderBottomColor: colors.text },
-    tabText: { color: colors.muted },
-    tabTextOn: { color: colors.text },
     picks: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x4 },
     pick: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     pickLabel: { color: colors.muted },

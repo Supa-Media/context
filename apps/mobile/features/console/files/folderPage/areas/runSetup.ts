@@ -5,6 +5,7 @@
  * handed straight to the gateway, which seals it in the workspace's vault.
  */
 
+import { cardEnvironment } from "@context/shared/src/botEnvironment.cjs";
 import {
   BILLING_LABEL,
   CLOUD_HARNESSES,
@@ -40,7 +41,12 @@ export interface RunNow {
   readonly runsToday: number;
   readonly lastRunAt: number | null;
   readonly lastError: string | null;
+  /** The runner's own check (`infra/bot-runner/src/health.js`): `words` is one plain line for the person. */
+  readonly health: RunHealth;
+  /** Whether its last run's files carry over to the next, and when that run was (`workspace: {kept, at}`). */
+  readonly workspace: { readonly kept: boolean; readonly at: number | null };
 }
+export type RunHealth = { readonly ok: true } | { readonly ok: false; readonly why: string; readonly words: string };
 export interface RunKey {
   readonly saved: boolean;
   readonly billing: string | null;
@@ -59,9 +65,15 @@ export function runOfCard(props: Record<string, unknown> | null | undefined, app
   return said ? settings : { ...settings, harness: APP_HARNESS[app.trim().toLowerCase()] ?? settings.harness };
 }
 
+/** The environment a card's `environment:` line names, or null for none or one that can't be (`botEnvironment.cjs`). */
+export function environmentOfCard(props: Record<string, unknown> | null | undefined): string | null {
+  const named = cardEnvironment(props);
+  return typeof named === "string" ? named : null;
+}
+
 /** Whether v1 can start `harness` on Cloudflare. */
 export const cloudAllowed = (harness: Harness) => CLOUD_HARNESSES.includes(harness);
-export const CLOUD_ONLY_WORDS = "Cloudflare runs Claude Code only for now";
+export const CLOUD_ONLY_WORDS = "Context managed runs Claude Code only for now";
 
 /** The billings that can pay for a model's provider. */
 export function billingsFor(model: string): Billing[] {
@@ -108,7 +120,8 @@ export const batchWords = (run: RunSettings) => `${run.batchMinutes} min`;
 /** What each Setup row says. */
 export const harnessWords = (run: RunSettings) => HARNESS_LABEL[run.harness];
 export const modelWords = (run: RunSettings) => modelOf(run.model)?.label ?? run.model;
-export const runsOnWords = (runsOn: RunsOn) => (runsOn === "cloudflare" ? "Cloudflare" : "Self-hosted");
+/** Where it runs, in words: Context runs it (on Cloudflare, which is hosting, not a type of bot; Dev, 2026-12-12), or its person does. */
+export const runsOnWords = (runsOn: RunsOn) => (runsOn === "cloudflare" ? "Context managed" : "Self-hosted");
 export const billingWords = (run: RunSettings) => (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
 export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };

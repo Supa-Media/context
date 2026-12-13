@@ -24,9 +24,6 @@ export const makeStyles = (colors: Colors) =>
     views: { flexDirection: "row", gap: space.x4 },
     viewsPhone: { paddingHorizontal: space.x4 },
     // Tabs underlined, not pills (the boards Dev2 approved, 2026-11-28).
-    view: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingVertical: space.x1, borderBottomWidth: 2, borderBottomColor: "transparent" },
-    viewOn: { borderBottomColor: colors.text },
-    viewWordOn: { color: colors.text, fontWeight: "700" },
     search: { flexDirection: "row", alignItems: "center", marginHorizontal: space.x4, marginTop: space.x3, marginBottom: space.x1, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, paddingHorizontal: space.x3 },
     searchInput: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text },
     searchClear: { paddingHorizontal: space.x1 },

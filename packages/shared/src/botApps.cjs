@@ -15,6 +15,9 @@
  * are where its webhook is and the key its person makes for it, said in its setup (Poke, 2026-11-28: test_webhook
  * answered 401 because Context's signing key is not Poke's API key). `picture` is how it gets its own picture as a
  * file for its logo: Grok's lands in a shared folder, so Grok takes a lock (`botRelay.cjs` `pictureStep`).
+ *
+ * Claude Projects are no longer offered (Dev, 2026-12-12: "we dont support claude projects anymore"); a card that still
+ * says `bot: claude` reads as a type of its own.
  */
 const BOT_APPS = Object.freeze({
   grok: Object.freeze({ label: "Grok bot", reach: "webhook", relay: true, picture: "grok", why: "Grok runs a webhook routine reliably, so Context wakes it the moment mail or a routine comes in." }),
@@ -32,12 +35,11 @@ const BOT_APPS = Object.freeze({
   muse: Object.freeze({ label: "Muse", reach: "mail", relay: true, picture: "ask", why: "Muse checks in every 15 minutes: a webhook is hard to keep running there." }),
   instinct: Object.freeze({ label: "Instinct", reach: "mail", relay: true, picture: "ask", why: "Instinct checks in every 15 minutes: a webhook is hard to keep running there." }),
   hermes: Object.freeze({ label: "Hermes bot", reach: "mail", relay: true, picture: "ask", why: "Hermes checks in on its own schedule: it runs routines and long jobs, so it reads its mail when one runs." }),
-  claude: Object.freeze({ label: "Claude Project", reach: "mail", relay: true, picture: "ask", why: "A Claude Project checks in from a scheduled task in its pinned thread: Claude has no webhook to wake it." }),
   antigravity: Object.freeze({ label: "Antigravity thread", reach: "mail", relay: true, picture: "ask", why: "An Antigravity thread checks in on a schedule: it has no webhook to wake it." }),
 });
 
 /**
- * The app a card's `bot:` names: its key ("claude") or its label ("Claude Project"), in any case. Any other words
+ * The app a card's `bot:` names: its key ("grok") or its label ("Grok bot"), in any case. Any other words
  * are a type of the card's own (Dev2, 2026-12-04: "in general just allow an open type"), shown as written.
  */
 function appKey(kind) {
