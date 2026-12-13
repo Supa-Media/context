@@ -30,7 +30,7 @@
 import { botKind, botLabel, reachKind, type ReachKind } from "@context/shared/src/areaBots.cjs";
 import { botShortName } from "@context/shared/src/areaRoutines.cjs";
 import { botCardShape, botCardsOf, findBotCard, type BotCard } from "@context/shared/src/botFolders.cjs";
-import { botRuntime, checkMinutes, isPaused, type BotRuntime } from "@context/shared/src/botPresence.cjs";
+import { botRuntime, checkMinutes, isPaused, managedBatchOf, type BotRuntime } from "@context/shared/src/botPresence.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { ABOUT_NOTE, baseName } from "../../paths";
 import { entriesIn, type ItemEntry } from "../model";
@@ -172,6 +172,11 @@ export interface Card {
   readonly checksEvery?: number;
   readonly backup?: string;
   readonly paused?: boolean;
+  /**
+   * A Context managed bot's mail batch window in minutes (`runs_on: cloudflare`, `batch_minutes:`), left out for a bot
+   * that runs itself. Such a bot has no check-in cadence: it reads offline only when it missed a run (Dev, 2026-12-13).
+   */
+  readonly managedBatch?: number;
 }
 
 const inside = (folder: string) => (folder === "" ? "" : `${folder}/`);
@@ -537,6 +542,7 @@ export function cardOf(holder: string, kind: Card["kind"], root: string, notes: 
     checksEvery: checkMinutes(props),
     backup: text(props.backup),
     paused: isPaused(props),
+    ...(managedBatchOf(props) === null ? {} : { managedBatch: managedBatchOf(props) as number }),
     creates: note === null,
     path,
   };

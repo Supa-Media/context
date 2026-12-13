@@ -6,7 +6,8 @@
  * workspace object for long. What it leaves out (lookaround, backreferences) is refused when the pattern compiles.
  */
 
-import grepModule from "./grep.wasm";
+// `#grep-wasm` is the `.wasm` file in a Worker and `node/grepWasm.js` under Node (`package.json` `imports`).
+import grepModule from "#grep-wasm";
 
 const IGNORE_CASE = 1;
 const LITERAL = 2;

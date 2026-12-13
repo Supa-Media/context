@@ -395,19 +395,24 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
     /**
      * How many items are owed an answer to each bot in notes `sees` lets this reader read (`isOwedAsk`; unreplied),
      * how many of them are mail, and how many its bot has not read since their newest line: `[{bot, count, asks,
-     * unread, unreadSince}]`. `unread` is a subset of `count`; `unreadSince` is when the oldest unread one arrived (left out
-     * with none), which says whether a Context managed bot missed its run (`botPresence.cjs`). Read state is the bot's own, never a person's, and counted only where
+     * unread, unreadSince}]`. `unread` is a subset of `count`; `unreadSince` is when the oldest unread one that arrived after
+     * the bot's last check-in arrived (left out with none), which says whether a Context managed bot missed its run
+     * (`botPresence.cjs`): mail a run was already woken for doesn't count, read or not. Read state is the bot's own, never a person's, and counted only where
      * the reader may read the note (reviewed by Sayo and Billy before it showed, Grok Bot's condition, 2026-12-01).
      */
     counts(sees = () => true) {
       const counted = new Map();
+      const checkedAt = new Map(all(sql.exec("SELECT bot, at FROM ws_bot_checks")).map((row) => [row.bot, Number(row.at)]));
       for (const row of all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot"))) {
         const path = pathOf(row);
         if (path === null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
         const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0, unreadSince: null };
         const isUnread = unread(row);
         const at = Number(row.at);
-        const unreadSince = isUnread && Number.isFinite(at) && (was.unreadSince === null || at < was.unreadSince) ? at : was.unreadSince;
+        // Only mail that arrived after its last check-in: a run since then was woken for it, read or not.
+        const last = checkedAt.get(row.bot);
+        const sinceRun = last === undefined || at > last;
+        const unreadSince = isUnread && sinceRun && Number.isFinite(at) && (was.unreadSince === null || at < was.unreadSince) ? at : was.unreadSince;
         counted.set(row.bot, { count: was.count + 1, asks: was.asks + (row.kind === "mail" ? 1 : 0), unread: was.unread + (isUnread ? 1 : 0), unreadSince });
       }
       return [...counted].map(([bot, each]) => ({ bot, count: each.count, asks: each.asks, unread: each.unread, ...(each.unreadSince === null ? {} : { unreadSince: each.unreadSince }) }));
