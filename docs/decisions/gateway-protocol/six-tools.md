@@ -176,7 +176,8 @@ no grep or glob.
 So orient's tool list gives each tool an `actions:` line naming every action,
 and a line under it for each one used most (search's grep and glob, fetch's
 note reads, `notes:`, `calendar:`). search's and fetch's actions are the rows
-of `apps/mcp/src/orient/searchFetchActions.js`, and `orient about: "<action>"`
+of `packages/shared/src/texContract/searchFetchActions.cjs`, in the contract so
+Tex's own fetch tool names the same ones (contract 0.16.83), and `orient about: "<action>"`
 answers any of them in full. `test/searchFetchActions.test.mjs` sends each
 row's example call through `v2SearchFetch.cjs` with every argument the row
 names, fails on a route that no row names, and fails when a tool's line stops
