@@ -259,6 +259,7 @@ export function noteWriteToolDefinitions() {
               urgent: { type: "boolean", description: "Bound bot, direct ask only. Request an immediate wake with a reason (1 to 160 characters). Rate limited. Refused wakes retain ordinary delivery." },
               urgentFrom: {
                 type: "object",
+                additionalProperties: false,
                 description: "For a necessary handoff of an active urgent ask you received, name its note and thread. Same-thread asks inherit automatically.",
                 properties: { note: { type: "string" }, thread: { type: "string" } },
                 required: ["note", "thread"],
