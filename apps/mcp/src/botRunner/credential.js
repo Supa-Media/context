@@ -106,7 +106,8 @@ export const INJECTED_PLACEHOLDER = "placeholder-injected";
  * `ANTHROPIC_AUTH_TOKEN` (DeepSeek's Anthropic-compatible endpoint) as `Authorization: Bearer`; it reaches no other
  * host with them.
  */
-export function harnessInjection({ billing, token }, model) {
+export function harnessInjection({ billing, token, codexAccount }, model) {
+  if (codexAccount) return { env: {}, secret: { host: "chatgpt.com", header: "Authorization", value: "Bearer " + token, codexAccount } };
   if (billing === CLAUDE_SIGN_IN) {
     return { env: { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER }, secret: { host: MODEL_HOSTS.anthropic, header: "Authorization", value: `Bearer ${token}` } };
   }

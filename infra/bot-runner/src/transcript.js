@@ -63,7 +63,24 @@ export function claudeCodeEventsOf(text) {
 }
 
 /** The reader for each harness a Cloudflare run can start (`CLOUD_HARNESSES`). */
-export const EVENT_READERS = Object.freeze({ "claude-code": claudeCodeEventsOf });
+export function codexEventsOf(text) {
+  const events = [];
+  for (const line of String(text).split("\n")) {
+    if (events.length >= 600) break;
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    const item = row?.item;
+    if (row?.type !== "item.completed" || !item) continue;
+    if (item.type === "agent_message" && typeof item.text === "string") {
+      events.push({ who: "bot", helper: false, text: item.text.slice(0, 4000) });
+    } else if (["mcp_tool_call","command_execution","file_change","collab_tool_call","web_search"].includes(item.type)) {
+      events.push({ who: "tool", helper: false, name: String(item.tool || item.type).slice(0, 80), result: "", error: item.status === "failed" });
+    }
+  }
+  return events;
+}
+
+export const EVENT_READERS = Object.freeze({ codex: codexEventsOf, "claude-code": claudeCodeEventsOf });
 
 /** Prints the run's events as one JSON array, or `[]`; the reader's source comes in `READER`. */
 export function transcriptCommand() {

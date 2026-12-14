@@ -1,10 +1,10 @@
 /** Types for `botRunner.cjs`; see that file for the reasons. */
 
 export type RunsOn = "self-hosted" | "cloudflare";
-export type Harness = "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
+export type Harness = "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
 export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
 export type Plan = "pro" | "max-5x" | "max-20x";
-export type Provider = "anthropic" | "deepseek";
+export type Provider = "openai" | "anthropic" | "deepseek";
 export interface RunModel {
   id: string;
   label: string;

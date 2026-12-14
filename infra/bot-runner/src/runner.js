@@ -40,6 +40,7 @@ import {
   statusOf,
   usageCost,
 } from "./ledger.js";
+import { CODEX, codexSetup, deviceCode } from "./codex.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER,
@@ -182,7 +183,8 @@ export class BotRunner extends DurableObject {
     const health = await this.healthNow();
     // The mail, when one is due, goes after the answer: the panel never waits on it.
     this.ctx.waitUntil(this.checkHealth().catch(() => null));
-    return statusOf({
+    const live = await this.read("run");
+    const summary = statusOf({
       ledger: await this.read("ledger"),
       state: await this.read("state", "idle"),
       lastRunAt: await this.read("lastRunAt"),
@@ -190,6 +192,7 @@ export class BotRunner extends DurableObject {
       health,
       workspace: await this.read("workspace"),
     });
+    return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
   }
 
   // ── Health ──
@@ -295,7 +298,7 @@ export class BotRunner extends DurableObject {
       raisedUsd: ledger.raisedUsd,
       pausedMailed: ledger.pausedMailed,
       // This runner adds secrets outside the container; the gateway hands none to one that doesn't say so.
-      inject: true,
+      inject: true, codex: true,
     });
     // A bot moved back to its own computer keeps nothing here.
     if (answer?.skip === "self-hosted") await dropWorkspace(this.storage);
@@ -313,6 +316,7 @@ export class BotRunner extends DurableObject {
       // Nothing to run with: the mail stays in Context, and the bot reads it on its next run. A skip that is a fault
       // counts into its health (`health.js`); its person is told by mail.
       const skip = typeof answer?.skip === "string" ? answer.skip : null;
+      if (skip === "codex unavailable") return this.failedStart("Reconnect ChatGPT or switch back to Claude Code. Work is waiting.");
       const neutral = NEUTRAL_SKIPS.has(skip);
       const failStreak = (await this.read("failStreak", 0)) + (neutral ? 0 : 1);
       await this.storage.put({ state: "idle", queue: [], queuedAt: null, lastSkip: skip, failStreak, lastError: SKIPS[skip] ?? "Context couldn't start the run. It will try again on the next mail." });
@@ -330,7 +334,7 @@ export class BotRunner extends DurableObject {
       INBOX_BOT: who.bot,
       INBOX_HELPER_LIMIT: String(run.helperLimit ?? 6),
       UNIFIED_INBOX: unified ? "1" : "0",
-      PROMPT: promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
+      PROMPT: (run.harness === "codex" ? "Use Codex subagents for helpers. Context tools are under mcp__context. " : "") + promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
       AGENTS: helperAgentsOf(run.botName ?? who.botName, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     });
@@ -355,7 +359,7 @@ export class BotRunner extends DurableObject {
       } catch {
         // Node still trusts the intercepts through NODE_EXTRA_CA_CERTS.
       }
-      const process = await container.exec(runCommand(), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
+      const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       await process.exitCode;
     } catch {
       await this.endRun(who);
@@ -523,6 +527,67 @@ export class BotRunner extends DurableObject {
       return await response.json();
     } catch {
       return null;
+    }
+  }
+
+  // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
+  deviceStart() {
+    return this.#handoff(async () => {
+      const box = this.ctx.container;
+      await this.endLogin();
+      await this.storage.put("kind", "login");
+      const loginId = crypto.randomUUID().replace(/-/g, "");
+      const expires = Date.now() + LOGIN_MS;
+      await this.storage.put("login", { loginId, expires });
+      await this.storage.setAlarm(expires);
+      try {
+        box.start(freshOptions(box, { enableInternet: true }));
+        await box.setInactivityTimeout(keepAliveMs("login"));
+        this.ctx.waitUntil(box.monitor().catch(() => null));
+        const script = "umask 077; mkdir -p /tmp/login; (codex login --device-auth > /tmp/login/out 2>&1; touch /tmp/login/done) </dev/null >/dev/null 2>&1 &";
+        await (await box.exec(["bash","-c",script], { user: BOT_USER, env: { HOME, PATH, CODEX_HOME: "/tmp/login" }, stdout: "ignore", stderr: "ignore" })).exitCode;
+        for (let i = 0; i < 45; i++) {
+          await sleep(750);
+          const code = deviceCode(await this.screen());
+          if (code) return { loginId, code, expires };
+        }
+      } catch { /* Never forward provider output. */ }
+      await this.endLogin(loginId);
+      return { error: "Sign-in unavailable" };
+    });
+  }
+
+  deviceCheck(loginId) {
+    return this.#handoff(async () => {
+      const pending = await this.read("login");
+      if (pending?.loginId !== loginId || pending.expires <= Date.now() || !this.ctx.container.running) return { state: "expired" };
+      const out = await (await this.ctx.container.exec(["bash","-c","if test -e /tmp/login/done; then cat /tmp/login/auth.json || echo failed; fi"], {user:BOT_USER, stderr:"ignore"})).output();
+      const raw = decode(out.stdout).trim();
+      if (!raw) return { state: "pending" };
+      await this.endLogin(loginId);
+      try {
+        const { access_token, refresh_token, account_id } = JSON.parse(raw).tokens;
+        return { state: "connected", access_token, refresh_token, account_id };
+      } catch { return { state: "denied" }; }
+    });
+  }
+
+  async probe({ secret, env, model, harness }) {
+    const box = this.ctx.container;
+    const plan = egressPlan({ environment: { network: "none" }, secrets: [secret] });
+    if (plan.intercepts.length !== 1) return { ok: false };
+    try {
+      registerEgress(box, this.ctx.exports, plan);
+      box.start(freshOptions(box, { enableInternet: false }));
+      await box.setInactivityTimeout(90000);
+      await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;
+      const command = harness === "codex"
+        ? codexSetup(false) + '\\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."'
+        : 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1';
+      const proc = await box.exec(["bash","-c",command], {user:BOT_USER, cwd:HOME, env:runEnvOf({env},{HOME,PATH,MODEL:model}),stdout:"ignore",stderr:"ignore"});
+      return { ok: (await proc.exitCode) === 0 };
+    } finally {
+      if (box.running) await box.destroy().catch(() => null);
     }
   }
 

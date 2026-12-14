@@ -35,7 +35,7 @@ export function secretsOf(run) {
     if (typeof secret.header !== "string" || !HEADER.test(secret.header) || FORBIDDEN_HEADERS.has(secret.header.toLowerCase())) continue;
     const host = hostOf(secret.host);
     if (host === null || host.startsWith("*.") || kept.some((each) => each.host === host)) continue;
-    kept.push({ host, header: secret.header, value: secret.value });
+    kept.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount } : {}) });
   }
   return kept;
 }
@@ -92,6 +92,12 @@ export async function injectFetch(request, props, fetcher = fetch) {
   }
   if (!props || url.protocol !== "https:" || url.hostname.toLowerCase().replace(/\.$/, "") !== props.host || url.port !== "") return refuse();
   const headers = new Headers(request.headers);
+  if (props.codexAccount) {
+    // A ChatGPT sign-in must never authorize general account or conversation endpoints.
+    const allowed = request.method === "GET" ? ["models"] : request.method === "POST" ? ["responses", "responses/compact"] : [];
+    if (!allowed.some((path) => url.pathname === "/backend-api/codex/" + path) || request.headers.has("upgrade")) return refuse();
+    headers.set("ChatGPT-Account-Id", props.codexAccount);
+  }
   headers.set(props.header, props.value);
   return fetcher(new Request(request, { headers, redirect: "manual" }));
 }

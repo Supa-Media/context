@@ -15,7 +15,26 @@ import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup"
 
 export type Refused = { readonly error: string };
 
+import type { RunSettings } from "@context/shared/src/botRunner.cjs";
+
+export interface SetupAnswer {
+  error?: string;
+  previous?: string;
+  connected?: boolean;
+  revision?: string;
+  state?: string;
+  loginId?: string;
+  code?: string;
+  models?: string[];
+  testId?: string;
+  current?: RunSettings;
+  active?: { harness: string; model: string };
+  ok?: boolean;
+}
+export type ManagedSetup = (body: Record<string, string>) => Promise<SetupAnswer>;
+
 export interface BotRunIO {
+  managed?: ManagedSetup;
   /** In-memory mail when the bot panel has no live workspace. */
   readonly mail?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
@@ -119,6 +138,11 @@ export function botRunIOOver(ask: Ask): BotRunIO {
   const call = (body: Record<string, unknown>) => ask(body).catch(() => null);
   const ok = (answer: { status: number; body: unknown } | null) => (answer?.status === 200 ? record(answer.body) : null);
   return {
+    managed: async body => {
+      const answer = await call(body);
+      const data = ok(answer);
+      return data && data.on !== false ? data : refusalOf(answer, "Couldn’t reach Setup. Try again.");
+    },
     status: async (bot) => {
       const answer = await call({ op: "status", bot });
       return answer?.status === 200 ? runStatusOf(answer.body) : null;
@@ -194,6 +218,6 @@ export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefin
     if (workspaceId === undefined || url === null) return undefined;
     const id = workspaceId as Id<"workspaces">;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
-    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: BOT_RUN_TIMEOUT_MS }));
+    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: body.op === "test" || body.op === "login-start" ? 90000 : BOT_RUN_TIMEOUT_MS }));
   }, [workspaceId]);
 }

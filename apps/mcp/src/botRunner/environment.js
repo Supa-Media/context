@@ -59,7 +59,7 @@ export function injectionOf({ credential, model, grant, env, networkSecrets = []
     if (!secret || typeof secret.host !== "string" || typeof secret.header !== "string" || typeof secret.value !== "string") continue;
     const host = secret.host.toLowerCase();
     if (secrets.some((kept) => kept.host === host)) continue;
-    secrets.push({ host, header: secret.header, value: secret.value });
+    secrets.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount } : {}) });
   }
   return { env: { ...harness.env, CONTEXT_TOKEN: INJECTED_PLACEHOLDER }, secrets };
 }

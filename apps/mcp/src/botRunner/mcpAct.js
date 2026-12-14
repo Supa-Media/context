@@ -48,12 +48,12 @@ export async function toolBotRun(store, raw, session) {
   if (raw.op === "key") return await keyLink(store, raw, session);
   if (raw.op === "secret-link") return await keyLink(store, raw, session, { environment: raw.environment });
   // A network secret is saved in the app alone; the door lists and removes them.
-  if (raw.op === "secret" || raw.op === "urgent") return toolError(`invalid: ${SHAPE}`);
+  if (raw.op === "device-check" || raw.op === "secret" || raw.op === "urgent") return toolError(`invalid: ${SHAPE}`);
   const ask = askOfBody(raw);
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
   if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
-  return toolText(JSON.stringify(answerOf(ask.op, body)));
+  return toolText(JSON.stringify(ask.harness === "codex" ? body : answerOf(ask.op, body)));
 }
 
 /** What the agent is told beside each answer, so it does the next step with the person. */

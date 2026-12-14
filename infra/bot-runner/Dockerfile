@@ -1,4 +1,4 @@
-# One bot run: Claude Code, as a user without root, in a container that lives only for that run.
+# One bot run: Claude Code or Codex, as a user without root, in a container that lives only for that run.
 FROM node:24-trixie-slim
 
 RUN apt-get update \
@@ -16,7 +16,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends gh \
   && apt-get purge -y wget && apt-get autoremove -y \
   && rm -rf /var/lib/apt/lists/*
-RUN npm install -g @anthropic-ai/claude-code@2 && npm cache clean --force
+RUN npm install -g @anthropic-ai/claude-code@2 @openai/codex@0.177.4 && npm cache clean --force
 
 # ── Browser: headless Chromium with Playwright, for screenshot runs of an app the bot serves on localhost ──
 # The browsers go to /opt/pw-browsers, readable by the bot user; the version is pinned so a rebuild is the same image.

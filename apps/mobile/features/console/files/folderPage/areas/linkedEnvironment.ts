@@ -20,6 +20,10 @@ const useQuery: QueryHook = (() => {
  * The environment a secret link names (`?environment=web-app`, `bot_run`'s secret-link), read off the console's
  * address, or null. Global params: the Bots page sits under the route that owns the query.
  */
+export function useLinkedCodex() {
+  return useQuery().connect === "codex";
+}
+
 export function useLinkedEnvironment(): string | null {
   return environmentFromQuery(useQuery().environment);
 }
