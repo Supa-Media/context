@@ -220,3 +220,38 @@ bot panel and MCP manage area setting `bot.helper_limit` select 1–12 concurren
 groups per bot for its next run. Set it to null to restore six. This limit
 controls dispatch only. One group may cover any number of related assignments.
 The platform's physical capacity and the bot's spending limits still apply.
+
+## Changing the managed bot’s model runner (SUPA-227)
+
+The bot stays on Cloudflare. In Setup open Harness, choose Codex and sign in with
+ChatGPT. Enable device login on the account first. Only the person sees the device
+code in Context and enters it on OpenAI’s page. A separate login box runs the
+pinned Codex CLI, with no bot files or grant. The gateway seals its result under
+the owner and bot separately from Claude. The bot box receives placeholders.
+Its outbound intercept authenticates only Codex model discovery and response
+requests. The model list intersects the account catalog with models we can meter.
+Prices estimate the daily limit. No automatic fallback or API key is used.
+
+For the same actions from a trusted, unbound owner grant, use MCP `manage`,
+action `area`, with `args: {bot_run: {bot, op, ...}}`.
+
+- `status` with `harness: "codex"` shows current card settings, active run,
+  connection, previous model and revision. The ordinary status still reports
+  usage. Detailed tool history is in the bot's session notes.
+- `login-start` with `harness: "codex"` returns the bot’s Setup link. Send the
+  person there to connect or reconnect. Never request the code. Recheck status.
+- `models` with `harness: "codex"` lists supported models. Use `test` with
+  harness and model to send one short prompt in a clean box. It uses plan
+  allowance. To restore, test `claude-code` with the previous model.
+- `switch` takes the testId and revision returned by test. They expire in five
+  minutes or on a card edit or credential change. The gateway writes the card
+  conditionally. A running box retains its launch settings. The next launch
+  reads the saved settings and uses the same workspace and inbox.
+- `disconnect` with `harness: "codex"` and the status revision removes the
+  bot's ChatGPT credentials. In-flight calls may finish. Further Codex runs wait
+  until reconnect or a switch back to Claude Code.
+
+Before rollout, prove device sign-in and renewal for an eligible account in staging,
+verify a queued ask across a switch, and check workspace retention on the target
+image. Container snapshots are image-specific. Changing the image during deployment
+has separate consequences from a harness change on a single image.

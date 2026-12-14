@@ -346,3 +346,104 @@ test("run settings parse helper counts from the card, falling back to six", asyn
     assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, 6);
   }
 });
+
+test("Codex login through MCP returns only a link, never the device code",async()=>{
+  const {call,calls,session}=await manualWorld();
+  session.scope="team";
+  const result=await call({bot:"ledger",op:"login-start",harness:"codex"});
+  assert.equal(result.isError,undefined,said(result));
+  assert.match(answer(result).link,/ledger\?connect=codex/);
+  assert.equal(calls.length,0);
+  assert.equal((await call({bot:"ledger",op:"device-check",loginId:"abcdefgh"})).isError,true);
+});
+
+test("Codex settings reject bot-bound grants, unknown models and malformed operations",async()=>{
+  const {call,store}=await manualWorld();
+  store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
+  for(const ask of [{op:"login-start",harness:"codex"},{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
+    assert.equal((await call({bot:"ledger",...ask})).isError,true);
+  }
+});
+
+test("managed switch through MCP preserves the card and Claude key, rejects stale tests and revokes Codex",async t=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey = {current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {connect,openCodex}=await import("../src/botRunner/codexVault.js");
+  const {saveCredential,openCredential}=await import("../src/botRunner/credential.js");
+  const bot="ledger",path="bots/nora/ledger/about.md";
+  const claude="example-claude-"+"x".repeat(30);
+  await saveCredential(store,{bot,billing:"subscription",secret:claude});
+  const access="demo."+Buffer.from(JSON.stringify({exp:Math.ceil(Date.now()/1000)+7200})).toString("base64url")+".x";
+  assert.ok(await connect(store,bot,{access_token:access,refresh_token:"refresh-example-token",account_id:"example"}));
+  assert.equal(await openCodex(store,"other"),null);
+  const rows={models:[{slug:"gpt-5.4",visibility:"list"},{slug:"gpt-5.5",visibility:"hide"}]};
+  t.mock.method(globalThis,"fetch",async url=>{
+    if (String(url).endsWith("/wham/accounts/check")) return Response.json({accounts:[{id:"example",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
+    assert.match(String(url),/^https:\/\/chatgpt.com\/backend-api\/codex\/models/);return Response.json(rows)});
+  let pass=false;
+  store.env.BOT_RUNNER.fetch=async (url,{body})=>{
+    const data=JSON.parse(body);
+    if(url.endsWith("/probe")){
+      assert.equal(data.secret.value,"Bearer "+(data.harness==="codex"?access:claude));
+      assert.doesNotMatch(JSON.stringify(data.env),/example-claude|demo\./);
+      return Response.json({ok:pass});
+    }
+    return Response.json({state:"running",active:{harness:"claude-code",model:"claude-sonnet-5-5"}});
+  };
+  const ask=async data=>{
+    const result=await call({bot,...data});
+    assert.equal(result.isError,undefined,said(result));
+    assert.doesNotMatch(said(result),/example-claude|demo\.|refresh-example/);
+    return answer(result);
+  };
+  const test={op:"test",harness:"codex",model:"gpt-5.4"};
+  assert.deepEqual((await ask({op:"models",harness:"codex"})).models,["gpt-5.4"]);
+  assert.equal((await call({bot,...test})).isError,true);
+  assert.equal(await (await store.get(path)).text(),CARD);
+  pass=true;
+  const apply=({revision,testId})=>({op:"switch",revision,testId});
+  const stale=apply(await ask(test));
+  await store.put(path,CARD+"\nKeep this.\n");
+  assert.equal((await call({bot,...stale})).isError,true);
+  const fresh=apply(await ask(test));
+  assert.equal((await ask(fresh)).current.harness,"codex");
+  assert.equal((await call({bot,...fresh})).isError,true);
+  const status=await ask({op:"status",harness:"codex"});
+  assert.equal(status.active.harness,"claude-code");
+  assert.equal(status.current.model,"gpt-5.4");
+  await ask({op:"disconnect",harness:"codex",revision:status.revision});
+  assert.equal(await openCodex(store,bot),null);
+  const restored=await ask(apply(await ask({op:"test",harness:"claude-code",model:status.previous})));
+  assert.equal(restored.current.harness,"claude-code");
+  assert.equal((await openCredential(store,bot)).token,claude);
+  assert.match(await (await store.get(path)).text(),/Keep this/);
+});
+
+test("ChatGPT token rotation stays sealed, isolated, and loses to disconnect", async () => {
+  const {store}=await manualWorld();
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {connect,connection,openCodex,disconnect}=await import("../src/botRunner/codexVault.js");
+  const bot="ledger", creds={access_token:"expired-example-access",refresh_token:"first-example-refresh",account_id:"demo"};
+  await connect(store,bot,creds);
+  const fresh="demo."+Buffer.from(JSON.stringify({exp:Math.ceil(Date.now()/1000)+7200})).toString("base64url")+".test";
+  let rotations=0;
+  const fetcher=async(url,init)=>{
+    if(url.endsWith("/accounts/check")) return Response.json({accounts:[{id:"demo",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
+    assert.equal(JSON.parse(init.body).refresh_token,creds.refresh_token);
+    rotations++;
+    return Response.json({access_token:fresh,refresh_token:"new-example-refresh"});
+  };
+  assert.equal((await openCodex(store,bot,fetcher)).token,fresh);
+  assert.equal((await openCodex(store,bot,fetcher)).route,"us");
+  assert.equal(rotations,1);
+  store.actor.userId="other";
+  assert.equal(await openCodex(store,bot,fetcher),null);
+  store.actor.userId="user";
+  await connect(store,bot,creds);
+  assert.equal(await openCodex(store,bot,async(...args)=>{
+    await disconnect(store,await connection(store,bot));
+    return fetcher(...args);
+  }),null);
+  assert.equal(await openCodex(store,bot,fetcher),null);
+});

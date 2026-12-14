@@ -80,6 +80,33 @@ describe("the gateway's answers", () => {
   });
 });
 
+test("Setup keeps Claude active until a successful Codex test is applied", async () => {
+  const io = fakeIO(status("idle",0));
+  const operations:string[] = [];
+  const saved = runSettings({...CARD,harness:"codex",model:"gpt-5.4-mini",billing:"subscription"});
+  const {container,writes} = await panel({run:{...io,managed:async data=>{
+    operations.push(String(data.op));
+    if(data.op==="status") return {revision:"r1",connected:true};
+    if(data.op==="models") return {models:["gpt-5.4","gpt-5.4-mini"]};
+    if(data.op==="test") {
+      expect(data.model).toBe("gpt-5.4-mini");
+      return {testId:"demo",revision:"r1"};
+    }
+    expect(data.testId).toBe("demo");
+    return {current:saved};
+  }}});
+  await press(one("bot-run-row-harness",container));
+  await press(one("managed-model-gpt-5.4-mini",container));
+  await press(one("managed-apply",container));
+  expect(one("bot-run-value-harness",container).textContent).toBe("Claude Code");
+  await press(one("managed-apply",container));
+  expect(one("bot-run-value-harness",container).textContent).toBe("Codex");
+  expect(one("bot-run-value-model",container).textContent).toBe("GPT-5.4 mini");
+  expect(one("bot-run-value-billing",container).textContent).toBe("ChatGPT subscription");
+  expect(operations).toEqual(["status","models","test","switch"]);
+  expect(writes).toEqual([]);
+});
+
 describe("spend, in dollars only", () => {
   test("a subscription's spend is estimated; a raise is today's only", () => {
     const run = runSettings(CARD);
@@ -91,7 +118,7 @@ describe("spend, in dollars only", () => {
     expect(spendOf({ ...run, billing: "anthropic-key" }, now!).of).toBe("of $10 today");
   });
 
-  test("Runs on refuses Cloudflare for any harness but Claude Code", () => {
+  test("Runs on refuses unsupported Cloudflare harnesses", () => {
     const run = runSettings({ ...CARD, runs_on: "self-hosted" });
     expect(runEdit(run, { harness: "hermes", runsOn: "cloudflare" })).toHaveProperty("error");
     expect(runEdit(run, { runsOn: "cloudflare" })).toEqual({ changes: [["runs_on", "cloudflare"]] });
@@ -226,7 +253,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted", harness: "hermes" } });
     await press(one("bot-run-row-runs_on", container));
     expect(one("bot-run-runs-on-cloudflare", container).getAttribute("aria-disabled")).toBe("true");
-    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context managed runs Claude Code only for now");
+    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context runs Claude Code and Codex");
   });
 
   test("a new key goes to the gateway, never to the card", async () => {

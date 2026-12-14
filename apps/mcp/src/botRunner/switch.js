@@ -1,0 +1,171 @@
+import shared from "../../../../packages/shared/src/botRunner.cjs";
+import links from "../../../../packages/shared/src/noteAppLink.cjs";
+import { noteProperties } from "../lists/properties.js";
+import { setNoteProperty } from "../lists/setProperty.js";
+import { loadPrivacyState } from "../privacy/state.js";
+import { openNote } from "../tools/notes/setArea.js";
+import { toolWriteNote } from "../tools/notes/write.js";
+import { availableModels, connect, connection, disconnect, openCodex, rememberProbe } from "./codexVault.js";
+import { harnessInjection, openCredential } from "./credential.js";
+import { callRunner } from "./runnerClient.js";
+
+const ok = (data) => [data, 200];
+const refuse = (message) => [{ error: "refused", message }, 409];
+const stale = () => refuse("Setup changed. Open the bot again and retest.");
+const signIn = () => refuse("Connect ChatGPT in the bot’s Setup and try again.");
+const fields = {
+  models: ["harness"],
+  test: ["harness", "model"],
+  switch: ["testId", "revision"],
+  disconnect: ["harness", "revision"],
+  "login-start": ["harness"],
+  "device-check": ["loginId"],
+  status: ["loginId", "harness"],
+};
+export function isSwitchAsk(a) {
+  return (
+    ["models", "test", "switch", "disconnect", "device-check"].includes(a.op) ||
+    a.harness !== undefined ||
+    (a.op === "status" && a.loginId !== undefined)
+  );
+}
+export function validSwitchAsk(a) {
+  const keys = fields[a.op];
+  if (!Array.isArray(keys) || Object.keys(a).some((k) => !["bot", "op", ...keys].includes(k))) return false;
+  if (["switch", "disconnect"].includes(a.op) && (typeof a.revision !== "string" || !a.revision || a.revision.length > 512)) return false;
+  if (a.op === "switch") return typeof a.testId === "string" && /^[a-f0-9-]{36}$/.test(a.testId);
+  if (a.op === "device-check" || (a.op === "status" && a.loginId !== undefined))
+    return typeof a.loginId === "string" && /^[a-f0-9-]{8,64}$/.test(a.loginId);
+  if (a.op === "test") return shared.CLOUD_HARNESSES.includes(a.harness) && typeof a.model === "string" && !!shared.modelOf(a.model);
+  return a.harness === "codex";
+}
+
+// Edit only runner settings. Retain the previous Claude billing and model, including DeepSeek.
+export function switchedCard(text, target) {
+  const p = noteProperties(text);
+  const current = shared.runSettings(p);
+  const changes = { harness: target.harness, model: target.model, billing: target.billing };
+  if (target.harness === "codex" && current.harness !== "codex") {
+    changes.claude_model = current.model;
+    changes.claude_billing = current.billing;
+  }
+  for (const [name, value] of Object.entries(changes)) {
+    const next = setNoteProperty(text, name, value);
+    if (next.error) return null;
+    text = next.text;
+  }
+  return text;
+}
+
+export async function switchAct(ask, store, session, env, card, person) {
+  const { bot, op, harness, model } = ask;
+  const { userId: owner, workspaceId } = store.actor;
+  const where = { workspaceId, bot };
+  if (!owner || !card?.mine || !shared.runsOnCloudflare(card.props)) return refuse("Choose one of your Context-managed bots.");
+  const privacy = await loadPrivacyState(store);
+  if (privacy.error) return stale();
+  const args = [store, session.scope, privacy.rules, privacy.overrides];
+  const note = await openNote(...args, card.path);
+  if (!note.etag || !note.body) return stale();
+  const revision = note.etag;
+  const p = noteProperties(note.body);
+  if (!shared.runsOnCloudflare(p) || ["belongs_to", "mail_name", "harness", "model", "billing"].some((k) => p[k] !== card.props[k]))
+    return stale();
+  const current = shared.runSettings(p);
+  const entry = await connection(store, bot);
+  const connected = !!entry && !entry.meta.codex.off;
+  const previous = current.harness === "codex" ? p.claude_model : current.model;
+  const billing = current.harness === "codex" ? p.claude_billing : current.billing;
+  if (op === "status") {
+    const status = await callRunner(env, "/status", where);
+    return ok({
+      connected,
+      revision,
+      previous,
+      current,
+      active: status?.active ?? null,
+      state: connected ? "connected" : "disconnected",
+      lastError: status?.lastError ?? null,
+    });
+  }
+  if (op === "login-start") {
+    if (!person) {
+      const page = card.path.replace(/\/[^/]+$/, "");
+      if (!store.appOrigin || !session.workspaceSlug) return signIn();
+      return ok({
+        link: links.noteLinkUrl(store.appOrigin, session.workspaceSlug, page) + "?connect=codex",
+        next: "Open Setup → Harness → Codex. The owner signs in there. Check status with harness codex. Never ask for a code.",
+      });
+    }
+    const started = await callRunner(env, "/codex/start", { ...where, owner }, { timeoutMs: 65000 });
+    if (!started?.code || !started.loginId) return refuse("ChatGPT sign-in didn’t start. Try again.");
+    return ok({ code: started.code, loginId: started.loginId, url: "https://auth.openai.com/codex/device" });
+  }
+  if (op === "device-check") {
+    if (!person) return refuse("Finish sign-in in Context.");
+    const result = await callRunner(env, "/codex/check", { ...where, owner, loginId: ask.loginId });
+    if (result?.state === "pending") return ok({ state: "pending" });
+    if (result?.state !== "connected" || !(await connect(store, bot, result)))
+      return refuse("Sign-in ended. Enable device login in ChatGPT and try again.");
+    if (current.harness === "codex") await callRunner(env,"/next-run",where);
+    return ok({ state: "connected" });
+  }
+  if (op === "disconnect") {
+    if (revision !== ask.revision || !connected || !(await disconnect(store, entry))) return stale();
+    if (current.harness === "codex") await callRunner(env,"/next-run",where);
+    return ok({ ok: true });
+  }
+  if (op === "switch") {
+    const probe = entry?.meta.probe;
+    if (
+      !probe ||
+      probe.testId !== ask.testId ||
+      probe.revision !== revision ||
+      ask.revision !== revision ||
+      probe.path !== card.path ||
+      probe.until <= Date.now()
+    )
+      return stale();
+    if (probe.harness === "claude-code") {
+      const key = await openCredential(store, bot);
+      if (!key || key.billing !== probe.billing || (await fingerprint(key.token)) !== probe.key) return stale();
+    } else if (!connected) return stale();
+    const content = switchedCard(note.body, probe);
+    if (!content) return stale();
+    const written = await toolWriteNote(...args, { path: card.path, content, expected_etag: revision });
+    if (written.isError) return stale();
+    const handoff = await callRunner(env,"/next-run",where);
+    return ok({ ok: true, current: shared.runSettings(noteProperties(content)),
+      ...(handoff?.ok ? {} : {warning:"Saved. The runner couldn’t confirm the handoff. Check its activity."}) });
+  }
+  const codex = harness === "codex";
+  const auth = codex ? await openCodex(store, bot) : await openCredential(store, bot);
+  if (codex && !auth) return signIn();
+  if (!codex && (!auth || model !== previous || auth.billing !== billing))
+    return refuse("Reconnect the previous Claude Code account first.");
+  if (codex) {
+    const models = await availableModels(auth);
+    if (!models.length) return refuse("No supported models were available. Reconnect ChatGPT or check your plan.");
+    if (op === "models") return ok({ models });
+    if (!models.includes(model)) return refuse("Choose a model available on this ChatGPT plan.");
+  }
+  if (!entry || (codex && auth.version !== entry.meta.codex.version)) return stale();
+  const result = await callRunner(env, "/probe", { ...where, model, harness, ...harnessInjection(auth, model) }, { timeoutMs: 80000 });
+  if (!result?.ok) return refuse("The test failed. Check access and usage limits. Your bot is unchanged.");
+  const testId = crypto.randomUUID();
+  const probe = {
+    testId,
+    revision,
+    harness,
+    model,
+    path: card.path,
+    billing: auth.billing,
+    until: Date.now() + 300000,
+    key: codex ? null : await fingerprint(auth.token),
+  };
+  return (await rememberProbe(store, entry, probe)) ? ok({ testId, revision, harness, model }) : stale();
+}
+
+async function fingerprint(value) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))).join(".");
+}

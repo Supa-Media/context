@@ -27,6 +27,7 @@
  * card line is, so an agent sets them the same way.
  */
 
+import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
@@ -74,6 +75,7 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
@@ -175,6 +177,11 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
+
+  if (isSwitchAsk(ask)) {
+    if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,card)))) return [{error:"forbidden"},403];
+    return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
+  }
 
   const manual = (MANUAL_OPS.has(ask.op) || ask.op === "status") && hasScope(session, SCOPE_WRITE) && card?.mine === true &&
     botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug) &&

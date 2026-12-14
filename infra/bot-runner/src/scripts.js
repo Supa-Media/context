@@ -17,6 +17,8 @@ const { repoOf, validVariableKey } = botEnvironment;
 
 /** The bot's user in the image (Dockerfile); `exec` needs both ids, or it runs as root. */
 export const BOT_USER = "1000:1000";
+import { CODEX, codexSetup } from "./codex.js";
+
 export const HOME = "/home/bot";
 export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 const RUN_DIR = "/tmp/run";
@@ -190,6 +192,7 @@ export function runEnvOf(run, extra) {
     ...(run?.env && typeof run.env === "object" ? run.env : {}),
     NODE_EXTRA_CA_CERTS: CLOUDFLARE_CA,
     SSL_CERT_FILE: SYSTEM_BUNDLE,
+    CODEX_CA_CERTIFICATE: SYSTEM_BUNDLE,
     REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
     REPOS: repos.join("\n"),
@@ -225,7 +228,7 @@ export function prepareErrorOf(text) {
  * (JSON lines) and exit code under `/tmp/run`. The asks already waiting (`ITEMS`, JSON lines) go into its inbox first,
  * as any later mail does.
  */
-export function runCommand() {
+export function runCommand(harness = "claude-code") {
   const script = [
     "set -u",
     `rm -rf ${RUN_DIR} && mkdir -p ${INBOX} ${RUN_DIR}/taken && cd ${HOME}/work`,
@@ -250,6 +253,10 @@ export function runCommand() {
     '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/run/work start) || status=failed; fi',
     '  if [ "$status" = pending ]; then',
     PREPARE.split("\n").map((line) => `  ${line}`).join("\n"),
+    harness === "codex" ? [
+      codexSetup(true),
+      `timeout --kill-after=30 ${RUN_SECONDS} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`,
+    ].join("\n") :
     `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
       ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
       ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`,
@@ -312,8 +319,8 @@ export function pollCommand() {
  * transcript is read from too); the result is its last `result` line.
  */
 export function resultCommand() {
-  const read = `const o=require("fs").readFileSync("${RUN_DIR}/out.jsonl","utf8").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&r.type==="result").pop()??{};` +
-    `console.log(JSON.stringify({usage:o.usage??null,subtype:o.subtype??null,is_error:o.is_error===true,num_turns:o.num_turns??null}))`;
+  const read = `const o=require("fs").readFileSync("${RUN_DIR}/out.jsonl","utf8").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
+    `console.log(JSON.stringify({usage:o.usage??null,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
   return ["bash", "-c", `node -e '${read}' 2>/dev/null || echo '{}'`];
 }
 

@@ -12,7 +12,11 @@ const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "f
 const MAX_BYTES = 4096;
 
 const KEYS = {
+  "/codex/start": ["workspaceId", "bot", "owner"],
+  "/codex/check": ["workspaceId", "bot", "owner", "loginId"],
+  "/probe": ["workspaceId", "bot", "model", "secret", "env", "harness"],
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
+  "/next-run": ["workspaceId","bot"],
   "/status": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
@@ -33,7 +37,7 @@ function itemOf(value) {
 /** The ask for `path`, or null. */
 export function askOf(path, text) {
   const keys = KEYS[path];
-  if (!keys || typeof text !== "string" || text.length === 0 || text.length > MAX_BYTES) return null;
+  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/probe" ? 24576 : MAX_BYTES)) return null;
   let body;
   try {
     body = JSON.parse(text);
@@ -45,6 +49,17 @@ export function askOf(path, text) {
   if (typeof body.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId)) return null;
   if (typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   const ask = { workspaceId: body.workspaceId, bot: body.bot };
+  if (path === "/codex/start" || path === "/codex/check") {
+    if (typeof body.owner !== "string" || !WORKSPACE.test(body.owner)) return null;
+    if (path === "/codex/check" && (typeof body.loginId !== "string" || !LOGIN_ID.test(body.loginId))) return null;
+    return body;
+  }
+  if (path === "/probe") {
+    if (!["codex","claude-code"].includes(body.harness) || typeof body.model !== "string" || !/^[a-z0-9.-]{1,64}$/.test(body.model)) return null;
+    if (!body.env || typeof body.env !== "object" || !["chatgpt.com","api.anthropic.com","api.deepseek.com"].includes(body.secret?.host)) return null;
+    if ((body.harness === "codex") !== Boolean(body.secret.codexAccount)) return null;
+    return body;
+  }
   if (path === "/deliver") {
     if (typeof body.owner !== "string" || !HANDLE.test(body.owner)) return null;
     const item = itemOf(body.item);
