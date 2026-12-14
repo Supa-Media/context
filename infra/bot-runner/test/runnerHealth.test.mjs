@@ -304,3 +304,27 @@ test("explicit unresolved marker schedules another check in the configured windo
   assert.ok(bot.alarm() >= before + 300000 && bot.alarm() <= Date.now() + 300000);
   await bot.settle();
 });
+
+test("switch keeps a running box intact but parks subsequent mail for the next launch", async () => {
+  const bot = fake();
+  bot.data.set("state","running");
+  bot.data.set("run",{harness:"claude-code",model:"claude-sonnet-5-5",asks:[],startedAt:Date.now()});
+  bot.runner.ctx.container.running = true;
+  let forwarded = 0;
+  bot.runner.ctx.container.exec = async () => { forwarded++; return {exitCode:0}; };
+  await bot.runner.nextRun();
+  await deliver(bot.runner);
+  assert.equal(forwarded,0);
+  assert.equal(bot.data.get("queue").length,1);
+  assert.equal(bot.data.get("state"),"running");
+  assert.equal((await bot.runner.status()).active.harness,"claude-code");
+});
+
+test("missing ChatGPT credentials keep queued work for reconnect", async ()=>{
+  const bot = fake({start:()=>({skip:"codex unavailable"})});
+  await deliver(bot.runner);
+  await bot.runner.alarm();
+  assert.equal(bot.data.get("queue").length,1);
+  assert.equal(bot.data.get("state"),"waiting");
+  assert.match(bot.data.get("lastError"),/Reconnect ChatGPT/);
+});

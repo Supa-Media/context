@@ -19,6 +19,7 @@ import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 
 export interface SetupAnswer {
   error?: string;
+  warning?: string;
   previous?: string;
   connected?: boolean;
   revision?: string;

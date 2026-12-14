@@ -16,6 +16,7 @@ const KEYS = {
   "/codex/check": ["workspaceId", "bot", "owner", "loginId"],
   "/probe": ["workspaceId", "bot", "model", "secret", "env", "harness"],
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
+  "/next-run": ["workspaceId","bot"],
   "/status": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],

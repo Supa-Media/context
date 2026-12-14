@@ -2,6 +2,7 @@
 // on model requests. The ephemeral home is swept with the run, outside ~/work.
 export function codexSetup(withContext) {
   return [
+    "unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN OPENAI_BASE_URL CODEX_APP_SERVER_LOGIN_CLIENT_ID CODEX_REFRESH_TOKEN_URL_OVERRIDE",
     "export CODEX_HOME=/tmp/run/codex",
     'mkdir -p "$CODEX_HOME" || exit 1',
     "node <<'CODEX_SETUP'",

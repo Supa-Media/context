@@ -192,6 +192,7 @@ export function runEnvOf(run, extra) {
     ...(run?.env && typeof run.env === "object" ? run.env : {}),
     NODE_EXTRA_CA_CERTS: CLOUDFLARE_CA,
     SSL_CERT_FILE: SYSTEM_BUNDLE,
+    CODEX_CA_CERTIFICATE: SYSTEM_BUNDLE,
     REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
     REPOS: repos.join("\n"),

@@ -30,9 +30,11 @@ test("Codex transcript excludes private reasoning and arguments", () => {
   assert.doesNotMatch(JSON.stringify(events), /private/);
 });
 test("Codex credential limited to model calls", async () => {
-  const props = { host: "chatgpt.com", header: "Authorization", value: "Bearer test", codexAccount: "demo" };
+  const props = { host: "chatgpt.com", header: "Authorization", value: "Bearer test", codexAccount: "demo", route:"us" };
   const call = (path, method) =>
     injectFetch(new Request("https://chatgpt.com" + path, { method }), props, (req) => new Response(req.headers.get("chatgpt-account-id")));
+  const discovery = await (await call("/backend-api/wham/accounts/check","GET")).json();
+  assert.deepEqual(discovery.accounts,[{id:"injected",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]);
   assert.equal((await call("/backend-api/me", "GET")).status, 403);
   assert.equal(await (await call("/backend-api/codex/responses", "POST")).text(), "demo");
 });

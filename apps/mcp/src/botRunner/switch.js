@@ -107,10 +107,12 @@ export async function switchAct(ask, store, session, env, card, person) {
     if (result?.state === "pending") return ok({ state: "pending" });
     if (result?.state !== "connected" || !(await connect(store, bot, result)))
       return refuse("Sign-in ended. Enable device login in ChatGPT and try again.");
+    if (current.harness === "codex") await callRunner(env,"/next-run",where);
     return ok({ state: "connected" });
   }
   if (op === "disconnect") {
     if (revision !== ask.revision || !connected || !(await disconnect(store, entry))) return stale();
+    if (current.harness === "codex") await callRunner(env,"/next-run",where);
     return ok({ ok: true });
   }
   if (op === "switch") {
@@ -132,7 +134,9 @@ export async function switchAct(ask, store, session, env, card, person) {
     if (!content) return stale();
     const written = await toolWriteNote(...args, { path: card.path, content, expected_etag: revision });
     if (written.isError) return stale();
-    return ok({ ok: true, current: shared.runSettings(noteProperties(content)) });
+    const handoff = await callRunner(env,"/next-run",where);
+    return ok({ ok: true, current: shared.runSettings(noteProperties(content)),
+      ...(handoff?.ok ? {} : {warning:"Saved. The runner couldn’t confirm the handoff. Check its activity."}) });
   }
   const codex = harness === "codex";
   const auth = codex ? await openCodex(store, bot) : await openCredential(store, bot);

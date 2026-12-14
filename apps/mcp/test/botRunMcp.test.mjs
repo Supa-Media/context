@@ -378,7 +378,9 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   assert.ok(await connect(store,bot,{access_token:access,refresh_token:"refresh-example-token",account_id:"example"}));
   assert.equal(await openCodex(store,"other"),null);
   const rows={models:[{slug:"gpt-5.4",visibility:"list"},{slug:"gpt-5.5",visibility:"hide"}]};
-  t.mock.method(globalThis,"fetch",async url=>{assert.match(String(url),/^https:\/\/chatgpt.com\/backend-api\/codex\/models/);return Response.json(rows)});
+  t.mock.method(globalThis,"fetch",async url=>{
+    if (String(url).endsWith("/wham/accounts/check")) return Response.json({accounts:[{id:"example",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
+    assert.match(String(url),/^https:\/\/chatgpt.com\/backend-api\/codex\/models/);return Response.json(rows)});
   let pass=false;
   store.env.BOT_RUNNER.fetch=async (url,{body})=>{
     const data=JSON.parse(body);
@@ -416,4 +418,32 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   assert.equal(restored.current.harness,"claude-code");
   assert.equal((await openCredential(store,bot)).token,claude);
   assert.match(await (await store.get(path)).text(),/Keep this/);
+});
+
+test("ChatGPT token rotation stays sealed, isolated, and loses to disconnect", async () => {
+  const {store}=await manualWorld();
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {connect,connection,openCodex,disconnect}=await import("../src/botRunner/codexVault.js");
+  const bot="ledger", creds={access_token:"expired-example-access",refresh_token:"first-example-refresh",account_id:"demo"};
+  await connect(store,bot,creds);
+  const fresh="demo."+Buffer.from(JSON.stringify({exp:Math.ceil(Date.now()/1000)+7200})).toString("base64url")+".test";
+  let rotations=0;
+  const fetcher=async(url,init)=>{
+    if(url.endsWith("/accounts/check")) return Response.json({accounts:[{id:"demo",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
+    assert.equal(JSON.parse(init.body).refresh_token,creds.refresh_token);
+    rotations++;
+    return Response.json({access_token:fresh,refresh_token:"new-example-refresh"});
+  };
+  assert.equal((await openCodex(store,bot,fetcher)).token,fresh);
+  assert.equal((await openCodex(store,bot,fetcher)).route,"us");
+  assert.equal(rotations,1);
+  store.actor.userId="other";
+  assert.equal(await openCodex(store,bot,fetcher),null);
+  store.actor.userId="user";
+  await connect(store,bot,creds);
+  assert.equal(await openCodex(store,bot,async(...args)=>{
+    await disconnect(store,await connection(store,bot));
+    return fetcher(...args);
+  }),null);
+  assert.equal(await openCodex(store,bot,fetcher),null);
 });

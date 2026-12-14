@@ -47,6 +47,7 @@ export default {
         return json(path === "/codex/start" ? await login.deviceStart() : await login.deviceCheck(ask.loginId));
       }
       if (path === "/deliver") return json(await objectOf(env, name).deliver(ask));
+      if (path === "/next-run") return json(await objectOf(env,name).nextRun());
       if (path === "/status") return json(await objectOf(env, name).status());
       if (path === "/reset") return json(await objectOf(env, name).reset());
       if (path === "/raise") return json(await objectOf(env, name).raise(ask));

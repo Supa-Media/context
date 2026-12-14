@@ -106,7 +106,7 @@ export function ManagedHarness({
     if (answer?.current) {
       onSaved(answer.current);
       setInfo({ ...info, current: answer.current });
-      setDone(HARNESS_LABEL[answer.current.harness] + " · " + labelOf(answer.current.model) + " on the next run.");
+      setDone(answer.warning ?? HARNESS_LABEL[answer.current.harness] + " · " + labelOf(answer.current.model) + " on the next run.");
     }
   }
   async function disconnect() {

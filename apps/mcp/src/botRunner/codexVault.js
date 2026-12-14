@@ -89,14 +89,25 @@ export async function openCodex(store, bot, fetcher = fetch) {
     });
     if (!saved.written) return null;
   }
-  return { billing: "subscription", token, codexAccount: old.account_id, version: entry.meta.codex.version };
+  // The CLI discovers workspace routing before every session. Keep unrelated
+  // memberships outside the box. Refuse origins our outbound policy cannot serve.
+  const check = await fetcher("https://chatgpt.com/backend-api/wham/accounts/check", {
+    redirect: "error", signal: AbortSignal.timeout(10000),
+    headers: { Authorization: "Bearer " + token, "ChatGPT-Account-Id": old.account_id },
+  });
+  if (!check.ok) return null;
+  const { accounts } = await check.json();
+  const account = accounts?.find(a => a.id === old.account_id);
+  const route = account?.account_routing_override;
+  if (account?.workspace_backend_origin?.replace(/\/$/, "") !== "https://chatgpt.com" || !["NO_CONSTRAINT", "us", "us_cr"].includes(route)) return null;
+  return { billing: "subscription", token, codexAccount: old.account_id, route, version: entry.meta.codex.version };
 }
 
 export async function availableModels(auth, fetcher = fetch) {
   const response = await fetcher("https://chatgpt.com/backend-api/codex/models?client_version=0.177.4", {
     redirect: "error",
     signal: AbortSignal.timeout(12000),
-    headers: { Authorization: "Bearer " + auth.token, "ChatGPT-Account-Id": auth.codexAccount },
+    headers: { Authorization: "Bearer " + auth.token, "ChatGPT-Account-Id": auth.codexAccount, ...(auth.route === "NO_CONSTRAINT" ? {} : {"x-openai-account-routing-override":auth.route}) },
   });
   if (!response.ok) return [];
   const { models } = await response.json();

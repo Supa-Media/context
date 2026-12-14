@@ -35,7 +35,7 @@ export function secretsOf(run) {
     if (typeof secret.header !== "string" || !HEADER.test(secret.header) || FORBIDDEN_HEADERS.has(secret.header.toLowerCase())) continue;
     const host = hostOf(secret.host);
     if (host === null || host.startsWith("*.") || kept.some((each) => each.host === host)) continue;
-    kept.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount } : {}) });
+    kept.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount, route: secret.route } : {}) });
   }
   return kept;
 }
@@ -93,6 +93,13 @@ export async function injectFetch(request, props, fetcher = fetch) {
   if (!props || url.protocol !== "https:" || url.hostname.toLowerCase().replace(/\.$/, "") !== props.host || url.port !== "") return refuse();
   const headers = new Headers(request.headers);
   if (props.codexAccount) {
+    if (!["NO_CONSTRAINT", "us", "us_cr"].includes(props.route)) return refuse();
+    if (request.method === "GET" && url.pathname === "/backend-api/wham/accounts/check") {
+      return Response.json({ accounts: [{ id: "injected", workspace_backend_origin: "https://chatgpt.com", account_routing_override: props.route }] });
+    }
+    headers.delete("x-openai-account-routing-override");
+    if (props.route !== "NO_CONSTRAINT") headers.set("x-openai-account-routing-override", props.route);
+    if (request.method === "GET" && url.pathname === "/backend-api/codex/responses") return new Response(null, { status: 426 });
     // A ChatGPT sign-in must never authorize general account or conversation endpoints.
     const allowed = request.method === "GET" ? ["models"] : request.method === "POST" ? ["responses", "responses/compact"] : [];
     if (!allowed.some((path) => url.pathname === "/backend-api/codex/" + path) || request.headers.has("upgrade")) return refuse();

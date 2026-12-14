@@ -158,7 +158,18 @@ export class BotRunner extends DurableObject {
     });
   }
 
+  // Signal a settings change even if a box is still starting. New mail belongs
+  // to the next launch. Existing asks can finish in the original box.
+  nextRun() {
+    return this.#handoff(async () => {
+      await this.storage.put("generation", crypto.randomUUID());
+      if (await this.read("state") === "waiting") await this.storage.setAlarm(Date.now());
+      return { ok: true };
+    });
+  }
+
   async #forward(run, queue) {
+    if ((run.generation ?? null) !== await this.read("generation")) return false;
     let asks = run.asks ?? [];
     const pending = [];
     for (const item of queue) {
@@ -292,6 +303,7 @@ export class BotRunner extends DurableObject {
   async startRun(who, queue) {
     const ledger = ledgerFor(await this.read("ledger"));
     await this.storage.put("ledger", ledger);
+    const generation = await this.read("generation");
     const answer = await this.gateway("/runner/start", {
       ...who,
       spentUsd: ledger.spentUsd,
@@ -371,7 +383,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { unified, startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs, note: opened.note };
+    const kept = { generation, unified, startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs, note: opened.note };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
