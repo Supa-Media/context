@@ -61,6 +61,7 @@ const HEALTH: Record<string, RunHealth> = {
 };
 const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: number, tokensOut: number, ends: string | null, health: RunHealth = { ok: true }, keptAt: number | null = null): RunStatus => ({
   on: true,
+  manual: true,
   run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });

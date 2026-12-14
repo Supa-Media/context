@@ -101,7 +101,7 @@ describe("spend, in dollars only", () => {
 });
 
 describe("the panel", () => {
-  test("only a pilot owner sees Wake now, and the request goes once", async () => {
+  test("an owner with manual controls sees Wake now, and the request goes once", async () => {
     const live = status("idle", 1);
     if (!live.on) throw new Error();
     const io = fakeIO({ ...live, manual: true });
