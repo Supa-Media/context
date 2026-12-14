@@ -25,7 +25,7 @@ export function stillOwed(sql, bot, at) {
   return sql.exec(eligible + " AND q.bot = ? LIMIT 1", at - BOT_INBOX_KEPT_MS, bot).toArray().length > 0;
 }
 
-/** The first successful open after enabling the pilot adds one normal batched
+/** The first successful open after enabling the unified inbox adds one normal batched
  * signal per eligible managed bot. The workspace marker and wakes commit together.
  * The existing runner gate still enforces pauses, budget and the bound bot's access.
  */
