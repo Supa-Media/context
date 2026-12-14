@@ -216,7 +216,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   ];
 
   return (
-    <View style={[styles.panel, { width }]} testID="bot-panel">
+    <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
       {back === undefined ? null : (
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
           <Icon name="chevronLeft" size={20} color={colors.text} />
