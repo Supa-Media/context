@@ -318,7 +318,18 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     const behind = op === BINDING_OPS.OPEN ? await waitForMarks(store.marks ?? null) : false;
     const opened = serveBindingCall(store, op, fields, ACCESS_HOMES.OBJECT, { behind });
     // How long the open waited for a mark's push, for the gateway's log line (`sessionStore.js` `openBinding`).
-    if (opened !== null && op === BINDING_OPS.OPEN && opened.ok) return Response.json({ ...(await opened.json()), waitedMs: Date.now() - waitStarted });
+    if (opened !== null && op === BINDING_OPS.OPEN && opened.ok) {
+      const binding = await opened.json();
+      if (!behind && binding.member === true && fields.runnerWorkspace) {
+        try {
+          store.bootstrapDocs?.(fields.runnerWorkspace);
+        } catch {
+          // Rollback leaves the next open free to retry. Never block workspace access.
+          console.log(JSON.stringify({ event: "doc_bootstrap_failed" }));
+        }
+      }
+      return Response.json({ ...binding, waitedMs: Date.now() - waitStarted });
+    }
     if (opened !== null) return opened;
     // The grant rows and the rules rendered from them (`serveAccess.js`).
     const access = accessCall(store, op, fields);

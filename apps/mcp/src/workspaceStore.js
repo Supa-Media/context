@@ -21,6 +21,8 @@
  * in tables of their own, answered to a call that names the person.
  */
 
+import { bootstrapDocs } from "./workspaceStore/bootstrapDocs.js";
+import { runnerBound } from "./botRunner/runnerClient.js";
 import { unifiedInbox } from "./botRunner/unified.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { viaRunner } from "./botRunner/deliver.js";
@@ -240,6 +242,10 @@ export class WorkspaceStore {
     const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
     const unified = (bot) => unifiedInbox(this.env, rows.runnerWorkspace()) && botRunner.runsOnCloudflare(runnerCards(bot)?.props ?? {});
     store.unifiedInbox = unified;
+    store.bootstrapDocs = (slug) => {
+      if (!unifiedInbox(this.env, slug) || slug !== rows.runnerWorkspace() || !runnerBound(this.env)) return;
+      if (bootstrapDocs(store)) this.tex().arm();
+    };
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
