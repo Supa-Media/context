@@ -52,7 +52,7 @@ const PEOPLE = new Map([
 ]);
 
 function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
-  const { sql } = durableSqlite();
+  const { sql, transact } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
   const files = new Map();
@@ -84,7 +84,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
     files.set(path, text);
     return watch.saved({ path, text });
   };
-  return { sql, inbox, watch, save, files, rows, flag, tick: (ms) => (clock += ms) };
+  return { sql, transact, inbox, watch, save, files, rows, flag, tick: (ms) => (clock += ms) };
 }
 
 const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
@@ -432,4 +432,115 @@ test("a late response cannot erase a newer version, and rollback cancels retries
   tick(120000);
   inbox.states.run();
   assert.equal(calls.length, 2);
+});
+
+test("exhausted doc wakes report one anonymous event and preserve the assignment", { skip }, async (t) => {
+  const events = [];
+  let calls = 0;
+  const runner = {
+    managed: () => true,
+    signal: async () => {
+      calls++;
+      throw Error("sensitive transport detail");
+    },
+  };
+  const { save, inbox, tick } = world({ runner });
+  save(sheet("code,Code complete,blocking,Workhorse,,,active,,,,"));
+  t.mock.method(console, "log", (line) => events.push(JSON.parse(line)));
+  for (let i = 0; i < 9; i++) {
+    inbox.states.run();
+    await new Promise((done) => setImmediate(done));
+    tick(32 * 60 * 1000);
+  }
+  assert.equal(calls, 7);
+  assert.deepEqual(events, [{ event: "doc_wake_exhausted", attempts: 7 }]);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
+});
+
+test("an enabled workspace bootstraps live documents once per managed bot without replaying mail", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: (name) => enabled && name !== "urkel",
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox } = world({ runner });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  save(sheet("code,Build,blocking,Workhorse,Urkel,,active,,,,"));
+  save(sheet("qa,Test,blocking,Workhorse,,,active,,,,"), "projects/second/lifecycle.csv");
+  save(sheet("qa,Test,blocking,Billy,,,blocked,,,,"), "projects/blocked/lifecycle.csv");
+  save(sheet("qa,Test,blocking,Billy,,,waiting,,,,"), "projects/waiting/lifecycle.csv");
+  save(sheet("qa,Test,blocking,Billy,,,done,,,,"), "projects/done/lifecycle.csv");
+  inbox.read("workhorse", { noteId: "n-1", note: SHEET }, NOW);
+  inbox.read("workhorse", { noteId: "n-2", note: "projects/second/lifecycle.csv" }, NOW);
+  inbox.add({ bot: "billy", note: "x.md", kind: "mail", addressed: "one" });
+  sql.exec("INSERT INTO ws_rows (note_id, path, kind) VALUES ('doc', 'open.md', 'file')");
+  sql.exec("INSERT INTO ws_doc_asks VALUES ('doc', 'alpha', 'line1'), ('doc', 'beta', 'line2')");
+  for (const [bot, threadKey] of [["alpha", "line1"], ["beta", "line2"], ["gamma", "removed"]]) {
+    inbox.add({ bot, kind: "doc", noteId: "doc", note: "open.md", threadKey });
+  }
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  const store = { sql, transact, areaRoutines: { inbox } };
+  enabled = true;
+  assert.equal(bootstrapDocs(store, NOW), 3);
+  assert.equal(bootstrapDocs(store, NOW), 0);
+  sql.exec("DELETE FROM ws_doc_asks WHERE bot = 'beta'");
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(m => m.bot).sort(), ["alpha", "workhorse"]);
+  for (const call of calls) assert.deepEqual(Object.keys(call).sort(), ["bot", "type", "version"]);
+  assert.equal(bootstrapDocs(store, NOW), 0);
+  inbox.states.run();
+  assert.equal(calls.length, 2);
+  assert.equal(inbox.check("workhorse").length, 2);
+});
+
+test("a managed step becoming active after bootstrap wakes once even if owner and due are unchanged", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: (bot) => enabled && bot === "workhorse",
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox, tick } = world({ runner });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  const step = (state) => sheet(`code,Build,blocking,Workhorse; Urkel,,,${state},,,,`);
+  save(step("blocked"));
+  for (const bot of ["workhorse", "urkel"]) inbox.read(bot, { noteId: "n-1", note: SHEET }, NOW);
+  enabled = true;
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 0);
+  tick(100);
+  save(step("active"));
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(call => call.bot), ["workhorse"]);
+  assert.equal(inbox.check("urkel")[0].at, NOW, "self-hosted queue unchanged");
+  tick(100);
+  save(step("active"));
+  inbox.states.run();
+  assert.equal(calls.length, 1);
+});
+
+test("bootstrap includes the blocker named by waiting_on and rechecks it before delivery", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: () => enabled,
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox } = world({ runner, waitingOn: true });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  save(wsheet(LIVE("Ada").replace("active", "blocked")));
+  save(wsheet(LIVE("Kim").replace("active", "waiting")), "projects/other/lifecycle.csv");
+  enabled = true;
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 2);
+  save(wsheet(LIVE("Kim").replace("active", "done")), "projects/other/lifecycle.csv");
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(call => call.bot), ["grok-bot"]);
 });

@@ -1,3 +1,5 @@
+import { BOOTSTRAP_KEY, stillOwed } from "./bootstrapDocs.js";
+
 /**
  * Lifecycle and document changes need a managed-runner wake too. Reuse the workspace's
  * durable retry alarm. Only the opaque version and bot leave the workspace. The runner
@@ -25,13 +27,19 @@ export function docSignals(sql, { managed, signal, backoff, now }) {
       // Scope every write to this version. An old response cannot consume a newer wake.
       const remove = () =>
         sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ? AND message = ?", ...key, row.message);
-      const item = sql
+      const item = row.note_key === BOOTSTRAP_KEY ? stillOwed(sql, row.bot, at) : sql
         .exec(
           "SELECT 1 FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'doc' AND (read_at IS NULL OR read_at < at)",
           ...key,
         )
         .toArray()[0];
-      if (!item || !managed(row.bot) || row.attempts > backoff.length) {
+      if (!item || !managed(row.bot)) {
+        remove();
+        return;
+      }
+      if (row.attempts > backoff.length) {
+        // The assignment stays visible in Context. Keep names, paths and transport errors out of logs.
+        console.log(JSON.stringify({ event: "doc_wake_exhausted", attempts: row.attempts }));
         remove();
         return;
       }

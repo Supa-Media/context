@@ -131,6 +131,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   const docs = docSignals(sql, { managed, signal, backoff: RETRY_BACKOFF_MS, now });
   const api = {
     queueDoc: docs.queue,
+    managed,
     /**
      * An ask entered `bot`'s queue (`botInbox.js` `add` kept it): sent, with its due time. A newer line in a thread
      * already seen is unseen again, its clock started anew; a thread already done is a new ask.
