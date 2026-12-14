@@ -328,3 +328,30 @@ test("missing ChatGPT credentials keep queued work for reconnect", async ()=>{
   assert.equal(bot.data.get("state"),"waiting");
   assert.match(bot.data.get("lastError"),/Reconnect ChatGPT/);
 });
+
+test("the clean Codex probe executes the CLI and propagates its failure", async (t) => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { spawnSync } = await import("node:child_process");
+  const dir = mkdtempSync(tmpdir() + "/probe-");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(dir + "/codex", '#!/bin/sh\ntest -s "$CODEX_HOME/auth.json" || exit 2\necho "$1"\nexit 9\n', { mode: 0o700 });
+  const { runner } = fake();
+  runner.ctx.exports = { InjectSecrets: () => ({}) };
+  const box = runner.ctx.container;
+  box.interceptOutboundHttps = () => {};
+  let ran;
+  box.exec = async (argv, options) => {
+    if (!options.env) return { exitCode: 0 };
+    ran = spawnSync("bash", ["-c", argv[2].replaceAll("/tmp/run", dir + "/run")], {
+      env: { PATH: dir + ":" + process.env.PATH, HOME: dir, MODEL: options.env.MODEL }, encoding: "utf8",
+    });
+    return { exitCode: ran.status };
+  };
+  const result = await runner.probe({ harness: "codex", model: "gpt-5.4",
+    secret: { host: "chatgpt.com", header: "Authorization", value: "Bearer test", codexAccount: "demo" } });
+  assert.equal(ran.stdout.trim(), "exec", ran.stderr);
+  assert.equal(ran.status, 9);
+  assert.equal(result.ok, false);
+  assert.equal(box.running, false);
+});

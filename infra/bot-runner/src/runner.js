@@ -594,7 +594,7 @@ export class BotRunner extends DurableObject {
       await box.setInactivityTimeout(90000);
       await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;
       const command = harness === "codex"
-        ? codexSetup(false) + '\\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."'
+        ? codexSetup(false) + '\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."'
         : 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1';
       const proc = await box.exec(["bash","-c",command], {user:BOT_USER, cwd:HOME, env:runEnvOf({env},{HOME,PATH,MODEL:model}),stdout:"ignore",stderr:"ignore"});
       return { ok: (await proc.exitCode) === 0 };
