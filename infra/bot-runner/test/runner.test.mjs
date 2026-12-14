@@ -205,7 +205,7 @@ test("a check that finds no mail stays free: no container starts for an empty qu
   assert.ok(idle < start.indexOf("this.gateway("), "and before the gateway is asked for a run");
   // The window the card set is the one the poll re-arms with when a run leaves mail behind.
   const poll = source.slice(source.indexOf("  async poll() {"), source.indexOf("  async endRun("));
-  assert.match(poll, /setAlarm\(Date\.now\(\) \+ \(await this\.read\("batchMs", BATCH_MS\)\)\)/);
+  assert.match(poll, /queuedAt \+ await this.read\("batchMs", BATCH_MS\)/);
 });
 
 test("github: commits are by the bot, gh starts with a placeholder token, and the run's secrets never reach the container's environment", async () => {

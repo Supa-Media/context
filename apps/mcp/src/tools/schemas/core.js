@@ -54,6 +54,9 @@ export function coreToolDefinitions() {
             description:
               "Optional, with for naming a bot. true is a bot's cheap check-in: one line when nothing is new, or what is new and its path.",
           },
+          work: { type: "boolean", description: "With for and check, return this bot's work as JSON. Follow nextPage with workPage. Fetch each note before acting." },
+          workPage: { type: "string", description: "With work, pass nextPage to continue the same snapshot." },
+          workSnapshot: { type: "string", description: "With work, pass the last complete snapshot and cursor for a short unchanged reply." },
           wait: {
             type: "number",
             description:

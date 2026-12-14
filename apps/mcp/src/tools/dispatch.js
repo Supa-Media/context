@@ -197,7 +197,7 @@ async function runTool(name, args, store, scope, options = {}) {
   const { rules, overrides } = privacy;
   switch (name) {
     case "orient":
-      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor });
+      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot });
     case "scope_info":
       return toolScopeInfo(store, scope, rules, overrides, args.path, args.workspaces === true);
     case "list_notes":

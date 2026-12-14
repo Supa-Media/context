@@ -258,3 +258,25 @@ test("the app's asks are strict: unknown keys, bad names and odd codes are refus
   assert.equal(await ask({ op: "login-finish", bot: "ledger", loginId: "../x", code: "abcd" }), null);
   assert.notEqual(await ask({ op: "login-finish", bot: "ledger", loginId: "abcdef12", code: "abcd#efgh" }), null);
 });
+
+test("workspace fleet wakes on due routines and trusted handoffs, without widening the rollout", async () => {
+  const sent = [];
+  const env = { CONTEXT_UNIFIED_INBOX: "crew", CONTEXT_BOT_RUNNER: "on", BOT_RUNNER: { fetch: async (_url, init) => (sent.push(JSON.parse(init.body)), Response.json({ ok: true })) } };
+  const lookup = () => ({ path: "bots/nora/ledger/about.md", props: { ...CLOUD, holder: "Ledger", belongs_to: "@nora" } });
+  for (const message of [{ type: "routine" }, { urgent: true, version: "v1" }, { type: "wake" }]) {
+    await viaRunner(env, WS, { bot: "ledger", ...message }, lookup, "crew");
+  }
+  await viaRunner(env, WS + "_other", { bot: "ledger", type: "routine" }, lookup, "other");
+  assert.deepEqual(sent.map(({ urgent }) => urgent), [true, true, false, false]);
+  assert.deepEqual(sent[1].item, { type: "mail", unified: "1", version: "v1", urgency: "urgent" });
+  assert.deepEqual(sent[3].item, { type: "routine" });
+});
+
+test("the launch gate switches pre-existing batches by resolved workspace and supports rollback", async () => {
+  for (const [slug, setting, expected] of [["crew","crew",true],["other","crew",false],["crew","",false]]) {
+    const { deps } = harness();
+    deps.resolve = async () => ({ workspaceId: WS, workspaceSlug:slug });
+    const response = await serveRunnerGate(start({}), {...env,CONTEXT_UNIFIED_INBOX:setting}, deps);
+    assert.equal((await response.json()).run.unified,expected);
+  }
+});

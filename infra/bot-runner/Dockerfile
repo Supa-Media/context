@@ -34,6 +34,7 @@ RUN userdel -r node; useradd --create-home --uid 1000 --shell /bin/bash bot \
 ENV DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
+COPY src/work.mjs /usr/local/lib/context-work.mjs
 USER bot
 WORKDIR /home/bot/work
 # The Durable Object runs each command with exec(); the container itself only stays up.

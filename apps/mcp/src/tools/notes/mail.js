@@ -20,6 +20,7 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
+import { stageMailWake } from "./urgentMail.js";
 import { toolError, toolText } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
@@ -433,6 +434,10 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     // (`projects/context-mcp-memory`, 2026-12-05).
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
+    if (!joining) {
+      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot });
+      if (wake.warning) warnings.push(wake.warning);
+    }
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
       content: comments.applyChanges(base, outcome.changes),

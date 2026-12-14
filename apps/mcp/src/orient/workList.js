@@ -1,0 +1,89 @@
+/** A snapshot of the bound bot's visible check-in. The event cursor catches new mail,
+ * but an existing project's state can change without mail. Hash both independently.
+ * Identifiers are for reconciliation only. They never grant access to a note.
+ */
+import { toolError, toolText } from "../tools/results.js";
+
+const encoder = new TextEncoder();
+async function fingerprint(value) {
+  const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(bytes, 0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function disposition(kind, item) {
+  if (kind === "board" || kind === "handover") return "info";
+  if (kind === "sent") return "waiting";
+  if (kind === "project") return item.status === "blocked" ? "waiting" : "review";
+  if (kind === "held" || item.via) return "review";
+  const step = item.lifecycle;
+  if (step?.roles?.includes("waiting")) return "actionable"; // another owner waits on this bot
+  if (step?.unblock?.blocked || step?.state === "blocked") return "waiting";
+  if (step?.via?.length || step?.roles?.includes("approve")) return "review";
+  return "actionable";
+}
+
+async function taskOf(bot, item, kind = item.kind) {
+  const note = item.note ?? item.path;
+  const step = item.lifecycle;
+  // Two tagged lines on a single note without a thread have separate storage keys.
+  // Never pass those keys, raw comment text or sheet prompts to the model.
+  const identity = item.workKey ?? [note, item.thread, item.bot, step?.step];
+  const id = await fingerprint([bot, kind, identity]);
+  const task = { id, disposition: disposition(kind, item), kind, note, due: item.due ?? item.dueAt ?? undefined };
+  for (const field of [
+    "urgency",
+    "thread",
+    "from",
+    "at",
+    "area",
+    "priority",
+    "role",
+    "status",
+    "state",
+    "via",
+    "bot",
+    "step",
+    "dead",
+    "overdue",
+    "reason",
+  ]) {
+    if (item[field] != null) task[field] = item[field];
+  }
+  if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since });
+  return { ...task, version: await fingerprint([task, step?.unblock]) };
+}
+
+export async function workList(bot, answer, { workPage, workSnapshot }) {
+  if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
+    return toolError("Work list unavailable. Retry before deciding the queue is empty.");
+  }
+  const rows = [...answer.items.map((item) => [item])];
+  for (const [source, kind] of [
+    ["projects", "project"],
+    ["held", "held"],
+    ["sent", "sent"],
+    ["handovers", "handover"],
+  ]) {
+    for (const entry of answer[source] ?? []) rows.push([entry, kind]);
+  }
+  const tasks = await Promise.all(rows.map(([item, kind]) => taskOf(bot, item, kind)));
+  tasks.sort(
+    (a, b) =>
+      Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
+  );
+  const cursor = String(answer.cursor);
+  const snapshot = await fingerprint(tasks.map((task) => task.version));
+  const head = { cursor, snapshot, total: tasks.length };
+  if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
+  let start = 0;
+  if (workPage != null) {
+    const token = /^([0-9a-f]{24}):(\d{1,9})$/.exec(workPage);
+    if (!token || token[1] !== snapshot || Number(token[2]) >= tasks.length)
+      return toolError("Work list changed or invalid workPage. Restart from the first page.");
+    start = Number(token[2]);
+  }
+  const page = tasks.slice(start, start + 20);
+  const end = start + page.length;
+  const nextPage = end < tasks.length ? snapshot + ":" + end : undefined;
+  return toolText(JSON.stringify({ ...head, nextPage, tasks: page }));
+}

@@ -404,6 +404,11 @@ export function workspaceRows(sql) {
       return { rows: live.length, sha256: Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") };
     },
     /** The workspace this object was pinned to, or null before the first call that names one. */
+    runnerWorkspace(slug) {
+      const current = meta("runnerWorkspace");
+      if (typeof slug === "string" && slug.length <= 80 && current !== slug) setMeta("runnerWorkspace", slug);
+      return current;
+    },
     workspaceId() {
       return meta("workspaceId");
     },

@@ -49,6 +49,8 @@ crons = ["23 9 * * *"]
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
+# SUPA-226. All managed bots in this workspace. Clear for rollback.
+CONTEXT_UNIFIED_INBOX = "supa"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
@@ -595,6 +597,8 @@ workers_dev = true
 [env.staging.vars]
 # Bots on Cloudflare (infra/bot-runner), as in production.
 CONTEXT_BOT_RUNNER = "on"
+# SUPA-226. All managed bots in this workspace. Clear for rollback.
+CONTEXT_UNIFIED_INBOX = "supa"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging

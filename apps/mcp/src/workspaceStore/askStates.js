@@ -24,6 +24,7 @@
  * What it keeps: names, note ids, paths, thread ids and times. Never a message's words.
  */
 
+import { docSignals } from "./docSignals.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { askDueAt } from "./askDue.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
@@ -70,9 +71,9 @@ export function stateOf(row) {
 
 /**
  * @param {any} sql
- * @param {{bots?: () => any, facts?: any, areasRoot?: () => string|null, tell?: (message: object) => any, rows?: any, arm?: () => void, now?: () => number}} deps
+ * @param {{bots?: () => any, facts?: any, areasRoot?: () => string|null, tell?: (message: object) => any, managed?: (bot: string) => boolean, signal?: (message: object) => any, rows?: any, arm?: () => void, now?: () => number}} deps
  */
-export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, rows = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
+export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, managed = () => false, signal = () => null, rows = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
   // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
@@ -127,7 +128,9 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     return delegate !== null && delegate !== row.bot ? delegate : null;
   }
 
+  const docs = docSignals(sql, { managed, signal, backoff: RETRY_BACKOFF_MS, now });
   const api = {
+    queueDoc: docs.queue,
     /**
      * An ask entered `bot`'s queue (`botInbox.js` `add` kept it): sent, with its due time. A newer line in a thread
      * already seen is unseen again, its clock started anew; a thread already done is a new ask.
@@ -298,15 +301,19 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     run(at = now()) {
       const retried = [];
       for (const row of all(sql.exec("SELECT * FROM ws_ask_retry WHERE next_at <= ? ORDER BY next_at LIMIT 20", at))) {
-        const state = all(sql.exec("SELECT done_at, seen_at FROM ws_ask_states WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key))[0];
-        if (state === undefined || state.done_at != null || state.seen_at != null) {
-          sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key);
-          continue;
-        }
         let message;
         try {
           message = JSON.parse(row.message);
         } catch {
+          sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key);
+          continue;
+        }
+        if (message?.type === "wake" && message.version) {
+          docs.send(row, message, at);
+          continue;
+        }
+        const state = all(sql.exec("SELECT done_at, seen_at FROM ws_ask_states WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key))[0];
+        if (state === undefined || state.done_at != null || state.seen_at != null) {
           sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key);
           continue;
         }
@@ -422,8 +429,18 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
       inbox.add(entry);
       // Mail asks, and asks from docs (`kind: "doc"`, change 6), which are never legacy.
       if ((entry?.kind !== "mail" && entry?.kind !== "doc") || typeof entry.bot !== "string" || typeof entry.note !== "string") return;
-      const row = all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(entry.bot), keyOf(entry.noteId ?? null, entry.note), threadKeyOf(entry.thread ?? null)))[0];
+      const thread = entry.kind === "doc" ? entry.threadKey ?? "" : threadKeyOf(entry.thread);
+      const row = all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(entry.bot), keyOf(entry.noteId ?? null, entry.note), thread))[0];
       if (row === undefined) return;
+      if (entry.kind === "doc") {
+        const scheduled = states.queueDoc(row);
+        // Document line IDs and visible thread IDs can differ. Do not manufacture mail
+        // thread state for a document line. Its queue row controls its lifetime.
+        if (thread !== threadKeyOf(entry.thread)) {
+          if (scheduled) arm();
+          return;
+        }
+      }
       // The queue's own due time where it keeps one (`ws_bot_asks.due`, set by an ask from a doc), else the caller's,
       // else what the ask's words say (`askDue.js`).
       const kept = Number.isFinite(Number(row.due)) && row.due !== null ? Number(row.due) : Number.isFinite(entry.due) ? entry.due : null;
@@ -469,8 +486,8 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
       return out;
     },
     /** A check-in that returns an ask delivers it: seen. Each mail item carries its state and due time. */
-    check(bot, sees, at = now()) {
-      const items = inbox.check(bot, sees, at);
+    check(bot, sees, at = now(), work = false) {
+      const items = inbox.check(bot, sees, at, work);
       return items.map((item) => {
         if ((item?.kind !== "mail" && item?.kind !== "doc") || typeof item.note !== "string") return item;
         const where = keyAt(item.note);

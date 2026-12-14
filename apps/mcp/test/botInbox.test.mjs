@@ -644,3 +644,23 @@ test("unreadSince leaves out mail that arrived before the bot's last check-in, r
   inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 600_000, addressed: "one", thread: "t_new1" });
   assert.equal(inbox.counts()[0].unreadSince, T - 600_000);
 });
+
+test("runner work check through MCP session yields one JSON block and a stable refresh", async () => {
+  const { callToolForSession } = await import("../src/tools/session.js");
+  const items = [{ kind: "routine", note: ROUTINE, at: 120 }];
+  const asked = [];
+  const store = orientStore(async (bot, options) => (asked.push({ bot, options }), { items, cursor: 31, previousAt: null }));
+  store.get = async (key) => (key === PRIVACY_KEY ? { [PRE_PARSED_RULES]: { rules: RULES, overrides: new PrivacyOverrides() }, etag: "e" } : null);
+  const read = async (extra) => {
+    const params = { name: "orient", arguments: { for: "muse", check: true, work: true, ...extra } };
+    const result = await callToolForSession(params, store, { scope: "team", workspaceId: "ws-test" }, { appLinks: true });
+    assert.equal(result.content.length, 1);
+    assert.notEqual(result.isError, true, text(result));
+    return JSON.parse(text(result));
+  };
+  const { tasks, snapshot, cursor } = await read({});
+  assert.equal(tasks[0].kind, "routine");
+  assert.equal((await read({ cursor, workSnapshot: snapshot })).unchanged, true);
+  assert.equal(asked[1].options.work, true);
+  assert.equal(asked[1].options.after, 31);
+});

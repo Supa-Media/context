@@ -186,3 +186,25 @@ Approved by Dev and Seyi on 2026-12-12 (10:55 AM ET, the environments brief, pie
 What a simplification would cost: a snapshot taken without the sweep would keep a model key or a Context grant in
 storage no request authorizes, restored into every later run; restoring on another image would run a bot on an image
 it was never built for. Tests: `infra/bot-runner/test/workspace.test.mjs` and `apps/mcp/test/botRunMcp.test.mjs`.
+
+## One work list per managed bot (SUPA-226, 2026-12-14)
+
+The deployment selects one workspace by authenticated slug in
+`CONTEXT_UNIFIED_INBOX`. All its managed bots switch together. Clear the
+setting to roll back new deliveries. Other workspaces and self-hosted bots
+keep their existing delivery path. The runner deploys before the gateway.
+
+A signal schedules a check. The bot's bound grant reads the permission-filtered
+`orient` work snapshot, including older lifecycle assignments. Only runnable
+or review items start a model. Keep the fixed mail window for ordinary changes.
+A due routine, an owner's manual wake or a validated urgent handoff skips the
+batch delay, while spending pauses still hold. Only the bot's own person can
+force a wake from the console. A bound agent can escalate a directed ask with
+a reason, up to three new incidents a day. Necessary handoffs can inherit the
+incident for one hour or until the root thread closes.
+
+Each run claims work by task and version. The orchestrator checks the helper's
+evidence and writes the outcome to Context. Run-local claims disappear with the
+container. Check prior external effects before retrying. Incomplete reads or
+unfinished claims schedule bounded recovery. Never replay historical messages
+as new sends.
