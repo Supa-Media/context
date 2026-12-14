@@ -5,7 +5,8 @@
 //
 // Sabotage: drop `queue?.add?.(...)` from `docAsks.js` → "a line asks its bot" fails; drop the `quiet` start-clean
 // rule → "a note already here starts clean" fails; drop `queue?.dropDoc?.(...)` → "ticked leaves the queue" fails;
-// put `first &&` back on the owner in `commentRecipients.js` → "untagged reply reaches the owner" fails.
+// put `first &&` back on the owner in `commentRecipients.js` → "untagged reply reaches the owner" fails; drop
+// `OR handed_from = ?` from `botInbox.js` `dropDoc` → "a handed-over doc ask" fails (t_z66u).
 import test from "node:test";
 import assert from "node:assert/strict";
 import comments from "../../../packages/shared/src/comments.cjs";
@@ -182,4 +183,17 @@ test("a project's several owners each hear an untagged comment", () => {
   const to = recipientsFor({ ...base, first: true, tags: [] }).to;
   assert.equal(to.get("@kim")?.reason, "owner");
   assert.equal(to.get("grok-bot")?.reason, "owner");
+});
+
+test("a handed-over doc ask leaves its holder when its line is ticked (t_z66u)", { skip }, () => {
+  const { inbox, save, sql } = world();
+  save("n1", "projects/plan.md", "# Plan\n", true);
+  save("n1", "projects/plan.md", "# Plan\n- @workhorse by Sun 1 AM: piece A\n");
+  assert.equal(inbox.check("workhorse").length, 1);
+  // As `botHandover.js` `move` hands it to a same-owner backup.
+  sql.exec("UPDATE ws_bot_asks SET bot = 'grok-bot', handed_from = 'workhorse', handed_at = ?, handed_why = 'offline' WHERE bot = 'workhorse'", NOW);
+  assert.equal(inbox.check("grok-bot").length, 1);
+  save("n1", "projects/plan.md", "# Plan\n- [x] @workhorse by Sun 1 AM: piece A\n");
+  assert.equal(inbox.check("grok-bot").length, 0, "ticked: the backup's row goes");
+  assert.deepEqual(sql.exec("SELECT bot FROM ws_bot_events WHERE event = 'closed' AND by = 'doc'").toArray().map((row) => row.bot), ["grok-bot"]);
 });

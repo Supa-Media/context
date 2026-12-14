@@ -61,7 +61,7 @@ import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch } from "./workspaceStore/docAsks.js";
-import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
+import { lifecycleAsksWatch, lifecycleOrphans } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
@@ -362,6 +362,9 @@ export class WorkspaceStore {
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
     });
+    // The one-time cleanup of step rows a hand-over stranded (t_z66u): `CONTEXT_LIFECYCLE_ORPHANS = "dry"` logs what it
+    // would drop and changes nothing; `"on"` drops them once per object. Unset, it does nothing.
+    lifecycleOrphans(store.lifecycleAsks, this.env?.CONTEXT_LIFECYCLE_ORPHANS);
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     this.store.onTreeChange = (change) => {

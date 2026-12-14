@@ -136,6 +136,10 @@ CONTEXT_BUG_ROUTING = "on"
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
+# Step rows a bot hand-over stranded (`src/workspaceStore/lifecycleAsks.js` `dropOrphans`, t_z66u): "dry" logs what the
+# one-time cleanup would drop (`lifecycle_orphans`) and changes nothing. Set "on" only after the dry run's rows are
+# posted on the pull request; it then drops them once per workspace object.
+CONTEXT_LIFECYCLE_ORPHANS = "dry"
 
 # One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
 # areas reach their person card's delegate. "on" for everyone, or a list of
@@ -625,6 +629,10 @@ CONTEXT_BUG_ROUTING = "on"
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
+# Step rows a bot hand-over stranded (`src/workspaceStore/lifecycleAsks.js` `dropOrphans`, t_z66u): "dry" logs what the
+# one-time cleanup would drop (`lifecycle_orphans`) and changes nothing. Set "on" only after the dry run's rows are
+# posted on the pull request; it then drops them once per workspace object.
+CONTEXT_LIFECYCLE_ORPHANS = "dry"
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
