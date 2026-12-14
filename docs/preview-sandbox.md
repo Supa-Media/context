@@ -53,7 +53,9 @@ A preview is the quick way to iterate on a code change: open the pull request as
    preview chat** (`.github/workflows/lab-preview-chat.yml`) on main, which
    signs `alpha` in on this preview and carries each call to its texting
    Worker and back (`packages/sandbox/src/lab-bridge.mjs`; about a minute to
-   start, stops after twenty minutes unused).
+   start, stops after twenty minutes unused). The console sign-in counts as a
+   Tex developer only on an isolated preview (`labWho.ts`, Context #765): on main
+   and staging it stays refused, so a preview needs a branch that contains #765.
 2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
    Cloudflare Access with your supa.media account, and pick a persona
    (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same
