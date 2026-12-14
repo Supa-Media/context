@@ -3,8 +3,10 @@
 export function codexSetup(withContext) {
   return [
     "unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN OPENAI_BASE_URL CODEX_APP_SERVER_LOGIN_CLIENT_ID CODEX_REFRESH_TOKEN_URL_OVERRIDE",
-    "export CODEX_HOME=/tmp/run/codex",
-    'mkdir -p "$CODEX_HOME" || exit 1',
+    // Codex refuses to create helper aliases inside its temporary directory.
+    // Give each run separate private directories, both removed by the run sweep.
+    "export CODEX_HOME=/tmp/run/codex TMPDIR=/tmp/run/scratch",
+    'mkdir -p -m 700 "$CODEX_HOME" "$TMPDIR" || exit 1',
     "node <<'CODEX_SETUP'",
     'const fs = require("node:fs");',
     'const claims = {exp:Math.ceil(Date.now()/1000)+7200,"https://api.openai.com/auth":{chatgpt_account_id:"injected"}};',

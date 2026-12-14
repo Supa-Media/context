@@ -335,7 +335,7 @@ test("the clean Codex probe executes the CLI and propagates its failure", async 
   const { spawnSync } = await import("node:child_process");
   const dir = mkdtempSync(tmpdir() + "/probe-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(dir + "/codex", '#!/bin/sh\ntest -s "$CODEX_HOME/auth.json" || exit 2\necho "$1"\nexit 9\n', { mode: 0o700 });
+  writeFileSync(dir + "/codex", '#!/bin/sh\ntest -s "$CODEX_HOME/auth.json" || exit 2\ntest -d "$TMPDIR" && test "$TMPDIR" != "$CODEX_HOME" || exit 3\necho "$1"\nexit 9\n', { mode: 0o700 });
   const { runner } = fake();
   runner.ctx.exports = { InjectSecrets: () => ({}) };
   const box = runner.ctx.container;
