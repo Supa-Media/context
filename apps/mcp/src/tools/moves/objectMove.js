@@ -40,6 +40,13 @@ const REFUSALS = new Map([
   ["INVALID", "invalid path"],
 ]);
 
+/**
+ * A batch call that threw: it may have committed before its answer was lost, so the list is never walked again one
+ * move at a time. It starts "could not confirm" so nobody reads it as "nothing was moved".
+ */
+export const UNCONFIRMED_BATCH =
+  "could not confirm the move: the workspace did not answer, and it may already have moved the whole list; re-read the sources before retrying";
+
 /** The line the keyed row move ends with: the links follow behind it. */
 const FOLLOWING_LINE = "\nreferences: updated in the background (old links forward to the new path meanwhile)";
 
@@ -75,9 +82,10 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
  * the bookkeeping beside the rows (`afterObjectMoves`) runs once for all of them, so thirty folders cost one trip and
  * one activity record rather than thirty.
  *
- * `null` sends the list the old way, item by item: the object does not serve this caller, could not be reached, or
- * left an item to the control plane (`DEFER`, `UNKEYED`); nothing moved in any of those. A refusal names its item and
- * says nothing moved, because the object rolled every earlier item back with it.
+ * `null` sends the list the old way, item by item: the object does not serve this caller, has no batch op, or
+ * answered that it left an item to the control plane (`DEFER`, `UNKEYED`); nothing moved in any of those. A refusal
+ * names its item and says nothing moved, because the object rolled every earlier item back with it. A call that throws
+ * is never null: it may have committed, so it answers `UNCONFIRMED_BATCH`.
  *
  * @returns {Promise<object|null>} `{pairs, files}` once every item moved, a tool error, or null
  */
@@ -99,8 +107,11 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
       }),
     );
   } catch (error) {
+    // The call may have thrown after the object committed (a timeout or a reset on the way back). Walking the list one
+    // move at a time would then answer "not found" for every item, whose source already moved, and skip the forwarding
+    // rows, so old links would break for the whole list (Bug Basher's QA, t_o45j). It is answered as unconfirmed instead.
     reading.log?.("workspace_object_move_failed", { workspaceId: reading.workspaceId, error: error?.name ?? "Error", batch: items.length });
-    return null;
+    return toolError(UNCONFIRMED_BATCH);
   }
   if (answer?.ok !== true) {
     const item = Number.isInteger(answer?.index) ? items[answer.index] : undefined;
@@ -116,11 +127,24 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   phaseTook(store, "move", answer.took);
   phaseTook(store, "move_commit", answer.commit);
   const moved = Array.isArray(answer.moves) ? answer.moves : [];
-  const pairs = items.map((item, index) => ({ from: item.source, to: typeof moved[index]?.to === "string" ? moved[index].to : item.destination }));
-  const files = moved.flatMap((move, index) => (Array.isArray(move?.files) ? move.files : [pairs[index]]));
-  await afterObjectMoves(store, scope, { action, kind, privacy, pairs, files });
+  const pairs = items.map((item, index) => ({ from: item.source, to: landed(moved[index]?.to) ? moved[index].to : item.destination }));
+  // An archive item names no destination, so where it landed is only the object's to say. One it left unsaid gets no
+  // forwarding row to `undefined`: the others keep their bookkeeping, and the answer names the one to re-read.
+  const known = pairs.filter((pair) => landed(pair.to));
+  const files = moved.flatMap((move, index) => (!landed(pairs[index].to) ? [] : Array.isArray(move?.files) ? move.files : [pairs[index]]));
+  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files });
+  if (known.length < pairs.length) {
+    const lost = pairs.filter((pair) => !landed(pair.to)).map((pair) => pair.from);
+    reading.log?.("workspace_object_move_unplaced", { workspaceId: reading.workspaceId, batch: items.length, unplaced: lost.length });
+    return toolError(
+      `moved, but the workspace did not say where ${lost.join(", ")} landed; re-read the folder map before moving it again` +
+        known.map((pair) => `\n- ${pair.from} → ${pair.to}`).join(""),
+    );
+  }
   return { pairs, files };
 }
+
+const landed = (path) => typeof path === "string" && path !== "";
 
 /** Whether this request's object would be asked a move for a caller of `scope` (it may still leave it to Convex). */
 export function objectServesMoves(store, scope) {

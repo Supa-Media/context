@@ -43,3 +43,14 @@ bookkeeping. A workspace not on its object, or a list the object leaves to the
 control plane, answers `batched: false` and the folders move one at a time as
 above. Letting a client call `move_folders` would skip the per-folder gates the
 dry runs stand for; `bulkMove.test.mjs` fails.
+
+After QA (Bug Basher, t_o45j, 2026-12-14): a batch call that throws is never
+walked one at a time, because it may have thrown after the object committed;
+the old walk then answered "not found" for every folder and wrote no
+forwarding rows, so old links broke. It answers "could not confirm; re-read
+the sources before retrying" (`objectMove.js` `UNCONFIRMED_BATCH`). A mixed
+list is two transactions, notes then folders; when the folder batch is refused
+after the notes moved, its lines say so rather than "nothing was moved". An
+item the object answers with no destination gets no forwarding row. Returning
+`null` on a throw, or answering the folder refusal as is, fails
+`objectMoveBatch.test.mjs` and `bulkMove.test.mjs`.
