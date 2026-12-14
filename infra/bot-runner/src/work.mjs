@@ -12,13 +12,14 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 // CLI errors can come from the filesystem, network or workspace. Never print their text.
 const hints = new Map([
-  ["No claim", "No active claim. Use the exact claim field from work list with work claim KEY before recording an outcome. Never repeat completed work."],
+  ["No claim", "No matching claim. Run work claimed and copy its exact claim field. Only for new assignments, claim the key from work list before dispatch."],
+  ["Stale claim", "Run work claimed. Once its helper stops, use work retry OLD_KEY with the reason. Recheck current work and previous results before dispatch."],
   ["Stale", "The key is stale or settled. Run work list --limit 6 and copy the exact claim field, including its version."],
-  ["Unavailable", "Task already claimed. Wait for its helper and pick a different independent task."],
-  ["No slots", "All three helper slots are occupied. Verify a result and record its outcome before claiming more."],
+  ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
+  ["No slots", "All three helper slots are occupied. Run work claimed. Verify a result and record its outcome before claiming more."],
   ["Evidence required", "Include concrete evidence or a blocker and owner in a quoted argument of at least eight characters. Keep the current claim."],
   ["Limit", "Use work list --limit 6 or work refresh --limit 6 with a limit from 1 to 50."],
-  ["Unknown command", "Use work list, claim, verified, blocked, retry, wait or refresh."],
+  ["Unknown command", "Use work list, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
 
 export function correctiveHint(error) {
@@ -132,18 +133,27 @@ export async function work(dir, call, [action, id, ...words]) {
     }
   }
   const pending = ordered(state);
-  const claimed = new Set(Object.keys(state.jobs).filter((k) => state.jobs[k].status === "claimed").map((k) => k.split(":")[0]));
+  const held = Object.entries(state.jobs).filter(([, job]) => job.status === "claimed");
+  const current = new Set(pending.map(key));
+  // Keep the original version and only enough routing information to match each helper.
+  // A changed or withdrawn row still occupies a slot until the orchestrator releases it.
+  if (action === "claimed") {
+    return held.map(([claim, job]) => ({ claim, stale: !current.has(claim), ...job.route }));
+  }
+  const claimed = new Set(held.map(([k]) => k.split(":")[0]));
   if (action === "claim") {
     const task = pending.find((t) => key(t) === id);
     if (!task) throw Error("Stale");
     if (claimed.has(task.id)) throw Error("Unavailable");
     if (claimed.size >= 3) throw Error("No slots");
-    state.jobs[id] = { status: "claimed" };
+    const { kind, note, thread, step } = task;
+    state.jobs[id] = { status: "claimed", route: { kind, note, thread, step } };
     save();
-    return task;
+    return { ...task, claim: id };
   }
   if (["verified", "blocked", "retry"].includes(action)) {
     if (state.jobs[id]?.status !== "claimed") throw Error("No claim");
+    if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     state.jobs[id] = { status: action, evidence: hash(evidence) };
