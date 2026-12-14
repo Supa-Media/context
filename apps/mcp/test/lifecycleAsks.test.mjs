@@ -51,7 +51,7 @@ const PEOPLE = new Map([
   ["areas/people/kim.md", { kind: "person", delegate: "Billy", aka: "Kimberly" }],
 ]);
 
-function world({ pinned = false, waitingOn = false } = {}) {
+function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const { sql } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
@@ -71,7 +71,7 @@ function world({ pinned = false, waitingOn = false } = {}) {
     props: ({ paths }) => ({ props: paths.filter((path) => PEOPLE.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: PEOPLE.get(path) }) })) }),
   };
   const now = () => clock;
-  const states = askStates(sql, { bots: () => bots, facts, areasRoot: () => "areas", rows, now });
+  const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
   const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
@@ -356,4 +356,80 @@ test("turning the waiting_on flag on re-reads every sheet without waiting for a 
   watch.saved({ path: SHEET, text: files.get(SHEET) });
   assert.equal(inbox.check("steve-jobs").length, 0);
   assert.deepEqual(watch.stale(), []);
+});
+
+test("new managed lifecycle steps wake once by version and retry through the durable alarm", { skip }, async () => {
+  const calls = [];
+  const runner = {
+    managed: (name) => name === "workhorse",
+    signal: async (message) => {
+      calls.push(message);
+      return { ok: calls.length > 1 };
+    },
+  };
+  const { save, inbox, tick } = world({ runner });
+  const active = sheet("code,Code complete,blocking,Workhorse,Urkel,,active,,,,");
+  save(active);
+  save(active);
+  const states = inbox.states;
+  assert.equal(states.wake(), NOW);
+  states.run();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(Object.keys(calls[0]).sort(), ["bot", "type", "version"]);
+  assert.equal(calls[0].bot, "workhorse");
+  assert.equal(calls[0].type, "wake");
+  assert.ok(calls[0].version);
+  tick(60000);
+  states.run();
+  await new Promise((resolve) => setImmediate(resolve));
+  tick(120000);
+  states.run();
+  assert.deepEqual(calls, [calls[0], calls[0]]);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
+});
+
+test("doc signal uses row key even when thread differs and drops withdrawn work", { skip }, () => {
+  const calls = [];
+  const { inbox } = world({ runner: { managed: () => true, signal: (message) => calls.push(message) } });
+  const doc = { bot: "worker", kind: "doc", note: "brief.md", thread: null, threadKey: "line:123" };
+  inbox.add(doc);
+  assert.equal(inbox.states.wake(), NOW);
+  inbox.dropDoc("worker", doc, doc.threadKey);
+  inbox.states.run();
+  assert.equal(calls.length, 0);
+  inbox.add(doc);
+  inbox.states.run();
+  assert.equal(calls.length, 1);
+});
+
+test("a late response cannot erase a newer version, and rollback cancels retries", { skip }, async () => {
+  let resolve;
+  let enabled = true;
+  const calls = [];
+  const runner = {
+    managed: () => enabled,
+    signal: (message) => {
+      calls.push(message);
+      return new Promise((done) => { resolve = done; });
+    },
+  };
+  const { save, inbox, tick } = world({ runner });
+  const code = (hour) => sheet(`code,Code complete,blocking,Workhorse,,2026-12-10 ${hour}:00 AM ET,active,,,,`);
+  save(code(9));
+  inbox.states.run();
+  save(code(10));
+  resolve({ ok: true });
+  await new Promise((done) => setImmediate(done));
+  inbox.states.run();
+  assert.equal(calls.length, 2);
+  assert.notEqual(calls[0].version, calls[1].version);
+  resolve({ ok: false });
+  enabled = false;
+  tick(60000);
+  inbox.states.run();
+  enabled = true;
+  tick(120000);
+  inbox.states.run();
+  assert.equal(calls.length, 2);
 });

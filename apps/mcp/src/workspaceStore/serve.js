@@ -305,6 +305,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
+    if (op === "ws.open" && fields.runnerWorkspace) rows.runnerWorkspace(fields.runnerWorkspace);
     const membership = await serveMembersCall(store, op, fields);
     if (membership !== null) return membership;
     // The computers this workspace owns and their runs (`serveMachines.js`).

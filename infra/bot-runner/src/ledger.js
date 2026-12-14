@@ -78,13 +78,30 @@ export function raise(ledger, usd) {
   return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
 }
 
-const keyOf = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? ""]);
+const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? ""]);
+
+/** A duplicate may still promote a waiting task to urgent. Unversioned changes in a live run must always signal. */
+export function coversSignal(queue, item) {
+  return queue.some((prior) => signalKey(prior) === signalKey(item)
+    && (item.urgency !== "urgent" || prior.urgency === "urgent")
+    && (item.unified !== "1" || prior.unified === "1"));
+}
+
+// Leave headroom under both the Durable Object value limit and the Linux per-variable limit for ITEMS.
+// Context retains the actual assignments. These are bounded signals to re-read them.
+function boundSignals(signals) {
+  const list = signals.slice(-MAX_QUEUE);
+  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) list.shift();
+  return list;
+}
 
 /** The queue with `item` added once; the oldest items fall off past `MAX_QUEUE`. */
 export function enqueue(queue, item) {
   const list = Array.isArray(queue) ? queue : [];
-  if (list.some((queued) => keyOf(queued) === keyOf(item))) return list;
-  return [...list, item].slice(-MAX_QUEUE);
+  if (coversSignal(list, item)) return list;
+  const match = list.find((prior) => signalKey(prior) === signalKey(item));
+  if (match) return boundSignals(list.map((prior) => prior === match ? { ...prior, ...item } : prior));
+  return boundSignals([...list, item]);
 }
 
 /**

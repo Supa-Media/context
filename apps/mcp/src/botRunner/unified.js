@@ -1,9 +1,6 @@
-/**
- * Pilot a bot by exact workspace id and mail name. A card edit cannot opt
- * another tenant in. Empty or missing configuration keeps the legacy path.
- */
-export function unifiedInbox(env, workspaceId, bot) {
-  const seats = env?.CONTEXT_UNIFIED_INBOX;
-  if (typeof seats !== "string" || !workspaceId || !bot) return false;
-  return seats.split(",").some((pair) => pair.trim() === `${workspaceId}:${bot}`);
+/** One switch for the entire managed fleet in a workspace. The slug comes
+ * from the authenticated session, never from a bot card or mail line. */
+export function unifiedInbox(env, slug) {
+  return env?.CONTEXT_BOT_RUNNER === "on" && typeof slug === "string" &&
+    slug.length > 0 && env.CONTEXT_UNIFIED_INBOX === slug;
 }

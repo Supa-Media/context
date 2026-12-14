@@ -342,7 +342,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   const checking = options.check === true || options.check === "true";
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
     const full = async () => await holderAnswer(store, scope, rules, overrides, options.for);
-    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor });
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the

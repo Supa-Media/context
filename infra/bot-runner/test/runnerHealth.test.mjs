@@ -175,3 +175,132 @@ test("an alert the gateway never answered is tried again on the next check", asy
   await bot.settle();
   assert.equal(bot.alerts().length, 1);
 });
+
+const task = (version, urgent = false) => ({ item: { type: "doc", unified: "1", thread: "lifecycle:build", version }, urgent });
+
+function pilot() {
+  const bot = fake({ start: () => ({ run: { model: "test", env: { INBOX_BOT: "other", UNIFIED_INBOX: "0" } } }) });
+  const live = [];
+  const starts = [];
+  const container = bot.runner.ctx.container;
+  container.exec = async (_command, { env } = {}) => {
+    if (env?.ITEMS) starts.push(env);
+    if (env?.ITEM) live.push(JSON.parse(env.ITEM));
+    return { exitCode: Promise.resolve(0) };
+  };
+  return { ...bot, live, starts, container };
+}
+
+test("a fixed batch survives concurrent deliveries and a promotion advances the same alarm", async () => {
+  const bot = pilot();
+  await deliver(bot.runner, task("1"));
+  const first = bot.alarm();
+  await Promise.all(Array.from({ length: 19 }, (_, i) => deliver(bot.runner, task(String(i + 2)))));
+  assert.equal(bot.alarm(), first);
+  assert.equal(bot.data.get("queue").length, 20);
+  await deliver(bot.runner, task("1", true));
+  assert.ok(bot.alarm() <= Date.now());
+  await bot.runner.alarm();
+  assert.equal(bot.starts.length, 1);
+  assert.equal(bot.starts[0].UNIFIED_INBOX, "1");
+  assert.equal(bot.starts[0].INBOX_BOT, WHO.bot);
+  const items = bot.starts[0].ITEMS.split("\n").map(JSON.parse);
+  assert.equal(items.length, 20);
+  assert.equal(items[0].urgency, "urgent");
+  await bot.settle();
+});
+
+test("startup arrivals join the run once; live retries coalesce but new revisions signal", async () => {
+  const bot = pilot();
+  const original = bot.runner.gateway.bind(bot.runner);
+  bot.runner.gateway = async (path, body) => {
+    if (path === "/runner/start") await deliver(bot.runner, task("2", true));
+    return original(path, body);
+  };
+  await deliver(bot.runner, task("1"));
+  await bot.runner.alarm();
+  await Promise.all(Array.from({ length: 10 }, () => deliver(bot.runner, task("2", true))));
+  await deliver(bot.runner, task("3"));
+  assert.deepEqual(bot.live.map((item) => item.version), ["2", "3"]);
+  assert.equal(bot.live[0].urgency, "urgent");
+  assert.equal(bot.starts.length, 1);
+  assert.deepEqual(bot.data.get("queue"), []);
+  await bot.settle();
+});
+
+test("an urgent signal during shutdown survives and bypasses the next batch", async () => {
+  const bot = pilot();
+  await deliver(bot.runner, task("1"));
+  await bot.runner.alarm();
+  bot.container.running = false;
+  bot.runner.endRun = async () => {
+    assert.equal(bot.data.get("state"), "finishing");
+    await deliver(bot.runner, task("2", true));
+  };
+  await bot.runner.alarm();
+  assert.ok(bot.data.get("queue").some((item) => item.version === "2"));
+  assert.ok(bot.alarm() <= Date.now());
+  await bot.settle();
+});
+
+test("a crashed pilot retries reconciliation with backoff and alerts after three retries", async () => {
+  const bot = pilot();
+  await deliver(bot.runner, task("1", true));
+  for (let i = 0; i < 4; i++) {
+    await bot.runner.alarm();
+    bot.container.running = false;
+    await bot.runner.alarm();
+    await bot.settle();
+    if (i === 3) break;
+    const [retry] = bot.data.get("queue");
+    assert.equal(retry.type, "continuation");
+    assert.equal(retry.urgency, "urgent");
+    assert.equal(bot.alarm() <= Date.now(), i === 0);
+  }
+  assert.equal(bot.data.get("state"), "idle");
+  assert.equal(bot.alerts().length, 1);
+  assert.match(bot.data.get("lastError"), /reconciliation/);
+});
+
+test("a verified version stays deduplicated after sleep, while a newer revision wakes", async () => {
+  const bot = pilot();
+  await deliver(bot.runner, task("1"));
+  await bot.runner.alarm();
+  bot.container.exec = async () => ({ output: async () => ({ stdout: new TextEncoder().encode("0"), exitCode: 0 }) });
+  await bot.runner.alarm();
+  await deliver(bot.runner, task("1"));
+  assert.equal(bot.data.get("state"), "idle");
+  await deliver(bot.runner, task("2"));
+  assert.equal(bot.data.get("state"), "waiting");
+  await bot.settle();
+});
+
+test("a queue of wide Unicode signals fits the storage and container limits", async () => {
+  const bot = pilot();
+  for (let i = 0; i < 50; i++) {
+    const signal = task(String(i));
+    for (const key of ["note", "thread", "topic", "from"]) signal.item[key] = "中".repeat(300);
+    await deliver(bot.runner, signal);
+  }
+  await bot.runner.alarm();
+  assert.ok(Buffer.byteLength(bot.starts[0].ITEMS) < 128 * 1024);
+  assert.equal(JSON.parse(bot.starts[0].ITEMS.split("\n").at(-1)).version, "49");
+  await bot.settle();
+});
+
+test("explicit unresolved marker schedules another check in the configured window without a false receipt", async () => {
+  const { leftoverCommand, pollCommand } = await import("../src/scripts.js");
+  const bot = pilot();
+  await deliver(bot.runner, { ...task("1"), batchMinutes: 5 });
+  await bot.runner.alarm();
+  bot.container.exec = async (command) => {
+    const output = command[2] === pollCommand()[2] ? "0" : command[2] === leftoverCommand()[2] ? '{"type":"continuation","unified":"1"}' : "";
+    return { output: async () => ({ stdout: new TextEncoder().encode(output), exitCode: 0 }) };
+  };
+  const before = Date.now();
+  await bot.runner.alarm();
+  assert.deepEqual(bot.data.get("queue"), [{ type: "continuation", unified: "1" }]);
+  assert.equal(bot.data.has("receipts"), false);
+  assert.ok(bot.alarm() >= before + 300000 && bot.alarm() <= Date.now() + 300000);
+  await bot.settle();
+});

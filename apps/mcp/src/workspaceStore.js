@@ -21,6 +21,8 @@
  * in tables of their own, answered to a call that names the person.
  */
 
+import { unifiedInbox } from "./botRunner/unified.js";
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
@@ -236,10 +238,12 @@ export class WorkspaceStore {
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
     // A bot whose card says `runs_on: cloudflare` is handed its mail by the bot runner Worker instead (`botRunner/deliver.js`).
     const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
+    const unified = (bot) => unifiedInbox(this.env, rows.runnerWorkspace()) && botRunner.runsOnCloudflare(runnerCards(bot)?.props ?? {});
+    store.unifiedInbox = unified;
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
-      const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+      const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
       if (ran !== null) {
         this.state.waitUntil?.(ran);
         return ran;
@@ -263,6 +267,12 @@ export class WorkspaceStore {
       objects,
       facts: store.facts,
       tell: tellBot,
+      managed: unified,
+      signal: (message) => {
+        const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace());
+        if (sent) this.state.waitUntil?.(sent);
+        return sent;
+      },
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
@@ -275,6 +285,7 @@ export class WorkspaceStore {
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.tex().arm() });
     botMail = botMailWatch(sql, {
+      unified,
       rows,
       objects,
       facts: store.facts,
@@ -285,7 +296,7 @@ export class WorkspaceStore {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
-        const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+        const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
         if (ran !== null) {
           this.state.waitUntil?.(ran);
           return ran;

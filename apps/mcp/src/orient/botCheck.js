@@ -21,6 +21,7 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
+import { workList } from "./workList.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
@@ -286,6 +287,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const bound = checkable ? await boundAs(store, bot, boundOf) : null;
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   const boundMail = typeof bound === "string" ? bound : null;
+  const work = hold.work === true || hold.work === "true";
+  if (work && boundMail === null) return toolError("Only the bound bot can request its work list.");
   if (checkable && boundMail === null) {
     if (typeof full === "function") return await full();
     return toolText(`Only ${bot}'s own connection checks it in, so this records nothing. ${everything} lists its holder.`);
@@ -295,10 +298,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    answer = checkable ? await store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS }) : null;
+    answer = checkable ? await store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) }) : null;
   } catch {
     answer = null;
   }
+  if (work) return workList(boundMail, answer, hold);
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.

@@ -349,7 +349,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
      * newest first. `[{kind, note, area, from, at, ask, thread?, legacy?}]`; paths and names only (`thread` on a mail or comment
      * item; `legacy` on an ask kept before asks were per thread).
      */
-    check(bot, sees = () => true, at = now()) {
+    check(bot, sees = () => true, at = now(), work = false) {
       const name = mailJoinName(bot);
       if (name === "") return [];
       sql.exec("INSERT INTO ws_bot_checks (bot, at) VALUES (?, ?) ON CONFLICT(bot) DO UPDATE SET at = excluded.at", name, at);
@@ -368,7 +368,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
         const due = row.due === null || row.due === undefined ? null : Number(row.due);
         // An ask handed over from another bot says so, and why (`botHandover.js`): names only.
         const handed = typeof row.handed_from === "string" && row.handed_from !== "" ? { handedFrom: row.handed_from, handedWhy: row.handed_why ?? null } : {};
-        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
+        items.push({ ...(work ? { workKey: [row.note_key, row.thread_key] } : {}), kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
       }
       return items;
     },

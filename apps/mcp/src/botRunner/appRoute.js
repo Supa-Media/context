@@ -30,6 +30,8 @@
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
+import { unifiedInbox } from "./unified.js";
+import { speakerOf } from "../tools/notes/botCards.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
@@ -44,12 +46,13 @@ export function runnerOn(env) {
 }
 
 const MAX_BODY_BYTES = 4096;
-const OPS = new Set(["status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const PERSON_OPS = new Set(["wake", "urgent"]);
+const OPS = new Set([...PERSON_OPS, "status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set(["raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
+const WRITES = new Set([...PERSON_OPS, "raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HOST = /^[A-Za-z0-9.*-]{1,253}$/;
 
@@ -73,6 +76,7 @@ export function askOfBody(body) {
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
+  if (PERSON_OPS.has(body.op) && Object.keys(body).length !== 2) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
   if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
@@ -121,7 +125,7 @@ export async function handleBotRun(request, store, session, env) {
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const ask = await runAskOf(request);
   if (ask === null) return json({ error: "invalid_request" }, 400);
-  const [body, status] = await runAct(ask, store, session, env);
+  const [body, status] = await runAct(ask, store, session, env, { consoleDoor: true });
   return json(body, status);
 }
 
@@ -132,7 +136,9 @@ const ok = (body) => [body, 200];
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env) {
+export async function runAct(ask, store, session, env, { consoleDoor = false } = {}) {
+  const person = consoleDoor && session?.actorClientId === "context_console";
+  if (PERSON_OPS.has(ask.op) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
   if (!runnerOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
@@ -143,10 +149,31 @@ export async function runAct(ask, store, session, env) {
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
 
+  const manual = person && hasScope(session, SCOPE_WRITE) && card?.mine === true &&
+    botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
+  if (PERSON_OPS.has(ask.op)) {
+    if (!manual) return refused("Wake is available only for your managed bots.");
+    if (ask.op === "urgent") {
+      // Stage one interrupt against this person's own mail note. The ordinary
+      // note write still enforces clearance and checks the current revision.
+      const sender = speakerOf(store).toLowerCase();
+      if (!sender || !card.path.endsWith("/about.md")) return refused("Reopen the bot and try again.");
+      const slug = sender.replace(/^@/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      const path = card.path.slice(0, -"/about.md".length) + "/mail/" + slug + ".md";
+      const at = new Date().toISOString();
+      const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
+      return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
+    }
+    const answer = await callRunner(env, "/deliver", {
+      ...where, owner: card.owner, botName: name, batchMinutes: botRunner.runSettings(card.props).batchMinutes,
+      urgent: true, item: { type: "wake", unified: "1", urgency: "urgent", version: crypto.randomUUID() },
+    });
+    return answer?.ok === true ? ok({ ok: true }) : refused("The runner couldn't be reached. Try again.");
+  }
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    return ok({ on: true, run: runOf(run), key });
+    return ok({ on: true, run: runOf(run), key, ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
