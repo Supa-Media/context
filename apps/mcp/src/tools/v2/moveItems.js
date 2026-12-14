@@ -124,6 +124,25 @@ function lineOf(move, result, extra = {}) {
   return `outcome: ${JSON.stringify(line)}`;
 }
 
+const NOTHING_MOVED = "nothing was moved: ";
+
+/** Whether this list's notes, moved before its folders in a transaction of their own, moved. */
+const notesMoved = (noteIndexes, results) => noteIndexes.length > 0 && results[noteIndexes[0]] !== undefined && !results[noteIndexes[0]].isError;
+
+/**
+ * The folder lines' answer when the folder batch was refused or unconfirmed. A mixed list is two transactions, notes
+ * then folders, so when the notes already moved, "nothing was moved" would be false on every folder line: it says the
+ * folders did not move and the notes did (Bug Basher's QA, t_o45j).
+ */
+function folderBatchRefusal(batch, afterNotes) {
+  if (!afterNotes) return batch;
+  const text = (batch.content ?? []).map((part) => part?.text ?? "").join("\n");
+  const worded = text.startsWith(NOTHING_MOVED)
+    ? `no folder was moved, but this list's notes were: ${text.slice(NOTHING_MOVED.length)}`
+    : `this list's notes moved; its folders: ${text}`;
+  return { ...batch, content: [{ type: "text", text: worded }], isError: true };
+}
+
 /** Runs `run(index)` over `count` entries, `width` at a time. */
 async function inParallel(count, width, run) {
   let next = 0;
@@ -226,8 +245,9 @@ export async function moveItems(args, run, { budgetMs = MOVE_ITEMS_BUDGET_MS, no
   if (folderIndexes.length > 1) {
     const batch = await safely(FOLDER_BATCH_TOOL, { moves: folderIndexes.map((index) => ({ source: moves[index].source, destination: moves[index].destination })) });
     if (batch?.batched !== false) {
+      const refused = batch?.isError ? folderBatchRefusal(batch, notesMoved(noteIndexes, results)) : null;
       for (const index of folderIndexes) {
-        results[index] = batch?.isError ? batch : { content: [{ type: "text", text: `moved folder: ${moves[index].source} → ${moves[index].destination}` }] };
+        results[index] = refused ?? { content: [{ type: "text", text: `moved folder: ${moves[index].source} → ${moves[index].destination}` }] };
       }
     }
   }

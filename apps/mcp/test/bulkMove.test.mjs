@@ -17,7 +17,8 @@
  *     a refused batch moves none and tries none one at a time; a client naming the batch itself is refused.
  *
  * Sabotage-checked (2026-12-13): handing each item straight to its handler past `callToolForSession` fails 3;
- * skipping the check pass fails 2; dropping the overlap check fails 4; dropping the time check fails 7; dropping the `folderBatch` check in dispatch.js fails 8's client case.
+ * skipping the check pass fails 2; dropping the overlap check fails 4; dropping the time check fails 7; dropping the `folderBatch` check in dispatch.js fails 8's client case;
+ * answering the folder batch's refusal as is, after a list's notes moved (`folderBatchRefusal`), fails the mixed-list case (Dec 14).
  */
 
 import { test } from "node:test";
@@ -286,4 +287,39 @@ test("a client cannot call the folder batch itself: unknown, and nothing moves",
   } finally {
     restore();
   }
+});
+
+// Bug Basher's QA (t_o45j). Gap 1: a mixed list is two transactions, notes then folders; when the folder batch is
+// refused after the notes moved, no folder line may say "nothing was moved". Gap 2: a folder batch answered "could not
+// confirm" (it threw, perhaps after committing) is never followed by one move_folder per folder.
+const MIXED = [{ source: "n/1.md", destination: "m/1.md" }, ...FOLDERS.slice(0, 2)];
+
+test("a mixed list whose folder batch is refused after its notes moved says so on every folder line", async () => {
+  const asked = [];
+  const result = await moveItems({ moves: MIXED }, async (tool, one) => {
+    if (one.dry_run) return { content: [{ type: "text", text: "plan" }] };
+    asked.push(tool);
+    if (tool === "move_notes") return { content: [{ type: "text", text: "moved notes: 1\n- n/1.md → m/1.md" }] };
+    return { content: [{ type: "text", text: "nothing was moved: p/1 was refused (conflict: destination already exists); fix or drop it and send the list again" }], isError: true };
+  });
+  assert.deepEqual(asked, ["move_notes", FOLDER_BATCH_TOOL]);
+  assert.match(textOf(result), /^1 of 3 items moved/);
+  const [note, ...folders] = outcomes(result);
+  assert.equal(note.applied, true);
+  for (const line of folders) {
+    assert.equal(line.applied, false);
+    assert.doesNotMatch(line.message, /^nothing was moved/);
+    assert.match(line.message, /^no folder was moved, but this list's notes were: p\/1 was refused/);
+  }
+});
+
+test("a folder list whose batch could not be confirmed tries no folder one at a time", async () => {
+  const asked = [];
+  const result = await moveItems({ moves: FOLDERS }, async (tool, one) => {
+    if (one.dry_run) return { content: [{ type: "text", text: "plan" }] };
+    asked.push(tool);
+    return { content: [{ type: "text", text: "could not confirm the move: the workspace did not answer, and it may already have moved the whole list; re-read the sources before retrying" }], isError: true };
+  });
+  assert.deepEqual(asked, [FOLDER_BATCH_TOOL]);
+  assert.ok(outcomes(result).every((line) => line.applied === false && /^could not confirm/.test(line.message)));
 });
