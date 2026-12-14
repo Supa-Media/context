@@ -53,7 +53,7 @@ export interface RunKey {
   readonly ends: string | null;
 }
 /** The gateway's `status` answer: `on: false` while the runner is off for this reader, and nothing new is drawn. */
-export type RunStatus = { readonly on: false } | { readonly on: true; readonly manual?: true; readonly run: RunNow; readonly key: RunKey };
+export type RunStatus = { readonly on: false } | { readonly on: true; readonly run: RunNow; readonly key: RunKey };
 
 /** The harness a card's app runs, where the card names none: a Grok bot is Grok, not Claude Code. */
 const APP_HARNESS: Readonly<Record<string, Harness>> = { grok: "grok", hermes: "hermes" };

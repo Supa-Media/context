@@ -99,8 +99,6 @@ function fakeRunIO(): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
-    wake: async () => ({ ok: true }),
-    urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     status: async (bot) => now.get(bot) ?? run("idle", 0, 0, 0, null),
     raise: async (bot) => {
       const was = now.get(bot);

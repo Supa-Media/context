@@ -12,7 +12,6 @@
  * is, one status line, its spend when Context runs it, then three tabs: Activity, Mail and Setup.
  */
 
-import { appendMail } from "@context/shared/src/mail.cjs";
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -160,63 +159,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     }
   };
 
-  const manual = managed && editsCaps && live?.manual && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
-  const [waking, setWaking] = useState(false);
-  const [wakeSent, setWakeSent] = useState(false);
-  const wake = async () => {
-    if (manual === undefined || waking) return;
-    setWaking(true);
-    setProblem(null);
-    try {
-      const answer = await manual.wake(bot.slug);
-      if ("error" in answer) return setProblem(answer.error);
-      setWakeSent(true);
-    } finally {
-      setWaking(false);
-    }
-  };
-  useEffect(() => {
-    if (!wakeSent) return;
-    const timer = setTimeout(() => setWakeSent(false), 8_000);
-    return () => clearTimeout(timer);
-  }, [wakeSent]);
-
-  const sendUrgent = async (text: string) => {
-    if (!manual || !mine || !create || !me || !io) return false;
-    try {
-      if (!hasMine && !startedMail(mine)) {
-        await create(mine, `# Mail with ${bot.name}\n`);
-        noteStarted(mine);
-      }
-      const current = await io.read(mine);
-      if (!current.etag) throw new Error();
-      const ticket = await manual.urgent(bot.slug);
-      if ("error" in ticket) {
-        setProblem(ticket.error);
-        return false;
-      }
-      if (ticket.path !== mine || ticket.sender !== me.toLowerCase()) throw new Error();
-      const note = appendMail(current.text, {
-        kind: "mail", from: ticket.sender, to: bot.slug, at: ticket.at, mailKind: "interrupt", text,
-      });
-      if (note.error !== undefined) {
-        setProblem(note.error);
-        return false;
-      }
-      let next = current.text;
-      for (const change of [...note.changes].sort((a, b) => b.from - a.from)) {
-        next = next.slice(0, change.from) + change.insert + next.slice(change.to);
-      }
-      await io.write(mine, next, current.etag);
-      setProblem(null);
-      setSent(mine);
-      return true;
-    } catch {
-      setProblem("Couldn't confirm delivery. Check your mail before trying again.");
-      return false;
-    }
-  };
-
   // Refresh mails the bot its setup again and stays here (Dev, 2026-11-26: "clicking on refresh here keeps you on
   // the page"): a line added to the reader's mail with it, or that mail started. It can go again any time, and says
   // when it last went (Dev, 2026-11-26: "show the last time it was refreshed, and also allow it to send more than once").
@@ -302,7 +244,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       <View style={styles.top}>
         <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
-        {manual ? <Button size="lg" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
       </View>
 
       <View style={styles.tabs}>
@@ -345,7 +286,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       {tab === "mail" ? (
         <View style={styles.body}>
           {canWrite && mine !== null ? <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} /> : null}
-          {manual && canWrite && io ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
           {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent. Its answer comes back in the same note.</Text>}
           {mail.length === 0 ? (
             <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text>
@@ -412,29 +352,6 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
     </View>
-  );
-}
-
-function UrgentMail({ send }: { send: (text: string) => Promise<boolean> }) {
-  const [text, setText] = useState("");
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    if (busy || !text.trim()) return;
-    setBusy(true);
-    if (await send(text)) {
-      setText("");
-      setOpen(false);
-    }
-    setBusy(false);
-  };
-  if (!open) return <Button size="lg" label="Urgent mail" onPress={() => setOpen(true)} testID="bot-panel-urgent" />;
-  return (
-    <>
-      <TextField label="What needs immediate attention?" value={text} onChangeText={setText} editable={!busy} testID="bot-urgent-input" />
-      <Button size="lg" label={busy ? "Sending…" : "Send urgent mail"} kind="primary" disabled={busy || !text.trim()} onPress={() => void submit()} testID="bot-urgent-send" />
-      <TextLink label="Cancel" disabled={busy} onPress={() => setOpen(false)} />
-    </>
   );
 }
 

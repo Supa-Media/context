@@ -101,20 +101,6 @@ describe("spend, in dollars only", () => {
 });
 
 describe("the panel", () => {
-  test("only a pilot owner sees Wake now, and the request goes once", async () => {
-    const live = status("idle", 1);
-    if (!live.on) throw new Error();
-    const io = fakeIO({ ...live, manual: true });
-    const { container } = await panel({ run: io });
-    await press(one("bot-panel-wake", container));
-    expect(io.calls).toContainEqual(["wake", "steve-jobs"]);
-    expect(one("bot-panel-wake", container).textContent).toContain("Wake requested");
-    const other = await panel({ run: io, me: "@jo" });
-    expect(all("bot-panel-wake", other.container)).toHaveLength(0);
-    const legacy = await panel({ run: fakeIO(live) });
-    expect(all("bot-panel-wake", legacy.container)).toHaveLength(0);
-  });
-
   test("with the flag off it draws nothing new", async () => {
     const { container } = await panel();
     expect(all("bot-spend", container)).toHaveLength(0);
