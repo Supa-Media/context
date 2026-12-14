@@ -114,3 +114,8 @@ jobs:
       - name: Sweep for previews whose pull request is closed
         if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '') }}
         run: node packages/sandbox/src/cleanup.mjs sweep
+
+      # The account's real limit on previews: its Durable Object namespaces (packages/sandbox/src/namespaces.mjs).
+      - name: Count Durable Object namespaces
+        if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')) }}
+        run: node packages/sandbox/src/namespaces.mjs count

@@ -222,8 +222,18 @@ at once. There is no `pull_request` trigger: the trigger checker requires one to
 carry the default types, and this workflow needs only the close. The
 matching is exact: `packages/sandbox/src/cleanup.mjs` deletes only names that are
 `context-<kind>-pr<N>` or carry the `pr<N>-` prefix, so one preview's cleanup
-cannot touch another's. The sweep warns when live previews reach
-`PREVIEW_CEILING`, which is 45.
+cannot touch another's.
+
+The limit on live previews is the account's Durable Object namespaces, not a
+count of previews (2026-12-14, after previews failed with code 10067).
+Cloudflare allows 500 classes per account, every class on every Worker is one,
+and a full preview makes about 19 (the gateway's, the texting assistant's and
+the emulators'), so about 24 previews fit beside production and staging; the
+old `PREVIEW_CEILING` of 45 assumed 10 a preview.
+`packages/sandbox/src/namespaces.mjs` counts them: the sweep logs the count and
+warns below 100 free, and the Preview workflow checks before a new preview's
+first Worker deploys, failing at once with what to do rather than leaving a
+half-deployed preview. A preview whose Workers already exist always redeploys.
 
 A deletion is not done until it is checked (decided 2026-11-20, after the
 first sweeps left every managed bucket behind as "not empty" and never
