@@ -71,7 +71,7 @@ export async function openCodex(store, bot, fetcher = fetch) {
     // Same OAuth grant as the pinned official CLI (codex-rs/login/src/auth/manager.rs).
     const response = await fetcher("https://auth.openai.com/oauth/token", {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(12000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ grant_type: "refresh_token", client_id: "app_EMoamEEZ73f0CkXaXp7hrann", refresh_token: old.refresh_token }),
@@ -92,7 +92,7 @@ export async function openCodex(store, bot, fetcher = fetch) {
   // The CLI discovers workspace routing before every session. Keep unrelated
   // memberships outside the box. Refuse origins our outbound policy cannot serve.
   const check = await fetcher("https://chatgpt.com/backend-api/wham/accounts/check", {
-    redirect: "error", signal: AbortSignal.timeout(10000),
+    redirect: "manual", signal: AbortSignal.timeout(10000),
     headers: { Authorization: "Bearer " + token, "ChatGPT-Account-Id": old.account_id },
   });
   if (!check.ok) return null;
@@ -105,7 +105,7 @@ export async function openCodex(store, bot, fetcher = fetch) {
 
 export async function availableModels(auth, fetcher = fetch) {
   const response = await fetcher("https://chatgpt.com/backend-api/codex/models?client_version=0.177.4", {
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(12000),
     headers: { Authorization: "Bearer " + auth.token, "ChatGPT-Account-Id": auth.codexAccount, ...(auth.route === "NO_CONSTRAINT" ? {} : {"x-openai-account-routing-override":auth.route}) },
   });
