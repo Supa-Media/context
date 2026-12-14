@@ -7,10 +7,14 @@
  * seals it in the vault and answers only its last four characters.
  *
  * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
+ *
+ * On a phone (compact, under 880) each row is 44px tall for touch, the same as `SetupRow.tsx`, so the whole Setup tab is
+ * spaced evenly (A-B4 follow-up, Urkel t_ifcl). Desktop keeps the 32px rows.
  */
 
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { densityFor } from "../../../../app/density";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
@@ -63,6 +67,7 @@ export interface BotRunRowsProps {
 
 export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
+  const touch = densityFor(useWindowDimensions().width) === "compact";
 
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
@@ -118,7 +123,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
         const on = open === id;
         if (readOnly) {
           return (
-            <View key={id} style={styles.row} testID={`bot-run-row-${id}`}>
+            <View key={id} style={[styles.row, touch && styles.touch]} testID={`bot-run-row-${id}`}>
               <Text variant="tree" style={styles.label}>{label}</Text>
               {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
             </View>
@@ -131,7 +136,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
               aria-expanded={on}
               accessibilityLabel={`${label}, change`}
               onPress={() => toggle(id)}
-              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
+              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, touch && styles.touch, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
               testID={`bot-run-row-${id}`}
             >
               <Text variant="tree" style={styles.label}>
@@ -261,6 +266,7 @@ const makeStyles = (colors: Colors) =>
     minutesBox: { width: 72 },
     minutesUnit: { position: "absolute", left: 72 + space.x2, top: 0, lineHeight: 28 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    touch: { minHeight: 44 },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     label: { flexGrow: 1, flexShrink: 0 },
