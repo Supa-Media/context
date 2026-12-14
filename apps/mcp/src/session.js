@@ -246,6 +246,8 @@ export function sessionFromPayload(resolved, slug, token) {
     ...(session.texLivePersona === true ? { texLivePersona: true } : {}),
     // And its word that this group chat is staging-only (`sessionPayload.js`); `GatewayStaging` needs it for a group grant.
     ...(session.texStagingChat !== undefined ? { texStagingChat: session.texStagingChat } : {}),
+    // And its word that this is a named staging developer's Lab group grant (`sessionPayload.js`); `TexMcpStaging` needs it.
+    ...(session.texLabChat !== undefined ? { texLabChat: session.texLabChat } : {}),
   };
 
   /**

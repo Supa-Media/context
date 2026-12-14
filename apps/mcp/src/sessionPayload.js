@@ -207,6 +207,9 @@ export function normalizeSession(raw) {
     // only beside a chat, and only whole. Read by `GatewayStaging` alone (`http/stagingGroup.js`), which admits a group
     // grant reaching that one home and refuses one without it.
     ...(texChatId !== null && stagingChatOf(raw.texStagingChat) !== null ? { texStagingChat: stagingChatOf(raw.texStagingChat) } : {}),
+    // And its word that this is a named staging developer's Lab group grant, as that chat's own home (Dev, 2026-12-14):
+    // only beside a chat, and only whole. Read by `TexMcpStaging` alone (`http/stagingGroup.js` `stagingLabGroupCheckFailed`).
+    ...(texChatId !== null && stagingChatOf(raw.texLabChat) !== null ? { texLabChat: stagingChatOf(raw.texLabChat) } : {}),
     // Who is texting, as their person object keeps it (`personTexting.js`): only on a text's session, and only an
     // object. It decides nothing; it is what Tex is told about them (`agent/identity.js`).
     ...(clientId === TEXTS_CLIENT && raw.texterIdentity !== null && typeof raw.texterIdentity === "object" && !Array.isArray(raw.texterIdentity) ? { texterIdentity: raw.texterIdentity } : {}),

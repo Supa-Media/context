@@ -35,7 +35,10 @@ export function readsOnlyOverTexMcp(session) {
  * grant, and Tex's Worker answers their writes in the test chat itself. The mark only narrows: any grant may send it,
  * and all it does is refuse that call's writes here, so a test turn whose own gate missed a write still changes nothing.
  */
-export function testChatTurn(meta) {
+export function testChatTurn(meta, session = null) {
+  // A Lab test chat's group grant on staging (`stagingGroup.js` `stagingLabGroupCheckFailed`) is a test turn on every
+  // call, whatever its `_meta` says.
+  if (session?.stagingLabGroup === true) return true;
   return meta !== null && typeof meta === "object" && meta.testChat === true;
 }
 
@@ -66,8 +69,8 @@ function testChatMayAct(params) {
  * The refusal for one of Tex's actions on a test chat's turn (`_meta.testChat`), or null. Tex's actions keep the
  * person's own records (ledger, asks, setup, desk, notes), so a test turn may only make the reads listed above.
  */
-export function texMcpTestChatActionRefusal(params, meta) {
-  if (!testChatTurn(meta) || testChatMayAct(params)) return null;
+export function texMcpTestChatActionRefusal(params, meta, session = null) {
+  if (!testChatTurn(meta, session) || testChatMayAct(params)) return null;
   return toolError("Not run: a Lab test chat's turn keeps Tex's own records in the test chat, not through Context's door.");
 }
 
@@ -77,7 +80,7 @@ export function texMcpTestChatActionRefusal(params, meta) {
  * reads, on any grant.
  */
 export function texMcpWriteRefusal(params, store, session, { legacy = false, meta = null } = {}) {
-  const testChat = testChatTurn(meta);
+  const testChat = testChatTurn(meta, session);
   if (!readsOnlyOverTexMcp(session) && !testChat) return null;
   const { error, params: call } = legacy ? { params } : translateV2Params(params, store);
   // A six call that does not translate names its own tool: `write` and `manage` are writes, `fetch` and `search` reads.
