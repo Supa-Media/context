@@ -555,6 +555,7 @@ test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
 test/mailIndexScan.test.mjs
 test/stagingGroup.test.mjs
+test/stagingLabGroup.test.mjs
 test/stagingPersona.test.mjs
 test/stagingDevelopers.test.mjs
 test/texContractDownloads.test.mjs
