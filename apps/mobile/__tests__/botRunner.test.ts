@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, jest, test } from "@jest/globals";
-import { createElement } from "react";
+import { act, createElement } from "react";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -262,6 +262,28 @@ describe("the panel", () => {
     await type(one("bot-panel-seat-input", container), "Hello");
     await press(one("bot-panel-seat-send", container));
     expect(one("bot-panel-seat-problem", container).textContent).toContain("Mail the bot directly");
+  });
+
+  test("on a phone every run row (Harness to Keys) is 44px tall for touch, like the Setup rows above it; desktop keeps 32px (A-B4 follow-up)", async () => {
+    // Urkel scored #780 at 92 but found Harness through Keys still 32 at 390 while Webhook and Works in were 44, so
+    // the Setup tab was spaced unevenly on a phone (t_ifcl, 02:51Z Dec 14).
+    const heights = async (width: number, me?: string) => {
+      // react-native-web reads the window width from the document element on resize.
+      Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+      act(() => void window.dispatchEvent(new Event("resize")));
+      const { container } = await panel({ run: fakeIO(status("idle", 1)), ...(me ? { me } : {}) });
+      const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="bot-run-row-"]'));
+      expect(rows.length).toBeGreaterThan(0);
+      return new Set(rows.map((row) => getComputedStyle(row).minHeight));
+    };
+    try {
+      expect(await heights(390)).toEqual(new Set(["44px"]));
+      expect(await heights(390, "@tess")).toEqual(new Set(["44px"]));
+      expect(await heights(1440)).toEqual(new Set(["32px"]));
+    } finally {
+      delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    }
   });
 
   test("the daily limit is edited in place and written to the card", async () => {
