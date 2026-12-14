@@ -100,7 +100,7 @@ export async function openCodex(store, bot, fetcher = fetch) {
   const account = accounts?.find(a => a.id === old.account_id);
   const route = account?.account_routing_override;
   if (account?.workspace_backend_origin?.replace(/\/$/, "") !== "https://chatgpt.com" || !["NO_CONSTRAINT", "us", "us_cr"].includes(route)) return null;
-  return { billing: "subscription", token, codexAccount: old.account_id, route, version: entry.meta.codex.version };
+  return { billing: shared.CHATGPT_SIGN_IN, token, codexAccount: old.account_id, route, version: entry.meta.codex.version };
 }
 
 export async function availableModels(auth, fetcher = fetch) {
