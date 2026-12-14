@@ -10,6 +10,21 @@ const hash = (value) => createHash("sha256").update(JSON.stringify(value)).diges
 const key = (task) => task.id + ":" + task.version;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 
+// CLI errors can come from the filesystem, network or workspace. Never print their text.
+const hints = new Map([
+  ["No claim", "No active claim. Use the exact claim field from work list with work claim KEY before recording an outcome. Never repeat completed work."],
+  ["Stale", "The key is stale or settled. Run work list --limit 6 and copy the exact claim field, including its version."],
+  ["Unavailable", "Task already claimed. Wait for its helper and pick a different independent task."],
+  ["No slots", "All three helper slots are occupied. Verify a result and record its outcome before claiming more."],
+  ["Evidence required", "Include concrete evidence or a blocker and owner in a quoted argument of at least eight characters. Keep the current claim."],
+  ["Limit", "Use work list --limit 6 or work refresh --limit 6 with a limit from 1 to 50."],
+  ["Unknown command", "Use work list, claim, verified, blocked, retry, wait or refresh."],
+]);
+
+export function correctiveHint(error) {
+  return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --limit 6 before deciding the inbox is empty. Keep existing claims.";
+}
+
 /** A failed page or changed snapshot must never turn into an empty workload. */
 export async function refresh(call, previous = {}) {
   const tasks = new Map();
@@ -62,6 +77,11 @@ function ordered(state) {
 }
 
 export async function work(dir, call, [action, id, ...words]) {
+  let limit;
+  if (["list", "refresh"].includes(action) && id !== undefined) {
+    if (id !== "--limit" || words.length !== 1 || !/^(?:[1-9]|[1-4][0-9]|50)$/.test(words[0])) throw Error("Limit");
+    limit = Number(words[0]);
+  }
   const file = join(dir, "tasks.json");
   const resume = join(dir, "continue");
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
@@ -79,7 +99,14 @@ export async function work(dir, call, [action, id, ...words]) {
     writeFileSync(resume, "");
     const names = readdirSync(inbox).filter((n) => n.endsWith(".json"));
     // Only consume signals seen before this read. A late arrival stays in the inbox.
-    state.view = await refresh(call, state.view);
+    // A busy workspace may change between pages. Restart only the final read once.
+    // No claims, helper runs, state writes or signal consumption are replayed.
+    try {
+      state.view = await refresh(call, state.view);
+    } catch (error) {
+      if (action !== "end") throw error;
+      state.view = await refresh(call);
+    }
     for (const name of names) {
       const signal = read(join(inbox, name));
       if (signal.urgency === "urgent") state.urgent.push(signal);
@@ -105,9 +132,12 @@ export async function work(dir, call, [action, id, ...words]) {
     }
   }
   const pending = ordered(state);
-  const task = pending.find((t) => key(t) === id);
+  const claimed = new Set(Object.keys(state.jobs).filter((k) => state.jobs[k].status === "claimed").map((k) => k.split(":")[0]));
   if (action === "claim") {
-    if (!task || Object.entries(state.jobs).some(([k, j]) => k.startsWith(task.id + ":") && j.status === "claimed")) throw Error("Unavailable");
+    const task = pending.find((t) => key(t) === id);
+    if (!task) throw Error("Stale");
+    if (claimed.has(task.id)) throw Error("Unavailable");
+    if (claimed.size >= 3) throw Error("No slots");
     state.jobs[id] = { status: "claimed" };
     save();
     return task;
@@ -121,7 +151,7 @@ export async function work(dir, call, [action, id, ...words]) {
     return action;
   }
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
-  return pending.filter((t) => state.jobs[key(t)]?.status !== "claimed").map((t) => ({ ...t, claim: key(t) }));
+  return pending.filter((t) => !claimed.has(t.id)).slice(0, limit).map((t) => ({ ...t, claim: key(t) }));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -130,8 +160,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { url } = read(dir + "/mcp.json").mcpServers.context;
     const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields), process.argv.slice(2));
     console.log(typeof result === "string" ? result : JSON.stringify(result));
-  } catch {
-    console.error("Inbox check or claim failed. Refresh before continuing.");
+  } catch (error) {
+    console.error(correctiveHint(error));
     process.exitCode = 1;
   }
 }
