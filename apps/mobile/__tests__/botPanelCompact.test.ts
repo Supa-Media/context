@@ -132,6 +132,12 @@ describe("the panel", () => {
     expect(all("bot-setup-steps", container)).toHaveLength(0);
   });
 
+  test("a runner read that failed names why in the status line (Seyi, 2026-12-13: the settings looked gone)", async () => {
+    const io = { ...fakeIO(status("idle", 0)), status: async () => ({ on: false as const, failed: "HTTP 401" }) };
+    const { container } = await panel({ run: io });
+    expect(strip(one("bot-panel-status", container).textContent)).toBe("No answer from the runner (HTTP 401). New mail still starts a run.");
+  });
+
   test("a bot in its own app has one row each for how it is reached, its webhook and its prompt; Poke, whose chat is its webhook, has none", async () => {
     const self = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, bot: "grok", runs_on: "self-hosted" } });
     expect(strip(one("bot-setup-reach", self.container).textContent)).toBe("Reached byWebhook");

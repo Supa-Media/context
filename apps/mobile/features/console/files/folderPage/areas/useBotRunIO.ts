@@ -154,7 +154,8 @@ export function botRunIOOver(ask: Ask): BotRunIO {
     },
     status: async (bot) => {
       const answer = await call({ op: "status", bot });
-      return answer?.status === 200 ? runStatusOf(answer.body) : null;
+      const read = answer?.status === 200 ? runStatusOf(answer.body) : null;
+      return read ?? { on: false, failed: answer === null ? "no answer" : `HTTP ${answer.status}` };
     },
     raise: async (bot) => {
       const answer = await call({ op: "raise", bot });
