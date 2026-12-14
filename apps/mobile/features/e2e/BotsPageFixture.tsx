@@ -98,8 +98,13 @@ if (typeof window !== "undefined") {
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
 function fakeRunIO(): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
+  const mail = new Map<string, string>();
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
+    mail: {
+      read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
+      write: async (path, text) => { mail.set(path, text); },
+    },
     wake: async () => ({ ok: true }),
     urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     status: async (bot) => now.get(bot) ?? run("idle", 0, 0, 0, null),

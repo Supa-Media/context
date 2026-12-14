@@ -16,6 +16,8 @@ import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup"
 export type Refused = { readonly error: string };
 
 export interface BotRunIO {
+  /** In-memory mail when the bot panel has no live workspace. */
+  readonly mail?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
   status(bot: string): Promise<RunStatus | null>;
   /** Drops the bot's kept workspace, so its next run starts from a fresh container. */

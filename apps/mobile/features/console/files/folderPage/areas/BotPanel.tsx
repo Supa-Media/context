@@ -181,14 +181,15 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     return () => clearTimeout(timer);
   }, [wakeSent]);
 
+  const mailIO = io ?? manual?.mail;
   const sendUrgent = async (text: string) => {
-    if (!manual || !mine || !create || !me || !io) return false;
+    if (!manual || !mine || !create || !me || !mailIO) return false;
     try {
       if (!hasMine && !startedMail(mine)) {
         await create(mine, `# Mail with ${bot.name}\n`);
         noteStarted(mine);
       }
-      const current = await io.read(mine);
+      const current = await mailIO.read(mine);
       if (!current.etag) throw new Error();
       const ticket = await manual.urgent(bot.slug);
       if ("error" in ticket) {
@@ -207,7 +208,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       for (const change of [...note.changes].sort((a, b) => b.from - a.from)) {
         next = next.slice(0, change.from) + change.insert + next.slice(change.to);
       }
-      await io.write(mine, next, current.etag);
+      await mailIO.write(mine, next, current.etag);
       setProblem(null);
       setSent(mine);
       return true;
@@ -345,7 +346,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       {tab === "mail" ? (
         <View style={styles.body}>
           {canWrite && mine !== null ? <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} /> : null}
-          {manual && canWrite && io ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
+          {manual && canWrite && mailIO ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
           {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent. Its answer comes back in the same note.</Text>}
           {mail.length === 0 ? (
             <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text>
