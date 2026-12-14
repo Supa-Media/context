@@ -164,3 +164,25 @@ test("claimed recovers all three exact keys after revision and withdrawal withou
   assert.deepEqual((await invoke("claimed")).map((row) => row.claim), [revision.claim]);
   assert.deepEqual((await invoke("list")).map((row) => row.claim), [next.claim]);
 });
+
+test("six high-priority reviews cannot hide runnable work, urgent work stays first", async t => {
+  const reviews = Array.from({length: 8}, (_,i) => ({kind:"doc", note:i+".md", priority:"p0", lifecycle:{roles:["approve"]}}));
+  const actions = Array.from({length: 4}, (_,i) => ({kind:"mail", note:"mail-"+i+".md", at:i+1}));
+  const { invoke } = setup(t, [...reviews, ...actions]);
+  await invoke("start");
+  const list = () => invoke("list", "--limit", "6");
+  const first = await list();
+  assert.equal(first.filter(t => t.disposition === "actionable").length, 3);
+  assert.equal(first[0].remaining, 6);
+  assert.equal(new Set(first.map(t => t.claim)).size, 6);
+  assert.equal((await invoke("list")).length, 12);
+  await invoke("claim", first[3].claim);
+  for (const r of reviews.slice(0, 5)) r.urgency = "urgent";
+  const next = await invoke("refresh", "--limit", "6");
+  assert.ok(next.slice(0,5).every(t => t.urgency === "urgent"));
+  assert.equal(next[5].disposition, "actionable");
+  assert.ok(next.every(t => t.claim !== first[3].claim));
+  assert.equal(next[0].remaining, 5);
+  assert.equal((await invoke("list","--limit","1"))[0].urgency, "urgent");
+  assert.match(promptOf({bot:"test",unified:true}), /Memory is a lead/);
+});
