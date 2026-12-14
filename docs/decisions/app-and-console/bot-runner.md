@@ -198,8 +198,12 @@ A signal schedules a check. The bot's bound grant reads the permission-filtered
 `orient` work snapshot, including older lifecycle assignments. Only runnable
 or review items start a model. Keep the fixed mail window for ordinary changes.
 A due routine, an owner's manual wake or a validated urgent handoff skips the
-batch delay, while spending pauses still hold. Only the bot's own person can
-force a wake from the console. A bound agent can escalate a directed ask with
+batch delay, while spending pauses still hold. The bot's owner can request an immediate
+check from the panel or an unbound writable MCP connection with
+`manage area {bot_run:{op:"wake",bot}}`. The response acknowledges delivery.
+Use `op:"status"` to distinguish waiting, running and paused states. For
+urgent mail, use `write mail` with `{kind:"ask",to:bot,text,urgent:true}`
+on the owner's own mail note in that bot's folder. A bound agent can escalate a directed ask with
 a reason, up to three new incidents a day. Necessary handoffs can inherit the
 incident for one hour or until the root thread closes.
 

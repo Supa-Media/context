@@ -267,3 +267,50 @@ test("status without a kept workspace, or from an older runner, reads as nothing
   const { call } = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, workspace: { kept: "yes", at: "x", handle: "snap-1" } } } });
   assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: false, at: null });
 });
+
+async function manualWorld() {
+  const fixture = await world({ runner: { "/deliver": { ok: true } } });
+  const { store, session } = fixture;
+  store.env.CONTEXT_UNIFIED_INBOX = "team";
+  Object.assign(session, { actorClientId: "client", actorUserId: "user", grantId: "grant" });
+  Object.assign(store.actor, { clientId: "client", userId: "user", grantId: "grant" });
+  store.objectReading = {
+    home: "object", scope: "private", workspaceId: session.workspaceId, names: [],
+    client: { mail: { bound: async ({ grantId }) => ({ served: grantId === "grant", bots: [] }) } },
+  };
+  return fixture;
+}
+
+test("an unbound owner can wake a managed bot through MCP but cannot stage a console interrupt", async () => {
+  const { call, calls } = await manualWorld();
+  assert.equal(answer(await call({ op: "status", bot: "ledger" })).manual, true);
+  assert.equal(answer(await call({ op: "wake", bot: "ledger" })).ok, true);
+  const delivery = calls.find((c) => c.path === "/deliver");
+  assert.equal(delivery.body.urgent, true);
+  assert.equal(delivery.body.item.type, "wake");
+  assert.equal((await call({ op: "urgent", bot: "ledger" })).isError, true);
+  for (const bot of ["money", "unknown"]) assert.equal((await call({ op: "wake", bot })).isError, true);
+  assert.equal(calls.filter((c) => c.path === "/deliver").length, 1);
+});
+
+test("MCP manual wake denies bots, helpers, unknown bindings, read-only grants and other workspaces", async () => {
+  for (const change of [
+    ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] }); },
+    ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: false }); },
+    ({ store }) => { store.objectReading.client.mail.bound = async () => { throw Error("offline"); }; },
+    ({ store }) => { store.botHooks = async () => ({ bot: "bound" }); },
+    ({ store }) => { delete store.objectReading; },
+    ({ session, store }) => { session.actorClientId = store.actor.clientId = "context_bot_runner_ledger"; },
+    ({ session }) => { session.helper = { bot: "ledger" }; },
+    ({ session }) => { session.scopes = ["context:read"]; },
+    ({ session }) => { session.grantId = "other"; },
+    ({ store }) => { store.env.CONTEXT_UNIFIED_INBOX = "other"; },
+  ]) {
+    const fixture = await manualWorld();
+    change(fixture);
+    const { call, calls } = fixture;
+    assert.equal(answer(await call({ op: "status", bot: "ledger" })).manual, undefined);
+    assert.equal((await call({ op: "wake", bot: "ledger" })).isError, true);
+    assert.equal(calls.some((c) => c.path === "/deliver"), false);
+  }
+});

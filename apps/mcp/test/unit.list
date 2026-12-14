@@ -583,6 +583,7 @@ test/botRunnerGate.test.mjs
 test/botRunnerAlert.test.mjs
 test/botGithub.test.mjs
 test/botRunMcp.test.mjs
+test/mailOwnerWake.test.mjs
 test/botTranscript.test.mjs
 test/botEnvironment.test.mjs
 test/botEnvironmentGate.test.mjs

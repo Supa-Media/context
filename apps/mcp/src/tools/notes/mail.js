@@ -20,7 +20,7 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
-import { stageMailWake } from "./urgentMail.js";
+import { ownerWakeSender, stageMailWake } from "./urgentMail.js";
 import { toolError, toolText } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
@@ -152,9 +152,9 @@ export function mailGuard({ events, from, to, mailKind, role, now }) {
  * `write_note`'s `mail` argument: join, or send one message. A bot that holds one seat and names a note after itself in
  * another folder's mail writes in the note named for its seat (`mail/boundBot.js` `seatNoteOf`), and is told where.
  */
-export async function toolMailNote(store, scope, rules, overrides, args) {
+export async function toolMailNote(store, scope, rules, overrides, args, session = null) {
   const seatNote = store.actor?.helper || typeof args?.path !== "string" ? null : seatNoteOf(await boundBotsOf(store), args.path);
-  if (seatNote === null) return mailNoteAt(store, scope, rules, overrides, args);
+  if (seatNote === null) return mailNoteAt(store, scope, rules, overrides, args, session);
   // A mailbox joined on the note named for the bot stays there; one on the seat's note goes on.
   const box = typeof args.mailbox === "string" && typeof store.mail?.get === "function" ? await store.mail.get(args.mailbox).catch(() => null) : null;
   const { mailbox: _old, ...rest } = args;
@@ -174,7 +174,7 @@ function signedAs(result, from) {
   return typeof from === "string" && from !== "" && result && !result.isError ? withActivityHint(result, { as: from }) : result;
 }
 
-async function mailNoteAt(store, scope, rules, overrides, args) {
+async function mailNoteAt(store, scope, rules, overrides, args, session = null) {
   if (!args.mail || typeof args.mail !== "object" || Array.isArray(args.mail)) {
     return toolError('mail must be an object: pass { join: "name" } to join, or { text, to, topic } to send');
   }
@@ -229,6 +229,11 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
   const wait = mailKind === "ask" && request.wait !== undefined ? Number(request.wait) : 0;
   if (!Number.isFinite(wait) || wait < 0 || wait > MAX_ASK_WAIT_S) return toolError(`mail.wait is seconds to wait for the answer, at most ${MAX_ASK_WAIT_S}`);
 
+  let owner = null;
+  if (request.urgent === true && mailKind === "ask" && !store.actor?.helper && !(await boundBotsOf(store)).length) {
+    owner = await ownerWakeSender(store, session, args);
+    if (!owner) return toolError("refused: send urgent mail only to your managed bot in its own mail note under your handle.");
+  }
   let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let read = await toolReadNote(store, scope, rules, overrides, args.path);
@@ -336,7 +341,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       const named = request.as !== undefined ? mailName(request.as) : bots.some((each) => each.bot === joinedAs) ? joinedAs : null;
       const speaking = botFor(bots, { path, named });
       if (speaking.error) return toolError(`refused: ${speaking.error}, then send again`);
-      const from = helper ? helper.mail : (speaking.bot?.bot ?? joinedAs ?? unjoinedName(store.actor));
+      if (owner && (path !== args.path || found.mailbox || helper || bots.length)) return toolError("refused: urgent sender or note changed.");
+      const from = helper ? helper.mail : (owner ?? speaking.bot?.bot ?? joinedAs ?? unjoinedName(store.actor));
       if (!helper && speaking.bot !== undefined) app = botAppFor(speaking.bot, store.actor);
       if (!helper && speaking.bot !== undefined) speakingBot = speaking.bot;
       const unbound = unboundSendVerdict({ bots, helper, as: request.as, joinedAs });
@@ -399,6 +405,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
           );
         }
       }
+      if (owner && to !== request.to) return toolError("refused: urgent recipient changed.");
       // In a bot's or an area's mail (`<folder>/mail/<sender>.md`) an agent says what each answer used, every time, so
       // the week is logged and shown on every line (Dev2, 2026-11-26: "make sure you log how much usage its used and
       // showing it for sure, this is crucial"). A person's own lines carry none.
@@ -435,7 +442,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
     if (!joining) {
-      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot });
+      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner });
+      if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
       if (wake.warning) warnings.push(wake.warning);
     }
     const written = await toolWriteNote(store, scope, rules, overrides, {
