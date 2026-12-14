@@ -593,3 +593,5 @@ test/grepInObject.test.mjs
 test/groupRuleARoom.test.mjs
 test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
+test/urgentMail.test.mjs
+test/workList.test.mjs
