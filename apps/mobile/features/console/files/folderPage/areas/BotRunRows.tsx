@@ -10,11 +10,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { radii, space } from "../../../../design/tokens";
+import { densityFor } from "../../../../app/frame";
+import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
@@ -64,6 +65,7 @@ export interface BotRunRowsProps {
 export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
 
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
   useEffect(() => {
@@ -132,7 +134,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
               aria-expanded={on}
               accessibilityLabel={`${label}, change`}
               onPress={() => toggle(id)}
-              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
+              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, id === "helpers" && compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
               testID={`bot-run-row-${id}`}
             >
               <Text variant="tree" style={styles.label}>
@@ -166,6 +168,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
 
 function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: RowId; slug: string; run: RunSettings; io: BotRunIO; reconnect: boolean; write: BotRunRowsProps["write"]; onSealed: BotRunRowsProps["onSealed"]; close: () => void }) {
   const styles = useThemedStyles(makeStyles);
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const [draft, setDraft] = useState<RunSettings>(run);
   const [secret, setSecret] = useState("");
   const [helpers, setHelpers] = useState(String(run.helperLimit));
@@ -235,7 +238,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
       ) : null}
       {id === "helpers" ? (
         <>
-          <TextField label="Helper limit" labelHidden size="lg" style={styles.minutesBox} error={problem ?? undefined} value={helpers} onChangeText={setHelpers} onSubmitEditing={() => void save()} inputMode="numeric" autoFocus accessibilityLabel="Helper limit" testID="bot-run-helpers-field" />
+          <TextField label="Helper limit" labelHidden size="md" style={styles.minutesBox} error={problem ?? undefined} value={helpers} onChangeText={setHelpers} onSubmitEditing={() => void save()} inputMode="numeric" autoFocus accessibilityLabel="Helper limit" testID="bot-run-helpers-field" />
           <Note>{HELPER_NOTE}</Note>
         </>
       ) : null}
@@ -259,7 +262,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
           {problem}
         </Text>
       )}
-      <EditFoot busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
+      <EditFoot touch={id === "helpers" && compact} busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
     </>
   );
 }
@@ -272,6 +275,7 @@ const makeStyles = (colors: Colors) =>
     minutesBox: { width: 72 },
     minutesUnit: { position: "absolute", left: 72 + space.x2, top: 0, lineHeight: 28 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    touchRow: { minHeight: layout.minTouchTarget },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     label: { flexGrow: 1, flexShrink: 0 },
