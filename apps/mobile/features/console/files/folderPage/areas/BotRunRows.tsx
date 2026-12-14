@@ -24,10 +24,10 @@ import type { EnvironmentSummary } from "./environments";
 import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
-import { BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
+import { HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-export type RowId = "harness" | "model" | "billing" | "runs_on" | "environment" | "workspace" | "batch" | "keys";
+export type RowId = "harness" | "model" | "billing" | "runs_on" | "environment" | "workspace" | "batch" | "helpers" | "keys";
 
 /** A row the panel asks to open, from its health line's fix; `n` changes on every ask, so the same row opens again. */
 export interface RowAsk {
@@ -103,6 +103,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
           ["environment", "Environment", environmentWords(environment)],
           ["workspace", "Workspace", workspaceWords(workspace, fresh.fresh !== "no")],
           ["batch", "Mail batch", batchWords(run)],
+          ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : []),
     ["keys", "Keys", keyWords(sealedKey)],
@@ -167,6 +168,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
   const styles = useThemedStyles(makeStyles);
   const [draft, setDraft] = useState<RunSettings>(run);
   const [secret, setSecret] = useState("");
+  const [helpers, setHelpers] = useState(String(run.helperLimit));
   const [minutes, setMinutes] = useState(String(run.batchMinutes));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -181,6 +183,9 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
         why = "error" in answer ? answer.error : null;
         if (!("error" in answer)) onSealed({ saved: true, billing: run.billing, ends: answer.ends });
       }
+    } else if (id === "helpers") {
+      const edit = helperEdit(run, helpers);
+      why = "error" in edit ? edit.error : edit.changes.length === 0 ? null : await write(edit.changes);
     } else {
       const typed = id === "batch" ? Number(minutes.trim()) : draft.batchMinutes;
       const edit = id === "batch" && minutes.trim() === "" ? { error: BATCH_RANGE_WORDS } : runEdit(run, { ...draft, batchMinutes: typed });
@@ -228,6 +233,12 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
           <Note>{draft.runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : "Runs on your own machine with the runner. Setup below. No backup."}</Note>
         </>
       ) : null}
+      {id === "helpers" ? (
+        <>
+          <TextField label="Helper limit" labelHidden size="lg" style={styles.minutesBox} error={problem ?? undefined} value={helpers} onChangeText={setHelpers} onSubmitEditing={() => void save()} inputMode="numeric" autoFocus accessibilityLabel="Helper limit" testID="bot-run-helpers-field" />
+          <Note>{HELPER_NOTE}</Note>
+        </>
+      ) : null}
       {id === "batch" ? (
         <>
           <View style={styles.minutes}>
@@ -243,7 +254,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
           <Note>Kept sealed in the vault. Never shown again.</Note>
         </>
       ) : null}
-      {problem === null || id === "batch" ? null : (
+      {problem === null || id === "batch" || id === "helpers" ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem}>
           {problem}
         </Text>

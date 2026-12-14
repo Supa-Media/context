@@ -12,6 +12,10 @@ import {
   DEFAULT_DAILY_LIMIT,
   MAX_BATCH_MINUTES,
   MIN_BATCH_MINUTES,
+  MIN_HELPER_LIMIT,
+  MAX_HELPER_LIMIT,
+  DEFAULT_HELPER_LIMIT,
+  helperLimitOf,
   batchMinutesOf,
   DEFAULT_MODEL,
   HARNESS_LABEL,
@@ -112,6 +116,17 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
   const changes = lines.filter(([field]) => next[field] !== run[field]).map(([field, key]) => [key, next[field] === null ? null : String(next[field])] as const);
   return { changes };
 }
+
+/** Clearing an override follows the runner default even if that default changes later. */
+export function helperEdit(run: RunSettings, raw: string): { changes: PropertyChanges } | { error: string } {
+  const text = raw.trim();
+  if (text === "") return { changes: [["helper_limit", null]] };
+  const limit = helperLimitOf(text);
+  if (limit === null) return { error: `Use a whole number from ${MIN_HELPER_LIMIT} to ${MAX_HELPER_LIMIT}.` };
+  return { changes: limit === run.helperLimit ? [] : [["helper_limit", String(limit)]] };
+}
+
+export const HELPER_NOTE = `Run ${MIN_HELPER_LIMIT} to ${MAX_HELPER_LIMIT} helpers at once. Clear the field to use the default of ${DEFAULT_HELPER_LIMIT}.`;
 
 export const BATCH_RANGE_WORDS = `Use a whole number from ${MIN_BATCH_MINUTES} to ${MAX_BATCH_MINUTES}.`;
 /** "15 min": how long a Cloudflare bot's mail waits for more before it runs. */

@@ -40,6 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-14", text: "Owners can set how many helpers their Cloudflare bot runs at once with manage area { bot: { name, helper_limit } }. Use a whole number from 1 to 12 or null to restore the default of 6." },
   { date: "2026-12-14", text: 'From an unbound owner connection, manage area {bot_run:{op:"wake",bot}} requests an immediate check without mail. Use op:"status" to check progress. To send urgent mail use write mail on your own mail note with {kind:"ask",to:bot,text,urgent:true}. Existing access and spending limits apply.' },
   { date: "2026-12-14", text: "Bound bots can read assigned work with orient {for, check:true, work:true}. Pass nextPage as workPage, or workSnapshot to check for changes. For direct mail asks where enabled, use urgent:true with a reason or urgentFrom:{note,thread} to continue an urgent assignment." },
   { date: "2026-12-13", text: "manage move with a list of folders moves them all in one step where the workspace keeps its notes in its own store: all or nothing, so 30 folders take about as long as one. If any folder is refused, none moves and the answer names it." },

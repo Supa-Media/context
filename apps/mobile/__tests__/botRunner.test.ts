@@ -166,6 +166,29 @@ describe("the panel", () => {
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["daily_limit", "25"]]]]);
   });
 
+  test("Helper limit validates whole numbers, edits just the cap and clears the override", async () => {
+    const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
+    expect(strip(one("bot-run-value-helpers", container).textContent)).toBe("6");
+    await press(one("bot-run-row-helpers", container));
+    for (const invalid of ["0", "13", "1.5", "1e1"]) {
+      await type(one("bot-run-helpers-field", container), invalid);
+      await press(one("bot-run-helpers-save", container));
+      expect(one("bot-run-helpers-field", container).getAttribute("aria-invalid")).toBe("true");
+    }
+    expect(writes).toEqual([]);
+    await type(one("bot-run-helpers-field", container), "12");
+    await press(one("bot-run-helpers-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", "12"]]]]);
+    const set = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, helper_limit: "1" } });
+    expect(strip(one("bot-run-value-helpers", set.container).textContent)).toBe("1");
+    await press(one("bot-run-row-helpers", set.container));
+    await type(one("bot-run-helpers-field", set.container), "");
+    await press(one("bot-run-helpers-save", set.container));
+    expect(set.writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", null]]]]);
+    const local = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    expect(all("bot-run-row-helpers", local.container)).toHaveLength(0);
+  });
+
   test("Mail batch shows the card's window (15 min when it has none) and writes batch_minutes; out of range is refused", async () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
     expect(strip(one("bot-run-value-batch", container).textContent)).toBe("15 min");

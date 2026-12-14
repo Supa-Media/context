@@ -152,6 +152,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       unified: unifiedInbox(env, session.workspaceSlug),
       model: settings.model,
       harness: settings.harness,
+      helperLimit: settings.helperLimit,
       limitUsd,
       cardPath: card.path,
       botName: card.name,

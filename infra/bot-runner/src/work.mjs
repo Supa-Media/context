@@ -10,20 +10,26 @@ const hash = (value) => createHash("sha256").update(JSON.stringify(value)).diges
 const key = (task) => task.id + ":" + task.version;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 
+// Pin the runner's setting when the run starts. Later shell calls share the same budget.
+function helperLimit() {
+  const value = process.env.INBOX_HELPER_LIMIT;
+  return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
+}
+
 // CLI errors can come from the filesystem, network or workspace. Never print their text.
 const hints = new Map([
   ["No claim", "No matching claim. Run work claimed and copy its exact claim field. Only for new assignments, claim the key from work list before dispatch."],
   ["Stale claim", "Run work claimed. Once its helper stops, use work retry OLD_KEY with the reason. Recheck current work and previous results before dispatch."],
-  ["Stale", "The key is stale or settled. Run work list --limit 6 and copy the exact claim field, including its version."],
+  ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
   ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
-  ["No slots", "All three helper slots are occupied. Run work claimed. Verify a result and record its outcome before claiming more."],
+  ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence or a blocker and owner in a quoted argument of at least eight characters. Keep the current claim."],
-  ["Limit", "Use work list --limit 6 or work refresh --limit 6 with a limit from 1 to 50."],
-  ["Unknown command", "Use work list, claim, claimed, verified, blocked, retry, wait or refresh."],
+  ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
+  ["Unknown command", "Use work overview, list, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
 
 export function correctiveHint(error) {
-  return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --limit 6 before deciding the inbox is empty. Keep existing claims.";
+  return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
 }
 
 /** A failed page or changed snapshot must never turn into an empty workload. */
@@ -103,14 +109,16 @@ function ordered(state) {
 }
 
 export async function work(dir, call, [action, id, ...words]) {
+  const overview = action === "overview" || (action === "refresh" && id === "--overview" && !words.length);
   let limit;
-  if (["list", "refresh"].includes(action) && id !== undefined) {
+  if (!overview && ["list", "refresh"].includes(action) && id !== undefined) {
     if (id !== "--limit" || words.length !== 1 || !/^(?:[1-9]|[1-4][0-9]|50)$/.test(words[0])) throw Error("Limit");
     limit = Number(words[0]);
   }
   const file = join(dir, "tasks.json");
   const resume = join(dir, "continue");
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
+  state.helperLimit ??= helperLimit();
   const inbox = join(dir, "inbox");
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
@@ -161,20 +169,40 @@ export async function work(dir, call, [action, id, ...words]) {
   const held = Object.entries(state.jobs).filter(([, job]) => job.status === "claimed");
   const current = new Set(pending.map(key));
   // Keep the original version and only enough routing information to match each helper.
-  // A changed or withdrawn row still occupies a slot until the orchestrator releases it.
+  // Keep older claims visible until the orchestrator explicitly releases them.
   if (action === "claimed") {
-    return held.map(([claim, job]) => ({ claim, stale: !current.has(claim), ...job.route }));
+    return held.map(([claim, job]) => ({ claim, group: job.group ?? claim, stale: !current.has(claim), ...job.route }));
   }
   const claimed = new Set(held.map(([k]) => k.split(":")[0]));
+  if (overview) {
+    // Include every disposition. Full task metadata is returned when a group is claimed.
+    const other = [...state.view.tasks, ...Object.values(state.forms)].filter(t => !current.has(key(t)));
+    return [...pending, ...other].map(t => ({
+      claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
+      status: state.jobs[key(t)]?.status, priority: t.priority, due: t.due,
+      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
+      from: t.from, role: t.role, roles: t.roles, area: t.area,
+    }));
+  }
   if (action === "claim") {
-    const task = pending.find((t) => key(t) === id);
-    if (!task) throw Error("Stale");
-    if (claimed.has(task.id)) throw Error("Unavailable");
-    if (claimed.size >= 3) throw Error("No slots");
-    const { kind, note, thread, step } = task;
-    state.jobs[id] = { status: "claimed", route: { kind, note, thread, step } };
+    // Validate the entire group under the existing work lock before saving any claim.
+    const byKey = new Map(pending.map(t => [key(t), t]));
+    const group = [id, ...words].map(claim => {
+      const task = byKey.get(claim);
+      if (!task) throw Error("Stale");
+      if (claimed.has(task.id)) throw Error("Unavailable");
+      claimed.add(task.id);
+      return { ...task, claim };
+    });
+    // Each atomic claim call reserves one helper, regardless of batch size. Outcomes
+    // replace jobs individually, so a partially settled or stale group still counts.
+    if (new Set(held.map(([claim, job]) => job.group ?? claim)).size >= state.helperLimit) throw Error("Helper limit");
+    state.lastGroup = (state.lastGroup ?? 0) + 1;
+    for (const { claim, kind, note, thread, step } of group) {
+      state.jobs[claim] = { status: "claimed", group: state.lastGroup, route: { kind, note, thread, step } };
+    }
     save();
-    return { ...task, claim: id };
+    return group.length === 1 ? group[0] : group;
   }
   if (["verified", "blocked", "retry"].includes(action)) {
     if (state.jobs[id]?.status !== "claimed") throw Error("No claim");
@@ -194,7 +222,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const dir = "/tmp/run";
     const { url } = read(dir + "/mcp.json").mcpServers.context;
     const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields), process.argv.slice(2));
-    console.log(typeof result === "string" ? result : JSON.stringify(result));
+    // Give summaries line breaks so long tool results can be read in ranges.
+    const summary = process.argv[2] === "overview" || (process.argv[2] === "refresh" && process.argv[3] === "--overview");
+    if (summary) console.log("[" + result.map(row => JSON.stringify(row)).join(",\n") + "]");
+    else console.log(typeof result === "string" ? result : JSON.stringify(result));
   } catch (error) {
     console.error(correctiveHint(error));
     process.exitCode = 1;

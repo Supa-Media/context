@@ -57,6 +57,7 @@ test("a run starts with placeholders in its environment and the credential and p
   const answer = await (await serveRunnerGate(start({}), env, deps)).json();
   assert.equal(answer.run.model, "claude-sonnet-5-5");
   assert.equal(answer.run.limitUsd, 10);
+  assert.equal(answer.run.helperLimit, 6);
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
   assert.deepEqual(answer.run.env, { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER, CONTEXT_TOKEN: INJECTED_PLACEHOLDER });
   assert.deepEqual(answer.run.secrets, [
@@ -279,4 +280,12 @@ test("the launch gate switches pre-existing batches by resolved workspace and su
     const response = await serveRunnerGate(start({}), {...env,CONTEXT_UNIFIED_INBOX:setting}, deps);
     assert.equal((await response.json()).run.unified,expected);
   }
+});
+
+test("the current bot card controls the helper group limit at run start", async () => {
+  const { deps } = harness({ card: {
+    path: "bots/nora/ledger/about.md", props: { ...CLOUD, helper_limit: "4" }, name: "Ledger", owner: "@nora", mine: true,
+  } });
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.run.helperLimit, 4);
 });

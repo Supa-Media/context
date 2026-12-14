@@ -67,30 +67,62 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
 
 test("fleet orchestrator checks work before and after the model and a wake alone never closes an ask", () => {
   const prompt = promptOf({ bot: "test", botName: "Test", cardPath: "card.md", unified: true });
-  assert.match(prompt, /First action: run \/tmp\/run\/work list --limit 6/);
-  assert.match(prompt, /work claim/);
-  assert.ok(prompt.indexOf("spawn one background helper") < prompt.indexOf("MEMORY.md"));
-  assert.match(prompt, /three helpers active/);
+  assert.match(prompt, /first action[^\n]*\/tmp\/run\/work overview/i);
+  assert.match(prompt, /work refresh --overview/);
+  assert.match(prompt, /up to 6 helper groups/);
+  assert.match(promptOf({ bot: "test", unified: true, helperLimit: 4 }), /up to 4 helper groups/);
+  assert.match(prompt, /work claim /);
+  assert.match(prompt, /work claimed/);
+  assert.doesNotMatch(prompt, /at most three helpers|list --limit 6/i);
   assert.doesNotMatch(prompt, /next-asks/);
   const run = runCommand()[2];
   assert.ok(run.indexOf("work start") < run.indexOf("claude -p"));
   assert.ok(run.indexOf("work end") > run.indexOf("claude -p"));
 });
 
-test("a 43-row backlog can be worked six at a time with three live claims", async (t) => {
-  const { invoke } = setup(t, Array.from({ length: 43 }, (_, i) => ({ kind: "doc", note: i + ".md", at: i })));
+test("overview includes all 43 rows and allows parallel claims across pages", async (t) => {
+  const items = Array.from({ length: 43 }, (_, i) => ({ kind: "doc", note: i + ".md", at: i }));
+  items[1].lifecycle = { state: "blocked" };
+  items[2].kind = "board";
+  items[3].lifecycle = { roles: ["approve"] };
+  items[42].priority = "p0";
+  const { invoke } = setup(t, items);
   assert.equal(await invoke("start"), "pending");
-  const rows = await invoke("list", "--limit", "6");
-  assert.equal(rows.length, 6);
-  for (const { claim } of rows.slice(0, 3)) await invoke("claim", claim);
-  await assert.rejects(invoke("claim", rows[3].claim), /slots/);
-  await invoke("verified", rows[0].claim, "verified build");
-  const more = await invoke("refresh", "--limit", "6");
-  assert.equal(more.length, 6);
-  assert.equal(more[0].claim, rows[3].claim);
-  await invoke("claim", more[0].claim);
-  assert.equal((await invoke("list")).length, 39);
+  const rows = await invoke("overview");
+  assert.equal(rows.length, 43);
+  assert.equal(new Set(rows.map((row) => row.claim)).size, 43);
+  assert.equal(rows.find((row) => row.note === "1.md").disposition, "waiting");
+  assert.equal(rows.find((row) => row.note === "2.md").disposition, "info");
+  assert.equal(rows.find((row) => row.note === "3.md").disposition, "review");
+  const actions = rows.filter((row) => row.disposition === "actionable");
+  assert.equal(actions[0].note, "42.md");
+  const batch = [0, 10, 20, 30, 39].map((i) => actions[i].claim);
+  const claimed = await invoke("claim", ...batch);
+  assert.deepEqual(claimed.map((row) => row.claim), batch);
+  const single = await invoke("claim", actions[1].claim);
+  assert.equal(single.claim, actions[1].claim);
+  assert.equal((await invoke("claimed")).length, 6);
+  const refreshed = await invoke("refresh", "--overview");
+  assert.equal(refreshed.length, 43);
+  assert.equal(refreshed.filter((row) => row.status === "claimed").length, 6);
+  assert.equal((await invoke("list", "--limit", "6")).length, 6);
+  assert.equal((await invoke("list")).length, 35);
   await assert.rejects(invoke("list", "--limit", "0"));
+});
+
+test("batch claim rejects duplicates, held, invalid and stale keys atomically", async (t) => {
+  const items = Array.from({ length: 4 }, (_, i) => ({ kind: "doc", note: i + ".md", at: i }));
+  const { invoke } = setup(t, items);
+  await invoke("start");
+  const [held, first, second, stale] = await invoke("overview");
+  await invoke("claim", held.claim);
+  items.find((item) => item.note === stale.note).at = 50;
+  await invoke("refresh", "--overview");
+  for (const bad of [first.claim, held.claim, "invalid", stale.claim]) {
+    await assert.rejects(invoke("claim", first.claim, second.claim, bad));
+    assert.deepEqual((await invoke("claimed")).map((row) => row.claim), [held.claim]);
+  }
+  assert.equal((await invoke("claim", first.claim, second.claim)).length, 2);
 });
 
 test("the final check retries a changed page once without redoing a claimed task", async (t) => {
@@ -146,7 +178,7 @@ test("claimed recovers all three exact keys after revision and withdrawal withou
   assert.equal(held[1].thread, gone.thread);
   assert.equal(held[1].kind, gone.kind);
   assert.ok(!("from" in held[1]));
-  await assert.rejects(invoke("claim", next.claim), /slots/);
+  await assert.rejects(invoke("claim", same.claim), /Unavailable/);
   await assert.rejects(invoke("verified", same.id, "old evidence"), /No claim/);
   for (const row of [changed, gone]) {
     await assert.rejects(invoke("verified", row.claim, "old evidence"), /Stale claim/);
@@ -165,24 +197,69 @@ test("claimed recovers all three exact keys after revision and withdrawal withou
   assert.deepEqual((await invoke("list")).map((row) => row.claim), [next.claim]);
 });
 
-test("six high-priority reviews cannot hide runnable work, urgent work stays first", async t => {
-  const reviews = Array.from({length: 8}, (_,i) => ({kind:"doc", note:i+".md", priority:"p0", lifecycle:{roles:["approve"]}}));
-  const actions = Array.from({length: 4}, (_,i) => ({kind:"mail", note:"mail-"+i+".md", at:i+1}));
+test("urgent reviews lead the refreshed overview without hiding actionable work", async (t) => {
+  const reviews = Array.from({ length: 8 }, (_, i) => ({ kind: "doc", note: i + ".md", priority: "p0", lifecycle: { roles: ["approve"] } }));
+  const actions = Array.from({ length: 4 }, (_, i) => ({ kind: "mail", note: "mail-" + i + ".md", at: i + 1 }));
   const { invoke } = setup(t, [...reviews, ...actions]);
   await invoke("start");
-  const list = () => invoke("list", "--limit", "6");
-  const first = await list();
-  assert.equal(first.filter(t => t.disposition === "actionable").length, 3);
-  assert.equal(first[0].remaining, 6);
-  assert.equal(new Set(first.map(t => t.claim)).size, 6);
-  assert.equal((await invoke("list")).length, 12);
-  await invoke("claim", first[3].claim);
-  for (const r of reviews.slice(0, 5)) r.urgency = "urgent";
-  const next = await invoke("refresh", "--limit", "6");
-  assert.ok(next.slice(0,5).every(t => t.urgency === "urgent"));
-  assert.equal(next[5].disposition, "actionable");
-  assert.ok(next.every(t => t.claim !== first[3].claim));
-  assert.equal(next[0].remaining, 5);
-  assert.equal((await invoke("list","--limit","1"))[0].urgency, "urgent");
-  assert.match(promptOf({bot:"test",unified:true}), /Memory is a lead/);
+  for (const row of reviews.slice(0, 5)) row.urgency = "urgent";
+  const next = await invoke("refresh", "--overview");
+  assert.deepEqual(new Set(next.slice(0, 5).map((row) => row.note)), new Set(reviews.slice(0, 5).map((row) => row.note)));
+  assert.equal(next.filter((row) => row.disposition === "actionable").length, 4);
+  assert.equal((await invoke("list", "--limit", "1"))[0].urgency, "urgent");
+});
+
+function setHelperLimit(t, value) {
+  const old = process.env.INBOX_HELPER_LIMIT;
+  const set = (limit) => {
+    if (limit === undefined) delete process.env.INBOX_HELPER_LIMIT;
+    else process.env.INBOX_HELPER_LIMIT = limit;
+  };
+  set(value);
+  t.after(() => set(old));
+}
+
+test("seven assignments can share one of six helper groups until its last claim is settled", async (t) => {
+  setHelperLimit(t, undefined);
+  const items = Array.from({ length: 43 }, (_, i) => ({ kind: "doc", note: i + ".md", at: i }));
+  const { invoke } = setup(t, items);
+  await invoke("start");
+  const rows = await invoke("overview");
+  const keys = rows.slice(0, 7).map((row) => row.claim);
+  await invoke("claim", ...keys);
+  for (const row of rows.slice(7, 12)) await invoke("claim", row.claim);
+  const held = await invoke("claimed");
+  assert.equal(held.length, 12);
+  assert.ok(held[0].group);
+  assert.equal(new Set(held.map((row) => row.group)).size, 6);
+  assert.ok(held.slice(0, 7).every((row) => row.group === held[0].group));
+  await assert.rejects(invoke("claim", rows[12].claim, rows[13].claim), /Helper limit/);
+  assert.equal((await invoke("overview")).length, 43);
+  for (const claim of keys.slice(0, 6)) await invoke("verified", claim, "tested result");
+  items[6].at = 100;
+  await invoke("refresh", "--overview");
+  const stale = (await invoke("claimed")).find((row) => row.claim === keys[6]);
+  assert.ok(stale.stale);
+  assert.equal(stale.group, held[0].group);
+  await assert.rejects(invoke("claim", rows[12].claim), /Helper limit/);
+  await assert.rejects(invoke("verified", stale.claim, "stale report"), /Stale claim/);
+  await invoke("retry", stale.claim, "check revised task");
+  await invoke("claim", rows[12].claim, rows[13].claim);
+  assert.equal(new Set((await invoke("claimed")).map((row) => row.group)).size, 6);
+});
+
+test("helper limit accepts 1 through 12 and falls back to six for invalid values", async (t) => {
+  for (const [value, limit] of [["1", 1], ["4", 4], ["12", 12], ["13", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
+    await t.test(value, async (t) => {
+      setHelperLimit(t, value);
+      const { invoke } = setup(t, Array.from({ length: 15 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
+      await invoke("start");
+      const rows = await invoke("overview");
+      for (const row of rows.slice(0, limit)) await invoke("claim", row.claim);
+      await assert.rejects(invoke("claim", rows[limit].claim), /Helper limit/);
+      assert.equal((await invoke("claimed")).length, limit);
+      await invoke("blocked", rows[0].claim, "waiting on owner");
+      await invoke("claim", rows[limit].claim);
+    });
+  }
 });
