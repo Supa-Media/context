@@ -1,7 +1,29 @@
+import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
+import { runnerOn, unboundOwner } from "../../botRunner/appRoute.js";
+import { runnerCard } from "../../botRunner/cards.js";
+import { unifiedInbox } from "../../botRunner/unified.js";
+import { speakerOf } from "./botCards.js";
+
+// An unbound agent can send one owner-directed ask through the same narrow
+// path as the panel. Derive both identities and the path before making a note.
+export async function ownerWakeSender(store, session, args) {
+  const request = args.mail;
+  if (!session || !runnerOn(store.env) || !unifiedInbox(store.env, session.workspaceSlug)) return null;
+  if (request.kind !== "ask" || typeof request.to !== "string" || !/^[a-z0-9][a-z0-9-]{0,23}$/.test(request.to) || request.to === "everyone") return null;
+  if (args.mailbox !== undefined || ["sender", "from", "human", "as", "urgentFrom", "join"].some((key) => request[key] !== undefined)) return null;
+  const sender = speakerOf(store).toLowerCase();
+  if (!/^@[a-z0-9][a-z0-9-]{0,63}$/.test(sender)) return null;
+  const card = await runnerCard(store, request.to);
+  if (!card?.path?.endsWith("/about.md") || !botRunner.runsOnCloudflare(card.props)) return null;
+  const expected = card.path.slice(0, -"/about.md".length) + "/mail/" + sender.slice(1) + ".md";
+  if (expected !== args.path || !(await unboundOwner(store, session, card))) return null;
+  return sender;
+}
+
 // SUPA-226. Reserve an immediate wake only after the send passed the normal
 // routing and mail guards. The workspace consumes it only on the matching save.
 // No request-supplied sender, grant, human flag or quota reaches the object.
-export async function stageMailWake(store, { path, at, entry, request, events, speakingBot }) {
+export async function stageMailWake(store, { path, at, entry, request, events, speakingBot, owner = null }) {
   const sender = entry.from;
   const to = entry.to;
   const direct = to && to !== "everyone" && sender !== to;
@@ -9,7 +31,7 @@ export async function stageMailWake(store, { path, at, entry, request, events, s
   const explicit = request.urgent === true || request.urgentFrom !== undefined;
   const ordinary = (why) => ({ warning: "Urgent wake skipped. " + why + " The ask follows normal delivery." });
   const fields = { sender, to, at };
-  if (interrupt && direct) {
+  if (direct && (interrupt || (owner && owner === sender && entry.mailKind === "ask" && request.urgent === true))) {
     fields.human = true;
   } else {
     if (!direct || entry.mailKind !== "ask" || !speakingBot || speakingBot.bot !== sender || !store.actor?.grantId) {

@@ -260,7 +260,7 @@ async function runTool(name, args, store, scope, options = {}) {
       // A sheet's rows, changed in its text and saved as a note's save is (`sheetRows.js`).
       if (args.rows !== undefined) return toolWriteSheetRows(store, scope, rules, overrides, args, options.noteWrite);
       if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
-      if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args);
+      if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args, options.session);
       // One of the note's recent versions put back, as a new save (`notes/versions.js`).
       if (args.restore !== undefined) return toolRestoreNoteVersion(store, scope, rules, overrides, args, options.noteWrite);
       // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).

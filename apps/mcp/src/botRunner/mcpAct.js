@@ -4,6 +4,7 @@
  * the same `runAct`, so the two cannot drift.
  *
  * - `{op: "status", bot}`: today's spend, limit raise, runs, and whether a key or Claude sign-in is saved.
+ * - `{op: "wake", bot}`: dispatch immediately for an unbound owner connection when status advertises manual.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
  * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
  * - `{op: "login-start", bot}`: starts `claude setup-token`; answers the sign-in link to hand the person.
@@ -34,7 +35,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, with loginId and code for login-finish, environment for the secret ops and host for secret-remove.';
+  'bot_run takes { op: "status" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, with loginId and code for login-finish, environment for the secret ops and host for secret-remove.';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -47,7 +48,7 @@ export async function toolBotRun(store, raw, session) {
   if (raw.op === "key") return await keyLink(store, raw, session);
   if (raw.op === "secret-link") return await keyLink(store, raw, session, { environment: raw.environment });
   // A network secret is saved in the app alone; the door lists and removes them.
-  if (raw.op === "secret") return toolError(`invalid: ${SHAPE}`);
+  if (raw.op === "secret" || raw.op === "urgent") return toolError(`invalid: ${SHAPE}`);
   const ask = askOfBody(raw);
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});

@@ -40,6 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-14", text: 'From an unbound owner connection, manage area {bot_run:{op:"wake",bot}} requests an immediate check without mail. Use op:"status" to check progress. To send urgent mail use write mail on your own mail note with {kind:"ask",to:bot,text,urgent:true}. Existing access and spending limits apply.' },
   { date: "2026-12-14", text: "Bound bots can read assigned work with orient {for, check:true, work:true}. Pass nextPage as workPage, or workSnapshot to check for changes. For direct mail asks where enabled, use urgent:true with a reason or urgentFrom:{note,thread} to continue an urgent assignment." },
   { date: "2026-12-13", text: "manage move with a list of folders moves them all in one step where the workspace keeps its notes in its own store: all or nothing, so 30 folders take about as long as one. If any folder is refused, none moves and the answer names it." },
   { date: "2026-12-13", text: "manage action move moves notes and folders, one or many in one call: args { source, destination } for one (a path ending in .md is a note, anything else a folder; kind: \"note\" or \"folder\" when the name cannot say), or args { moves: [{ source, destination }] } for up to 100 mixed, such as archiving many projects at once. A list is checked whole first and nothing moves if anything in it cannot; dry_run only checks. move_many and move_folder still work." },
