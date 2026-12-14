@@ -20,7 +20,7 @@ import { callTool } from "./dispatch.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
-import { FOLDER_BATCH_TOOL, fansOut, moveItems } from "./v2/moveItems.js";
+import { fansOut, moveItems } from "./v2/moveItems.js";
 import { readNotesAcross, readsAcross } from "./readNotesAcross.js";
 import { checkEtagPlaces, etagRefusalByName, noteOwnWorkspace, placeAnswerEtags } from "./etagPlace.js";
 import { addressByPath } from "./pathAddress.js";
@@ -103,7 +103,6 @@ const RELOCATING_TOOLS = new Set([
   "move_note",
   "move_notes",
   "move_folder",
-  "move_folders",
   "archive_note",
 ]);
 
@@ -389,14 +388,7 @@ export async function callToolForSession(params, store, session, options = {}) {
   if (canonicalToolName(call?.name) === "move_note" && options.movedItem !== true && fansOut(call.arguments)) {
     const { context, mailbox, person_said: personSaid, ...moving } = call.arguments ?? {};
     const addressing = Object.fromEntries(Object.entries({ context, mailbox, person_said: personSaid }).filter(([, value]) => value !== undefined));
-    // Only this fan-out may ask for its folders in one transaction (`FOLDER_BATCH_TOOL`); a client naming it is refused.
-    const run = (tool, args) =>
-      callToolForSession({ name: tool, arguments: { ...args, ...addressing } }, store, session, {
-        appLinks: options.appLinks,
-        legacy: true,
-        movedItem: true,
-        ...(tool === FOLDER_BATCH_TOOL ? { folderBatch: true } : {}),
-      });
+    const run = (tool, args) => callToolForSession({ name: tool, arguments: { ...args, ...addressing } }, store, session, { appLinks: options.appLinks, legacy: true, movedItem: true });
     return inWordsOf(v2, await moveItems(moving, run));
   }
   // Paths in other workspaces (`@band/...`, as search writes them): one read per workspace, each back through here (`readNotesAcross.js`).

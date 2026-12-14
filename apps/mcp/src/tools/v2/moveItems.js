@@ -34,14 +34,6 @@ export const MOVE_CHECK_CONCURRENCY = 8;
 export const MOVE_ITEMS_BUDGET_MS = 20_000;
 
 /**
- * The folders of a list moved in one workspace-object transaction, all or nothing (`ws.write.moveMany`, SUPA-220):
- * never listed and never a client's to call; only `callToolForSession`'s own fan-out reaches it, after every folder's
- * dry run passed every gate a real move meets. Its answer says `batched: false` when the object did not take the list,
- * and the folders then move one at a time as before.
- */
-export const FOLDER_BATCH_TOOL = "move_folders";
-
-/**
  * Whether a `move_note` call is fanned out here rather than run as itself: a list, a folder, or a dry run (which
  * `move_note` has none of). One note moved for real, also between workspaces, stays the one call it always was.
  */
@@ -150,7 +142,7 @@ function etagsFromPlan(result) {
  * `move_folder` call → its answer. A single move is handed on as the one call it stands for; a list is checked, then moved.
  *
  * @param {{moves?: unknown, dry_run?: boolean, source?: string, destination?: string}} args
- * @param {(tool: "move_note" | "move_notes" | "move_folder" | "move_folders", toolArguments: object) => Promise<object>} run
+ * @param {(tool: "move_note" | "move_notes" | "move_folder", toolArguments: object) => Promise<object>} run
  */
 export async function moveItems(args, run, { budgetMs = MOVE_ITEMS_BUDGET_MS, now = Date.now } = {}) {
   const safely = async (action, actionArguments) => {
@@ -221,19 +213,9 @@ export async function moveItems(args, run, { budgetMs = MOVE_ITEMS_BUDGET_MS, no
     const moved = await safely("move_notes", { moves: batch });
     for (const index of noteIndexes) results[index] = moved;
   }
-  // Then the folders: all of them in one object transaction where the workspace's object takes the list (SUPA-220),
-  // else in order, one at a time.
-  if (folderIndexes.length > 1) {
-    const batch = await safely(FOLDER_BATCH_TOOL, { moves: folderIndexes.map((index) => ({ source: moves[index].source, destination: moves[index].destination })) });
-    if (batch?.batched !== false) {
-      for (const index of folderIndexes) {
-        results[index] = batch?.isError ? batch : { content: [{ type: "text", text: `moved folder: ${moves[index].source} → ${moves[index].destination}` }] };
-      }
-    }
-  }
+  // Then the folders, in order, one at a time.
   const started = now();
   for (const index of folderIndexes) {
-    if (results[index] !== undefined) continue;
     if (now() - started >= budgetMs) break;
     results[index] = await safely("move_folder", { source: moves[index].source, destination: moves[index].destination });
   }

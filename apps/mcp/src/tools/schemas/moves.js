@@ -183,30 +183,5 @@ export function searchAndMoveToolDefinitions() {
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    {
-      // Never listed (`UNLISTED_TOOLS`) and refused to any caller but `manage move`'s own fan-out (`moveItems.js`).
-      name: "move_folders",
-      title: "Move folders in one step",
-      description: "Internal to manage move; not callable.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          moves: {
-            type: "array",
-            minItems: 1,
-            maxItems: 100,
-            items: {
-              type: "object",
-              properties: { source: { type: "string" }, destination: { type: "string" } },
-              required: ["source", "destination"],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: ["moves"],
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    },
   ];
 }
