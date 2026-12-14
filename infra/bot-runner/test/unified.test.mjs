@@ -67,9 +67,63 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
 
 test("fleet orchestrator checks work before and after the model and a wake alone never closes an ask", () => {
   const prompt = promptOf({ bot: "test", botName: "Test", cardPath: "card.md", unified: true });
+  assert.match(prompt, /First action: run \/tmp\/run\/work list --limit 6/);
   assert.match(prompt, /work claim/);
+  assert.ok(prompt.indexOf("spawn one background helper") < prompt.indexOf("MEMORY.md"));
+  assert.match(prompt, /three helpers active/);
   assert.doesNotMatch(prompt, /next-asks/);
   const run = runCommand()[2];
   assert.ok(run.indexOf("work start") < run.indexOf("claude -p"));
   assert.ok(run.indexOf("work end") > run.indexOf("claude -p"));
+});
+
+test("a 43-row backlog can be worked six at a time with three live claims", async (t) => {
+  const { invoke } = setup(t, Array.from({ length: 43 }, (_, i) => ({ kind: "doc", note: i + ".md", at: i })));
+  assert.equal(await invoke("start"), "pending");
+  const rows = await invoke("list", "--limit", "6");
+  assert.equal(rows.length, 6);
+  for (const { claim } of rows.slice(0, 3)) await invoke("claim", claim);
+  await assert.rejects(invoke("claim", rows[3].claim), /slots/);
+  await invoke("verified", rows[0].claim, "verified build");
+  const more = await invoke("refresh", "--limit", "6");
+  assert.equal(more.length, 6);
+  assert.equal(more[0].claim, rows[3].claim);
+  await invoke("claim", more[0].claim);
+  assert.equal((await invoke("list")).length, 39);
+  await assert.rejects(invoke("list", "--limit", "0"));
+});
+
+test("the final check retries a changed page once without redoing a claimed task", async (t) => {
+  const { dir, invoke } = setup(t, [{ kind: "doc", note: "a.md" }]);
+  await invoke("start");
+  const [item] = await invoke("list");
+  await invoke("claim", item.claim);
+  await invoke("verified", item.claim, "checked report");
+  let reads = 0;
+  const call = async ({ workPage }) => {
+    reads++;
+    if (workPage) throw new Error("changed");
+    return { snapshot: "next", tasks: [item], total: reads === 1 ? 2 : 1, nextPage: reads === 1 ? "second" : undefined };
+  };
+  assert.equal(await work(dir, call, ["end"]), "idle");
+  assert.equal(reads, 3);
+  assert.equal(existsSync(join(dir, "continue")), false);
+  reads = 0;
+  await assert.rejects(work(dir, async () => { reads++; throw Error("failure"); }, ["end"]));
+  assert.equal(reads, 2);
+  assert.ok(existsSync(join(dir, "continue")));
+});
+
+test("only fixed corrective hints reach the orchestrator", async (t) => {
+  const { correctiveHint } = await import("../src/work.mjs");
+  const { invoke } = setup(t, [{ kind: "doc", note: "a.md" }]);
+  await invoke("start");
+  const [item] = await invoke("list");
+  const check = (re) => (error) => re.test(correctiveHint(error));
+  await assert.rejects(invoke("verified", item.claim, "test report"), check(/claim field/));
+  await assert.rejects(invoke("claim", "stale"), check(/stale/));
+  await invoke("claim", item.claim);
+  await assert.rejects(invoke("claim", item.claim), check(/already claimed/));
+  await assert.rejects(invoke("verified", item.claim, "noted"), check(/evidence/));
+  assert.doesNotMatch(correctiveHint(Error("example-private-text")), /example-private-text/);
 });
