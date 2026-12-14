@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -173,9 +173,9 @@ export function BotsPage(props: BotsPageProps) {
 
   // The bot shows in the side panel where the page has one; on a phone it takes the page's place.
   const slot = useRef(panelSlot()).current;
-  // Drawn in the page's place on a phone: under the runner flag it is kept inside the screen (16 gutters each side).
-  const screen = useWindowDimensions().width;
-  const inPlace = run === undefined ? (compact ? 360 : 560) : Math.min(compact ? 360 : 560, Math.max(280, screen - 32));
+  // Drawn in the page's place on a phone: each panel fills the column it sits in, up to this width, never sized from
+  // the window (A-B4: at 390 the window gave 358 in a 308 column, and every Setup value was cut).
+  const inPlace = compact ? 360 : 560;
   const addProps: Omit<AddBotPanelProps, "width"> | null =
     !addPanel || run === undefined || addBot === undefined || me === undefined
       ? null

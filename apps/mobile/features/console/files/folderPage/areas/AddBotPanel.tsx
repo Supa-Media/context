@@ -94,7 +94,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
   const prompt = done === null || d.runsOn === "cloudflare" ? null : promptFor(done.mail);
 
   return (
-    <View style={[styles.panel, { width }]} accessibilityLabel="Add a bot" testID="add-bot-panel">
+    <View style={[styles.panel, { width: "100%", maxWidth: width }]} accessibilityLabel="Add a bot" testID="add-bot-panel">
       <View style={styles.head}>
         <View style={styles.ghost} aria-hidden>
           <Icon name="plus" size={16} color={colors.muted} />
