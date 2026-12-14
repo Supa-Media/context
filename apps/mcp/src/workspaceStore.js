@@ -64,7 +64,7 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
-import { docAsksWatch } from "./workspaceStore/docAsks.js";
+import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
@@ -363,6 +363,12 @@ export class WorkspaceStore {
     store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots });
     store.docAsks = docAsks;
+    try {
+      retireTranscriptLines(store);
+    } catch {
+      // Never block workspace startup. The marker rolls back with the change.
+      console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
+    }
     // Lifecycle steps in the inboxes of whoever they wait on (`workspaceStore/lifecycleAsks.js`), read from each sheet
     // the gateway hands over; `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off. `CONTEXT_LIFECYCLE_PINNED = "on"` pins them:
     // no won't-reply close, an unblock note on each, and a blocked step asks only its owner (off by default).

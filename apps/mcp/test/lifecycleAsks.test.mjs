@@ -544,3 +544,30 @@ test("bootstrap includes the blocker named by waiting_on and rechecks it before 
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls.map(call => call.bot), ["grok-bot"]);
 });
+
+test("retiring indexed runner quotes prevents bootstrap and outstanding retries without losing genuine work", { skip }, async () => {
+  const { retireTranscriptLines } = await import("../src/workspaceStore/docAsks.js");
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  const calls = [];
+  const runner = { managed: () => true, signal: async (message) => (calls.push(message.bot), { ok: true }) };
+  const { sql, transact, save, inbox } = world({ runner });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  save(sheet("code,Build,blocking,Workhorse,,,active,,,,"));
+  const path = "bots/owner/worker/sessions/2026-12-06T00-50-00Z.md";
+  sql.exec("INSERT INTO ws_rows (note_id, path, kind) VALUES ('s', ?, 'file')", path);
+  for (const [bot, threadKey] of [["alpha", "l1234abcd"], ["beta", "c1234abcd"]]) {
+    sql.exec("INSERT INTO ws_doc_asks VALUES ('s', ?, ?)", bot, threadKey);
+    inbox.add({ bot, kind: "doc", note: path, noteId: "s", threadKey });
+  }
+  const objects = { get: () => ({ body: new TextEncoder().encode("---\nkind: bot-session\n---\n") }) };
+  const store = { sql, transact, areaRoutines: { inbox }, objects };
+  retireTranscriptLines(store);
+  retireTranscriptLines(store);
+  assert.deepEqual(inbox.check("alpha"), []);
+  assert.equal(inbox.check("beta").length, 1);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
+  assert.equal(bootstrapDocs(store, NOW), 2);
+  inbox.states.run();
+  assert.deepEqual([...new Set(calls)].sort(), ["beta", "workhorse"]);
+});
