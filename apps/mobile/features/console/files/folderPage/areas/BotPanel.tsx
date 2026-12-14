@@ -349,7 +349,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           {manual && canWrite && mailIO ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
           {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent. Its answer comes back in the same note.</Text>}
           {mail.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text>
+            sent === null ? <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text> : null
           ) : (
             mail.map((each) => {
               const last = threads.get(each.path)?.last;
@@ -454,7 +454,7 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
       ) : (
         <View style={styles.write}>
           <TextField label={`Mail ${bot.name}`} labelHidden size="sm" containerStyle={styles.flexField} value={text} onChangeText={setText} onSubmitEditing={go} accessibilityLabel={`Mail ${bot.name}`} placeholder={`Mail ${bot.name}…`} testID="bot-panel-input" />
-          <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={go} testID="bot-panel-send" />
+          <Button label="Send" kind="primary" size="lg" style={{ alignSelf: "center" }} onPress={go} testID="bot-panel-send" />
         </View>
       )}
       <Text variant="treeMeta" style={styles.muted} testID="bot-panel-mail-note">
