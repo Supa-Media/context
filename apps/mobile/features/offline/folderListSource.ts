@@ -77,6 +77,9 @@ export interface FolderListInputs {
 /** How long a server answer stands before a reload asks again behind it. */
 export const LIST_REFRESH_MS = 15_000;
 
+/** How often the mirror's "something changed" signals may re-read a list; a write re-reads at once. */
+export const LIST_SIGNAL_FLOOR_MS = 15_000;
+
 /**
  * After notes were created, moved or removed outside `setProperty` — a
  * project List adding or nesting a task — `remember` reads `written` back
@@ -230,21 +233,45 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     },
     freshen: (folder) => requestMirrorFolder(workspaceId, folder),
     subscribe: (listener) => {
-      const mine = (changed: string) => {
-        if (changed === workspaceId) listener();
+      /*
+        The mirror's signals say "something in this context changed", not
+        what: a browser tab's tree walk says it after every page and again at
+        the end, as often as every ten seconds while bots write
+        (`useMirrorSync`), and a browser list re-reads the server on each. On
+        2026-12-13 that put the app's folder listings of one busy workspace
+        at about 4,000 an hour and its object fell behind. So a signal
+        re-reads at most once per `LIST_SIGNAL_FLOOR_MS`, the last one always
+        kept; a write, this list's own or an announced one, re-reads at once.
+      */
+      let toldAt = -Infinity;
+      let waiting: ReturnType<typeof setTimeout> | null = null;
+      const tell = () => {
+        if (waiting !== null) clearTimeout(waiting);
+        waiting = null;
+        toldAt = Date.now();
+        listener();
       };
-      const stopListed = onMirrorListed(mine);
-      const stopNotes = onMirrorNotesChanged(mine);
+      const signalled = (changed: string) => {
+        if (changed !== workspaceId || waiting !== null) return;
+        const wait = toldAt + LIST_SIGNAL_FLOOR_MS - Date.now();
+        if (wait <= 0) tell();
+        else waiting = setTimeout(tell, wait);
+      };
+      const stopListed = onMirrorListed(signalled);
+      const stopNotes = onMirrorNotesChanged(signalled);
       const stopWrites = onBucketWrite((write) => {
-        if (write.workspaceId === workspaceId) stale();
-        mine(write.workspaceId);
+        if (write.workspaceId !== workspaceId) return;
+        stale();
+        tell();
       });
-      listeners.add(listener);
+      listeners.add(tell);
       return () => {
+        if (waiting !== null) clearTimeout(waiting);
+        waiting = null;
         stopListed();
         stopNotes();
         stopWrites();
-        listeners.delete(listener);
+        listeners.delete(tell);
       };
     },
     ...(canEdit
