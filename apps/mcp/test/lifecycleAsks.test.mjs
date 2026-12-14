@@ -495,3 +495,52 @@ test("an enabled workspace bootstraps live documents once per managed bot withou
   assert.equal(calls.length, 2);
   assert.equal(inbox.check("workhorse").length, 2);
 });
+
+test("a managed step becoming active after bootstrap wakes once even if owner and due are unchanged", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: (bot) => enabled && bot === "workhorse",
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox, tick } = world({ runner });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  const step = (state) => sheet(`code,Build,blocking,Workhorse; Urkel,,,${state},,,,`);
+  save(step("blocked"));
+  for (const bot of ["workhorse", "urkel"]) inbox.read(bot, { noteId: "n-1", note: SHEET }, NOW);
+  enabled = true;
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 0);
+  tick(100);
+  save(step("active"));
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(call => call.bot), ["workhorse"]);
+  assert.equal(inbox.check("urkel")[0].at, NOW, "self-hosted queue unchanged");
+  tick(100);
+  save(step("active"));
+  inbox.states.run();
+  assert.equal(calls.length, 1);
+});
+
+test("bootstrap includes the blocker named by waiting_on and rechecks it before delivery", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: () => enabled,
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox } = world({ runner, waitingOn: true });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  save(wsheet(LIVE("Ada").replace("active", "blocked")));
+  save(wsheet(LIVE("Kim").replace("active", "waiting")), "projects/other/lifecycle.csv");
+  enabled = true;
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 2);
+  save(wsheet(LIVE("Kim").replace("active", "done")), "projects/other/lifecycle.csv");
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(call => call.bot), ["grok-bot"]);
+});

@@ -5,6 +5,7 @@ import { BOT_INBOX_KEPT_MS } from "./botInbox.js";
 export const BOOTSTRAP_KEY = "runner:unified-docs-v1";
 
 // Read does not mean done. Only current assignments on live files qualify.
+// A waiting_on assignment goes solely to the person who can unblock the owner.
 // Lifecycle steps survive ordinary inbox pruning. Recheck before every retry.
 const eligible = `
   SELECT DISTINCT q.bot FROM ws_bot_asks q
@@ -14,7 +15,8 @@ const eligible = `
       SELECT 1 FROM ws_lifecycle_asks l
       JOIN ws_lifecycle_files f ON f.note_id = l.note_id AND f.etag IS r.etag
       WHERE l.note_id = q.note_id AND l.bot = q.bot
-        AND 'lifecycle:' || l.step = q.thread_key AND l.state = 'active'
+        AND 'lifecycle:' || l.step = q.thread_key
+        AND (l.state = 'active' OR l.roles = 'waiting')
     ) OR (q.at >= ? AND EXISTS (
       SELECT 1 FROM ws_doc_asks d
       WHERE d.note_id = q.note_id AND d.bot = q.bot AND d.key = q.thread_key

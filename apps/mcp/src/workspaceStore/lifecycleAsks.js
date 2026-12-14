@@ -365,9 +365,15 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const roles = [...each.roles].join(",");
       const via = [...each.via].join(",");
       const thread = `${LIFECYCLE_THREAD}${each.step.id}`;
-      // The queue's row is the bot's ask: added once, and again only when its due time moved or it left the queue.
+      // A managed bot may already have read this assignment while blocked. Reissue it when
+      // the step becomes actionable, even if the same owner and due date remain in place.
+      const newlyActionable = held !== undefined && (
+        (held.state !== "active" && each.step.state === "active") ||
+        (held.roles !== "waiting" && roles === "waiting")
+      );
+      const resumed = newlyActionable && queue?.states?.managed?.(each.bot);
       const queued = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(each.bot), noteId, thread)).length > 0;
-      if (held === undefined || !queued || (held.due ?? null) !== dueAt) {
+      if (held === undefined || !queued || resumed || (held.due ?? null) !== dueAt) {
         queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: "lifecycle", at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
         added += 1;
       }
