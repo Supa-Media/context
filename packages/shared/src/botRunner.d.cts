@@ -21,6 +21,8 @@ export interface RunSettings {
   dailyLimit: number;
   /** Minutes a Cloudflare bot's mail waits before a run, 1 to 30. */
   batchMinutes: number;
+  /** Maximum concurrent helpers per run, 1 to 12. */
+  helperLimit: number;
 }
 
 export declare const RUNS_ON: readonly RunsOn[];
@@ -34,6 +36,10 @@ export declare const DEFAULT_MODEL: Readonly<Record<Provider, string>>;
 export declare const DEFAULT_DAILY_LIMIT: number;
 export declare const MAX_DAILY_LIMIT: number;
 export declare const RAISE_STEP: number;
+export declare const MIN_HELPER_LIMIT: number;
+export declare const MAX_HELPER_LIMIT: number;
+export declare const DEFAULT_HELPER_LIMIT: number;
+export declare function helperLimitOf(value: unknown): number | null;
 export declare const MIN_BATCH_MINUTES: number;
 export declare const MAX_BATCH_MINUTES: number;
 export declare const DEFAULT_BATCH_MINUTES: number;

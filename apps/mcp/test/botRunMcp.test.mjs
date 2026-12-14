@@ -314,3 +314,35 @@ test("MCP manual wake denies bots, helpers, unknown bindings, read-only grants a
     assert.equal(calls.some((c) => c.path === "/deliver"), false);
   }
 });
+
+test("only the card owner can set or clear a bot's concurrent helper limit", async () => {
+  const { store, session } = await world();
+  const set = (helper_limit, name = "Ledger") =>
+    callTool("set_area", { area: "areas/finance", create: true, bot: { name, helper_limit } }, store, "team", { session });
+  const read = async () => (await store.get("bots/nora/ledger/about.md")).text();
+  for (const n of [1, 12]) {
+    const saved = await set(n);
+    assert.equal(saved.isError, undefined, said(saved));
+    assert.match(await read(), new RegExp('^helper_limit: "?' + n + '"?$', "m"));
+  }
+  for (const invalid of [0, 13, 2.5, "six", false, "4"]) {
+    const refused = await set(invalid);
+    assert.equal(refused.isError, true);
+    assert.match(said(refused), /1 to 12/);
+  }
+  assert.match(await read(), /^helper_limit: "?12"?$/m);
+  assert.equal((await set(null)).isError, undefined);
+  assert.doesNotMatch(await read(), /helper_limit/);
+  assert.match(said(await set(5, "Money")), /own person/);
+  assert.doesNotMatch(await (await store.get("bots/kim/money/about.md")).text(), /helper_limit/);
+});
+
+test("run settings parse helper counts from the card, falling back to six", async () => {
+  const { default: runner } = await import("../../../packages/shared/src/botRunner.cjs");
+  assert.equal(runner.runSettings().helperLimit, 6);
+  for (const value of ["1", 3, "12"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
+  for (const value of [0, 13, 3.1, true, "2e0", "1.5", null]) {
+    assert.equal(runner.helperLimitOf(value), null);
+    assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, 6);
+  }
+});

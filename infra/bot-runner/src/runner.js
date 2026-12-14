@@ -328,8 +328,9 @@ export class BotRunner extends DurableObject {
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
       INBOX_BOT: who.bot,
+      INBOX_HELPER_LIMIT: String(run.helperLimit ?? 6),
       UNIFIED_INBOX: unified ? "1" : "0",
-      PROMPT: promptOf({ bot: who.bot, unified, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
+      PROMPT: promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
       AGENTS: helperAgentsOf(run.botName ?? who.botName, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     });

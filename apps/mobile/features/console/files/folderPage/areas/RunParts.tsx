@@ -78,15 +78,15 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
 }
 
 /** An editor's foot: when it applies, then Cancel and Save at the trailing edge. */
-export function EditFoot({ onCancel, onSave, busy, note = "Applies on next run", saveLabel = "Save", testID }: { onCancel: () => void; onSave: () => void; busy: boolean; note?: string; saveLabel?: string; testID: string }) {
+export function EditFoot({ touch = false, onCancel, onSave, busy, note = "Applies on next run", saveLabel = "Save", testID }: { touch?: boolean; onCancel: () => void; onSave: () => void; busy: boolean; note?: string; saveLabel?: string; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.foot}>
       <Text variant="treeMeta" style={styles.grow}>
         {note}
       </Text>
-      <Button label="Cancel" kind="quiet" size="sm" onPress={onCancel} testID={`${testID}-cancel`} />
-      <Button label={busy ? "Saving…" : saveLabel} kind="primary" size="sm" disabled={busy} onPress={onSave} testID={`${testID}-save`} />
+      <Button label="Cancel" kind="quiet" size={touch ? "lg" : "sm"} onPress={onCancel} testID={`${testID}-cancel`} />
+      <Button label={busy ? "Saving…" : saveLabel} kind="primary" size={touch ? "lg" : "sm"} disabled={busy} onPress={onSave} testID={`${testID}-save`} />
     </View>
   );
 }

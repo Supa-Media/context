@@ -14,6 +14,7 @@
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
+ * - `helper_limit:` maximum concurrent helpers per run, from 1 to 12 (default 6).
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
@@ -34,6 +35,9 @@ const MAX_DAILY_LIMIT = 1000;
 const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;
 const DEFAULT_BATCH_MINUTES = 15;
+const MIN_HELPER_LIMIT = 1;
+const MAX_HELPER_LIMIT = 12;
+const DEFAULT_HELPER_LIMIT = 6;
 /** What "Raise for today" adds. */
 const RAISE_STEP = 5;
 
@@ -75,6 +79,12 @@ function dollars(value) {
   return Math.round(raw * 100) / 100;
 }
 
+/** Front matter and the panel input may supply a decimal string. */
+function helperLimitOf(value) {
+  const count = typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value.trim()) : value;
+  return Number.isInteger(count) && count >= MIN_HELPER_LIMIT && count <= MAX_HELPER_LIMIT ? count : null;
+}
+
 /** A batch window from a card line (`5`, `"15"`): a whole number of minutes from 1 to 30, or null. */
 function batchMinutesOf(value) {
   const raw = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value.trim()) : NaN;
@@ -96,7 +106,8 @@ function runSettings(props) {
   const plan = billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
   const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
-  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes };
+  const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
+  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit };
 }
 
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
@@ -146,6 +157,10 @@ module.exports = {
   DEFAULT_DAILY_LIMIT,
   MAX_DAILY_LIMIT,
   RAISE_STEP,
+  MIN_HELPER_LIMIT,
+  MAX_HELPER_LIMIT,
+  DEFAULT_HELPER_LIMIT,
+  helperLimitOf,
   MIN_BATCH_MINUTES,
   MAX_BATCH_MINUTES,
   DEFAULT_BATCH_MINUTES,
