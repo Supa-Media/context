@@ -271,3 +271,12 @@ test("workspace fleet wakes on due routines and trusted handoffs, without wideni
   assert.deepEqual(sent[1].item, { type: "mail", unified: "1", version: "v1", urgency: "urgent" });
   assert.deepEqual(sent[3].item, { type: "routine" });
 });
+
+test("the launch gate switches pre-existing batches by resolved workspace and supports rollback", async () => {
+  for (const [slug, setting, expected] of [["crew","crew",true],["other","crew",false],["crew","",false]]) {
+    const { deps } = harness();
+    deps.resolve = async () => ({ workspaceId: WS, workspaceSlug:slug });
+    const response = await serveRunnerGate(start({}), {...env,CONTEXT_UNIFIED_INBOX:setting}, deps);
+    assert.equal((await response.json()).run.unified,expected);
+  }
+});

@@ -40,6 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-14", text: "Bound bots can read assigned work with orient {for, check:true, work:true}. Pass nextPage as workPage, or workSnapshot to check for changes. For direct mail asks where enabled, use urgent:true with a reason or urgentFrom:{note,thread} to continue an urgent assignment." },
   { date: "2026-12-13", text: "manage move with a list of folders moves them all in one step where the workspace keeps its notes in its own store: all or nothing, so 30 folders take about as long as one. If any folder is refused, none moves and the answer names it." },
   { date: "2026-12-13", text: "manage action move moves notes and folders, one or many in one call: args { source, destination } for one (a path ending in .md is a note, anything else a folder; kind: \"note\" or \"folder\" when the name cannot say), or args { moves: [{ source, destination }] } for up to 100 mixed, such as archiving many projects at once. A list is checked whole first and nothing moves if anything in it cannot; dry_run only checks. move_many and move_folder still work." },
   { date: "2026-12-13", text: "search takes args { grep: true }: query is exact text (or a regex, with regex: true; case: true to match case; files: a glob to narrow the notes) and the answer is every matching line in one workspace with its line number, nothing ranked or left out, paged with cursor. args { glob: true } lists the note paths query matches (projects/**/status.md, *.md). Both leave the archive out unless prefix or the glob starts with it." },
@@ -654,7 +655,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "3083d301";
+export const TOOL_SHAPE = "2c79d283";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
