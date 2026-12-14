@@ -87,7 +87,7 @@ const SAME = ["id", "at", "from", "to", "kind", "state", "waitingOn", "since", "
  * read at (ms). Answers `{ skip }` when there is nothing to move, else `{ text, openBefore, openAfter, closedArchived,
  * carried, mismatch? }`, where `text` is the live note's new text and `mismatch` says why it must not be written.
  */
-export function planArchive(text, { archivePath, now }) {
+export function planArchive(text, { archivePath, now, linkOpeners = true }) {
   const source = typeof text === "string" ? text : "";
   const parsed = parseMail(source);
   if (parsed.block === null) return { skip: "no mail block" };
@@ -113,8 +113,12 @@ export function planArchive(text, { archivePath, now }) {
         opened.add(event.thread);
         const topic = named.get(event.thread);
         const words = topic === undefined ? event.text : `[topic: ${topic}] ${event.text}`;
-        const said = words.includes(link(event.at)) ? words : `${words}\n${link(event.at)}`;
-        piece = describeEntry({ ...event, text: said });
+        // A rollover (`rollover.js`) links the history once, above the mail block, so its carried openers stay as written.
+        if (!linkOpeners) piece = topic === undefined ? source.slice(event.start, event.end) : describeEntry({ ...event, text: words });
+        else {
+          const said = words.includes(link(event.at)) ? words : `${words}\n${link(event.at)}`;
+          piece = describeEntry({ ...event, text: said });
+        }
       }
     }
     if (piece !== null) body += piece.endsWith("\n") ? piece : `${piece}\n`;

@@ -27,7 +27,8 @@
  */
 
 import { recordChange } from "../activity/record.js";
-import { ARCHIVE_ROOT, archiveCovered, archiveRootFor, isAgentMailNote, planArchive, threadCounts } from "../mail/archive.js";
+import { ARCHIVE_ROOT, archiveRootFor, isAgentMailNote, planArchive, threadCounts } from "../mail/archive.js";
+import { archiveNameFor } from "../mail/rollover.js";
 import { toolReadNote } from "./notes/read.js";
 import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
@@ -100,10 +101,14 @@ const DEFAULTS = {
  * Archive one note, or say why not. `row` is `{ path, archivePath, openBefore, openAfter, closedArchived }` filled as
  * it goes; answers it with `skipped` or `archived: true` (or, in a dry run, `wouldArchive: true`).
  */
-async function archiveOne(store, scope, rules, overrides, { path, archivePath, dryRun, now }, deps) {
-  const row = { path, archivePath, openBefore: 0, openAfter: 0, closedArchived: 0 };
+async function archiveOne(store, scope, rules, overrides, { path, root, dryRun, now }, deps) {
+  const row = { path, archivePath: null, openBefore: 0, openAfter: 0, closedArchived: 0 };
   const source = await deps.read(store, scope, rules, overrides, path);
   if (source.missing || source.error) return { ...row, skipped: source.missing ? "not found" : `the note ${source.error}` };
+  // Each run names its own copy from the note's newest line (`rollover.js`), so a second run never meets the first's copy
+  // and nothing is merged or overwritten (t_mok8, 2026-12-14: a second run on notes archived Dec 2 skipped them all).
+  const archivePath = archiveNameFor(path, source.text, now, root);
+  row.archivePath = archivePath;
   const plan = planArchive(source.text, { archivePath, now });
   Object.assign(row, { openBefore: plan.openBefore ?? 0, openAfter: plan.openAfter ?? plan.openBefore ?? 0, closedArchived: plan.closedArchived ?? 0 });
   // Nothing closed (the listing said otherwise a moment ago): nothing to do, and the archive copy is not read.
@@ -111,8 +116,8 @@ async function archiveOne(store, scope, rules, overrides, { path, archivePath, d
   if (plan.mismatch) return { ...row, openAfter: plan.openBefore, skipped: `left as it is: ${plan.mismatch}` };
   const archived = await deps.read(store, scope, rules, overrides, archivePath);
   if (archived.error) return { ...row, openAfter: plan.openBefore, skipped: `the archive copy ${archived.error}` };
-  // A copy already there is replaced only when the live note still holds every line it does.
-  if (archived.text !== undefined && archived.text !== source.text && !archiveCovered(archived.text, source.text)) {
+  // A copy already there is never replaced: the same name with other text is refused, and the same text is not written again.
+  if (archived.text !== undefined && archived.text !== source.text) {
     return { ...row, openAfter: plan.openBefore, skipped: "an archive copy is already there with other mail" };
   }
   if (dryRun) return { ...row, wouldArchive: true };
@@ -129,7 +134,14 @@ async function archiveOne(store, scope, rules, overrides, { path, archivePath, d
     });
     if (put.isError) return { ...row, openAfter: plan.openBefore, skipped: `the archive copy could not be written: ${refusalOf(put)}` };
     const back = await deps.read(store, scope, rules, overrides, archivePath);
-    if (back.text !== source.text) return { ...row, openAfter: plan.openBefore, skipped: "the archive copy did not read back the same" };
+    if (back.text !== source.text) {
+      // Sizes and an offset only, never words: what differed, for the cause (t_mok8, 2026-12-14: 5 of 9 notes failed here).
+      const got = typeof back.text === "string" ? back.text : "";
+      let at = 0;
+      while (at < got.length && at < source.text.length && got[at] === source.text[at]) at += 1;
+      console.log(JSON.stringify({ event: "mail_archive_readback_differs", workspace: store?.workspaceId ?? null, expected_chars: source.text.length, got_chars: got.length, first_difference: at, read: back.missing ? "missing" : back.error ? "error" : "text" }));
+      return { ...row, openAfter: plan.openBefore, skipped: `the archive copy did not read back the same (${got.length} of ${source.text.length} characters, first difference at ${at})` };
+    }
   }
   const live = await deps.write(store, scope, rules, overrides, { path, content: plan.text, expected_etag: source.etag, summary: "archived closed mail, open threads carried over" });
   if (live.isError) {
@@ -141,6 +153,8 @@ async function archiveOne(store, scope, rules, overrides, { path, archivePath, d
 
 /** A listed note's counts: as the object answered them, or counted from its threads (an object not yet asked `counts`). */
 const countsOf = (note) => note.counts ?? threadCounts(Array.isArray(note.threads) ? note.threads : []);
+
+export { readNote };
 
 export async function toolMailArchive(store, scope, rules, overrides, args = {}, deps = DEFAULTS) {
   const given = args && typeof args === "object" && !Array.isArray(args) ? args : {};
@@ -192,14 +206,13 @@ export async function toolMailArchive(store, scope, rules, overrides, args = {},
       left += 1;
       continue;
     }
-    const archivePath = `${root}${path}`;
     let row;
     try {
-      row = await archiveOne(store, scope, rules, overrides, { path, archivePath, dryRun, now }, deps);
+      row = await archiveOne(store, scope, rules, overrides, { path, root, dryRun, now }, deps);
     } catch (error) {
       // A save path that failed outright (the control plane away, an object busy) ends the run here, with what it did
       // said; the note is as the next run finds it, which reads it again (an archive copy written is checked then).
-      row = { path, archivePath, openBefore: 0, openAfter: 0, closedArchived: 0, skipped: `not finished: the save failed (${String(error?.name ?? "Error").slice(0, 40)}); run again to go on` };
+      row = { path, archivePath: null, openBefore: 0, openAfter: 0, closedArchived: 0, skipped: `not finished: the save failed (${String(error?.name ?? "Error").slice(0, 40)}); run again to go on` };
       stopped = "error";
     }
     notes.push(row);
