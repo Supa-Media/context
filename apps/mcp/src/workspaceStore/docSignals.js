@@ -31,7 +31,13 @@ export function docSignals(sql, { managed, signal, backoff, now }) {
           ...key,
         )
         .toArray()[0];
-      if (!item || !managed(row.bot) || row.attempts > backoff.length) {
+      if (!item || !managed(row.bot)) {
+        remove();
+        return;
+      }
+      if (row.attempts > backoff.length) {
+        // The assignment stays visible in Context. Keep names, paths and transport errors out of logs.
+        console.log(JSON.stringify({ event: "doc_wake_exhausted", attempts: row.attempts }));
         remove();
         return;
       }

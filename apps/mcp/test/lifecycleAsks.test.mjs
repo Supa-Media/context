@@ -433,3 +433,26 @@ test("a late response cannot erase a newer version, and rollback cancels retries
   inbox.states.run();
   assert.equal(calls.length, 2);
 });
+
+test("exhausted doc wakes report one anonymous event and preserve the assignment", { skip }, async (t) => {
+  const events = [];
+  let calls = 0;
+  const runner = {
+    managed: () => true,
+    signal: async () => {
+      calls++;
+      throw Error("sensitive transport detail");
+    },
+  };
+  const { save, inbox, tick } = world({ runner });
+  save(sheet("code,Code complete,blocking,Workhorse,,,active,,,,"));
+  t.mock.method(console, "log", (line) => events.push(JSON.parse(line)));
+  for (let i = 0; i < 9; i++) {
+    inbox.states.run();
+    await new Promise((done) => setImmediate(done));
+    tick(32 * 60 * 1000);
+  }
+  assert.equal(calls, 7);
+  assert.deepEqual(events, [{ event: "doc_wake_exhausted", attempts: 7 }]);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
+});
