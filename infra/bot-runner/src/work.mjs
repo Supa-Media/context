@@ -69,8 +69,33 @@ export async function orient(url, bot, fields, request = fetch) {
   return JSON.parse(result.content[0].text.split("\n")[0]);
 }
 
+const isUrgent = (t) => t.urgent || t.urgency === "urgent";
+
+// Keep urgent rows and priority order. Reserve up to half a bounded window
+// for actionable work so review-only projects cannot hide every direct ask.
+function windowOf(rows, limit) {
+  const visible = rows.slice(0, limit);
+  if (visible.length < rows.length) {
+    let needed = Math.min(3, Math.floor(limit / 2)) - visible.filter((t) => t.disposition === "actionable").length;
+    const extras = [];
+    for (let i = limit; needed > 0 && i < rows.length; i++) {
+      if (rows[i].disposition !== "actionable") continue;
+      const at = visible.findLastIndex((t) => !isUrgent(t) && t.disposition === "review");
+      if (at < 0) break;
+      visible.splice(at, 1);
+      extras.push(rows[i]);
+      needed--;
+    }
+    visible.push(...extras);
+  }
+  return visible.map((t, i) => ({
+    ...t, claim: key(t),
+    ...(i === 0 && rows.length > visible.length ? { remaining: rows.length - visible.length } : {}),
+  }));
+}
+
 function ordered(state) {
-  const rank = (t) => (t.urgent || t.urgency === "urgent" ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
+  const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
@@ -161,7 +186,7 @@ export async function work(dir, call, [action, id, ...words]) {
     return action;
   }
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
-  return pending.filter((t) => !claimed.has(t.id)).slice(0, limit).map((t) => ({ ...t, claim: key(t) }));
+  return windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
