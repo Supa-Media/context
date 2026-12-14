@@ -27,6 +27,10 @@ import { docAsks } from "./docAskLines.js";
 const { parseComments } = comments;
 const { cardMailName } = botFolders;
 
+// Match only the managed path and header written by botTranscript.cjs. A tool
+// result can contain a flattened copy of the inbox, including tags and deadlines.
+const SESSION_PATH = /^bots\/[^/.][^/]*\/[^/.][^/]*\/sessions\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.md$/;
+const transcript = (path, text) => SESSION_PATH.test(path) && /^---\r?\nkind: bot-session\r?\n/.test(text);
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** New asks added from one save at most: a pasted block of old lines adds a few, not hundreds. */
 export const MAX_ADDED_PER_SAVE = 20;
@@ -82,7 +86,7 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
     const tagsSomeone = /@[a-z0-9]/i.test(text);
     if (!tagsSomeone && !firstSeen && all(sql.exec("SELECT 1 AS kept FROM ws_doc_asks WHERE note_id = ? LIMIT 1", noteId)).length === 0) return;
     const threads = tagsSomeone && text.includes("```comments") ? parseComments(text).threads : [];
-    const asks = !tagsSomeone ? [] : docAsks(text, { botOf, authorBot: (author) => authorKey(author, botOf), comments: threads, now: at });
+    const asks = !tagsSomeone ? [] : docAsks(transcript(row.path, text) ? "" : text, { botOf, authorBot: (author) => authorKey(author, botOf), comments: threads, now: at });
     const kept = new Map(all(sql.exec("SELECT key, bot FROM ws_doc_asks WHERE note_id = ?", noteId)).map((each) => [each.key, each.bot]));
     const queue = inbox();
     const where = { noteId, note: row.path };
@@ -148,4 +152,29 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
     drain,
     sync,
   };
+}
+
+/** Retire only old, automatically extracted line asks. The note, comment
+ * threads, lifecycle steps and mail remain intact. The retry alarm and
+ * bootstrap both recheck ws_bot_asks before sending a signal.
+ */
+export function retireTranscriptLines({ sql, transact, objects, areaRoutines }) {
+  const marker = "runner:session-lines-v1";
+  if (sql.exec("SELECT 1 FROM ws_area_meta WHERE k = ?", marker).toArray().length) return;
+  transact(() => {
+    const candidates = sql.exec(
+      "SELECT q.bot, q.note_id, q.thread_key, r.path FROM ws_bot_asks q " +
+      "JOIN ws_rows r ON r.note_id = q.note_id AND r.gone = 0 " +
+      "WHERE q.kind = 'doc' AND q.thread_key GLOB 'l????????' AND r.path GLOB 'bots/*/*/sessions/*.md'"
+    ).toArray();
+    const decoder = new TextDecoder();
+    for (const row of candidates) {
+      if (!SESSION_PATH.test(row.path) || !/^l[0-9a-f]{8}$/.test(row.thread_key)) continue;
+      const body = objects.get(`notes/${row.note_id}.md`)?.body;
+      if (!body || !transcript(row.path, decoder.decode(body.slice(0, 64)))) continue;
+      areaRoutines.inbox.dropDoc(row.bot, { noteId: row.note_id, note: row.path }, row.thread_key);
+      sql.exec("DELETE FROM ws_doc_asks WHERE note_id = ? AND key = ? AND bot = ?", row.note_id, row.thread_key, row.bot);
+    }
+    sql.exec("INSERT INTO ws_area_meta (k, v) VALUES (?, '1')", marker);
+  });
 }
