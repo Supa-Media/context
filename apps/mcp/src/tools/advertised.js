@@ -69,7 +69,7 @@ export const TOOL_NAME_ALIASES = new Map([["archive_chat", "save_context"]]);
 // already holds, not three new tools a cached list would not have. A Google
 // Chat conversation is `fetch chat:<space>` the same way.
 // A picture of an app page is `fetch` with `{ render: true }` (`renderPage.js`) the same way.
-export const UNLISTED_TOOLS = new Set(["create_form", "search_texts", "list_texts", "read_texts", "read_google_chat", "render_page"]);
+export const UNLISTED_TOOLS = new Set(["create_form", "search_texts", "list_texts", "read_texts", "read_google_chat", "render_page", "move_folders"]);
 
 /**
  * The six tools an MCP client is offered since v2 (decided 2026-10-16,
