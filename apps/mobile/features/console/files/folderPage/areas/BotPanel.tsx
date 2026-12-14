@@ -432,7 +432,7 @@ function UrgentMail({ send }: { send: (text: string) => Promise<boolean> }) {
   return (
     <>
       <TextField label="What needs immediate attention?" value={text} onChangeText={setText} editable={!busy} testID="bot-urgent-input" />
-      <Button size="lg" label={busy ? "Sending…" : "Send urgent mail"} kind="primary" disabled={busy || !text.trim()} onPress={() => void submit()} testID="bot-urgent-send" />
+      <Button size="lg" label={busy ? "Sending…" : "Send urgent mail"} kind="quiet" disabled={busy || !text.trim()} onPress={() => void submit()} testID="bot-urgent-send" />
       <TextLink label="Cancel" disabled={busy} onPress={() => setOpen(false)} />
     </>
   );
