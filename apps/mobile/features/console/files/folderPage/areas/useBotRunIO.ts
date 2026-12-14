@@ -16,9 +16,13 @@ import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup"
 export type Refused = { readonly error: string };
 
 export interface BotRunIO {
+  /** In-memory mail when the bot panel has no live workspace. */
+  readonly mail?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
   status(bot: string): Promise<RunStatus | null>;
   /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
+  wake(bot: string): Promise<{ ok: true } | Refused>;
+  urgent(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
   reset(bot: string): Promise<{ dropped: boolean } | Refused>;
   /** Adds the raise step to today's limit. */
   raise(bot: string): Promise<{ raisedUsd: number } | Refused>;
@@ -99,7 +103,7 @@ export function runStatusOf(body: unknown): RunStatus | null {
     workspace: workspaceOf(run.workspace),
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
-  return { on: true, run: now, key: sealed };
+  return { on: true, run: now, key: sealed, ...(raw.manual === true ? { manual: true as const } : {}) };
 }
 
 /** What a refusal says: the gateway's own words, else a plain line. */
@@ -123,6 +127,17 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "raise", bot });
       const body = ok(answer);
       return body?.ok === true ? { raisedUsd: num(body.raisedUsd) } : refusalOf(answer, "That didn't raise it. Try again.");
+    },
+    wake: async (bot) => {
+      const answer = await call({ op: "wake", bot });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "Couldn't wake the bot. Try again.");
+    },
+    urgent: async (bot) => {
+      const answer = await call({ op: "urgent", bot });
+      const body = ok(answer);
+      return body?.ok === true && typeof body.sender === "string" && typeof body.at === "string" && typeof body.path === "string"
+        ? { sender: body.sender, at: body.at, path: body.path }
+        : refusalOf(answer, "Couldn't send urgent mail. Try again.");
     },
     reset: async (bot) => {
       const answer = await call({ op: "reset", bot });
