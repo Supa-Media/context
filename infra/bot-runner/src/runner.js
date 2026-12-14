@@ -318,7 +318,7 @@ export class BotRunner extends DurableObject {
       await this.storage.put({ state: "idle", queue: [], queuedAt: null, lastSkip: skip, failStreak, lastError: SKIPS[skip] ?? "Context couldn't start the run. It will try again on the next mail." });
       return;
     }
-    const unified = queue.some((item) => item.unified === "1");
+    const unified = run.unified ?? queue.some((item) => item.unified === "1");
     const plan = egressPlan(run);
     const env = runEnvOf(run, {
       // Who commits, and gh's placeholder; the GitHub token itself is an outbound intercept's (`run.secrets`).
@@ -464,7 +464,7 @@ export class BotRunner extends DurableObject {
         queue.push({ type: "continuation", unified: "1", ...(urgent ? { urgency: "urgent" } : {}) });
       }
       const waiting = parked ? [] : [...queue, ...pending].reduce(enqueue, []);
-      const queuedAt = waiting.length ? await this.read("queuedAt", now) : null;
+      const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
       await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle" });
       await this.storage.delete("run");
       if (waiting.length) {

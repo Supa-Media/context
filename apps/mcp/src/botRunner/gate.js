@@ -40,6 +40,7 @@ import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { runnerCard } from "./cards.js";
+import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
@@ -147,6 +148,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
+      // Decide again at launch so a queued batch follows a fleet switch or rollback.
+      unified: unifiedInbox(env, session.workspaceSlug),
       model: settings.model,
       harness: settings.harness,
       limitUsd,

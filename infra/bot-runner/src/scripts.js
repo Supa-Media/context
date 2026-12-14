@@ -233,6 +233,7 @@ export function runCommand() {
     `  touch ${RUN_DIR}/continue`,
     `  cat > ${RUN_DIR}/work <<'WORK_CLI'`,
     "#!/bin/bash",
+    'if [ "${1:-}" = wait ]; then exec node /usr/local/lib/context-work.mjs wait; fi',
     'exec flock -w 90 /tmp/run/work.lock node /usr/local/lib/context-work.mjs "$@"',
     "WORK_CLI",
     `  chmod +x ${RUN_DIR}/work`,
