@@ -96,9 +96,8 @@ if (typeof window !== "undefined") {
 }
 
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
-function fakeRunIO(): BotRunIO {
+function fakeRunIO(mail: Map<string, string>): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
-  const mail = new Map<string, string>();
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
     mail: {
@@ -158,7 +157,8 @@ export function BotsPageFixture() {
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
   // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
   const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
-  const botRun = useMemo(() => (runnerOn ? fakeRunIO() : undefined), [runnerOn]);
+  const [mail] = useState(() => new Map<string, string>());
+  const botRun = useMemo(() => (runnerOn ? fakeRunIO(mail) : undefined), [mail, runnerOn]);
   const [seat, setSeat] = useState<SeatState>(seatOn ? { on: true, seat: "Grok Bot", dead_letter: "", bots: MINE } : { on: false });
   const seatIO = useMemo<SeatIO>(
     () => ({
@@ -183,6 +183,10 @@ export function BotsPageFixture() {
         return [...was.filter((note) => note.path !== path), { path, properties } as ListNote];
       });
     const create = async (path: string, text: string) => {
+      if (path.includes("/mail/")) {
+        mail.set(path, text);
+        return;
+      }
       setBodies((was) => ({ ...was, [path]: text }));
       setNotes((was) => (was.some((note) => note.path === path) ? was : [...was, { path, properties: {} } as ListNote]));
     };
@@ -203,7 +207,7 @@ export function BotsPageFixture() {
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
       },
     } as unknown as FolderPageHost;
-  }, [notes, bodies, seatIO, botRun]);
+  }, [notes, bodies, seatIO, botRun, mail]);
   // Each bot's health, as the workspace's webhook list and routine state would give it: Grok Bot's webhook answered,
   // Capabilities checked in from Muse 4 minutes ago, and Finance, a Poke bot, has no webhook saved yet.
   const lookups = useMemo(() => {
