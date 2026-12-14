@@ -127,3 +127,40 @@ test("only fixed corrective hints reach the orchestrator", async (t) => {
   await assert.rejects(invoke("verified", item.claim, "noted"), check(/evidence/));
   assert.doesNotMatch(correctiveHint(Error("example-private-text")), /example-private-text/);
 });
+
+test("claimed recovers all three exact keys after revision and withdrawal without unlocking or settling newer work", async (t) => {
+  const items = Array.from({ length: 4 }, (_, i) => ({ note: i + ".md", kind: "mail", thread: "t_" + i, at: i, from: "sender" }));
+  const { invoke } = setup(t, items);
+  await invoke("start");
+  const [changed, gone, same, next] = await invoke("list");
+  for (const row of [changed, gone, same]) {
+    const result = await invoke("claim", row.claim);
+    assert.equal(result.claim, row.claim);
+  }
+  items[0].at = 10;
+  items.splice(1, 1);
+  await invoke("refresh");
+  const held = await invoke("claimed");
+  assert.deepEqual(held.map((row) => row.claim), [changed.claim, gone.claim, same.claim]);
+  assert.deepEqual(held.map((row) => row.stale), [true, true, false]);
+  assert.equal(held[1].thread, gone.thread);
+  assert.equal(held[1].kind, gone.kind);
+  assert.ok(!("from" in held[1]));
+  await assert.rejects(invoke("claim", next.claim), /slots/);
+  await assert.rejects(invoke("verified", same.id, "old evidence"), /No claim/);
+  for (const row of [changed, gone]) {
+    await assert.rejects(invoke("verified", row.claim, "old evidence"), /Stale claim/);
+    await assert.rejects(invoke("blocked", row.claim, "old evidence"), /Stale claim/);
+  }
+  assert.equal((await invoke("claimed")).length, 3);
+  await invoke("retry", changed.claim, "revision changed");
+  const revision = (await invoke("list")).find((row) => row.id === changed.id);
+  assert.notEqual(revision.claim, changed.claim);
+  await assert.rejects(invoke("verified", revision.claim, "old evidence"), /No claim/);
+  await invoke("claim", revision.claim);
+  await assert.rejects(invoke("verified", changed.claim, "old evidence"), /No claim/);
+  await invoke("retry", gone.claim, "withdrawn while working");
+  await invoke("verified", same.claim, "report checked");
+  assert.deepEqual((await invoke("claimed")).map((row) => row.claim), [revision.claim]);
+  assert.deepEqual((await invoke("list")).map((row) => row.claim), [next.claim]);
+});
