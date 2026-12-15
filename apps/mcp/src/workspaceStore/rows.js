@@ -37,6 +37,8 @@ const SCHEMA = [
   // A move's case-twin check (`moveWrites.js` `twinsByCase`) and the job lookup (`treeOps.js` `jobsNow`) read these
   // instead of every row: at 30,000 rows each scan cost several ms on every move (2026-11-03).
   `CREATE INDEX IF NOT EXISTS ws_rows_path_folded ON ws_rows (lower(path))`,
+  `CREATE INDEX IF NOT EXISTS ws_rows_top ON ws_rows (path) WHERE gone = 0 AND instr(path, '/') = 0`,
+  `CREATE INDEX IF NOT EXISTS ws_rows_jobs ON ws_rows (path) WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_rows_live_folders ON ws_rows (path) WHERE gone = 0 AND kind = 'folder'`,
   `CREATE TABLE IF NOT EXISTS ws_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_stage (epoch TEXT NOT NULL, id TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (epoch, id))`,
@@ -439,6 +441,39 @@ export function workspaceRows(sql) {
       if (!AUDIENCES.has(audience)) return null;
       const value = meta(`rules:${audience}`);
       return value === null ? null : JSON.parse(value);
+    },
+    // Seek past each subfolder after its first file. A folder can be implicit,
+    // so looking for explicit folder rows alone would lose valid prefixes.
+    level(prefix, after, limit) {
+      // The byte following '/' is '0'. Seeking to 'child0' skips all of 'child/'.
+      // Use SQLite's character count for prefixes containing non-BMP characters.
+      const end = prefix === "" ? null : prefix.slice(0, -1) + "0";
+      const slash = after?.indexOf("/", prefix.length) ?? -1;
+      const start = slash < 0 ? (after ?? prefix) : after.slice(0, slash) + "0";
+      const upper = end === null ? "" : "AND r.path < ?";
+      const bounds = end === null ? [] : [end];
+      const rows = all(sql.exec(`
+        SELECT r.path, r.note_id AS noteId, r.etag, r.size, r.uploaded
+        FROM (
+          WITH RECURSIVE entries(path) AS (
+            SELECT (SELECT r.path FROM ws_rows r INDEXED BY ws_rows_path
+              WHERE r.gone = 0 AND r.kind = 'file' AND r.path ${after && slash < 0 ? ">" : ">="} ? ${upper}
+              ORDER BY r.path LIMIT 1)
+            UNION ALL
+            SELECT (SELECT r.path FROM ws_rows r INDEXED BY ws_rows_path
+              WHERE r.gone = 0 AND r.kind = 'file' AND r.path >= CASE
+                WHEN instr(substr(entries.path, length(?) + 1), '/') > 0
+                  THEN substr(entries.path, 1, length(?) + instr(substr(entries.path, length(?) + 1), '/') - 1) || '0'
+                ELSE entries.path || char(0) END ${upper}
+              ORDER BY r.path LIMIT 1)
+            FROM entries WHERE entries.path IS NOT NULL LIMIT ?
+          )
+          SELECT path FROM entries
+        ) children CROSS JOIN ws_rows r INDEXED BY ws_rows_path
+        WHERE r.path = children.path AND r.kind = 'file' AND r.gone = 0
+        ORDER BY r.path LIMIT ?`,
+        start, ...bounds, prefix, prefix, prefix, ...bounds, limit, limit));
+      return { rows, cursor: rows.length >= limit ? rows[rows.length - 1].path : null };
     },
     /**
      * One page of live file rows in path order, after `after` and beneath `root` when it is named: the control

@@ -138,6 +138,10 @@ test("repeated walks larger than the row budget reuse the pages that fit", async
     return paths;
   };
 
+  const root = await ask("ws.rows.level", { prefix: "", after: null, limit: 1000 });
+  assert.deepEqual(root.rows.map((row) => row.path.split("/")[0]), ["plans", "walk"]);
+  assert.equal(root.cursor, null);
+  assert.equal(builds(), 0);
   const first = await walk();
   assert.equal(first.length, total);
   assert.equal(new Set(first).size, total);
@@ -154,4 +158,21 @@ test("repeated walks larger than the row budget reuse the pages that fit", async
   const current = await walk();
   assert.deepEqual(current, ["plans/b.md", ...first.slice(1)]);
   assert.equal(builds() - before, fullWalkBuilds);
+});
+
+test("the rules probe skips file pages and compact reads preserve the full cached rows", async () => {
+  const { ask, builds } = await treeObject();
+  const probe = await ask("ws.rows.files", { rulesOnly: true });
+  assert.equal(probe.supportsLevel, true);
+  assert.deepEqual(probe.rows, []);
+  assert.equal(builds(), 0);
+  const level = await ask("ws.rows.level", { prefix: "plans/", after: null, limit: 1000 });
+  const compact = await ask("ws.rows.files", { compact: true });
+  const full = await ask("ws.rows.files");
+  assert.equal(builds(), 1);
+  assert.equal(full.rows[0].storageKey, KEY);
+  assert.equal(compact.rows[0].storageKey, undefined);
+  assert.deepEqual(compact.rows, level.rows);
+  assert.equal(level.rows[0].etag, (await ask("ws.rows.get", { ids: ["row-1"] })).rows[0].etag);
+  assert.ok(level.rows[0].etag);
 });

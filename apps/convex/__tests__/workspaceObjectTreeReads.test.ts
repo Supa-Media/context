@@ -105,6 +105,26 @@ describe("the control plane's tree reads come from the workspace object", () => 
     expect(keys).toContain("plans/c.md");
   });
 
+  test("single levels skip descendants and unrelated pages, including across a folder cursor", async () => {
+    const { t, workspaceId, stores, ops } = await pushedWorld();
+    const held = stores.get(`workspace:${workspaceId}`)!;
+    const paths = ["plans/📁/one.md", "plans/📁/two.md", "plans/📁0.md", "plans/📁/nested/x.md"];
+    held.rows.put(paths.map((path, i) => ({ id: `extra-${i}`, path, kind: "file", at: Date.now() })));
+    const store = (await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET))!;
+    const before = ops().length;
+    const first = await store.list({ prefix: "plans/", delimiter: "/", limit: 3 });
+    expect(first.objects.map((o) => o.key)).toEqual(["plans/a.md", "plans/b.md"]);
+    expect(first.delimitedPrefixes).toEqual(["plans/📁/"]);
+    expect(first.cursor).toBe("plans/📁/");
+    const next = await store.list({ prefix: "plans/", delimiter: "/", cursor: first.cursor });
+    expect(next.objects.map((o) => o.key)).toEqual(["plans/📁0.md"]);
+    expect(next.truncated).toBe(false);
+    const nested = await store.list({ prefix: "plans/📁/", delimiter: "/" });
+    expect(nested.objects.map((o) => o.key)).toEqual(["plans/📁/one.md", "plans/📁/two.md"]);
+    expect(nested.delimitedPrefixes).toEqual(["plans/📁/nested/"]);
+    expect(ops().slice(before)).toEqual(["ws.rows.level", "ws.rows.level", "ws.rows.level"]);
+  });
+
   test("a workspace still on the bucket never asks its object", async () => {
     const { t, owner, workspaceId, ops } = await world();
     await seedTreeRows(t, workspaceId, PATHS);
