@@ -8,6 +8,27 @@ import { PassThrough } from "node:stream";
 const base = "https://chatgpt.com/backend-api/";
 const headers = { authorization: "Bearer fake-test", "chatgpt-account-id": "example" };
 
+test("a rejected Codex request preserves its body and logs only known categories", async t => {
+  const logs = [];
+  t.mock.method(console, "log", value => logs.push(JSON.parse(value)));
+  for (const [error, expected] of [
+    [{code:"context_length_exceeded",message:"private@example.org"},"context"],
+    [{code:"invalid_encrypted_content",message:"secret"},"encrypted"],
+    [{code:"private",type:"invalid_request_error",param:"input[3].private",message:"secret"},"input"],
+    [{code:"private",message:"secret"},"other"],
+    [{code:"context_length_exceeded",message:"x".repeat(9000)},"other"],
+  ]) {
+    const body = JSON.stringify({error});
+    const env = { BOT_RUNNER_DO: {
+      idFromName: name => name,
+      get: () => ({ fetch: async () => new Response(body, {status:400,headers:{"Content-Type":"application/json"}}) }),
+    }};
+    const reply = await sendCodex(env,new Request(base+"codex/responses",{headers,method:"POST"}));
+    assert.equal(await reply.text(),body);
+    assert.deepEqual(logs.pop(), {worker:"bot-runner",event:"codex_response",status:400,compact:false,reason:expected});
+  }
+});
+
 test("only supported calls reach a separate object per account without credentials in its name", async () => {
   const names = [];
   const env = { BOT_RUNNER_DO: {
