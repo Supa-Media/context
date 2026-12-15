@@ -142,6 +142,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
   return {
     bodies: new R2Store(texBucket(stub)),
     // A whole decision transition, including delivery intent, replaces exactly one version.
+    positionInbox: fields => ask(DECISION_OPS.INBOX, fields),
     createDecision: ({ decisionId, record, expectedChartVersion }) => ask(DECISION_OPS.CREATE, { decisionId, record, expectedChartVersion }),
     hasDecisionReview: ({ actors, grantId, now }) => ask(DECISION_OPS.HAS_REVIEW, { actors, grantId, now }),
     pendingDecisions: ({ limit } = {}) => ask(DECISION_OPS.PENDING, { limit }),

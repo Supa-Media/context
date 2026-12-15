@@ -48,6 +48,7 @@ import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck } from "./serveBotCheck.js";
 import { COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
 
+import { positionHistory } from "./positionMail.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 
 const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
@@ -315,7 +316,17 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
-    if (DECISION_CALLS.has(op)) return serveDecisionCall(store.decisions, op, fields);
+    if (op === DECISION_OPS.INBOX) {
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      return Response.json(positionHistory(store, fields, path => judge.sees({ path })));
+    }
+    if (DECISION_CALLS.has(op)) {
+      const answer = serveDecisionCall(store.decisions, op, fields);
+      if (fields.decisionId === "chart" && (op === DECISION_OPS.CREATE || op === DECISION_OPS.REPLACE)) {
+        store.botWake?.told();
+      }
+      return answer;
+    }
     if (op === "ws.open" && fields.runnerWorkspace) rows.runnerWorkspace(fields.runnerWorkspace);
     const membership = await serveMembersCall(store, op, fields);
     if (membership !== null) return membership;

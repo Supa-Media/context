@@ -4,6 +4,7 @@ export const authoritySchema = {
   properties: {
     action: { type: "string", enum: ["chart", "open", "read", "vote", "retry", "configure"] },
     id: word,
+    offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
     project: word,
     step: word,
     area: word,
@@ -21,7 +22,7 @@ export const authoritySchema = {
 export const projectAuthorityDefinition = {
   name: "project_authority",
   title: "Project authority",
-  description: "Read the org chart or a project decision. Open, vote on or retry a decision, or configure the org chart, with the applicable authority.",
+  description: "Org chart. Mail, decisions. Use chart with position and offset for mail. Configure the chart or open, read, vote on and retry a decision.",
   inputSchema: authoritySchema,
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };

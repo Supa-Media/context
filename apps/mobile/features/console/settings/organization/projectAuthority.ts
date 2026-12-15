@@ -61,7 +61,7 @@ export type Vote = {
   reason: string;
 };
 export type Request =
-  | { action: "chart" }
+  | { action: "chart"; position?: string; offset?: number }
   | { action: "read"; id: string }
   | { action: "retry"; id: string; expectedVersion: number }
   | ({ action: "vote" } & Vote)

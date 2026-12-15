@@ -530,3 +530,32 @@ repeat with a kept answer gets it back and appends nothing; a repeat whose first
 line in the note by its time and sender, so the note stays the one source of truth. A send with no key behaves as
 before. Where a note is not in its workspace object yet, the key cannot be kept and the answer says so. The app keeps
 its send-once stopgap text (context#328) until Sayo's UI freeze lifts. Test: `apps/mcp/test/mailSendKey.test.mjs`.
+
+### Mail to a published position
+
+Publish the chart once after upgrading. The workspace owner uses the existing
+configure action and the exact current revision. Each later publication
+updates the holder. Keep a position’s ID stable across title or holder changes.
+
+Send `write {action:"mail", path:"areas/example/mail/ada.md", args:{kind:"ask",to:"role:quality-lead",text:"Please review the attached evidence."}}`.
+Use an existing mail note within the reader’s access. The position ID stays
+in the original mail block. Personal addresses and comment mentions stay
+personal. Historic personal messages cannot be reliably attributed to a seat.
+
+Open Organization → position details → Open inbox. The equivalent MCP call
+is `manage {action:"project_authority",args:{action:"chart",position:"quality-lead",offset:0}}`.
+The occupant or workspace owner sees accessible source threads. Increase
+offset by 50 while more is true. Fetch the returned path with full enabled.
+Reply in that thread with reply_to. Address a follow-up to the same role.
+Close a completed request in the thread. A reply by the current bot also
+settles its request. A reply cannot authorize a decision.
+
+A vacant seat holds new correspondence. The next published occupant sees its
+open work and history subject to source and position access. Bot history stays
+within the original principal. The workspace store keeps routing metadata and
+reads paths by note ID. No message body or grant is copied. Use a personal
+recipient for personal work. Role mail never creates a second bot.
+
+Legacy area shortcuts can be configured on the Areas root about.md with
+`mail_aliases: [short-name=folder/subfolder]`. Joined names and bots
+precede bare aliases. Explicit published position IDs precede aliases.

@@ -70,5 +70,11 @@ export async function publishChart({ client, reader, session, args, principal, p
   }
   const ids = entrustedIds(positions, links, authorizedHumans, eligible);
   const binding = await authorityBinding(positions.filter((p) => ids.includes(p.id)));
-  return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned });
+  // A position is a stable address even if its title, holder or areas change.
+  const now = Date.now();
+  const mailSeats = positions.map(({ id, kind, actor, path }) => {
+    const prior = previous?.record.mailSeats?.find(seat => seat.id === id && seat.kind === kind && seat.actor === actor);
+    return { id, kind, actor, path, since: prior?.since ?? now };
+  });
+  return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned, mailSeats });
 }

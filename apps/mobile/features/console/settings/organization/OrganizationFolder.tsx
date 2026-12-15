@@ -8,6 +8,7 @@ import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import type { ConsoleContext } from "../../types";
+import { PositionInbox } from "./PositionInbox";
 import { OrganizationChart } from "./OrganizationChart";
 import {
   canEditPosition,
@@ -23,6 +24,7 @@ type ChartResult =
       chart: FolderChart | null;
       version: number;
       canCreate: boolean;
+      mine: string[];
       issues: string[];
     }
   | { error: string };
@@ -30,19 +32,37 @@ type ChartResult =
 type Props = { context: ConsoleContext; onPositionsChanged?: () => void };
 
 export function OrganizationFolder(props: Props) {
-  return <WorkspaceChart key={JSON.stringify([props.context.id, props.context.slug])} {...props} />;
+  return (
+    <WorkspaceChart
+      key={JSON.stringify([props.context.id, props.context.slug])}
+      {...props}
+    />
+  );
 }
 
-function WorkspaceChart({ context: { id, slug }, onPositionsChanged }: Props) {
+function WorkspaceChart({
+  context: { id, slug, role },
+  onPositionsChanged,
+}: Props) {
   const mint = useConsoleGrant();
   const [attempt, setAttempt] = useState(0);
-  const [editing, setEditing] = useState<{ mint: typeof mint; position: EditablePositionNote | null }>();
+  const [editing, setEditing] = useState<{
+    mint: typeof mint;
+    position: EditablePositionNote | null;
+  }>();
   const reload = () => {
     setEditing(undefined);
     setAttempt((current) => current + 1);
   };
-  const [loaded, setLoaded] = useState<{ mint: typeof mint; attempt: number; result: ChartResult }>();
-  const result = loaded?.mint === mint && loaded.attempt === attempt ? loaded.result : undefined;
+  const [loaded, setLoaded] = useState<{
+    mint: typeof mint;
+    attempt: number;
+    result: ChartResult;
+  }>();
+  const result =
+    loaded?.mint === mint && loaded.attempt === attempt
+      ? loaded.result
+      : undefined;
 
   useEffect(() => {
     let active = true;
@@ -53,14 +73,20 @@ function WorkspaceChart({ context: { id, slug }, onPositionsChanged }: Props) {
           workspaceId: id,
           request: { action: "chart" },
           token: async (refresh) =>
-            (await mint({ workspaceId: id as Id<"workspaces"> }, refresh)).accessToken,
+            (await mint({ workspaceId: id as Id<"workspaces"> }, refresh))
+              .accessToken,
         });
-        const { version, chart } = body as { version: number; chart: FolderChart | null };
+        const { version, chart } = body as {
+          version: number;
+          chart: FolderChart | null;
+        };
         if (
           !Number.isInteger(version) ||
           version < 0 ||
           (chart !== null &&
-            (!Array.isArray(chart?.positions) || !Array.isArray(chart.links) || !chart.authorizedHumans))
+            (!Array.isArray(chart?.positions) ||
+              !Array.isArray(chart.links) ||
+              !chart.authorizedHumans))
         ) {
           throw new Error("The workspace returned an unreadable chart.");
         }
@@ -72,15 +98,25 @@ function WorkspaceChart({ context: { id, slug }, onPositionsChanged }: Props) {
               chart: chart && { ...chart, rules: [] },
               version,
               canCreate: body.canCreate === true,
+              mine: Array.isArray(body.myPositions)
+                ? body.myPositions.filter(
+                    (i): i is string => typeof i === "string",
+                  )
+                : [],
               issues: Array.isArray(body.issues)
-                ? body.issues.filter((issue): issue is string => typeof issue === "string")
+                ? body.issues.filter(
+                    (issue): issue is string => typeof issue === "string",
+                  )
                 : [],
             },
           });
         }
       } catch (issue) {
         if (active) {
-          const error = issue instanceof Error ? issue.message : "The workspace couldn’t load the chart.";
+          const error =
+            issue instanceof Error
+              ? issue.message
+              : "The workspace couldn’t load the chart.";
           setLoaded({ mint, attempt, result: { error } });
         }
       }
@@ -130,7 +166,11 @@ function WorkspaceChart({ context: { id, slug }, onPositionsChanged }: Props) {
     );
   }
 
-  const editable = new Map(positions.filter(canEditPosition).map((position) => [position.id, position]));
+  const editable = new Map(
+    positions
+      .filter(canEditPosition)
+      .map((position) => [position.id, position]),
+  );
   return (
     <View style={{ gap: space.x3 }}>
       {result.issues.map((issue, index) => (
@@ -139,11 +179,25 @@ function WorkspaceChart({ context: { id, slug }, onPositionsChanged }: Props) {
         </Text>
       ))}
       {result.canCreate && (
-        <Button label="Create position" size="lg" onPress={() => setEditing({ mint, position: null })} />
+        <Button
+          label="Create position"
+          size="lg"
+          onPress={() => setEditing({ mint, position: null })}
+        />
       )}
       {result.chart?.positions.length ? (
         <OrganizationChart
           chart={result.chart}
+          renderInbox={(seat) => (
+            <PositionInbox
+              key={JSON.stringify([id, seat.id, result.version])}
+              position={seat.id}
+              canRead={role === "owner" || result.mine.includes(seat.id)}
+              slug={slug}
+              workspaceId={id}
+              version={result.version}
+            />
+          )}
           version={result.version}
           editablePositions={new Set(editable.keys())}
           editPosition={(id) => {

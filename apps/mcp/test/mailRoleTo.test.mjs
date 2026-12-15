@@ -27,6 +27,7 @@ const FINANCE_MAIL = "areas/operations/Finance/mail/ben.md";
  */
 async function world(extra = {}) {
   const base = createMemoryStore();
+  await base.put("areas/about.md","---\nmail_aliases: [product=product, devops-lead=devops, ops=operations, finance=operations/Finance]\n---\n");
   await base.put("bots/tally/about.md", card("Tally", "tally"));
   await base.put("bots/quill/about.md", card("Quill", "quill"));
   await base.put("areas/product/about.md", "---\nowner: Tally\n---\n\n# Product\n");
@@ -139,4 +140,46 @@ test("an explicit role:ops is a role even where a line joined as ops is in the n
   const bare = await send(store, PRODUCT_MAIL, "ops", { kind: "note" });
   assert.equal(bare.isError, undefined, said(bare));
   assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "ops", "a bare word that is a joined name stays a name");
+});
+
+test("role:cto follows a change in the published holder, independent of area owners", async () => {
+  const { store, text } = await world();
+  for (const actor of ["tally", "quill"]) {
+    store.mailPositionChart = async () => ({ version: 4, authorityStale: false, deliverySeat:{id:"cto"}, chart: { positions: [{id:"cto",kind:"bot",actor}] } });
+    const result = await send(store, PRODUCT_MAIL, "role:cto");
+    assert.equal(result.isError, undefined, said(result));
+    assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:cto");
+  }
+});
+
+test("CTO mail fails closed on an unavailable, stale or missing holder", async () => {
+  const { store, text } = await world();
+  const original = await text(PRODUCT_MAIL);
+  const seat = {id:"cto",kind:"bot",actor:"tally"};
+  for (const [positions,authorityStale] of [[[],false],[[seat],true],[[{...seat,actor:"missing"}],false],[[seat,seat],false]]) {
+    store.mailPositionChart = async () => ({version:3,authorityStale,deliverySeat:{id:"cto"},chart:{positions}});
+    assert.equal((await send(store,PRODUCT_MAIL,"role:cto")).isError,true);
+  }
+  delete store.mailPositionChart;
+  assert.equal((await send(store,PRODUCT_MAIL,"role:cto")).isError,true);
+  assert.equal(await text(PRODUCT_MAIL),original);
+});
+
+test("new positions work without a code change and exact position IDs precede area aliases", async () => {
+  for (const id of ["brand-new-seat", "product"]) {
+    const { store, text } = await world();
+    store.mailPositionChart = async () => ({ version: 7, authorityStale: false, deliverySeat:{id}, chart: { positions: [{id,kind:"bot",actor:"quill"}] } });
+    const sent = await send(store, PRODUCT_MAIL, "role:" + id);
+    assert.equal(sent.isError, undefined, said(sent));
+    assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:"+id);
+  }
+});
+
+test("an unverified chart match cannot fall through to the wrong area", async () => {
+  const {store} = await world();
+  store.mailPositionChart = async () => ({version:1,authorityStale:true,chart:{positions:[{id:"product",kind:"bot",actor:"quill"}]}});
+  assert.equal((await send(store,PRODUCT_MAIL,"role:product")).isError,true);
+  store.mailPositionChart = async () => ({version:1,authorityStale:false,chart:{positions:[]}});
+  assert.equal((await send(store,PRODUCT_MAIL,"role:product")).isError,undefined);
+  assert.equal((await send(store,PRODUCT_MAIL,"role:unknown-seat")).isError,true);
 });

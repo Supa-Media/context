@@ -59,6 +59,7 @@ async function taskOf(bot, item, kind = item.kind) {
   const task = { id, disposition: disposition(kind, item, blocker), kind, note, due };
   if (blocker) task.blocker = blocker;
   for (const field of [
+    "position",
     "urgency",
     "thread",
     "from",
