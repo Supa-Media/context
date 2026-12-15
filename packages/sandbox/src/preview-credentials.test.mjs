@@ -1,7 +1,7 @@
 import { envFileContent } from "./convex-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createPublicKey, sign, verify } from "node:crypto";
+import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +25,7 @@ test("preview credentials are scoped to the PR and purpose", () => {
 
 test("the JWT key is a fresh RS256 PKCS8 key with a public-only JWKS", () => {
   const { JWT_PRIVATE_KEY, JWKS } = previewJwtKeys();
-  assert.match(JWT_PRIVATE_KEY, /^-----BEGIN PRIVATE KEY-----/);
+  assert.equal(createPrivateKey(JWT_PRIVATE_KEY).asymmetricKeyType, "rsa");
   const [jwk] = JSON.parse(JWKS).keys;
   assert.equal(jwk.alg, "RS256");
   assert.equal(jwk.use, "sig");
