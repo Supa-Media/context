@@ -252,16 +252,15 @@ export async function googleAct(ask, store, session, env, card, person) {
     const result = await call({ op, loginId, key, code: ask.code });
     if (result?.state === "pending") {
       const page = card.path.replace(/\/about\.md$/, "");
-      const link =
-        store.appOrigin && session.workspaceSlug
-          ? noteLinks.noteLinkUrl(
-              store.appOrigin,
-              session.workspaceSlug,
-              page,
-            ) +
-            "?connect=antigravity&loginId=" +
-            loginId
-          : undefined;
+      // The note redirect strips query parameters. Link directly to the
+      // signed-in console, including for a routed MCP store without appOrigin.
+      const origin = store.appOrigin || noteLinks.appOriginOf(env);
+      const slug = (session.workspaceSlug || store.actor.workspaceSlug)?.replace(/^@/, "");
+      const link = origin && slug
+        ? origin + "/console/@" + encodeURIComponent(slug) +
+          "?note=" + encodeURIComponent(page) +
+          "&connect=antigravity&loginId=" + loginId
+        : undefined;
       return ok({
         state: "pending",
         loginId,

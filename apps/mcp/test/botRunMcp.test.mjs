@@ -559,7 +559,11 @@ test("Antigravity through MCP isolates sign-ins, preserves active runs and refus
     return answer(result);
   };
   const {loginId,link}=await ask({op:"login-start"});
-  assert.ok(link.includes(loginId));
+  assert.equal(link,`https://app.example.com/console/@team?note=bots%2Fnora%2Fledger&connect=antigravity&loginId=${loginId}`);
+  delete store.appOrigin;
+  store.env.APP_ORIGIN="https://routed.example.com/";
+  const poll=await ask({op:"login-finish",loginId});
+  assert.equal(poll.link,link.replace("app.example.com","routed.example.com"));
   assert.equal((await ask({op:"login-finish",loginId})).state,"pending");
   assert.equal((await call({...setup,op:"login-finish",loginId,code:"example-no-chat"})).isError,true);
   approved=true;
