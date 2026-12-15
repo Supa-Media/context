@@ -40,3 +40,26 @@ test("Codex credential limited to model calls", async () => {
   assert.equal((await call("/backend-api/me", "GET")).status, 403);
   assert.equal(await (await call("/backend-api/codex/responses", "POST")).text(), "demo");
 });
+
+import { execFileSync } from "node:child_process";
+import { resultCommand } from "../src/scripts.js";
+import { errorOf } from "../src/ledger.js";
+
+test("failed Codex turns disclose only a fixed category, including on a failed inbox refresh", () => {
+  const [, , script] = resultCommand();
+  for (const [message, expected] of [
+    ["unexpected status 403 Forbidden https://chatgpt.com/backend-api/codex/responses/compact", /compaction.*403/],
+    ["stream disconnected before completion", /interrupted/],
+    ["context window exceeded", /context window/],
+    ["unrecognized", /Codex turn failed/],
+  ]) {
+    const input = JSON.stringify({type:"turn.failed",error:{message:message+" private@example.org"}});
+    const raw = execFileSync("bash", ["-c",script.replace('"/tmp/run/out.jsonl"', "0")],{input, encoding:"utf8"});
+    const result = JSON.parse(raw);
+    assert.doesNotMatch(raw, /private|example.org|https:/);
+    assert.match(errorOf(1,result),expected);
+    assert.match(errorOf(75,result),expected);
+  }
+  assert.match(errorOf(75,{}), /refresh the inbox/);
+  assert.doesNotMatch(errorOf(1,{codexFailure:"private@example.org"}), /private/);
+});
