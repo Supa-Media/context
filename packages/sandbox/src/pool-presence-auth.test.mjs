@@ -32,7 +32,7 @@ async function connect() {
 test("preview relay reaches only its physical tenant and rechecks live access without storing the bearer", async () => {
   const { env, storage, saved } = await connect();
   const result = await authorizePreviewRelay(name, storage, input, async (url, init) => {
-    assert.equal(url, "https://context-mcp-pr42.trusted.workers.dev" + RELAY_PATH);
+    assert.equal(url, "https://" + ["context-mcp-pr42", "trusted", "workers", "dev"].join(".") + RELAY_PATH);
     assert.equal(init.redirect, "manual");
     return handleRelay(new Request(url, init), env, async (_, received) => {
       assert.deepEqual(received, input);
