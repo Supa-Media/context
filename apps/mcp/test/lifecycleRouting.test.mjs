@@ -29,12 +29,12 @@ test("failed verification only waits on the builder or falls back to the owner",
 
 test("FYI and self-review placeholders leave genuine approvers and parked holds in place", () => {
   const steps = lifecycleSteps(sheet(
-    "qa,QA,verification,Lead,,Urkel/Self Review UI Subagent; Builder's QA subagent; Bug Basher keeps blocking power (FYI); Bug Basher; Urkel (UX); Reviewer (FYI),Seyi,active,",
+    "qa,QA,verification,Lead,,Urkel/Self Review UI Subagent; Builder's QA subagent; Bug Basher keeps blocking power (FYI); Bug Basher; Urkel (UX); Reviewer (FYI),Casey,active,",
     "ux,UX,verification,Lead,,Reviewer,,parked,",
     "live,Live,blocking,Lead,,,,waiting,",
   ));
   assert.deepEqual(steps[0].approvers, ["Bug Basher", "Urkel (UX)"]);
-  assert.deepEqual(steps[0].fyi, ["Seyi", "Bug Basher", "Reviewer"]);
+  assert.deepEqual(steps[0].fyi, ["Casey", "Bug Basher", "Reviewer"]);
   assert.deepEqual(steps[0].selfReview, ["Urkel/Self Review UI Subagent", "Builder's QA subagent"]);
   assert.deepEqual(currentSteps(steps).map(({ id }) => id), ["qa"]);
   assert.deepEqual(currentSteps(steps.slice(1)), []);
