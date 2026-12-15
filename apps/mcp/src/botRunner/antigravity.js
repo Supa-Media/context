@@ -1,3 +1,6 @@
+import folders from "../../../../packages/shared/src/botFolders.cjs";
+import routines from "../../../../packages/shared/src/areaRoutines.cjs";
+import { areasRootOf, botCards } from "../tools/notes/botCards.js";
 import noteLinks from "../../../../packages/shared/src/noteAppLink.cjs";
 import shared from "../../../../packages/shared/src/botRunner.cjs";
 import { noteProperties } from "../lists/properties.js";
@@ -8,12 +11,21 @@ import { toolWriteNote } from "../tools/notes/write.js";
 import { callRunner } from "./runnerClient.js";
 import { accounts, profile, saveAccount, updateAccount } from "./agyVault.js";
 
+async function hookState(store, bot) {
+  if (typeof store.botHooks !== "function") return "unknown";
+  const answer = await store.botHooks({ action: "list" }).catch(() => null);
+  if (!Array.isArray(answer?.hooks)) return "unknown";
+  if (answer.hooks.some((row) => row.bot === bot)) return "present";
+  return answer.hooks.length >= 100 ? "unknown" : "clear";
+}
+
 const ok = (data) => [data, 200];
 const refuse = (message) => [{ error: "refused", message }, 409];
 const stale = () => refuse("Account or setup changed. Refresh and test again.");
 const id = (value) =>
   typeof value === "string" && /^[a-f0-9-]{36}$/.test(value);
 const fields = {
+  create: ["name"],
   status: [],
   "login-start": [],
   "login-finish": ["loginId", "code"],
@@ -34,6 +46,12 @@ export const isGoogle = (a) =>
     a.testId.startsWith("agy-")) ||
   ["pause", "resume", "restore-account"].includes(a.op);
 export function validGoogle(a) {
+  if (
+    a.op === "create" &&
+    (typeof a.name !== "string" ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9 -]{0,39}$/.test(a.name))
+  )
+    return false;
   const keys = a.op === "switch" ? ["testId", "revision"] : fields[a.op];
   if (
     !Array.isArray(keys) ||
@@ -84,6 +102,50 @@ export function editSetup(body, changes) {
   return body;
 }
 
+export async function createGoogleBot(ask, store, session) {
+  const owner = store.actor.name;
+  if (!store.actor.userId || !/^@[a-z0-9][a-z0-9-]{0,39}$/i.test(owner ?? ""))
+    return refuse("Choose a personal account.");
+  const root = await areasRootOf(store);
+  const cards = await botCards(store, {
+    root,
+    owners: [owner],
+    name: ask.name,
+  });
+  const name = ask.name.trim();
+  const bot = folders.newBotMailName(cards, name, owner);
+  if (folders.sameOwnerClash(cards, name, owner) || ask.bot !== bot)
+    return refuse("Check the name. Existing bots must use Setup.");
+  const path = folders.newCardPath(routines.botsHome(root), name, owner);
+  const privacy = await loadPrivacyState(store);
+  if (privacy.error) return stale();
+  const content = editSetup("---\n---\n", {
+    holder: name,
+    kind: "agent",
+    bot: "antigravity",
+    belongs_to: owner,
+    mail_name: bot,
+    reach: "mail",
+    works_in: [],
+    paused: "true",
+    runs_on: "cloudflare",
+    harness: "antigravity",
+    billing: "subscription",
+  });
+  if (!content) return stale();
+  const result = await toolWriteNote(
+    store,
+    session.scope,
+    privacy.rules,
+    privacy.overrides,
+    { path, content },
+    { mustCreate: true },
+  );
+  return result.isError
+    ? refuse("Could not create the bot. Check for an existing card.")
+    : ok({ bot, path, paused: true });
+}
+
 export async function googleAct(ask, store, session, env, card, person) {
   const { op, bot, model, accountRef } = ask;
   const { workspaceId, userId: owner } = store.actor;
@@ -116,6 +178,10 @@ export async function googleAct(ask, store, session, env, card, person) {
     return stale();
   const current = shared.runSettings(p);
   const managed = shared.runsOnCloudflare(p);
+  if (!managed && (p.reach === "webhook" || (p.works_in?.length ?? 0) > 0))
+    return refuse(
+      "Self-hosted migration requires a paused direct-mail card without assigned areas.",
+    );
   if (!managed && p.paused !== "true")
     return refuse("Pause the existing reader before migration.");
   const where = { workspaceId, bot };
@@ -141,6 +207,12 @@ export async function googleAct(ask, store, session, env, card, person) {
       paused: p.paused === "true",
       active: status?.active ?? null,
       lastError: status?.lastError ?? null,
+      health: status?.health ?? null,
+      webhook: await hookState(store, bot),
+      directMailSince: p.direct_mail_since,
+      previousAccount: p.previous_antigravity_account,
+      previousModel: p.previous_antigravity_model,
+      codexModel: p.codex_model,
       state: account ? "connected" : "disconnected",
       configuredAccount: p.antigravity_account,
       accounts: entries.map(({ meta }) => ({
@@ -230,6 +302,12 @@ export async function googleAct(ask, store, session, env, card, person) {
   }
   if (op === "pause" || op === "resume") {
     if (!managed) return refuse("Finish managed setup first.");
+    if (
+      op === "resume" &&
+      p.direct_mail_since &&
+      (await hookState(store, bot)) !== "clear"
+    )
+      return refuse("Check and remove the old webhook before resuming.");
     return write({ paused: String(op === "pause") });
   }
   if (!entry) return refuse("Connect Google Antigravity first.");
@@ -269,7 +347,7 @@ export async function googleAct(ask, store, session, env, card, person) {
       });
     if (managed && current.harness === "codex")
       changes.codex_model = current.model;
-    if (current.harness === "antigravity")
+    if (managed && current.harness === "antigravity")
       Object.assign(changes, {
         previous_antigravity_account: p.antigravity_account,
         previous_antigravity_model: current.model,

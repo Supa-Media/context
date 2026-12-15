@@ -27,6 +27,7 @@
  * card line is, so an agent sets them the same way.
  */
 
+import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
@@ -178,6 +179,10 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
 
+  if (ask.op==="create" && ask.harness==="antigravity") {
+    if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
+    return createGoogleBot(ask,store,session);
+  }
   if (isSwitchAsk(ask)) {
     if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,card)))) return [{error:"forbidden"},403];
     return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
@@ -208,7 +213,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    return ok({ on: true, run: runOf(run), key, ...(manual ? { manual: true } : {}) });
+    return ok({ on: true, run: runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");

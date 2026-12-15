@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
+import { Text } from "../../../../design/components/Text";
 import { Button } from "../../../../design/components/Button";
 import { TextField } from "../../../../design/components/Input";
 import { TextLink } from "../../../../design/components/TextLink";
@@ -30,6 +31,7 @@ export function GoogleSetup({
   const [info, setInfo] = useState<GoogleAnswer>({});
   const [login, setLogin] = useState<GoogleAnswer>();
   const [code, setCode] = useState("");
+  const [choosing, choose] = useState(false);
   const [model, select] = useState("");
   const [tested, setTest] = useState<GoogleAnswer>();
   const [busy, setBusy] = useState(false);
@@ -40,6 +42,7 @@ export function GoogleSetup({
     densityFor(useWindowDimensions().width) === "compact" ? "lg" : "sm";
   async function act(op: string, extra: Record<string, string> = {}) {
     const id = ++generation.current;
+    choose(false);
     setBusy(true);
     setError("");
     setConfirm(false);
@@ -116,16 +119,16 @@ export function GoogleSetup({
   const revision = info.revision ?? "";
   return (
     <View style={{ gap: space.x3 }} testID="google-setup">
-      <Note>
-        Google Antigravity · Subscription quota only. AI credit overages are
-        off.
-      </Note>
+      <Text variant="body" style={{ fontWeight: "600" }}>
+        Google Antigravity
+      </Text>
+      <Note>Uses your Google subscription. AI credit overages are off.</Note>
       {info.active ? (
         <Note>
           Running · {info.active.harness} · {info.active.model}
         </Note>
       ) : null}
-      {info.current ? (
+      {info.current?.model ? (
         <Note>
           Next run · {info.current.harness} · {info.current.model}
         </Note>
@@ -191,6 +194,7 @@ export function GoogleSetup({
         <>
           {info.quota?.map((group, index) => (
             <Note key={index}>
+              Plan group {index + 1} ·
               {group.buckets
                 .map(
                   (b) =>
@@ -199,22 +203,28 @@ export function GoogleSetup({
                 .join("   ")}
             </Note>
           ))}
-          <OptionRows
-            label="Model"
-            testID="google-model"
-            value={model}
-            options={(info.models ?? []).map((m) => ({
-              id: m.id,
-              label: m.label,
-              meta: m.id,
-            }))}
-            onPick={(value) => {
-              select(value);
-              setTest(undefined);
-              setError("");
-            }}
+          <TextLink
+            label={model ? "Model · " + model : "Choose a model"}
+            onPress={() => choose(!choosing)}
           />
-          {tested?.testId && tested.revision ? (
+          {choosing ? (
+            <OptionRows
+              label="Model"
+              testID="google-model"
+              value={model}
+              options={(info.models ?? []).map((m) => ({
+                id: m.id,
+                label: m.id,
+              }))}
+              onPick={(value) => {
+                choose(false);
+                select(value);
+                setTest(undefined);
+                setError("");
+              }}
+            />
+          ) : null}
+          {choosing ? null : tested?.testId && tested.revision ? (
             <>
               <Note>{model} passed. The current run can finish.</Note>
               {primary(
@@ -227,10 +237,7 @@ export function GoogleSetup({
               )}
             </>
           ) : model ? (
-            primary(
-              "Test " + model,
-              () => void act("test", { model, accountRef }),
-            )
+            primary("Test model", () => void act("test", { model, accountRef }))
           ) : null}
           <TextLink
             label="Refresh models and quota"
@@ -258,7 +265,7 @@ export function GoogleSetup({
           info.current?.harness !== "antigravity" ? (
             <TextLink label="Disconnect" onPress={() => setConfirm(true)} />
           ) : null}
-          {info.current?.harness === "antigravity" ? (
+          {info.current?.harness === "antigravity" && info.configuredAccount ? (
             <TextLink
               label={info.paused ? "Resume" : "Pause"}
               onPress={() =>

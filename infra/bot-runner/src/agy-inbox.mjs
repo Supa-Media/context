@@ -82,10 +82,19 @@ export async function handle(message, execute = promisify(execFile)) {
     };
   try {
     const a = params.arguments;
-    const { stdout } = await execute("/tmp/run/work", argsOf(a), {
-      timeout: 105000,
-      maxBuffer: 16 * 1024 * 1024,
-    });
+    const args = argsOf(a);
+    const entry = "/usr/local/lib/context-work.mjs";
+    const waiting = a.action === "wait";
+    const { stdout } = await execute(
+      waiting ? "node" : "flock",
+      waiting
+        ? [entry, ...args]
+        : ["-w", "90", "/tmp/run/work.lock", "node", entry, ...args],
+      {
+        timeout: 105000,
+        maxBuffer: 16 * 1024 * 1024,
+      },
+    );
     let text = stdout.trim();
     if (["overview", "refresh"].includes(a.action)) {
       const all = JSON.parse(text),

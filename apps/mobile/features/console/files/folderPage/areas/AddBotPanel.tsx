@@ -39,6 +39,8 @@ export interface AddBotPanelProps {
 
 type Done = AddDone;
 
+import { GoogleSetup } from "./GoogleSetup";
+
 export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, remembered = null, onCreated, onAgain }: AddBotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -49,7 +51,9 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(remembered?.done ?? null);
   const [copied, setCopied] = useState<string | null>(null);
-  const step = ADD_STEPS[at]!;
+  const google=d.harness==="antigravity";
+  const steps=google?ADD_STEPS.filter(s=>["name","harness","limit","create"].includes(s)):ADD_STEPS;
+  const step = steps[at]!;
   const put = (patch: Partial<AddDraft>) => setD(fixDraft({ ...d, ...patch }));
   const next = () => {
     const why = stepProblem(step, d);
@@ -66,7 +70,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
     // The card is written; its credential goes to the gateway for the new mail name, sealed there.
     let after: string | null = null;
     let connected = false;
-    if (d.billing === "subscription" && login !== null) {
+    if (!google && d.billing === "subscription" && login !== null) {
       const finished = await io.loginFinish(made.mail, login.loginId, login.code);
       connected = !("error" in finished);
       if ("error" in finished) after = `Its Claude account isn't connected yet: ${finished.error}`;
@@ -104,7 +108,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
             {done === null ? "Add a bot" : d.name.trim()}
           </Text>
           <Text variant="treeMeta" testID="add-bot-step-count">
-            {done === null ? `Step ${at + 1} of ${ADD_STEPS.length}` : d.runsOn === "cloudflare" ? "Starts on its first mail" : "Not checking in yet"}
+            {done === null ? `Step ${at + 1} of ${steps.length}` : google ? "Direct mail" : d.runsOn === "cloudflare" ? "Starts on its first mail" : "Not checking in yet"}
           </Text>
         </View>
         <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="add-bot-close">
@@ -119,14 +123,14 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
             <Text variant="tree" style={styles.ok} testID="add-bot-created">{`${d.name.trim()} is added.`}</Text>
           </View>
           <Text variant="treeMeta">
-            {d.runsOn === "cloudflare" ? "Cloudflare starts it on its first mail or routine." : `Copy its setup prompt into ${HARNESS_LABEL[d.harness]} on your machine. It turns green here when it checks in.`}
+            {google ? "Connect Google, test a model and resume when ready." : d.runsOn === "cloudflare" ? "Cloudflare starts it on its first mail or routine." : `Copy its setup prompt into ${HARNESS_LABEL[d.harness]} on your machine. It turns green here when it checks in.`}
           </Text>
           {done.problem === null ? null : (
             <Text variant="treeMeta" role="alert" style={styles.problem}>
               {done.problem}
             </Text>
           )}
-          {d.billing === "subscription" && !done.connected ? <ClaudeConnect io={io} bot={done.mail} onDone={() => setDone({ ...done, connected: true, problem: null })} testID="add-bot-connect-after" /> : null}
+          {google && io.managed ? <GoogleSetup bot={done.mail} request={io.managed} onSaved={()=>setDone({...done,connected:true})}/> : !google && d.billing === "subscription" && !done.connected ? <ClaudeConnect io={io} bot={done.mail} onDone={() => setDone({ ...done, connected: true, problem: null })} testID="add-bot-connect-after" /> : null}
           <View style={styles.actions}>
             {prompt === null ? null : <Button label={copied ?? "Copy setup prompt"} kind="primary" size="sm" onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="add-bot-copy-prompt" />}
             <TextLink label="Add another" onPress={again} testID="add-bot-again" />
@@ -136,7 +140,7 @@ export function AddBotPanel({ width, io, mailFor, create, promptFor, onClose, re
         <>
           <View style={styles.stepHead}>
             <View style={styles.progress} aria-hidden>
-              {ADD_STEPS.map((each, index) => (
+              {steps.map((each, index) => (
                 <View key={each} style={[styles.bar, index <= at && styles.barDone]} />
               ))}
             </View>

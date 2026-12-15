@@ -76,24 +76,12 @@ import {
   trustCommand,
 } from "./scripts.js";
 import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
-import { NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 
 const GRACE_MS = 2 * 60 * 1000;
-const SKIPS = {
-  off: "The bot runner is off here.",
-  "no grant": "Context couldn't open a session for the bot. Check that its person can still edit this workspace.",
-  "flag off": "The bot runner is off for the bot's person.",
-  "not their bot": "The bot's card names somebody else.",
-  "self-hosted": "The bot runs on its own computer, not here.",
-  "no key": "The bot has no model sign-in for its billing. Open its panel and connect one.",
-  "not bound": "Context couldn't sign the run in as the bot.",
-  "no environment": "The bot's environment note isn't there. Check the environment line on its card.",
-  "bad environment": "The bot's environment note has a mistake. Open it and fix it.",
-  "old runner": "The runner is being updated. It will try again on the next mail.",
-};
 /** The root user, for the one command that trusts the intercepts' CA. */
 const ROOT = "0:0";
 
@@ -370,9 +358,7 @@ export class BotRunner extends DurableObject {
       // Intercepts are registered before the container starts, so a leftover one goes first.
       if (container.running) await container.destroy().catch(() => null);
       // The kept workspace when there is one for this image; a fresh container otherwise (`workspace.js`).
-      if (google) {
-        if (!unified || !run.profile || run.environment) throw Error("Invalid isolated run");
-      }
+      if (google && (!unified || !run.profile || run.environment)) throw Error("Invalid isolated run");
       opened = await openWorkspace(container, this.storage, { isolated: google, enableInternet: plan.enableInternet, beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {

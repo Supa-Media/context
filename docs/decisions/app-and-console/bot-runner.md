@@ -259,3 +259,61 @@ Before rollout, prove device sign-in and renewal for an eligible account in stag
 verify a queued ask across a switch, and check workspace retention on the target
 image. Container snapshots are image-specific. Changing the image during deployment
 has separate consequences from a harness change on a single image.
+
+### Google Antigravity
+
+Use the official Linux CLI through the managed runner. Google Antigravity is a
+harness. Neither a Gemini model nor a Claude model changes that harness. Claude
+Code has its own sign-in. The app and MCP use the same owner checks and actions.
+Only an unbound writable owner connection may set up a bot through MCP.
+
+Start with this example. Replace the example workspace and mail name.
+
+```js
+manage({ context: "@team", action: "area", args: { bot_run: {
+  bot: "field", harness: "antigravity", op: "status"
+} } })
+```
+
+Keep the same outer request for each operation below. The operation and extra
+fields belong inside `bot_run`. The app path is Bots → the bot → Setup → Harness
+→ Antigravity. Run controls and sessions also appear in Activity.
+
+| Operation | Extra fields | Result |
+| --- | --- | --- |
+| create | name | Create a paused direct-mail card once. Use an unused mail name in bot. |
+| status | — | Read revision, active and configured models, account references, last known quota, health and webhook check. |
+| login-start | — | Show the owner the Google URL and the private completion link. Repeating stages a separate account. |
+| login-finish | loginId | Poll while pending. Restart on expired or denied. |
+| login-cancel | loginId | Destroy that pending sign-in. |
+| models | accountRef | Discover the account’s exact model IDs. |
+| refresh | revision, accountRef | Reopen the saved profile and renew the model list and quota. Reconnect if Google requires consent. |
+| select | accountRef, model | Validate an exact candidate without changing the card. Keep that ID for test. |
+| test | accountRef, model | Spend a small amount of subscription quota on a live probe. Keep testId and revision for five minutes. |
+| switch | testId, revision | Apply once. Read status again. A running session keeps its starting model. |
+| pause or resume | revision | Change the card’s pause state for new runs. Check prior readers before resuming a migrated bot. |
+| restore-account | accountRef, revision | Verify an earlier saved sign-in. Test and switch to apply it. |
+| disconnect | accountRef, revision | Erase an unused connection. Switch away from the configured account first. |
+
+Use `{bot,op:"wake"}` without a harness for a manual check. Read a saved
+session with `fetch({context:"@team",id:sessionPath})`. Model exit and inbox
+failure are separate. An empty inbox can exit without starting the model.
+
+For rollback, pause with the latest revision. Read status again, restore the
+previous account, list models, test the previous ID and switch with the returned
+testId and revision. For Codex or Claude Code, use the previous harness and its
+own saved model in test, omit accountRef and omit harness in switch. Never
+guess a prior model or payment method. A formerly self-hosted card without a
+managed account must stay paused until its prior configuration is restored.
+
+The CLI uses a one-time Google code on remote Linux. Only the authenticated
+private form submits it. Keep codes out of prompts and MCP arguments. A CLI
+profile is sealed in a separate vault record for each account. Use a fresh
+container with no bot snapshot, repo setup, shell access, inherited model key
+or environment secrets. Context injects the bot grant at outbound HTTPS.
+Subscription overages are disabled. Google may report multiple unlabeled quota
+groups. Avoid assigning those groups to a model or estimating an API dollar
+price. A model listing proves discovery only. Check eligibility with a test.
+
+References include the official [CLI documentation](https://antigravity.google/docs/cli/headless/),
+[plans](https://antigravity.google/docs/plans/) and [terms](https://antigravity.google/terms/).

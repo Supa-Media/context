@@ -588,3 +588,20 @@ test("Antigravity through MCP isolates sign-ins, preserves active runs and refus
   store.actor.userId="other";
   assert.equal((await call({...setup,op:"models",accountRef})).isError,true);
 });
+
+test("new Google bot creation is owner-only, paused and cannot overwrite a card",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  const ask={bot:"field",name:"Field",harness:"antigravity",op:"create"};
+  const created=await call(ask);
+  assert.equal(created.isError,undefined,said(created));
+  const {path}=answer(created);
+  assert.equal(path,"bots/nora/field/about.md");
+  const content=await (await store.get(path)).text();
+  assert.match(content,/paused: "?true/);
+  assert.match(content,/works_in: \[\]/);
+  assert.doesNotMatch(content,/model:|api-key/);
+  assert.equal((await call(ask)).isError,true);
+  store.actor.helper=true;
+  assert.equal((await call({...ask,bot:"second",name:"Second"})).isError,true);
+});

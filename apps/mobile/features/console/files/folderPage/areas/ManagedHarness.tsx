@@ -71,7 +71,7 @@ export function ManagedHarness({
     const list = await ask("models", { harness: "codex" }, "Checking available models…");
     if (list?.models) {
       setModels(list.models);
-      select(list.models.includes(saved.model) ? saved.model : (list.models[0] ?? ""));
+      select(list.models.includes(saved.model) ? saved.model : "");
     }
   }
   useEffect(() => {
@@ -140,11 +140,11 @@ export function ManagedHarness({
         <Note>{done}</Note>
       ) : (
         <>
-          <Note>
+          {target!=="antigravity"?<Note>
             {info.active
               ? "Running now · " + labelOf(info.active.model)
               : "Current · " + HARNESS_LABEL[current.harness] + " · " + labelOf(current.model)}
-          </Note>
+          </Note>:null}
           {error ? (
             <Text variant="tree" role="alert">
               {error}
@@ -189,7 +189,7 @@ export function ManagedHarness({
                 }}
                 testID="managed-choice"
               />
-              {target==="antigravity"?<GoogleSetup bot={bot} request={request} onSaved={onSaved}/>:codex ? (
+              {target==="antigravity"?<GoogleSetup bot={bot} request={request} onSaved={value=>{setInfo(prev=>({...prev,current:value}));onSaved(value);}}/>:codex ? (
                 !info.connected ? (
                   <>
                     <Note>Use your ChatGPT plan. Enable device login in ChatGPT security settings first.</Note>

@@ -199,6 +199,7 @@ export function stepTitle(step: AddStep, d: AddDraft): string {
 
 /** A draft kept whole after a change: billing follows the model's provider, Runs on what the harness can do. */
 export function fixDraft(d: AddDraft): AddDraft {
+  if(d.harness==="antigravity")return {...d,secret:"",billing:"subscription",runsOn:"cloudflare"};
   const billings = billingsFor(d.model);
   const billing = billings.includes(d.billing) ? d.billing : billings[0]!;
   const runsOn = d.runsOn === "cloudflare" && !cloudAllowed(d.harness) ? "self-hosted" : d.runsOn;
@@ -218,6 +219,7 @@ export const appForHarness = (harness: Harness) => APP_HARNESS[harness] === harn
 
 /** The run lines a new bot's card is written with. */
 export function draftChanges(d: AddDraft): PropertyChanges {
+  if(d.harness==="antigravity")return [["runs_on","cloudflare"],["harness","antigravity"],["billing","subscription"],["paused","true"],["reach","mail"],["daily_limit",String(dollars(d.limit)??DEFAULT_DAILY_LIMIT)],["role",d.role.trim()||null]];
   return [
     ["runs_on", d.runsOn],
     ["harness", d.harness],
@@ -233,6 +235,9 @@ export function draftChanges(d: AddDraft): PropertyChanges {
 export function summaryOf(step: AddStep, d: AddDraft, connected: boolean): string {
   if (step === "name") return d.role.trim() === "" ? d.name.trim() : `${d.name.trim()}, ${d.role.trim().charAt(0).toLowerCase()}${d.role.trim().slice(1)}`;
   if (step === "harness") return HARNESS_LABEL[d.harness];
+  if(d.harness==="antigravity" && step==="model")return "Choose after sign-in";
+  if(d.harness==="antigravity" && step==="billing")return "Google subscription";
+  if(d.harness==="antigravity" && step==="connect")return "Connect after creation";
   if (step === "model") return `${modelOf(d.model)?.label ?? d.model} · ${priceWords(d.model)}`;
   if (step === "billing") return d.billing === "subscription" ? `${BILLING_LABEL[d.billing]}, ${PLAN_LABEL[d.plan]}` : BILLING_LABEL[d.billing];
   if (step === "connect") return d.billing === "subscription" ? (connected ? "Signed in, sealed on Create" : "Not yet: connect it after Create") : d.secret.trim() === "" ? "None yet" : "Pasted, sealed on Create";

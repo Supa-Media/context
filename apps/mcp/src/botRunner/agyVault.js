@@ -82,7 +82,7 @@ export async function updateAccount(store, entry, auth, patch) {
         return null;
       const version = uuid();
       const antigravity = auth
-        ? { ...prior, probe: null, ...patch, version }
+        ? { ...prior, probe: null, claudeProbe:null, ...patch, version }
         : { ref: prior.ref, bot: prior.bot, off: true, version };
       return {
         meta: { ...meta, updatedAt: Date.now(), antigravity },
