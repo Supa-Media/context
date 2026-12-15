@@ -53,12 +53,16 @@ test("both surfaces return the live chart through the authenticated workspace ob
   };
   const store = {
     ...enabled,
+    treeManifest: async ({ folder }) => {
+      assert.equal(folder, "organization/positions");
+      return { served: true, cursor: null, entries: [] };
+    },
     get: async () => ({ [PRE_PARSED_RULES]: { rules: [], overrides: new Map() } }),
     objectReading: { home: "object", scope: "team", workspaceId: "w-a", userId: "alice", client },
   };
   const args = { action: "chart" };
   const response = await APP_ROUTES.get(path)(post({ workspaceId: "w-a", ...args }), store, viewer);
-  const expected = { chart: null, version: 0, myPositions: [], reviews: [] };
+  const expected = { chart: null, version: 0, myPositions: [], reviews: [], canCreate: false, issues: [], authorityStale: false };
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), expected);
   const mcp = await callToolForSession({ name: "manage", arguments: { action: "project_authority", args } }, store, viewer);
