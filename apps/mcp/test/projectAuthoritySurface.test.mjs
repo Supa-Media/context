@@ -1,3 +1,4 @@
+import { chatgptCall } from "../src/mcp/chatgpt/call.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -69,5 +70,10 @@ test("both surfaces return the live chart through the authenticated workspace ob
   }, store, viewer);
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /read-only grant/);
-  assert.deepEqual(calls, ["chart", "chart"]);
+  const connector = await chatgptCall({ name: "read_organization", arguments: {} }, store, {
+    ...viewer, scopes: ["context:read", "context:write"], chatgptContract: true,
+  });
+  assert.equal(connector.isError, undefined, connector.content[0].text);
+  assert.deepEqual(JSON.parse(connector.content[0].text), expected);
+  assert.deepEqual(calls, ["chart", "chart", "chart"]);
 });

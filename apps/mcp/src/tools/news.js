@@ -40,6 +40,14 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  {
+    date: "2026-12-15",
+    newTool: true,
+    text:
+      "Where the project authority preview is enabled, project_authority takes action: chart to show your positions and reviews, " +
+      "open with project, step, area and decision, or read and retry with id. Vote with id, expectedVersion, position, " +
+      "outcome (approve or decline) and optional reason. Workspace owners can configure with chart and expectedVersion from the Context app.",
+  },
   { date: "2026-12-14", text: "Owners can set how many helpers their Cloudflare bot runs at once with manage area { bot: { name, helper_limit } }. Use a whole number from 1 to 12 or null to restore the default of 6." },
   { date: "2026-12-14", text: 'From an unbound owner connection, manage area {bot_run:{op:"wake",bot}} requests an immediate check without mail. Use op:"status" to check progress. To send urgent mail use write mail on your own mail note with {kind:"ask",to:bot,text,urgent:true}. Existing access and spending limits apply.' },
   { date: "2026-12-14", text: "Bound bots can read assigned work with orient {for, check:true, work:true}. Pass nextPage as workPage, or workSnapshot to check for changes. For direct mail asks where enabled, use urgent:true with a reason or urgentFrom:{note,thread} to continue an urgent assignment." },
@@ -657,7 +665,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "2c79d283";
+export const TOOL_SHAPE = "747a9ceb";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
