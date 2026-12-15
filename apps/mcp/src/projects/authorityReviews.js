@@ -4,6 +4,14 @@ import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { readRecord } from "./authorityChart.js";
 
+// The visibility helpers deliberately use the same errors for absent and hidden data.
+const quietReviewSkips = new Set([
+  "Lifecycle decision access refused",
+  "Lifecycle decision sheet unavailable",
+  "Missing explicit active lifecycle gate",
+  "Policy unavailable",
+]);
+
 export async function decisionId(proposal) {
   const { workspace, project, step, revision, decision, chartRevision } = proposal;
   const bytes = new TextEncoder().encode(JSON.stringify([workspace, project, step, revision, decision, chartRevision]));
@@ -28,6 +36,10 @@ export async function chartView(ctx, chart, present) {
       const { project, step, area, decision } = rule;
       await requireDecisionAccess({ store, session, project });
       const { policyMarkdown } = await loadDecisionPolicy({ client, reader, ...rule });
+      if (principal.observer) {
+        rules.push({ project, step, area, decision });
+        continue;
+      }
       rules.push(rule);
       const { revision } = await readDecisionStep({ store, session, project, step, decision });
       const id = await decisionId({
@@ -53,8 +65,10 @@ export async function chartView(ctx, chart, present) {
         )
         .map((p) => p.id);
       if (positions.length) reviews.push({ ...present(id, state), positions });
-    } catch {
-      // An inaccessible or inactive rule contributes no work to this caller.
+    } catch (error) {
+      if (!quietReviewSkips.has(error?.message)) {
+        console.warn(JSON.stringify({ event: "authority_review_rule_failed" }));
+      }
     }
   }
   return {

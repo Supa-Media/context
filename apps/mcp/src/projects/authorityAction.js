@@ -1,4 +1,6 @@
 import { effectivePolicy } from "./decisionDelegation.js";
+import { organizationFiles } from "./organizationFiles.js";
+import { grantsForFiles } from "./authorityBinding.js";
 import { chartView, decisionId } from "./authorityReviews.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
@@ -11,9 +13,10 @@ import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 
-async function identify(session, store, write) {
+async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
+  const write = action !== "chart" && action !== "read";
   ensure(
     store.env?.CONTEXT_AUTHORITY_PREVIEW === "on" &&
       session.workspaceId &&
@@ -40,8 +43,9 @@ async function identify(session, store, write) {
   ensure(auth?.served === true && !auth.behind && Array.isArray(auth.bots));
   const human = session.actorClientId === "context_console" && !auth.bots.length;
   const actors = human ? [session.actorUserId] : auth.bots.map((b) => b.bot);
-  ensure(actors.length && actors.every((x) => typeof x === "string" && x.trim()));
-  return { client, reader, principal: { human, actors } };
+  const observer = action === "chart" && !human && auth.bots.length === 0;
+  ensure(observer || (actors.length && actors.every((x) => typeof x === "string" && x.trim())));
+  return { client, reader, principal: { human, actors, observer } };
 }
 function present(id, { version, record }) {
   const { proposal, route, delivery, ballots } = record;
@@ -67,7 +71,7 @@ function present(id, { version, record }) {
     feedback: ballots.filter((v) => v.reason).map(({ position, outcome, reason }) => ({ position, outcome, reason })),
   };
 }
-async function openDecision(ctx, chart) {
+async function openDecision(ctx, chart, stored) {
   const { session, store, client, reader, args, principal, now } = ctx;
   const { project, step, area, decision } = args;
   const rule = chart.record.rules.find(
@@ -101,22 +105,30 @@ async function openDecision(ctx, chart) {
     evidence: "decision-" + crypto.randomUUID(),
     nextAttemptAt: route.status === "pending" ? deadline : null,
   };
+  await recheckGrant(ctx, stored, proposal);
   return present(id, await saveRecord(client, id, 0, record, chart.version));
 }
 function withChart(proposal, chart) {
   const { positions, links, authorizedHumans } = chart.record;
   return { ...proposal, positions, links, authorizedHumans: authorizedHumans[proposal.area] };
 }
-async function checkDeliveryVersions(client, id, current, chart) {
+async function recheckGrant(ctx, stored, proposal) {
+  ensure(!(await grantsForFiles(stored, await organizationFiles(ctx))).authorityStale);
+  await loadDecisionPolicy({ client: ctx.client, reader: ctx.reader, ...proposal });
+}
+
+async function checkDeliveryVersions(ctx, id, current, chart) {
+  const { client } = ctx;
   const [latest, latestChart] = await Promise.all([readRecord(client, id), readRecord(client, "chart")]);
   ensure(latest?.version === current.version && latestChart?.version === chart.version);
+  await recheckGrant(ctx, latestChart, current.record.proposal);
 }
 
 async function flush(ctx, id, current, chart) {
   const { client, session, store, now } = ctx;
   const { proposal, evidence } = current.record;
   if (["pending", "queued"].includes(current.record.delivery)) {
-    await checkDeliveryVersions(client, id, current, chart);
+    await checkDeliveryVersions(ctx, id, current, chart);
     const { resume } = await decisionWriteback({ store, session, proposal, evidence });
     if (current.record.delivery === "pending" || !resume)
       current = await saveRecord(
@@ -129,7 +141,7 @@ async function flush(ctx, id, current, chart) {
   }
   if (current.record.delivery === "queued") {
     // A retry can outlive the chart read while it checks the lifecycle receipt.
-    await checkDeliveryVersions(client, id, current, chart);
+    await checkDeliveryVersions(ctx, id, current, chart);
     const resume = { ...current.record.resume, project: proposal.project, step: proposal.step };
     const receipt = await deliverResume({ store, session, resume, env: store.env });
     current = await saveRecord(
@@ -150,16 +162,20 @@ export async function authorityAction({ store, session, args }) {
     session,
     args,
     now: Date.now(),
-    ...(await identify(session, store, !["chart", "read"].includes(action))),
+    ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
-  let chart = await readRecord(client, "chart");
-  if (action === "configure") chart = await publishChart({ ...ctx, previous: chart });
+  const files = await organizationFiles(ctx);
+  let stored = await readRecord(client, "chart");
+  if (action === "configure") stored = await publishChart({ ...ctx, previous: stored, files });
+  const { chart, authorityStale } = await grantsForFiles(stored, files);
   if (action === "chart" || action === "configure") {
-    return chartView(ctx, chart, present);
+    const view = await chartView(ctx, chart, present);
+    if (!files.positions.length) view.chart = null;
+    return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
   }
-  ensure(chart);
-  if (action === "open") return openDecision(ctx, chart);
+  ensure(stored && !authorityStale);
+  if (action === "open") return openDecision(ctx, chart, stored);
   ensure(["read", "vote", "retry"].includes(action) && typeof id === "string" && /^d-[a-f0-9]{64}$/.test(id));
   let current = await readRecord(client, id);
   ensure(current);
@@ -204,6 +220,7 @@ export async function authorityAction({ store, session, args }) {
     ballots.push({ ...ballot, reason, at: now });
     next = result;
   } else next = decisionRoute({ ...bound, policyMarkdown, now, votes: ballots });
+  await recheckGrant(ctx, stored, proposal);
   const approved = next.status === "approved";
   current = await saveRecord(
     client,

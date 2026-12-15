@@ -13,6 +13,11 @@ the pull request closes. Why it is built this way is in
 [preview-environments](./decisions/testing/preview-environments.md); this page
 is the catalog of how it differs from production.
 
+Project authority is enabled for every workspace in the preview gateway. Use
+the seeded Lumio workspace to check its roles. Alpha owns it, Beta edits it,
+and Gamma is a member. Test workspace isolation with Gamma, who can access
+Lumio and has no membership in Maison Solenne.
+
 Last checked 2026-11-20 (the Tex Worker's source, 2026-11-29) against the live account, the deploy and cleanup logs,
 and the code. "Checked on every preview" means the deploy's smoke test
 (`packages/sandbox/src/smoke.mjs`) proves it each push.

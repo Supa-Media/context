@@ -5,6 +5,10 @@ import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAu
 const LIMIT = 4;
 const scheduled = new WeakSet();
 
+function reportFailure(operation) {
+  console.warn(JSON.stringify({ event: "authority_runner_failed", operation }));
+}
+
 // Bound mail comes from the authoritative binding check in botCheck.
 function runnerReader(store, session, bot) {
   if (!authorityPreviewEnabled(store)) return null;
@@ -29,6 +33,7 @@ export async function decisionReviews({ store, session, bot, read = runProjectAu
     const answer = await read(session, store, { action: "chart" });
     return Array.isArray(answer?.reviews) ? answer.reviews : [];
   } catch {
+    reportFailure("read_reviews");
     return [];
   }
 }
@@ -43,7 +48,10 @@ export function scheduleDecisionSweep({ store, session, bot, retry = runProjectA
   store.defer(async () => {
     try {
       const pending = await reader.client.pendingDecisions({ limit: LIMIT });
-      if (!Array.isArray(pending)) return;
+      if (!Array.isArray(pending)) {
+        reportFailure("list_pending");
+        return;
+      }
       for (const entry of pending.slice(0, LIMIT)) {
         if (typeof entry?.decisionId !== "string" || !entry.decisionId.trim()) continue;
         try {
@@ -51,11 +59,11 @@ export function scheduleDecisionSweep({ store, session, bot, retry = runProjectA
           // write and delivery checks. Its result never joins the inbox answer.
           await retry(session, store, { action: "retry", id: entry.decisionId });
         } catch {
-          // A denied or interrupted decision must not prevent the others.
+          reportFailure("retry_decision");
         }
       }
     } catch {
-      // A failed internal listing has no bearing on this check-in.
+      reportFailure("list_pending");
     }
   });
 }

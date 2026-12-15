@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import { actorFor } from "../src/context/identity.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
+import { chatgptCall } from "../src/mcp/chatgpt/call.js";
+import { chatgptTools } from "../src/mcp/chatgpt/tools.js";
 import { sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -10,6 +12,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
 
 const { DatabaseSync } = await import("node:sqlite").catch(() => ({}));
 const endpoint = "/files/project-authority";
@@ -50,7 +53,7 @@ function fixture() {
   let csv = "id,step,state,owner,waiting_on,approvers,approved,link\ncheck,Review,active,Ops,Finance,launch,,\n";
   let etag = "v1";
   let hiddenPolicyFor;
-  const sessionFor = (actorUserId, clientId, role = "owner") =>
+  const sessionFor = (actorUserId, clientId, role = "owner", scopes = ["context:read", "context:write", "context:private"]) =>
     sessionFromPayload(
       {
         actorUserId,
@@ -58,12 +61,13 @@ function fixture() {
         grantId: "grant-" + actorUserId,
         defaultWorkspaceId: "ws",
         workspaces: [{ workspaceId: "ws", slug: "test", role, kind: "shared" }],
-        scopes: ["context:read", "context:write", "context:private"],
+        scopes,
       },
       null,
       "token",
     );
   const client = workspaceClient(env, "ws");
+  const notes = authorityPositionNotes(chart.positions);
   client.state = async () => ({ home: "object" });
   client.mail.bound = async ({ grantId, userId }) => {
     assert.equal(grantId, "grant-" + userId);
@@ -104,11 +108,13 @@ escalate_after: 30m
         actor: actorFor(session),
         env,
         objectReading: { home: "object", workspaceId: "ws", scope: session.scope, userId: session.actorUserId, client },
+        list: notes.list,
+        treeManifest: notes.treeManifest,
         async head(key) {
-          return key === lifecycle ? { etag, size: csv.length } : null;
+          return key === lifecycle ? { etag, size: csv.length } : notes.get(key);
         },
         async get(key) {
-          return key === lifecycle ? { etag, size: csv.length, text: async () => csv } : null;
+          return key === lifecycle ? { etag, size: csv.length, text: async () => csv } : notes.get(key);
         },
         async put(key, next, options) {
           if (key !== lifecycle) return { etag: "aux" };
@@ -118,7 +124,7 @@ escalate_after: 30m
           return { etag };
         },
       },
-      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] } },
+      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: [] } },
     );
   }
   const owner = sessionFor("u", "context_console");
@@ -142,12 +148,16 @@ escalate_after: 30m
     );
   }
   return {
+    client,
     env,
     consoleCall,
     mcpCall,
+    sessionFor,
+    storeFor,
     viewer,
     reviewer,
     sheet: () => csv,
+    setPositions: notes.setPositions,
     hidePolicyFor: (userId) => {
       hiddenPolicyFor = userId;
     },
@@ -230,7 +240,8 @@ test(
   },
 );
 
-test("a decision ID cannot reveal a review when its policy is hidden", { skip: !DatabaseSync }, async () => {
+test("a decision ID cannot reveal a review when its policy is hidden", { skip: !DatabaseSync }, async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const { consoleCall, mcpCall, viewer, hidePolicyFor } = fixture();
   await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
   const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
@@ -244,4 +255,118 @@ test("a decision ID cannot reveal a review when its policy is hidden", { skip: !
   assert.deepEqual(discovery.chart.rules, []);
   assert.deepEqual(discovery.reviews, []);
   assert.deepEqual(mcpAnswer(await mcpCall(chartArgs, viewer)), discovery);
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("unbound OAuth can view the chart without accessing decision details or acting for a position", { skip: !DatabaseSync }, async (t) => {
+  const { client, consoleCall, mcpCall, sessionFor, storeFor, hidePolicyFor, env } = fixture();
+  const ownerOAuth = sessionFor("u", "connector");
+  const memberOAuth = sessionFor("viewer", "connector", "member", ["context:read"]);
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
+  const readDecision = t.mock.method(client, "readDecision");
+  const view = { action: "chart" };
+  const discovery = mcpAnswer(await mcpCall(view, memberOAuth));
+  assert.equal(discovery.version, 1);
+  assert.deepEqual(discovery.myPositions, []);
+  assert.deepEqual(discovery.reviews, []);
+  const displayed = discovery.chart.positions.map(({ id, kind, actor, parent, areas }) => ({ id, kind, actor, parent, areas }));
+  assert.deepEqual(displayed, [...chart.positions].sort((a, b) => a.id.localeCompare(b.id)));
+  assert.deepEqual(discovery.chart.rules, [gate]);
+  assert.equal(ownerOAuth.workspaceKind, "shared");
+  assert.equal(discovery.canCreate, false);
+  assert.ok(discovery.chart.positions.every(({ noteWritable }) => noteWritable === false));
+  const ownerDiscovery = mcpAnswer(await mcpCall(view, ownerOAuth));
+  assert.deepEqual(ownerDiscovery, {
+    ...discovery,
+    canCreate: true,
+    chart: {
+      ...discovery.chart,
+      positions: discovery.chart.positions.map((position) => ({ ...position, noteWritable: true })),
+    },
+  });
+  const gptView = { name: "read_organization", arguments: {} };
+  assert.deepEqual(mcpAnswer(await chatgptCall(gptView, storeFor(memberOAuth), memberOAuth)), discovery);
+  const memberTools = await chatgptTools(memberOAuth, storeFor(memberOAuth));
+  assert.deepEqual(memberTools.map(({ name }) => name).filter(
+    (name) => name === "read_organization" || name.endsWith("_project_decision"),
+  ), ["read_organization"]);
+  assert.equal((await consoleCall(view, memberOAuth)).status, 403);
+  assert.ok(readDecision.mock.calls.every(({ arguments: [input] }) => input.decisionId === "chart"));
+
+  hidePolicyFor(memberOAuth.actorUserId);
+  assert.deepEqual(mcpAnswer(await mcpCall(view, memberOAuth)).chart.rules, []);
+  for (const args of [
+    { action: "read", id: opened.id },
+    { action: "open", ...gate },
+    { action: "vote", id: opened.id, expectedVersion: opened.version, position: "lead", outcome: "approve" },
+    { action: "retry", id: opened.id, expectedVersion: opened.version },
+    { action: "configure", expectedVersion: 1, chart },
+    { action: "chart", actor: "u" },
+  ]) {
+    assert.equal((await mcpCall(args, ownerOAuth)).isError, true, args.action);
+  }
+  assert.equal((await mcpCall(view, sessionFor("viewer", "connector", "member", []))).isError, true);
+  assert.equal((await mcpCall(view, { ...memberOAuth, workspaceId: "wrong" })).isError, true);
+  env.CONTEXT_AUTHORITY_PREVIEW = "off";
+  assert.equal((await chatgptCall(gptView, storeFor(memberOAuth), memberOAuth)).isError, true);
+});
+
+test("review ledger failures log a sanitized diagnostic and preserve chart access", { skip: !DatabaseSync }, async (t) => {
+  const { client, consoleCall, viewer } = fixture();
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const originalRead = client.readDecision.bind(client);
+  client.readDecision = async (input) => {
+    if (input.decisionId === "chart") return originalRead(input);
+    throw new Error("private ledger details");
+  };
+  const warn = t.mock.method(console, "warn", () => {});
+  const discovery = await consoleAnswer(await consoleCall({ action: "chart" }, viewer));
+  assert.deepEqual(discovery.chart.rules, [{ ...gate, policyRevision: JSON.stringify([policy, "p1"]) }]);
+  assert.deepEqual(discovery.reviews, []);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)), [
+    [{ event: "authority_review_rule_failed" }],
+  ]);
+});
+
+test("a changed position occupant suspends approvals and old decision access until owner republication", { skip: !DatabaseSync }, async (t) => {
+  const { client, consoleCall, mcpCall, viewer, setPositions } = fixture();
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
+
+  setPositions(chart.positions.map((position) =>
+    position.id === "lead" ? { ...position, title: "Renamed Lead" } : position,
+  ));
+  const renamed = await consoleAnswer(await consoleCall({ action: "chart" }));
+  assert.equal(renamed.authorityStale, false);
+  assert.equal(renamed.chart.positions.find(({ id }) => id === "lead").title, "Renamed Lead");
+  assert.equal((await consoleAnswer(await consoleCall({ action: "read", id: opened.id }))).id, opened.id);
+
+  const revised = {
+    ...chart,
+    positions: chart.positions.map((position) =>
+      position.id === "lead" ? { ...position, actor: "viewer" } : position,
+    ),
+  };
+  setPositions(revised.positions);
+  const decisionRead = t.mock.method(client, "readDecision");
+  const stale = await consoleAnswer(await consoleCall({ action: "chart" }));
+  assert.equal(stale.authorityStale, true);
+  assert.deepEqual(stale.reviews, []);
+  assert.ok(!stale.myPositions.includes("lead"));
+  assert.equal(stale.chart.positions.find(({ id }) => id === "lead").actor, "viewer");
+  const vote = { action: "vote", id: opened.id, expectedVersion: opened.version, position: "lead", outcome: "approve" };
+  assert.equal((await consoleCall({ action: "read", id: opened.id })).status, 400);
+  assert.equal((await mcpCall({ action: "read", id: opened.id }, viewer)).isError, true);
+  assert.equal((await consoleCall(vote)).status, 400);
+  assert.equal((await mcpCall(vote, viewer)).isError, true);
+  assert.ok(decisionRead.mock.calls.every(({ arguments: [input] }) => input.decisionId === "chart"));
+
+  assert.equal((await consoleCall({ action: "configure", expectedVersion: 1, chart: revised }, viewer)).ok, false);
+  assert.equal((await consoleCall({ action: "configure", expectedVersion: 1, chart })).status, 400);
+  assert.equal((await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 1, chart: revised }))).version, 2);
+  assert.equal((await consoleCall({ action: "read", id: opened.id })).status, 400);
+  const replacement = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
+  assert.notEqual(replacement.id, opened.id);
+  assert.equal((await consoleAnswer(await consoleCall({ action: "read", id: replacement.id }, viewer))).id, replacement.id);
 });

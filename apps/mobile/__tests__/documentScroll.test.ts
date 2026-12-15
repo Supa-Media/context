@@ -52,6 +52,10 @@ jest.mock("../features/tex/history/HistoryFileView", () => ({
   HistoryFileView: () => require("react").createElement("div", { "data-testid": "history-file" }, "history"),
 }));
 
+jest.mock("../features/console/settings/organization/OrganizationFolder", () => ({
+  OrganizationFolder: () => require("react").createElement("div", { "data-testid": "last-chart-row" }, "Last position"),
+}));
+
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
@@ -336,4 +340,46 @@ describe("the status bar's band on a phone", () => {
     expect(colour).not.toBe("");
     expect(window.getComputedStyle(band).backgroundColor).toBe(colour);
   });
+});
+
+const organizationEntry: FileEntry = {
+  path: "organization", name: "organization", kind: "folder", visibility: "team", inherited: "team",
+  exception: false, readOnly: false,
+};
+
+function organizationData(visible: boolean) {
+  const data = consoleWith({
+    contextId: "w1",
+    selectedPath: organizationEntry.path,
+    listings: {
+      "": { ...LISTING, path: "", entries: visible ? [organizationEntry] : [] },
+      ...(visible ? {
+        organization: { ...LISTING, path: "organization", entries: [{ ...MANY[0]!, path: "organization/file.md", name: "file.md" }] },
+      } : {}),
+    },
+  });
+  data.contexts[0] = { ...data.contexts[0]!, kind: "shared" };
+  return data;
+}
+
+test.each<[number, string]>([[390, "browse-scroll"], [1440, "document-scroll"]])(
+  "the real Organization folder opens its chart in the page scroller at %s and can show its own files",
+  (width, scrollerID) => {
+    const container = mount(createElement(BrowsePane, { data: organizationData(true) }), width);
+    expect(container.querySelector(`[data-testid="${scrollerID}"] [data-testid="last-chart-row"]`)).not.toBeNull();
+    expect(container.textContent).not.toContain("file.md");
+    const files = container.querySelector<HTMLElement>('[role="tab"][aria-label="Files"]');
+    expect(files).not.toBeNull();
+    const heading = container.querySelector('[role="heading"][aria-level="1"]');
+    expect(files!.compareDocumentPosition(heading!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => files?.click());
+    expect(container.querySelector('[data-testid="last-chart-row"]')).toBeNull();
+    expect(container.querySelector('[aria-label="file"]')).not.toBeNull();
+  },
+);
+
+test("a direct address to a folder absent from the root does not open the chart", () => {
+  const container = mount(createElement(BrowsePane, { data: organizationData(false) }), 390);
+  expect(container.querySelector('[data-testid="organization-browser-page"]')).toBeNull();
+  expect(container.querySelector('[role="heading"][aria-level="1"]')?.textContent).not.toBe("Organization");
 });

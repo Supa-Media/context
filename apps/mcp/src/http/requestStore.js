@@ -20,6 +20,7 @@ import { dataSyncStubFor } from "../data/sync/aboutStatus.js";
 import { batchReadsOn } from "./batchReads.js";
 import { noteDatesOn } from "../notes/addedDates.js";
 import { decisionReviews, scheduleDecisionSweep } from "../projects/decisionSweep.js";
+import { authorityPreviewEnabled } from "../tools/projectAuthority.js";
 import { texRecentTurns } from "../texStore/texViews.js";
 import { DESK_LEDGER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 
@@ -62,7 +63,7 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
     ctx && typeof ctx.waitUntil === "function"
       ? (work) => ctx.waitUntil(deferredWork(work))
       : null;
-  if (env.CONTEXT_AUTHORITY_PREVIEW === "on") {
+  if (authorityPreviewEnabled(store)) {
     store.sweepProjectDecisions = (bot) => scheduleDecisionSweep({ store, session, bot });
     store.projectDecisionReviews = (bot) => decisionReviews({ store, session, bot });
   }

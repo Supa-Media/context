@@ -159,7 +159,9 @@ export function toolArgumentRefusal(name, args, scope) {
 export async function toolsForSession(session, store, { shape = "v2", disabled = null } = {}) {
   const offered = writesAnywhere(session)
     ? toolDefinitions()
-    : toolDefinitions().filter((tool) => tool.annotations?.readOnlyHint === true);
+    : toolDefinitions().filter(
+      (tool) => tool.annotations?.readOnlyHint === true || (shape === "all" && tool.name === "project_authority"),
+    );
   // `readOnlyHint` is not the whole of the question — see
   // `PRIVATE_TIER_ONLY_TOOLS`. Offered to a connection that owns one of the
   // contexts it covers, and refused per call in the ones it does not.
