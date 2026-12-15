@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { physicalName } from "../packages/sandbox/src/pool/registry.mjs";
+import { personaEmail } from "../packages/emulators/src/seed.mjs";
 
 const fromMcp = createRequire(new URL("../apps/mcp/package.json", import.meta.url));
 const fromWrangler = createRequire(fromMcp.resolve("wrangler/package.json"));
@@ -62,7 +63,7 @@ try {
   const redirect = "https://app.test/callback";
   const callback = await first.fetch("https://local.invalid/google/o/oauth2/v2/auth/callback", {
     method: "POST", redirect: "manual",
-    body: new URLSearchParams({ email: "alpha@supa.media", redirect_uri: redirect, scope: "openid email", state: "test", client_id: "preview" }),
+    body: new URLSearchParams({ email: personaEmail("alpha"), redirect_uri: redirect, scope: "openid email", state: "test", client_id: "preview" }),
   });
   assert.equal(callback.status, 302);
   const code = new URL(callback.headers.get("location")).searchParams.get("code");

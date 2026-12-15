@@ -7,7 +7,7 @@ import { emulatorPoolConfig, emulatorProvisionLocal, poolConfig, provisionLocal 
 
 const source = new URL("../../../apps/mcp/wrangler.toml", import.meta.url);
 const pr = 801;
-const gateway = renderConfig(stripLegacySiteShots(readFileSync(source, "utf8")), { pr, subdomain: "test-only" });
+const gateway = renderConfig(stripLegacySiteShots(readFileSync(source, "utf8")), { pr, subdomain: "fake-sub" });
 const poolBinding = '[[env.preview.services]]\nbinding = "PREVIEW_POOL"\nservice = "context-preview-pool"\nentrypoint = "PreviewPool"\nprops = { tenant = "pr801" }';
 const routes = ["LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET"];
 const migrations = ["v4-live-ticket", "v13-gmail-push", "v6-search-quality-key", "v15-search-test-set"];
@@ -66,7 +66,7 @@ const emulator = readFileSync(new URL("../../../packages/emulators/wrangler.json
 
 test("fresh shared emulator uses one scoped pool entrypoint and preserves locally provisionable config", () => {
   const local = parseJsonc(emulator);
-  const shared = parseJsonc(emulatorPoolConfig(emulator, pr, "test-only"));
+  const shared = parseJsonc(emulatorPoolConfig(emulator, pr, "fake-sub"));
   assert.equal(emulatorProvisionLocal(emulator), emulator);
   assert.ok(!("migrations" in shared));
   assert.ok(!("durable_objects" in shared));
@@ -76,13 +76,13 @@ test("fresh shared emulator uses one scoped pool entrypoint and preserves locall
     binding: "PREVIEW_EMULATOR",
     service: "context-preview-pool",
     entrypoint: "PreviewEmulator",
-    props: { tenant: "pr801", origin: "https://context-emulators-pr801.test-only.workers.dev" },
+    props: { tenant: "pr801", origin: "https://context-emulators-pr801.fake-sub.workers.dev" },
   }]);
 });
 
 test("the emulator transform rejects altered classes, migration history, and service selectors", () => {
-  assert.throws(() => emulatorPoolConfig(emulator, "0801", "test-only"), /PR number/);
-  assert.throws(() => emulatorPoolConfig(emulator, pr, "test-only.workers.dev"), /subdomain/);
+  assert.throws(() => emulatorPoolConfig(emulator, "0801", "fake-sub"), /PR number/);
+  assert.throws(() => emulatorPoolConfig(emulator, pr, "fake-sub.workers.dev"), /subdomain/);
   for (const modify of [
     (config) => { config.durable_objects.bindings[0].class_name = "Different"; },
     (config) => { config.env.preview.durable_objects.bindings[0].class_name = "Different"; },
@@ -92,7 +92,7 @@ test("the emulator transform rejects altered classes, migration history, and ser
   ]) {
     const config = parseJsonc(emulator);
     modify(config);
-    assert.throws(() => emulatorPoolConfig(JSON.stringify(config), pr, "test-only"), /binding or migration/);
+    assert.throws(() => emulatorPoolConfig(JSON.stringify(config), pr, "fake-sub"), /binding or migration/);
     assert.throws(() => emulatorProvisionLocal(JSON.stringify(config)));
   }
 });
