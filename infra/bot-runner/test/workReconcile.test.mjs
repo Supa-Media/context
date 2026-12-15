@@ -30,7 +30,7 @@ test("end preserves the inbox when a paginated work list changes during helper w
   }
 });
 
-for (const harness of ["codex", "antigravity"]) test(harness + " waits for a large inbox and retries only the initial read before any claims", async t => {
+for (const harness of ["claude-code", "codex", "antigravity"]) test(harness + " waits for a large inbox and retries only the initial read before any claims", async t => {
   const { runEnvOf } = await import("../src/scripts.js");
   const { orient } = await import("../src/work.mjs");
   const dir = mkdtempSync(join(tmpdir(), "direct-check-"));

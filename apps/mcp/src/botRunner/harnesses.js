@@ -18,7 +18,6 @@ const codex = {
 
 const antigravity = {
   unavailable: "antigravity unavailable",
-  exactRepos: true,
   // Check fleet availability before doing any billing or vault work.
   preflight: ({ body, session, env, cloud }) => body.antigravity === true && cloud && unifiedInbox(env, session.workspaceSlug),
   async credential({ openGoogle, store, bot, card, settings }) {

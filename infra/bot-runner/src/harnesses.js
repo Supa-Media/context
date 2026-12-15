@@ -19,7 +19,6 @@ const claude = {
 
 const codex = {
   capability: "codex",
-  env: { SLOW_INBOX_READ: "1" },
   unavailable: "codex unavailable",
   retry: () => "Reconnect ChatGPT or switch back to Claude Code. Work is waiting.",
   prompt: args => (args.unified ? CODEX_INBOX : "Use Codex subagents for helpers. Context tools are under mcp__context. ") + promptOf(args),
@@ -40,13 +39,11 @@ const antigravity = {
     emitAntigravityDiagnostic(log, "eligibility", "failed", "setup_unavailable");
     return "Check Google Antigravity setup. Work is waiting.";
   },
-  env: { SLOW_INBOX_READ: "1", GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: SYSTEM_BUNDLE },
+  env: { GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: SYSTEM_BUNDLE },
   prompt: ({ bot, cardPath }) => googlePrompt(bot, cardPath),
   readEvents: googleEventsOf,
-  validate({ run, unified, env, secrets, log }) {
-    const denied = !unified ? "unified_required" : !run.profile ? "profile_missing" :
-      env.REPOS && !["github.com", "api.github.com"].every(host =>
-        secrets.some(s => s.host === host && s.header === "Authorization")) ? "repo_denied" : null;
+  validate({ run, unified, log, repoDenied }) {
+    const denied = !unified ? "unified_required" : !run.profile ? "profile_missing" : repoDenied ? "repo_denied" : null;
     emitAntigravityDiagnostic(log, "eligibility", denied ? "failed" : "ok", denied ?? "eligible");
     if (denied) throw Error("Invalid Antigravity run");
   },
@@ -60,8 +57,6 @@ const antigravity = {
   },
   command: seconds =>
     `HOME=${AGY_HOME} timeout --kill-after=30 ${seconds} node /usr/local/lib/agy-headless.mjs > ${RUN_DIR}/out.jsonl 2> /dev/null < /dev/null`,
-  // A still-running CLI can recreate its profile. Only sweep after an observed exit.
-  needsExitForSnapshot: true,
   clean: [`timeout 90 node /usr/local/lib/agy-profile.mjs clean ${AGY_HOME} || exit 4`],
   verifyClean: [`if [ -e ${AGY_HOME} ] || [ -L ${AGY_HOME} ]; then exit 4; fi`],
 };
@@ -76,6 +71,14 @@ export function harnessOf(id = "claude-code") {
   return typeof id === "string" && Object.hasOwn(harnesses, id) ? harnesses[id] : null;
 }
 
+export function validateLaunch(adapter, { run, unified, env, secrets, log }) {
+  const repoDenied = unified && env.REPOS && !["github.com", "api.github.com"].every(host =>
+    secrets.some(s => s.host === host && s.header === "Authorization"));
+  adapter.validate?.({ run, unified, log, repoDenied });
+  if (repoDenied) throw Error("Missing repository grant");
+}
+
 export function retryMessage(skip, log) {
+  if (skip === "repository unavailable") return "Check repository access for this environment. Work is waiting.";
   return skip && Object.values(harnesses).find(a => a.unavailable === skip)?.retry(log);
 }

@@ -133,3 +133,17 @@ test("gateway reports credential failures using only fixed stage fields", async 
     ]);
   }
 });
+
+test("switching a fleet bot never changes the repository grant", async () => {
+  for (const [harness, model] of [["claude-code", "claude-sonnet-5-5"], ["codex", "gpt-5.4"], ["antigravity", "fixture"]]) {
+    const config = { props: { harness, model }, body: { codex: true } };
+    const missing = await gate({ ...config, props: { ...config.props, environment: "" } });
+    assert.deepEqual(missing.scoped, [], harness);
+    assert.ok(missing.run, harness);
+    assert.equal(missing.run.secrets.some(s => s.host.endsWith("github.com")), false);
+    const denied = await gate({ ...config, denied: true });
+    assert.equal(denied.skip, "repository unavailable", harness);
+    assert.equal(denied.ended, 1);
+    assert.deepEqual(denied.scoped, [["org/site"]]);
+  }
+});

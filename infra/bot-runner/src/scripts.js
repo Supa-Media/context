@@ -137,6 +137,7 @@ export function runEnvOf(run, extra) {
     CODEX_CA_CERTIFICATE: SYSTEM_BUNDLE,
     REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
+    SLOW_INBOX_READ: "1",
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
