@@ -13,6 +13,12 @@ import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 
+function publishedSeat(stored, files, id) {
+  const pinned = stored?.record.mailSeats?.find(p => p.id === id);
+  return pinned && files.positions.some(p => p.id === id && p.kind === pinned.kind &&
+    p.actor === pinned.actor && p.path === pinned.path) ? pinned : null;
+}
+
 async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
@@ -188,6 +194,13 @@ export async function authorityAction({ store, session, args }) {
     const view = await chartView(ctx, chart, present);
     if (action === "runner_reviews") return { reviews: view.reviews };
     if (!files.positions.length) view.chart = null;
+    if (action === "chart" && args.position) {
+      const seat = publishedSeat(stored, files, args.position);
+      ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || (principal.human && session.role === "owner")));
+      view.inbox = await client.positionInbox({ ...reader, position: seat.id, chartVersion: stored.version, offset: args.offset ?? 0 });
+      ensure(view.inbox?.served);
+    }
+    if (action === "chart" && args.forDelivery) view.deliverySeat = publishedSeat(stored, files, args.forDelivery);
     return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
   }
   ensure(stored && !authorityStale);

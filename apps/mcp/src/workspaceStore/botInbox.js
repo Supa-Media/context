@@ -25,6 +25,7 @@
  * What it keeps: note ids, paths, areas, who wrote and when. Never a message's words.
  */
 
+import {preparePositions, positionAsks} from "./positionMail.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
 import { helperOfNote } from "./botMail.js";
@@ -190,7 +191,8 @@ export const isLifecycleRow = (row) => row?.kind === "doc" && typeof row.thread_
  * @param {any} sql
  * @param {{rows?: any, now?: () => number}} deps
  */
-export function botInbox(sql, { rows = null, now = Date.now } = {}) {
+export function botInbox(sql, { rows = null, now = Date.now, directory = () => null } = {}) {
+  preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
   addDueColumn(sql);
   const events = botEvents(sql, { now });
@@ -356,6 +358,11 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       sql.exec("DELETE FROM ws_bot_checks WHERE bot NOT IN (SELECT bot FROM ws_bot_checks ORDER BY at DESC LIMIT ?)", MAX_CHECKS);
       prune(name, at);
       const items = [];
+      for (const row of positionAsks(sql,directory(),sees,name)) {
+        const note=pathOf(row);
+        if (note && sees(note)) items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,
+          ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {})});
+      }
       for (const row of all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC", name))) {
         const path = pathOf(row);
         if (path === null) {
@@ -403,12 +410,12 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
     counts(sees = () => true) {
       const counted = new Map();
       const checkedAt = new Map(all(sql.exec("SELECT bot, at FROM ws_bot_checks")).map((row) => [row.bot, Number(row.at)]));
-      for (const row of all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot"))) {
+      for (const row of [...all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot")), ...positionAsks(sql,directory(),sees)]) {
         const path = pathOf(row);
         if (path === null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
         const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0, unreadSince: null };
         const isUnread = unread(row);
-        const at = Number(row.at);
+        const at = Number(row.assigned ?? row.at);
         // Only mail that arrived after its last check-in: a run since then was woken for it, read or not.
         const last = checkedAt.get(row.bot);
         const sinceRun = last === undefined || at > last;
@@ -424,7 +431,10 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
     unread(since) {
       return all(sql.exec("SELECT * FROM ws_bot_asks WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
         .filter((row) => isOwedAsk(row))
-        .map((row) => ({ bot: row.bot, at: Number(row.at) }));
+        .map((row) => ({ bot: row.bot, at: Number(row.at) }))
+        .concat(positionAsks(sql, directory(), () => true)
+          .filter(row => row.assigned >= since && pathOf(row) != null)
+          .map(row => ({ bot: row.bot, at: row.assigned })));
     },
     /** The event log, for the scorecard's reads (`botEvents.js`). */
     events,

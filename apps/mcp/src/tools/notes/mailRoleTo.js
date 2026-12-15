@@ -1,14 +1,5 @@
-/**
- * Mail to a role (agent mail v2, change 8; Seyi approved 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`): a
- * line to `role:product` is sent to whoever holds the product area now (`packages/shared/src/mailRoles.cjs`), so a
- * sender never names a holder that a handover or a new holder has since changed.
- *
- * The holder is read from the area's `about.md` on every send, never remembered, and resolves to its bot's mail name
- * on its card (`botBind.js` `botCardOf`), so the line lands where an area's own mail lands. Nothing crosses owners:
- * the holder is the area's own, and a person-held area with no delegate bot is refused, never sent to someone else.
- * Why: the holder changes without the sender's knowing, so it is read at send time (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
- */
-
+// Position mail keeps its address on the original note. Only a legacy area
+// alias resolves to a name. New seats never need a change to this file.
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
 import { areasRootOf } from "./botCards.js";
@@ -22,27 +13,36 @@ const { holderOfArea, roleArea } = mailRoles;
  * mail name, the one its line is stored under. Why: a line to a role lands with whoever holds it now (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
  *
  * @param {object} store
- * @param {string} role an area role or the published CTO position
+ * @param {string} role a position ID or a legacy area address
  */
-export async function resolveRole(store, role) {
-  // Read under the sender's grant on every send. Never infer the CTO from
+export async function resolveRole(store, role, { explicit = true } = {}) {
+  // Read under the sender's grant on every send. Never infer a position holder from
   // an area owner, an old thread, or an unpublished position edit.
-  if (role === "cto") {
-    const unavailable = { error: "refused: no verified current CTO bot. Check the published chart and bot card." };
+  if (explicit && store.mailPositionChart) {
+    const unavailable = { error: "refused: no verified destination for this position. Check the published chart and bot card." };
     try {
-      const view = await store.mailPositionChart?.();
-      if (view?.authorityStale !== false || !Number.isSafeInteger(view.version) || view.version < 1 || view.issues?.length) return unavailable;
-      const seats = view.chart.positions.filter(p => p.id === role);
-      const [seat] = seats;
-      if (seats.length !== 1 || seat.kind !== "bot" || !seat.actor) return unavailable;
-      const card = await botCardOf(store, seat.actor, { byMail: true });
-      if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return unavailable;
-      return { role, holder: seat.actor, mail: card.mail };
+      const view = await store.mailPositionChart(role);
+      const seats = view.chart?.positions.filter(p => p.id === role) ?? [];
+      if (seats.length) {
+        if (view.authorityStale !== false || !Number.isSafeInteger(view.version) || view.version < 1 || view.issues?.length) return unavailable;
+        const [seat] = seats;
+        if (seats.length !== 1 || view.deliverySeat?.id !== role) return unavailable;
+        const address = "role:" + role;
+        if (!seat.actor || seat.kind === "human") return { role, position: true, mail: address, holder: seat.actor ? "human holder" : "vacant" };
+        const card = await botCardOf(store, seat.actor, { byMail: true });
+        if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return unavailable;
+        return { role, position: true, holder: seat.actor, mail: address };
+      }
+      if (view.authorityStale || view.issues?.length) return unavailable;
     } catch {
       return unavailable;
     }
   }
-  const area = roleArea(await areasRootOf(store), role);
+  // Older workspaces can still address an area without a chart position.
+  const root = await areasRootOf(store);
+  const index = root + "/about.md";
+  const aliases = (await factProps(store,[index]))?.get(index)?.props?.properties?.mail_aliases;
+  const area = roleArea(root, role, aliases);
   if (area === null) return { error: `refused: "${role}" is no role here` };
   const about = `${area}/about.md`;
   const properties = (await factProps(store, [about]))?.get(about)?.props?.properties ?? null;

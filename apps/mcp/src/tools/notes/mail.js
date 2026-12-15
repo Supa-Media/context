@@ -369,19 +369,23 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         // A role is whoever holds it now (`mailRoleTo.js`). An explicit `role:` is always a role; a bare `product` is one
         // only when no joined name or bot of that name answers first, so a bot called "ops" still gets its own mail.
         const explicit = roleOf(request.to);
-        const bare = explicit === null ? roleOf(request.to, { bare: true }) : null;
+        if (explicit === null && typeof request.to === "string" && /^\s*role\s*:/i.test(request.to)) return toolError("Invalid position ID.");
+        const bare = explicit === null && to ? roleOf(request.to, { bare: true }) : null;
         const bareIsName = bare !== null && (names.includes(to) || (await botCardOf(store, to, { byMail: true }).catch(() => null)) !== null);
         const role = explicit ?? (bare !== null && !bareIsName ? bare : null);
+        let position = false;
         if (role !== null) {
-          const resolved = await resolveRole(store, role);
+          const resolved = await resolveRole(store, role, { explicit: explicit !== null });
           if (resolved.error) return toolError(resolved.error);
+          position = resolved.position === true;
+          if (position && !MAIL_FOLDER_NOTE.test(path)) return toolError("Use a mail folder note for position mail.");
           to = resolved.mail;
           roleNotes.push(`mail role ${role}: held by ${resolved.holder} now, so this went to ${resolved.mail}`);
         }
         // A bot with a card here may be named in a mail folder's note though it never wrote in it (Hermes, 2026-12-04: a
         // line to "bug-basher" in its own folder was refused). A name that left this note is still refused.
         let accepted = false;
-        if (to && names.includes(to)) accepted = true;
+        if (position || (to && names.includes(to))) accepted = true;
         else if (to && MAIL_FOLDER_NOTE.test(path) && !hasLeft(events, to)) {
           const card = await botCardOf(store, to, { byMail: true }).catch(() => null);
           accepted = card !== null && !card.ambiguous;
@@ -429,6 +433,16 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (filed.error) return toolError(filed.error);
       if (bot && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) ledger = filed.wouldRefuse ? "would_refuse" : "filed";
       const root = filed.replyTo;
+      // An implicit follow-up by the original sender belongs to that seat.
+      // An explicit recipient is never rewritten.
+      if (root && request.to === undefined && !SILENT_KINDS.includes(mailKind)) {
+        const first = events.find(e => e.kind === "mail" && e.at === root);
+        if (first?.from === from && first.to?.startsWith("role:")) {
+          const current = await resolveRole(store, first.to.slice(5));
+          if (!current.position) return toolError("Check the current position before sending a follow-up.");
+          to = first.to;
+        }
+      }
       entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 
@@ -476,9 +490,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       await store.mail.texSeat(path).catch(() => null);
     }
     // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
-    const delivered = typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
+    const delivered = !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
     // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
-    const told = mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
+    const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
     const sent =
       `${written.content[0].text}\nmail: sent${mailKind === "note" ? "" : ` (${mailKind})`} to ${entry.to} as ${entry.from} (${app})` +
       (delivered.length ? `; delivered at once to ${delivered.join(", ")}` : "") +

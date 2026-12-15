@@ -65,7 +65,7 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
       : null;
   if (authorityPreviewEnabled(store)) {
     store.sweepProjectDecisions = (bot) => scheduleDecisionSweep({ store, session, bot });
-    store.mailPositionChart = () => runProjectAuthority(session, store, { action: "chart" });
+    store.mailPositionChart = (forDelivery) => runProjectAuthority(session, store, { action: "chart", forDelivery });
     store.projectDecisionReviews = (bot) => decisionReviews({ store, session, bot });
   }
   // The bucket's backup copy of every save is written behind the response too (`store/workspaceRouting.js`), as

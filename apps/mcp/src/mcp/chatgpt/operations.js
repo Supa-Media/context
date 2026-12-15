@@ -36,7 +36,7 @@ for (const [source, target] of Object.entries({ move: "move_note", move_many: "m
 entries.find(op => op.name === "run_context_reflection").description = "At the user's request, start Context's Tex reflection process for their personal workspace. It reads their existing Tex conversations and, on its first run, their front page, then updates tex/about.md and records changes in tex/dreams/. It does not collect this client's conversation history or send a message. Owner, plan, concurrent-run and six-hour frequency limits apply.";
 // The gateway resolves the grant before permitting publication or a ruling.
 for (const [action, name, required, optional, description] of [
-  ["chart", "read_organization", [], [], "Read the organization chart and your available decision reviews."],
+  ["chart", "read_organization", [], ["position", "offset"], "Read the organization chart and your available decision reviews. Pass position and optional offset to list its visible mail threads."],
   ["open", "open_project_decision", ["project", "step", "area", "decision"], [], "Open a review for an existing configured lifecycle gate."],
   ["read", "read_project_decision", ["id"], [], "Read a visible project decision and its current version."],
   ["vote", "vote_project_decision", ["id", "position", "outcome", "expectedVersion"], ["reason"], "Approve or decline the exact review version as the signed-in human position holder or as the bound bot. A human ruling can resolve a decision without bot votes."],

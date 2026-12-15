@@ -4,6 +4,7 @@ import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { OrganizationFolder } from "../features/console/settings/organization/OrganizationFolder";
+import { PositionInbox } from "../features/console/settings/organization/PositionInbox";
 import { writePositionFields } from "../features/console/settings/organization/PositionNoteForm";
 import type { ConsoleContext } from "../features/console/types";
 
@@ -209,5 +210,32 @@ test("an empty chart allows authorized creation without a replacement etag", asy
   } finally {
     act(() => root.unmount());
     globalThis.fetch = fetchOriginal;
+  }
+});
+
+test("position inbox loads only on request and identifies the source thread", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const original = globalThis.fetch;
+  const calls: unknown[] = [];
+  globalThis.fetch = async (_url, init) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return response(200,{chart,version:3,inbox:{threads:[{path:"areas/example/mail/a.md",from:"alex",thread:"t_demo",open:true,at:1}],more:false}});
+  };
+  try {
+    const show = (canRead:boolean) => act(async () => root.render(createElement(PositionInbox, {workspaceId:context.id,slug:context.slug,position:"new-seat",version:3,canRead})));
+    await show(false);
+    expect(host.textContent).toContain("role:new-seat");
+    expect(host.textContent).not.toContain("Open inbox");
+    await show(true);
+    expect(calls).toHaveLength(0);
+    await act(async()=>host.querySelector<HTMLElement>('[role="button"]')?.click());
+    expect(calls).toEqual([{workspaceId:context.id,action:"chart",position:"new-seat",offset:0}]);
+    expect(host.textContent).toContain("t_demo");
+    await show(false);
+    expect(host.textContent).not.toContain("t_demo");
+  } finally {
+    globalThis.fetch=original;
+    act(()=>root.unmount());
   }
 });

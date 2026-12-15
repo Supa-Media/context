@@ -102,7 +102,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
   let directory = null;
   const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, arm, now, isMember: (row) => memberOfNote(row) });
-  const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, arm, now });
+  const inbox = withAskStates(botInbox(sql, { rows, now, directory: () => directory }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
 

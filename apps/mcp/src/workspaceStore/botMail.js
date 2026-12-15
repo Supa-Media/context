@@ -153,7 +153,9 @@ export function cardFolderBot(area, propsJson) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: {bot: string, area: string, note: string, from: string}) => void, defer?: (work: () => void) => void}} deps
  */
+import {preparePositions, indexPositionLine} from "./positionMail.js";
 export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => false, routines = null, seats = () => undefined, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
+  preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
   // The seat each sender writes from, so a reply reaches whoever holds the asking seat now (`mailRoute.js`).
   // The bot cards, so a holder line reaches the mail name its card says (`botDirectory.js`).
@@ -255,6 +257,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake }) {
+    const recipient = indexPositionLine(sql, bots, noteId, line);
     const writer = line.from.toLowerCase();
     const at = Date.parse(line.at);
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
@@ -284,6 +287,10 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       const urgent = activateUrgency(sql, row.path, line, recipient, now());
       wake({ ...message, version: line.at, ...(urgent ? { urgent: true } : {}) });
     };
+    if (line.to?.startsWith("role:")) {
+      if (recipient && recipient !== writer) notify(recipient);
+      return;
+    }
     // The lines up to this one: who the conversation's other end is when this line was written.
     const upTo = lines.slice(0, lines.indexOf(line) + 1);
     // The other end of the conversation hears it too: the seat that asked, as whoever holds it now (Dev, 2026-11-28).

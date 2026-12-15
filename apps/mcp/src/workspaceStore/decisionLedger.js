@@ -1,5 +1,6 @@
 // The gateway's decision state lives in the workspace's own SQL, outside its file keys.
 export const DECISION_OPS = Object.freeze({
+  INBOX: "ws.decisions.inbox",
   CREATE: "ws.decisions.create",
   HAS_REVIEW: "ws.decisions.hasReview",
   PENDING: "ws.decisions.pending",

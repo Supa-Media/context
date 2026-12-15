@@ -22,12 +22,14 @@ export function OrganizationChart({
   transferArea,
   editPosition,
   editablePositions,
+  renderInbox,
   onFocusedDetail,
 }: {
   chart: Chart;
   version?: number;
   transferArea?: (area: string, destination: string) => void;
   editPosition?: (id: string) => void;
+  renderInbox?: (position: Position) => React.ReactNode;
   editablePositions?: ReadonlySet<string>;
   onFocusedDetail?: (focused: boolean) => void;
 }) {
@@ -87,6 +89,7 @@ export function OrganizationChart({
         {scopedArea === undefined && editPosition && editablePositions?.has(position.id) && (
           <Button label="Edit position" size="lg" onPress={() => editPosition(position.id)} />
         )}
+        {scopedArea === undefined && renderInbox?.(position)}
         <View style={styles.positionFacts}>
           <Text variant="rowTitle">Occupant · {occupant(position)}</Text>
           <Text variant="rowSub">Position type · {position.kind}</Text>

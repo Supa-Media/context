@@ -136,7 +136,7 @@ const ACTIONS = {
   manage: {
     project_authority: {
       tool: "project_authority",
-      summary: "Read the authority chart and route project lifecycle decisions.",
+      summary: "Read the chart, use chart with position and offset for its inbox, and route project decisions. Address position mail to role:<position-id>.",
       take: plain,
       preview: "CONTEXT_AUTHORITY_PREVIEW",
     },
