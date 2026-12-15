@@ -13,6 +13,7 @@
  */
 
 import { BotRunner, log } from "./runner.js";
+import { sendCodex } from "./codexTransport.js";
 import { askOf } from "./asks.js";
 import { AllowHost, InjectSecrets } from "./egress.js";
 
@@ -35,6 +36,10 @@ function objectOf(env, name) {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.hostname === "chatgpt.com" && url.protocol === "https:" && !url.port &&
+        request.method === "GET" && ["/backend-api/wham/accounts/check", "/backend-api/codex/models"].includes(url.pathname))
+      return sendCodex(env, request);
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     const path = new URL(request.url).pathname;
     const ask = askOf(path, await request.text().catch(() => ""));

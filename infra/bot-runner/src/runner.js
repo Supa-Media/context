@@ -76,6 +76,7 @@ import {
 import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
 import { NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { transportFetch } from "./codexTransport.js";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -98,6 +99,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const decode = (buffer) => new TextDecoder().decode(buffer);
 
 export class BotRunner extends DurableObject {
+  // Only the private service binding addresses transport objects via fetch.
+  fetch(request) {
+    return transportFetch(this.ctx, request);
+  }
+
   constructor(ctx, env) {
     super(ctx, env);
     // A restarted object starts with no inactivity timeout, so a running container would stop as soon as it went idle.

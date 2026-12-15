@@ -424,7 +424,11 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
     if (String(url).endsWith("/wham/accounts/check")) return Response.json({accounts:[{id:"example",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
     assert.match(String(url),/^https:\/\/chatgpt.com\/backend-api\/codex\/models/);return Response.json(rows)});
   let pass=false;
-  store.env.BOT_RUNNER.fetch=async (url,{body})=>{
+  store.env.BOT_RUNNER.fetch=async (url,{body,headers})=>{
+    if (url.startsWith("https://chatgpt.com/")) {
+      assert.equal(headers.Authorization, "Bearer " + access);
+      return fetch(url);
+    }
     const data=JSON.parse(body);
     if(url.endsWith("/probe")){
       assert.equal(data.secret.value,"Bearer "+(data.harness==="codex"?access:claude));
@@ -520,7 +524,7 @@ test("Codex accepts default ChatGPT routing and refuses ambiguous or unsupported
     assert.equal(await open(accounts), null);
   }
   const { mock } = await import("node:test");
-  const stub = mock.method(globalThis, "fetch", async () => new Response("private provider body", {status:403, headers:{"cf-mitigated":"challenge"}}));
+  const stub = mock.method(store.env.BOT_RUNNER, "fetch", async (url) => url.startsWith("https://chatgpt.com/") ? new Response("private provider body", {status:403, headers:{"cf-mitigated":"challenge"}}) : Response.json({}));
   try {
     const result = await call({op:"models", bot:"ledger", harness:"codex"});
     assert.equal(result.isError, true);
