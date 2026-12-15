@@ -41,7 +41,18 @@ export const STATE_COLUMNS = Object.freeze(["state", "by", "at", "link", "approv
 /** The step a new project starts at. */
 const FIRST_STEP = "brief";
 /** The owner cell a template leaves for the project's owner to fill. */
-const PROJECT_OWNER = /^project owner$/i;
+// Templates opt in explicitly. Never replace an independent reviewer or
+// carry assignments into an approval column. When planning has no builder
+// yet the lead keeps the task until the sheet records the assignment.
+function expandOwner(cell, owner, builder) {
+  const names = String(cell ?? "").split(";").map(name => name.trim());
+  if (!names.some(name => /^project (owner|builder)$/i.test(name))) return cell;
+  return [...new Set(names.map(name => {
+    if (plainName(name) === "project builder") return builder || owner || name;
+    if (plainName(name) === "project owner") return owner || name;
+    return name;
+  }).filter(Boolean))].join("; ");
+}
 /** A backfill pass stops starting projects after this long, and says to call again. */
 export const LIFECYCLE_BUDGET_MS = 20_000;
 
@@ -119,7 +130,7 @@ export function lifecycleCopy(templateText, { owner = null, builder = null } = {
     if (waitingOn) next[waitingOn.name] = "";
     if (builderColumn) next[builderColumn.name] = verification(row) ? repairer : "";
     next[stateOf("state")] = at === active ? "active" : "waiting";
-    if (ownerColumn !== undefined && filled !== null && PROJECT_OWNER.test(String(row[ownerColumn.name] ?? "").trim())) next[ownerColumn.name] = filled;
+    if (ownerColumn) next[ownerColumn.name] = expandOwner(row[ownerColumn.name], filled, repairer);
     return next;
   });
   return serializeSheet({ columns, rows: copied });

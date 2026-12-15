@@ -170,12 +170,23 @@ export async function authorityAction({ store, session, args }) {
     ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
+  if (action === "runner_reviews") {
+    ensure(!principal.human && principal.actors.includes(args.bot));
+    if (typeof client.hasDecisionReview === "function") {
+      // The ledger can rule out work. Visible organization, lifecycle, and
+      // policy files still decide which candidate reviews the runner can see.
+      const candidate = await client.hasDecisionReview({ actors: principal.actors, grantId: session.grantId, now })
+        .catch(() => undefined);
+      if (candidate === false) return { reviews: [] };
+    }
+  }
   const files = await organizationFiles(ctx);
   let stored = await readRecord(client, "chart");
   if (action === "configure") stored = await publishChart({ ...ctx, previous: stored, files });
   const { chart, authorityStale } = await grantsForFiles(stored, files);
-  if (action === "chart" || action === "configure") {
+  if (action === "chart" || action === "configure" || action === "runner_reviews") {
     const view = await chartView(ctx, chart, present);
+    if (action === "runner_reviews") return { reviews: view.reviews };
     if (!files.positions.length) view.chart = null;
     return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
   }

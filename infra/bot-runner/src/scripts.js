@@ -63,6 +63,7 @@ export function mcpConfigOf(mcpUrl) {
 
 const LIFECYCLE_INSTRUCTIONS = [
   "Before treating work as blocked, verify the dependency in Context. Record the specific blocker, accountable owner, observable resolution condition, and deadline in the source thread or lifecycle record. Use the actual deadline or a concrete follow-up deadline when timing is unknown. Use YYYY-MM-DD for date-only deadlines and YYYY-MM-DDTHH:mm:ssZ for exact UTC deadlines (optionally with milliseconds). Make a direct ask of the owner if action is needed.",
+  "Gather authorized read-only evidence during brief review. If an old branch is unavailable, reproduce on current main with synthetic inputs unless an explicit hold forbids it. Attach the result or the exact missing input. Do not implement, spend, send or release on the strength of a review request. During planning sync the assigned builder to builder-owned lifecycle steps and preserve independent reviewers.",
   "For failed QA, route the work back to the builder with reproduction findings and acceptance criteria. Keep the QA gate open and retest the corrected artifact after the fix. Record the result with evidence before marking QA verified.",
   "An explicit objection from an authorized reviewer is a mandatory blocker until its documented resolution through the applicable decision process. Silence, elapsed time and acknowledgements never count as approval. FYI recipients have no approval action. Only ask for approval when an explicit policy or decision requires it.",
 ];

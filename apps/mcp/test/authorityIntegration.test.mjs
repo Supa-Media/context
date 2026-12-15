@@ -7,6 +7,7 @@ import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
 import { actorFor } from "../src/context/identity.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { authorityAction } from "../src/projects/authorityAction.js";
+import { decisionReviews } from "../src/projects/decisionSweep.js";
 import { decisionRow } from "../src/projects/decisionPatch.js";
 import { sessionFromPayload } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -174,10 +175,12 @@ escalate_after: 30m
       { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: [] } },
     );
   const as = (session) => (args) => authorityAction({ session, store: forSession(session), args });
+  const runner = sessionFor("review-user", "context_bot_runner_reviewer-bot", "review-grant");
   const owner = sessionFor("u", "context_console", "g");
   const ops = sessionFor("ops-user", "connector", "ops-grant", ["context:read", "context:private"]);
   return {
     act: as(owner),
+    runnerReviews: () => decisionReviews({ store: forSession(runner), session: runner, bot: "reviewer-bot" }),
     review: as(sessionFor("review-user", "connector", "review-grant")),
     other: as(sessionFor("other-user", "connector", "other-grant")),
     content: () => content,
@@ -319,6 +322,16 @@ test(
     assert.equal((await act({ action: "chart" })).reviews[0].feedback[0].reason, "Missing forecast");
   },
 );
+
+test("runner review discovery rechecks a live candidate against policy visibility", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, hidePolicy } = fixture();
+  await act({ action: "configure", expectedVersion: 0, chart });
+  assert.deepEqual(await runnerReviews(), []);
+  const { id } = await act({ action: "open", ...gate });
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  hidePolicy();
+  assert.deepEqual(await runnerReviews(), []);
+});
 
 test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {
   const { act, onLifecycleRead, calls, writes, setPositions } = fixture("launch");

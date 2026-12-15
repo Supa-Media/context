@@ -4,6 +4,7 @@ import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { refresh } from "../../../infra/bot-runner/src/work.mjs";
 
 const bound = async () => [{ bot: "worker", name: "Worker" }];
 const read = (answer, options = {}, auth = bound) =>
@@ -51,6 +52,40 @@ test("paging is bounded and fails closed when work changes during paging", async
   assert.equal((await read(answer, { workPage: first.nextPage })).isError, true);
   assert.equal((await read(answer, {}, async () => [])).isError, true);
   assert.equal((await read(null)).isError, true);
+});
+
+test("the runner refreshes 61 tasks with one full check, including unchanged detection", async () => {
+  const items = Array.from({ length: 61 }, (_, i) => ({ kind: "mail", thread: "t" + i, note: "mail.md", at: i }));
+  let checks = 0;
+  const store = { actor: { clientId: "context_bot_runner_worker" }, objectBots: { check: async () => {
+    checks++;
+    return { items, cursor: 0 };
+  } } };
+  const call = async (options) => parse(await botCheckAnswer(store, "worker", null, 100, bound, { work: true, ...options }));
+  const view = await refresh(call);
+  assert.equal(view.tasks.length, 61);
+  assert.equal(checks, 1);
+  assert.equal(await refresh(call, view), view);
+  assert.equal(checks, 2);
+});
+
+test("expanded work pages split oversized snapshots without dropping tasks", async () => {
+  const items = Array.from({ length: 200 }, (_, i) => ({
+    kind: "mail", thread: "t" + i, note: "界".repeat(300) + ".md", at: i,
+  }));
+  let checks = 0;
+  const store = { actor: { clientId: "context_bot_runner_worker" }, objectBots: { check: async () => {
+    checks++;
+    return { items, cursor: 0 };
+  } } };
+  const view = await refresh(async (options) => {
+    const page = await botCheckAnswer(store, "worker", null, 100, bound, { work: true, ...options });
+    assert.ok(Buffer.byteLength(page.content[0].text) <= 128 * 1024);
+    return parse(page);
+  });
+  assert.equal(view.tasks.length, 200);
+  assert.ok(checks > 1);
+  assert.ok(checks < 10);
 });
 
 test("decision reviews expose a bounded reference and change the work snapshot on a new authority version", async () => {

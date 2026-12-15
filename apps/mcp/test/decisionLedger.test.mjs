@@ -76,6 +76,29 @@ test("the workspace decision ledger saves a whole transition and rejects stale w
     (await workspaceClient(env, "scan").pendingDecisions({ limit: 4 })).map(({ decisionId }) => decisionId),
     ["new", "a", "b", "c"],
   );
+  const reviewArgs = { actors: ["reviewer"], grantId: "reviewer-grant", now };
+  assert.equal(await workspace.hasDecisionReview(reviewArgs), false);
+  const reviewRecord = {
+    proposal: { chartRevision: "2" },
+    route: { status: "pending", eligible: ["reviewer", "other"] },
+    deadline: now + 60000,
+    ballots: [],
+    nextAttemptAt: now + 60000,
+  };
+  assert.equal((await workspace.createDecision({ decisionId: "review", record: reviewRecord })).ok, true);
+  assert.equal(await workspace.hasDecisionReview(reviewArgs), true);
+  assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, actors: ["unknown"] }), false);
+  assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, now: reviewRecord.deadline }), false);
+  assert.deepEqual(await workspace.pendingDecisions({ limit: 1 }), [{ decisionId: "first" }]);
+  assert.equal((await workspace.replaceDecision({ decisionId: "review", expectedVersion: 1,
+    record: { ...reviewRecord, ballots: [{ actor: "other", grantId: "reviewer-grant" }] },
+  })).ok, true);
+  assert.equal(await workspace.hasDecisionReview(reviewArgs), false);
+  assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, actors: ["other"], grantId: "new-grant" }), false);
+  assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, grantId: "new-grant" }), true);
+  assert.equal((await workspace.replaceDecision({ decisionId: "chart", expectedVersion: 2, record })).ok, true);
+  assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, grantId: "new-grant" }), false);
+  assert.equal(await workspaceClient(env, "two").hasDecisionReview(reviewArgs), false);
   const crossWorkspace = await env.WORKSPACE_STORE.get("workspace:one").fetch(new Request("https://workspace-store.internal/call", {
     method: "POST",
     headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: DECISION_OPS.READ })) },
