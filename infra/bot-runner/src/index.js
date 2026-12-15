@@ -13,7 +13,7 @@
  */
 
 import { BotRunner, log } from "./runner.js";
-import { sendCodex } from "./codexTransport.js";
+import { sendCodex, transportFetch } from "./codexTransport.js";
 import { askOf } from "./asks.js";
 import { AllowHost, InjectSecrets } from "./egress.js";
 
@@ -22,7 +22,12 @@ import { AllowHost, InjectSecrets } from "./egress.js";
  * can't change on an existing container application, so it is a new class with a container application of its own;
  * `BotRunner` and its application stay only so a rollback is a config change (`wrangler.jsonc`).
  */
-export class BotRunnerKept extends BotRunner {}
+export class BotRunnerKept extends BotRunner {
+  // Only the private binding addresses dedicated transport objects via fetch.
+  fetch(request) {
+    return transportFetch(this.ctx, request);
+  }
+}
 
 // The outbound intercepts' handlers (`egressPlan.js`), reached by a run's DO through `ctx.exports`.
 export { AllowHost, BotRunner, InjectSecrets };
