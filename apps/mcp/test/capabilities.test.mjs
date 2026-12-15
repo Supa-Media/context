@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import capabilities from "../../../packages/shared/src/texContract/capabilities.cjs";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { STAFF_ONLY_TOOLS } from "../src/tools/registry.js";
+import { PROJECT_AUTHORITY_PATH } from "../src/http/projectAuthorityRoute.js";
 import { MACHINE_APP_PATHS } from "../src/machines/appRoutes.js";
 
 const { CAPABILITIES, CANT_WHERE, WORKAROUND_KINDS, coveredActions, coveredAppRoutes } = capabilities;
@@ -55,11 +56,18 @@ test("every can't says where, and hands a way around it of a known kind", () => 
   }
 });
 
+test("the project authority route is covered with a human handoff", () => {
+  const entry = CAPABILITIES.find((item) => item.actions.includes("manage.project_authority"));
+  assert.ok(entry?.appRoutes.includes(PROJECT_AUTHORITY_PATH));
+  assert.ok(entry.cant.some((item) => item.workaround.kind === "app_path"));
+});
+
 // Agent-first (`docs/decisions/texting-assistant/computer-setup.md`): every app route that changes a person's computers
 // is on a line Tex can do, or on a can't that hands the way around it. A new route on no line fails here.
 test("every computer app route is something Tex can do, or a can't with its way around", () => {
   const covered = coveredAppRoutes();
   const missing = [...MACHINE_APP_PATHS].filter((route) => !covered.has(route));
   assert.deepEqual(missing, [], `give Tex these, or add a can't with the way around it, on Tex's capability list: ${missing.join(", ")}`);
-  for (const route of covered.keys()) assert.ok(MACHINE_APP_PATHS.has(route), `${covered.get(route)}: ${route} is not an app route any more`);
+  const routes = new Set([...MACHINE_APP_PATHS, PROJECT_AUTHORITY_PATH]);
+  for (const route of covered.keys()) assert.ok(routes.has(route), `${covered.get(route)}: ${route} is not an app route any more`);
 });
