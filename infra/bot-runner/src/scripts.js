@@ -198,6 +198,8 @@ export function runCommand(harness = "claude-code") {
     '  if [ "$status" = pending ]; then',
     `  touch ${RUN_DIR}/preparing`,
     PREPARE.split("\n").map((line) => `  ${line}`).join("\n"),
+    // Resolve the setup user's bin before Antigravity changes HOME. Keep image tools first.
+    '  export PATH="$PATH:$HOME/.local/bin"',
     harnessOf(harness).command(RUN_SECONDS),
     "  code=$?",
     `  echo $code > ${RUN_DIR}/model-exit`,
@@ -224,7 +226,9 @@ export const RUN_SECRETS = ["CONTEXT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROP
  */
 export function secretCheckScript() {
   return [
-    `  pats=$(for v in \${SECRET_NAMES:-}; do s="\${!v:-}"; [ \${#s} -ge 16 ] && printf '%s\\n' "$s"; done)`,
+    // Context's own source contains the public intercept placeholder. Only the
+    // exact placeholder is exempt. A longer value still requires a clean scan.
+    `  pats=$(for v in \${SECRET_NAMES:-}; do s="\${!v:-}"; [ "$s" = "${GH_TOKEN_PLACEHOLDER}" ] && continue; [ \${#s} -ge 16 ] && printf '%s\\n' "$s"; done)`,
     `  if [ -z "$pats" ]; then : > ${RUN_DIR}/clean; else timeout 90 grep -rqsF -f <(printf '%s\\n' "$pats") "$HOME"; [ $? -eq 1 ] && : > ${RUN_DIR}/clean; fi; unset pats`,
   ].join("\n");
 }
