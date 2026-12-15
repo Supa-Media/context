@@ -86,15 +86,6 @@ export function ApprovalReview({
       <Text variant="rowSub">Area · {review.area}</Text>
       {!!review.owner && <Text variant="rowSub">Step owner · {review.owner}</Text>}
       {!!review.evidence && <Text variant="rowSub">Evidence · {review.evidence}</Text>}
-      {review.guidance && (
-        <View style={{ gap: space.x1 }}>
-          <Text variant="rowTitle" role="heading" aria-level={2}>
-            Policy guidance
-          </Text>
-          <Text variant="rowSub">Source · {review.guidance.path}</Text>
-          <Text variant="rowSub">{review.guidance.text}</Text>
-        </View>
-      )}
       <StatusWords
         tone={
           review.status === "declined" || review.status === "blocked" ? "blocked" : open ? "waiting" : "done"
@@ -108,6 +99,15 @@ export function ApprovalReview({
       )}
       {review.delivery && deliveryText[review.delivery] && (
         <Text variant="rowSub">{deliveryText[review.delivery]}</Text>
+      )}
+      {review.guidance && (
+        <View style={{ gap: space.x1 }}>
+          <Text variant="rowTitle" role="heading" aria-level={2}>
+            Policy guidance
+          </Text>
+          <Text variant="rowSub">Source · {review.guidance.path}</Text>
+          <Text variant="rowSub">{review.guidance.text}</Text>
+        </View>
       )}
       {!!review.feedback?.length && <Text variant="rowTitle">Review feedback</Text>}
       {review.feedback?.map((item) => (
