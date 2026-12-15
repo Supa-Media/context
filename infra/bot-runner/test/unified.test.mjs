@@ -7,7 +7,7 @@ import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { promptOf, runCommand } from "../src/scripts.js";
 
-function setup(t, items) {
+function setup(t, items, projects = []) {
   const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
@@ -17,7 +17,7 @@ function setup(t, items) {
       assert.equal(params.name, "orient");
       assert.equal(params.arguments.for, "worker");
       assert.equal(params.arguments.work, true);
-      const result = await workList("worker", { items, cursor: 5 }, params.arguments);
+      const result = await workList("worker", { items, projects, cursor: 5 }, params.arguments);
       return Response.json({ result });
     });
   return {
@@ -108,6 +108,45 @@ test("overview includes all 43 rows and allows parallel claims across pages", as
   assert.equal((await invoke("list", "--limit", "6")).length, 6);
   assert.equal((await invoke("list")).length, 35);
   await assert.rejects(invoke("list", "--limit", "0"));
+});
+
+test("an empty signal inbox accounts for untouched owner projects before reporting quiet", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const wait = async () => {
+    const result = invoke("wait");
+    t.mock.timers.tick(30_000);
+    return result;
+  };
+  const projects = [
+    { note: "ready.md", role: "owner" },
+    { note: "blocked.md", role: "owner", status: "blocked" },
+    { note: "held.md", role: "reviewer" },
+  ];
+  const { dir, invoke, signal } = setup(t, [{ kind: "mail", note: "ask.md" }], projects);
+  assert.equal(await invoke("start"), "pending");
+  const rows = await invoke("overview");
+  const owner = rows.find((row) => row.note === "ready.md");
+  const held = rows.find((row) => row.note === "held.md");
+  const ask = rows.find((row) => row.note === "ask.md");
+  assert.equal(owner.status, "unclaimed");
+  assert.equal(owner.disposition, "review");
+  assert.equal(rows.find((row) => row.note === "blocked.md").disposition, "waiting");
+
+  const pending = invoke("wait");
+  await invoke("claim", held.claim);
+  t.mock.timers.tick(30_000);
+  assert.equal(await pending, "pending: 1 actionable, 1 review unclaimed; 1 held claim");
+  signal(1, { type: "wake" });
+  assert.equal(await invoke("wait"), "refresh");
+  await invoke("refresh", "--overview");
+  await invoke("claim", owner.claim, ask.claim);
+  await invoke("verified", owner.claim, "verified source outcome");
+  await invoke("blocked", ask.claim, "approval needed from owner");
+  assert.equal(await wait(), "pending: 0 actionable, 0 review unclaimed; 1 held claim");
+  await invoke("verified", held.claim, "verified project review");
+  assert.equal(await wait(), "quiet");
+  assert.equal(await invoke("end"), "idle");
+  assert.equal(existsSync(join(dir, "continue")), false);
 });
 
 test("batch claim rejects duplicates, held, invalid and stale keys atomically", async (t) => {

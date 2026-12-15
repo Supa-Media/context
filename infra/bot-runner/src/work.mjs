@@ -117,18 +117,28 @@ export async function work(dir, call, [action, id, ...words]) {
   }
   const file = join(dir, "tasks.json");
   const resume = join(dir, "continue");
+  const inbox = join(dir, "inbox");
+  if (action === "wait") {
+    const hasSignal = () => readdirSync(inbox).some((name) => name.endsWith(".json"));
+    const until = Date.now() + 30000;
+    while (!hasSignal() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (hasSignal()) return "refresh";
+
+    // The wait runs without the work lock. Read the latest atomically saved state
+    // after the timer, so claims and outcomes recorded while waiting are counted.
+    const latest = read(file);
+    const unclaimed = ordered(latest).filter((task) => latest.jobs[key(task)]?.status !== "claimed");
+    const reviews = unclaimed.filter((task) => task.disposition === "review").length;
+    const held = Object.values(latest.jobs).filter((job) => job.status === "claimed").length;
+    if (!unclaimed.length && !held) return "quiet";
+    return `pending: ${unclaimed.length - reviews} actionable, ${reviews} review unclaimed; ${held} held claim${held === 1 ? "" : "s"}`;
+  }
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
   state.helperLimit ??= helperLimit();
-  const inbox = join(dir, "inbox");
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
     renameSync(file + ".tmp", file);
   };
-  if (action === "wait") {
-    const until = Date.now() + 30000;
-    while (!readdirSync(inbox).some((n) => n.endsWith(".json")) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 1000));
-    return readdirSync(inbox).some((n) => n.endsWith(".json")) ? "refresh" : "quiet";
-  }
   if (["start", "refresh", "end"].includes(action)) {
     writeFileSync(resume, "");
     const names = readdirSync(inbox).filter((n) => n.endsWith(".json"));
@@ -179,7 +189,7 @@ export async function work(dir, call, [action, id, ...words]) {
     const other = [...state.view.tasks, ...Object.values(state.forms)].filter(t => !current.has(key(t)));
     return [...pending, ...other].map(t => ({
       claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
-      status: state.jobs[key(t)]?.status, priority: t.priority, due: t.due,
+      status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
       urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
       from: t.from, role: t.role, roles: t.roles, area: t.area,
     }));

@@ -596,3 +596,12 @@ test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
 test/urgentMail.test.mjs
 test/workList.test.mjs
+test/routingSnapshot.test.mjs
+test/dependencyReplay.test.mjs
+test/routingMetrics.test.mjs
+test/routingReplay.test.mjs
+test/approvalPolicy.test.mjs
+test/approvalQuorum.test.mjs
+test/positionGraph.test.mjs
+test/decisionPatch.test.mjs
+test/decisionRoute.test.mjs
