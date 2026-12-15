@@ -2,7 +2,7 @@
 FROM node:24-trixie-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates git coreutils util-linux \
+  && apt-get install -y --no-install-recommends ca-certificates curl git coreutils util-linux \
   && rm -rf /var/lib/apt/lists/*
 # GitHub's CLI, from its official apt repository. It starts with a placeholder token (GH_TOKEN); the runner's outbound
 # intercept puts the run's own installation token on each request, so the container never holds it.
@@ -34,6 +34,14 @@ RUN userdel -r node; useradd --create-home --uid 1000 --shell /bin/bash bot \
 ENV DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
+# Official Linux CLI. Pin both the release and the vendor SHA-512.
+RUN curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/linux-x64/cli_linux_x64.tar.gz" -o /tmp/agy.tar.gz \
+  && echo "b9ac5518d117a83a2e785a9d8e82f923a3b90fc2babf412fce90d374d82627a1b40e3b54896420e70b2cb2ecbdd92ba83f14b1400ca543d377da1ade3437bb9b  /tmp/agy.tar.gz" | sha512sum -c - \
+  && tar -xzf /tmp/agy.tar.gz -C /usr/local/bin antigravity \
+  && chmod 755 /usr/local/bin/antigravity \
+  && ln -s /usr/local/bin/antigravity /usr/local/bin/agy \
+  && rm /tmp/agy.tar.gz
+COPY src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
 USER bot
 WORKDIR /home/bot/work

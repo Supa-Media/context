@@ -80,7 +80,21 @@ export function codexEventsOf(text) {
   return events;
 }
 
-export const EVENT_READERS = Object.freeze({ codex: codexEventsOf, "claude-code": claudeCodeEventsOf });
+export function googleEventsOf(text) {
+  const events = [];
+  for (const line of text.split("\n")) {
+    if (events.length >= 600) break;
+    try {
+      const row = JSON.parse(line);
+      if (row.event === "tool" && /^[a-zA-Z0-9_.-]{1,120}$/.test(row.name))
+        events.push({who:"tool",helper:false,name:row.name,result:"",error:false});
+      if (row.event === "result" && typeof row.result?.response === "string")
+        events.push({who:"bot",helper:false,text:row.result.response.slice(0,4000)});
+    } catch {}
+  }
+  return events;
+}
+export const EVENT_READERS = Object.freeze({ antigravity:googleEventsOf, codex: codexEventsOf, "claude-code": claudeCodeEventsOf });
 
 /** Prints the run's events as one JSON array, or `[]`; the reader's source comes in `READER`. */
 export function transcriptCommand() {

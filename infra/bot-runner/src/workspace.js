@@ -75,7 +75,13 @@ async function ready(container, sleep) {
  * `beforeStart(container)` runs before each `start()` (outbound intercepts are registered there). A container already
  * running is left as it is.
  */
-export async function openWorkspace(container, storage, { enableInternet = true, beforeStart = async () => {}, sleep = wait } = {}) {
+export async function openWorkspace(container, storage, { isolated = false, enableInternet = true, beforeStart = async () => {}, sleep = wait } = {}) {
+  if (isolated) {
+    if (container.running) throw Error("Expected an empty container");
+    await beforeStart(container);
+    container.start(freshOptions(container, { enableInternet }));
+    return { restored: false, note: null };
+  }
   if (container.running) return { restored: false, note: null };
   const image = imageOf(container);
   const kept = (await storage.get("workspace")) ?? null;

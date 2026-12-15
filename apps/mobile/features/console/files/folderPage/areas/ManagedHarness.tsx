@@ -1,3 +1,4 @@
+import { GoogleSetup } from "./GoogleSetup";
 import { useEffect, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 import { HARNESS_LABEL, modelOf, type RunSettings } from "@context/shared/src/botRunner.cjs";
@@ -12,6 +13,7 @@ import type { ManagedSetup, SetupAnswer } from "./useBotRunIO";
 const choices = [
   { id: "claude-code", label: "Claude Code" },
   { id: "codex", label: "Codex" },
+  { id: "antigravity", label: "Antigravity" },
 ] as const;
 const labelOf = (model: string) => modelOf(model)?.label ?? model;
 
@@ -29,7 +31,7 @@ export function ManagedHarness({
   onSaved: (value: RunSettings) => void;
 }) {
   const compact = densityFor(useWindowDimensions().width) === "compact";
-  const [target, pick] = useState<"codex" | "claude-code">("codex");
+  const [target, pick] = useState<"codex" | "claude-code" | "antigravity">(run.harness==="antigravity"?"antigravity":"codex");
   const [info, setInfo] = useState<SetupAnswer>({});
   const [login, setLogin] = useState<SetupAnswer>();
   const [models, setModels] = useState<string[]>([]);
@@ -42,7 +44,7 @@ export function ManagedHarness({
   const generation = useRef(0);
   const codex = target === "codex";
   const current = info.current ?? run;
-  const chosen = codex ? model : info.previous;
+  const chosen = codex ? model : target==="claude-code"?info.previous:undefined;
   const size = compact ? "lg" : "sm";
 
   async function ask(op: string, data: Record<string, string>, title: string) {
@@ -187,7 +189,7 @@ export function ManagedHarness({
                 }}
                 testID="managed-choice"
               />
-              {codex ? (
+              {target==="antigravity"?<GoogleSetup bot={bot} request={request} onSaved={onSaved}/>:codex ? (
                 !info.connected ? (
                   <>
                     <Note>Use your ChatGPT plan. Enable device login in ChatGPT security settings first.</Note>
@@ -224,7 +226,7 @@ export function ManagedHarness({
                     : "Restore " + labelOf(info.previous ?? "Claude Code") + " with the previous account."}
                 </Note>
               )}
-              {chosen && (codex ? models.includes(chosen) : current.harness === "codex") ? (
+              {chosen && (codex ? models.includes(chosen) : current.harness !== "claude-code") ? (
                 test?.testId ? (
                   <>
                     <Note>Test passed. The next run uses your choice. Files, memory and mail stay with this bot.</Note>

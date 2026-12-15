@@ -130,14 +130,15 @@ export function areaToolDefinitions() {
             properties: {
               op: {
                 type: "string",
-                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect"],
+                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "login-cancel", "refresh", "select", "restore-account", "pause", "resume"],
                 description:
                   "wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one.",
               },
               environment: { type: "string", description: "secrets, secret-remove, secret-link: the environment's name." },
               host: { type: "string", description: "secret-remove: the host whose secret goes." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },
-              harness: { type: "string", enum: ["codex","claude-code"], description: "For managed bots use codex with status, login-start (show the owner the OpenAI URL and device code privately), login-finish (loginId only after approval, retry while pending), models or disconnect. Test either harness with model, then switch with the returned testId and revision." },
+              accountRef: { type: "string", description: "Antigravity account reference from status, required for restore-account or disconnect." },
+              harness: { type: "string", enum: ["codex","claude-code","antigravity"], description: "Antigravity uses Google subscription quota. Start login, hand the owner the private approval link, then poll login-finish with loginId only. Never collect a Google code in chat. Use models to get exact IDs. For managed bots use codex with status, login-start (show the owner the OpenAI URL and device code privately), login-finish (loginId only after approval, retry while pending), models or disconnect. Test either harness with model, then switch with the returned testId and revision." },
               model: { type: "string", description: "test: an eligible model from models or the previous Claude model from status." },
               testId: { type: "string", description: "switch: successful connection test, valid for five minutes." },
               revision: { type: "string", description: "switch or disconnect: revision from test or status." },

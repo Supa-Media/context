@@ -1,3 +1,4 @@
+import { googleAct, validGoogle, isGoogle } from "./antigravity.js";
 import shared from "../../../../packages/shared/src/botRunner.cjs";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
@@ -24,12 +25,13 @@ const fields = {
 };
 export function isSwitchAsk(a) {
   return (
-    ["models", "test", "switch", "disconnect", "device-check"].includes(a.op) ||
+    isGoogle(a) || ["models", "test", "switch", "disconnect", "device-check"].includes(a.op) ||
     a.harness !== undefined ||
     (a.op === "status" && a.loginId !== undefined)
   );
 }
 export function validSwitchAsk(a) {
+  if (isGoogle(a)) return validGoogle(a);
   const keys = fields[a.op];
   if (!Array.isArray(keys) || Object.keys(a).some((k) => !["bot", "op", ...keys].includes(k))) return false;
   if (["switch", "disconnect"].includes(a.op) && (typeof a.revision !== "string" || !a.revision || a.revision.length > 512)) return false;
@@ -46,7 +48,7 @@ export function switchedCard(text, target) {
   const p = noteProperties(text);
   const current = shared.runSettings(p);
   const changes = { harness: target.harness, model: target.model, billing: target.billing };
-  if (target.harness === "codex" && current.harness !== "codex") {
+  if (target.harness === "codex" && current.harness === "claude-code") {
     changes.claude_model = current.model;
     changes.claude_billing = current.billing;
   }
@@ -59,6 +61,7 @@ export function switchedCard(text, target) {
 }
 
 export async function switchAct(ask, store, session, env, card, person) {
+  if (isGoogle(ask)) return googleAct(ask,store,session,env,card,person);
   const { bot, op, harness, model } = ask;
   const { userId: owner, workspaceId } = store.actor;
   const where = { workspaceId, bot };
@@ -75,8 +78,8 @@ export async function switchAct(ask, store, session, env, card, person) {
   const current = shared.runSettings(p);
   const entry = await connection(store, bot);
   const connected = !!entry && !entry.meta.codex.off;
-  const previous = current.harness === "codex" ? p.claude_model : current.model;
-  const billing = current.harness === "codex" ? p.claude_billing : current.billing;
+  const previous = current.harness !== "claude-code" ? p.claude_model : current.model;
+  const billing = current.harness !== "claude-code" ? p.claude_billing : current.billing;
   if (op === "status") {
     const status = await callRunner(env, "/status", where);
     return ok({

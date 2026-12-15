@@ -54,7 +54,7 @@ export async function toolBotRun(store, raw, session) {
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
   if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
-  return toolText(JSON.stringify(ask.harness === "codex" ? body : answerOf(ask.op, body)));
+  return toolText(JSON.stringify(ask.harness === "codex" || ask.harness === "antigravity" || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
 }
 
 /** What the agent is told beside each answer, so it does the next step with the person. */

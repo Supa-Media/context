@@ -84,7 +84,7 @@ export function environmentOfCard(props: Record<string, unknown> | null | undefi
 }
 
 /** Whether v1 can start `harness` on Cloudflare. */
-export const cloudAllowed = (harness: Harness) => CLOUD_HARNESSES.includes(harness);
+export const cloudAllowed = (harness: Harness) => harness === "antigravity" || CLOUD_HARNESSES.includes(harness);
 export const CLOUD_ONLY_WORDS = "Context runs Claude Code and Codex";
 
 /** The billings that can pay for a model's provider. */
@@ -112,7 +112,8 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
   const keepCodex = run.harness === "codex" && run.runsOn === "cloudflare" && next.runsOn === run.runsOn &&
     next.model === run.model && unlistedCodex(run.model);
   if (next.harness === "codex" && (next.billing !== "subscription" || (!keepCodex && modelOf(next.model)?.provider !== "openai"))) return { error: "Choose a ChatGPT model in Harness." };
-  if (next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
+  if (next.harness === "antigravity" && (next.billing !== "subscription" || next.model !== run.model || run.harness !== next.harness)) return {error:"Test a Google model in Harness."};
+  if (next.harness !== "antigravity" && next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
   if (next.billing !== "subscription") next.plan = null;
   if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $1000." };
   if (batchMinutesOf(next.batchMinutes) === null) return { error: BATCH_RANGE_WORDS };
@@ -149,7 +150,7 @@ export const harnessWords = (run: RunSettings) => HARNESS_LABEL[run.harness];
 export const modelWords = (run: RunSettings) => modelOf(run.model)?.label ?? run.model;
 /** Where it runs, in words: Context runs it (on Cloudflare, which is hosting, not a type of bot; Dev, 2026-12-12), or its person does. */
 export const runsOnWords = (runsOn: RunsOn) => (runsOn === "cloudflare" ? "Context managed" : "Self-hosted");
-export const billingWords = (run: RunSettings) => run.harness === "codex" ? "ChatGPT subscription" : (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
+export const billingWords = (run: RunSettings) => run.harness === "antigravity" ? "Google subscription" : run.harness === "codex" ? "ChatGPT subscription" : (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
 export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
 /** What each billing pays with, beside it in the Billing list. */

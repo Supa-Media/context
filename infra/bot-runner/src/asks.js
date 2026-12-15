@@ -12,6 +12,7 @@ const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "f
 const MAX_BYTES = 4096;
 
 const KEYS = {
+  "/antigravity": ["workspaceId","owner","bot","op","loginId","code","key","data","model"],
   "/codex/start": ["workspaceId", "bot", "owner"],
   "/codex/check": ["workspaceId", "bot", "owner", "loginId"],
   "/probe": ["workspaceId", "bot", "model", "secret", "env", "harness"],
@@ -37,7 +38,7 @@ function itemOf(value) {
 /** The ask for `path`, or null. */
 export function askOf(path, text) {
   const keys = KEYS[path];
-  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/probe" ? 24576 : MAX_BYTES)) return null;
+  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/antigravity" ? 100000 : path === "/probe" ? 24576 : MAX_BYTES)) return null;
   let body;
   try {
     body = JSON.parse(text);
@@ -49,6 +50,18 @@ export function askOf(path, text) {
   if (typeof body.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId)) return null;
   if (typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   const ask = { workspaceId: body.workspaceId, bot: body.bot };
+  if (path === "/antigravity") {
+    if (typeof body.owner!=="string" || !WORKSPACE.test(body.owner)) return null;
+    const {op,key,data,loginId,model,code}=body;
+    const login=["login-start","login-finish","login-cancel"].includes(op);
+    if (!login && op!=="test" && op!=="models") return null;
+    if (login ? typeof loginId!=="string" || !/^[a-f0-9]{32}$/.test(loginId) || data!==undefined :
+        loginId!==undefined || typeof data!=="string" || !/^[A-Za-z0-9+/=]{36,96000}$/.test(data)) return null;
+    if ((!login || op==="login-finish") ? typeof key!=="string" || !/^[A-Za-z0-9+/]{43}=$/.test(key) : key!==undefined) return null;
+    if (code!==undefined && (op!=="login-finish" || typeof code!=="string" || !CODE.test(code))) return null;
+    if (op==="test" ? typeof model!=="string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(model) : model!==undefined) return null;
+    return body;
+  }
   if (path === "/codex/start" || path === "/codex/check") {
     if (typeof body.owner !== "string" || !WORKSPACE.test(body.owner)) return null;
     if (path === "/codex/check" && (typeof body.loginId !== "string" || !LOGIN_ID.test(body.loginId))) return null;

@@ -40,6 +40,7 @@ import {
   statusOf,
   usageCost,
 } from "./ledger.js";
+import { agyAction, restoreProfile } from "./agy-box.js";
 import { CODEX, CODEX_INBOX, codexSetup, deviceCode } from "./codex.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
@@ -69,6 +70,7 @@ import {
   prepareErrorOf,
   promptOf,
   resultCommand,
+  googlePrompt,
   runCommand,
   runEnvOf,
   trustCommand,
@@ -311,7 +313,7 @@ export class BotRunner extends DurableObject {
       raisedUsd: ledger.raisedUsd,
       pausedMailed: ledger.pausedMailed,
       // This runner adds secrets outside the container; the gateway hands none to one that doesn't say so.
-      inject: true, codex: true,
+      inject: true, codex: true, antigravity: true,
     });
     // A bot moved back to its own computer keeps nothing here.
     if (answer?.skip === "self-hosted") await dropWorkspace(this.storage);
@@ -337,6 +339,7 @@ export class BotRunner extends DurableObject {
       return;
     }
     const unified = run.unified ?? queue.some((item) => item.unified === "1");
+    const google = run.harness === "antigravity";
     const plan = egressPlan(run);
     const env = runEnvOf(run, {
       // Who commits, and gh's placeholder; the GitHub token itself is an outbound intercept's (`run.secrets`).
@@ -346,9 +349,10 @@ export class BotRunner extends DurableObject {
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
       INBOX_BOT: who.bot,
+      ...(google && run.directMailSince ? { DIRECT_MAIL_SINCE: run.directMailSince } : {}),
       INBOX_HELPER_LIMIT: String(run.helperLimit ?? 6),
       UNIFIED_INBOX: unified ? "1" : "0",
-      PROMPT: (run.harness === "codex" && unified ? CODEX_INBOX : run.harness === "codex" ? "Use Codex subagents for helpers. Context tools are under mcp__context. " : "") + promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
+      PROMPT: google ? googlePrompt(who.bot,run.cardPath) : (run.harness === "codex" && unified ? CODEX_INBOX : run.harness === "codex" ? "Use Codex subagents for helpers. Context tools are under mcp__context. " : "") + promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
       AGENTS: helperAgentsOf(run.botName ?? who.botName, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     });
@@ -366,16 +370,21 @@ export class BotRunner extends DurableObject {
       // Intercepts are registered before the container starts, so a leftover one goes first.
       if (container.running) await container.destroy().catch(() => null);
       // The kept workspace when there is one for this image; a fresh container otherwise (`workspace.js`).
-      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
+      if (google) {
+        if (!unified || !run.profile || run.environment) throw Error("Invalid isolated run");
+      }
+      opened = await openWorkspace(container, this.storage, { isolated: google, enableInternet: plan.enableInternet, beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
         await (await container.exec(trustCommand(), { user: ROOT, stdout: "ignore", stderr: "ignore" })).exitCode;
       } catch {
         // Node still trusts the intercepts through NODE_EXTRA_CA_CERTS.
       }
+      if (google && !await restoreProfile(container,run.profile)) throw Error("Restore failed");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       await process.exitCode;
     } catch {
+      if (google && this.ctx.container.running) await this.ctx.container.destroy().catch(()=>null);
       await this.endRun(who);
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
@@ -447,7 +456,7 @@ export class BotRunner extends DurableObject {
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     await this.transcript(await this.read("who"), run, exit, runDiagnostics(result));
     // The workspace is kept for the next run: swept of every credential, then snapshotted, before the container goes.
-    if (container.running) log({ event: "workspace_keep", ...(await keepWorkspace(container, this.storage, { startedAt: run.startedAt })) });
+    if (run.harness !== "antigravity" && container.running) log({ event: "workspace_keep", ...(await keepWorkspace(container, this.storage, { startedAt: run.startedAt })) });
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
@@ -547,6 +556,8 @@ export class BotRunner extends DurableObject {
   }
 
   // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
+  antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }
+
   deviceStart() {
     return this.#handoff(async () => {
       const box = this.ctx.container;
