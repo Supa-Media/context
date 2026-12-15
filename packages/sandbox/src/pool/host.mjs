@@ -38,7 +38,12 @@ async function forward(env, tenant, binding, name, request) {
     method: "POST", body: JSON.stringify({ binding, name }),
   });
   if (admission.status !== 204) return new Response(null, { status: 403 });
-  return env[binding].getByName(physicalName(tenant, name), location).fetch(request);
+  const header = admission.headers.get("x-preview-generation") ?? "";
+  const generation = Number(header);
+  if (!/^(0|[1-9][0-9]*)$/.test(header) || !Number.isSafeInteger(generation)) {
+    return new Response(null, { status: 403 });
+  }
+  return env[binding].getByName(physicalName(tenant, name, generation), location).fetch(request);
 }
 
 // Native storage and alarms stay with one implementation per named object.

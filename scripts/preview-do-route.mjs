@@ -47,11 +47,11 @@ export function routeDeployment({ pull, head, repository, host, existing, truste
 }
 
 // New previews never inherit staging keys, even when the host is unavailable.
-// A legacy deployment retains its own encryption key until explicitly migrated.
-export function useScopedAuth({ existing, route }) {
+// Refuse a legacy preview before changing its encryption key or uploading a new build.
+export function useScopedAuth({ existing }) {
   if (!existing) return true;
   const markers = existing.bindings.filter(b => b.name === "POOL_AUTH");
-  if (!markers.length && !route.provision && route.mode === "isolated") return false;
+  if (!markers.length) throw new Error("Legacy preview requires migration before deploy. Existing encrypted data has been left intact.");
   if (markers.length !== 1 || markers[0].type !== "plain_text" || markers[0].text !== "v1") {
     throw new Error("Invalid preview authentication marker");
   }
@@ -63,7 +63,11 @@ async function settings(name, env) {
     "/workers/scripts/" + name + "/settings", {
     headers: { Authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN }, redirect: "error", signal: AbortSignal.timeout(20000),
   });
-  if (response.status === 404) return null;
+  if (response.status === 404) {
+    const body = await response.json();
+    if (body?.success === false && body.errors?.length === 1 && body.errors[0].code === 10007) return null;
+    throw new Error("Cloudflare did not confirm the Worker is absent");
+  }
   if (!response.ok) throw new Error("Cannot determine preview binding state, HTTP " + response.status);
   const result = await response.json();
   if (!result.success || !Array.isArray(result.result?.bindings)) throw new Error("Incomplete preview binding state");
@@ -90,7 +94,7 @@ async function main(env) {
     } catch { /* A deployment outside trusted history cannot supply the pool. */ }
   }
   const route = routeDeployment({ pull, head, repository, existing, host, trustedRevision });
-  const scoped = useScopedAuth({ existing, route });
+  const scoped = useScopedAuth({ existing });
   const file = "apps/mcp/wrangler.preview.toml";
   if (route.mode === "shared") {
     const emulator = "packages/emulators/wrangler.preview.jsonc";
@@ -107,7 +111,10 @@ async function main(env) {
     writeFileSync(file, config.replace(marker, marker + 'POOL_AUTH = "v1"\n'));
   }
   appendFileSync(env.GITHUB_ENV, "PREVIEW_GATEWAY_POOL=" + (route.mode === "shared" ? "yes" : "no") + "\n");
-  appendFileSync(env.GITHUB_ENV, "PREVIEW_SCOPED_AUTH=" + (scoped ? "yes" : "no") + "\n");
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_SCOPED_AUTH=yes\n");
+  // A transition must upload the new bindings even for an otherwise UI-only build.
+  const converting = route.provision && existing.bindings.some(b => b.name === "PREVIEW_POOL");
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_FORCE_GATEWAY=" + (converting || !existing ? "yes" : "no") + "\n");
   console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);
 }
 

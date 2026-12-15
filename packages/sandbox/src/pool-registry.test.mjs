@@ -8,6 +8,7 @@ function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo 
   let alarm;
   let rejectPurge = false;
   let onPurge;
+  let transactionQueue = Promise.resolve();
   const storage = {
     get: async (key) => data.get(key),
     put: async (key, value) => data.set(key, value),
@@ -17,7 +18,11 @@ function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo 
     getAlarm: async () => alarm ?? null,
     setAlarm: async (time) => { alarm = time; },
     deleteAlarm: async () => { alarm = undefined; },
-    transaction: async (run) => run(storage),
+    transaction(run) {
+      const pending = transactionQueue.then(() => run(storage));
+      transactionQueue = pending.catch(() => {});
+      return pending;
+    },
   };
   const state = { id: { name }, storage };
   const namespace = {
@@ -50,6 +55,10 @@ function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo 
       await registry.alarm();
     },
     restart() { registry = make(); },
+    github(update) {
+      ({ pullState = pullState, number = number, repo = repo, githubUnavailable = githubUnavailable } = update);
+    },
+    oldCompletedRegistry() { data.set("revoked", true); },
     failPurge(value) { rejectPurge = value; },
     onPurge(callback) { onPurge = callback; },
     calls,
@@ -112,4 +121,51 @@ test("accounts for the emulator only under its fixed name", async () => {
   assert.equal((await world.register("EMULATORS", "all")).status, 204);
   await world.alarm();
   assert.deepEqual(world.calls.map(({ objectName }) => objectName), [physicalName("pr42", "all")]);
+});
+
+function generation(response) {
+  assert.equal(response.status, 204);
+  return response.headers.get("x-preview-generation");
+}
+
+test("a reopened PR gets one new persistent generation after the previous generation is purged", async () => {
+  const world = registryWorld();
+  assert.equal(generation(await world.register()), "0");
+  assert.equal(physicalName("pr42", "same", 0), '["pr42","same"]');
+  world.onPurge(async () => {
+    world.github({ pullState: "open" });
+    assert.equal((await world.register()).status, 410);
+  });
+  world.failPurge(true);
+  await world.alarm();
+  assert.equal((await world.register()).status, 410);
+  world.restart();
+  world.failPurge(false);
+  await world.alarm();
+  const concurrent = await Promise.all([world.register(), world.register()]);
+  assert.deepEqual(concurrent.map(generation), ["1", "1"]);
+  world.restart();
+  assert.equal(generation(await world.register()), "1");
+  world.github({ pullState: "closed" });
+  await world.alarm();
+  assert.deepEqual(world.calls.map(({ objectName }) => objectName), [
+    physicalName("pr42", "same", 0), physicalName("pr42", "same", 0), physicalName("pr42", "same", 1),
+  ]);
+  world.github({ pullState: "open" });
+  assert.equal(generation(await world.register()), "2");
+});
+
+test("legacy completed revocation requires GitHub to confirm the exact PR reopened", async () => {
+  const world = registryWorld();
+  world.oldCompletedRegistry();
+  for (const options of [
+    { pullState: "open", number: 43 },
+    { number: 42, repo: "other/context" },
+    { repo: "Supa-Media/context", githubUnavailable: true },
+  ]) {
+    world.github(options);
+    assert.equal((await world.register()).status, 410);
+  }
+  world.github({ githubUnavailable: false });
+  assert.equal(generation(await world.register()), "1");
 });

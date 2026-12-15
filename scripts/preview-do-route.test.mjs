@@ -56,9 +56,17 @@ test("a namespace fallback cannot switch a new or converted preview to staging k
   const marker = { name: "POOL_AUTH", type: "plain_text", text: "v1" };
   assert.equal(useScopedAuth({ existing: null, route }), true);
   assert.equal(useScopedAuth({ existing: { bindings: [marker] }, route }), true);
-  assert.equal(useScopedAuth({ existing: { bindings: [] }, route }), false);
+  assert.throws(() => useScopedAuth({ existing: { bindings: [] }, route }), /requires migration/);
   for (const bindings of [[marker, marker], [{ ...marker, text: "v2" }]]) {
     assert.throws(() => useScopedAuth({ existing: { bindings }, route }));
   }
   assert.throws(() => useScopedAuth({ existing: { bindings: [] }, route: { ...route, provision: true } }));
+});
+
+test("only scoped credentials reach a preview and old gateway secrets are scrubbed before code upload", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  assert.doesNotMatch(workflow, /secrets\.(GATEWAY_SECRET|AGENT_WORKER_SECRET|JWT_PRIVATE_KEY|STORAGE_SECRET_ENCRYPTION_KEY|TRANSCRIBE_WORKER_SECRET|AI_GATEWAY_TOKEN|GOOGLE_OAUTH_CLIENT_SECRET|SLACK_CLIENT_SECRET|PLUGIN_EGRESS_SECRET)\b/);
+  const prepare = workflow.indexOf("node packages/sandbox/src/gateway-credentials.mjs");
+  assert.ok(prepare > 0 && prepare < workflow.indexOf("pnpm --dir apps/mcp exec wrangler deploy"));
+  assert.ok(workflow.includes("env.PREVIEW_FORCE_GATEWAY == 'yes'"));
 });
