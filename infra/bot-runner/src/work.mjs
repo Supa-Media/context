@@ -60,7 +60,9 @@ export async function orient(url, bot, fields, request = fetch) {
   const response = await request(url, {
     method: "POST",
     redirect: "error",
-    signal: AbortSignal.timeout(20_000),
+    // Only the isolated Google direct-mail reader has a migration cutoff.
+    // Large workspaces can take longer than 20s to assemble a bound inbox.
+    signal: AbortSignal.timeout(process.env.DIRECT_MAIL_SINCE ? 90_000 : 20_000),
     // The same external intercept as the harness supplies the bound grant.
     headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({
@@ -165,22 +167,29 @@ export async function work(dir, call, [action, id, ...words]) {
     try {
       state.view = await refresh(call, state.view);
     } catch (error) {
-      if (action !== "end") throw error;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          state.view = await refresh(call);
-          refreshError = null;
-          break;
-        } catch (retryError) {
-          refreshError = retryError;
-          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+      const retryStart = action === "start" && process.env.DIRECT_MAIL_SINCE &&
+        ["timeout", "unavailable", "http-502", "http-503", "http-504", "changed"].includes(inboxCode(error));
+      if (action !== "end" && !retryStart) throw error;
+      // Repeat just the initial read once, before any claims or model work.
+      if (retryStart) {
+        state.view = await refresh(call);
+      } else {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            state.view = await refresh(call);
+            refreshError = null;
+            break;
+          } catch (retryError) {
+            refreshError = retryError;
+            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+          }
         }
-      }
-      if (refreshError !== null) {
-        writeFileSync(join(dir, "inbox-stage"), "end");
-        writeFileSync(join(dir, "inbox-error"), inboxCode(refreshError));
-        save();
-        return "pending";
+        if (refreshError !== null) {
+          writeFileSync(join(dir, "inbox-stage"), "end");
+          writeFileSync(join(dir, "inbox-error"), inboxCode(refreshError));
+          save();
+          return "pending";
+        }
       }
     }
     state.view.tasks=directMail(state.view.tasks,process.env.DIRECT_MAIL_SINCE);
