@@ -1,5 +1,6 @@
 // A private, disposable transport for the managed CLI. No restored workspace,
 // bot code, grants, persistent credential files or caller-selected destinations.
+import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
 import { freshOptions } from "./workspace.js";
 
 const routes = new Set([
@@ -12,14 +13,14 @@ const routes = new Set([
 export async function sendCodex(env, request) {
   const url = new URL(request.url);
   const account = request.headers.get("chatgpt-account-id");
-  if (!routes.has(request.method + " " + url.pathname) ||
+  if (url.origin !== "https://chatgpt.com" || !routes.has(request.method + " " + url.pathname) ||
       !/^[a-zA-Z0-9_-]{1,128}$/.test(account ?? "") ||
       !request.headers.get("authorization")?.startsWith("Bearer ") ||
       request.headers.has("upgrade")) return new Response(null, { status: 400 });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(account));
   const name = "codex-transport:v1:" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
   const binding = env.BOT_RUNNER_DO;
-  const stub = binding.get(binding.idFromName(name), { locationHint: "enam" });
+  const stub = objectByName(binding, name);
   return stub.fetch(new Request("http://transport" + url.pathname + url.search, request));
 }
 
