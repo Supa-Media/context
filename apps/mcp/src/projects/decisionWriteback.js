@@ -1,10 +1,9 @@
-import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { callToolForSession } from "../tools/session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { currentSteps, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
-import { decisionPatch } from "./decisionPatch.js";
+import { decisionPatch, decisionRow } from "./decisionPatch.js";
 import { projectRootsOf } from "./projectIds.js";
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
@@ -76,23 +75,12 @@ export async function readDecisionStep({ store, session, project, step, decision
 }
 
 function decisionCells(csv, step) {
-  const { records, unterminated } = parseCsvRecords(csv);
-  const header =
-    records[0]?.cells.map((cell) =>
-      cell
-        .trim()
-        .toLowerCase()
-        .replace(/:[a-z]+$/, ""),
-    ) ?? [];
-  const id = header.indexOf("id");
-  const matches = records.slice(1).filter(({ cells }) => cells[id]?.trim() === step);
-  if (unterminated || matches.length !== 1 || new Set(header).size !== header.length) {
-    throw new Error("Expected one lifecycle decision row");
-  }
+  const { head, target } = decisionRow(csv, step);
+  const read = (name) => target.cells[head.indexOf(name)];
   return {
-    waiting: matches[0].cells[header.indexOf("waiting_on")],
-    link: matches[0].cells[header.indexOf("link")] ?? "",
-    approved: (matches[0].cells[header.indexOf("approved")] ?? "").split(";"),
+    waiting: read("waiting_on") ?? "",
+    link: read("link"),
+    approved: read("approved").split(";"),
   };
 }
 

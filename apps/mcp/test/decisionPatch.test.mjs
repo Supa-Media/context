@@ -47,3 +47,13 @@ test("refuses stale, mismatched, ambiguous or unauthorized decisions", () => {
 test("evidence cannot imply a legacy approval for a different principal", () => {
   assert.throws(() => decisionPatch({ ...decision, principal: null, evidence: "Cal approved" }), /unrelated approval/);
 });
+
+test("an older sheet can record approval without adding waiting_on", () => {
+  const csv = "id,step,state,approvers,approved,link\na,Review,active,Cal,,";
+  const args = { ...decision, csv, waitingOn: "", nextWaitingOn: "" };
+  assert.equal(decisionPatch(args),
+    "id,step,state,approvers,approved,link\na,Review,active,Cal,Cal,https://example.test/receipt");
+  assert.throws(() => decisionPatch({ ...args, nextWaitingOn: "Ops" }), /waiting_on/);
+  assert.throws(() => decisionPatch({ ...args, csv: csv.replace(",link", ",notes") }), /columns/);
+  assert.throws(() => decisionPatch({ ...args, csv: csv.slice(0, -1) }), /Malformed/);
+});

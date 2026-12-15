@@ -35,7 +35,7 @@ function fixture({ waiting = "launch", approvers = "launch", loseRace = false } 
       },
       async put(key, next, options) {
         if (key !== path) return { etag: "aux" };
-        assert.equal(options?.onlyIf?.etagMatches, "v1");
+        assert.equal(options?.onlyIf?.etagMatches, version);
         if (loseRace) return null;
         content = next;
         version = "v2";
@@ -124,4 +124,20 @@ test("write scope and an explicitly named approver are required", async () => {
     /access refused/,
   );
   assert.equal(writes(), 0);
+});
+
+test("a legacy sheet without waiting_on clears its named gate and retries without adding a column", async () => {
+  const { store, edit, writes, content } = fixture({ waiting: "" });
+  edit((csv) => csv
+    .replace(",waiting_on", "")
+    .replace("active,Ops,,launch", "active,Ops,launch")
+    .replace("waiting,Ops,,,,", "waiting,Ops,,,"));
+  const input = { store, session, proposal: { ...proposal, revision: "v3" }, evidence };
+  assert.equal((await decisionWriteback(input)).resume.owner, "Ops");
+  assert.equal((await decisionWriteback(input)).resume.owner, "Ops");
+  assert.equal(writes(), 1);
+  assert.match(content(), /^id,step,state,owner,approvers,approved,link\n/);
+  assert.match(content(), /active,Ops,launch,launch,/);
+  edit((csv) => csv.replace("active,Ops,launch,launch,", "active,Ops,launch,launch,extra,"));
+  await assert.rejects(decisionWriteback(input), /Malformed/);
 });

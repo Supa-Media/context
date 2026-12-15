@@ -107,10 +107,16 @@ function withChart(proposal, chart) {
   const { positions, links, authorizedHumans } = chart.record;
   return { ...proposal, positions, links, authorizedHumans: authorizedHumans[proposal.area] };
 }
+async function checkDeliveryVersions(client, id, current, chart) {
+  const [latest, latestChart] = await Promise.all([readRecord(client, id), readRecord(client, "chart")]);
+  ensure(latest?.version === current.version && latestChart?.version === chart.version);
+}
+
 async function flush(ctx, id, current, chart) {
   const { client, session, store, now } = ctx;
   const { proposal, evidence } = current.record;
   if (["pending", "queued"].includes(current.record.delivery)) {
+    await checkDeliveryVersions(client, id, current, chart);
     const { resume } = await decisionWriteback({ store, session, proposal, evidence });
     if (current.record.delivery === "pending" || !resume)
       current = await saveRecord(
@@ -122,6 +128,8 @@ async function flush(ctx, id, current, chart) {
       );
   }
   if (current.record.delivery === "queued") {
+    // A retry can outlive the chart read while it checks the lifecycle receipt.
+    await checkDeliveryVersions(client, id, current, chart);
     const resume = { ...current.record.resume, project: proposal.project, step: proposal.step };
     const receipt = await deliverResume({ store, session, resume, env: store.env });
     current = await saveRecord(

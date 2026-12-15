@@ -33,6 +33,28 @@ function replaceCells(csv, targetIndex, changes) {
   return result + csv.slice(copied);
 }
 
+export function decisionRow(csv, step) {
+  const { records, unterminated } = parseCsvRecords(csv);
+  if (unterminated) throw new Error("Malformed lifecycle CSV");
+  const head =
+    records[0]?.cells.map((cell) =>
+      cell
+        .trim()
+        .toLowerCase()
+        .replace(/:[a-z]+$/, ""),
+    ) ?? [];
+  const columns = ["id", "step", "approvers", "approved", "link"];
+  if (new Set(head).size !== head.length || columns.some((name) => !head.includes(name))) {
+    throw new Error("Lifecycle sheet has missing or duplicate decision columns");
+  }
+  const idColumn = head.indexOf("id");
+  const matches = records.slice(1).filter(({ cells }) => cells[idColumn]?.trim() === step);
+  if (matches.length !== 1) throw new Error("Expected one active lifecycle step ID");
+  const [target] = matches;
+  if (target.cells.length !== head.length) throw new Error("Malformed lifecycle decision row");
+  return { head, target, rowIndex: records.indexOf(target) };
+}
+
 /** Project a verified decision into the sheet read at the matching revision. */
 export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal, waitingOn, nextWaitingOn, evidence }) {
   if (typeof expectedEtag !== "string" || !expectedEtag.trim() || expectedEtag !== currentEtag) {
@@ -50,25 +72,9 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
   ) {
     throw new Error("Missing lifecycle decision input");
   }
-  const { records, unterminated } = parseCsvRecords(csv);
-  if (unterminated) throw new Error("Malformed lifecycle CSV");
-  const head =
-    records[0]?.cells.map((cell) =>
-      cell
-        .trim()
-        .toLowerCase()
-        .replace(/:[a-z]+$/, ""),
-    ) ?? [];
-  const columns = ["id", "step", "waiting_on", "approvers", "approved", "link"];
-  if (new Set(head).size !== head.length || columns.some((name) => !head.includes(name))) {
-    throw new Error("Lifecycle sheet has missing or duplicate decision columns");
-  }
-  const idColumn = head.indexOf("id");
-  const matches = records.slice(1).filter(({ cells }) => cells[idColumn]?.trim() === step);
+  const { head, target, rowIndex } = decisionRow(csv, step);
   const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
-  if (matches.length !== 1 || !active) throw new Error("Expected one active lifecycle step ID");
-  const [target] = matches;
-  if (target.cells.length !== head.length) throw new Error("Malformed lifecycle decision row");
+  if (!active) throw new Error("Expected one active lifecycle step ID");
   const read = (name) => target.cells[head.indexOf(name)];
   if (active.waitingOn !== waitingOn) throw new Error("Lifecycle waiting_on mismatch");
 
@@ -89,8 +95,12 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
   const link = read("link");
   const reference = evidence.trim();
   if (!link.split(/\r?\n/).includes(reference)) set("link", link ? link + "\n" + reference : reference);
-  set("waiting_on", nextWaitingOn);
-  const updated = replaceCells(csv, records.indexOf(target), changes);
+  if (head.includes("waiting_on")) {
+    set("waiting_on", nextWaitingOn);
+  } else if (nextWaitingOn !== "") {
+    throw new Error("Lifecycle sheet has no waiting_on column");
+  }
+  const updated = replaceCells(csv, rowIndex, changes);
   // Older lifecycle readers count "X approved" in link as an actual approval.
   const updatedStep = lifecycleSteps(updated).find(({ id }) => id === step);
   if (!updatedStep || updatedStep.approved.some((name) => name !== named && !active.approved.includes(name))) {

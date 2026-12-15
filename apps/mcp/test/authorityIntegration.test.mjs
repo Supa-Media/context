@@ -80,6 +80,8 @@ function fixture(waiting = "Finance") {
   let content = `id,step,state,owner,waiting_on,approvers,approved,link\ncheck,Review,active,Ops,${waiting},launch,,\nnext,Publish,waiting,Ops,,,,\n`;
   let version = "v1";
   let writes = 0;
+  let lifecycleReads = 0;
+  let afterLifecycleRead;
   const policyPath = "policies/product/launch.md";
   const policyKey = "notes/policy.md";
   client.state = async () => ({ home: "object" });
@@ -144,7 +146,13 @@ escalate_after: 30m
           return key === path ? { etag: version, size: content.length } : null;
         },
         async get(key) {
-          return key === path ? { etag: version, text: async () => content, size: content.length } : null;
+          if (key !== path) return null;
+          const hook = afterLifecycleRead;
+          if (hook !== undefined && ++lifecycleReads === hook.read) {
+            afterLifecycleRead = undefined;
+            await hook.run();
+          }
+          return { etag: version, text: async () => content, size: content.length };
         },
         async put(key, next, options) {
           if (key !== path) return { etag: "aux" };
@@ -163,6 +171,10 @@ escalate_after: 30m
     review: as(sessionFor("review-user", "connector", "review-grant")),
     other: as(sessionFor("other-user", "connector", "other-grant")),
     content: () => content,
+    onLifecycleRead(read, run) {
+      lifecycleReads = 0;
+      afterLifecycleRead = { read, run };
+    },
     addHold: () => {
       content = content.replace("active,Ops,,", "active,Ops,Legal,");
       version = "v3";
@@ -277,3 +289,18 @@ test(
     assert.equal((await act({ action: "chart" })).reviews[0].feedback[0].reason, "Missing forecast");
   },
 );
+
+test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {
+  const { act, onLifecycleRead, calls, writes } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id, version } = await act({ action: "open", ...gate });
+  await assert.rejects(
+    act({ action: "vote", position: "lead", id, expectedVersion: version, outcome: "approve" }),
+    /not confirmed/,
+  );
+  // First read judges access, second read revalidates the lifecycle receipt.
+  onLifecycleRead(2, () => act({ action: "configure", expectedVersion: 1, chart }));
+  await assert.rejects(act({ action: "retry", id }), /stale/);
+  assert.equal(calls.length, 1);
+  assert.equal(writes(), 1);
+});
