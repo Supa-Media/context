@@ -321,5 +321,8 @@ jobs:
       - name: No workflow hands a key to branch code
         run: node packages/sandbox/src/trust.mjs && node --test packages/sandbox/src/trust.test.mjs packages/sandbox/src/build-artifact.test.mjs
 
+      - name: Preview namespace routing and isolation
+        run: node --test scripts/preview-do-scope.test.mjs scripts/preview-do-route.test.mjs packages/sandbox/src/routing.test.mjs packages/sandbox/src/namespaces.test.mjs packages/sandbox/src/preview-isolation.test.mjs
+
       - name: Every benchmark folder checks, and the list of benchmarks is current
         run: node packages/bench/scripts/registry.mjs --check

@@ -17,6 +17,25 @@ Last checked 2026-11-20 (the Tex Worker's source, 2026-11-29) against the live a
 and the code. "Checked on every preview" means the deploy's smoke test
 (`packages/sandbox/src/smoke.mjs`) proves it each push.
 
+## Durable Object namespace routing
+
+The trusted Preview workflow compares the exact PR build commit with the main
+revision it checked out. Changes to Durable Object code, imported code,
+bindings, and migrations require per-PR namespaces. A comparison that cannot
+establish equivalence also requires per-PR namespaces.
+
+The deployment currently uses isolated namespaces for every preview. The planned
+shared route needs a separately provisioned preview host with verified per-PR
+isolation. Any staging reads need a narrowly scoped interface enforced outside
+the preview Worker. A Durable Object binding into staging would run with the
+staging host's bindings and secrets, so preview deployment continues to refuse
+it.
+
+The capacity preflight budgets remaining namespaces for each PR, including
+partially deployed previews, and preserves headroom for production and staging
+when allocation is needed. It observes current inventory at the time of the
+check.
+
 ## How to use one
 
 A preview is the quick way to iterate on a code change: open the pull request as soon as there is something to try (a draft pull request is fine), push as often as you need, and test each push here. Keep auto-merge off until it works, because merging deletes the preview.
