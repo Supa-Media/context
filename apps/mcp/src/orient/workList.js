@@ -3,6 +3,7 @@
  * Identifiers are for reconciliation only. They never grant access to a note.
  */
 import { guidanceQuote } from "../projects/decisionGuidance.js";
+import { shortWords } from "../workspaceStore/lifecycleAsks.js";
 import { toolError, toolText } from "../tools/results.js";
 
 const encoder = new TextEncoder();
@@ -12,14 +13,33 @@ async function fingerprint(value) {
   return Array.from(new Uint8Array(bytes, 0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function disposition(kind, item) {
+const blockedState = (state) => typeof state === "string" && /^(blocked|failed)\b/i.test(state.trim());
+
+function blockerOf(item, due) {
+  const step = item.lifecycle;
+  if (!step?.unblock?.blocked && !step?.roles?.includes("waiting") &&
+      ![step?.state, item.state, item.status].some(blockedState)) return null;
+  const owner = step ? step.owner : item.blocker?.owner ?? item.owner;
+  const doneWhen = step ? step.doneWhen ?? step.unblock?.doneWhen : item.blocker?.doneWhen ?? item.doneWhen;
+  const deadline = item.blocker ? item.blocker.due : due;
+  const fields = {
+    owner: typeof owner === "string" ? shortWords(owner, 80) || null : null,
+    doneWhen: typeof doneWhen === "string" ? shortWords(doneWhen) || null : null,
+    due: Number.isFinite(deadline) ? deadline : null,
+  };
+  return { ...fields, needsTriage: Object.keys(fields).filter((key) => fields[key] === null) };
+}
+
+function disposition(kind, item, blocker) {
   if (kind === "board" || kind === "handover") return "info";
   if (kind === "sent") return "waiting";
-  if (kind === "project") return item.status === "blocked" ? "waiting" : "review";
+  if (kind === "project" && /^(parked|deferred)$/i.test(String(item.status).trim())) return "info";
+  if (kind === "project") return blocker ? "waiting" : "review";
   if (kind === "held" || item.via) return "review";
   const step = item.lifecycle;
   if (step?.roles?.includes("waiting")) return "actionable"; // another owner waits on this bot
-  if (step?.unblock?.blocked || step?.state === "blocked") return "waiting";
+  if (step?.state === "failed" && step.roles?.includes("owner") && blocker?.owner) return "actionable";
+  if (blocker) return "waiting";
   if (step?.via?.length || step?.roles?.includes("approve")) return "review";
   return "actionable";
 }
@@ -31,7 +51,10 @@ async function taskOf(bot, item, kind = item.kind) {
   // Never pass those keys, raw comment text or sheet prompts to the model.
   const identity = item.workKey ?? [note, item.thread, item.bot, step?.step];
   const id = await fingerprint([bot, kind, identity]);
-  const task = { id, disposition: disposition(kind, item), kind, note, due: item.due ?? item.dueAt ?? undefined };
+  const due = item.due ?? item.dueAt ?? undefined;
+  const blocker = blockerOf(item, due);
+  const task = { id, disposition: disposition(kind, item, blocker), kind, note, due };
+  if (blocker) task.blocker = blocker;
   for (const field of [
     "urgency",
     "thread",
@@ -51,7 +74,7 @@ async function taskOf(bot, item, kind = item.kind) {
   ]) {
     if (item[field] != null) task[field] = item[field];
   }
-  if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since });
+  if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
   return { ...task, version: await fingerprint([task, step?.unblock]) };
 }
 

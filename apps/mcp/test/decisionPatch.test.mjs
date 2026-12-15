@@ -57,3 +57,10 @@ test("an older sheet can record approval without adding waiting_on", () => {
   assert.throws(() => decisionPatch({ ...args, csv: csv.replace(",link", ",notes") }), /columns/);
   assert.throws(() => decisionPatch({ ...args, csv: csv.slice(0, -1) }), /Malformed/);
 });
+
+test("a failed verification cannot gain an approval or clear a hold through a decision", () => {
+  const csv = "id,step,type,state,approvers,approved,link,waiting_on\na,Review,verification,failed,Cal,,,Finance";
+  const input = { ...decision, csv, nextWaitingOn: "" };
+  assert.throws(() => decisionPatch(input), /requires repair/);
+  assert.throws(() => decisionPatch({ ...input, principal: null }), /requires repair/);
+});

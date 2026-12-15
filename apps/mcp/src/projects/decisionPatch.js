@@ -1,5 +1,5 @@
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
-import { currentSteps, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
+import { currentSteps, isFailedVerification, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
 
 const DECISION_ID = /^d-[0-9a-f]{64}$/;
 
@@ -80,6 +80,7 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
   const { head, target, rowIndex } = decisionRow(csv, step);
   const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
   if (!active) throw new Error("Expected one active lifecycle step ID");
+  if (isFailedVerification(active)) throw new Error("Failed verification requires repair");
   const read = (name) => target.cells[head.indexOf(name)];
   if (active.waitingOn !== waitingOn) throw new Error("Lifecycle waiting_on mismatch");
 

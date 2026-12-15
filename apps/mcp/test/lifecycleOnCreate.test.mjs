@@ -316,3 +316,20 @@ test("the project_ids backfill's id-giving save writes the lifecycle too", async
   assert.match(textOf(done), /^Numbered 1 project/);
   assert.equal(rowsOf(objects.get("projects/old/lifecycle.csv").text)[0].state, "active");
 });
+
+test("a new project cannot inherit a parent project's outstanding hold", () => {
+  const copy = lifecycleCopy("id,step,waiting_on,approvers,state\nbrief,Brief,Previous owner,Reviewer,blocked\n");
+  const [row] = parseSheet(copy).rows;
+  assert.equal(row.waiting_on, "");
+  assert.equal(row.approvers, "Reviewer");
+});
+
+test("verification copies an explicit repair owner only for the new builder", () => {
+  const template = "id,step,type,owner\nbrief,Brief,blocking,project owner\nqa,QA,verification,project owner\n";
+  const rows = parseSheet(lifecycleCopy(template, { owner: "Lead", builder: "Engineer" })).rows;
+  assert.equal(rows[0].owner, "Lead");
+  assert.equal(rows[1].builder, "Engineer");
+  assert.equal(rows[1].owner, "Lead");
+  const next = parseSheet(lifecycleCopy(lifecycleCopy(template, { builder: "Engineer" }))).rows;
+  assert.equal(next[1].builder, "");
+});

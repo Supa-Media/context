@@ -9,6 +9,7 @@ const quietReviewSkips = new Set([
   "Lifecycle decision access refused",
   "Lifecycle decision sheet unavailable",
   "Missing explicit active lifecycle gate",
+  "Failed verification requires repair",
   "Policy unavailable",
 ]);
 

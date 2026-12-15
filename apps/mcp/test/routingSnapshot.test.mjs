@@ -23,3 +23,13 @@ test("routing snapshot rejects missing and duplicate step ids", () => {
   assert.throws(() => routingSnapshot("id,step\n,Work\n"), /missing step id/);
   assert.throws(() => routingSnapshot("id,step\nx,Work\nx,Again\n"), /duplicate step id/);
 });
+
+test("failed verification routes repair to the builder while retaining independent waits", () => {
+  const csv =
+    "id,step,type,owner,builder,approvers,approved,state,waiting_on\n" +
+    "verify,Verify,verification,Reviewer,Builder,QA; Security,QA,failed,Security\n";
+  assert.deepEqual(routingSnapshot(csv), [
+    { step: "verify", owner: "Builder", waitingOn: "Security", approvers: [] },
+  ]);
+  assert.equal(routingSnapshot(csv.replace("Reviewer,Builder", "Reviewer,"))[0].owner, "Reviewer");
+});

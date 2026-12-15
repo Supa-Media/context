@@ -23,7 +23,8 @@ const hints = new Map([
   ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
   ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
-  ["Evidence required", "Include concrete evidence or a blocker and owner in a quoted argument of at least eight characters. Keep the current claim."],
+  ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
+  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "Context record reference". Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
   ["Unknown command", "Use work overview, list, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
@@ -112,6 +113,13 @@ function ordered(state) {
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
     .sort((a, b) => rank(a) - rank(b) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+}
+
+function validDeadline(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z)?$/.exec(value);
+  if (!match) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
 }
 
 export async function work(dir, call, [action, id, ...words]) {
@@ -244,6 +252,11 @@ export async function work(dir, call, [action, id, ...words]) {
   if (["verified", "blocked", "retry"].includes(action)) {
     if (state.jobs[id]?.status !== "claimed") throw Error("No claim");
     if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
+    if (action === "blocked") {
+      const [owner, condition, deadline, reference] = words.map(word => word.trim());
+      if (words.length !== 4 || !owner || !condition || !reference ||
+          !validDeadline(deadline)) throw Error("Blocker required");
+    }
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     state.jobs[id] = { status: action, evidence: hash(evidence) };

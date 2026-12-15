@@ -67,8 +67,9 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
     },
     filesUnder: (prefix) => [...PEOPLE.keys()].filter((path) => path.startsWith(prefix)).map((path) => ({ path })),
   };
+  const properties = new Map(PEOPLE);
   const facts = {
-    props: ({ paths }) => ({ props: paths.filter((path) => PEOPLE.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: PEOPLE.get(path) }) })) }),
+    props: ({ paths }) => ({ props: paths.filter((path) => properties.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: properties.get(path) }) })) }),
   };
   const now = () => clock;
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
@@ -84,7 +85,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
     files.set(path, text);
     return watch.saved({ path, text });
   };
-  return { sql, transact, inbox, watch, save, files, rows, flag, tick: (ms) => (clock += ms) };
+  return { sql, transact, inbox, watch, save, files, rows, flag, properties, tick: (ms) => (clock += ms) };
 }
 
 const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
@@ -570,4 +571,51 @@ test("retiring indexed runner quotes prevents bootstrap and outstanding retries 
   assert.equal(bootstrapDocs(store, NOW), 2);
   inbox.states.run();
   assert.deepEqual([...new Set(calls)].sort(), ["beta", "workhorse"]);
+});
+
+test("parked project suspends existing and stale lifecycle asks; resume reads the current sheet", { skip }, () => {
+  const { inbox, watch, save, files, properties, rows } = world({ pinned: true });
+  const about = "projects/inbox-steps/about.md";
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Unrouted,,active,,,,"));
+  const noteId = rows.byPath(SHEET).noteId;
+  inbox.add({ bot: "urkel", noteId, note: SHEET, kind: "doc", thread: "lifecycle:brief", threadKey: "lifecycle:brief", ask: true });
+  assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1);
+  properties.set(about, { status: " Deferred " });
+  watch.treeChanged({ paths: [about] });
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+  assert.deepEqual(keys(inbox.check("urkel")), []);
+  assert.deepEqual(watch.pinnedIn("steve-jobs", noteId), []);
+  assert.deepEqual(watch.unknown(), []);
+  save(sheet("review,Review,blocking,Workhorse,,,active,,,,"));
+  assert.deepEqual(keys(inbox.check("workhorse")), []);
+  assert.deepEqual(watch.stale(), []);
+  properties.set(about, { status: "active" });
+  assert.deepEqual(watch.stale((path) => path === about), [], "seeing the project note does not grant access to the sheet");
+  assert.deepEqual(watch.stale((path) => path === SHEET), [SHEET], "sheet access controls discovery after resume");
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:review"]);
+});
+
+test("the stale sweep retires already-indexed lifecycle asks when the project park was missed", { skip }, () => {
+  const { inbox, watch, save, properties } = world();
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,,,active,,,,"));
+  properties.set("projects/inbox-steps/about.md", { status: "parked" });
+  assert.deepEqual(watch.stale(), []);
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+});
+
+test("park wording outside an explicit folder-project status leaves the lifecycle open", { skip }, () => {
+  const { inbox, watch, save, properties } = world();
+  const active = sheet("work,Do the work,blocking,Steve Jobs,,,active,,,,");
+  const about = "projects/inbox-steps/about.md";
+  const solo = "projects/solo.lifecycle.csv";
+  properties.set(about, { status: "parked pending review" });
+  properties.set("projects/solo.md", { status: "parked" });
+  save(active);
+  save(active, solo);
+  assert.equal(inbox.check("steve-jobs").length, 2);
+  properties.set(about, { status: "parked" });
+  watch.treeChanged({ paths: [about] });
+  assert.deepEqual(inbox.check("steve-jobs").map((ask) => ask.note), [solo]);
 });

@@ -1,8 +1,9 @@
+import { noteProperties } from "../lists/properties.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { callToolForSession } from "../tools/session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
-import { currentSteps, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
+import { currentSteps, isFailedVerification, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
 import { decisionPatch, decisionRow } from "./decisionPatch.js";
 import { projectRootsOf } from "./projectIds.js";
 
@@ -48,6 +49,12 @@ async function readDecisionSheet({ store, session, project }) {
   );
   const visible = sheets.filter(Boolean);
   if (visible.length !== 1) throw new Error("Lifecycle decision sheet unavailable");
+  const frontPath = visible[0].path.replace(/lifecycle\.csv$/, "about.md");
+  const front = await readNoteForGateway(store, session.scope, frontPath);
+  if (!front.isError && front.opened?.path === frontPath) {
+    const status = noteProperties(front.opened.text)?.status;
+    if (typeof status === "string" && /^(parked|deferred)$/i.test(status.trim())) throw new Error("Lifecycle decision sheet unavailable");
+  }
   return visible[0];
 }
 
@@ -57,6 +64,7 @@ export async function requireDecisionAccess(input) {
 
 function activeGate(csv, step, decision) {
   const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
+  if (active && isFailedVerification(active)) throw new Error("Failed verification requires repair");
   if (!active?.approvers.includes(decision) || active.approved.includes(decision))
     throw new Error("Missing explicit active lifecycle gate");
   return active;
@@ -100,6 +108,7 @@ export async function decisionWriteback({ store, session, proposal, evidence, id
     const owner = plainName(active?.owner);
     const clear =
       active?.waitingOn === "" &&
+      !isFailedVerification(active) &&
       active.approvers.includes(decision) &&
       active.approvers.every((name) => active.approved.includes(name)) &&
       approved.some((name) => plainName(name).toLowerCase() === plainName(decision).toLowerCase());

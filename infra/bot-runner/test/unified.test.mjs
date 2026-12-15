@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
-import { promptOf, runCommand } from "../src/scripts.js";
+import { helperAgentsOf, promptOf, runCommand } from "../src/scripts.js";
 
 function setup(t, items, projects = []) {
   const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
@@ -44,10 +44,52 @@ test("22 items, two signals, all pages classified, duplicate claims rejected and
   await invoke("verified", id, "verified test report");
   for (const item of list.slice(1)) {
     await invoke("claim", item.claim);
-    await invoke("blocked", item.claim, "owner approval recorded in thread");
+    await invoke("blocked", item.claim, "release-owner", "Publish a signed test report", "2027-01-15", "owner approval recorded in thread");
   }
   assert.equal(await invoke("end"), "idle");
   assert.equal(existsSync(join(dir, "continue")), false);
+});
+
+test("a blocker needs an owner, resolution condition, valid deadline and durable evidence", async (t) => {
+  const { invoke } = setup(t, [{ kind: "doc", note: "project.md" }]);
+  await invoke("start");
+  const [row] = await invoke("list");
+  await invoke("claim", row.claim);
+  for (const args of [
+    ["waiting on a review"],
+    ["", "Upload fix", "2027-01-15", "project.md#qa"],
+    ["builder", " ", "2027-01-15", "project.md#qa"],
+    ["builder", "Upload fix", "soon", "project.md#qa"],
+    ["builder", "Upload fix", "2027-02-30", "project.md#qa"],
+    ["builder", "Upload fix", "2027-02-30T18:30:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T24:00:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T25:30:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T18:60:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T18:30:00", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T18:30:00-05:00", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15"],
+  ]) {
+    await assert.rejects(invoke("blocked", row.claim, ...args), /Blocker required/);
+    assert.equal((await invoke("claimed"))[0].claim, row.claim);
+  }
+  assert.equal(await invoke("blocked", row.claim, "builder", "Upload fix", "2027-01-15T18:30:00.125Z", "project.md#qa"), "blocked");
+});
+
+test("all harness paths carry lifecycle handling rules", () => {
+  for (const unified of [true, false]) {
+    for (const prompt of [
+      promptOf({ unified }),
+      JSON.parse(helperAgentsOf("Worker", unified)).helper.prompt,
+    ]) {
+      assert.match(prompt, /failed QA.*builder.*findings/i);
+      assert.match(prompt, /retest.*fix/i);
+      assert.match(prompt, /explicit objection.*mandatory/i);
+      assert.match(prompt, /FYI.*approval/i);
+      assert.match(prompt, /silence.*approval/i);
+      assert.match(prompt, /owner.*resolution condition.*deadline/i);
+      assert.match(prompt, /YYYY-MM-DDTHH:mm:ssZ/);
+    }
+  }
 });
 
 test("withdrawal before expiry skips the model, urgent arrivals refresh, late signals survive a partial read", async (t) => {
@@ -141,7 +183,7 @@ test("an empty signal inbox accounts for untouched owner projects before reporti
   await invoke("refresh", "--overview");
   await invoke("claim", owner.claim, ask.claim);
   await invoke("verified", owner.claim, "verified source outcome");
-  await invoke("blocked", ask.claim, "approval needed from owner");
+  await invoke("blocked", ask.claim, "release-owner", "Publish a signed test report", "2027-01-15", "approval needed from owner");
   assert.equal(await wait(), "pending: 0 actionable, 0 review unclaimed; 1 held claim");
   await invoke("verified", held.claim, "verified project review");
   assert.equal(await wait(), "quiet");
@@ -298,7 +340,7 @@ test("helper limit accepts 1 through 12 and falls back to six for invalid values
       for (const row of rows.slice(0, limit)) await invoke("claim", row.claim);
       await assert.rejects(invoke("claim", rows[limit].claim), /Helper limit/);
       assert.equal((await invoke("claimed")).length, limit);
-      await invoke("blocked", rows[0].claim, "waiting on owner");
+      await invoke("blocked", rows[0].claim, "release-owner", "Publish a signed test report", "2027-01-15", "waiting on owner");
       await invoke("claim", rows[limit].claim);
     });
   }
