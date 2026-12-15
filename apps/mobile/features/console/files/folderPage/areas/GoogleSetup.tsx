@@ -299,6 +299,22 @@ export function GoogleApproval({
   const [message, say] = useState("");
   const [ended, end] = useState(false);
   const [busy, wait] = useState(false);
+  const [ready, allow] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    say("Checking sign-in…");
+    void request({bot, loginId, harness: "antigravity", op: "login-finish"})
+      .then(reply => {
+        if (!live) return;
+        if (reply.state === "pending") { allow(true); say(""); return; }
+        if (reply.error) { say(reply.error); return; }
+        end(true);
+        say(reply.state === "connected" ? "Google account verified. Return to your conversation." : "This link expired or was declined. Request a new sign-in.");
+      })
+      .catch(() => { if (live) say("Couldn’t check Google sign-in."); });
+    return () => { live = false; };
+  }, [attempt, bot, loginId, request]);
   async function submit(cancel: boolean) {
     if (busy) return;
     wait(true);
@@ -313,7 +329,8 @@ export function GoogleApproval({
       error: "Couldn’t verify sign-in. Check its status in your conversation.",
     }));
     wait(false);
-    end(true);
+    if (reply.error || reply.state === "pending") allow(false);
+    else end(true);
     say(
       reply.error ??
         (reply.state === "connected"
@@ -328,8 +345,13 @@ export function GoogleApproval({
   return (
     <View style={{ gap: space.x3 }}>
       <Note>Google Antigravity · {bot}</Note>
-      {busy || ended ? (
-        <Note>{busy ? "Verifying…" : message}</Note>
+      {busy || ended || !ready ? (
+        <>
+          <Note>{busy ? "Verifying…" : message}</Note>
+          {!busy && !ended && message !== "Checking sign-in…" ? (
+            <TextLink label="Check status" onPress={() => retry(n => n + 1)} />
+          ) : null}
+        </>
       ) : (
         <>
           <TextField
