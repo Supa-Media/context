@@ -15,6 +15,8 @@ export type AuthorityLink = {
   areas: string[];
   actions: string[];
   exclusions?: string[];
+  source?: string;
+  grantor?: string;
   expiresAt?: number | string | null;
 };
 export type Rule = { project: string; step: string; area: string; decision: string };
@@ -59,7 +61,8 @@ export type Vote = {
 };
 export type Request =
   | { action: "chart" }
-  | { action: "read" | "retry"; id: string }
+  | { action: "read"; id: string }
+  | { action: "retry"; id: string; expectedVersion: number }
   | ({ action: "vote" } & Vote)
   | ({ action: "open" } & Rule)
   | { action: "configure"; chart: Chart; expectedVersion: number };

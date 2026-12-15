@@ -121,7 +121,10 @@ test("vacancy is previewed before submitting the proposed chart", () => {
   const press = (label: string) => {
     const control = Array.from(
       host.querySelectorAll<HTMLElement>('[role="button"],[role="radio"]'),
-    ).find((item) => item.textContent === label);
+    ).find(
+      (item) =>
+        item.textContent === label || item.getAttribute("aria-label") === label,
+    );
     if (!control) throw new Error(`Missing control: ${label}`);
     act(() => control.click());
   };
@@ -130,7 +133,7 @@ test("vacancy is previewed before submitting the proposed chart", () => {
       createElement(PositionEditor, { chart, busy: false, onSave: save }),
     ),
   );
-  press("lead");
+  press("lead. human-id · No reporting parent · lead");
   press("Vacate position");
   press("Preview position");
   expect(host.textContent).toContain("Occupant · Vacant");
@@ -144,6 +147,65 @@ test("vacancy is previewed before submitting the proposed chart", () => {
         chart.positions[1],
       ],
     }),
+  );
+  act(() => root.unmount());
+});
+
+test("reporting parent choices distinguish repeated position titles", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const withAssistants = {
+    ...chart,
+    positions: [
+      ...chart.positions,
+      {
+        id: "assistant-taylor",
+        title: "Executive assistant",
+        actor: "Taylor",
+        kind: "human",
+        areas: [],
+      },
+      {
+        id: "assistant-casey",
+        title: "Executive assistant",
+        actor: "Casey",
+        kind: "human",
+        areas: [],
+      },
+    ],
+  };
+  const press = (selector: string) => {
+    const control = host.querySelector<HTMLElement>(selector);
+    if (!control) throw new Error(`Missing control: ${selector}`);
+    act(() => control.click());
+  };
+  act(() =>
+    root.render(
+      createElement(PositionEditor, {
+        chart: withAssistants,
+        busy: false,
+        onSave: jest.fn(),
+      }),
+    ),
+  );
+  press('[aria-label="bot. bot-id · Reports to lead · bot"]');
+  const button = Array.from(
+    host.querySelectorAll<HTMLElement>('[role="button"]'),
+  ).find((control) => control.textContent === "Choose reporting parent");
+  expect(button).toBeDefined();
+  act(() => button?.click());
+  const picker = '[role="radiogroup"][aria-label="Reporting parent"]';
+  expect(
+    host.querySelector(
+      `${picker} [aria-label="Executive assistant. Taylor · No reporting parent · assistant-taylor"]`,
+    ),
+  ).not.toBeNull();
+  press(
+    `${picker} [aria-label="Executive assistant. Casey · No reporting parent · assistant-casey"]`,
+  );
+  expect(host.querySelector(picker)).toBeNull();
+  expect(host.textContent).toContain(
+    "Reporting parent · Executive assistant · assistant-casey",
   );
   act(() => root.unmount());
 });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { TextField } from "../../../design/components/Input";
+import { ChoiceGroup, TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { space } from "../../../design/tokens";
@@ -158,6 +158,8 @@ export function PositionEditor({
   const [draft, setDraft] = useState<PositionDraft>(blank);
   const [checked, setChecked] = useState(false);
   const [selectingNew, setSelectingNew] = useState(false);
+  const [choosingPosition, setChoosingPosition] = useState(true);
+  const [choosingParent, setChoosingParent] = useState(false);
   const patch = (values: Partial<PositionDraft>) => {
     setChecked(false);
     setDraft((current) => ({ ...current, ...values }));
@@ -165,6 +167,8 @@ export function PositionEditor({
   const select = (position: Position | null) => {
     setChecked(false);
     setSelectingNew(position === null);
+    setChoosingPosition(false);
+    setChoosingParent(false);
     setEditing(position?.id ?? null);
     setDraft(
       position
@@ -181,9 +185,26 @@ export function PositionEditor({
     );
   };
   const result = checked ? proposePosition(chart, editing, draft) : null;
+  const byId = new Map(
+    chart.positions.map((position) => [position.id, position]),
+  );
+  const positionChoice = (position: Position) => {
+    const manager = position.parent ? byId.get(position.parent) : undefined;
+    return {
+      value: position.id,
+      label: positionName(position),
+      detail: [
+        position.actor || "Vacant",
+        manager ? `Reports to ${positionName(manager)}` : "No reporting parent",
+        position.id,
+      ].join(" · "),
+    };
+  };
   const parentLabel = (id: string | null) => {
-    const parent = chart.positions.find((position) => position.id === id);
-    return parent ? positionName(parent) : "No reporting parent";
+    const parent = id === null ? undefined : byId.get(id);
+    return parent
+      ? `${positionName(parent)} · ${parent.id}`
+      : "No reporting parent";
   };
   const old = chart.positions.find((position) => position.id === editing);
   return (
@@ -198,24 +219,23 @@ export function PositionEditor({
         disabled={busy}
         onPress={() => select(null)}
       />
-      {chart.positions.length > 0 && (
-        <ViewSwitch
-          label="Choose a position to edit"
-          role="radiogroup"
-          wrap
-          disabled={busy}
-          value={editing}
-          options={chart.positions.map((position) => ({
-            value: position.id,
-            label: positionName(position),
-          }))}
-          onChange={(id) =>
-            select(
-              chart.positions.find((position) => position.id === id) ?? null,
-            )
-          }
-        />
-      )}
+      {chart.positions.length > 0 &&
+        (choosingPosition ? (
+          <ChoiceGroup
+            label="Choose a position to edit"
+            disabled={busy}
+            value={editing}
+            options={chart.positions.map(positionChoice)}
+            onChange={(id) => select(byId.get(id) ?? null)}
+          />
+        ) : (
+          <Button
+            label="Choose a position to edit"
+            size="lg"
+            disabled={busy}
+            onPress={() => setChoosingPosition(true)}
+          />
+        ))}
       {(selectingNew || editing !== null) && (
         <>
           {editing === null && (
@@ -263,28 +283,36 @@ export function PositionEditor({
               onPress={() => patch({ actor: "" })}
             />
           )}
-          <Text variant="rowSub">Reporting parent</Text>
+          <Text variant="rowSub">
+            Reporting parent · {parentLabel(draft.parent)}
+          </Text>
           <Button
-            label="No reporting parent"
-            kind="quiet"
+            label={
+              choosingParent
+                ? "Close reporting parent picker"
+                : "Choose reporting parent"
+            }
             size="lg"
-            disabled={busy || draft.parent === null}
-            onPress={() => patch({ parent: null })}
-          />
-          <ViewSwitch
-            label="Reporting parent"
-            role="radiogroup"
-            wrap
             disabled={busy}
-            value={draft.parent}
-            options={chart.positions
-              .filter((position) => position.id !== editing)
-              .map((position) => ({
-                value: position.id,
-                label: positionName(position),
-              }))}
-            onChange={(parent) => patch({ parent })}
+            onPress={() => setChoosingParent(!choosingParent)}
           />
+          {choosingParent && (
+            <ChoiceGroup
+              label="Reporting parent"
+              disabled={busy}
+              value={draft.parent ?? ""}
+              options={[
+                { value: "", label: "No reporting parent" },
+                ...chart.positions
+                  .filter((position) => position.id !== editing)
+                  .map(positionChoice),
+              ]}
+              onChange={(parent) => {
+                patch({ parent: parent || null });
+                setChoosingParent(false);
+              }}
+            />
+          )}
           <TextField
             label="Area paths (one per line)"
             value={draft.areas}

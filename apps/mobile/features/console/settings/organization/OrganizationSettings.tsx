@@ -22,13 +22,23 @@ import {
 } from "./projectAuthority";
 
 const phoneButtons = { size: "lg", fill: false } as const;
-const emptyChart: Chart = { positions: [], links: [], rules: [], authorizedHumans: {} };
+const emptyChart: Chart = {
+  positions: [],
+  links: [],
+  rules: [],
+  authorizedHumans: {},
+};
 
 export function OrganizationSettings({ context }: { context: ConsoleContext }) {
+  return <WorkspaceOrganizationSettings key={JSON.stringify([context.id, context.slug])} context={context} />;
+}
+
+function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext }) {
   const mint = useConsoleGrant();
   const compact = useWindowDimensions().width < 880;
   const [focusedDetail, setFocusedDetail] = useState(false);
   const [organization, setOrganization] = useState<Organization | null>(null);
+  const [needsReload, setNeedsReload] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const [editingPositions, setEditingPositions] = useState(false);
   const [lookup, setLookup] = useState(false);
@@ -40,7 +50,7 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
   const [draft, setDraft] = useState<{ text: string; version: number } | null>(null);
 
   const run = useCallback(
-    async (request: Request) => {
+    async (request: Request, refreshChart = false) => {
       if (pending.current) return;
       pending.current = true;
       setBusy(true);
@@ -55,13 +65,8 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
             token: async (refresh) =>
               (await mint({ workspaceId: context.id as Id<"workspaces"> }, refresh)).accessToken,
           });
-        let body = await send(request);
-        if (request.action === "open" && typeof body.id === "string") {
-          setCode(body.id);
-          body = await send({ action: "read", id: body.id });
-        }
-        if (request.action === "chart" || request.action === "configure") {
-          const next = body as unknown as Organization;
+        const acceptChart = (body: unknown) => {
+          const next = body as Organization;
           if (
             !Number.isInteger(next.version) ||
             (next.chart !== null && !Array.isArray(next.chart?.positions))
@@ -69,18 +74,27 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
             throw new Error("The workspace returned an unreadable chart.");
           }
           setOrganization(next);
+        };
+        if (refreshChart) acceptChart(await send({ action: "chart" }));
+        let body = await send(request);
+        if (request.action === "open" && typeof body.id === "string") {
+          setCode(body.id);
+          body = await send({ action: "read", id: body.id });
+        }
+        if (request.action === "chart" || request.action === "configure") {
+          acceptChart(body);
           if (request.action === "configure") setDraft(null);
         } else {
           const next = body as unknown as Review;
           if (typeof next.id !== "string" || !Number.isInteger(next.version) || !next.status) {
             throw new Error("The workspace returned an unreadable review.");
           }
-          setReview((current) => ({
-            ...(current?.id === next.id ? current : {}),
+          setNeedsReload(false);
+          setReview({
             ...next,
             eligible: next.eligible ?? [],
             approved: next.approved ?? [],
-          }));
+          });
           setCode(next.id);
           setOrganization((current) =>
             current === null
@@ -95,7 +109,7 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
         }
       } catch (issue) {
         setError(issue instanceof Error ? issue.message : "The workspace couldn’t complete this request.");
-        if (request.action === "vote") setReview(null);
+        if (request.action === "vote" || request.action === "retry") setNeedsReload(true);
       } finally {
         pending.current = false;
         setBusy(false);
@@ -136,7 +150,11 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
       setError("Enter a chart with positions, links, rules, and reviewers by area.");
       return;
     }
-    void run({ action: "configure", chart: value, expectedVersion: draft.version });
+    void run({
+      action: "configure",
+      chart: value,
+      expectedVersion: draft.version,
+    });
   };
 
   const transferArea = (area: string, destination: string) => {
@@ -158,7 +176,9 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
           ...(movedMetrics.length === 0
             ? {}
             : position.id === destination
-              ? { metrics: [...new Set([...(position.metrics ?? []), ...movedMetrics])] }
+              ? {
+                  metrics: [...new Set([...(position.metrics ?? []), ...movedMetrics])],
+                }
               : position.id === source.id
                 ? { metrics: [] }
                 : {}),
@@ -238,7 +258,10 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
                         label="Edit chart JSON"
                         disabled={busy}
                         onPress={() =>
-                          setDraft({ text: JSON.stringify(chart, null, 2), version: organization.version })
+                          setDraft({
+                            text: JSON.stringify(chart, null, 2),
+                            version: organization.version,
+                          })
                         }
                       />
                     )}
@@ -280,7 +303,13 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
                     disabled={busy}
                     onPress={() => {
                       setReview(null);
-                      void run({ action: "open", project, step, area, decision });
+                      void run({
+                        action: "open",
+                        project,
+                        step,
+                        area,
+                        decision,
+                      });
                     }}
                   />
                 ))}
@@ -313,22 +342,39 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
               </>
             )}
             {review !== null && (
-              <View style={{ width: "100%", maxWidth: 600, alignSelf: "center", gap: space.x4 }}>
+              <View
+                style={{
+                  width: "100%",
+                  maxWidth: 600,
+                  alignSelf: "center",
+                  gap: space.x4,
+                }}
+              >
                 <Button
                   label="Close review"
+                  size="lg"
                   disabled={busy}
                   style={{ alignSelf: "flex-start" }}
                   onPress={() => setReview(null)}
                 />
                 <ApprovalReview
-                  key={`${organization.version}:${review.id}:${review.version}`}
+                  key={`${organization.version}:${review.id}:${review.version}:${needsReload}`}
                   review={review}
                   own={organization.myPositions ?? []}
-                  authorizedHumans={chart.authorizedHumans[review.area] ?? []}
+                  chart={chart}
+                  chartVersion={organization.version}
+                  needsReload={needsReload}
+                  onReload={() => void run({ action: "read", id: review.id }, true)}
                   name={name}
                   busy={busy}
                   onVote={(vote) => void run({ action: "vote", ...vote })}
-                  onRetry={() => void run({ action: "retry", id: review.id })}
+                  onRetry={() =>
+                    void run({
+                      action: "retry",
+                      id: review.id,
+                      expectedVersion: review.version,
+                    })
+                  }
                 />
               </View>
             )}

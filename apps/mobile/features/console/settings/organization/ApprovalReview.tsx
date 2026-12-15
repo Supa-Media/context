@@ -6,9 +6,10 @@ import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { space } from "../../../design/tokens";
-import { approvalVote, type Confirmation, type Review, type Vote } from "./projectAuthority";
+import { approvalVote, type Chart, type Confirmation, type Review, type Vote } from "./projectAuthority";
 
 const reasonText: Record<string, string> = {
+  human_ruling: "Decided by a direct human ruling.",
   conflicting_rulings: "Human rulings conflict.",
   conflicting_votes: "Agent votes conflict.",
   declined: "An agent declined the request.",
@@ -27,7 +28,10 @@ const deliveryText: Record<string, string> = {
 export function ApprovalReview({
   review,
   own,
-  authorizedHumans,
+  chart,
+  chartVersion,
+  needsReload,
+  onReload,
   name,
   busy,
   onVote,
@@ -35,7 +39,10 @@ export function ApprovalReview({
 }: {
   review: Review;
   own: string[];
-  authorizedHumans: string[];
+  chart: Chart;
+  chartVersion: number;
+  needsReload: boolean;
+  onReload: () => void;
   name: (id: string) => string;
   busy: boolean;
   onVote: (vote: Vote) => void;
@@ -45,13 +52,34 @@ export function ApprovalReview({
   const [reason, setReason] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const open = review.status === "pending" || review.status === "escalate" || review.status === "blocked";
-  const eligible = authorizedHumans.filter((id) => own.includes(id));
+  const eligible = chart.positions
+    .filter(
+      ({ id, kind, actor }) =>
+        kind === "human" && actor && own.includes(id) && chart.authorizedHumans[review.area]?.includes(id),
+    )
+    .map(({ id }) => id);
+  const delegations = chart.links.filter(
+    (link) => link.areas.includes(review.area) && link.actions.includes(review.decision),
+  );
   const vote =
     confirmation === null ? null : approvalVote({ ...review, eligible, approved: [] }, confirmation, reason);
   const actions = position !== null && eligible.includes(position) && open;
+  if (needsReload) {
+    return (
+      <View style={{ gap: space.x3 }}>
+        <Text variant="paneTitle" role="heading" aria-level={1}>
+          Approval review
+        </Text>
+        <Button label="Reload review" size="lg" disabled={busy} onPress={onReload} />
+      </View>
+    );
+  }
   return (
     <View style={{ gap: space.x3 }}>
-      <Text variant="rowTitle">{review.subject || review.decision}</Text>
+      <Text variant="rowSub">Approval review</Text>
+      <Text variant="paneTitle" role="heading" aria-level={1}>
+        {review.subject || review.decision}
+      </Text>
       {!!review.subject && <Text variant="rowSub">Decision · {review.decision}</Text>}
       <Text variant="rowSub">Project · {review.project}</Text>
       <Text variant="rowSub">Step · {review.step}</Text>
@@ -78,16 +106,57 @@ export function ApprovalReview({
           {name(item.position)} · {item.outcome === "approve" ? "Approved" : "Declined"} · {item.reason}
         </Text>
       ))}
+      <View style={{ gap: space.x2 }}>
+        <Text variant="rowTitle" role="heading" aria-level={2}>
+          Decision authority
+        </Text>
+        <Text variant="rowSub">
+          Scope · {review.area} · {review.decision}
+        </Text>
+        <Text variant="rowSub">
+          Chart version · {chartVersion} · Review version {review.version}
+        </Text>
+        {eligible.length > 0 && <Text variant="rowSub">Direct human ruling · Workspace chart reviewers</Text>}
+      </View>
+      {delegations.length > 0 && (
+        <View style={{ gap: space.x2 }}>
+          <Text variant="rowTitle" role="heading" aria-level={2}>
+            Delegations recorded on the chart
+          </Text>
+          {delegations.map((link) => (
+            <View key={JSON.stringify([link.from, link.to])} style={{ gap: space.x1 }}>
+              <Text variant="rowSub">
+                {name(link.from)} acts for {name(link.to)}
+              </Text>
+              <Text variant="rowSub">
+                Grant scope · {link.areas.join(", ")} · {link.actions.join(", ")}
+              </Text>
+              <Text variant="rowSub">Exclusions · {link.exclusions?.join(", ") || "None listed"}</Text>
+              <Text variant="rowSub">
+                Source · {link.source || "Workspace chart"}
+                {link.grantor ? ` · Grantor ${link.grantor}` : ""}
+              </Text>
+              <Text variant="rowSub">
+                Expires ·{" "}
+                {link.expiresAt == null ? "No expiry listed" : new Date(link.expiresAt).toLocaleString()}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
       {open && eligible.length === 0 && (
         <Text variant="rowSub">An eligible reviewer can decide this request.</Text>
       )}
       {open && eligible.length > 0 && (
         <>
-          <Text variant="rowTitle">Acting position</Text>
+          <Text variant="rowTitle" role="heading" aria-level={2}>
+            Acting position
+          </Text>
           <ViewSwitch
             label="Acting position"
             role="radiogroup"
             wrap
+            style={{ minHeight: 44 }}
             value={position}
             options={eligible.map((value) => ({ value, label: name(value) }))}
             disabled={busy}
@@ -103,13 +172,28 @@ export function ApprovalReview({
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.x2 }}>
           <Button
             label="Approve"
+            kind="primary"
+            size="lg"
             disabled={busy}
-            onPress={() => setConfirmation({ version: review.version, position, outcome: "approve" })}
+            onPress={() =>
+              setConfirmation({
+                version: review.version,
+                position,
+                outcome: "approve",
+              })
+            }
           />
           <Button
             label="Decline"
+            size="lg"
             disabled={busy}
-            onPress={() => setConfirmation({ version: review.version, position, outcome: "decline" })}
+            onPress={() =>
+              setConfirmation({
+                version: review.version,
+                position,
+                outcome: "decline",
+              })
+            }
           />
         </View>
       )}
@@ -133,6 +217,7 @@ export function ApprovalReview({
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.x2 }}>
             <Button
               kind="primary"
+              size="lg"
               label={vote.outcome === "approve" ? "Confirm approval" : "Confirm decline"}
               disabled={busy}
               onPress={() => {
@@ -140,15 +225,15 @@ export function ApprovalReview({
                 onVote(vote);
               }}
             />
-            <Button label="Cancel" disabled={busy} onPress={() => setConfirmation(null)} />
+            <Button label="Cancel" size="lg" disabled={busy} onPress={() => setConfirmation(null)} />
           </View>
         </>
       )}
       {(review.delivery === "pending" || review.delivery === "queued") && (
-        <Button label="Retry delivery" disabled={busy} onPress={onRetry} />
+        <Button label="Retry delivery" size="lg" disabled={busy} onPress={onRetry} />
       )}
       {review.status === "pending" && (
-        <Button label="Check for escalation" disabled={busy} onPress={onRetry} />
+        <Button label="Check for escalation" size="lg" disabled={busy} onPress={onRetry} />
       )}
     </View>
   );

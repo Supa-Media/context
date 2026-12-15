@@ -10,6 +10,8 @@ import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useFlagWhereConnected } from "../../flags/useFlag";
 import { OrganizationSettings } from "./organization/OrganizationSettings";
+import { organizationVisible } from "./organization/visibility";
+import { MCP_ENDPOINT } from "../placeholderData";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";
@@ -152,7 +154,7 @@ export function SettingsOverlay({
     current?.kind === "personal" || current?.kind === "shared" ? current.kind : null,
     {
       plugins: showPluginsSection(data),
-      organization: authority && !data.demo && current?.kind === "shared" && current.role !== "visitor",
+      organization: organizationVisible(current, MCP_ENDPOINT, authority, data.demo),
       invitations: (data.invitations?.length ?? 0) > 0,
       premium: (sellingKnowable && selling) || returned !== null,
     },
@@ -343,7 +345,7 @@ const makeStyles = (colors: Colors) =>
     body: { padding: space.x6, paddingBottom: space.x8 },
     inlineBody: { flexGrow: 1, paddingHorizontal: space.x6, paddingTop: space.x6, paddingBottom: space.x8 },
     column: { width: "100%", maxWidth: 600, alignSelf: "center" },
-    organizationColumn: { maxWidth: 940 },
+    organizationColumn: { maxWidth: 1280 },
     back: { alignSelf: "flex-start", marginBottom: space.x4 },
     backGlyph: { color: colors.text2 },
   });
