@@ -134,6 +134,12 @@ const ACTIONS = {
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
   },
   manage: {
+    project_authority: {
+      tool: "project_authority",
+      summary: "Read the authority chart and route project lifecycle decisions.",
+      take: plain,
+      preview: "CONTEXT_AUTHORITY_PREVIEW",
+    },
     move: { tool: "move_note", summary: "Move or rename notes and folders, one or up to 100 in one call (moves: a list); also one note into another workspace.", take: plain },
     move_many: { tool: "move_notes", summary: "Move up to 100 notes at once, all or none (move takes notes and folders together).", take: plain },
     move_folder: { tool: "move_folder", summary: "Move or rename one folder and everything in it (move takes many folders in one call).", take: plain },

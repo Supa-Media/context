@@ -1,0 +1,66 @@
+import { effectivePolicy } from "./decisionDelegation.js";
+import { readDecisionStep, requireDecisionAccess } from "./decisionWriteback.js";
+import { loadDecisionPolicy } from "./decisionPolicy.js";
+import { parsePolicy } from "./approvalPolicy.js";
+import { readRecord } from "./authorityChart.js";
+
+export async function decisionId(proposal) {
+  const { workspace, project, step, revision, decision, chartRevision } = proposal;
+  const bytes = new TextEncoder().encode(JSON.stringify([workspace, project, step, revision, decision, chartRevision]));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return "d-" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Review discovery uses the same lifecycle and policy visibility as opening
+// a gate. Never expose a hidden project's name to another team member.
+export async function chartView(ctx, chart, present) {
+  const { store, session, reader, client, principal } = ctx;
+  const data = chart?.record;
+  const mine = (data?.positions ?? []).filter(
+    (p) => p.kind === (principal.human ? "human" : "bot") && principal.actors.includes(p.actor),
+  );
+  const myPositions = mine.map((p) => p.id);
+  const rules = [],
+    reviews = [];
+  const admin = session.role === "owner" && principal.human;
+  for (const rule of data?.rules ?? []) {
+    try {
+      const { project, step, area, decision } = rule;
+      await requireDecisionAccess({ store, session, project });
+      const { policyMarkdown } = await loadDecisionPolicy({ client, reader, ...rule });
+      rules.push(rule);
+      const { revision } = await readDecisionStep({ store, session, project, step, decision });
+      const id = await decisionId({
+        ...rule,
+        revision,
+        workspace: session.workspaceId,
+        chartRevision: String(chart.version),
+      });
+      const state = await readRecord(client, id);
+      if (!state) continue;
+      const { route, ballots } = state.record;
+      if (!["pending", "escalate"].includes(route.status)) continue;
+      const policy = effectivePolicy(parsePolicy(policyMarkdown), data.positions, data.links, ctx.now);
+      const positions = mine
+        .filter((p) =>
+          principal.human
+            ? data.authorizedHumans[area].includes(p.id) && (!route.nextHuman || route.nextHuman === p.id)
+            : route.status === "pending" &&
+              ctx.now < state.record.deadline &&
+              policy.eligiblePositions.includes(p.id) &&
+              route.eligible.includes(p.actor) &&
+              !ballots.some((b) => b.actor === p.actor || b.grantId === session.grantId),
+        )
+        .map((p) => p.id);
+      if (positions.length) reviews.push({ ...present(id, state), positions });
+    } catch {
+      // An inaccessible or inactive rule contributes no work to this caller.
+    }
+  }
+  return {
+    chart: data ? (admin ? data : { ...data, rules }) : null,
+    version: chart?.version ?? 0,
+    myPositions,
+    reviews,
+  };
+}

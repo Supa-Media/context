@@ -293,6 +293,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     if (typeof full === "function") return await full();
     return toolText(`Only ${bot}'s own connection checks it in, so this records nothing. ${everything} lists its holder.`);
   }
+  if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
   await sweepLifecycles(store);
   let answer = null;
@@ -302,7 +303,17 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   } catch {
     answer = null;
   }
-  if (work) return workList(boundMail, answer, hold);
+  if (work) {
+    let reviews = [];
+    if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
+      try {
+        reviews = await store.projectDecisionReviews?.(boundMail) ?? [];
+      } catch {
+        // Authority availability has no bearing on ordinary inbox work.
+      }
+    }
+    return workList(boundMail, answer, { ...hold, reviews });
+  }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.

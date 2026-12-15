@@ -45,26 +45,27 @@ export function actionArguments(entry, carrier = carrierOf(entry)) {
  * named to a connection that reads no private notes, exactly as the tool
  * itself is not offered to it.
  */
-function visibleTo(scope, entry) {
+function visibleTo(scope, entry, store) {
+  if (entry.preview && store?.env?.[entry.preview] !== "on") return false;
   return scope === "private" || !PRIVATE_TIER_ONLY_TOOLS.has(entry.tool);
 }
 
 /** Every action of one family the connection at `scope` may be told about, as `[name, entry]`. */
-function actionsOf(family, scope) {
-  return Object.entries(ACTIONS[family] || {}).filter(([, entry]) => visibleTo(scope, entry));
+function actionsOf(family, scope, store) {
+  return Object.entries(ACTIONS[family] || {}).filter(([, entry]) => visibleTo(scope, entry, store));
 }
 
 /** Every action name across the families this scope may see, for `orient about:` and its error. */
-export function actionNames(scope) {
-  return ACTION_FAMILIES.flatMap((family) => actionsOf(family, scope).map(([name]) => name));
+export function actionNames(scope, store) {
+  return ACTION_FAMILIES.flatMap((family) => actionsOf(family, scope, store).map(([name]) => name));
 }
 
 /** The family an action name belongs to, with its entry, or null. */
-export function findAction(name, scope) {
+export function findAction(name, scope, store) {
   for (const family of ACTION_FAMILIES) {
     if (!Object.hasOwn(ACTIONS[family], name)) continue;
     const entry = ACTIONS[family][name];
-    if (visibleTo(scope, entry)) return { family, name, entry };
+    if (visibleTo(scope, entry, store)) return { family, name, entry };
   }
   return null;
 }
@@ -86,8 +87,8 @@ export async function toolsManual(store, scope) {
     return "## Context's tools\n\nThe tool list could not be read just now; try again in a moment.";
   }
   const offeredNames = new Set(offered.map((tool) => tool.name));
-  const families = ACTION_FAMILIES.filter((family) => offeredNames.has(family) && actionsOf(family, scope).length > 0).map((family) => {
-    const lines = actionsOf(family, scope).filter(([, entry]) => !STAFF_ONLY_TOOLS.has(entry.tool) || offeredNames.has(entry.tool)).map(([name, entry]) => {
+  const families = ACTION_FAMILIES.filter((family) => offeredNames.has(family) && actionsOf(family, scope, store).length > 0).map((family) => {
+    const lines = actionsOf(family, scope, store).filter(([, entry]) => !STAFF_ONLY_TOOLS.has(entry.tool) || offeredNames.has(entry.tool)).map(([name, entry]) => {
       const { note } = shapeOf(entry);
       const top = note.length ? `top level: ${note.join(", ")}; ` : "";
       return `  - ${name} — ${entry.summary}\n    ${top}args: ${actionArguments(entry)}`;
@@ -97,7 +98,7 @@ export async function toolsManual(store, scope) {
   // Every tool that carries actions names each one on its own line (Dev, 2026-12-13): search's and fetch's from
   // `searchFetchActions.js`, the three families' from their rows; the most used get a line there too.
   const familyNames = Object.fromEntries(
-    ACTION_FAMILIES.map((family) => [family, actionsOf(family, scope).filter(([, entry]) => !STAFF_ONLY_TOOLS.has(entry.tool) || offeredNames.has(entry.tool)).map(([name]) => name)])
+    ACTION_FAMILIES.map((family) => [family, actionsOf(family, scope, store).filter(([, entry]) => !STAFF_ONLY_TOOLS.has(entry.tool) || offeredNames.has(entry.tool)).map(([name]) => name)])
   );
   const toolActions = (name) => {
     const rows = name === "search" ? SEARCH_ACTIONS : name === "fetch" ? FETCH_ACTIONS : null;

@@ -48,6 +48,9 @@ import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck } from "./serveBotCheck.js";
 import { COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
 
+import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
+
+const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
 /** Tell a tree watcher what changed (`paths: null` is everything); a watcher's failure is never the call's. */
@@ -305,6 +308,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
+    if (DECISION_CALLS.has(op)) return serveDecisionCall(store.decisions, op, fields);
     if (op === "ws.open" && fields.runnerWorkspace) rows.runnerWorkspace(fields.runnerWorkspace);
     const membership = await serveMembersCall(store, op, fields);
     if (membership !== null) return membership;

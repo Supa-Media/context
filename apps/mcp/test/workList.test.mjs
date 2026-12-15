@@ -51,3 +51,29 @@ test("paging is bounded and fails closed when work changes during paging", async
   assert.equal((await read(answer, {}, async () => [])).isError, true);
   assert.equal((await read(null)).isError, true);
 });
+
+test("decision reviews expose a bounded reference and change the work snapshot on a new authority version", async () => {
+  let version = 1;
+  const store = {
+    objectBots: { check: async () => ({ items: [], cursor: 0 }) },
+    projectDecisionReviews: async () => [{
+      id: "decision-id", version, project: "launch", step: "verify",
+      area: "ops", decision: "release", deadline: 1000, evidence: "private evidence",
+    }],
+  };
+  const check = (options = {}) => botCheckAnswer(store, "worker", null, 100, bound, { work: true, ...options });
+  const first = parse(await check());
+  assert.equal(first.tasks.length, 1);
+  const [task] = first.tasks;
+  assert.deepEqual(task.authority, { id: "decision-id", version });
+  assert.equal(task.kind, "decision");
+  assert.equal(task.disposition, "review");
+  assert.equal(task.due, 1000);
+  assert.doesNotMatch(JSON.stringify(task), /private evidence/);
+  version++;
+  const updated = parse(await check({ workSnapshot: first.snapshot }));
+  assert.equal(updated.tasks[0].id, task.id);
+  assert.notEqual(updated.tasks[0].version, task.version);
+  store.projectDecisionReviews = async () => { throw new Error("unavailable"); };
+  assert.deepEqual(parse(await check()).tasks, []);
+});

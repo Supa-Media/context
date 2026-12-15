@@ -34,6 +34,20 @@ add("report_problem", "report_problem", "write.report_problem", { fields: ["mess
 
 for (const [source, target] of Object.entries({ move: "move_note", move_many: "move_notes", move_folder: "move_folder", archive: "archive_note", visibility: "set_visibility", folder_visibility: "set_folder_visibility", encrypt: "set_encryption", suggest_destination: "suggest_destination", share_link: "create_link", revoke_link: "revoke_link", vault_add: "vault_add_link", vault_share: "vault_share_link", vault_view: "vault_view_link", create_workspace: "create_workspace", invite: "invite_member", join: "join_workspace", layout: "apply_layout", connect_google: "connect_google", connect: "connect_app", dream_now: "dream_now", fill_dates: "fill_dates", project_ids: "project_ids", mail_archive: "mail_archive", data_sync: "data_sync", members: "manage_members", username: "manage_username", pair_device: "pair_device", tex_line: "tex_line", area: "set_area" })) add(source === "dream_now" ? "run_context_reflection" : target, target, `manage.${source}`, { destructive: !["suggest_destination", "vault_add", "vault_share", "vault_view", "create_workspace", "invite", "join", "connect_google", "connect", "data_sync"].includes(source), ...(["visibility", "create_workspace"].includes(source) ? { openWorld: true } : {}) });
 entries.find(op => op.name === "run_context_reflection").description = "At the user's request, start Context's Tex reflection process for their personal workspace. It reads their existing Tex conversations and, on its first run, their front page, then updates tex/about.md and records changes in tex/dreams/. It does not collect this client's conversation history or send a message. Owner, plan, concurrent-run and six-hour frequency limits apply.";
+// Only expose the bound principal's operations. Publishing an authority chart
+// and signing a personal ruling require an authenticated first-party session.
+for (const [action, name, required, optional, description] of [
+  ["chart", "read_organization", [], [], "Read the organization chart and your available decision reviews."],
+  ["open", "open_project_decision", ["project", "step", "area", "decision"], [], "Open a review for an existing configured lifecycle gate."],
+  ["read", "read_project_decision", ["id"], [], "Read a visible project decision and its current version."],
+  ["vote", "vote_project_decision", ["id", "position", "outcome", "expectedVersion"], ["reason"], "Cast a vote as the connected bot in an eligible position on this review version. Cannot sign a human ruling."],
+  ["retry", "retry_project_decision", ["id", "expectedVersion"], [], "Recheck a decision deadline or retry an authorized owner notification."],
+]) {
+  add(name, "project_authority", "manage.project_authority", {
+    fixed: { action }, fields: [...required, ...optional], required, description,
+    readOnly: action === "chart" || action === "read", destructive: false,
+  });
+}
 add("set_folder_job", "apply_layout", "manage.folder_job", { fields: ["job", "path", "remove"], destructive: true, description: "Assign an existing folder to a built-in workspace job, create its folder, or remove an optional job assignment. Existing owner permissions apply." });
 const siteOperations = [
   ["get_website_status", "status", [], true],

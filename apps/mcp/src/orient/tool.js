@@ -190,13 +190,13 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   if (about === "pages") return toolText(PAGE_GUIDE);
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
-  const found = findAction(about, scope);
+  const found = findAction(about, scope, store);
   if (found) return toolText(actionManual(found));
   const routed = findSearchFetchAction(about);
   if (routed) return toolText(rowManual(routed));
   return toolError(
     `orient has no "about" value "${about.length > 40 ? `${about.slice(0, 40)}…` : about}". ` +
-      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${[...actionNames(scope), ...SEARCH_ACTIONS.map((row) => row.name), ...FETCH_ACTIONS.map((row) => row.name)].join(", ")}.`
+      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${[...actionNames(scope, store), ...SEARCH_ACTIONS.map((row) => row.name), ...FETCH_ACTIONS.map((row) => row.name)].join(", ")}.`
   );
 }
 

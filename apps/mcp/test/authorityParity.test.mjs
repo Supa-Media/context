@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { actorFor } from "../src/context/identity.js";
+import { APP_ROUTES } from "../src/http/appRoutes.js";
+import { sessionFromPayload } from "../src/session.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { callToolForSession } from "../src/tools/session.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+
+const { DatabaseSync } = await import("node:sqlite").catch(() => ({}));
+const endpoint = "/files/project-authority";
+const gate = { project: "orbit", step: "check", area: "product", decision: "launch" };
+const chart = {
+  positions: [
+    { id: "lead", kind: "human", actor: "u", parent: null, areas: [] },
+    { id: "other", kind: "human", actor: "someone-else", parent: null, areas: [] },
+    { id: "reviewer", kind: "bot", actor: "reviewer-bot", parent: "lead", areas: ["product"] },
+    { id: "backup", kind: "bot", actor: "backup-bot", parent: "lead", areas: [] },
+  ],
+  links: [],
+  authorizedHumans: { product: ["lead", "other"] },
+  rules: [gate],
+};
+const lifecycle = "projects/orbit/lifecycle.csv";
+const policy = "policies/product/launch.md";
+
+function fixture() {
+  const db = new DatabaseSync(":memory:");
+  const sql = {
+    exec(query, ...bindings) {
+      const statement = db.prepare(query);
+      if (/^SELECT|RETURNING/.test(query)) return { toArray: () => statement.all(...bindings) };
+      statement.run(...bindings);
+      return { toArray: () => [] };
+    },
+  };
+  const decisions = workspaceDecisionLedger(sql);
+  const rows = workspaceRows(sql);
+  const env = {
+    CONTEXT_AUTHORITY_PREVIEW: "on",
+    WORKSPACE_STORE: {
+      idFromName: (name) => name,
+      get: () => ({ fetch: (request) => serveWorkspaceStore({ rows, decisions }, request) }),
+    },
+  };
+  let csv = "id,step,state,owner,waiting_on,approvers,approved,link\ncheck,Review,active,Ops,Finance,launch,,\n";
+  let etag = "v1";
+  let hiddenPolicyFor;
+  const sessionFor = (actorUserId, clientId, role = "owner") =>
+    sessionFromPayload(
+      {
+        actorUserId,
+        clientId,
+        grantId: "grant-" + actorUserId,
+        defaultWorkspaceId: "ws",
+        workspaces: [{ workspaceId: "ws", slug: "test", role, kind: "shared" }],
+        scopes: ["context:read", "context:write", "context:private"],
+      },
+      null,
+      "token",
+    );
+  const client = workspaceClient(env, "ws");
+  client.state = async () => ({ home: "object" });
+  client.mail.bound = async ({ grantId, userId }) => {
+    assert.equal(grantId, "grant-" + userId);
+    return { served: true, bots: userId === "review-user" ? [{ bot: "reviewer-bot" }] : [] };
+  };
+  client.rows.lookup = async ({ paths, userId }) => {
+    assert.deepEqual(paths, [policy]);
+    assert.ok(userId);
+    if (userId === hiddenPolicyFor) {
+      return { accessVersion: 1, rows: [{ path: policy, found: false }] };
+    }
+    const key = "notes/policy.md";
+    return {
+      accessVersion: 1,
+      rows: [
+        {
+          path: policy,
+          found: true,
+          key,
+          body: {
+            meta: { key, etag: "p1" },
+            text: `---
+area: product
+decision: launch
+bot_approvals: 2
+eligible_positions: [reviewer, backup]
+allow_proposer_vote: false
+escalate_after: 30m
+---`,
+          },
+        },
+      ],
+    };
+  };
+  function storeFor(session) {
+    return withPrivacyAuthority(
+      {
+        actor: actorFor(session),
+        env,
+        objectReading: { home: "object", workspaceId: "ws", scope: session.scope, userId: session.actorUserId, client },
+        async head(key) {
+          return key === lifecycle ? { etag, size: csv.length } : null;
+        },
+        async get(key) {
+          return key === lifecycle ? { etag, size: csv.length, text: async () => csv } : null;
+        },
+        async put(key, next, options) {
+          if (key !== lifecycle) return { etag: "aux" };
+          assert.equal(options?.onlyIf?.etagMatches, etag);
+          csv = next;
+          etag = "v2";
+          return { etag };
+        },
+      },
+      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] } },
+    );
+  }
+  const owner = sessionFor("u", "context_console");
+  const viewer = sessionFor("viewer", "context_console", "member");
+  const reviewer = sessionFor("review-user", "connector");
+  async function consoleCall(args, session = owner) {
+    const request = new Request("https://mcp.test/@test" + endpoint, {
+      method: "POST",
+      body: JSON.stringify({ workspaceId: "ws", ...args }),
+    });
+    return APP_ROUTES.get(endpoint)(request, storeFor(session), session);
+  }
+  async function mcpCall(args, session = owner) {
+    return callToolForSession(
+      {
+        name: "manage",
+        arguments: { action: "project_authority", args },
+      },
+      storeFor(session),
+      session,
+    );
+  }
+  return {
+    env,
+    consoleCall,
+    mcpCall,
+    viewer,
+    reviewer,
+    sheet: () => csv,
+    hidePolicyFor: (userId) => {
+      hiddenPolicyFor = userId;
+    },
+  };
+}
+
+async function consoleAnswer(response) {
+  assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+  return response.json();
+}
+
+function mcpAnswer(answer) {
+  assert.equal(answer.isError, undefined, answer.content[0].text);
+  return JSON.parse(answer.content[0].text);
+}
+
+test(
+  "manage and console share chart, review state and authenticated vote results",
+  { skip: !DatabaseSync },
+  async () => {
+    const { consoleCall, mcpCall, reviewer, sheet } = fixture();
+    const configuration = await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+    assert.equal(configuration.version, 1);
+    assert.deepEqual(mcpAnswer(await mcpCall({ action: "chart" })), configuration);
+
+    const opened = mcpAnswer(await mcpCall({ action: "open", ...gate }));
+    assert.equal(opened.status, "pending");
+    assert.deepEqual(await consoleAnswer(await consoleCall({ action: "open", ...gate })), opened);
+
+    const ballot = {
+      action: "vote",
+      id: opened.id,
+      expectedVersion: opened.version,
+      position: "lead",
+      outcome: "approve",
+    };
+    const forged = { ...ballot, position: "other" };
+    assert.equal((await consoleCall(forged)).status, 400);
+    assert.equal((await mcpCall(forged)).isError, true);
+    const pending = mcpAnswer(await mcpCall({ ...ballot, position: "reviewer" }, reviewer));
+    assert.equal(pending.status, "pending");
+    assert.ok(pending.version > opened.version);
+    assert.equal((await consoleCall(ballot)).status, 400);
+    assert.equal((await mcpCall(ballot)).isError, true);
+
+    const approved = await consoleAnswer(await consoleCall({ ...ballot, expectedVersion: pending.version }));
+    assert.equal(approved.status, "approved");
+    assert.equal(approved.delivery, "held");
+    assert.match(sheet(), /Finance,launch,launch,/);
+    const read = { action: "read", id: opened.id };
+    assert.deepEqual(mcpAnswer(await mcpCall(read)), approved);
+    assert.deepEqual(await consoleAnswer(await consoleCall(read)), approved);
+  },
+);
+
+test(
+  "both surfaces deny unauthorized approvals and respect the same preview switch",
+  { skip: !DatabaseSync },
+  async () => {
+    const { consoleCall, mcpCall, env, viewer, reviewer } = fixture();
+    await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+    const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
+    const ballot = {
+      action: "vote",
+      id: opened.id,
+      expectedVersion: opened.version,
+      position: "lead",
+      outcome: "approve",
+    };
+    assert.equal((await consoleCall(ballot, viewer)).status, 403);
+    assert.equal((await mcpCall(ballot, viewer)).isError, true);
+    assert.equal((await consoleCall(ballot, reviewer)).status, 403);
+    assert.equal((await mcpCall(ballot, reviewer)).isError, true);
+    assert.equal((await consoleCall({ ...ballot, workspaceId: "wrong" })).status, 409);
+    assert.equal((await mcpCall({ ...ballot, workspaceId: "wrong" })).isError, true);
+
+    env.CONTEXT_AUTHORITY_PREVIEW = "off";
+    assert.equal((await consoleCall({ action: "chart" })).status, 404);
+    assert.match((await mcpCall({ action: "chart" })).content[0].text, /manage has no action "project_authority"/);
+  },
+);
+
+test("a decision ID cannot reveal a review when its policy is hidden", { skip: !DatabaseSync }, async () => {
+  const { consoleCall, mcpCall, viewer, hidePolicyFor } = fixture();
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
+  const args = { action: "read", id: opened.id };
+  assert.deepEqual(mcpAnswer(await mcpCall(args, viewer)), opened);
+  hidePolicyFor(viewer.actorUserId);
+  assert.equal((await consoleCall(args, viewer)).status, 400);
+  assert.equal((await mcpCall(args, viewer)).isError, true);
+  const chartArgs = { action: "chart" };
+  const discovery = await consoleAnswer(await consoleCall(chartArgs, viewer));
+  assert.deepEqual(discovery.chart.rules, []);
+  assert.deepEqual(discovery.reviews, []);
+  assert.deepEqual(mcpAnswer(await mcpCall(chartArgs, viewer)), discovery);
+});
