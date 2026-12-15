@@ -45,6 +45,25 @@ import { execFileSync } from "node:child_process";
 import { resultCommand } from "../src/scripts.js";
 import { errorOf } from "../src/ledger.js";
 
+test("recover only fixed failure codes from terminal events and CLI diagnostics", () => {
+  const run = (events, stderr = "") => {
+    const script = resultCommand()[2].replace('"/tmp/run/out.jsonl"', "0")
+      .replace('read("/tmp/run/err.log")', JSON.stringify(stderr));
+    const raw = execFileSync("bash", ["-c", script], {
+      input: events.map(e => JSON.stringify(e)).join("\n"), encoding: "utf8",
+    });
+    assert.doesNotMatch(raw, /private|example.org/);
+    return JSON.parse(raw).codexFailure;
+  };
+  const failed = {type:"turn.failed",error:{message:"unknown private@example.org"}};
+  const detail = {type:"error",message:"unexpected status 429 private@example.org"};
+  assert.equal(run([detail, failed]), "request-429");
+  assert.equal(run([detail, {type:"turn.completed"}]), undefined);
+  assert.equal(run([detail, {type:"turn.failed",error:{message:"context window exceeded"}}]), "context");
+  assert.equal(run([failed], "ERROR compact HTTP 503 private@example.org"), "compact-503");
+  assert.equal(run([{type:"item.completed",item:detail}, failed]), "other");
+});
+
 test("failed Codex turns disclose only a fixed category, including on a failed inbox refresh", () => {
   const [, , script] = resultCommand();
   for (const [message, expected] of [

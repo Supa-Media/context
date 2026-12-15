@@ -344,10 +344,32 @@ export function pollCommand() {
  * transcript is read from too); the result is its last `result` line.
  */
 export function resultCommand() {
-  const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const o=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
+  const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
-    `console.log(JSON.stringify({modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:o.usage??null,codexFailure:o.type==="turn.failed"?classify(o.error?.message):undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
+    `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
+    `console.log(JSON.stringify({modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:o.usage??null,codexFailure:failure,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
+}
+
+// Runs only inside the container. Never return error text or tool output.
+function terminalFailure(end, events, classify, stderr) {
+  if (end.type !== "turn.failed") return;
+  const fallback = classify(end.error?.message ?? end.error);
+  const generic = new Set(["empty", "other", "unspecified"]);
+  if (!generic.has(fallback)) return fallback;
+  for (let i = events.lastIndexOf(end) - 1; i >= 0; i--) {
+    const event = events[i];
+    if (typeof event?.type === "string" && event.type.startsWith("turn.")) break;
+    if (event?.type !== "error") continue;
+    const code = classify(event.message ?? event.error?.message);
+    if (!generic.has(code) && code !== "retry") return code;
+  }
+  for (const line of stderr().slice(-16384).split("\n").reverse()) {
+    if (!/\bERROR\b/i.test(line)) continue;
+    const code = classify(line);
+    if (!generic.has(code)) return code;
+  }
+  return fallback;
 }
 
 /** JSON lines back to items; anything unreadable is dropped. */
