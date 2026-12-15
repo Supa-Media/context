@@ -31,7 +31,7 @@ function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo 
   };
   const fetchImpl = async (url, init) => {
     assert.equal(url, "https://api.github.com/repos/Supa-Media/context/pulls/42");
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     if (githubUnavailable) throw new Error("GitHub unavailable");
     return Response.json({ state: pullState, number, base: { repo: { full_name: repo } } });
   };

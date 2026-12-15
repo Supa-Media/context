@@ -96,3 +96,13 @@ test("the emulator transform rejects altered classes, migration history, and ser
     assert.throws(() => emulatorProvisionLocal(JSON.stringify(config)));
   }
 });
+
+test("only trusted routing may mark pooled and converted gateway authentication", () => {
+  for (const render of [poolConfig, provisionLocal]) {
+    const config = render(gateway, pr);
+    assert.equal(previewSection(config, "toml").split('POOL_AUTH = "v1"').length, 2);
+    for (const line of ['POOL_AUTH = "v1"', 'binding = "POOL_AUTH"', 'name = "POOL_CONVERTED"']) {
+      assert.throws(() => render(gateway + "\n" + line + "\n", pr));
+    }
+  }
+});

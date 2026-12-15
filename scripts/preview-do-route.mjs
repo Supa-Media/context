@@ -46,6 +46,18 @@ export function routeDeployment({ pull, head, repository, host, existing, truste
   return { ...route, provision: Boolean(previouslyShared && route.mode === "isolated") };
 }
 
+// New previews never inherit staging keys, even when the host is unavailable.
+// A legacy deployment retains its own encryption key until explicitly migrated.
+export function useScopedAuth({ existing, route }) {
+  if (!existing) return true;
+  const markers = existing.bindings.filter(b => b.name === "POOL_AUTH");
+  if (!markers.length && !route.provision && route.mode === "isolated") return false;
+  if (markers.length !== 1 || markers[0].type !== "plain_text" || markers[0].text !== "v1") {
+    throw new Error("Invalid preview authentication marker");
+  }
+  return true;
+}
+
 async function settings(name, env) {
   const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CLOUDFLARE_ACCOUNT_ID +
     "/workers/scripts/" + name + "/settings", {
@@ -78,6 +90,7 @@ async function main(env) {
     } catch { /* A deployment outside trusted history cannot supply the pool. */ }
   }
   const route = routeDeployment({ pull, head, repository, existing, host, trustedRevision });
+  const scoped = useScopedAuth({ existing, route });
   const file = "apps/mcp/wrangler.preview.toml";
   if (route.mode === "shared") {
     const emulator = "packages/emulators/wrangler.preview.jsonc";
@@ -87,7 +100,14 @@ async function main(env) {
     writeFileSync(emulator, emulatorConfig);
   }
   if (route.provision) writeFileSync(file, provisionLocal(readFileSync(file, "utf8"), pr));
+  if (scoped && route.mode === "isolated" && !route.provision) {
+    const config = readFileSync(file, "utf8");
+    const marker = "[env.preview.vars]\n";
+    if (config.split(marker).length !== 2) throw new Error("Missing preview variables section");
+    writeFileSync(file, config.replace(marker, marker + 'POOL_AUTH = "v1"\n'));
+  }
   appendFileSync(env.GITHUB_ENV, "PREVIEW_GATEWAY_POOL=" + (route.mode === "shared" ? "yes" : "no") + "\n");
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_SCOPED_AUTH=" + (scoped ? "yes" : "no") + "\n");
   console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);
 }
 

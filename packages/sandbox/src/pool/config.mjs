@@ -54,6 +54,10 @@ function gatewayConfig(text, pr, keepBindings) {
     if (!removed.has(index)) return block;
     return block.split("\n").filter((line) => !line.trim() || line.trimStart().startsWith("#")).join("\n");
   });
+  const vars = kept.filter(block => block.startsWith("[env.preview.vars]\n"));
+  if (vars.length !== 1) throw new Error("expected exactly one preview variables section");
+  const index = kept.indexOf(vars[0]);
+  kept[index] = vars[0].replace("[env.preview.vars]\n", '[env.preview.vars]\nPOOL_AUTH = "v1"\n');
   return { blocks: kept, tenant };
 }
 

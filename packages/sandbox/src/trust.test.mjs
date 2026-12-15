@@ -74,7 +74,7 @@ test("no preview Worker secret comes from a production-only name or one a previe
   const call = "'?AGENT_WORKER_SECRET'";
   for (const name of ["BRAVE_SEARCH_API_KEY", "GOOGLE_MAPS_KEY", "ANTHROPIC_CREDIT_KEY"]) {
     assert.notDeepEqual(previewSecretProblems(sabotage(DEPLOY, call, `${call} '?${name}'`), secretsOptions), [], name);
-    const env = "          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}";
+    const env = "          AI_GATEWAY_TOKEN: ${{ env.PREVIEW_SCOPED_AUTH == 'no' && (secrets.AI_GATEWAY_TOKEN) || '' }}";
     assert.notDeepEqual(previewSecretProblems(sabotage(DEPLOY, env, `${env}\n          ${name}: \${{ secrets.${name} }}`), secretsOptions), [], name);
   }
   // A production-only source under an allowed name is still refused.

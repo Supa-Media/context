@@ -26,7 +26,7 @@ function validObject(binding, name) {
 async function isClosed(number, fetchImpl) {
   try {
     const response = await fetchImpl(`https://api.github.com/repos/${REPO}/pulls/${number}`, {
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
       headers: {
         Accept: "application/vnd.github+json",

@@ -49,3 +49,16 @@ test("verified pool routes an unchanged fresh preview and budgets transitions sa
   assert.equal(changed.mode, "isolated");
   assert.equal(changed.provision, true);
 });
+
+test("a namespace fallback cannot switch a new or converted preview to staging keys", async () => {
+  const { useScopedAuth } = await import("./preview-do-route.mjs");
+  const route = { mode: "isolated" };
+  const marker = { name: "POOL_AUTH", type: "plain_text", text: "v1" };
+  assert.equal(useScopedAuth({ existing: null, route }), true);
+  assert.equal(useScopedAuth({ existing: { bindings: [marker] }, route }), true);
+  assert.equal(useScopedAuth({ existing: { bindings: [] }, route }), false);
+  for (const bindings of [[marker, marker], [{ ...marker, text: "v2" }]]) {
+    assert.throws(() => useScopedAuth({ existing: { bindings }, route }));
+  }
+  assert.throws(() => useScopedAuth({ existing: { bindings: [] }, route: { ...route, provision: true } }));
+});
