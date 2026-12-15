@@ -351,3 +351,39 @@ test("Google snapshot runs the real profile cleanup and keeps the last clean han
     assert.equal(readFileSync(join(home, "work", "project"), "utf8"), "kept");
   }
 });
+
+test("checking out Context in bot-dev does not block a snapshot on a public placeholder", t => {
+  const secret = "placeholder-injected-with-private-suffix";
+  for (const leaked of [false, true]) {
+    const box = sandbox();
+    t.after(() => rmSync(box.home, { recursive: true, force: true }));
+    const source = readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8");
+    assert.ok(source.includes("placeholder-injected"));
+    writeFileSync(join(box.home, "work", "work.mjs"), source);
+    if (leaked) writeFileSync(join(box.home, "work", "debug.log"), secret);
+    execFileSync("bash", ["-c", local(secretCheckScript(), box)], {
+      env: { HOME: box.home, PATH: process.env.PATH, CONTEXT_TOKEN: "placeholder-injected",
+        CLAUDE_CODE_OAUTH_TOKEN: secret, SECRET_NAMES: RUN_SECRETS.join(" ") },
+    });
+    assert.equal(existsSync(join(box.run, "clean")), !leaked);
+  }
+});
+
+test("all project launchers can find tools installed by setup in the bot home", t => {
+  const box = sandbox();
+  t.after(() => rmSync(box.home, { recursive: true, force: true }));
+  const bin = join(box.home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "fixture-tool"), "#!/bin/sh\necho ready\n", { mode: 0o700 });
+  for (const harness of ["claude-code", "codex", "antigravity"]) {
+    const script = runCommand(harness)[2];
+    const path = script.split("\n").find(line => line.trim().startsWith("export PATH="));
+    assert.ok(path, harness);
+    assert.ok(script.indexOf(path) > script.indexOf("setup.sh"));
+    assert.ok(script.indexOf(path) < script.indexOf("timeout --kill-after=30"));
+    const result = execFileSync("bash", ["-c", path + "\nHOME=/tmp/agy-private fixture-tool"], {
+      env: { HOME: box.home, PATH: "/usr/bin:/bin" }, encoding: "utf8",
+    });
+    assert.equal(result.trim(), "ready");
+  }
+});
