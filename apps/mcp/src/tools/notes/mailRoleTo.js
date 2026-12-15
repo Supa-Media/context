@@ -19,18 +19,35 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
   // Read under the sender's grant on every send. Never infer a position holder from
   // an area owner, an old thread, or an unpublished position edit.
   if (explicit && store.mailPositionChart) {
-    const unavailable = { error: "refused: no verified destination for this position. Check the published chart and bot card." };
+    const unavailable = {
+      error:
+        "refused: no verified destination for this position. Check the published chart and bot card.",
+    };
     try {
       const view = await store.mailPositionChart(role);
-      const seats = view.chart?.positions.filter(p => p.id === role) ?? [];
+      const seats = view.chart?.positions.filter((p) => p.id === role) ?? [];
       if (seats.length) {
-        if (view.authorityStale !== false || !Number.isSafeInteger(view.version) || view.version < 1 || view.issues?.length) return unavailable;
+        if (
+          view.authorityStale !== false ||
+          !Number.isSafeInteger(view.version) ||
+          view.version < 1 ||
+          view.issues?.length
+        )
+          return unavailable;
         const [seat] = seats;
-        if (seats.length !== 1 || view.deliverySeat?.id !== role) return unavailable;
+        if (seats.length !== 1 || view.deliverySeat?.id !== role)
+          return unavailable;
         const address = "role:" + role;
-        if (!seat.actor || seat.kind === "human") return { role, position: true, mail: address, holder: seat.actor ? "human holder" : "vacant" };
+        if (!seat.actor || seat.kind === "human")
+          return {
+            role,
+            position: true,
+            mail: address,
+            holder: seat.actor ? "human holder" : "vacant",
+          };
         const card = await botCardOf(store, seat.actor, { byMail: true });
-        if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return unavailable;
+        if (!card || card.ambiguous || card.taken || card.mail !== seat.actor)
+          return unavailable;
         return { role, position: true, holder: seat.actor, mail: address };
       }
       if (view.authorityStale || view.issues?.length) return unavailable;
@@ -41,18 +58,30 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
   // Older workspaces can still address an area without a chart position.
   const root = await areasRootOf(store);
   const index = root + "/about.md";
-  const aliases = (await factProps(store,[index]))?.get(index)?.props?.properties?.mail_aliases;
+  const aliases = (await factProps(store, [index]))?.get(index)?.props
+    ?.properties?.mail_aliases;
   const area = roleArea(root, role, aliases);
+  if (area === null && !explicit) return null;
   if (area === null) return { error: `refused: "${role}" is no role here` };
   const about = `${area}/about.md`;
-  const properties = (await factProps(store, [about]))?.get(about)?.props?.properties ?? null;
-  if (properties === null) return { error: `refused: role ${role} has no area here: its area ${area} has no about.md, so no one holds it` };
+  const properties =
+    (await factProps(store, [about]))?.get(about)?.props?.properties ?? null;
+  if (properties === null)
+    return {
+      error: `refused: role ${role} has no area here: its area ${area} has no about.md, so no one holds it`,
+    };
   // A person owner's one delegate seat comes first, as for the area's own mail (`personSeat.js`, SUPA-194).
-  const owned = typeof properties.owner === "string" && properties.owner.trim().startsWith("@") ? await seatOfPerson(store, properties.owner.trim()) : null;
-  if (owned !== null) return { role, area, holder: owned.name, mail: owned.mail };
+  const owned =
+    typeof properties.owner === "string" &&
+    properties.owner.trim().startsWith("@")
+      ? await seatOfPerson(store, properties.owner.trim())
+      : null;
+  if (owned !== null)
+    return { role, area, holder: owned.name, mail: owned.mail };
   const holder = holderOfArea(properties);
   if (holder === null) {
-    const owner = typeof properties.owner === "string" ? properties.owner.trim() : "";
+    const owner =
+      typeof properties.owner === "string" ? properties.owner.trim() : "";
     return {
       error: owner.startsWith("@")
         ? `refused: role ${role} is held by ${owner}, who has no delegate bot; name them with to`
@@ -60,7 +89,42 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
     };
   }
   const found = await botCardOf(store, holder);
-  if (found === null) return { error: `refused: role ${role} is held by ${holder}, which has no bot card here; name them with to` };
-  if (found.ambiguous) return { error: `refused: role ${role} is held by ${holder}, and ${found.ambiguous.join(" and ")} both answer to that name; name the one you mean with to` };
+  if (found === null)
+    return {
+      error: `refused: role ${role} is held by ${holder}, which has no bot card here; name them with to`,
+    };
+  if (found.ambiguous)
+    return {
+      error: `refused: role ${role} is held by ${holder}, and ${found.ambiguous.join(" and ")} both answer to that name; name the one you mean with to`,
+    };
   return { role, area, holder, mail: found.mail };
+}
+
+// Never let an alias take an ordinary name away from a member or bot.
+export async function roleRecipient(store, raw, to, names, folder) {
+  const explicit = mailRoles.roleOf(raw);
+  if (!explicit && typeof raw === "string" && /^\s*role\s*:/i.test(raw))
+    return { error: "Invalid position ID." };
+  if (
+    !explicit &&
+    (!to ||
+      names.includes(to) ||
+      (await botCardOf(store, to, { byMail: true })))
+  )
+    return null;
+  const id = explicit ?? mailRoles.roleOf(raw, { bare: true });
+  if (!id) return null;
+  const result = await resolveRole(store, id, { explicit: !!explicit });
+  if (result?.position && !folder)
+    return { error: "Use a mail folder note for position mail." };
+  return result;
+}
+
+export async function followUpRole(store, events, from, root) {
+  const first = events.find((e) => e.kind === "mail" && e.at === root);
+  if (first?.from !== from || !first.to?.startsWith("role:")) return null;
+  const current = await resolveRole(store, first.to.slice(5));
+  return current?.position
+    ? current
+    : { error: "Check the current position before sending a follow-up." };
 }

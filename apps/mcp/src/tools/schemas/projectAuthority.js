@@ -22,7 +22,7 @@ export const authoritySchema = {
 export const projectAuthorityDefinition = {
   name: "project_authority",
   title: "Project authority",
-  description: "Read the org chart or a project decision. Pass position with chart for its inbox, and offset for the next page. Open, vote on or retry a decision, or configure the org chart, with the applicable authority.",
+  description: "Org chart. Mail, decisions. Use chart with position and offset for mail. Configure the chart or open, read, vote on and retry a decision.",
   inputSchema: authoritySchema,
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };

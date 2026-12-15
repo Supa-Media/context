@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-15",
+    text: "Send mail to role:<position-id>. Use project_authority action chart with position and optional offset to read its inbox.",
+  },
+  {
+    date: "2026-12-15",
     newTool: true,
     text:
       "Where the project authority preview is enabled, project_authority takes action: chart to show your positions and reviews, " +
@@ -665,7 +669,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "747a9ceb";
+export const TOOL_SHAPE = "f6429854";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
