@@ -6,20 +6,27 @@ const RESOURCES = [
   ["SEARCH_QUALITY_KEY", "SearchQualityKey", "v6-search-quality-key"],
   ["SEARCH_TEST_SET", "SearchTestSet", "v15-search-test-set"],
   ["CREDIT_REST", "CreditRest", "v9-credit-rest"],
+  ["PRESENCE_ROOM", "PresenceRoom", "v1-presence"],
 ];
 
 /**
  * Convert a sanitized gateway config for a fresh preview. The dedicated Workers already
  * deployed with these migrations must keep using their original config.
  */
-export function poolConfig(text, pr) {
+export function poolConfig(text, pr, subdomain) {
   const { blocks, tenant } = gatewayConfig(text, pr, false);
-  return `${blocks.join("").trimEnd()}\n\n[[env.preview.services]]
-binding = "PREVIEW_POOL"
+  if (typeof subdomain !== "string" || !SUBDOMAIN_PATTERN.test(subdomain)) throw new Error("invalid preview subdomain");
+  const services = [
+    ["PREVIEW_POOL", "PreviewPool", `tenant = "${tenant}"`],
+    ["PREVIEW_PRESENCE", "PreviewPresence", `tenant = "${tenant}", subdomain = "${subdomain}"`],
+  ];
+  const bindings = services.map(([binding, entrypoint, props]) => `[[env.preview.services]]
+binding = "${binding}"
 service = "context-preview-pool"
-entrypoint = "PreviewPool"
-props = { tenant = "${tenant}" }
-`;
+entrypoint = "${entrypoint}"
+props = { ${props} }
+`);
+  return `${blocks.join("").trimEnd()}\n\n${bindings.join("\n")}`;
 }
 
 function gatewayConfig(text, pr, keepBindings) {
@@ -35,7 +42,7 @@ function gatewayConfig(text, pr, keepBindings) {
   }
   if (blocks.map(table).some(([header, ...entries]) => header?.startsWith("[[env.preview.migrations")
     || header?.startsWith("[env.preview.migrations")
-    || entries.some((entry) => /\b(?:PREVIEW_POOL|context-preview-pool|POOL_CONVERTED)\b/.test(entry)
+    || entries.some((entry) => /\b(?:PREVIEW_POOL|PREVIEW_PRESENCE|context-preview-pool|POOL_CONVERTED)\b/.test(entry)
       || entry === 'tag = "pool-to-local-v1"'))) {
     throw new Error("unexpected preview migrations or preexisting pool binding");
   }
@@ -57,6 +64,10 @@ function gatewayConfig(text, pr, keepBindings) {
   });
   const vars = kept.filter(block => block.startsWith("[env.preview.vars]\n"));
   if (vars.length !== 1) throw new Error("expected exactly one preview variables section");
+  const delegateSettings = table(vars[0]).filter(line => /^\s*CONTEXT_DELEGATE_SEAT\s*=/.test(line));
+  if (!keepBindings && (delegateSettings.length !== 1 || delegateSettings[0] !== 'CONTEXT_DELEGATE_SEAT = "on"')) {
+    throw new Error("pooled presence requires CONTEXT_DELEGATE_SEAT to be on");
+  }
   const index = kept.indexOf(vars[0]);
   kept[index] = vars[0].replace("[env.preview.vars]\n", '[env.preview.vars]\nPOOL_AUTH = "v1"\n');
   return { blocks: kept, tenant };
@@ -75,7 +86,7 @@ function removeExactBlock(blocks, table, removed, expected, matchesResource, kee
 }
 
 // A pooled preview has already passed the original migration tags. When
-// switching to branch implementations, create the five missing classes once
+// switching to branch implementations, create the missing classes once
 // after that history. Preserve this migration on later dedicated deployments.
 export function provisionLocal(text, pr) {
   const { blocks } = gatewayConfig(text, pr, true);

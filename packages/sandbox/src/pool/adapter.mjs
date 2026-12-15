@@ -1,3 +1,4 @@
+import { callbackKey } from "./presence-auth.mjs";
 import { GATEWAY_BINDINGS } from "./registry.mjs";
 
 // This adapter runs on the branch. It grants no access. Only the service
@@ -15,6 +16,15 @@ export function scopedEnv(env) {
         return {
           fetch(input, init) {
             const request = input instanceof Request && !init ? input : new Request(input, init);
+            if (binding === "PRESENCE_ROOM") {
+              if (!env.PREVIEW_PRESENCE || typeof name !== "string" || !name) throw new Error("Missing preview presence binding or room");
+              const forwarded = new Request(request);
+              forwarded.headers.set("x-preview-room", encodeURIComponent(name));
+              return callbackKey(env.GATEWAY_SECRET).then(key => {
+                forwarded.headers.set("x-preview-callback-key", key);
+                return env.PREVIEW_PRESENCE.fetch(forwarded);
+              });
+            }
             return env.PREVIEW_POOL.forward(binding, name, request);
           },
         };

@@ -14,11 +14,13 @@
     { "name": "SEARCH_QUALITY_KEY", "class_name": "PoolQuality" },
     { "name": "SEARCH_TEST_SET", "class_name": "PoolTestSet" },
     { "name": "CREDIT_REST", "class_name": "PoolCredit" },
+    { "name": "PRESENCE_ROOM", "class_name": "PoolPresence" },
     { "name": "EMULATORS", "class_name": "PoolEmulators" }
   ] },
   "migrations": [
     { "tag": "preview-pool-v1", "new_sqlite_classes": ["Registry", "PoolTicket", "PoolMailbox", "PoolQuality", "PoolTestSet"] },
     { "tag": "preview-pool-v2", "new_sqlite_classes": ["PoolEmulators"] },
-    { "tag": "preview-pool-v3", "new_sqlite_classes": ["PoolCredit"] }
+    { "tag": "preview-pool-v3", "new_sqlite_classes": ["PoolCredit"] },
+    { "tag": "preview-pool-v4", "new_sqlite_classes": ["PoolPresence"] }
   ]
 }

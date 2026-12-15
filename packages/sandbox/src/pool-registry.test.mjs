@@ -41,7 +41,7 @@ function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo 
     return Response.json({ state: pullState, number, base: { repo: { full_name: repo } } });
   };
   const now = () => 10_000;
-  const make = () => new Registry(state, { LIVE_TICKET: namespace, EMULATORS: namespace }, { now, fetchImpl });
+  const make = () => new Registry(state, { LIVE_TICKET: namespace, EMULATORS: namespace, PRESENCE_ROOM: namespace }, { now, fetchImpl });
   let registry = make();
   return {
     register(binding = "LIVE_TICKET", name = "same") {
@@ -168,4 +168,13 @@ test("legacy completed revocation requires GitHub to confirm the exact PR reopen
   }
   world.github({ githubUnavailable: false });
   assert.equal(generation(await world.register()), "1");
+});
+
+
+test("tracks presence rooms for tenant cleanup", async () => {
+  const world = registryWorld();
+  assert.equal((await world.register("PRESENCE_ROOM", "")).status, 400);
+  assert.equal((await world.register("PRESENCE_ROOM", "note-id")).status, 204);
+  await world.alarm();
+  assert.deepEqual(world.calls.map(({ objectName }) => objectName), [physicalName("pr42", "note-id")]);
 });

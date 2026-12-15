@@ -7,6 +7,7 @@ export const GATEWAY_BINDINGS = Object.freeze([
   "SEARCH_QUALITY_KEY",
   "SEARCH_TEST_SET",
   "CREDIT_REST",
+  "PRESENCE_ROOM",
 ]);
 export const POOL_BINDINGS = Object.freeze([...GATEWAY_BINDINGS, "EMULATORS"]);
 

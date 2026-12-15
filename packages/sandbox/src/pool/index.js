@@ -7,7 +7,18 @@ const local = (Base) => class extends Base {
     super(state, env.PREVIEW_POOL ? scopedEnv(env) : env);
   }
 };
-export default wrap(gateway.default);
+import { handleRelay, RELAY_PATH } from "./presence-auth.mjs";
+import { authorizeLiveRelay } from "../../../../apps/mcp/src/live/relayAuthorization.js";
+const preview = wrap(gateway.default);
+export default {
+  ...preview,
+  fetch(request, env, ctx) {
+    if (new URL(request.url).pathname === RELAY_PATH) {
+      return handleRelay(request, env.PREVIEW_POOL ? scopedEnv(env) : env, authorizeLiveRelay);
+    }
+    return preview.fetch(request, env, ctx);
+  },
+};
 export const TexTexts = wrap(gateway.TexTexts);
 export const TexMcp = wrap(gateway.TexMcp);
 export const TexTextsStaging = wrap(gateway.TexTextsStaging);

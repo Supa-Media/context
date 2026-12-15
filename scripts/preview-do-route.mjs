@@ -105,7 +105,7 @@ async function main(env) {
   const file = "apps/mcp/wrangler.preview.toml";
   if (route.mode === "shared") {
     const emulator = "packages/emulators/wrangler.preview.jsonc";
-    const gatewayConfig = poolConfig(readFileSync(file, "utf8"), pr);
+    const gatewayConfig = poolConfig(readFileSync(file, "utf8"), pr, env.WORKERS_DEV_SUBDOMAIN);
     const emulatorConfig = emulatorPoolConfig(readFileSync(emulator, "utf8"), pr, env.WORKERS_DEV_SUBDOMAIN);
     writeFileSync(file, gatewayConfig);
     writeFileSync(emulator, emulatorConfig);
