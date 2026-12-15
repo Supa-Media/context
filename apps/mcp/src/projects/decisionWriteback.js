@@ -85,7 +85,7 @@ function decisionCells(csv, step) {
 }
 
 /** Project a verified approval into the exact lifecycle revision opened by the proposal. */
-export async function decisionWriteback({ store, session, proposal, evidence }) {
+export async function decisionWriteback({ store, session, proposal, evidence, id }) {
   requireScope(store, session, SCOPE_WRITE);
   if (proposal.workspace !== session.workspaceId || typeof evidence !== "string" || !RECEIPT.test(evidence)) {
     throw new Error("Invalid lifecycle decision receipt");
@@ -121,6 +121,7 @@ export async function decisionWriteback({ store, session, proposal, evidence }) 
     waitingOn: active.waitingOn,
     nextWaitingOn: clearsWait ? "" : waiting,
     evidence: receiptPrefix + encodeURIComponent(owner),
+    feedbackId: id,
   });
 
   const saved = await callToolForSession(

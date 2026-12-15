@@ -7,7 +7,9 @@ import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
 import { actorFor } from "../src/context/identity.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { authorityAction } from "../src/projects/authorityAction.js";
+import { decisionRow } from "../src/projects/decisionPatch.js";
 import { sessionFromPayload } from "../src/session.js";
+import { callToolForSession } from "../src/tools/session.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
@@ -63,7 +65,7 @@ function fixture(waiting = "Finance") {
       },
     },
   };
-  const sessionFor = (actorUserId, clientId, grantId) =>
+  const sessionFor = (actorUserId, clientId, grantId, scopes = ["context:read", "context:write", "context:private"]) =>
     sessionFromPayload(
       {
         actorUserId,
@@ -71,7 +73,7 @@ function fixture(waiting = "Finance") {
         grantId,
         defaultWorkspaceId: "ws",
         workspaces: [{ workspaceId: "ws", slug: "test", role: "owner", kind: "shared" }],
-        scopes: ["context:read", "context:write", "context:private"],
+        scopes,
       },
       null,
       "token",
@@ -86,10 +88,12 @@ function fixture(waiting = "Finance") {
   let afterLifecycleRead;
   const policyPath = "policies/product/launch.md";
   const policyKey = "notes/policy.md";
+  let policyVisible = true;
   client.state = async () => ({ home: "object" });
   client.rows.lookup = async ({ paths, userId }) => {
     assert.deepEqual(paths, [policyPath]);
-    assert.ok(["u", "review-user", "other-user"].includes(userId));
+    assert.ok(["u", "review-user", "other-user", "ops-user"].includes(userId));
+    if (!policyVisible) return { accessVersion: 2, rows: [{ path: policyPath, found: false }] };
     return {
       accessVersion: 1,
       rows: [
@@ -112,10 +116,10 @@ escalate_after: 30m
       ],
     };
   };
-  client.mail.bound = async ({ userId }) => ({
-    served: true,
-    bots: userId === "u" ? [] : [{ bot: userId === "review-user" ? "reviewer-bot" : "other-bot" }],
-  });
+  client.mail.bound = async ({ userId }) => {
+    const bot = { "review-user": "reviewer-bot", "other-user": "other-bot", "ops-user": "ops" }[userId];
+    return { served: true, bots: bot ? [{ bot }] : [] };
+  };
   const card = "bots/alex/ops/about.md";
   const forSession = (session) =>
     withPrivacyAuthority(
@@ -170,8 +174,10 @@ escalate_after: 30m
       { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: [] } },
     );
   const as = (session) => (args) => authorityAction({ session, store: forSession(session), args });
+  const owner = sessionFor("u", "context_console", "g");
+  const ops = sessionFor("ops-user", "connector", "ops-grant", ["context:read", "context:private"]);
   return {
-    act: as(sessionFor("u", "context_console", "g")),
+    act: as(owner),
     review: as(sessionFor("review-user", "connector", "review-grant")),
     other: as(sessionFor("other-user", "connector", "other-grant")),
     content: () => content,
@@ -186,6 +192,8 @@ escalate_after: 30m
     },
     writes: () => writes,
     queue: () => queue,
+    readFeedback: (args) => callToolForSession({ name: "manage", arguments: args }, forSession(ops), ops),
+    hidePolicy: () => { policyVisible = false; },
     calls,
   };
 }
@@ -194,7 +202,7 @@ test(
   "authority persists a human ruling and keeps the unrelated Finance wait through retries",
   { skip: !DatabaseSync },
   async () => {
-    const { act, content, writes, calls } = fixture();
+    const { act, content, writes, calls, readFeedback, hidePolicy } = fixture();
     assert.equal((await act({ action: "configure", expectedVersion: 0, chart })).version, 1);
     const opened = await act({ action: "open", ...gate });
     assert.equal(opened.subject, "Review");
@@ -226,6 +234,23 @@ test(
     assert.equal(retried.delivery, "held");
     assert.equal(writes(), 1);
     assert.equal(calls.length, 0);
+    const { head, target } = decisionRow(content(), gate.step);
+    const [receipt, pointer] = target.cells[head.indexOf("link")].split("\n");
+    assert.match(receipt, /^decision-[0-9a-f-]+ resume=$/);
+    const prefix = "Read decision feedback with manage ";
+    assert.ok(pointer.startsWith(prefix));
+    const args = JSON.parse(pointer.slice(prefix.length));
+    assert.deepEqual(args, { action: "project_authority", args: { action: "read", id: opened.id } });
+    assert.doesNotMatch(content(), /Ready to launch|Outside authority|eligible_positions/);
+    const read = await readFeedback(args);
+    assert.equal(read.isError, undefined, read.content[0].text);
+    assert.deepEqual(JSON.parse(read.content[0].text).feedback, [
+      { position: "lead", outcome: "approve", reason: "Ready to launch" },
+    ]);
+    hidePolicy();
+    const denied = await readFeedback(args);
+    assert.equal(denied.isError, true);
+    assert.doesNotMatch(denied.content[0].text, /Ready to launch/);
   },
 );
 

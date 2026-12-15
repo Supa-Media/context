@@ -47,7 +47,7 @@ async function identify(session, store, action) {
   ensure(observer || (actors.length && actors.every((x) => typeof x === "string" && x.trim())));
   return { client, reader, principal: { human, actors, observer } };
 }
-function present(id, { version, record }) {
+function present(id, { version, record }, guidance) {
   const { proposal, route, delivery, ballots } = record;
   const { project, step, area, decision } = proposal;
   const { status, reason, nextHuman, eligible, approved } = route;
@@ -68,6 +68,7 @@ function present(id, { version, record }) {
     approved: approved ?? [],
     delivery,
     deadline: record.deadline,
+    ...(guidance && { guidance }),
     feedback: ballots.filter((v) => v.reason).map(({ position, outcome, reason }) => ({ position, outcome, reason })),
   };
 }
@@ -79,7 +80,7 @@ async function openDecision(ctx, chart, stored) {
   );
   ensure(rule && principal.actors.length === 1);
   const { revision, owner, subject, evidence } = await readDecisionStep({ session, store, project, step, decision });
-  const { policyMarkdown } = await loadDecisionPolicy({ client, reader, ...rule });
+  const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
   const proposal = {
     ...rule,
     workspace: session.workspaceId,
@@ -93,7 +94,7 @@ async function openDecision(ctx, chart, stored) {
   };
   const id = await decisionId(proposal);
   const existing = await readRecord(client, id);
-  if (existing) return present(id, existing);
+  if (existing) return present(id, existing, guidance);
   const route = decisionRoute({ ...withChart(proposal, chart), policyMarkdown, votes: [], now });
   const deadline = now + parsePolicy(policyMarkdown).escalateAfterMs;
   const record = {
@@ -106,7 +107,7 @@ async function openDecision(ctx, chart, stored) {
     nextAttemptAt: route.status === "pending" ? deadline : null,
   };
   await recheckGrant(ctx, stored, proposal);
-  return present(id, await saveRecord(client, id, 0, record, chart.version));
+  return present(id, await saveRecord(client, id, 0, record, chart.version), guidance);
 }
 function withChart(proposal, chart) {
   const { positions, links, authorizedHumans } = chart.record;
@@ -124,12 +125,12 @@ async function checkDeliveryVersions(ctx, id, current, chart) {
   await recheckGrant(ctx, latestChart, current.record.proposal);
 }
 
-async function flush(ctx, id, current, chart) {
+async function flush(ctx, id, current, chart, guidance) {
   const { client, session, store, now } = ctx;
   const { proposal, evidence } = current.record;
   if (["pending", "queued"].includes(current.record.delivery)) {
     await checkDeliveryVersions(ctx, id, current, chart);
-    const { resume } = await decisionWriteback({ store, session, proposal, evidence });
+    const { resume } = await decisionWriteback({ store, session, proposal, evidence, id });
     if (current.record.delivery === "pending" || !resume)
       current = await saveRecord(
         client,
@@ -152,7 +153,7 @@ async function flush(ctx, id, current, chart) {
       chart.version,
     );
   }
-  return present(id, current);
+  return present(id, current, guidance);
 }
 
 export async function authorityAction({ store, session, args }) {
@@ -184,11 +185,11 @@ export async function authorityAction({ store, session, args }) {
   await requireDecisionAccess({ store, session, project: proposal.project });
 
   ensure(proposal.chartRevision === String(chart.version));
-  const { policyMarkdown } = await loadDecisionPolicy({ client, reader, ...proposal });
-  if (action === "read") return present(id, current);
+  const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...proposal });
+  if (action === "read") return present(id, current, guidance);
   if (action === "retry" && args.expectedVersion !== undefined) ensure(args.expectedVersion === current.version);
-  if (action === "retry" && route.status === "approved") return flush(ctx, id, current, chart);
-  if (action === "retry" && (route.status !== "pending" || now < deadline)) return present(id, current);
+  if (action === "retry" && route.status === "approved") return flush(ctx, id, current, chart, guidance);
+  if (action === "retry" && (route.status !== "pending" || now < deadline)) return present(id, current, guidance);
   ensure(!["approved", "declined"].includes(route.status));
   const step = await readDecisionStep({ session, store, ...proposal });
   ensure(step.revision === proposal.revision);
@@ -235,5 +236,5 @@ export async function authorityAction({ store, session, args }) {
     },
     chart.version,
   );
-  return approved ? flush(ctx, id, current, chart) : present(id, current);
+  return approved ? flush(ctx, id, current, chart, guidance) : present(id, current, guidance);
 }

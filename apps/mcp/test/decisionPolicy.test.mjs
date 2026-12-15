@@ -84,3 +84,14 @@ test("rejects an untrusted reader, non-object homes and invalid slugs before loo
   await assert.rejects(legacy.load(), /policy/i);
   assert.deepEqual(legacy.calls, []);
 });
+
+test("only explicit guidance on an accessible pinned revision is quoted", async () => {
+  const text = policyMarkdown + "## Guidance\r\nCheck evidence.\r\n## Other\r\nNot included.";
+  const { load } = fixture(found(override, text));
+  const revision = JSON.stringify([override, "v1"]);
+  const result = await load({ policyRevision: revision });
+  assert.deepEqual(result.guidance, { path: override, text: "Check evidence." });
+  await assert.rejects(load({ policyRevision: "old" }), /stale/);
+  assert.equal((await fixture(found(override, policyMarkdown + "## Guidance\n\n# Other")).load()).guidance, undefined);
+  assert.equal((await fixture(missing).load()).guidance, undefined);
+});

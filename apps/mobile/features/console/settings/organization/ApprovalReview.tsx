@@ -86,6 +86,15 @@ export function ApprovalReview({
       <Text variant="rowSub">Area · {review.area}</Text>
       {!!review.owner && <Text variant="rowSub">Step owner · {review.owner}</Text>}
       {!!review.evidence && <Text variant="rowSub">Evidence · {review.evidence}</Text>}
+      {review.guidance && (
+        <View style={{ gap: space.x1 }}>
+          <Text variant="rowTitle" role="heading" aria-level={2}>
+            Policy guidance
+          </Text>
+          <Text variant="rowSub">Source · {review.guidance.path}</Text>
+          <Text variant="rowSub">{review.guidance.text}</Text>
+        </View>
+      )}
       <StatusWords
         tone={
           review.status === "declined" || review.status === "blocked" ? "blocked" : open ? "waiting" : "done"
@@ -206,7 +215,7 @@ export function ApprovalReview({
             Scope · {review.area} · {review.decision}
           </Text>
           <TextField
-            label="Reason or guidance"
+            label="Reason (saved as review feedback)"
             optional
             multiline
             maxLength={4096}

@@ -1,3 +1,4 @@
+import { guidanceQuote } from "./decisionGuidance.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { HOMES } from "../workspaceStore/api.js";
 
@@ -67,5 +68,19 @@ export async function loadDecisionPolicy({ client, reader, area, decision, polic
   } catch {
     throw new Error("Invalid policy");
   }
-  return { path, policyRevision: revision, policyMarkdown: body.text };
+  const guidance = policyGuidance(body.text, path);
+  return { path, policyRevision: revision, policyMarkdown: body.text, ...(guidance && { guidance }) };
+}
+
+// Project only the explicit guidance section after the caller's access and
+// pinned revision checks. It is quoted note content, never an approval rule.
+function policyGuidance(markdown, path) {
+  const lines = markdown.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^## Guidance[ \t]*$/i.test(line));
+  if (start < 0) return;
+  let end = start + 1;
+  while (end < lines.length && !/^#{1,6}(?:[ \t]|$)/.test(lines[end])) end++;
+  const text = lines.slice(start + 1, end).join("\n").trim();
+  if (!text) return;
+  return { path, text: guidanceQuote(text) };
 }

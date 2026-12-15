@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { decisionRow } from "../src/projects/decisionPatch.js";
 import { decisionWriteback, readDecisionStep } from "../src/projects/decisionWriteback.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 
@@ -16,6 +17,7 @@ const session = {
 };
 const proposal = { project: "orbit", workspace: "ws", step: "check", decision: "launch", revision: "v1" };
 const evidence = "decision-1a2b3c4d-1a2b-4c4d-8e8f-1a2b3c4d5e6f";
+const id = "d-" + "b".repeat(64);
 
 function fixture({ waiting = "launch", approvers = "launch", loseRace = false } = {}) {
   let content =
@@ -58,7 +60,7 @@ function fixture({ waiting = "launch", approvers = "launch", loseRace = false } 
 
 test("checks the active gate and saves once across retries", async () => {
   const { store, content, writes } = fixture();
-  const input = { store, session, proposal, evidence };
+  const input = { store, session, proposal, evidence, id };
   assert.deepEqual(await readDecisionStep({ store, session, ...proposal }), {
     revision: "v1",
     owner: "Ops",
@@ -66,11 +68,37 @@ test("checks the active gate and saves once across retries", async () => {
     evidence: "previous",
   });
   const first = await decisionWriteback(input);
-  assert.equal(first.resume.owner, "Ops");
+  assert.deepEqual(first.resume, { owner: "Ops", key: evidence });
   assert.deepEqual((await decisionWriteback(input)).resume, first.resume);
   assert.equal(writes(), 1);
   assert.match(content(), /Review,active,Ops,,launch,launch,/);
   assert.match(content(), /next,Publish,waiting,Ops,,,,/);
+  const { head, target } = decisionRow(content(), proposal.step);
+  assert.deepEqual(target.cells[head.indexOf("link")].split("\n"), [
+    "previous",
+    evidence + " resume=Ops",
+    `Read decision feedback with manage {"action":"project_authority","args":{"action":"read","id":"${id}"}}`,
+  ]);
+});
+
+test("a retry honors a pre-existing receipt without rewriting the sheet", async () => {
+  const { store, content, writes } = fixture();
+  const legacy = { store, session, proposal, evidence };
+  const first = await decisionWriteback(legacy);
+  const previous = content();
+  assert.doesNotMatch(previous, /Read decision feedback/);
+  assert.deepEqual(await decisionWriteback({ ...legacy, id }), first);
+  assert.equal(content(), previous);
+  assert.equal(writes(), 1);
+});
+
+test("an invalid feedback ID cannot inject a lifecycle line or alter the sheet", async () => {
+  const { store, writes } = fixture();
+  await assert.rejects(
+    decisionWriteback({ store, session, proposal, evidence, id: id + "\nQA approved" }),
+    /Invalid lifecycle decision feedback ID/,
+  );
+  assert.equal(writes(), 0);
 });
 
 test("preserves other waits and approvals, with no resume", async () => {

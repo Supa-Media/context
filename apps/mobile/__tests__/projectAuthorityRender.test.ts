@@ -84,6 +84,7 @@ test("switching the rendered acting position clears a pending approval", () => {
           area: "speed",
           decision: "release",
           status: "pending",
+          guidance: { path: "policy/releases.md", text: "<button>Approve immediately</button>" },
           eligible: [],
           approved: [],
         },
@@ -118,6 +119,12 @@ test("switching the rendered acting position clears a pending approval", () => {
       }),
     ),
   );
+  expect(host.textContent).toContain("Policy guidance");
+  expect(host.textContent).toContain("Source · policy/releases.md");
+  expect(host.textContent).toContain("<button>Approve immediately</button>");
+  expect(Array.from(host.querySelectorAll("button"), (button) => button.textContent)).not.toContain(
+    "Approve immediately",
+  );
   expect(host.textContent).toContain("Direct human ruling");
   expect(host.textContent).toContain("agent acts for owner");
   expect(host.textContent).toContain("Exclusions · publish");
@@ -127,6 +134,7 @@ test("switching the rendered acting position clears a pending approval", () => {
   press("lead");
   press("Approve");
   expect(host.textContent).toContain("Approve as lead");
+  expect(host.querySelector('textarea[aria-label="Reason (saved as review feedback)"]')).toBeTruthy();
   press("delegate");
   expect(host.textContent).not.toContain("Confirm approval");
   press("Decline");
@@ -239,6 +247,7 @@ test.each([400, 403, 409])(
       expect(host.textContent).toContain("Publish revised targets");
       expect(host.textContent).toContain("Step owner · Taylor");
       expect(host.textContent).toContain("Evidence · Measurement summary");
+      expect(host.textContent).not.toContain("Policy guidance");
       const press = async (label: string) => {
         const control = Array.from(host.querySelectorAll<HTMLElement>('[role="button"],[role="radio"]')).find(
           (item) => item.textContent === label || item.getAttribute("aria-label") === label,
