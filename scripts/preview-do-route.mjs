@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { classifyDurableObjectChanges } from "./preview-do-scope.mjs";
 import { resolvePreviewRoute } from "../packages/sandbox/src/routing.mjs";
-import { poolConfig, provisionLocal } from "../packages/sandbox/src/pool/config.mjs";
+import { poolConfig, provisionLocal, emulatorPoolConfig } from "../packages/sandbox/src/pool/config.mjs";
 import { POOL_BINDINGS } from "../packages/sandbox/src/pool/registry.mjs";
 
 const HOST = "context-preview-pool";
@@ -64,7 +64,11 @@ async function main(env) {
   if (repository !== REPO || String(pull.number) !== pr ||
       previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
   const existing = await settings("context-mcp-pr" + pr, env);
-  const host = await settings(HOST, env).catch(() => null);
+  const emulator = await settings("context-emulators-pr" + pr, env);
+  // A partial older deployment may already own an emulator namespace.
+  const dedicatedEmulator = emulator && !emulator.bindings.some(b =>
+    b.type === "service" && b.name === "PREVIEW_EMULATOR" && b.service === HOST);
+  const host = dedicatedEmulator ? null : await settings(HOST, env).catch(() => null);
   const revision = poolRevision(host);
   let trustedRevision;
   if (revision) {
@@ -75,7 +79,13 @@ async function main(env) {
   }
   const route = routeDeployment({ pull, head, repository, existing, host, trustedRevision });
   const file = "apps/mcp/wrangler.preview.toml";
-  if (route.mode === "shared") writeFileSync(file, poolConfig(readFileSync(file, "utf8"), pr));
+  if (route.mode === "shared") {
+    const emulator = "packages/emulators/wrangler.preview.jsonc";
+    const gatewayConfig = poolConfig(readFileSync(file, "utf8"), pr);
+    const emulatorConfig = emulatorPoolConfig(readFileSync(emulator, "utf8"), pr, env.WORKERS_DEV_SUBDOMAIN);
+    writeFileSync(file, gatewayConfig);
+    writeFileSync(emulator, emulatorConfig);
+  }
   if (route.provision) writeFileSync(file, provisionLocal(readFileSync(file, "utf8"), pr));
   appendFileSync(env.GITHUB_ENV, "PREVIEW_GATEWAY_POOL=" + (route.mode === "shared" ? "yes" : "no") + "\n");
   console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);

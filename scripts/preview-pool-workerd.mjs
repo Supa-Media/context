@@ -1,6 +1,7 @@
 // Run with the trusted workspace dependencies, outside the Node-only sandbox tests.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { physicalName } from "../packages/sandbox/src/pool/registry.mjs";
 
@@ -12,6 +13,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
 const root = "packages/sandbox/src/pool";
 const config = JSON.parse(readFileSync(root + "/wrangler.jsonc", "utf8"));
 const bundle = async (entry) => (await build({
+  plugins: [{ name: "emulator-shim", setup(b) { b.onResolve({ filter: /^fs$/ }, () => ({ path: resolve(root, config.alias.fs) })); } }], define: config.define,
   entryPoints: [root + "/" + entry], write: false, bundle: true, platform: "node", format: "esm", external: ["cloudflare:*"],
 })).outputFiles[0].text;
 
@@ -19,11 +21,17 @@ const adapter = await bundle("adapter.mjs");
 const host = await bundle(config.main);
 const shared = { modules: true, compatibilityDate: config.compatibility_date, compatibilityFlags: config.compatibility_flags };
 const client = (name, tenant) => ({
-  ...shared, name, serviceBindings: { PREVIEW_POOL: { name: config.name, entrypoint: "PreviewPool", props: { tenant } } },
+  ...shared, name, serviceBindings: {
+    PREVIEW_EMULATOR: { name: config.name, entrypoint: "PreviewEmulator", props: {
+      tenant, origin: "https://context-emulators-" + tenant + ".test.workers.dev",
+    } },
+    PREVIEW_POOL: { name: config.name, entrypoint: "PreviewPool", props: { tenant } } },
   script: adapter + `
     export default {
       async fetch(request,env) {
         const { pathname } = new URL(request.url);
+        if (pathname.startsWith("/google/")) return env.PREVIEW_EMULATOR.fetch(request);
+        if (pathname === "/emulator") return env.PREVIEW_POOL.forward("EMULATORS", "all", request);
         if (pathname === "/forge") return env.PREVIEW_POOL.forward("REGISTRY", "pr1", request);
         const ns = scopedEnv(env)[pathname === "/root" ? "SEARCH_QUALITY_KEY" : "LIVE_TICKET"];
         return ns.get(ns.idFromName("same")).fetch(request);
@@ -43,10 +51,27 @@ try {
   const invoke = (worker, path, headers) => worker.fetch("https://local.invalid" + path, { method: "POST", headers });
   const spend = async (worker, headers) => (await invoke(worker, "/spend", headers)).status;
   assert.equal(await spend(await mf.getWorker("invalid")), 403);
+  assert.equal((await invoke(first, "/emulator")).status, 403);
+  const emulator = await first.fetch("https://local.invalid/google/o/oauth2/v2/auth?client_id=preview&redirect_uri=https%3A%2F%2Fapp.test%2Fcallback&response_type=code&scope=openid");
+  assert.equal(emulator.status, 200);
+  assert.match(await emulator.text(), /alpha/i);
   assert.equal((await invoke(first, "/forge")).status, 403);
   assert.equal(await spend(first, { "x-preview-purge": "1" }), 403);
   assert.deepEqual((await Promise.all([spend(first), spend(first)])).sort(), [200, 409]);
   assert.equal(await spend(second, { "x-preview-tenant": "pr11" }), 200);
+  const redirect = "https://app.test/callback";
+  const callback = await first.fetch("https://local.invalid/google/o/oauth2/v2/auth/callback", {
+    method: "POST", redirect: "manual",
+    body: new URLSearchParams({ email: "alpha@supa.media", redirect_uri: redirect, scope: "openid email", state: "test", client_id: "preview" }),
+  });
+  assert.equal(callback.status, 302);
+  const code = new URL(callback.headers.get("location")).searchParams.get("code");
+  assert.ok(code);
+  const exchange = worker => worker.fetch("https://local.invalid/google/oauth2/token", {
+    method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: "preview", client_secret: "fake", redirect_uri: redirect }),
+  });
+  assert.equal((await exchange(second)).status, 400);
+  assert.equal((await exchange(first)).status, 200);
   const rootOf = async (worker) => (await (await invoke(worker, "/root")).json()).root;
   const one = await rootOf(first), two = await rootOf(second);
   assert.match(one, /^[0-9a-f]{64}$/);

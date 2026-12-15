@@ -2,11 +2,6 @@ name: Preview namespace host
 
 # Only trusted main can publish this private Worker. There is no branch input.
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/deploy-preview-pool.yml"
-      - "packages/sandbox/src/pool/**"
   workflow_dispatch:
 
 permissions:

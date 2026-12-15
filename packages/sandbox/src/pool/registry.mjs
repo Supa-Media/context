@@ -1,10 +1,11 @@
 /** Private, per-preview inventory for reclaiming pooled Durable Object storage. */
-export const POOL_BINDINGS = Object.freeze([
+export const GATEWAY_BINDINGS = Object.freeze([
   "LIVE_TICKET",
   "GMAIL_PUSH_MAILBOX",
   "SEARCH_QUALITY_KEY",
   "SEARCH_TEST_SET",
 ]);
+export const POOL_BINDINGS = Object.freeze([...GATEWAY_BINDINGS, "EMULATORS"]);
 
 const TENANT_PATTERN = /^pr([1-9][0-9]{0,6})$/;
 const REPO = "Supa-Media/context";
@@ -18,7 +19,8 @@ export function physicalName(tenant, name) {
 }
 
 function validObject(binding, name) {
-  return POOL_BINDINGS.includes(binding) && typeof name === "string" && name.length > 0 && name.length <= 200;
+  return POOL_BINDINGS.includes(binding) && typeof name === "string" && name.length > 0 && name.length <= 200 &&
+    (binding !== "EMULATORS" || name === "all");
 }
 
 async function isClosed(number, fetchImpl) {

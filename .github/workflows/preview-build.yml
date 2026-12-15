@@ -111,7 +111,7 @@ jobs:
           node packages/sandbox/src/config.mjs render --pr 1 --subdomain ctxph-build
           mkdir -p "$OUT" apps/mobile/dist
           pnpm --dir apps/mcp exec wrangler deploy ../../packages/sandbox/src/pool/index.js --dry-run --outdir "$OUT/mcp" --config wrangler.preview.toml --env preview --name context-mcp-pr1 --define '__CONTEXT_EMULATORS__:"https://ctxph-emulators.invalid"'
-          pnpm --dir packages/emulators exec wrangler deploy --dry-run --outdir "$OUT/emulators" --env preview --name context-emulators-pr1
+          pnpm --dir packages/emulators exec wrangler deploy ../sandbox/src/pool/worker.mjs --config wrangler.jsonc --dry-run --outdir "$OUT/emulators" --env preview --name context-emulators-pr1
           pnpm --dir infra/router exec wrangler deploy --dry-run --outdir "$OUT/router" --config wrangler.preview.jsonc --env preview --name context-router-pr1
 
       - name: Export the web app with placeholder hosts

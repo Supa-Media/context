@@ -1,9 +1,11 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { POOL_BINDINGS, physicalName } from "./registry.mjs";
+import { GATEWAY_BINDINGS, physicalName } from "./registry.mjs";
 import { LiveTicketObject } from "../../../../apps/mcp/src/live/ticket.js";
 import { GmailPushMailboxObject } from "../../../../apps/mcp/src/gmailPush/mailbox.js";
 import { SearchQualityKeyObject } from "../../../../apps/mcp/src/search/qualityKeyObject.js";
 import { SearchTestSetObject } from "../../../../apps/mcp/src/search/testSet/store.js";
+import { Emulators } from "../../../emulators/src/worker.mjs";
+import { emulatorRequest } from "./emulator.js";
 export { Registry } from "./registry.mjs";
 
 export default { fetch() { return new Response(null, { status: 404 }); } };
@@ -12,18 +14,31 @@ export class PreviewPool extends WorkerEntrypoint {
   async forward(binding, name, request) {
     const tenant = this.ctx.props?.tenant;
     if (typeof tenant !== "string" || !/^pr[1-9]\d{0,6}$/.test(tenant) ||
-        !POOL_BINDINGS.includes(binding) || typeof name !== "string" || !name || name.length > 200 ||
+        !GATEWAY_BINDINGS.includes(binding) || typeof name !== "string" || !name || name.length > 200 ||
         !(request instanceof Request) || request.headers.has("x-preview-purge")) {
       return new Response(null, { status: 403 });
     }
-    const location = { locationHint: "enam" };
-    const index = this.env.REGISTRY.getByName(tenant, location);
-    const admission = await index.fetch("https://pool.invalid/register", {
-      method: "POST", body: JSON.stringify({ binding, name }),
-    });
-    if (admission.status !== 204) return new Response(null, { status: 403 });
-    return this.env[binding].getByName(physicalName(tenant, name), location).fetch(request);
+    return forward(this.env, tenant, binding, name, request);
   }
+}
+
+export class PreviewEmulator extends WorkerEntrypoint {
+  async fetch(request) {
+    const props = this.ctx.props;
+    const forwarded = emulatorRequest(props, request);
+    if (!forwarded) return new Response(null, { status: 403 });
+    return forward(this.env, props.tenant, "EMULATORS", "all", forwarded);
+  }
+}
+
+async function forward(env, tenant, binding, name, request) {
+  const location = { locationHint: "enam" };
+  const index = env.REGISTRY.getByName(tenant, location);
+  const admission = await index.fetch("https://pool.invalid/register", {
+    method: "POST", body: JSON.stringify({ binding, name }),
+  });
+  if (admission.status !== 204) return new Response(null, { status: 403 });
+  return env[binding].getByName(physicalName(tenant, name), location).fetch(request);
 }
 
 // Native storage and alarms stay with one implementation per named object.
@@ -64,3 +79,4 @@ export const PoolTicket = disposable(LiveTicketObject);
 export const PoolMailbox = disposable(GmailPushMailboxObject);
 export const PoolQuality = disposable(SearchQualityKeyObject);
 export const PoolTestSet = disposable(SearchTestSetObject);
+export const PoolEmulators = disposable(Emulators);

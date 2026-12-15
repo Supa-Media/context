@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gatewayBootstrap } from "./bootstrap.mjs";
-import { previewSection, renderConfig, stripLegacySiteShots } from "./config.mjs";
-import { poolConfig, provisionLocal } from "./pool/config.mjs";
+import { parseJsonc, previewSection, renderConfig, stripLegacySiteShots } from "./config.mjs";
+import { emulatorPoolConfig, emulatorProvisionLocal, poolConfig, provisionLocal } from "./pool/config.mjs";
 
 const source = new URL("../../../apps/mcp/wrangler.toml", import.meta.url);
 const pr = 801;
@@ -51,5 +51,48 @@ test("an existing shared gateway can move to its own DO classes without deleting
   assert.ok(!local.includes("PREVIEW_POOL"));
   for (const binding of routes) assert.ok(previewSection(local, "toml").includes('name = "' + binding + '"'));
   assert.equal(local.match(/tag = "pool-to-local-v1"/g)?.length, 1);
+  assert.ok(local.indexOf('tag = "pool-to-local-v1"') < local.indexOf("[env.preview]"));
+  const bootstrap = gatewayBootstrap(local, { pr });
+  assert.ok(bootstrap.includes('tag = "pool-to-local-v1"'));
+  assert.ok(!previewSection(bootstrap, "toml").includes('binding = "TEXTING"'));
+  assert.throws(() => provisionLocal(local, pr));
+  const duplicate = gateway.replace("[env.preview]", '[[migrations]]\ntag = "pool-to-local-v1"\nnew_sqlite_classes = ["Other"]\n\n[env.preview]');
+  assert.throws(() => provisionLocal(duplicate, pr));
+  assert.throws(() => provisionLocal(gateway + '\n[[migrations]]\ntag = "unexpected-late-tag"\nnew_sqlite_classes = ["Other"]\n', pr));
   assert.ok(local.includes('new_sqlite_classes = ["LiveTicket","GmailPushMailbox","SearchQualityKey","SearchTestSet"]'));
+});
+
+const emulator = readFileSync(new URL("../../../packages/emulators/wrangler.jsonc", import.meta.url), "utf8");
+
+test("fresh shared emulator uses one scoped pool entrypoint and preserves locally provisionable config", () => {
+  const local = parseJsonc(emulator);
+  const shared = parseJsonc(emulatorPoolConfig(emulator, pr, "test-only"));
+  assert.equal(emulatorProvisionLocal(emulator), emulator);
+  assert.ok(!("migrations" in shared));
+  assert.ok(!("durable_objects" in shared));
+  assert.ok(!("durable_objects" in shared.env.preview));
+  assert.deepEqual(shared.env.preview.define, local.env.preview.define);
+  assert.deepEqual(shared.env.preview.services, [{
+    binding: "PREVIEW_EMULATOR",
+    service: "context-preview-pool",
+    entrypoint: "PreviewEmulator",
+    props: { tenant: "pr801", origin: "https://context-emulators-pr801.test-only.workers.dev" },
+  }]);
+});
+
+test("the emulator transform rejects altered classes, migration history, and service selectors", () => {
+  assert.throws(() => emulatorPoolConfig(emulator, "0801", "test-only"), /PR number/);
+  assert.throws(() => emulatorPoolConfig(emulator, pr, "test-only.workers.dev"), /subdomain/);
+  for (const modify of [
+    (config) => { config.durable_objects.bindings[0].class_name = "Different"; },
+    (config) => { config.env.preview.durable_objects.bindings[0].class_name = "Different"; },
+    (config) => { config.migrations[0].new_sqlite_classes.push("Different"); },
+    (config) => { config.env.preview.migrations = []; },
+    (config) => { config.env.preview.services = [{ binding: "PREVIEW_EMULATOR", service: "context-mcp-pr801" }]; },
+  ]) {
+    const config = parseJsonc(emulator);
+    modify(config);
+    assert.throws(() => emulatorPoolConfig(JSON.stringify(config), pr, "test-only"), /binding or migration/);
+    assert.throws(() => emulatorProvisionLocal(JSON.stringify(config)));
+  }
 });

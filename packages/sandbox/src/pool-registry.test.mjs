@@ -20,7 +20,7 @@ function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo 
     transaction: async (run) => run(storage),
   };
   const state = { id: { name }, storage };
-  const LIVE_TICKET = {
+  const namespace = {
     getByName(objectName, options) {
       return { async fetch(url, init) {
         calls.push({ objectName, options, url, init });
@@ -36,7 +36,7 @@ function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo 
     return Response.json({ state: pullState, number, base: { repo: { full_name: repo } } });
   };
   const now = () => 10_000;
-  const make = () => new Registry(state, { LIVE_TICKET }, { now, fetchImpl });
+  const make = () => new Registry(state, { LIVE_TICKET: namespace, EMULATORS: namespace }, { now, fetchImpl });
   let registry = make();
   return {
     register(binding = "LIVE_TICKET", name = "same") {
@@ -104,4 +104,12 @@ test("bounds purge batches and retries failed work after restart", async () => {
   assert.equal(world.time(), undefined);
   assert.equal(new Set(world.calls.map((call) => call.objectName)).size, 35);
   assert.equal((await world.register()).status, 410);
+});
+
+test("accounts for the emulator only under its fixed name", async () => {
+  const world = registryWorld();
+  assert.equal((await world.register("EMULATORS", "arbitrary")).status, 400);
+  assert.equal((await world.register("EMULATORS", "all")).status, 204);
+  await world.alarm();
+  assert.deepEqual(world.calls.map(({ objectName }) => objectName), [physicalName("pr42", "all")]);
 });

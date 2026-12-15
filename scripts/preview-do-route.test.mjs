@@ -33,7 +33,7 @@ test("verified pool routes an unchanged fresh preview and budgets transitions sa
   const { routeDeployment } = await import("./preview-do-route.mjs");
   const host = { bindings: [
     { type: "plain_text", name: "POOL_REVISION", text: head },
-    ...["REGISTRY", "LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET"]
+    ...["REGISTRY", "LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET", "EMULATORS"]
       .map(name => ({ name, type: "durable_object_namespace" })),
   ] };
   const input = { pull, head, repository, host, existing: null, trustedRevision: head,
