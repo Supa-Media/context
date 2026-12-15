@@ -27,7 +27,7 @@ export function objectCallQuery(minutes) {
   ];
   const totals = [["previous", "<"], ["recent", ">="]].flatMap(([window, comparison]) =>
     columns.map(([name, kind, value]) =>
-      `SUM(IF(timestamp ${comparison} ${boundary} AND ${kind}, ${value}, 0)) AS ${window}_${name}`));
+      `SUM(IF(timestamp ${comparison} ${boundary} AND ${kind}, ${value}, ${name === "calls" ? "0.0" : "0"})) AS ${window}_${name}`));
   if (calls.some((call) => !/^tools\/call:[a-z0-9_.:-]+$/.test(call))) throw new Error("invalid registered MCP call");
   return `SELECT blob2 AS call, ${totals.join(",\n    ")}
     FROM mcp_entry

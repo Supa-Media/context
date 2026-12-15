@@ -66,7 +66,7 @@ test("the regression query compares neighboring windows and estimates calls acro
   assert.match(sql, /timestamp >= NOW\(\) - INTERVAL '20' MINUTE/);
   assert.match(sql, /timestamp < NOW\(\) - INTERVAL '20' MINUTE/);
   assert.match(sql, /blob3 = 'to_response', _sample_interval, 0/);
-  assert.match(sql, /blob3 LIKE 'obj:%', double3 \* _sample_interval, 0/);
+  assert.match(sql, /blob3 LIKE 'obj:%', double3 \* _sample_interval, 0\.0/);
   assert.doesNotMatch(sql, /blob4/);
   assert.throws(() => objectCallQuery(0));
 });
