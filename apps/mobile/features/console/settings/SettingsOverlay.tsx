@@ -8,6 +8,8 @@ import { Text } from "../../design/components/Text";
 
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { useFlagWhereConnected } from "../../flags/useFlag";
+import { OrganizationSettings } from "./organization/OrganizationSettings";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";
@@ -102,6 +104,7 @@ export function SettingsOverlay({
 }) {
   const styles = useThemedStyles(makeStyles);
   const current = selectedContext(data);
+  const authority = useFlagWhereConnected("workspace.project-authority");
   /*
     A phone shows the list, then the section, rather than both at once.
 
@@ -149,6 +152,7 @@ export function SettingsOverlay({
     current?.kind === "personal" || current?.kind === "shared" ? current.kind : null,
     {
       plugins: showPluginsSection(data),
+      organization: authority && !data.demo && current?.kind === "shared" && current.role !== "visitor",
       invitations: (data.invitations?.length ?? 0) > 0,
       premium: (sellingKnowable && selling) || returned !== null,
     },
@@ -196,7 +200,9 @@ export function SettingsOverlay({
     row already says ("Healthy"), and the owner called the screen cluttered.
     A broken bucket still announces itself on that row and on the Storage page.
   */
-  const body = account ? (
+  const body = active === "organization" && current !== null ? (
+    <OrganizationSettings key={current.id} context={current} />
+  ) : account ? (
     <AccountSection
       section={active}
       data={data}

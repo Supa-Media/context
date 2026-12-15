@@ -315,6 +315,15 @@ export const SETTINGS_SECTIONS = [
     would be refused; it is wrong for the sentence that says why.
   */
   {
+    key: "organization",
+    label: "Organization",
+    keywords: "organization chart positions areas responsibilities authority project approvals",
+    scope: "context",
+    group: null,
+    icon: "folder",
+    experimental: true,
+  },
+  {
     key: "sharing",
     /*
       Four haystacks in one, and the union is the point rather than a tidy-up.
