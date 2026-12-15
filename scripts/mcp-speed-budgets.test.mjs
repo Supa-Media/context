@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { BUDGETS, MIN_SAMPLES, judge, query, report } from "./mcp-speed-budgets.mjs";
+import { judgeObjectCalls, objectCallQuery } from "./mcp-object-calls.mjs";
 
 const row = (call, n, p50, p95 = p50 * 2) => ({ call, n, p50_ms: p50, p95_ms: p95 });
 
@@ -36,4 +37,36 @@ test("the report names every call and marks the one over", () => {
   const text = report(judge([row("tools/call:fetch", 40, 500)]), "60 min");
   assert.match(text, /tools\/call:fetch \| 150 \| 500 .*❌ over/);
   assert.match(text, /tools\/call:orient .*too few/);
+});
+
+test("internal call warnings compare weighted averages, requiring both a 25% and one-call increase", () => {
+  const sample = (call, previousCalls, recentCalls) => ({
+    call: `tools/call:${call}`, previous_n: "40", recent_n: "80", previous_observed: "20",
+    recent_observed: "20", previous_calls: String(previousCalls), recent_calls: String(recentCalls),
+  });
+  const verdicts = judgeObjectCalls([
+    sample("write", 160, 400), // 4 -> 5
+    sample("fetch", 200, 480), // 5 -> 6
+    sample("orient", 40, 120), // 1 -> 1.5
+    sample("manage:archive", 0, 80),
+    { ...sample("search", 40, 800), recent_observed: 1 },
+    { ...sample("read_note", 40, 800), previous_observed: 0, previous_n: 0 },
+    sample("unknown_tool", 40, 800),
+  ]);
+  assert.deepEqual(Object.fromEntries(verdicts.map((v) => [v.call, v.verdict])), {
+    "tools/call:write": "warning", "tools/call:fetch": "ok", "tools/call:orient": "ok",
+    "tools/call:manage:archive": "warning", "tools/call:search": "too few", "tools/call:read_note": "too few",
+  });
+  assert.deepEqual(verdicts.filter((v) => v.verdict === "warning").map((v) => [v.previous, v.recent]), [[0, 1], [4, 5]]);
+});
+
+test("the regression query compares neighboring windows and estimates calls across all outcomes", () => {
+  const sql = objectCallQuery(20);
+  assert.match(sql, /timestamp >= NOW\(\) - INTERVAL '40' MINUTE AND timestamp < NOW\(\)/);
+  assert.match(sql, /timestamp >= NOW\(\) - INTERVAL '20' MINUTE/);
+  assert.match(sql, /timestamp < NOW\(\) - INTERVAL '20' MINUTE/);
+  assert.match(sql, /blob3 = 'to_response', _sample_interval, 0/);
+  assert.match(sql, /blob3 LIKE 'obj:%', double3 \* _sample_interval, 0/);
+  assert.doesNotMatch(sql, /blob4/);
+  assert.throws(() => objectCallQuery(0));
 });
