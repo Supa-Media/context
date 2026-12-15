@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Platform, ScrollView, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { ChoiceGroup, TextField } from "../../../design/components/Input";
 import { EmptyState } from "../../../design/components/EmptyState";
@@ -32,6 +32,7 @@ export function OrganizationChart({
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const { width, height } = useWindowDimensions();
   const compact = width < 880;
+  const desktopScrollHeight = !compact && Platform.OS === "web" ? Math.max(220, height - 260) : undefined;
   const indent = compact ? space.x3 : space.x6;
   const maxDepth = compact ? 5 : 7;
   const [selected, select] = useState<string | null>(null);
@@ -82,16 +83,18 @@ export function OrganizationChart({
         <Text variant="paneTitle" role="heading" aria-level={scopedArea ? 3 : 2}>
           {positionName(position)}
         </Text>
-        <Text variant="rowSub">Occupant · {occupant(position)}</Text>
-        <Text variant="rowSub">Position type · {position.kind}</Text>
-        <Text variant="rowSub">
-          Reports to · {position.parent ? name(position.parent) : "No reporting position"}
-        </Text>
+        <View style={styles.positionFacts}>
+          <Text variant="rowTitle">Occupant · {occupant(position)}</Text>
+          <Text variant="rowSub">Position type · {position.kind}</Text>
+          <Text variant="rowSub">
+            Reports to · {position.parent ? name(position.parent) : "No reporting position"}
+          </Text>
+        </View>
         <View style={styles.detailSection}>
           <Text variant="rowTitle" role="heading" aria-level={3}>Delegated authority</Text>
           {links.length === 0 && <Text variant="rowSub">No direct grants</Text>}
           {links.map((link, index) => (
-            <View key={index} style={styles.detailSection}>
+            <View key={index} style={styles.grant}>
               <Text variant="rowTitle">
                 {link.from === position.id
                   ? `Acts for ${name(link.to)}`
@@ -254,13 +257,13 @@ export function OrganizationChart({
   const list = (
     <View style={styles.treeList}>
       <View style={styles.filter}>
-      <TextField
-        label={view === "org" ? "Filter positions" : "Filter areas"}
-        placeholder={view === "org" ? "Find a person, position or area" : "Find an area or owner"}
-        value={filter}
-        onChangeText={setFilter}
-        size="md"
-      />
+        <TextField
+          label={view === "org" ? "Filter positions" : "Filter areas"}
+          placeholder={view === "org" ? "Find a person, position or area" : "Find an area or owner"}
+          value={filter}
+          onChangeText={setFilter}
+          size="md"
+        />
       </View>
       {view === "org"
         ? rows.map(({ position, depth }) => {
@@ -319,7 +322,7 @@ export function OrganizationChart({
             );
           })
         : filteredAreas.map((item) => (
-            <View style={styles.reportRow} key={item}>
+            <View style={[styles.reportRow, styles.areaRow]} key={item}>
               <PressRow
                 selected={activeArea === item}
                 selectedStyle={styles.selectedRow}
@@ -371,15 +374,20 @@ export function OrganizationChart({
             setTransfer(null);
           }}
         />
-        {list}
+        {desktopScrollHeight === undefined ? list : (
+          <ScrollView style={{ maxHeight: desktopScrollHeight }} keyboardShouldPersistTaps="handled">
+            {list}
+          </ScrollView>
+        )}
       </View>
       {!compact && (
         <View style={styles.detailColumn} testID="organization-detail-rail">
-          <View style={Platform.OS === "web" ? styles.stickyDetail : undefined}>
-            <ScrollView style={Platform.OS === "web" ? { maxHeight: Math.max(200, height - 72) } : undefined}>
-              {detail || <Text variant="rowSub">{view === "org" ? "Select a position" : "Select an area"}</Text>}
+          {desktopScrollHeight === undefined ? detail : (
+            <ScrollView style={{ maxHeight: desktopScrollHeight }} keyboardShouldPersistTaps="handled">
+              {detail}
             </ScrollView>
-          </View>
+          )}
+          {!detail && <Text variant="rowSub">{view === "org" ? "Select a position" : "Select an area"}</Text>}
         </View>
       )}
     </View>
@@ -398,6 +406,7 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       borderRadius: radii.sm,
     },
+    areaRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     positionRow: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: space.x2, paddingVertical: space.x1 },
     positionWords: { flex: 1, minWidth: 0 },
     initials: {
@@ -429,12 +438,18 @@ const makeStyles = (colors: Colors) =>
     branchSpacer: { width: 44 },
     branchIcon: { color: colors.muted },
     details: { gap: space.x2, paddingVertical: space.x2 },
-    detailSection: { gap: space.x1, paddingTop: space.x3 },
+    positionFacts: { gap: space.x1, paddingBottom: space.x2 },
+    detailSection: {
+      gap: space.x1,
+      paddingTop: space.x3,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.line,
+    },
+    grant: { gap: space.x1, paddingTop: space.x2 },
     columns: { flexDirection: "row", gap: space.x6 },
     list: { flex: 1, minWidth: 0, gap: space.x3 },
     treeList: { minWidth: 0 },
     filter: { marginBottom: space.x2 },
-    stickyDetail: { position: "sticky" as ViewStyle["position"], top: space.x3 },
     detailColumn: {
       width: "39%",
       maxWidth: 340,

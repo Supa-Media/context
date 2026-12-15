@@ -156,7 +156,7 @@ export function ApprovalReview({
             label="Acting position"
             role="radiogroup"
             wrap
-            style={{ minHeight: 44 }}
+            minOptionHeight={44}
             value={position}
             options={eligible.map((value) => ({ value, label: name(value) }))}
             disabled={busy}
