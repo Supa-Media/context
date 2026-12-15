@@ -271,9 +271,12 @@ function tomlProblems(section, name, problems) {
       problems.push(`the preview binds service "${match[1]}", which is not one of its own or an allowed shared Worker`);
     }
   }
-  for (const match of section.matchAll(/^\s*script_name\s*=\s*"([^"]*)"/gm)) {
-    if (match[1] !== `context-mcp-${name}` && match[1] !== `context-agent-${name}`) {
-      problems.push(`the preview binds a Durable Object in "${match[1]}", which is not one of its own Workers`);
+  const scriptKeys = /(?:^|[\s{,.])(?:"script_name"|'script_name'|script_name)[ \t]*=/gm;
+  for (const match of section.matchAll(scriptKeys)) {
+    const value = section.slice(match.index + match[0].length);
+    const script = /^[ \t]*"([^"\\\r\n]+)"[ \t]*(?:#|\r?$)/m.exec(value)?.[1];
+    if (script !== `context-mcp-${name}` && script !== `context-agent-${name}`) {
+      problems.push("the preview binds a Durable Object outside its own Workers or uses an unsupported binding declaration");
     }
   }
   for (const match of section.matchAll(/^\s*dataset\s*=\s*"([^"]*)"/gm)) {
