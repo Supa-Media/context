@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, existsSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -59,7 +59,7 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
   const list = await invoke("refresh");
   assert.equal(list[0].note, "b.md");
   signal(2, { type: "wake" });
-  await assert.rejects(work(dir, async () => ({ snapshot: "a", tasks: [], total: 2 }), ["end"]));
+  assert.equal(await work(dir, async () => ({ snapshot: "a", tasks: [], total: 2 }), ["end"]), "pending");
   assert.ok(existsSync(join(dir, "inbox", "2.json")));
   assert.ok(existsSync(join(dir, "continue")));
   await assert.rejects(refresh(async () => ({ unchanged: true })));
@@ -180,9 +180,10 @@ test("the final check retries a changed page once without redoing a claimed task
   assert.equal(reads, 3);
   assert.equal(existsSync(join(dir, "continue")), false);
   reads = 0;
-  await assert.rejects(work(dir, async () => { reads++; throw Error("failure"); }, ["end"]));
-  assert.equal(reads, 2);
+  assert.equal(await work(dir, async () => { reads++; throw Error("failure"); }, ["end"]), "pending");
+  assert.equal(reads, 4);
   assert.ok(existsSync(join(dir, "continue")));
+  assert.equal(readFileSync(join(dir, "inbox-stage"), "utf8"), "end");
 });
 
 test("only fixed corrective hints reach the orchestrator", async (t) => {

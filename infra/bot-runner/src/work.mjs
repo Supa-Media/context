@@ -253,7 +253,7 @@ export function inboxCode(error) {
   if (error?.message === "Check-in unavailable") return "unavailable";
   if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
   if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
-  return "unknown";
+  return "unavailable";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
