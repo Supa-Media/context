@@ -51,7 +51,7 @@ test("two asks run in parallel through helpers, and a mid-run ask reaches a help
 
   env.HOME = mkdtempSync(join(tmpdir(), "bot-runner-home-"));
   mkdirSync(join(env.HOME, "work"));
-  shell(runCommand(), env);
+  shell(runCommand().map(arg => arg.replaceAll("/home/bot/work", join(env.HOME, "work"))), env);
   await sleep(1000);
   // Mail that arrives while the orchestrator runs goes to its inbox.
   shell(inboxCommand(), { ...env, ITEM: JSON.stringify({ type: "comment", note: "c.md", from: "@ada" }) });

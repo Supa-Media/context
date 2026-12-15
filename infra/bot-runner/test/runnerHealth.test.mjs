@@ -413,7 +413,7 @@ test("Google uses shared preparation and inbox with scoped repos even if logging
     assert.equal(data.get("state"), "running");
     assert.equal(launch.env.REPOS, "org/site");
     assert.equal(launch.env.SETUP, "echo fixture");
-    assert.equal(launch.env.ANTIGRAVITY_INBOX, "1");
+    assert.equal(launch.env.SLOW_INBOX_READ, "1");
     assert.match(launch.script, /git clone[\s\S]+agy-headless\.mjs/);
     assert.doesNotMatch(JSON.stringify(launch), /fixture-key|fixture-data|fixture-inject/);
     if (!throwing) assert.deepEqual(events.filter(e => e.outcome === "ok").map(e => e.stage),

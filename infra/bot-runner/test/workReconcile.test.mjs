@@ -30,27 +30,30 @@ test("end preserves the inbox when a paginated work list changes during helper w
   }
 });
 
-test("Antigravity waits for a large inbox and retries only the initial read before any claims", async t => {
+for (const harness of ["codex", "antigravity"]) test(harness + " waits for a large inbox and retries only the initial read before any claims", async t => {
+  const { runEnvOf } = await import("../src/scripts.js");
   const { orient } = await import("../src/work.mjs");
   const dir = mkdtempSync(join(tmpdir(), "direct-check-"));
   const inbox = join(dir, "inbox");
   mkdirSync(inbox);
-  const old = process.env.ANTIGRAVITY_INBOX;
+  const old = process.env.SLOW_INBOX_READ;
   t.after(() => {
-    if (old === undefined) delete process.env.ANTIGRAVITY_INBOX;
-    else process.env.ANTIGRAVITY_INBOX = old;
+    if (old === undefined) delete process.env.SLOW_INBOX_READ;
+    else process.env.SLOW_INBOX_READ = old;
     rmSync(dir, {recursive:true,force:true});
   });
   const timeout = t.mock.method(AbortSignal, "timeout", () => new AbortController().signal);
   const read = () => orient("https://test.invalid", "worker", {}, async () => Response.json({result:{content:[{text:"{}"}]}}));
-  delete process.env.ANTIGRAVITY_INBOX;
+  delete process.env.SLOW_INBOX_READ;
   await read();
   assert.equal(timeout.mock.calls[0].arguments[0],20000);
   let calls = 0;
   const busy = async () => {calls++; throw Object.assign(Error(), { name:"TimeoutError" });};
   await assert.rejects(work(dir,busy,["start"]));
   assert.equal(calls,1);
-  process.env.ANTIGRAVITY_INBOX = "1";
+  const env = runEnvOf({ harness }, {});
+  assert.equal(env.SLOW_INBOX_READ, "1");
+  process.env.SLOW_INBOX_READ = env.SLOW_INBOX_READ;
   await read();
   assert.equal(timeout.mock.calls.at(-1).arguments[0],90000);
   const task = {kind:"mail", note:"mail/s.md", thread:"t_1", at:1797352226032, id:"new", version:"v", disposition:"actionable"};
@@ -68,14 +71,14 @@ test("Antigravity waits for a large inbox and retries only the initial read befo
 test("migrated bot receives current position work and a new comment on refresh", async t => {
   const dir = mkdtempSync(join(tmpdir(), "context-role-inbox-"));
   mkdirSync(join(dir, "inbox"));
-  const prior = process.env.ANTIGRAVITY_INBOX;
+  const prior = process.env.SLOW_INBOX_READ;
   t.after(() => {
     rmSync(dir, {recursive:true,force:true});
-    if (prior === undefined) delete process.env.ANTIGRAVITY_INBOX;
-    else process.env.ANTIGRAVITY_INBOX = prior;
+    if (prior === undefined) delete process.env.SLOW_INBOX_READ;
+    else process.env.SLOW_INBOX_READ = prior;
   });
   const at = Date.now();
-  process.env.ANTIGRAVITY_INBOX = "1";
+  process.env.SLOW_INBOX_READ = "1";
   const stale = {kind:"mail",thread:"before",at:at-864000000,id:"stale",version:"1",disposition:"actionable"};
   const review = {kind:"decision",authority:{id:"decision1",positions:["cto"]},id:"review",version:"1",disposition:"review"};
   const comment = {...stale,kind:"comment",thread:"after",id:"comment",at:at+1};

@@ -19,6 +19,7 @@ const claude = {
 
 const codex = {
   capability: "codex",
+  env: { SLOW_INBOX_READ: "1" },
   unavailable: "codex unavailable",
   retry: () => "Reconnect ChatGPT or switch back to Claude Code. Work is waiting.",
   prompt: args => (args.unified ? CODEX_INBOX : "Use Codex subagents for helpers. Context tools are under mcp__context. ") + promptOf(args),
@@ -39,7 +40,7 @@ const antigravity = {
     emitAntigravityDiagnostic(log, "eligibility", "failed", "setup_unavailable");
     return "Check Google Antigravity setup. Work is waiting.";
   },
-  env: { ANTIGRAVITY_INBOX: "1", GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: SYSTEM_BUNDLE },
+  env: { SLOW_INBOX_READ: "1", GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: SYSTEM_BUNDLE },
   prompt: ({ bot, cardPath }) => googlePrompt(bot, cardPath),
   readEvents: googleEventsOf,
   validate({ run, unified, env, secrets, log }) {

@@ -61,7 +61,7 @@ export async function orient(url, bot, fields, request = fetch) {
     method: "POST",
     redirect: "error",
     // Large workspaces can take longer than 20s to assemble a bound inbox.
-    signal: AbortSignal.timeout(process.env.ANTIGRAVITY_INBOX ? 90_000 : 20_000),
+    signal: AbortSignal.timeout(process.env.SLOW_INBOX_READ ? 90_000 : 20_000),
     // The same external intercept as the harness supplies the bound grant.
     headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({
@@ -160,7 +160,7 @@ export async function work(dir, call, [action, id, ...words]) {
     try {
       state.view = await refresh(call, state.view);
     } catch (error) {
-      const retryStart = action === "start" && process.env.ANTIGRAVITY_INBOX &&
+      const retryStart = action === "start" && process.env.SLOW_INBOX_READ &&
         ["timeout", "unavailable", "http-502", "http-503", "http-504", "changed"].includes(inboxCode(error));
       if (action !== "end" && !retryStart) throw error;
       // Repeat just the initial read once, before any claims or model work.

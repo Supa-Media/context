@@ -245,6 +245,12 @@ A successful inference requires a separate CLI result.
 | `cleanCredentials` | Secret check, sweep failure, or why cleanup was skipped |
 | `keepWorkspace` | Snapshot saved, snapshot failure, or why persistence was skipped |
 
+A failed launcher leaves the original queue in place and ends the grant.
+For Codex and Antigravity, a bound inbox read can take up to 90 seconds per
+request. A transient failure on the initial read can repeat that read once
+before any claim. Antigravity refreshes on page one and reads subsequent
+pages from the saved overview. A denied read never implies an empty inbox.
+
 The runner polls every 30 seconds. Short runs may finish between polls.
 The final setup and execution outcomes come from the background process markers.
 A setup failure can coexist with a successful command. A missing marker is
@@ -261,6 +267,10 @@ the owner and bot separately from Claude. The bot box receives placeholders.
 Its outbound intercept authenticates only Codex model discovery and response
 requests. The model list intersects the account catalog with models we can meter.
 Prices estimate the daily limit. No automatic fallback or API key is used.
+The managed CLI sends uncompressed JSON through the relay. It skips app and
+plugin discovery and requires the configured Context MCP server for bot runs.
+A configuration failure stops the CLI before inference and still records the
+model exit and runs inbox reconciliation.
 
 For the same actions from a trusted, unbound owner grant, use MCP `manage`,
 action `area`, with `args: {bot_run: {bot, op, ...}}`.

@@ -174,7 +174,7 @@ export function prepareErrorOf(text) {
 export function runCommand(harness = "claude-code") {
   const script = [
     "set -u",
-    `rm -rf ${RUN_DIR} && mkdir -p ${INBOX} ${RUN_DIR}/taken && cd "$HOME/work" || exit 1`,
+    `rm -rf ${RUN_DIR} && mkdir -p ${INBOX} ${RUN_DIR}/taken && cd ${HOME}/work || exit 1`,
     `cat > ${RUN_DIR}/next-asks <<'NEXT_ASKS'`,
     NEXT_ASKS,
     "NEXT_ASKS",
