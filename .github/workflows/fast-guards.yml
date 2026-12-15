@@ -299,7 +299,7 @@ jobs:
           # A PR event can still name the base from when the PR opened.
           # Compare the test merge with its actual first parent, only when
           # its second parent is the exact PR head supplied by GitHub.
-          if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+          if [ -n "${PR_HEAD:-}" ]; then
             test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
             export BASE_SHA="$(git rev-parse HEAD^1)"
           fi
