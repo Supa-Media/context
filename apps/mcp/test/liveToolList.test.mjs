@@ -130,7 +130,12 @@ test("the full list stays compact", () => {
   // or glob: exact lines and note paths by pattern, asked for by Dev): the list stood at 20,389.
   // Raised to 20,900 on 2026-12-13 for `move_folders` (a move list's folders in one object transaction, SUPA-220),
   // unlisted and refused to clients but defined so its arguments are checked: the list stood at 20,788.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 20_900);
+  // SUPA-228 adds 314 characters for project_authority in preview. Keep the
+  // existing budget for the default list and bound the opt-in addition.
+  const definitions = toolDefinitions();
+  const baseline = liveToolListSection(definitions.filter((tool) => tool.name !== "project_authority")).length;
+  assert.ok(baseline < 20_900);
+  assert.ok(liveToolListSection(definitions).length - baseline <= 320);
 });
 
 /* -------------------------------------------------------------------------- */
