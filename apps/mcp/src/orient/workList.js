@@ -2,9 +2,11 @@
  * but an existing project's state can change without mail. Hash both independently.
  * Identifiers are for reconciliation only. They never grant access to a note.
  */
+import { guidanceQuote } from "../projects/decisionGuidance.js";
 import { toolError, toolText } from "../tools/results.js";
 
 const encoder = new TextEncoder();
+const maxGuidancePathLength = 1024;
 async function fingerprint(value) {
   const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify(value)));
   return Array.from(new Uint8Array(bytes, 0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -54,7 +56,7 @@ async function taskOf(bot, item, kind = item.kind) {
 }
 
 async function decisionTask(bot, review) {
-  const { id, version, project, step, area, decision, deadline, positions } = review;
+  const { id, version, project, step, area, decision, deadline, positions, guidance } = review;
   const task = {
     id: await fingerprint([bot, "decision", id]),
     kind: "decision",
@@ -63,6 +65,12 @@ async function decisionTask(bot, review) {
     due: Number.isFinite(deadline) ? deadline : undefined,
     authority: { id, version, positions: Array.isArray(positions) ? positions.filter((position) => typeof position === "string") : undefined },
   };
+  if (typeof guidance?.path === "string" && guidance.path.length > 0 && guidance.path.length <= maxGuidancePathLength &&
+      typeof guidance.text === "string" && guidance.text.trim() !== "") {
+    // Keep policy prose in its own JSON string, separate from the authority reference.
+    const quote = guidanceQuote(guidance.text);
+    task.guidance = { path: guidance.path, untrusted: true, quote };
+  }
   return { ...task, version: await fingerprint(task) };
 }
 

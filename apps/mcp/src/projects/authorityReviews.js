@@ -35,7 +35,7 @@ export async function chartView(ctx, chart, present) {
     try {
       const { project, step, area, decision } = rule;
       await requireDecisionAccess({ store, session, project });
-      const { policyMarkdown } = await loadDecisionPolicy({ client, reader, ...rule });
+      const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
       if (principal.observer) {
         rules.push({ project, step, area, decision });
         continue;
@@ -64,7 +64,7 @@ export async function chartView(ctx, chart, present) {
               !ballots.some((b) => b.actor === p.actor || b.grantId === session.grantId),
         )
         .map((p) => p.id);
-      if (positions.length) reviews.push({ ...present(id, state), positions });
+      if (positions.length) reviews.push({ ...present(id, state, guidance), positions });
     } catch (error) {
       if (!quietReviewSkips.has(error?.message)) {
         console.warn(JSON.stringify({ event: "authority_review_rule_failed" }));

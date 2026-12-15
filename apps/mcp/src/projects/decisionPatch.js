@@ -1,6 +1,8 @@
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { currentSteps, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
 
+const DECISION_ID = /^d-[0-9a-f]{64}$/;
+
 /** Keep the original CSV spelling and record separators outside the changed cells. */
 function replaceCells(csv, targetIndex, changes) {
   const field = /(?:"(?:[^"]|"")*"|[^",\r\n]*)(,|\r\n|\r|\n|$)/y;
@@ -56,7 +58,7 @@ export function decisionRow(csv, step) {
 }
 
 /** Project a verified decision into the sheet read at the matching revision. */
-export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal, waitingOn, nextWaitingOn, evidence }) {
+export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal, waitingOn, nextWaitingOn, evidence, feedbackId }) {
   if (typeof expectedEtag !== "string" || !expectedEtag.trim() || expectedEtag !== currentEtag) {
     throw new Error("Lifecycle sheet etag mismatch");
   }
@@ -71,6 +73,9 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
     /[\r\n]/.test(evidence)
   ) {
     throw new Error("Missing lifecycle decision input");
+  }
+  if (feedbackId !== undefined && (typeof feedbackId !== "string" || !DECISION_ID.test(feedbackId))) {
+    throw new Error("Invalid lifecycle decision feedback ID");
   }
   const { head, target, rowIndex } = decisionRow(csv, step);
   const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
@@ -93,8 +98,14 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
     }
   }
   const link = read("link");
-  const reference = evidence.trim();
-  if (!link.split(/\r?\n/).includes(reference)) set("link", link ? link + "\n" + reference : reference);
+  const references = [evidence.trim()];
+  if (feedbackId !== undefined) {
+    const args = { action: "project_authority", args: { action: "read", id: feedbackId } };
+    references.push("Read decision feedback with manage " + JSON.stringify(args));
+  }
+  const existing = link.split(/\r?\n/);
+  const additions = references.filter((reference) => !existing.includes(reference));
+  if (additions.length) set("link", [link, ...additions].filter(Boolean).join("\n"));
   if (head.includes("waiting_on")) {
     set("waiting_on", nextWaitingOn);
   } else if (nextWaitingOn !== "") {

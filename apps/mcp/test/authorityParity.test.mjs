@@ -96,7 +96,12 @@ bot_approvals: 2
 eligible_positions: [reviewer, backup]
 allow_proposer_vote: false
 escalate_after: 30m
----`,
+---
+## Guidance
+Check the release evidence.
+
+## Examples
+Other text.`,
           },
         },
       ],
@@ -185,6 +190,9 @@ test(
 
     const opened = mcpAnswer(await mcpCall({ action: "open", ...gate }));
     assert.equal(opened.status, "pending");
+    assert.deepEqual(opened.guidance, { path: policy, text: "Check the release evidence." });
+    const reviews = mcpAnswer(await mcpCall({ action: "chart" }, reviewer)).reviews;
+    assert.deepEqual(reviews[0].guidance, opened.guidance);
     assert.deepEqual(await consoleAnswer(await consoleCall({ action: "open", ...gate })), opened);
 
     const ballot = {
@@ -206,6 +214,7 @@ test(
     const approved = await consoleAnswer(await consoleCall({ ...ballot, expectedVersion: pending.version }));
     assert.equal(approved.status, "approved");
     assert.equal(approved.delivery, "held");
+    assert.deepEqual(approved.guidance, opened.guidance);
     assert.match(sheet(), /Finance,launch,launch,/);
     const read = { action: "read", id: opened.id };
     assert.deepEqual(mcpAnswer(await mcpCall(read)), approved);

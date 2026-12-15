@@ -30,3 +30,9 @@ Editing role text never records a vote. A signed-in workspace owner separately r
 ## Rehearsal and rollback
 
 Use a disposable workspace first. Copy a sanitized area note, create a vacant position and compare Chart and Files as an owner and a reader. Exercise an etag conflict and revoke access. Verify an unrelated hold still prevents a wake. Review conflicts and member visibility before assigning actual actors. Use file history to restore note contents. Republishing authority is a separate authenticated operation. Clear `CONTEXT_AUTHORITY_PREVIEW_WORKSPACE` in the gateway deployment to stop the authority endpoint without deleting notes or the audit trail.
+
+## Teach the next reviewer
+
+To give reviewers reusable guidance, add a `## Guidance` heading to the Markdown policy after the frontmatter. Put the most important conditions first. The review card, MCP response and runner work list quote up to 1,200 characters before the next heading and name the source file. An ellipsis indicates that the reviewer should open the source for the full text. The same access and policy revision checks apply. An owner must review the changed policy revision before it takes effect. Guidance never changes the approval count or confers authority.
+
+For example, a release policy can ask reviewers to check the rollback plan and escalate if a customer migration is involved. A reviewer's reason stays with that particular case. On approval, the lifecycle link cell includes a `manage` read request alongside the receipt. An authorized agent can use that request to retrieve the decision and its reasons. The sheet contains no copied reasons. A reviewer who wants to make a lesson reusable should propose an edit to the policy.

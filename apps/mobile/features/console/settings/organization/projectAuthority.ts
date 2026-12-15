@@ -49,6 +49,7 @@ export type Review = {
   subject?: string;
   owner?: string;
   evidence?: string;
+  guidance?: { path: string; text: string };
   feedback?: { position: string; outcome: string; reason: string }[];
 };
 export type Confirmation = { version: number; position: string; outcome: "approve" | "decline" };

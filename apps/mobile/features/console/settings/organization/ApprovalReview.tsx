@@ -100,6 +100,15 @@ export function ApprovalReview({
       {review.delivery && deliveryText[review.delivery] && (
         <Text variant="rowSub">{deliveryText[review.delivery]}</Text>
       )}
+      {review.guidance && (
+        <View style={{ gap: space.x1 }}>
+          <Text variant="rowTitle" role="heading" aria-level={2}>
+            Policy guidance
+          </Text>
+          <Text variant="rowSub">Source · {review.guidance.path}</Text>
+          <Text variant="rowSub">{review.guidance.text}</Text>
+        </View>
+      )}
       {!!review.feedback?.length && <Text variant="rowTitle">Review feedback</Text>}
       {review.feedback?.map((item) => (
         <Text variant="rowSub" key={item.position}>
@@ -206,7 +215,7 @@ export function ApprovalReview({
             Scope · {review.area} · {review.decision}
           </Text>
           <TextField
-            label="Reason or guidance"
+            label="Reason (saved as review feedback)"
             optional
             multiline
             maxLength={4096}
