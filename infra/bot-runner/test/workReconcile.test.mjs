@@ -29,3 +29,38 @@ test("end preserves the inbox when a paginated work list changes during helper w
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("direct mail waits for a large inbox and retries only the initial read before any claims", async t => {
+  const { orient } = await import("../src/work.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "direct-check-"));
+  const inbox = join(dir, "inbox");
+  mkdirSync(inbox);
+  const old = process.env.DIRECT_MAIL_SINCE;
+  t.after(() => {
+    if (old === undefined) delete process.env.DIRECT_MAIL_SINCE;
+    else process.env.DIRECT_MAIL_SINCE = old;
+    rmSync(dir, {recursive:true,force:true});
+  });
+  const timeout = t.mock.method(AbortSignal, "timeout", () => new AbortController().signal);
+  const read = () => orient("https://test.invalid", "worker", {}, async () => Response.json({result:{content:[{text:"{}"}]}}));
+  delete process.env.DIRECT_MAIL_SINCE;
+  await read();
+  assert.equal(timeout.mock.calls[0].arguments[0],20000);
+  let calls = 0;
+  const busy = async () => {calls++; throw Object.assign(Error(), { name:"TimeoutError" });};
+  await assert.rejects(work(dir,busy,["start"]));
+  assert.equal(calls,1);
+  process.env.DIRECT_MAIL_SINCE = "1797352226031";
+  await read();
+  assert.equal(timeout.mock.calls.at(-1).arguments[0],90000);
+  const task = {kind:"mail", note:"mail/s.md", thread:"t_1", at:1797352226032, id:"new", version:"v", disposition:"actionable"};
+  const page = {snapshot:"s",total:2,tasks:[task,{...task,id:"old",at:task.at-1}]};
+  assert.equal(await work(dir,async () => calls===1 ? busy() : page,["start"]),"pending");
+  assert.equal(calls,2);
+  assert.deepEqual((await work(dir,read,["overview"])).map(x=>x.claim),["new:v"]);
+  await assert.rejects(work(dir,busy,["start"]));
+  assert.equal(calls,4);
+  let denied=0;
+  await assert.rejects(work(dir,async () => {denied++;throw Object.assign(Error(),{status:403});},["start"]));
+  assert.equal(denied,1);
+});
