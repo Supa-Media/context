@@ -136,7 +136,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
               aria-expanded={on}
               accessibilityLabel={`${label}, change`}
               onPress={() => toggle(id)}
-              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, id === "helpers" && compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
+              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
               testID={`bot-run-row-${id}`}
             >
               <Text variant="tree" style={styles.label}>
