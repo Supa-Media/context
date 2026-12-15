@@ -61,7 +61,9 @@ function expiry(token) {
   }
 }
 
-export async function openCodex(store, bot, fetcher = fetch) {
+// Setup may show these fixed diagnostics. Never relay upstream bodies or account details.
+export async function openCodex(store, bot, fetcher = fetch, report = () => {}) {
+  const unavailable = (message) => { report(message); return null; };
   const entry = await connection(store, bot);
   if (!entry || entry.meta.codex.off) return null;
   const old = (await readSecret(...key(store), entry.id))?.codex;
@@ -76,7 +78,7 @@ export async function openCodex(store, bot, fetcher = fetch) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ grant_type: "refresh_token", client_id: "app_EMoamEEZ73f0CkXaXp7hrann", refresh_token: old.refresh_token }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) return unavailable(`ChatGPT token renewal failed (HTTP ${response.status}).`);
     const fresh = await response.json();
     if (!valid(fresh.access_token) || (fresh.refresh_token && !valid(fresh.refresh_token))) return null;
     token = fresh.access_token;
@@ -95,21 +97,30 @@ export async function openCodex(store, bot, fetcher = fetch) {
     redirect: "manual", signal: AbortSignal.timeout(10000),
     headers: { Authorization: "Bearer " + token, "ChatGPT-Account-Id": old.account_id },
   });
-  if (!check.ok) return null;
+  if (!check.ok) return unavailable(`ChatGPT workspace lookup failed (HTTP ${check.status}).`);
   const { accounts } = await check.json();
-  const account = accounts?.find(a => a.id === old.account_id);
-  const route = account?.account_routing_override;
-  if (account?.workspace_backend_origin?.replace(/\/$/, "") !== "https://chatgpt.com" || !["NO_CONSTRAINT", "us", "us_cr"].includes(route)) return null;
+  const matches = Array.isArray(accounts) ? accounts.filter((a) => a?.id === old.account_id) : [];
+  if (matches.length !== 1 || matches[0].is_deactivated)
+    return unavailable("The connected ChatGPT workspace could not be uniquely identified or is inactive.");
+  const { workspace_backend_origin: origin, account_routing_override: route } = matches[0];
+  // Like Codex resolve_routing, NO_CONSTRAINT selects the configured default.
+  // Context pins that default to chatgpt.com and never fetches a supplied origin.
+  if (!["NO_CONSTRAINT", "https://chatgpt.com", "https://chatgpt.com/"].includes(origin) ||
+      !["NO_CONSTRAINT", "us", "us_cr"].includes(route))
+    return unavailable("This ChatGPT workspace requires unsupported routing.");
   return { billing: shared.CHATGPT_SIGN_IN, token, codexAccount: old.account_id, route, version: entry.meta.codex.version };
 }
 
-export async function availableModels(auth, fetcher = fetch) {
+export async function availableModels(auth, fetcher = fetch, report = () => {}) {
   const response = await fetcher("https://chatgpt.com/backend-api/codex/models?client_version=0.177.4", {
     redirect: "manual",
     signal: AbortSignal.timeout(12000),
     headers: { Authorization: "Bearer " + auth.token, "ChatGPT-Account-Id": auth.codexAccount, ...(auth.route === "NO_CONSTRAINT" ? {} : {"x-openai-account-routing-override":auth.route}) },
   });
-  if (!response.ok) return [];
+  if (!response.ok) {
+    report(`ChatGPT model lookup failed (HTTP ${response.status}).`);
+    return [];
+  }
   const { models } = await response.json();
   return shared.MODELS.filter((m) => m.provider === "openai" && models?.some((row) => row.slug === m.id && row.visibility === "list")).map(
     (m) => m.id,
