@@ -67,7 +67,7 @@ test("an existing shared gateway can move to its own DO classes without deleting
 
 test("the pool transform requires the supported presence delegate setting", () => {
   const enabled = 'CONTEXT_DELEGATE_SEAT = "on"';
-  for (const altered of ['', 'CONTEXT_DELEGATE_SEAT = "@seyi"', `${enabled}\n${enabled}`]) {
+  for (const altered of ['', 'CONTEXT_DELEGATE_SEAT = "@nora"', `${enabled}\n${enabled}`]) {
     assert.throws(() => poolConfig(gateway.replace(enabled, altered), pr, "fake-sub"), /pooled presence requires CONTEXT_DELEGATE_SEAT/);
   }
 });
