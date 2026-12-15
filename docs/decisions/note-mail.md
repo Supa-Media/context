@@ -530,3 +530,12 @@ repeat with a kept answer gets it back and appends nothing; a repeat whose first
 line in the note by its time and sender, so the note stays the one source of truth. A send with no key behaves as
 before. Where a note is not in its workspace object yet, the key cannot be kept and the answer says so. The app keeps
 its send-once stopgap text (context#328) until Sayo's UI freeze lifts. Test: `apps/mcp/test/mailSendKey.test.mjs`.
+
+### CTO mail
+
+Use `to: "role:cto"` on a mail note where the holder can receive mail.
+The gateway reads the published chart with the sender’s access on each send
+and verifies the current bot card by mail name. A stale chart, a missing or
+ambiguous card, or a human holder stops delivery. Bare `cto` keeps the
+usual precedence for a joined name or bot. In comments, tag the current
+holder by mail name. A position does not confer access to private notes.

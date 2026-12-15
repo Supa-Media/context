@@ -24,7 +24,7 @@ const DAY_ONE_ROLES = Object.freeze({
   finance: "operations/Finance",
 });
 
-const ROLE_NAMES = Object.freeze(Object.keys(DAY_ONE_ROLES));
+const ROLE_NAMES = Object.freeze([...Object.keys(DAY_ONE_ROLES), "cto"]);
 
 const word = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
 
@@ -38,7 +38,7 @@ function roleOf(raw, { bare = false } = {}) {
   if (text === null) return null;
   const prefixed = /^role\s*:\s*(.+)$/i.exec(text);
   const name = (prefixed !== null ? prefixed[1] : bare ? text : "").trim().toLowerCase();
-  return Object.prototype.hasOwnProperty.call(DAY_ONE_ROLES, name) ? name : null;
+  return ROLE_NAMES.includes(name) ? name : null;
 }
 
 /**

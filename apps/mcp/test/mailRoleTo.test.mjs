@@ -140,3 +140,26 @@ test("an explicit role:ops is a role even where a line joined as ops is in the n
   assert.equal(bare.isError, undefined, said(bare));
   assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "ops", "a bare word that is a joined name stays a name");
 });
+
+test("role:cto follows a change in the published holder, independent of area owners", async () => {
+  const { store, text } = await world();
+  for (const actor of ["tally", "quill"]) {
+    store.mailPositionChart = async () => ({ version: 4, authorityStale: false, chart: { positions: [{id:"cto",kind:"bot",actor}] } });
+    const result = await send(store, PRODUCT_MAIL, "role:cto");
+    assert.equal(result.isError, undefined, said(result));
+    assert.equal((await lastMail(text, PRODUCT_MAIL)).to, actor);
+  }
+});
+
+test("CTO mail fails closed on an unavailable, stale, human or missing holder", async () => {
+  const { store, text } = await world();
+  const original = await text(PRODUCT_MAIL);
+  const seat = {id:"cto",kind:"bot",actor:"tally"};
+  for (const [positions,authorityStale] of [[[],false],[[seat],true],[[{...seat,kind:"human"}],false],[[{...seat,actor:"missing"}],false],[[seat,seat],false]]) {
+    store.mailPositionChart = async () => ({version:3,authorityStale,chart:{positions}});
+    assert.equal((await send(store,PRODUCT_MAIL,"role:cto")).isError,true);
+  }
+  delete store.mailPositionChart;
+  assert.equal((await send(store,PRODUCT_MAIL,"role:cto")).isError,true);
+  assert.equal(await text(PRODUCT_MAIL),original);
+});

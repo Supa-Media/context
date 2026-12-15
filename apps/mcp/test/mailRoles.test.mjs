@@ -9,7 +9,9 @@ import mailRoles from "../../../packages/shared/src/mailRoles.cjs";
 const { DAY_ONE_ROLES, ROLE_NAMES, roleOf, roleArea, holderOfArea } = mailRoles;
 
 test("the day-one roles are product, devops-lead, ops and finance, each with its area folder", () => {
-  assert.deepEqual(ROLE_NAMES, ["product", "devops-lead", "ops", "finance"]);
+  assert.deepEqual(ROLE_NAMES, ["product", "devops-lead", "ops", "finance", "cto"]);
+  assert.equal(roleOf("Role: CTO"), "cto");
+  assert.equal(roleArea("areas", "cto"), null);
   assert.equal(DAY_ONE_ROLES.product, "product");
   assert.equal(DAY_ONE_ROLES["devops-lead"], "devops");
   assert.equal(DAY_ONE_ROLES.ops, "operations");

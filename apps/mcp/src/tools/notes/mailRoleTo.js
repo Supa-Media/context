@@ -22,9 +22,26 @@ const { holderOfArea, roleArea } = mailRoles;
  * mail name, the one its line is stored under. Why: a line to a role lands with whoever holds it now (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
  *
  * @param {object} store
- * @param {string} role a day-one role (`product`, `devops-lead`, `ops`, `finance`)
+ * @param {string} role an area role or the published CTO position
  */
 export async function resolveRole(store, role) {
+  // Read under the sender's grant on every send. Never infer the CTO from
+  // an area owner, an old thread, or an unpublished position edit.
+  if (role === "cto") {
+    const unavailable = { error: "refused: no verified current CTO bot. Check the published chart and bot card." };
+    try {
+      const view = await store.mailPositionChart?.();
+      if (view?.authorityStale !== false || !Number.isSafeInteger(view.version) || view.version < 1 || view.issues?.length) return unavailable;
+      const seats = view.chart.positions.filter(p => p.id === role);
+      const [seat] = seats;
+      if (seats.length !== 1 || seat.kind !== "bot" || !seat.actor) return unavailable;
+      const card = await botCardOf(store, seat.actor, { byMail: true });
+      if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return unavailable;
+      return { role, holder: seat.actor, mail: card.mail };
+    } catch {
+      return unavailable;
+    }
+  }
   const area = roleArea(await areasRootOf(store), role);
   if (area === null) return { error: `refused: "${role}" is no role here` };
   const about = `${area}/about.md`;
