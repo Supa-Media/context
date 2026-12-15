@@ -29,9 +29,11 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 
 import worker from "../src/index.js";
+import { authorityPreviewEnv } from "../src/projects/authorityPreviewEnv.js";
 import { MCP_SESSION_TTL_MS, mcpSessionsFor } from "../src/http/mcpSessions.js";
 import { doorSessionsFor } from "../src/http/texDoorSessions.js";
 import { createControlPlane } from "../src/controlPlane.js";
@@ -154,6 +156,34 @@ test("project authority is scoped to the resolved workspace of a Codex connectio
   const otherList = await mcp(CODEX_TOKEN, scoped, "tools/list", {}, "/@mcpsesseve/mcp/chatgpt/v2");
   assert.equal(otherList.status, 200);
   assert.doesNotMatch(otherList.text, /read_organization/);
+});
+
+test("all gateway deployments enable project authority for every resolved workspace", async () => {
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const sections = config.split(/^\[(.+)\]\s*$/m);
+  for (const name of ["vars", "env.staging.vars", "env.preview.vars"]) {
+    const section = sections.indexOf(name);
+    assert.ok(section > 0, name);
+    assert.match(sections[section + 1], /^CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "\*"$/m, name);
+  }
+
+  const defaults = { ...base, CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*" };
+  for (const path of ["/mcp/chatgpt/v2", "/@mcpsesseve/mcp/chatgpt/v2"]) {
+    const listed = await mcp(CODEX_TOKEN, defaults, "tools/list", {}, path);
+    assert.equal(listed.status, 200);
+    assert.match(listed.text, /read_organization/);
+  }
+  const refused = await mcp(OTHER_TOKEN, defaults, "tools/list", {}, "/@mcpsessdev/mcp/chatgpt/v2");
+  assert.equal(refused.status, 403);
+  assert.doesNotMatch(refused.text, /read_organization/);
+
+  assert.equal(authorityPreviewEnv(defaults)?.CONTEXT_AUTHORITY_PREVIEW, undefined);
+  assert.equal(authorityPreviewEnv(defaults, { workspaceId: "id" })?.CONTEXT_AUTHORITY_PREVIEW, undefined);
+  for (const selector of ["", "unknown", true]) {
+    const invalid = { CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: selector };
+    const session = { workspaceId: "id", workspaceSlug: "mcpsessdev" };
+    assert.equal(authorityPreviewEnv(invalid, session)?.CONTEXT_AUTHORITY_PREVIEW, undefined);
+  }
 });
 
 /** The control plane paths asked while `run` ran. */

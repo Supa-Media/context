@@ -8,10 +8,8 @@ import { Text } from "../../design/components/Text";
 
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { useFlagWhereConnected } from "../../flags/useFlag";
 import { OrganizationSettings } from "./organization/OrganizationSettings";
 import { organizationVisible } from "./organization/visibility";
-import { MCP_ENDPOINT } from "../placeholderData";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";
@@ -106,7 +104,6 @@ export function SettingsOverlay({
 }) {
   const styles = useThemedStyles(makeStyles);
   const current = selectedContext(data);
-  const authority = useFlagWhereConnected("workspace.project-authority");
   /*
     A phone shows the list, then the section, rather than both at once.
 
@@ -154,7 +151,7 @@ export function SettingsOverlay({
     current?.kind === "personal" || current?.kind === "shared" ? current.kind : null,
     {
       plugins: showPluginsSection(data),
-      organization: organizationVisible(current, MCP_ENDPOINT, authority, data.demo),
+      organization: organizationVisible(current, data.demo),
       invitations: (data.invitations?.length ?? 0) > 0,
       premium: (sellingKnowable && selling) || returned !== null,
     },

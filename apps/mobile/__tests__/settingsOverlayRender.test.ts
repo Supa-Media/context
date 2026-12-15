@@ -782,3 +782,18 @@ describe("what a non-owner is told instead of the controls", () => {
   });
 
 });
+
+test.each([
+  ["shared", "member", false, true],
+  ["shared", "visitor", false, false],
+  ["personal", "owner", false, false],
+  ["shared", "member", true, false],
+] as const)("Organization entry for a %s %s (demo %s) is shown: %s", (kind, role, demo, visible) => {
+  const data = demoData();
+  const context = { id: "workspace", slug: "another-workspace", displayName: "Team", kind, role, status: "ok" } as const;
+  const host = overlay("workspace", undefined, undefined, {
+    data: { ...data, demo, selectedContextId: context.id, contexts: [context] },
+    startOnList: true,
+  });
+  expect(host.querySelector('[data-testid="settings-section-organization"]') !== null).toBe(visible);
+});
