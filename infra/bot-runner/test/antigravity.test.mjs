@@ -197,3 +197,16 @@ test("normal runs allow native tools alongside Context and inbox, retaining URL 
     assert.ok(deny.includes("read_url(*)") && deny.includes("execute_url(*)"));
   }
 });
+
+test("Antigravity refresh pages use the saved overview and budget for lock contention", async () => {
+  const commands = [];
+  for (const offset of [0, 20]) {
+    await handle({ id: 1, method: "tools/call", params: { name: "work", arguments: { action: "refresh", offset } } },
+      async (file, args, options) => {
+        commands.push([args.slice(5), options.timeout]);
+        return { stdout: "[]" };
+      });
+  }
+  assert.deepEqual(commands.map(([args]) => args), [["refresh", "--overview"], ["overview"]]);
+  assert.ok(commands[0][1] >= 180000);
+});

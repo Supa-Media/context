@@ -357,7 +357,7 @@ test("the clean Codex probe executes the CLI and propagates its failure", async 
   assert.equal(box.running, false);
 });
 
-async function harnessStart({ override = {}, containerStarts = true, throwing = false, failProfile = false, failModels = false } = {}) {
+async function harnessStart({ override = {}, containerStarts = true, throwing = false, failProfile = false, failModels = false, launchExit = 0 } = {}) {
   const run = {
     harness: "antigravity", unified: true, profile: { key: "fixture-key", data: "fixture-data" },
     model: "fixture-model", env: {}, mcpUrl: "https://fixture.invalid/mcp",
@@ -380,7 +380,7 @@ async function harnessStart({ override = {}, containerStarts = true, throwing = 
     if (!options.env) return { exitCode: 0 };
     if (options.env.PROMPT) {
       launch = { script: argv[2], env: options.env };
-      return { exitCode: 0 };
+      return { exitCode: launchExit };
     }
     const text = argv[2].includes("agy models") ? (failModels ? "" : "fixture-model\tExample") :
       argv[2].includes("agy usage") ? JSON.stringify({ command: { data: { groups: [{ buckets: [
@@ -621,5 +621,17 @@ test("runner reports the failing startup stage and keeps credential and containe
     const { stages } = await harnessStart(options);
     assert.deepEqual(stages.filter(e => e.outcome === "failed").map(e => [e.stage, e.reason]), [[stage, reason]]);
     assert.doesNotMatch(JSON.stringify(stages), /fixture|no capacity|https|org\/site/);
+  }
+});
+
+test("a failed launcher keeps work queued and releases the container and grant", async () => {
+  for (const harness of ["codex", "antigravity"]) {
+    const { data, calls, box, stages } = await harnessStart({ override: { harness }, launchExit: 1 });
+    assert.equal(data.get("state"), "waiting");
+    assert.equal(data.get("queue").length, 1);
+    assert.equal(data.has("run"), false);
+    assert.equal(box.running, false);
+    assert.equal(calls.filter(c => c.path === "/runner/end").length, 1);
+    assert.equal(stages.filter(s => s.reason === "launch_failed").length, 1);
   }
 });

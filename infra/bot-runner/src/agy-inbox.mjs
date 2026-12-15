@@ -46,7 +46,8 @@ export function argsOf({ action, keys = [], evidence, owner, condition, deadline
     ["overview", "list", "wait", "claimed", "refresh"].includes(action) &&
     !keys.length
   )
-    return action === "refresh" ? ["refresh", "--overview"] : [action];
+    // Refresh once. Later pages must use the same saved view as page one.
+    return action === "refresh" ? (offset === 0 ? ["refresh", "--overview"] : ["overview"]) : [action];
   throw Error();
 }
 const tool = {
@@ -98,7 +99,8 @@ export async function handle(message, execute = promisify(execFile)) {
         ? [entry, ...args]
         : ["-w", "90", "/tmp/run/work.lock", "node", entry, ...args],
       {
-        timeout: 105000,
+        // Allow the 90s lock wait in addition to the gateway read.
+        timeout: args[0] === "refresh" ? 195000 : 105000,
         maxBuffer: 16 * 1024 * 1024,
       },
     );

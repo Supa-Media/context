@@ -41,7 +41,7 @@ import {
   usageCost,
 } from "./ledger.js";
 import { agyAction } from "./agy-box.js";
-import { deviceCode } from "./codex.js";
+import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER,
@@ -385,7 +385,7 @@ export class BotRunner extends DurableObject {
       report(stage, "started", "launching");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       const launchExit = await process.exitCode;
-      if (Number.isInteger(launchExit) && launchExit !== 0) report(stage, "failed", "launch_failed");
+      if (Number.isInteger(launchExit) && launchExit !== 0) throw Error("Launcher failed");
     } catch {
       if (stage === "openWorkspace" && !opened) adapter.onContainer?.(log, false);
       if (stage === "eligibility") report("authenticate", "failed", "denied");
@@ -582,44 +582,11 @@ export class BotRunner extends DurableObject {
   antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }
 
   deviceStart() {
-    return this.#handoff(async () => {
-      const box = this.ctx.container;
-      await this.endLogin();
-      await this.storage.put("kind", "login");
-      const loginId = crypto.randomUUID().replace(/-/g, "");
-      const expires = Date.now() + LOGIN_MS;
-      await this.storage.put("login", { loginId, expires });
-      await this.storage.setAlarm(expires);
-      try {
-        box.start(freshOptions(box, { enableInternet: true }));
-        await box.setInactivityTimeout(keepAliveMs("login"));
-        this.ctx.waitUntil(box.monitor().catch(() => null));
-        const script = "umask 077; mkdir -p /tmp/login; (codex login --device-auth > /tmp/login/out 2>&1; touch /tmp/login/done) </dev/null >/dev/null 2>&1 &";
-        await (await box.exec(["bash","-c",script], { user: BOT_USER, env: { HOME, PATH, CODEX_HOME: "/tmp/login" }, stdout: "ignore", stderr: "ignore" })).exitCode;
-        for (let i = 0; i < 45; i++) {
-          await sleep(750);
-          const code = deviceCode(await this.screen());
-          if (code) return { loginId, code, expires };
-        }
-      } catch { /* Never forward provider output. */ }
-      await this.endLogin(loginId);
-      return { error: "Sign-in unavailable" };
-    });
+    return this.#handoff(() => startDeviceLogin(this));
   }
 
   deviceCheck(loginId) {
-    return this.#handoff(async () => {
-      const pending = await this.read("login");
-      if (pending?.loginId !== loginId || pending.expires <= Date.now() || !this.ctx.container.running) return { state: "expired" };
-      const out = await (await this.ctx.container.exec(["bash","-c","if test -e /tmp/login/done; then cat /tmp/login/auth.json || echo failed; fi"], {user:BOT_USER, stderr:"ignore"})).output();
-      const raw = decode(out.stdout).trim();
-      if (!raw) return { state: "pending" };
-      await this.endLogin(loginId);
-      try {
-        const { access_token, refresh_token, account_id } = JSON.parse(raw).tokens;
-        return { state: "connected", access_token, refresh_token, account_id };
-      } catch { return { state: "denied" }; }
-    });
+    return this.#handoff(() => checkDeviceLogin(this, loginId));
   }
 
   async probe({ secret, env, model, harness }) {

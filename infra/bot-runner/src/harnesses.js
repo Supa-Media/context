@@ -25,8 +25,10 @@ const codex = {
   readEvents: codexEventsOf,
   probe: codexSetup(false) + '\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."',
   command: seconds => [
+    "(",
     codexSetup(true),
     `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`,
+    ")",
   ].join("\n"),
 };
 
