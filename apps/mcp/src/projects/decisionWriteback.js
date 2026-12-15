@@ -13,11 +13,21 @@ const textOf = (result) => result?.content?.[0]?.text ?? "";
 
 function requireScope(store, session, scope) {
   const actor = store?.actor;
-  if (!session?.workspaceId || actor?.workspaceId !== session.workspaceId ||
-      !session.actorUserId || actor.userId !== session.actorUserId ||
-      !session.grantId || actor.grantId !== session.grantId ||
-      !session.actorClientId || actor.clientId !== session.actorClientId ||
-      session.helper || session.texChatId || session.labSandbox || sandboxGateOf(store.env) || !hasScope(session, scope)) {
+  if (
+    !session?.workspaceId ||
+    actor?.workspaceId !== session.workspaceId ||
+    !session.actorUserId ||
+    actor.userId !== session.actorUserId ||
+    !session.grantId ||
+    actor.grantId !== session.grantId ||
+    !session.actorClientId ||
+    actor.clientId !== session.actorClientId ||
+    session.helper ||
+    session.texChatId ||
+    session.labSandbox ||
+    sandboxGateOf(store.env) ||
+    !hasScope(session, scope)
+  ) {
     throw new Error("Lifecycle decision access refused");
   }
 }
@@ -26,15 +36,17 @@ async function readDecisionSheet({ store, session, project }) {
   requireScope(store, session, SCOPE_READ);
   if (typeof project !== "string" || !SLUG.test(project)) throw new Error("Invalid lifecycle project");
   const roots = await projectRootsOf(store);
-  const sheets = await Promise.all(roots.map(async (root) => {
-    const path = `${root}/${project}/lifecycle.csv`;
-    const read = await readNoteForGateway(store, session.scope, path);
-    const revision = /^etag: (\S+)/.exec(textOf(read))?.[1];
-    if (!read.isError && read.opened?.path === path && revision) {
-      return { path, revision, csv: read.opened.text };
-    }
-    return null;
-  }));
+  const sheets = await Promise.all(
+    roots.map(async (root) => {
+      const path = `${root}/${project}/lifecycle.csv`;
+      const read = await readNoteForGateway(store, session.scope, path);
+      const revision = /^etag: (\S+)/.exec(textOf(read))?.[1];
+      if (!read.isError && read.opened?.path === path && revision) {
+        return { path, revision, csv: read.opened.text };
+      }
+      return null;
+    }),
+  );
   const visible = sheets.filter(Boolean);
   if (visible.length !== 1) throw new Error("Lifecycle decision sheet unavailable");
   return visible[0];
@@ -46,20 +58,32 @@ export async function requireDecisionAccess(input) {
 
 function activeGate(csv, step, decision) {
   const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
-  if (!active?.approvers.includes(decision)) throw new Error("Missing explicit active lifecycle gate");
+  if (!active?.approvers.includes(decision) || active.approved.includes(decision))
+    throw new Error("Missing explicit active lifecycle gate");
   return active;
 }
 
 export async function readDecisionStep({ store, session, project, step, decision }) {
   const { csv, revision } = await readDecisionSheet({ store, session, project });
-  decisionCells(csv, step);
+  const { link } = decisionCells(csv, step);
   const active = activeGate(csv, step, decision);
-  return { revision, owner: plainName(active.owner) };
+  return {
+    revision,
+    owner: plainName(active.owner),
+    subject: active.step,
+    evidence: [active.doneWhen, link].filter(Boolean).join("\n"),
+  };
 }
 
 function decisionCells(csv, step) {
   const { records, unterminated } = parseCsvRecords(csv);
-  const header = records[0]?.cells.map((cell) => cell.trim().toLowerCase().replace(/:[a-z]+$/, "")) ?? [];
+  const header =
+    records[0]?.cells.map((cell) =>
+      cell
+        .trim()
+        .toLowerCase()
+        .replace(/:[a-z]+$/, ""),
+    ) ?? [];
   const id = header.indexOf("id");
   const matches = records.slice(1).filter(({ cells }) => cells[id]?.trim() === step);
   if (unterminated || matches.length !== 1 || new Set(header).size !== header.length) {
@@ -86,7 +110,9 @@ export async function decisionWriteback({ store, session, proposal, evidence }) 
   if (receipt) {
     const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
     const owner = plainName(active?.owner);
-    const clear = active?.waitingOn === "" && active.approvers.includes(decision) &&
+    const clear =
+      active?.waitingOn === "" &&
+      active.approvers.includes(decision) &&
       active.approvers.every((name) => active.approved.includes(name)) &&
       approved.some((name) => plainName(name).toLowerCase() === plainName(decision).toLowerCase());
     const sameOwner = encodeURIComponent(owner) === receipt.slice(receiptPrefix.length);
@@ -109,10 +135,15 @@ export async function decisionWriteback({ store, session, proposal, evidence }) 
     evidence: receiptPrefix + encodeURIComponent(owner),
   });
 
-  const saved = await callToolForSession({
-    name: "write_note",
-    arguments: { path, content: next, expected_etag: revision },
-  }, store, session, { legacy: true });
+  const saved = await callToolForSession(
+    {
+      name: "write_note",
+      arguments: { path, content: next, expected_etag: revision },
+    },
+    store,
+    session,
+    { legacy: true },
+  );
   const result = textOf(saved);
   if (saved?.isError || !result.startsWith(`written: ${path} (etag `)) {
     if (/^conflict:/i.test(result)) throw new Error("Lifecycle decision write conflict");

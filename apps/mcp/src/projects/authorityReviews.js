@@ -1,3 +1,4 @@
+import { effectivePolicy } from "./decisionDelegation.js";
 import { readDecisionStep, requireDecisionAccess } from "./decisionWriteback.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
@@ -39,12 +40,13 @@ export async function chartView(ctx, chart, present) {
       if (!state) continue;
       const { route, ballots } = state.record;
       if (!["pending", "escalate"].includes(route.status)) continue;
-      const policy = parsePolicy(policyMarkdown);
+      const policy = effectivePolicy(parsePolicy(policyMarkdown), data.positions, data.links, ctx.now);
       const positions = mine
         .filter((p) =>
           principal.human
             ? data.authorizedHumans[area].includes(p.id) && (!route.nextHuman || route.nextHuman === p.id)
             : route.status === "pending" &&
+              ctx.now < state.record.deadline &&
               policy.eligiblePositions.includes(p.id) &&
               route.eligible.includes(p.actor) &&
               !ballots.some((b) => b.actor === p.actor || b.grantId === session.grantId),

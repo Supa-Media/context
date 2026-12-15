@@ -180,6 +180,8 @@ test(
     const { act, content, writes, calls } = fixture();
     assert.equal((await act({ action: "configure", expectedVersion: 0, chart })).version, 1);
     const opened = await act({ action: "open", ...gate });
+    assert.equal(opened.subject, "Review");
+    assert.equal(opened.owner, "Ops");
     await assert.rejects(
       act({
         action: "vote",
@@ -217,6 +219,8 @@ test(
     const { act, review, other, content, writes, calls, queue } = fixture("launch");
     await act({ action: "configure", expectedVersion: 0, chart });
     const opened = await act({ action: "open", ...gate });
+    assert.equal(opened.subject, "Review");
+    assert.equal(opened.owner, "Ops");
     const vote = { action: "vote", id: opened.id, expectedVersion: opened.version, outcome: "approve" };
     const pending = await review({ ...vote, position: "reviewer" });
     assert.equal(pending.status, "pending");

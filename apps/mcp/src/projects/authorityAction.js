@@ -1,3 +1,4 @@
+import { effectivePolicy } from "./decisionDelegation.js";
 import { chartView, decisionId } from "./authorityReviews.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
@@ -49,6 +50,9 @@ function present(id, { version, record }) {
   return {
     id,
     version,
+    owner: proposal.owner,
+    subject: proposal.subject,
+    evidence: proposal.evidence,
     project,
     step,
     area,
@@ -70,13 +74,15 @@ async function openDecision(ctx, chart) {
     (r) => r.project === project && r.step === step && r.area === area && r.decision === decision,
   );
   ensure(rule && principal.actors.length === 1);
-  const { revision, owner } = await readDecisionStep({ session, store, project, step, decision });
+  const { revision, owner, subject, evidence } = await readDecisionStep({ session, store, project, step, decision });
   const { policyMarkdown } = await loadDecisionPolicy({ client, reader, ...rule });
   const proposal = {
     ...rule,
     workspace: session.workspaceId,
     revision,
     owner,
+    subject,
+    evidence,
     chartRevision: String(chart.version),
     proposer: principal.actors[0],
     openedAt: now,
@@ -176,7 +182,7 @@ export async function authorityAction({ store, session, args }) {
       now,
     });
     const seat = bound.positions.find((p) => p.id === position);
-    const policy = parsePolicy(policyMarkdown);
+    const policy = effectivePolicy(parsePolicy(policyMarkdown), bound.positions, bound.links, now);
     ensure(
       seat.kind === "human"
         ? bound.authorizedHumans.includes(position)

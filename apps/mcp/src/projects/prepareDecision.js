@@ -1,3 +1,5 @@
+import { parsePolicy } from "./approvalPolicy.js";
+import { effectivePolicy } from "./decisionDelegation.js";
 import { objectReader } from "../store/objectLookup.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { decisionRoute } from "./decisionRoute.js";
@@ -19,6 +21,15 @@ export async function prepareDecision({ session, store, proposal, prior, vote, n
     decision,
     policyRevision,
   });
+  const seat = proposal.positions.find((position) => position.id === ballot.position);
+  if (
+    seat.kind === "bot" &&
+    !effectivePolicy(parsePolicy(policyMarkdown), proposal.positions, proposal.links, now).eligiblePositions.includes(
+      seat.id,
+    )
+  ) {
+    throw new Error("Decision vote is not eligible");
+  }
   const votes = [...prior, ballot];
   const actors = new Map();
   for (const item of votes) {

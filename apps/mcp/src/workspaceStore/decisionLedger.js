@@ -9,6 +9,8 @@ export const DECISION_OPS = Object.freeze({
 const CHART_AT_VERSION = "(? IS NULL OR EXISTS (SELECT 1 FROM ws_decisions WHERE id = 'chart' AND version = ?))";
 const DUE_AT = "json_extract(record, '$.nextAttemptAt')";
 const SCHEDULED = "id <> 'chart' AND json_type(record, '$.nextAttemptAt') IN ('real', 'integer')";
+const DUE_SCAN = `SELECT id, ${DUE_AT} AS due FROM ws_decisions WHERE ${SCHEDULED} AND ${DUE_AT} <= ?`;
+const DUE_ORDER = `ORDER BY ${DUE_AT}, id LIMIT ?`;
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_decisions (id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, record TEXT NOT NULL)";
 
 const found = (row) => ({ ok: true, decision: { version: row.version, record: JSON.parse(row.record) } });
@@ -17,13 +19,30 @@ const refused = (reason) => ({ ok: false, reason });
 export function workspaceDecisionLedger(sql) {
   sql.exec(SCHEMA);
   sql.exec(`CREATE INDEX IF NOT EXISTS ws_decisions_pending ON ws_decisions (${DUE_AT}, id) WHERE ${SCHEDULED}`);
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_decision_scan (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), due REAL NOT NULL, id TEXT NOT NULL)");
   const read = (id) => sql.exec("SELECT version, record FROM ws_decisions WHERE id = ?", id).toArray()[0];
   return {
     pending(now, limit) {
-      return sql.exec(
-        `SELECT id AS decisionId FROM ws_decisions WHERE ${SCHEDULED} AND ${DUE_AT} <= ? ORDER BY ${DUE_AT}, id LIMIT ?`,
-        now, limit,
-      ).toArray();
+      // A record can remain due after a denied or failed attempt. Advance the
+      // scan independently of the decision so it cannot hide later records.
+      const cursor = sql.exec("SELECT due, id FROM ws_decision_scan WHERE singleton = 1").toArray()[0];
+      const batch = cursor === undefined
+        ? sql.exec(`${DUE_SCAN} ${DUE_ORDER}`, now, limit).toArray()
+        : sql.exec(`${DUE_SCAN} AND ${DUE_AT} >= ? AND (${DUE_AT}, id) > (?, ?) ${DUE_ORDER}`, now, cursor.due, cursor.due, cursor.id, limit).toArray();
+      if (cursor !== undefined && batch.length < limit) {
+        batch.push(...sql.exec(
+          `${DUE_SCAN} AND ${DUE_AT} <= ? AND (${DUE_AT}, id) <= (?, ?) ${DUE_ORDER}`,
+          now, cursor.due, cursor.due, cursor.id, limit - batch.length,
+        ).toArray());
+      }
+      const last = batch.at(-1);
+      if (last !== undefined) {
+        sql.exec(
+          "INSERT INTO ws_decision_scan (singleton, due, id) VALUES (1, ?, ?) ON CONFLICT(singleton) DO UPDATE SET due = excluded.due, id = excluded.id",
+          last.due, last.id,
+        );
+      }
+      return batch.map(({ id }) => ({ decisionId: id }));
     },
     read(id) {
       const row = read(id);

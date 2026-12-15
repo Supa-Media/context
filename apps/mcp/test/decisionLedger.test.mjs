@@ -57,8 +57,25 @@ test("the workspace decision ledger saves a whole transition and rejects stale w
     assert.equal((await workspace.createDecision({ decisionId: id, record: { ...record, nextAttemptAt } })).ok, true);
   }
   assert.deepEqual(await workspace.pendingDecisions({ limit: 1 }), [{ decisionId: "first" }]);
-  assert.deepEqual(await workspace.pendingDecisions({ limit: 2 }), [{ decisionId: "first" }, { decisionId: "second" }]);
+  assert.deepEqual(await workspaceClient(env, "one").pendingDecisions({ limit: 2 }), [
+    { decisionId: "second" }, { decisionId: "first" },
+  ]);
+  assert.deepEqual(await workspace.pendingDecisions({ limit: 1 }), [{ decisionId: "second" }]);
+  assert.deepEqual(await workspace.readDecision({ decisionId: "first" }), {
+    ok: true, decision: { version: 1, record: { ...record, nextAttemptAt: now - 2000 } },
+  });
   assert.deepEqual(await workspaceClient(env, "two").pendingDecisions({ limit: 2 }), []);
+  const scan = workspaceClient(env, "scan");
+  const old = ["a", "b", "c", "d"];
+  for (const decisionId of [...old, "new"]) {
+    const nextAttemptAt = decisionId === "new" ? now - 1000 : now - 2000;
+    assert.equal((await scan.createDecision({ decisionId, record: { ...record, nextAttemptAt } })).ok, true);
+  }
+  assert.deepEqual((await scan.pendingDecisions({ limit: 4 })).map(({ decisionId }) => decisionId), old);
+  assert.deepEqual(
+    (await workspaceClient(env, "scan").pendingDecisions({ limit: 4 })).map(({ decisionId }) => decisionId),
+    ["new", "a", "b", "c"],
+  );
   const crossWorkspace = await env.WORKSPACE_STORE.get("workspace:one").fetch(new Request("https://workspace-store.internal/call", {
     method: "POST",
     headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: DECISION_OPS.READ })) },

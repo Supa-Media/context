@@ -1,13 +1,13 @@
 import { parsePolicy } from "./approvalPolicy.js";
-import { evaluateQuorum } from "./approvalQuorum.js";
+import { delegatedQuorum, effectivePolicy } from "./decisionDelegation.js";
 import { positionGraph } from "./positionGraph.js";
 import { decisionPatch } from "./decisionPatch.js";
 import { lifecycleSteps } from "../workspaceStore/lifecycleAsks.js";
 
 const scope = ["workspace", "project", "step", "revision", "policyRevision", "chartRevision", "area", "decision"];
 
-// Offline rehearsal only. The scenario supplies hypothetical authenticated
-// identities, human authority and revisions. Never accept it as live proof.
+// Route verified identities, authorities and revisions. Live callers obtain
+// these from gateway authentication and workspace storage.
 export function decisionRoute(input) {
   const { positions, links, authorizedHumans, proposer, openedAt, now, votes, area, decision } = input;
   if (
@@ -42,7 +42,14 @@ export function decisionRoute(input) {
   );
   if (rulings.size > 1) return { status: "blocked", reason: "conflicting_rulings" };
   if (rulings.size) return { status: rulings.has("approve") ? "approved" : "declined", reason: "human_ruling" };
-  const result = evaluateQuorum({ policy, positions, proposer, votes: current, openedAt, now });
+  const result = delegatedQuorum({
+    policy: effectivePolicy(policy, positions, links, now, graph),
+    positions,
+    proposer,
+    votes: current,
+    openedAt,
+    now,
+  });
   if (result.status !== "escalate") return result;
   const nextHuman = graph.humanFor(area, authorized)?.id;
   return nextHuman

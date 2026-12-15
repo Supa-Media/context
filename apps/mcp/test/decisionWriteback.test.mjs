@@ -5,44 +5,66 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 
 const path = "projects/orbit/lifecycle.csv";
 const session = {
-  actorUserId: "u", actorClientId: "context_console", grantId: "g",
-  workspaceId: "ws", workspaceSlug: "test", role: "owner", scope: "private",
+  actorUserId: "u",
+  actorClientId: "context_console",
+  grantId: "g",
+  workspaceId: "ws",
+  workspaceSlug: "test",
+  role: "owner",
+  scope: "private",
   scopes: ["context:read", "context:write", "context:private"],
 };
 const proposal = { project: "orbit", workspace: "ws", step: "check", decision: "launch", revision: "v1" };
 const evidence = "decision-1a2b3c4d-1a2b-4c4d-8e8f-1a2b3c4d5e6f";
 
 function fixture({ waiting = "launch", approvers = "launch", loseRace = false } = {}) {
-  let content = "id,step,state,owner,waiting_on,approvers,approved,link\n" +
+  let content =
+    "id,step,state,owner,waiting_on,approvers,approved,link\n" +
     `check,Review,active,Ops,${waiting},${approvers},,previous\n` +
     "next,Publish,waiting,Ops,,,,\n";
   let version = "v1";
   let writes = 0;
-  const store = withPrivacyAuthority({
-    actor: { workspaceId: "ws", userId: "u", clientId: "context_console", grantId: "g" },
-    async head(key) {
-      return key === path ? { etag: version, size: content.length } : null;
+  const store = withPrivacyAuthority(
+    {
+      actor: { workspaceId: "ws", userId: "u", clientId: "context_console", grantId: "g" },
+      async head(key) {
+        return key === path ? { etag: version, size: content.length } : null;
+      },
+      async get(key) {
+        return key === path ? { etag: version, text: async () => content, size: content.length } : null;
+      },
+      async put(key, next, options) {
+        if (key !== path) return { etag: "aux" };
+        assert.equal(options?.onlyIf?.etagMatches, "v1");
+        if (loseRace) return null;
+        content = next;
+        version = "v2";
+        writes += 1;
+        return { etag: version };
+      },
     },
-    async get(key) {
-      return key === path ? { etag: version, text: async () => content, size: content.length } : null;
+    { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] } },
+  );
+  return {
+    store,
+    content: () => content,
+    writes: () => writes,
+    edit: (change) => {
+      content = change(content);
+      version = "v3";
     },
-    async put(key, next, options) {
-      if (key !== path) return { etag: "aux" };
-      assert.equal(options?.onlyIf?.etagMatches, "v1");
-      if (loseRace) return null;
-      content = next;
-      version = "v2";
-      writes += 1;
-      return { etag: version };
-    },
-  }, { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] } });
-  return { store, content: () => content, writes: () => writes, edit: (change) => { content = change(content); version = "v3"; } };
+  };
 }
 
 test("checks the active gate and saves once across retries", async () => {
   const { store, content, writes } = fixture();
   const input = { store, session, proposal, evidence };
-  assert.deepEqual(await readDecisionStep({ store, session, ...proposal }), { revision: "v1", owner: "Ops" });
+  assert.deepEqual(await readDecisionStep({ store, session, ...proposal }), {
+    revision: "v1",
+    owner: "Ops",
+    subject: "Review",
+    evidence: "previous",
+  });
   const first = await decisionWriteback(input);
   assert.equal(first.resume.owner, "Ops");
   assert.deepEqual((await decisionWriteback(input)).resume, first.resume);
@@ -64,7 +86,10 @@ test("an already clear waiting_on permits resume if all approvals are present", 
 
 test("refuses stale versions and lost races", async () => {
   const { store, writes } = fixture({ loseRace: true });
-  await assert.rejects(decisionWriteback({ store, session, proposal: { ...proposal, revision: "stale" }, evidence }), /etag/);
+  await assert.rejects(
+    decisionWriteback({ store, session, proposal: { ...proposal, revision: "stale" }, evidence }),
+    /etag/,
+  );
   await assert.rejects(decisionWriteback({ store, session, proposal, evidence }), /conflict/);
   assert.equal(writes(), 0);
 });
@@ -91,8 +116,12 @@ test("write scope and an explicitly named approver are required", async () => {
   const { store, writes } = fixture({ approvers: "QA" });
   const input = { store, session, proposal, evidence };
   await assert.rejects(decisionWriteback(input), /explicit active lifecycle gate/);
-  await assert.rejects(decisionWriteback({
-    ...input, session: { ...session, scopes: ["context:read"] },
-  }), /access refused/);
+  await assert.rejects(
+    decisionWriteback({
+      ...input,
+      session: { ...session, scopes: ["context:read"] },
+    }),
+    /access refused/,
+  );
   assert.equal(writes(), 0);
 });
