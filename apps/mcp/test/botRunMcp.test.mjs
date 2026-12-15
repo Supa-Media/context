@@ -567,7 +567,16 @@ test("Antigravity through MCP isolates sign-ins, preserves active runs and refus
   assert.equal((await ask({op:"login-finish",loginId})).state,"pending");
   assert.equal((await call({...setup,op:"login-finish",loginId,code:"example-no-chat"})).isError,true);
   approved=true;
+  const {handleBotRun}=await import("../src/botRunner/appRoute.js");
+  const finish=await handleBotRun(new Request("https://example.test/app/bots/run",{
+    method:"POST",body:JSON.stringify({...setup,op:"login-finish",loginId,code:"4/example-approved-by-owner"}),
+  }),store,{...session,actorClientId:"context_console"},store.env);
+  assert.equal(finish.status,200);
+  const ownerReply=await finish.json();
+  assert.equal(ownerReply.state,"connected");
+  assert.doesNotMatch(JSON.stringify(ownerReply),/example-approved|profile-fixture|secret-fixture/);
   const {accountRef}=await ask({op:"login-finish",loginId});
+  assert.equal(ownerReply.accountRef,accountRef);
   assert.equal((await ask({op:"login-finish",loginId})).accountRef,accountRef);
   assert.equal((await ask({op:"models"})).models[0].id,model);
   assert.equal((await call({...setup,op:"test",model:"other"})).isError,true);

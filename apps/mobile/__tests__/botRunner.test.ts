@@ -32,7 +32,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
 import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
-import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
@@ -459,4 +459,16 @@ test("Google setup keeps an unfamiliar server ID across the heading, test, and u
   expect(writes).toEqual([]);
   expect(runEdit(current,{batchMinutes:30})).toEqual({changes:[["batch_minutes","30"]]});
   expect(runEdit(current,{model:"something-else"})).toHaveProperty("error");
+});
+
+test("Google callback waits for discovery and identifies submission failures without exposing codes", async () => {
+  const body={bot:"demo",op:"login-finish",harness:"antigravity",loginId:"a".repeat(32)};
+  expect(setupTimeout(body)).toBeGreaterThan(140000);
+  expect(setupTimeout({...body,harness:"codex"})).toBe(20000);
+  for (const [status, hint] of [[0,"No response"],[400,"accept"],[403,"owner"],[503,"HTTP 503"]] as const) {
+    const io=botRunIOOver(async () => status ? {status,body:{error:"secret-fixture"}} : null);
+    const result=await io.managed!({...body,code:"secret-fixture"});
+    expect(result.error).toContain(hint);
+    expect(result.error).not.toContain("secret-fixture");
+  }
 });
