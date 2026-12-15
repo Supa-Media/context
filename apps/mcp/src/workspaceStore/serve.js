@@ -212,11 +212,18 @@ async function settledAnswer(store, answer) {
  * turns that on (`treeFilesCache.js`).
  */
 function treeListing(store, fields) {
+  if (fields.rulesOnly === true) {
+    return { served: true, supportsLevel: true, rows: [], cursor: null, rules: store.rows.rules(fields.audience ?? "member") };
+  }
   const build = () => {
     if (store.sql) restampRowVersions(store.sql, store.rows);
     return { served: true, ...store.rows.filesPage(fields), rules: store.rows.rules(fields.audience ?? "member") };
   };
-  return store.treeFiles ? store.treeFiles.listing(store, fields, build) : build();
+  const page = store.treeFiles ? store.treeFiles.listing(store, fields, build) : build();
+  if (!fields.compact) return page;
+  // The control plane only consumes these five fields. Keep the cached answer intact.
+  const rows = page.rows.map(({ path, noteId, size, uploaded, etag }) => ({ path, noteId, size, uploaded, etag }));
+  return { ...page, rows };
 }
 
 /**
@@ -597,6 +604,19 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(store.marks.close(fields.tokens));
       case "ws.rows.get":
         return Response.json({ rows: rows.get(fields.ids) });
+      case "ws.rows.level": {
+        if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        const { prefix, after, limit } = fields;
+        if (typeof prefix !== "string" || (prefix && !prefix.endsWith("/")) ||
+            (after !== null && (typeof after !== "string" || !after.startsWith(prefix))) ||
+            !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new WorkspaceRowRefused("invalid folder page");
+        return Response.json(await settledAnswer(store, () => {
+          const page = rows.level(prefix, after, limit);
+          const paths = page.rows.map((row) => row.path).filter((path) => !path.includes("/", prefix.length));
+          const changed = paths.length && restampRowVersions(store.sql, rows, Date.now(), { paths });
+          return { served: true, ...(changed ? rows.level(prefix, after, limit) : page) };
+        }));
+      }
       case "ws.rows.files":
         // The control plane's tree reads, through the door: unjudged rows and the audience's rules from one call,
         // settled like a lookup, so a reader there falls back to its own rows only while this object is behind.
@@ -604,7 +624,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await settledAnswer(store, () => treeListing(store, fields)));
       case "ws.rows.listing":
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
-        restampRowVersions(store.sql, rows);
+        // This view exposes names and sort metadata only. Version repair belongs to file reads.
         return Response.json(await settledAnswer(store, () => listingAnswer(store, fields)));
       case "ws.rows.list":
         return Response.json(rows.list(fields));
