@@ -1,5 +1,4 @@
 import shared from "../../../../packages/shared/src/botRunner.cjs";
-import links from "../../../../packages/shared/src/noteAppLink.cjs";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -12,13 +11,14 @@ import { callRunner } from "./runnerClient.js";
 const ok = (data) => [data, 200];
 const refuse = (message) => [{ error: "refused", message }, 409];
 const stale = () => refuse("Setup changed. Open the bot again and retest.");
-const signIn = () => refuse("Connect ChatGPT in the bot’s Setup and try again.");
+const signIn = (person) => refuse(person ? "Connect ChatGPT in the bot’s Setup and try again." : "Connect ChatGPT using login-start with harness codex, then login-finish with the loginId.");
 const fields = {
   models: ["harness"],
   test: ["harness", "model"],
   switch: ["testId", "revision"],
   disconnect: ["harness", "revision"],
   "login-start": ["harness"],
+  "login-finish": ["harness", "loginId"],
   "device-check": ["loginId"],
   status: ["loginId", "harness"],
 };
@@ -34,6 +34,7 @@ export function validSwitchAsk(a) {
   if (!Array.isArray(keys) || Object.keys(a).some((k) => !["bot", "op", ...keys].includes(k))) return false;
   if (["switch", "disconnect"].includes(a.op) && (typeof a.revision !== "string" || !a.revision || a.revision.length > 512)) return false;
   if (a.op === "switch") return typeof a.testId === "string" && /^[a-f0-9-]{36}$/.test(a.testId);
+  if (a.op === "login-finish") return a.harness === "codex" && typeof a.loginId === "string" && /^[a-f0-9]{32}$/.test(a.loginId);
   if (a.op === "device-check" || (a.op === "status" && a.loginId !== undefined))
     return typeof a.loginId === "string" && /^[a-f0-9-]{8,64}$/.test(a.loginId);
   if (a.op === "test") return shared.CLOUD_HARNESSES.includes(a.harness) && typeof a.model === "string" && !!shared.modelOf(a.model);
@@ -89,26 +90,27 @@ export async function switchAct(ask, store, session, env, card, person) {
     });
   }
   if (op === "login-start") {
-    if (!person) {
-      const page = card.path.replace(/\/[^/]+$/, "");
-      if (!store.appOrigin || !session.workspaceSlug) return signIn();
-      return ok({
-        link: links.noteLinkUrl(store.appOrigin, session.workspaceSlug, page) + "?connect=codex",
-        next: "Open Setup → Harness → Codex. The owner signs in there. Check status with harness codex. Never ask for a code.",
-      });
-    }
+    // The owner-only MCP and console paths share the isolated login box. Only the
+    // short-lived user code may leave here, never a polling secret or OAuth token.
     const started = await callRunner(env, "/codex/start", { ...where, owner }, { timeoutMs: 65000 });
-    if (!started?.code || !started.loginId) return refuse("ChatGPT sign-in didn’t start. Try again.");
-    return ok({ code: started.code, loginId: started.loginId, url: "https://auth.openai.com/codex/device" });
+    if (started?.status !== 200 || typeof started.code !== "string" || !/^[A-Z0-9]{4,6}-[A-Z0-9]{4,6}$/.test(started.code) ||
+        typeof started.loginId !== "string" || !/^[a-f0-9]{32}$/.test(started.loginId))
+      return refuse("ChatGPT sign-in didn’t start. Try again.");
+    return ok({
+      code: started.code, loginId: started.loginId, url: "https://auth.openai.com/codex/device",
+      ...(Number.isFinite(started.expires) ? { expires: started.expires } : {}),
+      ...(!person ? { next: "Show the owner the OpenAI URL and one-time code privately. They enter it on OpenAI. After approval call login-finish with this bot, harness codex and loginId only. Never ask for a password or token." } : {}),
+    });
   }
-  if (op === "device-check") {
-    if (!person) return refuse("Finish sign-in in Context.");
+  if (op === "device-check" || op === "login-finish") {
+    if (op === "device-check" && !person) return refuse("Use login-finish with harness codex.");
     const result = await callRunner(env, "/codex/check", { ...where, owner, loginId: ask.loginId });
-    if (result?.state === "pending") return ok({ state: "pending" });
+    if (result?.status !== 200) return refuse("Couldn’t check sign-in. Try again with the same loginId.");
+    if (result.state === "pending") return ok({ state: "pending", ...(!person ? { next: "Wait for approval and repeat login-finish with the same loginId." } : {}) });
     if (result?.state !== "connected" || !(await connect(store, bot, result)))
       return refuse("Sign-in ended. Enable device login in ChatGPT and try again.");
     if (current.harness === "codex") await callRunner(env,"/next-run",where);
-    return ok({ state: "connected" });
+    return ok({ state: "connected", ...(!person ? { next: "List models with harness codex. Test the chosen model, then switch with testId and revision." } : {}) });
   }
   if (op === "disconnect") {
     if (revision !== ask.revision || !connected || !(await disconnect(store, entry))) return stale();
@@ -140,7 +142,7 @@ export async function switchAct(ask, store, session, env, card, person) {
   }
   const codex = harness === "codex";
   const auth = codex ? await openCodex(store, bot) : await openCredential(store, bot);
-  if (codex && !auth) return signIn();
+  if (codex && !auth) return signIn(person);
   if (!codex && (!auth || model !== previous || auth.billing !== billing))
     return refuse("Reconnect the previous Claude Code account first.");
   if (codex) {

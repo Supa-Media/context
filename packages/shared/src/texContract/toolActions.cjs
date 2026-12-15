@@ -189,7 +189,7 @@ const ACTIONS = {
     },
     area: {
       tool: "set_area",
-      summary: "For an existing managed bot, bot_run {bot, op, harness: 'codex'} supports status, login-start (give the owner the app link) and models. Test with op test, harness and model, apply with op switch, testId and revision, or disconnect with harness and revision. Test claude-code with the previous model to switch back. Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
+      summary: "Managed bot_run {bot, op, harness:'codex'}: status, login-start (owner enters code at returned OpenAI URL), login-finish (loginId only), models, test (model), disconnect (revision). Switch with bot, testId and revision. Test claude-code to return. Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },

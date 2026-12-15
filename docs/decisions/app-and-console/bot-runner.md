@@ -224,8 +224,8 @@ The platform's physical capacity and the bot's spending limits still apply.
 ## Changing the managed bot’s model runner (SUPA-227)
 
 The bot stays on Cloudflare. In Setup open Harness, choose Codex and sign in with
-ChatGPT. Enable device login on the account first. Only the person sees the device
-code in Context and enters it on OpenAI’s page. A separate login box runs the
+ChatGPT. Enable device login on the account first. The person enters the one-time
+code on OpenAI’s page, from Setup or a private owner MCP conversation. A separate login box runs the
 pinned Codex CLI, with no bot files or grant. The gateway seals its result under
 the owner and bot separately from Claude. The bot box receives placeholders.
 Its outbound intercept authenticates only Codex model discovery and response
@@ -238,8 +238,12 @@ action `area`, with `args: {bot_run: {bot, op, ...}}`.
 - `status` with `harness: "codex"` shows current card settings, active run,
   connection, previous model and revision. The ordinary status still reports
   usage. Detailed tool history is in the bot's session notes.
-- `login-start` with `harness: "codex"` returns the bot’s Setup link. Send the
-  person there to connect or reconnect. Never request the code. Recheck status.
+- `login-start` with `harness: "codex"` returns OpenAI’s device URL, a one-time user
+  code, expiry and loginId. Start only at the owner’s request in a private conversation.
+  The owner enters that code on OpenAI’s page. Call `login-finish` with the same bot,
+  `harness: "codex"` and loginId, without a code. Repeat while pending. Start again
+  if denied or expired. The owner never pastes a credential into the conversation.
+  Only the gateway receives the OAuth result. Connecting leaves the harness unchanged.
 - `models` with `harness: "codex"` lists supported models. Use `test` with
   harness and model to send one short prompt in a clean box. It uses plan
   allowance. To restore, test `claude-code` with the previous model.

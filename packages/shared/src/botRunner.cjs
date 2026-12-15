@@ -43,7 +43,7 @@ const DEFAULT_HELPER_LIMIT = 6;
 const RAISE_STEP = 5;
 
 /**
- * The models a Claude Code run can name, with list prices in dollars per million tokens, in and out. Anthropic's from
+ * The models a managed run can name, with list prices in dollars per million tokens, in and out. Anthropic's from
  * its price list (Dec 2026); DeepSeek's from its peak-hour rates (off-peak is half), through its Anthropic-compatible
  * endpoint. An estimate, which is all a subscription's spend can be.
  */
@@ -51,6 +51,7 @@ const MODELS = Object.freeze([
   // Standard list prices for the local estimate only. Availability comes from Codex.
   { id: "gpt-5.4", label: "GPT-5.4", provider: "openai", inPerM: 2.5, outPerM: 15 },
   { id: "gpt-5.4-mini", label: "GPT-5.4 mini", provider: "openai", inPerM: 0.75, outPerM: 4.5 },
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "openai", inPerM: 8, outPerM: 40 },
   { id: "gpt-5.5", label: "GPT-5.5", provider: "openai", inPerM: 5, outPerM: 30 },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", inPerM: 4, outPerM: 20 },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", inPerM: 2, outPerM: 10 },

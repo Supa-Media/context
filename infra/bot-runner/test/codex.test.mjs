@@ -9,6 +9,8 @@ test("Codex cards use OpenAI, never fall through to Claude or unpriced models", 
   const card = { runs_on: "cloudflare", harness: "codex", billing: "subscription", model: "gpt-5.4" };
   assert.ok(shared.runsOnCloudflare(card));
   assert.equal(shared.runSettings(card).model, card.model);
+  assert.equal(shared.costOf("gpt-6.3-astra", 1000000, 1000000), 48);
+  assert.equal(shared.runSettings({ ...card, model: "gpt-6.3-astra" }).model, "gpt-6.3-astra");
   assert.ok(shared.costOf(card.model, 100000, 100000) > 0);
   assert.equal(shared.runsOnCloudflare({ ...card, model: "unknown" }), false);
   assert.equal(shared.runsOnCloudflare({ ...card, billing: "anthropic-key" }), false);

@@ -347,20 +347,62 @@ test("run settings parse helper counts from the card, falling back to six", asyn
   }
 });
 
-test("Codex login through MCP returns only a link, never the device code",async()=>{
-  const {call,calls,session}=await manualWorld();
-  session.scope="team";
-  const result=await call({bot:"ledger",op:"login-start",harness:"codex"});
-  assert.equal(result.isError,undefined,said(result));
-  assert.match(answer(result).link,/ledger\?connect=codex/);
-  assert.equal(calls.length,0);
-  assert.equal((await call({bot:"ledger",op:"device-check",loginId:"abcdefgh"})).isError,true);
+test("Codex owner authorizes on OpenAI and completes through MCP without the console", async () => {
+  const { call, store, session } = await manualWorld();
+  session.scope = "team";
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
+  const loginId = "a".repeat(32);
+  const args = { bot: "ledger", harness: "codex" };
+  const finish = { ...args, op: "login-finish", loginId };
+  const expires = Date.now() + 60000;
+  const creds = { access_token: "access-example-value", refresh_token: "refresh-example-value", account_id: "owner-example" };
+  const seen = [];
+  let state = "pending";
+  store.env.BOT_RUNNER.fetch = async (url, { body }) => {
+    const data = JSON.parse(body);
+    if (url.endsWith("/status")) return Response.json({ state: "idle" });
+    seen.push([new URL(url).pathname, data]);
+    if (url.endsWith("/codex/start")) return Response.json({ loginId, code: "DEMO-DEMO", expires, ...creds });
+    return Response.json({ state, ...creds });
+  };
+  const ask = async (input) => {
+    const result = await call(input);
+    assert.equal(result.isError, undefined, said(result));
+    assert.doesNotMatch(said(result), /access-example|refresh-example|owner-example/);
+    return answer(result);
+  };
+  const start = await ask({ ...args, op: "login-start" });
+  assert.equal(start.url, "https://auth.openai.com/codex/device");
+  assert.equal(start.code, "DEMO-DEMO");
+  assert.equal(start.loginId, loginId);
+  assert.equal(start.expires, expires);
+  assert.equal((await call({ ...finish, code: start.code })).isError, true);
+  assert.equal((await call({ ...finish, loginId: "bad" })).isError, true);
+  assert.equal((await call({ op: "device-check", bot: args.bot, loginId })).isError, true);
+  assert.equal((await ask(finish)).state, "pending");
+  const identity = { workspaceId: store.actor.workspaceId, bot: args.bot, owner: store.actor.userId };
+  assert.deepEqual(seen, [["/codex/start", identity], ["/codex/check", { ...identity, loginId }]]);
+  const status = () => ask({ ...args, op: "status" });
+  assert.equal((await status()).connected, false);
+  for (state of ["expired", "denied"]) {
+    const failed = await call(finish);
+    assert.equal(failed.isError, true);
+    assert.doesNotMatch(said(failed), /access-example|refresh-example|owner-example/);
+    assert.equal((await status()).connected, false);
+  }
+  state = "connected";
+  assert.equal((await ask(finish)).state, "connected");
+  assert.equal((await status()).connected, true);
+  assert.equal((await status()).current.harness, "claude-code");
+  state = "expired";
+  assert.equal((await call(finish)).isError, true);
+  assert.equal((await status()).connected, true);
 });
 
 test("Codex settings reject bot-bound grants, unknown models and malformed operations",async()=>{
   const {call,store}=await manualWorld();
   store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
-  for(const ask of [{op:"login-start",harness:"codex"},{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
+  for(const ask of [{op:"login-start",harness:"codex"},{op:"login-finish",harness:"codex",loginId:"a".repeat(32)},{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
     assert.equal((await call({bot:"ledger",...ask})).isError,true);
   }
 });
@@ -377,7 +419,7 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   const access="demo."+Buffer.from(JSON.stringify({exp:Math.ceil(Date.now()/1000)+7200})).toString("base64url")+".x";
   assert.ok(await connect(store,bot,{access_token:access,refresh_token:"refresh-example-token",account_id:"example"}));
   assert.equal(await openCodex(store,"other"),null);
-  const rows={models:[{slug:"gpt-5.4",visibility:"list"},{slug:"gpt-5.5",visibility:"hide"}]};
+  const rows={models:[{slug:"gpt-6.3-astra",visibility:"list"},{slug:"gpt-5.5",visibility:"hide"}]};
   t.mock.method(globalThis,"fetch",async url=>{
     if (String(url).endsWith("/wham/accounts/check")) return Response.json({accounts:[{id:"example",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
     assert.match(String(url),/^https:\/\/chatgpt.com\/backend-api\/codex\/models/);return Response.json(rows)});
@@ -397,8 +439,8 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
     assert.doesNotMatch(said(result),/example-claude|demo\.|refresh-example/);
     return answer(result);
   };
-  const test={op:"test",harness:"codex",model:"gpt-5.4"};
-  assert.deepEqual((await ask({op:"models",harness:"codex"})).models,["gpt-5.4"]);
+  const test={op:"test",harness:"codex",model:"gpt-6.3-astra"};
+  assert.deepEqual((await ask({op:"models",harness:"codex"})).models,["gpt-6.3-astra"]);
   assert.equal((await call({bot,...test})).isError,true);
   assert.equal(await (await store.get(path)).text(),CARD);
   pass=true;
@@ -411,7 +453,7 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   assert.equal((await call({bot,...fresh})).isError,true);
   const status=await ask({op:"status",harness:"codex"});
   assert.equal(status.active.harness,"claude-code");
-  assert.equal(status.current.model,"gpt-5.4");
+  assert.equal(status.current.model,"gpt-6.3-astra");
   await ask({op:"disconnect",harness:"codex",revision:status.revision});
   assert.equal(await openCodex(store,bot),null);
   const restored=await ask(apply(await ask({op:"test",harness:"claude-code",model:status.previous})));
