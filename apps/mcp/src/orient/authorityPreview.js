@@ -24,16 +24,16 @@ export async function authorityPreview(store, entries, area, areasRoot) {
   const slug = area.slice(areasRoot.length + 1);
   if (!/^[a-z][a-z0-9_-]*$/.test(slug)) return null;
   const prefix = `policies/${slug}/`;
-  const overrides = new Map();
+  const visibleOverridePaths = new Map();
   let hasDefault = false;
   for (const { key } of entries) {
     if (key === "policies.md") hasDefault = true;
     if (!key.startsWith(prefix)) continue;
     const decision = /^([a-z][a-z0-9_-]*)\.md$/.exec(key.slice(prefix.length))?.[1];
-    if (decision) overrides.set(decision, key);
+    if (decision) visibleOverridePaths.set(decision, key);
   }
 
-  const lines = await Promise.all([...overrides].sort(([left], [right]) => left.localeCompare(right)).map(async ([decision, path]) => {
+  const lines = await Promise.all([...visibleOverridePaths].sort(([left], [right]) => left.localeCompare(right)).map(async ([decision, path]) => {
     const policy = await policyAt(store, path);
     return policy?.area === slug && policy.decision === decision
       ? policyLine(policy, path, "decision override")
@@ -41,7 +41,7 @@ export async function authorityPreview(store, entries, area, areasRoot) {
   }));
   if (hasDefault) {
     const policy = await policyAt(store, "policies.md");
-    if (policy?.area === slug && !overrides.has(policy.decision)) lines.push(policyLine(policy, "policies.md", "visible default candidate"));
+    if (policy?.area === slug && !visibleOverridePaths.has(policy.decision)) lines.push(policyLine(policy, "policies.md", "visible default candidate"));
   }
   if (!lines.length) return null;
   return [

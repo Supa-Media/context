@@ -64,3 +64,26 @@ test("rehearse only the exact policy gate, retaining independent holds and execu
   assert.equal(simulate([human], result.csv).csv, result.csv);
   assert.throws(() => simulate([a, b], csv.replace("routine_change", "Release")));
 });
+
+test("the final policy approval proposes exactly one resume for the original owner", async () => {
+  const { rehearseScenario } = await import("../src/projects/routingReplay.js");
+  const csv = "id,step,state,owner,waiting_on,approvers,approved,link\na,Review,active,Builder,,routine_change,,";
+  const scenario = {
+    ...scope,
+    now: 100,
+    csv,
+    request: { ...input, votes: [human], currentEtag: "r1", evidence: "receipt-1" },
+  };
+  const {
+    steps: [ready],
+    decision,
+  } = rehearseScenario(scenario);
+  assert.equal(ready.resume.owner, "Builder");
+  assert.equal(rehearseScenario({ ...scenario, dispatched: [ready.resume.key] }).steps[0].resume, null);
+  assert.equal(rehearseScenario({ ...scenario, csv: decision.csv }).steps[0].resume, null);
+  assert.equal(
+    rehearseScenario({ ...scenario, csv: csv.replace("Builder,,", "Builder,Finance,") }).steps[0].resume,
+    null,
+  );
+  assert.equal(rehearseScenario({ ...scenario, request: { ...scenario.request, votes: [a] } }).steps[0].resume, null);
+});
