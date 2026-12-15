@@ -32,6 +32,7 @@ import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { archiveCovered, archiveRootFor, isArchivedPath, planArchive, threadCounts } from "../src/mail/archive.js";
+import { archiveNameFor } from "../src/mail/rollover.js";
 import { BYTE_BUDGET, DEFAULT_LIMIT, TIME_BUDGET_MS, toolMailArchive } from "../src/tools/mailArchive.js";
 import { toolMailNote } from "../src/tools/notes/mail.js";
 import { texObjects } from "../src/texStore/objects.js";
@@ -49,7 +50,8 @@ const { threadsOf } = mailThreads;
 const NOW = Date.parse("2026-12-04T12:00:00.000Z");
 const PATH = "areas/devops/mail/billy.md";
 const ROOT = "archive/mail-2026-12/";
-const ARCHIVE = `${ROOT}${PATH}`;
+const COPY = (path, text) => archiveNameFor(path, text, NOW, ROOT);
+const ARCHIVE = `${ROOT}${PATH.replace(/\.md$/, "")}--20261204T113000000Z.md`;
 const MAIL = (lines) => `---\nkind: mail\n---\n# Mail with Billy\n\nOur notes above the mail stay.\n\n\`\`\`mail\n${lines.join("\n")}\n\`\`\`\n`;
 
 const LINES = [
@@ -254,7 +256,7 @@ test("a note whose open asks would count differently is left untouched and repor
   assert.equal(json.totals.skipped, 1);
 });
 
-test("a run that lost the race to a new line finishes on the next run without losing it", async () => {
+test("a run that lost the race to a new line finishes on the next run in a copy of its own, the first left as it is", async () => {
   const { held, run } = context({ [PATH]: { text: TEXT, visibility: "team" } });
   // The archive copy from a run that was beaten to the live note: the live note then gained a line.
   held.set(ARCHIVE, { text: TEXT, etag: "a1", visibility: "team" });
@@ -262,8 +264,21 @@ test("a run that lost the race to a new line finishes on the next run without lo
   held.set(PATH, { text: grown, etag: "e5", visibility: "team" });
   const { json } = await run({ dry_run: false });
   assert.equal(json.totals.notes, 1);
-  assert.equal(held.get(ARCHIVE).text, grown, "the copy is the newer whole note, which holds every line the old copy did");
+  assert.equal(held.get(ARCHIVE).text, TEXT, "the first copy is never rewritten");
+  assert.equal(held.get(COPY(PATH, grown)).text, grown, "the newer whole note has a copy of its own");
+  assert.notEqual(COPY(PATH, grown), ARCHIVE);
   assert.ok(held.get(PATH).text.includes("Looking."));
+});
+
+test("a copy an earlier run left at the old name, holding other mail, no longer stops a run, and stays byte for byte", async () => {
+  // t_mok8, 2026-12-14: a second run skipped notes archived Dec 2 with "an archive copy is already there with other mail".
+  const old = `${ROOT}${PATH}`;
+  const other = MAIL(["- 2026-11-01T09:00:00.000Z billy (Grok · @wren) to workhorse: [topic: Long gone] earlier mail"]);
+  const { held, run } = context({ [PATH]: { text: TEXT, visibility: "team" }, [old]: { text: other, visibility: "team" } });
+  const { json } = await run({ dry_run: false });
+  assert.equal(json.totals.notes, 1);
+  assert.equal(held.get(old).text, other);
+  assert.equal(held.get(ARCHIVE).text, TEXT);
 });
 
 test("only an owner at the private tier may archive mail", async () => {
@@ -379,7 +394,7 @@ test("a run archives at most limit notes and names the rest; the next run goes o
   assert.equal(second.json.left, undefined);
   assert.equal(second.json.nothingToArchive, 2, "the two archived first are passed over, not read again");
   assert.deepEqual(second.json.notes.map((note) => note.path), [paths[2]]);
-  for (const path of paths) assert.equal(held.get(`${ROOT}${path}`).text, TEXT);
+  for (const path of paths) assert.equal(held.get(COPY(path, TEXT)).text, TEXT);
   const { said } = await run({ limit: 0 });
   assert.match(said, /limit is how many notes/);
 });
@@ -472,7 +487,7 @@ test("repeated runs finish every note, with the workspace's open asks the same b
   assert.equal(end.closedLeft, 0);
   assert.equal(end.openAsks, start.openAsks);
   for (const [path, note] of Object.entries(notes)) {
-    assert.equal(held.get(`${ROOT}${path}`).text, note.text, "every note's archive copy is the note as it was");
+    assert.equal(held.get(COPY(path, note.text)).text, note.text, "every note's archive copy is the note as it was");
     assert.equal(threadsOf(parseMail(held.get(path).text).events, NOW).filter((thread) => thread.state === "closed").length, 0);
   }
 });
@@ -490,7 +505,7 @@ test("notes already archived are passed over without reading them or their archi
   const done = Object.keys(notes).slice(0, 4);
   for (const path of done) {
     assert.equal(world.reads.includes(path), false, `${path} is not read again`);
-    assert.equal(world.reads.includes(`${ROOT}${path}`), false, `${path}'s archive copy is not read again`);
+    assert.equal(world.reads.includes(COPY(path, notes[path].text)), false, `${path}'s archive copy is not read again`);
   }
   // The listing asked for counts, not every thread of every note.
   assert.ok(world.listings.every((options) => options?.counts === true && options?.all === true));
@@ -536,12 +551,12 @@ test("a save that fails outright ends the run with what it did said, and the nex
   assert.equal(first.json.totals.notes, 0);
   assert.match(first.json.notes[0].skipped, /^not finished: the save failed \(TypeError\); run again to go on$/);
   assert.equal(first.json.left, 3);
-  assert.equal(held.get(`${ROOT}${Object.keys(notes)[0]}`).text, Object.values(notes)[0].text, "its copy was written first");
+  assert.equal(held.get(COPY(Object.keys(notes)[0], Object.values(notes)[0].text)).text, Object.values(notes)[0].text, "its copy was written first");
   assert.equal(first.json.openAsks.after, first.json.openAsks.before);
   const second = await run({ dry_run: false });
   assert.equal(second.json.totals.notes, 4, "the note whose copy was written goes on from it");
   assert.equal((await statusOf(run)).toArchive, 0);
-  for (const [path, note] of Object.entries(notes)) assert.equal(held.get(`${ROOT}${path}`).text, note.text);
+  for (const [path, note] of Object.entries(notes)) assert.equal(held.get(COPY(path, note.text)).text, note.text);
 });
 
 test("the object lists a note by its counts and size, and a note the reader may not open by its counts only", async (t) => {

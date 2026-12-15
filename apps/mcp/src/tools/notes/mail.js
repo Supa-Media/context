@@ -40,7 +40,9 @@ import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
-import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
+import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, rootOf, threadLineRequest } from "./mailThread.js";
+import { backLinkOf, openerInChain, rollOver, rolloverOn, withOpenerCarried } from "../../mail/rollover.js";
+import { readNote } from "../mailArchive.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
@@ -55,6 +57,12 @@ const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, 
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
 export const MAX_ASK_WAIT_S = 120;
+
+/** How a rollover reads and writes: as `mail_archive` does, its own saves of mail. */
+const ROLL_DEPS = {
+  read: readNote,
+  write: (store, scope, rules, overrides, args) => toolWriteNote(store, scope, rules, overrides, args, { mailOwn: true }),
+};
 
 /** How many entries one read returns at most, newest kept. */
 const READ_LIMIT = 100;
@@ -257,8 +265,17 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     if (!parsed || !parsed.fields.etag || parsed.fields.kind === "drawing") return toolError("this note cannot carry mail: pick a plain Markdown note (not a drawing), or write one first");
     const path = parsed.fields.path;
     // On the board, threads older than 30 days go with this save (`mailBoard.js`).
-    const text = withBoardPruned(path, parsed.body);
-    const { events } = parseMail(text);
+    let text = withBoardPruned(path, parsed.body);
+    let { events } = parseMail(text);
+    // A reply to a thread a rollover moved out (`mail/rollover.js`) carries its opener back, as written, from the copies
+    // the note links to, so the reply files under it (Bug Basher, t_mok8, 2026-12-14).
+    if (replyTo !== null && !joining && rootOf(events, replyTo) === null && backLinkOf(text) !== null) {
+      const found = await openerInChain(store, scope, rules, overrides, text, replyTo, ROLL_DEPS, rootOf);
+      if (found.line) {
+        text = withOpenerCarried(text, found.line);
+        events = parseMail(text).events;
+      }
+    }
     let app = appFor(store.actor);
     // The bots this connection is here, when its login was bound (`botBind.js`, Dev, 2026-11-26: "anything that login
     // writes shows as Grok Bot ... instead of Cursor"): every line it writes is signed by one of them (`botFor`). One
@@ -476,6 +493,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       await store.mail.texSeat(path).catch(() => null);
     }
     // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
+    // Over the cap, the note rolls over (`mail/rollover.js`): never a reason to fail the post, which has landed.
+    if (!joining && rolloverOn(store)) await rollOver(store, scope, rules, overrides, { path, added: outcome.changes.reduce((sum, change) => sum + change.insert.length, 0) }, ROLL_DEPS);
     const delivered = typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
     // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
     const told = mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
