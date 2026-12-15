@@ -489,3 +489,36 @@ test("ChatGPT token rotation stays sealed, isolated, and loses to disconnect", a
   }),null);
   assert.equal(await openCodex(store,bot,fetcher),null);
 });
+
+test("Codex accepts default ChatGPT routing and refuses ambiguous or unsupported workspaces", async () => {
+  const { call, store, session } = await manualWorld();
+  session.scope = "team";
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
+  const { connect, openCodex, availableModels } = await import("../src/botRunner/codexVault.js");
+  const token = "test." + Buffer.from(JSON.stringify({exp: Date.now()/1000 + 10000})).toString("base64url") + ".example";
+  await connect(store, "ledger", { account_id: "selected", access_token: token, refresh_token: "refresh-example-token" });
+  const entry = { id: "selected", workspace_backend_origin: "NO_CONSTRAINT", account_routing_override: "NO_CONSTRAINT" };
+  const open = (accounts) => openCodex(store, "ledger", async () => Response.json({ accounts }));
+  const auth = await open([{...entry, id:"other"}, entry]);
+  assert.equal(auth?.route, "NO_CONSTRAINT");
+  assert.deepEqual(await availableModels(auth, (url, init) => {
+    assert.equal(new URL(url).origin, "https://chatgpt.com");
+    assert.equal(init.headers["ChatGPT-Account-Id"], "selected");
+    assert.equal(init.headers["x-openai-account-routing-override"], undefined);
+    return Response.json({ models: [{ slug: "gpt-6.3-astra", visibility: "list" }] });
+  }), ["gpt-6.3-astra"]);
+  for (const accounts of [[entry, entry], [], [{ ...entry, id: "other" }], [{ ...entry, workspace_backend_origin: "https://example.org" }],
+    [{ ...entry, account_routing_override: "invalid" }], [{ ...entry, is_deactivated: true }], {}]) {
+    assert.equal(await open(accounts), null);
+  }
+  const { mock } = await import("node:test");
+  const stub = mock.method(globalThis, "fetch", async () => new Response("private provider body", {status:403}));
+  try {
+    const result = await call({op:"models", bot:"ledger", harness:"codex"});
+    assert.equal(result.isError, true);
+    assert.match(said(result), /workspace.*403/i);
+    assert.doesNotMatch(said(result), /private provider|login-start|refresh-example/);
+  } finally {
+    stub.mock.restore();
+  }
+});

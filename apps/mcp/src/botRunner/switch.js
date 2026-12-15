@@ -141,12 +141,17 @@ export async function switchAct(ask, store, session, env, card, person) {
       ...(handoff?.ok ? {} : {warning:"Saved. The runner couldn’t confirm the handoff. Check its activity."}) });
   }
   const codex = harness === "codex";
-  const auth = codex ? await openCodex(store, bot) : await openCredential(store, bot);
+  let diagnostic;
+  const report = (message) => { diagnostic = message; };
+  const auth = codex ? await openCodex(store, bot, fetch, report) : await openCredential(store, bot);
+  if (diagnostic) return refuse(diagnostic);
+  if (codex && connected && !auth) return refuse("Couldn’t open the saved ChatGPT connection. Check its status and retry.");
   if (codex && !auth) return signIn(person);
   if (!codex && (!auth || model !== previous || auth.billing !== billing))
     return refuse("Reconnect the previous Claude Code account first.");
   if (codex) {
-    const models = await availableModels(auth);
+    const models = await availableModels(auth, fetch, report);
+    if (diagnostic) return refuse(diagnostic);
     if (!models.length) return refuse("No supported models were available. Reconnect ChatGPT or check your plan.");
     if (op === "models") return ok({ models });
     if (!models.includes(model)) return refuse("Choose a model available on this ChatGPT plan.");
