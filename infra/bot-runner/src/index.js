@@ -51,6 +51,10 @@ export default {
     if (ask === null) return json({ error: "invalid_request" }, 400);
     const name = `${ask.workspaceId}:${ask.bot}`;
     try {
+      if (path === "/antigravity") {
+        const suffix = ask.op.startsWith("login-") ? ask.loginId : crypto.randomUUID();
+        return json(await objectOf(env, "agy:" + name + ":" + ask.owner + ":" + suffix).antigravity(ask));
+      }
       if (path === "/probe") return json(await objectOf(env, "probe:" + crypto.randomUUID()).probe(ask));
       if (path.startsWith("/codex/")) {
         const login = objectOf(env, "codex:" + name + ":" + ask.owner);

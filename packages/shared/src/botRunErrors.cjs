@@ -65,7 +65,7 @@ function errorLines(run) {
   if (run.exit === null) lines.push("The runner stopped before it could record an exit code.");
   const exit = d.modelExit ?? (run.exit !== 75 && Number.isInteger(run.exit) ? run.exit : 0);
   if (exit || d.modelError || d.codexFailure || d.maxTurns) {
-    const label = run.harness === "codex" ? "Codex" : "Claude Code";
+    const label = run.harness === "antigravity" ? "Google Antigravity" : run.harness === "codex" ? "Codex" : "Claude Code";
     const reason = exit === 124 || exit === 137 ? "The process timed out or was terminated."
       : d.maxTurns ? "The run reached its turn limit."
       : d.codexFailure ? codexFailureWords(d.codexFailure) : "The model run failed.";

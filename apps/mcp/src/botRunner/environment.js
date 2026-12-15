@@ -51,7 +51,7 @@ export function contextHostOf(env) {
  * model's and Context's come first, so nothing an environment or another piece adds can take their place.
  */
 export function injectionOf({ credential, model, grant, env, networkSecrets = [], extra = [] }) {
-  const harness = harnessInjection(credential, model);
+  const harness = credential.harness === "antigravity" ? {env:{}} : harnessInjection(credential, model);
   const contextHost = contextHostOf(env);
   const candidates = [harness.secret, ...(contextHost ? [{ host: contextHost, header: "Authorization", value: `Bearer ${grant.accessToken}` }] : []), ...networkSecrets, ...extra];
   const secrets = [];

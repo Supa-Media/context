@@ -100,6 +100,12 @@ function windowOf(rows, limit) {
   }));
 }
 
+export function directMail(tasks,since) {
+  if (since===undefined) return tasks;
+  if (!/^\d{13}$/.test(since)) throw Error("Invalid mail cutoff");
+  return tasks.filter(t=>t.kind==="mail" && t.thread && Number.isSafeInteger(t.at) && t.at>Number(since));
+}
+
 function ordered(state) {
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
@@ -169,8 +175,10 @@ export async function work(dir, call, [action, id, ...words]) {
         return "pending";
       }
     }
+    state.view.tasks=directMail(state.view.tasks,process.env.DIRECT_MAIL_SINCE);
     for (const name of names) {
       const signal = read(join(inbox, name));
+      if (process.env.DIRECT_MAIL_SINCE) continue;
       if (signal.urgency === "urgent") state.urgent.push(signal);
       // Forms have no durable inbox row yet. Keep the delivery as a separate task.
       if (signal.type === "form") {
@@ -184,7 +192,7 @@ export async function work(dir, call, [action, id, ...words]) {
     save();
     for (const name of names) {
       const signal = read(join(inbox, name));
-      if (signal.type === "form" && state.jobs[key(state.forms[hash(signal)])]?.status !== "verified") continue;
+      if (!process.env.DIRECT_MAIL_SINCE && signal.type === "form" && state.jobs[key(state.forms[hash(signal)])]?.status !== "verified") continue;
       renameSync(join(inbox, name), join(dir, "taken", name));
     }
     if (action === "end" || action === "start") {

@@ -83,9 +83,9 @@ export function summaryWords(env: EnvironmentSummary, secrets?: number): string 
   return [NETWORK_SUMMARY[env.network], ...(env.repos.length === 0 ? [] : [count(env.repos.length, "repo")]), ...(secrets === undefined || secrets === 0 ? [] : [count(secrets, "secret")])].join(" · ");
 }
 
-/** "Used by Scout", "Used by 2 bots", or "Not used yet". */
+/** "Used by Scout", "Used by 2 bots", or "No bots connected". */
 export function usedWords(users: readonly string[]): string {
-  if (users.length === 0) return "Not used yet";
+  if (users.length === 0) return "No bots connected";
   return users.length === 1 ? `Used by ${users[0]}` : `Used by ${users.length} bots`;
 }
 

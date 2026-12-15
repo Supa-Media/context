@@ -1,7 +1,7 @@
 /** Types for `botRunner.cjs`; see that file for the reasons. */
 
 export type RunsOn = "self-hosted" | "cloudflare";
-export type Harness = "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
+export type Harness = "antigravity" | "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
 export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
 export type Plan = "pro" | "max-5x" | "max-20x";
 export type Provider = "openai" | "anthropic" | "deepseek";
@@ -31,6 +31,7 @@ export declare const CLOUD_HARNESSES: readonly Harness[];
 export declare const BILLINGS: readonly Billing[];
 export declare const CLAUDE_SIGN_IN: Billing;
 export declare const CHATGPT_SIGN_IN: Billing;
+export declare const ANTIGRAVITY_SIGN_IN: Billing;
 export declare const PLANS: readonly Plan[];
 export declare const MODELS: readonly RunModel[];
 export declare const DEFAULT_MODEL: Readonly<Record<Provider, string>>;

@@ -57,7 +57,7 @@ export interface RunKey {
   readonly ends: string | null;
 }
 /** The gateway's `status` answer: `on: false` while the runner is off for this reader, and nothing new is drawn. */
-export type RunStatus = { readonly on: false } | { readonly on: true; readonly manual?: true; readonly run: RunNow; readonly key: RunKey };
+export type RunStatus = { readonly on: false } | { readonly on: true; readonly manual?: true; readonly active?: {harness:string;model:string}; readonly run: RunNow; readonly key: RunKey };
 
 /** The harness a card's app runs, where the card names none: a Grok bot is Grok, not Claude Code. */
 const APP_HARNESS: Readonly<Record<string, Harness>> = { grok: "grok", hermes: "hermes" };
@@ -85,7 +85,7 @@ export function environmentOfCard(props: Record<string, unknown> | null | undefi
 
 /** Whether v1 can start `harness` on Cloudflare. */
 export const cloudAllowed = (harness: Harness) => CLOUD_HARNESSES.includes(harness);
-export const CLOUD_ONLY_WORDS = "Context runs Claude Code and Codex";
+export const CLOUD_ONLY_WORDS = "Context runs Claude Code, Codex and Google Antigravity";
 
 /** The billings that can pay for a model's provider. */
 export function billingsFor(model: string): Billing[] {
@@ -112,7 +112,8 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
   const keepCodex = run.harness === "codex" && run.runsOn === "cloudflare" && next.runsOn === run.runsOn &&
     next.model === run.model && unlistedCodex(run.model);
   if (next.harness === "codex" && (next.billing !== "subscription" || (!keepCodex && modelOf(next.model)?.provider !== "openai"))) return { error: "Choose a ChatGPT model in Harness." };
-  if (next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
+  if (next.harness === "antigravity" && (next.billing !== "subscription" || next.model !== run.model || run.harness !== next.harness)) return {error:"Test a Google model in Harness."};
+  if (next.harness !== "antigravity" && next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
   if (next.billing !== "subscription") next.plan = null;
   if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $1000." };
   if (batchMinutesOf(next.batchMinutes) === null) return { error: BATCH_RANGE_WORDS };
@@ -149,7 +150,7 @@ export const harnessWords = (run: RunSettings) => HARNESS_LABEL[run.harness];
 export const modelWords = (run: RunSettings) => modelOf(run.model)?.label ?? run.model;
 /** Where it runs, in words: Context runs it (on Cloudflare, which is hosting, not a type of bot; Dev, 2026-12-12), or its person does. */
 export const runsOnWords = (runsOn: RunsOn) => (runsOn === "cloudflare" ? "Context managed" : "Self-hosted");
-export const billingWords = (run: RunSettings) => run.harness === "codex" ? "ChatGPT subscription" : (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
+export const billingWords = (run: RunSettings) => run.harness === "antigravity" ? "Google subscription" : run.harness === "codex" ? "ChatGPT subscription" : (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
 export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
 /** What each billing pays with, beside it in the Billing list. */
@@ -198,6 +199,7 @@ export function stepTitle(step: AddStep, d: AddDraft): string {
 
 /** A draft kept whole after a change: billing follows the model's provider, Runs on what the harness can do. */
 export function fixDraft(d: AddDraft): AddDraft {
+  if(d.harness==="antigravity")return {...d,secret:"",billing:"subscription",runsOn:"cloudflare"};
   const billings = billingsFor(d.model);
   const billing = billings.includes(d.billing) ? d.billing : billings[0]!;
   const runsOn = d.runsOn === "cloudflare" && !cloudAllowed(d.harness) ? "self-hosted" : d.runsOn;
@@ -217,6 +219,7 @@ export const appForHarness = (harness: Harness) => APP_HARNESS[harness] === harn
 
 /** The run lines a new bot's card is written with. */
 export function draftChanges(d: AddDraft): PropertyChanges {
+  if(d.harness==="antigravity")return [["runs_on","cloudflare"],["harness","antigravity"],["billing","subscription"],["paused","true"],["reach","mail"],["daily_limit",String(dollars(d.limit)??DEFAULT_DAILY_LIMIT)],["role",d.role.trim()||null]];
   return [
     ["runs_on", d.runsOn],
     ["harness", d.harness],
@@ -232,6 +235,9 @@ export function draftChanges(d: AddDraft): PropertyChanges {
 export function summaryOf(step: AddStep, d: AddDraft, connected: boolean): string {
   if (step === "name") return d.role.trim() === "" ? d.name.trim() : `${d.name.trim()}, ${d.role.trim().charAt(0).toLowerCase()}${d.role.trim().slice(1)}`;
   if (step === "harness") return HARNESS_LABEL[d.harness];
+  if(d.harness==="antigravity" && step==="model")return "Choose after sign-in";
+  if(d.harness==="antigravity" && step==="billing")return "Google subscription";
+  if(d.harness==="antigravity" && step==="connect")return "Connect after creation";
   if (step === "model") return `${modelOf(d.model)?.label ?? d.model} · ${priceWords(d.model)}`;
   if (step === "billing") return d.billing === "subscription" ? `${BILLING_LABEL[d.billing]}, ${PLAN_LABEL[d.plan]}` : BILLING_LABEL[d.billing];
   if (step === "connect") return d.billing === "subscription" ? (connected ? "Signed in, sealed on Create" : "Not yet: connect it after Create") : d.secret.trim() === "" ? "None yet" : "Pasted, sealed on Create";

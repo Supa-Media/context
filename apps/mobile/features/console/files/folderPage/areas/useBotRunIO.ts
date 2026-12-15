@@ -123,7 +123,8 @@ export function runStatusOf(body: unknown): RunStatus | null {
     workspace: workspaceOf(run.workspace),
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
-  return { on: true, run: now, key: sealed, ...(raw.manual === true ? { manual: true as const } : {}) };
+  const active=record(raw.active);
+  return { on: true, run: now, key: sealed, ...(typeof active?.harness==="string" && typeof active.model==="string"?{active:{harness:active.harness,model:active.model}}:{}), ...(raw.manual === true ? { manual: true as const } : {}) };
 }
 
 /** What a refusal says: the gateway's own words, else a plain line. */

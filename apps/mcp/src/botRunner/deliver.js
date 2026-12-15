@@ -48,6 +48,8 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
   } catch {
     card = null;
   }
+  if (card?.props?.harness === "antigravity" && card.props.runs_on === "cloudflare" && (card.props.paused==="true" || !runsOnCloudflare(card.props)))
+    return Promise.resolve({ok:false,status:0});
   if (card === null || !runsOnCloudflare(card.props)) return null;
   const owner = cardOwner(card);
   if (owner === "") return null;

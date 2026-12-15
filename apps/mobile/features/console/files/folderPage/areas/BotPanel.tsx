@@ -35,7 +35,8 @@ import { BotPanelStatus } from "./BotPanelStatus";
 import { BotWorksRows } from "./BotWorksRows";
 import { botKindLine } from "./botKindLine";
 import { headline } from "./botScorecard";
-import { useLinkedCodex } from "./linkedEnvironment";
+import { GoogleApproval } from "./GoogleSetup";
+import { useGoogleLogin, useLinkedCodex } from "./linkedEnvironment";
 import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { TextLink } from "../../../../design/components/TextLink";
 import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotScorecard } from "./botHealth";
@@ -87,6 +88,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const linkedCodex = useLinkedCodex();
+  const loginId = useGoogleLogin();
   const [tab, setTab] = useState<Tab>(linkedCodex ? "setup" : "activity");
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
@@ -288,6 +290,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <Text variant="tree" style={styles.strong}>{back}</Text>
         </Pressable>
       )}
+      {loginId && editsCaps && run?.managed?<GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed}/>:null}
       <View style={styles.head}>
         <OwnerFace face={faceOf(bot.name)} size={32} />
         <View style={styles.headText}>
@@ -297,6 +300,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-kind">
             {kind}
           </Text>
+          {managed && (settings.harness==="antigravity" || live?.active?.harness==="antigravity") ? <>
+            {live?.active?<Text variant="treeMeta" style={styles.muted}>Running · {live.active.model}</Text>:null}
+            <Text variant="treeMeta" style={styles.muted}>Next run · {settings.model||"Choose a model"}</Text>
+          </>:null}
         </View>
         {back !== undefined ? null : (
           <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">

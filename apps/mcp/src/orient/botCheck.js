@@ -285,6 +285,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
   const bound = checkable ? await boundAs(store, bot, boundOf) : null;
+  if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   const boundMail = typeof bound === "string" ? bound : null;
   const work = hold.work === true || hold.work === "true";
@@ -373,12 +374,14 @@ async function boundAs(store, rawBot, boundOf) {
   if (bot === "") return null;
   try {
     const bound = await boundOf(store);
+    const reader = (mail,props) => props?.direct_mail_since && props.runs_on==="cloudflare" &&
+      store.actor?.clientId!=="context_bot_runner_"+mail ? {exclusive:true}:mail;
     const isBound = (mail) => bound.some((each) => mailJoinName(each.bot) === mail);
     // A card's folder (`bots/seyi/poke`) names one bot outright, as the report from Seyi's Poke asked (2026-11-29).
     if (/^bots\//i.test(asked)) {
       const card = await cardFor(store, asked);
       const mail = card === null ? null : cardMailName(card);
-      return mail !== null && isBound(mail) ? mail : null;
+      return mail !== null && isBound(mail) ? reader(mail,card.props) : null;
     }
     const matching = bound.filter((each) => mailJoinName(each.bot) === bot || mailJoinName(each.name ?? "") === bot);
     if (matching.length === 0) return null;
@@ -388,7 +391,7 @@ async function boundAs(store, rawBot, boundOf) {
     // check-in stays cheap.
     const own = await ownCardMail(store, asked);
     if (own !== null) {
-      if (isBound(own.mail)) return own.mail;
+      if (isBound(own.mail)) return reader(own.mail,own.props);
       return { stale: { bound: matching.map((each) => mailJoinName(each.bot)), card: own.card, mail: own.mail } };
     }
     // Two of this login's bots answer to the name and no own card was found by its paths: every card is read.
@@ -416,7 +419,7 @@ async function ownCardMail(store, asked) {
   if (mine.length === 0) return null;
   const mails = new Set(mine.map(cardMailName));
   if (mails.size !== 1) return null;
-  return { mail: [...mails][0], card: mine[0].path };
+  return { mail: [...mails][0], card: mine[0].path, props:mine[0].props };
 }
 
 /** What a bot bound under a name its card no longer signs is told: the one call that fixes it. */

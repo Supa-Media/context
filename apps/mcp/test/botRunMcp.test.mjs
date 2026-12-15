@@ -534,3 +534,115 @@ test("Codex accepts default ChatGPT routing and refuses ambiguous or unsupported
     stub.mock.restore();
   }
 });
+
+test("Antigravity through MCP isolates sign-ins, preserves active runs and refuses stale or replayed switches", async () => {
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,8).toString("base64")}};
+  const model="unknown-Fixture.42", bot="ledger", harness="antigravity";
+  const path="bots/nora/ledger/about.md";
+  const setup={bot,harness};
+  const active={harness:"claude-code",model:"original"};
+  let approved=false;
+  store.env.BOT_RUNNER.fetch=async(url,{body})=>{
+    const req=JSON.parse(body);
+    if(url.endsWith("/status"))return Response.json({state:"running",active});
+    if(url.endsWith("/next-run"))return Response.json({ok:true});
+    if(req.op==="login-start"||!approved)return Response.json({state:"pending",url:"https://accounts.google.com/o/oauth2/auth",loginId:req.loginId});
+    if(req.op==="test" && req.model!==model)return Response.json({state:"failed"});
+    return Response.json({state:"connected",data:"profile-fixture",key:"secret-fixture",models:[{id:model,label:"Fixture"}],quota:[]});
+  };
+  const ask=async data=>{
+    const result=await call({...setup,...data});
+    assert.equal(result.isError,undefined,said(result));
+    assert.doesNotMatch(said(result),/profile-fixture|secret-fixture/);
+    return answer(result);
+  };
+  const {loginId,link}=await ask({op:"login-start"});
+  assert.ok(link.includes(loginId));
+  assert.equal((await ask({op:"login-finish",loginId})).state,"pending");
+  assert.equal((await call({...setup,op:"login-finish",loginId,code:"example-no-chat"})).isError,true);
+  approved=true;
+  const {accountRef}=await ask({op:"login-finish",loginId});
+  assert.equal((await ask({op:"login-finish",loginId})).accountRef,accountRef);
+  assert.equal((await ask({op:"models"})).models[0].id,model);
+  assert.equal((await call({...setup,op:"test",model:"other"})).isError,true);
+  const probe=async()=>{const {testId,revision}=await ask({op:"test",model});return {bot,op:"switch",testId,revision};};
+  const stale=await probe();
+  await store.put(path,CARD+"\nOriginal body\n");
+  assert.equal((await call(stale)).isError,true);
+  const fresh=await probe();
+  assert.equal(answer(await call(fresh)).current.model,model);
+  assert.equal((await call(fresh)).isError,true);
+  const status=await ask({op:"status"});
+  assert.deepEqual(status.active,active);
+  assert.equal(status.current.harness,harness);
+  assert.equal(status.configuredAccount,accountRef);
+  assert.equal((await call({...setup,op:"disconnect",revision:status.revision,accountRef})).isError,true);
+  const next=await ask({op:"login-start"});
+  const replacement=await ask({op:"login-finish",loginId:next.loginId});
+  assert.notEqual(replacement.accountRef,accountRef);
+  assert.equal((await ask({op:"status"})).configuredAccount,accountRef);
+  assert.equal((await ask({op:"restore-account",revision:status.revision,accountRef})).accountRef,accountRef);
+  assert.match(await (await store.get(path)).text(),/Original body/);
+  store.actor.userId="other";
+  assert.equal((await call({...setup,op:"models",accountRef})).isError,true);
+});
+
+test("new Google bot creation is owner-only, paused and cannot overwrite a card",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  const ask={bot:"field",name:"Field",harness:"antigravity",op:"create"};
+  const created=await call(ask);
+  assert.equal(created.isError,undefined,said(created));
+  const {path}=answer(created);
+  assert.equal(path,"bots/nora/field/about.md");
+  const content=await (await store.get(path)).text();
+  assert.match(content,/paused: "?true/);
+  assert.match(content,/works_in: \[\]/);
+  assert.doesNotMatch(content,/model:|api-key/);
+  assert.equal((await call(ask)).isError,true);
+  store.actor.helper=true;
+  assert.equal((await call({...ask,bot:"second",name:"Second"})).isError,true);
+});
+
+test("migration holds old mail, checks webhooks without waking and restores the same paused card",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,4).toString("base64")}};
+  const path="bots/nora/ledger/about.md",bot="ledger",harness="antigravity",model="example-model";
+  const original=CARD.replace("runs_on: cloudflare","reach: mail\nworks_in: []\npaused: true\nhelper_limit: 3\ndaily_limit: 7")+"Keep existing memory.\n";
+  await store.put(path,original);
+  let hooked=true;
+  store.botHooks=async({action})=>{
+    if(action==="carried")return {bot:null};
+    assert.equal(action,"list");
+    return {hooks:hooked?[{bot}]:[]};
+  };
+  store.env.BOT_RUNNER.fetch=async(url,{body})=>{
+    if(url.endsWith("/status"))return Response.json({state:"idle"});
+    if(url.endsWith("/next-run"))return Response.json({ok:true});
+    return Response.json({state:"connected",data:"sample",models:[{id:model,label:"Sample"}],quota:[]});
+  };
+  const ask=async data=>{
+    const result=await call({bot,harness,...data});
+    assert.equal(result.isError,undefined,said(result));
+    return answer(result);
+  };
+  await ask({op:"login-finish",loginId:"e".repeat(32)});
+  const {testId,revision}=await ask({op:"test",model});
+  await ask({op:"switch",testId,revision});
+  let status=await ask({op:"status"});
+  assert.equal(status.webhook,"present");
+  assert.ok(status.directMailSince);
+  assert.equal(status.paused,true);
+  assert.equal((await call({bot,harness,op:"resume",revision:status.revision})).isError,true);
+  hooked=false;
+  await ask({op:"resume",revision:status.revision});
+  status=await ask({op:"status"});
+  assert.equal(status.paused,false);
+  await ask({op:"pause",revision:status.revision});
+  status=await ask({op:"status"});
+  await ask({op:"restore-paused",revision:status.revision});
+  assert.equal(await (await store.get(path)).text(),original);
+});

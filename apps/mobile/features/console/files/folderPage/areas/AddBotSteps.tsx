@@ -45,8 +45,8 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "harness") {
     return (
       <>
-        <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={d.harness} onPick={(harness) => put({ harness })} testID="add-bot-harness" />
-        <Note>{cloudAllowed(d.harness) ? "Runs on Cloudflare or your own machine." : `${CLOUD_ONLY_WORDS}: this one runs on your own machine.`}</Note>
+        <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex" && (each !== "antigravity" || !!io.managed)).map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={d.harness} onPick={(harness) => put({ harness })} testID="add-bot-harness" />
+        <Note>{d.harness==="antigravity" ? "Create paused with direct mail only. Connect Google after creation." : cloudAllowed(d.harness) ? "Runs on Cloudflare or your own machine." : `${CLOUD_ONLY_WORDS}: this one runs on your own machine.`}</Note>
       </>
     );
   }

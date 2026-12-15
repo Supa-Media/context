@@ -66,9 +66,10 @@ test("transcript: every harness a Cloudflare run can start has a reader, and its
   for (const harness of botRunner.CLOUD_HARNESSES) {
     assert.equal(typeof EVENT_READERS[harness], "function", `${harness} has no transcript reader`);
     const codex = harness === "codex";
-    const input = codex ? JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Ready" } }) : STREAM;
+    const google = harness === "antigravity";
+    const input = google ? JSON.stringify({event:"result",result:{status:"SUCCESS",response:"Ready"}}) : codex ? JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Ready" } }) : STREAM;
     const out = execFileSync("node", ["-e", readerOf(harness)], { input }).toString();
-    assert.deepEqual(JSON.parse(out), codex ? [{ who: "bot", helper: false, text: "Ready" }] : claudeCodeEventsOf(STREAM));
+    assert.deepEqual(JSON.parse(out), google || codex ? [{ who: "bot", helper: false, text: "Ready" }] : claudeCodeEventsOf(STREAM));
   }
   assert.equal(readerOf("grok"), null);
   // The reader comes in the environment and reads the run's own output file; nothing is an argument.
