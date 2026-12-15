@@ -14,6 +14,7 @@ import { vaultFromQuery } from "../vault/route";
 import { texFromQuery } from "../aside/texAsk";
 import { mapFromQuery } from "../map/live/route";
 import { mailFromQuery } from "../mailPage/MailRouteContext";
+import { organizationFromQuery } from "../files/organizationRoute";
 import { inboxFolder } from "../files/jobIcons/folderJobs";
 import { meetingsPanelFromQuery } from "../../meetings/route";
 import type { ConsoleData } from "../types";
@@ -38,6 +39,7 @@ export function useConsoleParams() {
     connect?: string | string[];
     map?: string | string[];
     trash?: string | string[];
+    organization?: string | string[];
     meetings?: string | string[];
     vault?: string | string[];
     tex?: string | string[];
@@ -63,6 +65,7 @@ export function useConsoleParams() {
   const mapOpen = mapFromQuery(settingsParams.map);
   // The Trash page, drawn where a note would be — see `TrashPage`.
   const trashOpen = trashFromQuery(settingsParams.trash);
+  const organizationOpen = organizationFromQuery(settingsParams.organization);
   // The right panel on Meetings — where `/meetings` sends a pointer layout.
   const meetingsOpen = meetingsPanelFromQuery(settingsParams.meetings);
   // The vault: the rail's tab, or a phone's page (`vault/route.ts`). An old `?settings=vault` lands here too.
@@ -73,7 +76,7 @@ export function useConsoleParams() {
   const texOpen = texFromQuery(settingsParams.tex);
   // `?change=username`: Profile opens on the new-username box (`changeUsernameLink.ts`).
   const changeUsername = changeUsernameFromQuery(settingsParams.change);
-  return { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
+  return { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, organizationOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
 }
 
 /**

@@ -11,9 +11,10 @@ import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 
-async function identify(session, store, write) {
+async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
+  const write = action !== "chart" && action !== "read";
   ensure(
     store.env?.CONTEXT_AUTHORITY_PREVIEW === "on" &&
       session.workspaceId &&
@@ -40,8 +41,9 @@ async function identify(session, store, write) {
   ensure(auth?.served === true && !auth.behind && Array.isArray(auth.bots));
   const human = session.actorClientId === "context_console" && !auth.bots.length;
   const actors = human ? [session.actorUserId] : auth.bots.map((b) => b.bot);
-  ensure(actors.length && actors.every((x) => typeof x === "string" && x.trim()));
-  return { client, reader, principal: { human, actors } };
+  const observer = action === "chart" && !human && auth.bots.length === 0;
+  ensure(observer || (actors.length && actors.every((x) => typeof x === "string" && x.trim())));
+  return { client, reader, principal: { human, actors, observer } };
 }
 function present(id, { version, record }) {
   const { proposal, route, delivery, ballots } = record;
@@ -150,7 +152,7 @@ export async function authorityAction({ store, session, args }) {
     session,
     args,
     now: Date.now(),
-    ...(await identify(session, store, !["chart", "read"].includes(action))),
+    ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
   let chart = await readRecord(client, "chart");

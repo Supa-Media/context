@@ -4,6 +4,9 @@ import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
 import { atName } from "../../format";
 import type { FileBrowser } from "../../files/browser";
 import { ConflictResolver } from "../../files/ConflictResolver";
+import { OrganizationFolderEntry } from "../../files/OrganizationFolderEntry";
+import { OrganizationBrowserPage } from "../../files/OrganizationBrowserPage";
+import { useOrganizationRoute } from "../../files/organizationRoute";
 import { FolderView } from "../../files/FolderView";
 import { NoteEditor } from "../../files/NoteEditor";
 import { noteRefOf, useMentionables, useTexInNote } from "../../files/comments/tex/useTexInNote";
@@ -55,7 +58,7 @@ import { downloadedLine } from "../../../offline/downloadSummary";
 import type { HoldPoint } from "../../home/homeRows";
 import type { InboxActivity } from "../../home/inboxModel";
 
-import { useHomeView } from "../../home/homeView";
+import { setHomeView, useHomeView } from "../../home/homeView";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
@@ -265,6 +268,7 @@ export function BrowseDocument({
   */
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
+  const organization = useOrganizationRoute();
   const mailSlot = useMailSlot(compact, files.select); // `?mail=1`: the Mail page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
@@ -385,11 +389,13 @@ export function BrowseDocument({
     files.editor.path === selected?.path && files.editor.draft !== files.editor.baseline,
   );
   const openDocument =
-    vaultPage ?? (trashRoute?.open ? (
-      /*
-        The Trash page (`?trash=1`), where a note would be: the tree stays
-        beside it, and opening a trashed note shows it read-only with Restore.
-      */
+    organization?.open ? (
+      <OrganizationBrowserPage context={organization.context} compact={compact} onBack={() => {
+        if (compact) setHomeView("folders");
+        organization.closeFolder();
+        files.select("");
+      }} />
+    ) : vaultPage ?? (trashRoute?.open ? (
       <DocumentPage>
         <TrashPage
           workspaceId={trashRoute.workspaceId}
@@ -402,11 +408,6 @@ export function BrowseDocument({
         />
       </DocumentPage>
     ) : mailSlot !== null ? mailSlot : mapRoute?.open && current !== null && current !== undefined ? (
-      /*
-        The live map (`?map=1`), where a note would be, filling the slot: the
-        tree stays beside it. A note in this workspace opens as the tree opens
-        one, which leaves the map; a note in another opens at its own address.
-      */
       <MapPage
         data={data}
         compact={compact}
@@ -470,8 +471,8 @@ export function BrowseDocument({
             shared={current?.kind === "shared"}
           />
         ) : !compact ? (
-          <Empty contextLabel={contextLabel} />
-        ) : landing === null && !onNotes ? null : (
+          organization ? <OrganizationFolderEntry /> : <Empty contextLabel={contextLabel} />
+        ) : landing === null && !onNotes && !organization ? null : (
           // Notes draws at once on opening, its header and grey rows standing in
           // for what is still on its way (Dev2, 2026-10-18: "when I open the app,
           // it's just a blank black screen").

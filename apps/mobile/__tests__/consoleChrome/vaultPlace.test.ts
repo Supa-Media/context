@@ -61,7 +61,7 @@ describe("the vault's address", () => {
     route.openVault();
     route.closeVault();
     expect(set).toEqual([
-      { vault: "1", map: undefined, trash: undefined, settings: undefined },
+      { vault: "1", organization: undefined, map: undefined, trash: undefined, settings: undefined },
       { vault: undefined, settings: undefined },
     ]);
   });
@@ -105,7 +105,7 @@ describe("on a phone", () => {
     expect(ids.indexOf("switcher-vault")).toBe(ids.indexOf("switcher-tex") + 1);
     mockConsoleState.paramsSet.length = 0;
     app.press(app.find("switcher-vault"));
-    expect(mockConsoleState.paramsSet).toEqual([{ vault: "1", map: undefined, trash: undefined, settings: undefined }]);
+    expect(mockConsoleState.paramsSet).toEqual([{ vault: "1", organization: undefined, map: undefined, trash: undefined, settings: undefined }]);
     app.unmount();
   });
 

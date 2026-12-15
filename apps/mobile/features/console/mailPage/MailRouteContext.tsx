@@ -41,7 +41,7 @@ export function routeMail(
   slug?: string,
 ): MailRoute {
   const openMail = () =>
-    router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined });
+    router.setParams({ mail: "1", organization: undefined, map: undefined, trash: undefined, settings: undefined, vault: undefined });
   const closeMail = () => router.setParams({ mail: undefined });
   return {
     open,

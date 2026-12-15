@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import { actorFor } from "../src/context/identity.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
+import { chatgptCall } from "../src/mcp/chatgpt/call.js";
+import { chatgptTools } from "../src/mcp/chatgpt/tools.js";
 import { sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -50,7 +52,7 @@ function fixture() {
   let csv = "id,step,state,owner,waiting_on,approvers,approved,link\ncheck,Review,active,Ops,Finance,launch,,\n";
   let etag = "v1";
   let hiddenPolicyFor;
-  const sessionFor = (actorUserId, clientId, role = "owner") =>
+  const sessionFor = (actorUserId, clientId, role = "owner", scopes = ["context:read", "context:write", "context:private"]) =>
     sessionFromPayload(
       {
         actorUserId,
@@ -58,7 +60,7 @@ function fixture() {
         grantId: "grant-" + actorUserId,
         defaultWorkspaceId: "ws",
         workspaces: [{ workspaceId: "ws", slug: "test", role, kind: "shared" }],
-        scopes: ["context:read", "context:write", "context:private"],
+        scopes,
       },
       null,
       "token",
@@ -146,6 +148,8 @@ escalate_after: 30m
     env,
     consoleCall,
     mcpCall,
+    sessionFor,
+    storeFor,
     viewer,
     reviewer,
     sheet: () => csv,
@@ -247,6 +251,44 @@ test("a decision ID cannot reveal a review when its policy is hidden", { skip: !
   assert.deepEqual(discovery.reviews, []);
   assert.deepEqual(mcpAnswer(await mcpCall(chartArgs, viewer)), discovery);
   assert.equal(warn.mock.callCount(), 0);
+});
+
+test("unbound OAuth can view the chart without accessing decision details or acting for a position", { skip: !DatabaseSync }, async (t) => {
+  const { client, consoleCall, mcpCall, sessionFor, storeFor, hidePolicyFor, env } = fixture();
+  const ownerOAuth = sessionFor("u", "connector");
+  const memberOAuth = sessionFor("viewer", "connector", "member", ["context:read"]);
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
+  const readDecision = t.mock.method(client, "readDecision");
+  const view = { action: "chart" };
+  const discovery = mcpAnswer(await mcpCall(view, memberOAuth));
+  assert.deepEqual(discovery, { chart, version: 1, myPositions: [], reviews: [] });
+  assert.deepEqual(mcpAnswer(await mcpCall(view, ownerOAuth)), discovery);
+  const gptView = { name: "read_organization", arguments: {} };
+  assert.deepEqual(mcpAnswer(await chatgptCall(gptView, storeFor(memberOAuth), memberOAuth)), discovery);
+  const memberTools = await chatgptTools(memberOAuth, storeFor(memberOAuth));
+  assert.deepEqual(memberTools.map(({ name }) => name).filter(
+    (name) => name === "read_organization" || name.endsWith("_project_decision"),
+  ), ["read_organization"]);
+  assert.equal((await consoleCall(view, memberOAuth)).status, 403);
+  assert.ok(readDecision.mock.calls.every(({ arguments: [input] }) => input.decisionId === "chart"));
+
+  hidePolicyFor(memberOAuth.actorUserId);
+  assert.deepEqual(mcpAnswer(await mcpCall(view, memberOAuth)).chart.rules, []);
+  for (const args of [
+    { action: "read", id: opened.id },
+    { action: "open", ...gate },
+    { action: "vote", id: opened.id, expectedVersion: opened.version, position: "lead", outcome: "approve" },
+    { action: "retry", id: opened.id, expectedVersion: opened.version },
+    { action: "configure", expectedVersion: 1, chart },
+    { action: "chart", actor: "u" },
+  ]) {
+    assert.equal((await mcpCall(args, ownerOAuth)).isError, true, args.action);
+  }
+  assert.equal((await mcpCall(view, sessionFor("viewer", "connector", "member", []))).isError, true);
+  assert.equal((await mcpCall(view, { ...memberOAuth, workspaceId: "wrong" })).isError, true);
+  env.CONTEXT_AUTHORITY_PREVIEW = "off";
+  assert.equal((await chatgptCall(gptView, storeFor(memberOAuth), memberOAuth)).isError, true);
 });
 
 test("review ledger failures log a sanitized diagnostic and preserve chart access", { skip: !DatabaseSync }, async (t) => {

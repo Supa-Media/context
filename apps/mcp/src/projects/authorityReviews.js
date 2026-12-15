@@ -36,6 +36,10 @@ export async function chartView(ctx, chart, present) {
       const { project, step, area, decision } = rule;
       await requireDecisionAccess({ store, session, project });
       const { policyMarkdown } = await loadDecisionPolicy({ client, reader, ...rule });
+      if (principal.observer) {
+        rules.push({ project, step, area, decision });
+        continue;
+      }
       rules.push(rule);
       const { revision } = await readDecisionStep({ store, session, project, step, decision });
       const id = await decisionId({

@@ -124,7 +124,7 @@ describe("the address", () => {
     const setParams = jest.fn();
     routeMail({ setParams }, false, "ws").openMail();
     expect(setParams).toHaveBeenLastCalledWith(expect.objectContaining({ mail: "1" }));
-    expect(Object.keys(setParams.mock.lastCall![0] as object)).toEqual(expect.arrayContaining(["map", "trash", "settings"]));
+    expect(Object.keys(setParams.mock.lastCall![0] as object)).toEqual(expect.arrayContaining(["map", "trash", "settings", "organization"]));
     routeMap({ setParams, push: jest.fn() }, false).openMap();
     expect(Object.keys(setParams.mock.lastCall![0] as object)).toContain("mail");
     routeTrash({ setParams }, false, "ws").openTrash();
