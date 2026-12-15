@@ -32,6 +32,9 @@ export function operationSchema(op) {
   let required = op.required ?? (source.required ?? []).filter(k => fields.includes(k));
   let properties = Object.fromEntries([...new Set([...fields, ...address])].filter(k => source.properties?.[k] || original.properties?.[k]).map(k => [k, source.properties?.[k] ?? original.properties[k]]));
   if (op.nested && op.nested !== "site") properties.path = original.properties.path;
+  if (op.target === "project_authority" && op.fixed.action === "configure") {
+    properties.chartJson = { type: "string", maxLength: 24000, description: "JSON with positions from read_organization, links, authorizedHumans and rules." };
+  }
   if (op.custom === "search") {
     const p = base.get("search_notes").inputSchema.properties;
     properties = Object.fromEntries(["query", "prefix", ...address].map(k => [k, p[k]])); required = ["query"];

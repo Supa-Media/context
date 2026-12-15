@@ -22,6 +22,7 @@ async function identify(session, store, action) {
       session.workspaceId &&
       session.actorUserId &&
       session.grantId &&
+      session.actorClientId &&
       !session.labSandbox &&
       !sandboxGateOf(store.env) &&
       !session.setupRead &&
@@ -41,9 +42,12 @@ async function identify(session, store, action) {
   const { client, judged: reader } = reading;
   const auth = await client.mail.bound({ ...reader, grantId: session.grantId });
   ensure(auth?.served === true && !auth.behind && Array.isArray(auth.bots));
-  const human = session.actorClientId === "context_console" && !auth.bots.length;
+  // An ordinary connector acts for the signed-in account. A served
+  // binding takes precedence even if that account is a workspace owner.
+  const observer =
+    action === "chart" && !hasScope(session, SCOPE_WRITE) && !auth.bots.length && session.actorClientId !== "context_console";
+  const human = !observer && !auth.bots.length;
   const actors = human ? [session.actorUserId] : auth.bots.map((b) => b.bot);
-  const observer = action === "chart" && !human && auth.bots.length === 0;
   ensure(observer || (actors.length && actors.every((x) => typeof x === "string" && x.trim())));
   return { client, reader, principal: { human, actors, observer } };
 }
@@ -207,6 +211,7 @@ export async function authorityAction({ store, session, args }) {
       now,
     });
     const seat = bound.positions.find((p) => p.id === position);
+    ensure((seat.kind === "human") === principal.human && principal.actors.includes(ballot.actor));
     const policy = effectivePolicy(parsePolicy(policyMarkdown), bound.positions, bound.links, now);
     ensure(
       seat.kind === "human"

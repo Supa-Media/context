@@ -70,7 +70,7 @@ test("a bot vote uses its gateway grant and binding, with server-derived scope",
   await assert.rejects(signed({ vote: { ...vote, position: "other" } }));
 });
 
-test("human seats accept only an authenticated console account without a bot binding", async () => {
+test("human seats accept an authenticated account without a bot binding", async () => {
   const human = { ...vote, position: "lead" };
   assert.deepEqual(await signed({ clientId: "context_console", bots: [], vote: human }), {
     ...scope,
@@ -78,6 +78,10 @@ test("human seats accept only an authenticated console account without a bot bin
     actor: "shared-actor",
     grantId: "grant",
   });
+  assert.deepEqual(await signed({ bots: [], vote: human }), {
+    ...scope, ...human, actor: "shared-actor", grantId: "grant",
+  });
+  await assert.rejects(signed({ answer: { served: true, behind: true, bots: [] }, vote: human }));
   await assert.rejects(signed({ vote: human }));
   await assert.rejects(signed({ clientId: "context_console", vote: human }));
   await assert.rejects(signed({ clientId: "context_console", bots: [], vote }));

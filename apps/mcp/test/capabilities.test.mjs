@@ -56,10 +56,10 @@ test("every can't says where, and hands a way around it of a known kind", () => 
   }
 });
 
-test("the project authority route is covered with a human handoff", () => {
+test("the project authority route is covered without a console handoff", () => {
   const entry = CAPABILITIES.find((item) => item.actions.includes("manage.project_authority"));
   assert.ok(entry?.appRoutes.includes(PROJECT_AUTHORITY_PATH));
-  assert.ok(entry.cant.some((item) => item.workaround.kind === "app_path"));
+  assert.deepEqual(entry.cant, []);
 });
 
 // Agent-first (`docs/decisions/texting-assistant/computer-setup.md`): every app route that changes a person's computers
