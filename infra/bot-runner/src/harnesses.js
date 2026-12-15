@@ -1,0 +1,78 @@
+// A run uses one registered adapter. Only static code supplies shell fragments.
+// The runner owns grants, environment setup, inbox delivery, snapshots and teardown.
+import { prepareGoogle } from "./agy-box.js";
+import { emitAntigravityDiagnostic } from "./agyDiagnostics.js";
+import { CODEX, CODEX_INBOX, codexSetup } from "./codex.js";
+import { AGY_HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
+import { promptOf, googlePrompt } from "./prompts.js";
+import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
+
+const claude = {
+  prompt: promptOf,
+  readEvents: claudeCodeEventsOf,
+  probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
+  command: seconds =>
+    `  timeout --kill-after=30 ${seconds} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
+    ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
+    ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`,
+};
+
+const codex = {
+  capability: "codex",
+  unavailable: "codex unavailable",
+  retry: () => "Reconnect ChatGPT or switch back to Claude Code. Work is waiting.",
+  prompt: args => (args.unified ? CODEX_INBOX : "Use Codex subagents for helpers. Context tools are under mcp__context. ") + promptOf(args),
+  readEvents: codexEventsOf,
+  probe: codexSetup(false) + '\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."',
+  command: seconds => [
+    codexSetup(true),
+    `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`,
+  ].join("\n"),
+};
+
+const antigravity = {
+  capability: "antigravity",
+  unavailable: "antigravity unavailable",
+  retry(log) {
+    emitAntigravityDiagnostic(log, "eligibility", "failed", "setup_unavailable");
+    return "Check Google Antigravity setup. Work is waiting.";
+  },
+  env: { ANTIGRAVITY_INBOX: "1", GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: SYSTEM_BUNDLE },
+  prompt: ({ bot, cardPath }) => googlePrompt(bot, cardPath),
+  readEvents: googleEventsOf,
+  validate({ run, unified, env, secrets, log }) {
+    const denied = !unified ? "unified_required" : !run.profile ? "profile_missing" :
+      env.REPOS && !["github.com", "api.github.com"].every(host =>
+        secrets.some(s => s.host === host && s.header === "Authorization")) ? "repo_denied" : null;
+    emitAntigravityDiagnostic(log, "eligibility", denied ? "failed" : "ok", denied ?? "eligible");
+    if (denied) throw Error("Invalid Antigravity run");
+  },
+  onContainer(log, ok) {
+    emitAntigravityDiagnostic(log, "container", ok ? "ok" : "failed", ok ? "eligible" : "container_start_failed");
+  },
+  async authenticate(container, run, log) {
+    const ready = await prepareGoogle(container, run.profile, run.model, (stage, outcome, reason) =>
+      emitAntigravityDiagnostic(log, stage, outcome, reason));
+    if (!ready) throw Error("Restore failed");
+  },
+  command: seconds =>
+    `HOME=${AGY_HOME} timeout --kill-after=30 ${seconds} node /usr/local/lib/agy-headless.mjs > ${RUN_DIR}/out.jsonl 2> /dev/null < /dev/null`,
+  // A still-running CLI can recreate its profile. Only sweep after an observed exit.
+  needsExitForSnapshot: true,
+  clean: [`timeout 90 node /usr/local/lib/agy-profile.mjs clean ${AGY_HOME} || exit 4`],
+  verifyClean: [`if [ -e ${AGY_HOME} ] || [ -L ${AGY_HOME} ]; then exit 4; fi`],
+};
+
+export const harnesses = Object.freeze({ "claude-code": claude, codex, antigravity });
+export const capabilities = Object.freeze(Object.fromEntries(
+  Object.values(harnesses).filter(a => a.capability).map(a => [a.capability, true]),
+));
+
+// Older gateway payloads omit the harness. An explicit unknown name must never launch Claude.
+export function harnessOf(id = "claude-code") {
+  return typeof id === "string" && Object.hasOwn(harnesses, id) ? harnesses[id] : null;
+}
+
+export function retryMessage(skip, log) {
+  return skip && Object.values(harnesses).find(a => a.unavailable === skip)?.retry(log);
+}

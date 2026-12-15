@@ -43,9 +43,9 @@ import { runnerCard } from "./cards.js";
 import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { openAntigravity } from "./agyVault.js";
-import { codexFetch, openCodex } from "./codexVault.js";
 import { openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
+import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 
@@ -87,7 +87,7 @@ const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 export const defaultExtraSecrets =
   (fetcher = fetch) =>
   (_store, _card, settings, env) =>
-    githubSecrets(env, { repos: settings?.repos, fetcher });
+    githubSecrets(env, { repos: settings?.repos, exact: harnessOf(settings?.harness)?.exactRepos === true, fetcher });
 
 const SECRET_HOST = /^[a-z0-9.-]{1,253}$/;
 
@@ -98,7 +98,7 @@ function secretsOf(list) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
@@ -120,14 +120,16 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
-  const google = runSettings(card.props).harness === "antigravity";
-  if (google && (!body.antigravity || !runsOnCloudflare(card.props) || !unifiedInbox(env, session.workspaceSlug))) return end("antigravity unavailable");
+  const settings = runSettings(card.props);
+  const adapter = harnessOf(settings.harness);
+  if (!adapter) return end("self-hosted");
+  const cloud = runsOnCloudflare(card.props);
+  if (adapter.preflight && !adapter.preflight({ body, session, env, cloud })) return end(adapter.unavailable);
   if (card.props?.paused === "true") return end("paused");
-  if (card.props?.runs_on === "cloudflare" && card.props.harness === "codex" && !runsOnCloudflare(card.props)) return end("codex unavailable");
-  if (!runsOnCloudflare(card.props)) return end("self-hosted");
+  if (!cloud) return end(card.props?.runs_on === "cloudflare" && card.props.harness === settings.harness
+    ? adapter.unavailable ?? "self-hosted" : "self-hosted");
   // A runner from before injection would put the credentials in the container's environment: it starts nothing.
   if (body.inject !== true) return end("old runner");
-  const settings = runSettings(card.props);
   const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
   const limitUsd = settings.dailyLimit + raised;
@@ -136,25 +138,38 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
-  const codex = settings.harness === "codex";
-  if (codex && body.codex !== true) return end("codex unavailable");
-  const profile = google ? await openAntigravity(store, body.bot, card.props.antigravity_account, settings.model).catch(() => null) : null;
-  if (google && !profile) return end("antigravity unavailable", { limitUsd });
-  const credential = google ? { billing:botRunner.ANTIGRAVITY_SIGN_IN, harness:"antigravity" } : codex ? await openCodex(store, body.bot, codexFetch(env, fetcher)).catch(() => null) : await openKey(store, body.bot);
-  if (codex && !credential) return end("codex unavailable", { limitUsd });
-  if (credential === null || credential.billing !== settings.billing) return end("no key", { limitUsd });
+  if (adapter.eligible && !adapter.eligible({ body })) return end(adapter.unavailable);
+  const authLog = (outcome, reason) => log({ event: "run_stage", worker: "gateway", harness: settings.harness, stage: "authenticate", outcome, reason });
+  authLog("started", "opening_credential");
+  let credential;
+  try {
+    credential = await adapter.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings, env, fetcher });
+  } catch (error) {
+    authLog("failed", "credential_error");
+    throw error;
+  }
+  if (!credential || credential.billing !== settings.billing) {
+    authLog("failed", credential ? "billing_mismatch" : "credential_unavailable");
+    return end(credential ? "no key" : adapter.unavailable ?? "no key", { limitUsd });
+  }
+  authLog("ok", "credential_opened");
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   if (bound.ok !== true) return end("not bound", { limitUsd });
 
-  const picked = google ? {environment:null} : await environmentOf(card, { store, session, readNote });
+  const picked = await environmentOf(card, { store, session, readNote });
   if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
   const environment = picked.environment;
   const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
-  const extra = google ? [] : secretsOf(await Promise.resolve()
+  // An omitted repo list would request the entire installation.
+  const hasRepos = Array.isArray(environment?.repos) && environment.repos.length > 0;
+  const extra = adapter.exactRepos && !hasRepos ? [] : secretsOf(await Promise.resolve()
     .then(() => extraSecrets(store, card, { ...settings, repos: environment?.repos }, env))
     .catch(() => []));
-  const injected = injectionOf({ credential, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
+  if (adapter.exactRepos && hasRepos && !["github.com", "api.github.com"].every(host =>
+    extra.some(s => s.host === host && s.header === "Authorization") &&
+    !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end(adapter.unavailable);
+  const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
   log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
@@ -163,7 +178,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       unified: unifiedInbox(env, session.workspaceSlug),
       model: settings.model,
       harness: settings.harness,
-      ...(google ? { profile } : {}),
+      ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
       limitUsd,
       cardPath: card.path,
