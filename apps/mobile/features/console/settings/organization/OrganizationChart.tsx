@@ -412,7 +412,7 @@ const makeStyles = (colors: Colors) =>
     initials: {
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: radii.pill,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,
       backgroundColor: colors.ground,
