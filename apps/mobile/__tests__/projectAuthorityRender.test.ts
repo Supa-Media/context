@@ -421,7 +421,7 @@ test("only owners edit decision grants and save the loaded positions without fil
       status: 200,
       json: async () => ({
         chart: {
-          positions: [{ ...position, path: "organization/lead.md", etag: "rev-1", canEdit: true }],
+          positions: [{ ...position, path: "organization/lead.md", etag: "rev-1", noteWritable: true }],
           ...grants,
         },
         version: 2,

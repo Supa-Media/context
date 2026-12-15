@@ -122,7 +122,7 @@ test.each([false, true])(
     const original = "---\nkind: human\ntitle: Product lead\nstatus: active\n---\n\nNotes.\n";
     globalThis.fetch = async () =>
       response(200, {
-        chart: { ...chart, positions: [{ ...chart.positions[0], canEdit: true, path, etag }] },
+        chart: { ...chart, positions: [{ ...chart.positions[0], noteWritable: true, path, etag }] },
         canCreate: true,
         issues: ["One note needs review."],
         version: 3,

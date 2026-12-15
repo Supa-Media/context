@@ -275,14 +275,14 @@ test("unbound OAuth can view the chart without accessing decision details or act
   assert.deepEqual(discovery.chart.rules, [gate]);
   assert.equal(ownerOAuth.workspaceKind, "shared");
   assert.equal(discovery.canCreate, false);
-  assert.ok(discovery.chart.positions.every(({ canEdit }) => canEdit === false));
+  assert.ok(discovery.chart.positions.every(({ noteWritable }) => noteWritable === false));
   const ownerDiscovery = mcpAnswer(await mcpCall(view, ownerOAuth));
   assert.deepEqual(ownerDiscovery, {
     ...discovery,
     canCreate: true,
     chart: {
       ...discovery.chart,
-      positions: discovery.chart.positions.map((position) => ({ ...position, canEdit: true })),
+      positions: discovery.chart.positions.map((position) => ({ ...position, noteWritable: true })),
     },
   });
   const gptView = { name: "read_organization", arguments: {} };

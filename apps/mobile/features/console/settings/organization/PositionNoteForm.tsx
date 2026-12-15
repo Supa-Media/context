@@ -10,14 +10,14 @@ import { useReadNote } from "../../files/useReadNote";
 import { useWriteNote } from "../../files/useWriteNote";
 import { positionName, type Position } from "./projectAuthority";
 
-export type PositionNote = Position & { path?: string; etag?: string; canEdit?: boolean };
+export type PositionNote = Position & { path?: string; etag?: string; noteWritable?: boolean };
 export type EditablePositionNote = PositionNote & { path: string; etag: string };
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const positionPath = /^organization\/positions\/[a-z0-9-]+\.md$/;
 
 export function canEditPosition(position: PositionNote): position is EditablePositionNote {
   return (
-    position.canEdit === true &&
+    position.noteWritable === true &&
     typeof position.etag === "string" &&
     !!position.etag &&
     typeof position.path === "string" &&
@@ -33,7 +33,7 @@ export function writePositionFields(text: string, fields: Record<string, string 
     throw new PositionFormatError("The position note has no readable frontmatter.");
   const opening = block[1];
   const newline = opening.endsWith("\r\n") ? "\r\n" : "\n";
-  const lines = block[2].match(/[^\r\n]*\r?\n/g) ?? [];
+  const lines: string[] = block[2].match(/[^\r\n]*\r?\n/g) ?? [];
   for (const [key, value] of Object.entries(fields)) {
     // Position fields are top-level scalar properties. Leave unrelated lines
     // and the note body byte-for-byte intact.

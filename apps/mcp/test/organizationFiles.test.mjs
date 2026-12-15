@@ -55,10 +55,10 @@ test("projects readable position notes and area metrics without opening hidden f
   const result = await organizationFiles({ store, session });
   assert.deepEqual(result, {
     positions: [
-      { id: "lead", title: "Team lead", kind: "human", actor: "reader", parent: null, areas: [], metrics: [], path: root + "/lead.md", etag: "v1", canEdit: false },
-      { id: "orphan", title: "orphan", kind: "bot", actor: "orphan-bot", parent: null, areas: [], metrics: [], path: root + "/orphan.md", etag: "v1", canEdit: false },
-      { id: "reviewer", title: "reviewer", kind: "bot", actor: "review-bot", parent: "lead", areas: ["product"], metrics: ["Cycle time", "Quality"], path: root + "/reviewer.md", etag: "v1", canEdit: false },
-      { id: "vacant", title: "vacant", kind: "human", actor: null, parent: null, areas: [], metrics: [], path: root + "/vacant.md", etag: "v1", canEdit: false },
+      { id: "lead", title: "Team lead", kind: "human", actor: "reader", parent: null, areas: [], metrics: [], path: root + "/lead.md", etag: "v1", noteWritable: false },
+      { id: "orphan", title: "orphan", kind: "bot", actor: "orphan-bot", parent: null, areas: [], metrics: [], path: root + "/orphan.md", etag: "v1", noteWritable: false },
+      { id: "reviewer", title: "reviewer", kind: "bot", actor: "review-bot", parent: "lead", areas: ["product"], metrics: ["Cycle time", "Quality"], path: root + "/reviewer.md", etag: "v1", noteWritable: false },
+      { id: "vacant", title: "vacant", kind: "human", actor: null, parent: null, areas: [], metrics: [], path: root + "/vacant.md", etag: "v1", noteWritable: false },
     ],
     issues: [],
     canCreate: false,
@@ -93,5 +93,5 @@ test("omits invalid positions, duplicate IDs and reporting cycles", async () => 
     "Position notes contain a reporting cycle.",
   ]);
   assert.equal(canCreate, true);
-  assert.equal(positions[0].canEdit, true);
+  assert.equal(positions[0].noteWritable, true);
 });

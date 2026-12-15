@@ -8,7 +8,7 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 /** Read-only permission hints for the console. The normal file save still
  * checks the current permissions and revision when a person submits an edit. */
 export async function organizationPermissions({ store, session }) {
-  const refused = { canEdit: () => false, canCreate: () => false };
+  const refused = { noteWritable: () => false, canCreate: () => false };
   if (
     !session?.actorClientId || session.workspaceKind !== "shared" ||
     !session.workspaceId || store.actor?.workspaceId !== session.workspaceId ||
@@ -31,7 +31,7 @@ export async function organizationPermissions({ store, session }) {
     return (override === undefined || override === "team") && visibility === "team";
   };
   return {
-    canEdit: (opened) => opened?.encrypted === false && permits(opened.path, true),
+    noteWritable: (opened) => opened?.encrypted === false && permits(opened.path, true),
     canCreate: (path) => permits(path, false),
   };
 }

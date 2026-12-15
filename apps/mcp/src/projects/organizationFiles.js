@@ -77,7 +77,7 @@ export async function organizationFiles({ store, session }) {
       issues.add("A position note has invalid properties.");
       return null;
     }
-    return { id, title, kind: props.kind, actor, parent, areas: [], metrics: [], path, etag, canEdit: permissions.canEdit(note.opened) };
+    return { id, title, kind: props.kind, actor, parent, areas: [], metrics: [], path, etag, noteWritable: permissions.noteWritable(note.opened) };
   });
   for (const position of candidates.filter(Boolean)) {
     if (positions.has(position.id)) duplicates.add(position.id);
