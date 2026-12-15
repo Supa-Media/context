@@ -50,7 +50,6 @@ import {
 } from "../src/antigravity.js";
 import { agyCommand } from "../src/agy-headless.mjs";
 import { handle, argsOf } from "../src/agy-inbox.mjs";
-import { afterMigration } from "../src/work.mjs";
 import { openWorkspace } from "../src/workspace.js";
 import { seal, restore } from "../src/agy-profile.mjs";
 import { randomBytes } from "node:crypto";
@@ -135,24 +134,6 @@ test("isolated runs never read or replace a previous workspace", async () => {
   assert.equal(result.restored, false);
   assert.ok(started && !started.containerSnapshot);
 });
-test("migration excludes old asks and unthreaded mail", () => {
-  const at = Date.now(),
-    mail = { at: at + 1, kind: "mail", thread: "t_1" };
-  assert.deepEqual(
-    afterMigration(
-      [
-        mail,
-        { ...mail, at },
-        { ...mail, at: 0 },
-        { ...mail, kind: "comment", at },
-        { ...mail, thread: null },
-      ],
-      String(at),
-    ),
-    [mail],
-  );
-  assert.throws(() => afterMigration([mail], "bad"));
-});
 test("MCP adapter pages large inboxes and strips failing tool output", async () => {
   const request = (offset) => ({
     method: "tools/call",
@@ -180,19 +161,9 @@ test("MCP adapter pages large inboxes and strips failing tool output", async () 
 });
 
 import { googlePrompt } from "../src/scripts.js";
-test("current role work survives migration without replaying historical asks", () => {
-  const at = Date.now();
-  const live = [
-    { kind: "decision", authority: { id: "d", positions: ["cto"] } },
-    { kind: "project", role: "owner" },
-    { kind: "comment", thread: "ct", at },
-    ...["doc", "routine", "held"].map(kind => ({kind, at})),
-  ];
-  const old = live.slice(2).flatMap(row => [{...row,at:at-1},{...row,at:undefined}]);
-  assert.deepEqual(afterMigration([...live,...old],String(at-1)),live);
-  assert.deepEqual(afterMigration(old,undefined),old);
+test("the Google prompt supports role work and older asks", () => {
   const prompt = googlePrompt("test","card.md");
-  for (const phrase of ["action comment", "reply_to", "project_authority", "expectedVersion", "review rows"]) assert.ok(prompt.includes(phrase));
+  for (const phrase of ["action comment", "reply_to", "project_authority", "expectedVersion", "review rows", "older asks"]) assert.ok(prompt.includes(phrase));
 });
 test("blocked role work passes the four fields required by the ledger", () => {
   const fields = {owner:"lead",condition:"confirm access",deadline:"2026-12-17",reference:"projects/test/about.md"};

@@ -320,8 +320,9 @@ References include the official [CLI documentation](https://antigravity.google/d
 
 For a paused direct-mail migration, use `status` with harness
 `antigravity` and check `webhook` before resuming. A present or unknown webhook
-blocks resume. The migration saves the prior runner settings and a mail cutoff.
-The cutoff excludes historical asks. It does not disable position duties.
+blocks resume. The migration saves the prior runner settings and migration time for rollback.
+The runner reads the full authorized inbox, including historical asks.
+The bot reviews current ownership and prior answers before acting.
 The bound work list supplies current projects and decision reviews along with
 new area mail, comments, routines, escalations and document asks. Assigning a
 position needs no second reader or provider sign-in. Verify the live holder

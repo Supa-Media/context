@@ -60,9 +60,8 @@ export async function orient(url, bot, fields, request = fetch) {
   const response = await request(url, {
     method: "POST",
     redirect: "error",
-    // Only the isolated Google reader has a migration cutoff.
     // Large workspaces can take longer than 20s to assemble a bound inbox.
-    signal: AbortSignal.timeout(process.env.DIRECT_MAIL_SINCE ? 90_000 : 20_000),
+    signal: AbortSignal.timeout(process.env.ANTIGRAVITY_INBOX ? 90_000 : 20_000),
     // The same external intercept as the harness supplies the bound grant.
     headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({
@@ -101,19 +100,6 @@ function windowOf(rows, limit) {
     ...t, claim: key(t),
     ...(i === 0 && rows.length > visible.length ? { remaining: rows.length - visible.length } : {}),
   }));
-}
-
-export function afterMigration(tasks,since) {
-  if (since===undefined) return tasks;
-  if (!/^\d{13}$/.test(since)) throw Error("Invalid mail cutoff");
-  // Work is already scoped to the bound bot. Current ownership and decision
-  // reviews are live projections without an arrival timestamp, not old asks.
-  return tasks.filter(t => {
-    if (t.kind === "project" || t.kind === "decision") return true;
-    if (!Number.isSafeInteger(t.at) || t.at <= Number(since)) return false;
-    if (t.kind === "mail" || t.kind === "comment") return Boolean(t.thread);
-    return true;
-  });
 }
 
 function ordered(state) {
@@ -174,7 +160,7 @@ export async function work(dir, call, [action, id, ...words]) {
     try {
       state.view = await refresh(call, state.view);
     } catch (error) {
-      const retryStart = action === "start" && process.env.DIRECT_MAIL_SINCE &&
+      const retryStart = action === "start" && process.env.ANTIGRAVITY_INBOX &&
         ["timeout", "unavailable", "http-502", "http-503", "http-504", "changed"].includes(inboxCode(error));
       if (action !== "end" && !retryStart) throw error;
       // Repeat just the initial read once, before any claims or model work.
@@ -199,10 +185,8 @@ export async function work(dir, call, [action, id, ...words]) {
         }
       }
     }
-    state.view.tasks=afterMigration(state.view.tasks,process.env.DIRECT_MAIL_SINCE);
     for (const name of names) {
       const signal = read(join(inbox, name));
-      if (process.env.DIRECT_MAIL_SINCE && signal.type === "form") continue;
       if (signal.urgency === "urgent") state.urgent.push(signal);
       // Forms have no durable inbox row yet. Keep the delivery as a separate task.
       if (signal.type === "form") {
@@ -216,7 +200,7 @@ export async function work(dir, call, [action, id, ...words]) {
     save();
     for (const name of names) {
       const signal = read(join(inbox, name));
-      if (!process.env.DIRECT_MAIL_SINCE && signal.type === "form" && state.jobs[key(state.forms[hash(signal)])]?.status !== "verified") continue;
+      if (signal.type === "form" && state.jobs[key(state.forms[hash(signal)])]?.status !== "verified") continue;
       renameSync(join(inbox, name), join(dir, "taken", name));
     }
     if (action === "end" || action === "start") {

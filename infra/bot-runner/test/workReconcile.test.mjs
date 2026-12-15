@@ -30,34 +30,34 @@ test("end preserves the inbox when a paginated work list changes during helper w
   }
 });
 
-test("direct mail waits for a large inbox and retries only the initial read before any claims", async t => {
+test("Antigravity waits for a large inbox and retries only the initial read before any claims", async t => {
   const { orient } = await import("../src/work.mjs");
   const dir = mkdtempSync(join(tmpdir(), "direct-check-"));
   const inbox = join(dir, "inbox");
   mkdirSync(inbox);
-  const old = process.env.DIRECT_MAIL_SINCE;
+  const old = process.env.ANTIGRAVITY_INBOX;
   t.after(() => {
-    if (old === undefined) delete process.env.DIRECT_MAIL_SINCE;
-    else process.env.DIRECT_MAIL_SINCE = old;
+    if (old === undefined) delete process.env.ANTIGRAVITY_INBOX;
+    else process.env.ANTIGRAVITY_INBOX = old;
     rmSync(dir, {recursive:true,force:true});
   });
   const timeout = t.mock.method(AbortSignal, "timeout", () => new AbortController().signal);
   const read = () => orient("https://test.invalid", "worker", {}, async () => Response.json({result:{content:[{text:"{}"}]}}));
-  delete process.env.DIRECT_MAIL_SINCE;
+  delete process.env.ANTIGRAVITY_INBOX;
   await read();
   assert.equal(timeout.mock.calls[0].arguments[0],20000);
   let calls = 0;
   const busy = async () => {calls++; throw Object.assign(Error(), { name:"TimeoutError" });};
   await assert.rejects(work(dir,busy,["start"]));
   assert.equal(calls,1);
-  process.env.DIRECT_MAIL_SINCE = "1797352226031";
+  process.env.ANTIGRAVITY_INBOX = "1";
   await read();
   assert.equal(timeout.mock.calls.at(-1).arguments[0],90000);
   const task = {kind:"mail", note:"mail/s.md", thread:"t_1", at:1797352226032, id:"new", version:"v", disposition:"actionable"};
   const page = {snapshot:"s",total:2,tasks:[task,{...task,id:"old",at:task.at-1}]};
   assert.equal(await work(dir,async () => calls===1 ? busy() : page,["start"]),"pending");
   assert.equal(calls,2);
-  assert.deepEqual((await work(dir,read,["overview"])).map(x=>x.claim),["new:v"]);
+  assert.deepEqual((await work(dir,read,["overview"])).map(x=>x.claim).sort(),["new:v","old:v"]);
   await assert.rejects(work(dir,busy,["start"]));
   assert.equal(calls,4);
   let denied=0;
@@ -68,25 +68,27 @@ test("direct mail waits for a large inbox and retries only the initial read befo
 test("migrated bot receives current position work and a new comment on refresh", async t => {
   const dir = mkdtempSync(join(tmpdir(), "context-role-inbox-"));
   mkdirSync(join(dir, "inbox"));
-  const prior = process.env.DIRECT_MAIL_SINCE;
+  const prior = process.env.ANTIGRAVITY_INBOX;
   t.after(() => {
     rmSync(dir, {recursive:true,force:true});
-    if (prior === undefined) delete process.env.DIRECT_MAIL_SINCE;
-    else process.env.DIRECT_MAIL_SINCE = prior;
+    if (prior === undefined) delete process.env.ANTIGRAVITY_INBOX;
+    else process.env.ANTIGRAVITY_INBOX = prior;
   });
   const at = Date.now();
-  process.env.DIRECT_MAIL_SINCE = String(at);
-  const stale = {kind:"mail",thread:"before",at,id:"stale",version:"1",disposition:"actionable"};
+  process.env.ANTIGRAVITY_INBOX = "1";
+  const stale = {kind:"mail",thread:"before",at:at-864000000,id:"stale",version:"1",disposition:"actionable"};
   const review = {kind:"decision",authority:{id:"decision1",positions:["cto"]},id:"review",version:"1",disposition:"review"};
   const comment = {...stale,kind:"comment",thread:"after",id:"comment",at:at+1};
   let tasks = [stale,review];
   const read = async () => ({snapshot:tasks.map(t=>t.id).join("-"),total:tasks.length,tasks});
   const run = (...args) => work(dir,read,args);
   assert.equal(await run("start"),"pending");
+  assert.equal((await run("claim","stale:1")).thread,"before");
+  await run("verified","stale:1","prior answer confirmed in original thread");
   assert.deepEqual((await run("claim","review:1")).authority,review.authority);
   await run("verified","review:1","verified decision record");
   tasks = [stale,comment];
-  assert.deepEqual((await run("refresh","--overview")).map(row=>row.claim),["comment:1"]);
+  assert.deepEqual((await run("refresh","--overview")).map(row=>row.claim).sort(),["comment:1","stale:1"]);
   assert.equal((await run("claim","comment:1")).thread,"after");
   await run("verified","comment:1","verified comment thread");
   tasks = [stale];
