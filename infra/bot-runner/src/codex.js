@@ -15,13 +15,22 @@ export function codexSetup(withContext) {
     ...(withContext
       ? [
           "const url = JSON.parse(process.env.MCP_CONFIG).mcpServers.context.url;",
-          'const config = ["[agents]", "max_threads = "+Number(process.env.INBOX_HELPER_LIMIT), "[mcp_servers.context]", "required = true", "url = "+JSON.stringify(url), "bearer_token_env_var = \\"CONTEXT_TOKEN\\""];',
+          'const config = ["tool_output_token_limit = 4096", "model_auto_compact_token_limit = 64000", "[agents]", "max_threads = "+Number(process.env.INBOX_HELPER_LIMIT), "[mcp_servers.context]", "required = true", "url = "+JSON.stringify(url), "bearer_token_env_var = \\"CONTEXT_TOKEN\\""];',
           'fs.writeFileSync(process.env.CODEX_HOME+"/config.toml",config.join("\\n"));',
         ]
       : []),
     "CODEX_SETUP",
   ].join("\n");
 }
+
+// Large mailboxes can produce hundreds of tool calls. Keep tool history bounded
+// and have the CLI compact it before the next round of parallel tool results.
+export const CODEX_INBOX = [
+  "Use Codex subagents for helpers. Context tools are under mcp__context.",
+  "Read long overview output in slices by saving it to /tmp/run/overview first. Use targeted searches and excerpts for large notes. Never treat partial results as complete.",
+  "After scanning all rows, reserve a helper slot in the first batch for actionable mail when available, respecting urgent work first. Keep the configured helper limit.",
+  "For mail, check the original thread and existing replies. Return verified results or concrete blockers to the requester in that thread when a reply is needed and permitted by your instructions. Verify delivery before marking the claim verified. Do not repeat a reply. Do not wait for unrelated reviews to finish.",
+].join(" ") + " ";
 
 export const CODEX =
   "codex exec --json --ephemeral --skip-git-repo-check --model \"$MODEL\" -c 'approval_policy=\"never\"' -c 'sandbox_mode=\"danger-full-access\"' -c 'features.multi_agent=true'";

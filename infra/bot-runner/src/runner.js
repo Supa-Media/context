@@ -40,7 +40,7 @@ import {
   statusOf,
   usageCost,
 } from "./ledger.js";
-import { CODEX, codexSetup, deviceCode } from "./codex.js";
+import { CODEX, CODEX_INBOX, codexSetup, deviceCode } from "./codex.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER,
@@ -346,7 +346,7 @@ export class BotRunner extends DurableObject {
       INBOX_BOT: who.bot,
       INBOX_HELPER_LIMIT: String(run.helperLimit ?? 6),
       UNIFIED_INBOX: unified ? "1" : "0",
-      PROMPT: (run.harness === "codex" ? "Use Codex subagents for helpers. Context tools are under mcp__context. " : "") + promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
+      PROMPT: (run.harness === "codex" && unified ? CODEX_INBOX : run.harness === "codex" ? "Use Codex subagents for helpers. Context tools are under mcp__context. " : "") + promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
       AGENTS: helperAgentsOf(run.botName ?? who.botName, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     });
