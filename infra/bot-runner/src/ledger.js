@@ -1,4 +1,4 @@
-import { codexFailureWords } from "./codexFailure.js";
+import { codexFailureWords } from "../../../packages/shared/src/botRunErrors.cjs";
 /**
  * The bot runner's bookkeeping, kept apart from the Durable Object so it can be tested without Cloudflare: today's
  * spend, the queue of items waiting for a run, and when the next run starts.

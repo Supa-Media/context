@@ -69,7 +69,7 @@ export async function orient(url, bot, fields, request = fetch) {
       params: { name: "orient", arguments: { for: bot, check: true, work: true, ...fields } },
     }),
   });
-  if (!response.ok) throw Error("Check-in failed");
+  if (!response.ok) throw Object.assign(Error("Check-in failed"), { status: response.status });
   const { result } = await response.json();
   if (result?.isError || !result?.content?.[0]?.text) throw Error("Check-in unavailable");
   return JSON.parse(result.content[0].text.split("\n")[0]);
@@ -228,6 +228,16 @@ export async function work(dir, call, [action, id, ...words]) {
   return windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
 }
 
+export function inboxCode(error) {
+  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
+  if (error?.name === "TimeoutError") return "timeout";
+  if (error?.message === "Work changed") return "changed";
+  if (error?.message === "Check-in unavailable") return "unavailable";
+  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
+  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
+  return "unknown";
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const dir = "/tmp/run";
@@ -238,6 +248,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (summary) console.log("[" + result.map(row => JSON.stringify(row)).join(",\n") + "]");
     else console.log(typeof result === "string" ? result : JSON.stringify(result));
   } catch (error) {
+    if (["start", "end"].includes(process.argv[2])) {
+      try { writeFileSync("/tmp/run/inbox-error", inboxCode(error)); } catch { /* keep the original failure */ }
+    }
     console.error(correctiveHint(error));
     process.exitCode = 1;
   }

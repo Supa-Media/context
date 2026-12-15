@@ -9,19 +9,21 @@ import { setTimeout as wait } from "node:timers/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
-import { runCommand, mcpConfigOf, leftoverCommand, itemsOf } from "../src/scripts.js";
+import { resultCommand, runCommand, mcpConfigOf, leftoverCommand, itemsOf } from "../src/scripts.js";
 
-for (const scenario of ["withdrawn", "complete", "skipped", "failed"]) {
+for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"]) {
   test("managed bot launch with " + scenario + " work", { skip: process.platform !== "linux" }, async (t) => {
     const base = mkdtempSync(join(tmpdir(), "check-fleet-"));
     const dir = join(base, "run");
+    let checks = 0;
     const server = createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += chunk;
       const { params } = JSON.parse(body);
       const items = scenario === "withdrawn" ? [] : [{ kind: "doc", note: "project.md", thread: "lifecycle:code" }];
       const result = await workList("worker", { items, cursor: 10 }, params.arguments);
-      res.writeHead(scenario === "failed" ? 503 : 200, { "Content-Type": "application/json" });
+      checks++;
+      res.writeHead(scenario === "failed" || (scenario === "combined" && checks > 1) ? 503 : 200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ result }));
     });
     server.listen(0, "127.0.0.1");
@@ -57,7 +59,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed"]) {
           "touch /tmp/run/model-started",
           'key=$(/tmp/run/work list | node -p \'JSON.parse(require("fs").readFileSync(0,"utf8"))[0].claim\')',
           '/tmp/run/work claim "$key"',
-          scenario === "complete" ? '/tmp/run/work verified "$key" "test report passed"' : "true",
+          scenario === "combined" ? "exit 1" : scenario === "complete" ? '/tmp/run/work verified "$key" "test report passed"' : "true",
         ].join("\n"),
       ),
       { mode: 0o755 },
@@ -65,11 +67,22 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed"]) {
     const shell = (command) => execFileSync("bash", ["-c", local(command[2])], { env, stdio: ["ignore", "pipe", "ignore"] }).toString();
     shell(runCommand());
     for (let i = 0; i < 300 && !existsSync(dir + "/exit"); i++) await wait(50);
-    assert.equal(readFileSync(dir + "/exit", "utf8").trim(), scenario === "failed" ? "75" : "0");
-    assert.equal(existsSync(dir + "/model-started"), ["complete", "skipped"].includes(scenario));
+    assert.equal(readFileSync(dir + "/exit", "utf8").trim(), ["failed", "combined"].includes(scenario) ? "75" : "0");
+    const details = JSON.parse(shell(resultCommand()));
+    if (scenario === "combined") {
+      assert.equal(details.modelExit, 1);
+      assert.equal(details.inboxStage, "end");
+      assert.equal(details.inboxCode, "http-503");
+    } else if (scenario === "failed") {
+      assert.equal(details.inboxStage, "start");
+      assert.equal(details.modelExit, undefined);
+    } else {
+      assert.equal(details.inboxStage, undefined);
+    }
+    assert.equal(existsSync(dir + "/model-started"), ["complete", "skipped", "combined"].includes(scenario));
     assert.equal(
       itemsOf(shell(leftoverCommand())).some((item) => item.type === "continuation"),
-      ["failed", "skipped"].includes(scenario),
+      ["failed", "skipped", "combined"].includes(scenario),
     );
   });
 }

@@ -263,8 +263,9 @@ export function runCommand(harness = "claude-code") {
       ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
       ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`,
     "  code=$?",
-    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then /tmp/run/work end >/dev/null || code=75; fi',
-    '  elif [ "$status" = idle ]; then code=0; else code=75; fi',
+    `  echo $code > ${RUN_DIR}/model-exit`,
+    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then /tmp/run/work end >/dev/null || { echo end > /tmp/run/inbox-stage; code=75; }; fi',
+    '  elif [ "$status" = idle ]; then code=0; else echo start > /tmp/run/inbox-stage; code=75; fi',
     secretCheckScript(),
     `  echo $code > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
     ") > /dev/null 2>&1 &",
@@ -321,8 +322,9 @@ export function pollCommand() {
  * transcript is read from too); the result is its last `result` line.
  */
 export function resultCommand() {
-  const read = `const classify=(${codexFailure.toString()});const o=require("fs").readFileSync("${RUN_DIR}/out.jsonl","utf8").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
-    `console.log(JSON.stringify({usage:o.usage??null,codexFailure:o.type==="turn.failed"?classify(o.error?.message):undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
+  const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const o=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
+    `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
+    `console.log(JSON.stringify({modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:o.usage??null,codexFailure:o.type==="turn.failed"?classify(o.error?.message):undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 
