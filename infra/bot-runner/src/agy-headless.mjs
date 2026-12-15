@@ -1,27 +1,25 @@
-// Trusted, one-use home. No shell permissions, project configuration, inherited
-// API credentials, restored bot filesystem, or general network tools.
+// A normal run shares the temporary Google profile with project code in this container.
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export function cliSettings(servers) {
+export function cliSettings(servers, probe = false) {
+  const native = ["command(*)", "read_file(*)", "write_file(*)"];
   return {
     useG1Credits: false,
     permissions: {
-      allow: Object.keys(servers).map((name) => "mcp(" + name + "/*)"),
+      allow: [...Object.keys(servers).map((name) => "mcp(" + name + "/*)"), ...(probe ? [] : native)],
       deny: [
-        "command(*)",
-        "read_file(*)",
-        "write_file(*)",
+        ...(probe ? native : []),
         "read_url(*)",
         "execute_url(*)",
       ],
     },
   };
 }
-export function agyCommand(model, servers, seconds, prompt) {
+export function agyCommand(model, servers, seconds, prompt, probe = false) {
   if (
     typeof model !== "string" ||
     !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(model)
@@ -36,7 +34,7 @@ export function agyCommand(model, servers, seconds, prompt) {
     "--print-timeout",
     seconds + "s",
     "--settings",
-    JSON.stringify(cliSettings(servers)),
+    JSON.stringify(cliSettings(servers, probe)),
     "--print=" + prompt,
   ];
 }
@@ -46,6 +44,7 @@ export async function headless({
   servers,
   prompt,
   seconds,
+  probe = false,
   onEvent,
 }) {
   const config = join(home, ".gemini/config");
@@ -56,9 +55,8 @@ export async function headless({
     { mode: 0o600 },
   );
   const env = {
+    ...(probe ? { PATH: "/usr/local/bin:/usr/bin:/bin", LANG: "C.UTF-8" } : process.env),
     HOME: home,
-    PATH: "/usr/local/bin:/usr/bin:/bin",
-    LANG: "C.UTF-8",
   };
   for (const name of [
     "SSL_CERT_FILE",
@@ -68,12 +66,12 @@ export async function headless({
     "NO_PROXY",
     "INBOX_BOT",
     "INBOX_HELPER_LIMIT",
-    "ANTIGRAVITY_INBOX",
+    "SLOW_INBOX_READ",
     "NODE_EXTRA_CA_CERTS",
   ]) {
     if (process.env[name]) env[name] = process.env[name];
   }
-  const proc = spawn("agy", agyCommand(model, servers, seconds, prompt), {
+  const proc = spawn("agy", agyCommand(model, servers, seconds, prompt, probe), {
     env,
     stdio: ["pipe", "pipe", "ignore"],
     timeout: (seconds + 10) * 1000,
@@ -127,6 +125,7 @@ if (
     model: process.env.MODEL,
     servers,
     prompt,
+    probe,
     seconds: probe ? 50 : 3000,
     onEvent(event) {
       if (event.event === "result") {

@@ -7,7 +7,8 @@
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
-import { INJECTED_PLACEHOLDER, harnessInjection } from "./credential.js";
+import { INJECTED_PLACEHOLDER } from "./credential.js";
+import { harnessOf } from "./harnesses.js";
 
 const { cardEnvironment, environmentPathOf, parseEnvironment } = botEnvironment;
 
@@ -50,8 +51,8 @@ export function contextHostOf(env) {
  * The run's container environment and its secrets: `{env, secrets}`. A host named twice keeps its first secret: the
  * model's and Context's come first, so nothing an environment or another piece adds can take their place.
  */
-export function injectionOf({ credential, model, grant, env, networkSecrets = [], extra = [] }) {
-  const harness = credential.harness === "antigravity" ? {env:{}} : harnessInjection(credential, model);
+export function injectionOf({ credential, adapter = harnessOf(credential.harness), model, grant, env, networkSecrets = [], extra = [] }) {
+  const harness = adapter.inject(credential, model);
   const contextHost = contextHostOf(env);
   const candidates = [harness.secret, ...(contextHost ? [{ host: contextHost, header: "Authorization", value: `Bearer ${grant.accessToken}` }] : []), ...networkSecrets, ...extra];
   const secrets = [];

@@ -4,8 +4,9 @@
  */
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { linkSync, symlinkSync, rmSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -299,4 +300,54 @@ test("config: the kept-workspace class runs on the durable_object scheduling pol
   assert.match(dockerfile, /npm install -g playwright@\d+\.\d+\.\d+/);
   assert.match(dockerfile, /playwright install --with-deps chromium/);
   assert.match(dockerfile, /ENV PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
+});
+
+test("Google snapshot runs the real profile cleanup and keeps the last clean handle on failure", async t => {
+  for (const scenario of ["clean", "copy", "hardlink", "second home", "symlink", "missing", "recreated", "no marker"]) {
+    const root = mkdtempSync(join(tmpdir(), "agy-sweep-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const home = join(root, "home");
+    const profile = join(root, "agy-private");
+    const run = join(root, "run");
+    const marker = "synthetic-profile-marker";
+    mkdirSync(join(home, "work"), { recursive: true });
+    writeFileSync(join(home, "work", "project"), "kept");
+    mkdirSync(run);
+    if (scenario !== "no marker") writeFileSync(join(run, "clean"), "");
+    if (scenario === "symlink") symlinkSync(join(home, "work"), profile);
+    else if (scenario !== "missing") {
+      mkdirSync(join(profile, ".gemini"), { recursive: true });
+      const file = join(profile, ".gemini", "session");
+      writeFileSync(file, marker);
+      if (scenario === "copy") writeFileSync(join(home, "work", "copy"), marker);
+      if (scenario === "hardlink") linkSync(file, join(home, "work", "link"));
+      if (scenario === "second home") mkdirSync(join(home, ".gemini"));
+    }
+    const store = storage(kept());
+    const box = container({ running: true });
+    let result;
+    box.exec = async ([, , script]) => {
+      const safe = local(script, { home, run })
+        .replaceAll("/tmp/agy-private", profile)
+        .replaceAll("/usr/local/lib/agy-profile.mjs", fileURLToPath(new URL("../src/agy-profile.mjs", import.meta.url)))
+        .replace("rm -rf /tmp/* /var/tmp/*", scenario === "recreated" ? `mkdir "${profile}"` : "true");
+      assert.doesNotMatch(safe, /\/tmp\/\*|\/tmp\/agy-private/);
+      result = spawnSync("bash", ["-c", safe], { env: { HOME: home, PATH: process.env.PATH }, encoding: "utf8" });
+      return { exitCode: result.status };
+    };
+    let snapshots = 0;
+    box.snapshotContainer = async () => {
+      snapshots++;
+      assert.equal(existsSync(profile), false);
+      assert.equal(existsSync(run), false);
+      return { id: "snap-2" };
+    };
+    const saved = await keepWorkspace(box, store, { harness: "antigravity" });
+    assert.equal(result.status, scenario === "clean" ? 0 : scenario === "no marker" ? 3 : 4, scenario);
+    assert.equal(result.stdout + result.stderr, "");
+    assert.equal(saved.kept, scenario === "clean", scenario);
+    assert.equal(snapshots, scenario === "clean" ? 1 : 0);
+    assert.equal(store.map.get("workspace").snapshot.id, scenario === "clean" ? "snap-2" : "snap-1");
+    assert.equal(readFileSync(join(home, "work", "project"), "utf8"), "kept");
+  }
 });

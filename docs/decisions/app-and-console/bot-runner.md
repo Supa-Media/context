@@ -221,6 +221,42 @@ groups per bot for its next run. Set it to null to restore six. This limit
 controls dispatch only. One group may cover any number of related assignments.
 The platform's physical capacity and the bot's spending limits still apply.
 
+## Managed run adapters and diagnostics
+
+The gateway adapter in `apps/mcp/src/botRunner/harnesses.js` opens the selected
+credential and describes the model authentication fields. The runner adapter
+in `infra/bot-runner/src/harnesses.js` supplies the prompt, command, transcript
+reader and any provider setup or cleanup. The shared runner handles workspace
+restore, network policy, repository preparation, inbox delivery and teardown.
+Register a new CLI in both places and update the shared harness allowlist, model
+validation, image and sign-in flow as needed.
+
+Filter worker logs by `event=run_stage`. Each record identifies the worker,
+harness, stage, outcome and a fixed reason. The gateway reports credential
+opening. For injected credentials the runner reports configuration only.
+A successful inference requires a separate CLI result.
+
+| Stage | What to check |
+| --- | --- |
+| `openWorkspace` | A fresh start, a restore, or a fresh start after restore failed |
+| `authenticate` | Gateway credential availability and runner configuration or profile restore |
+| `prepareEnvironment` | Checkout or setup failures, including setup timeouts |
+| `execute` | Launcher errors, CLI exit, model errors, or a missing result marker |
+| `cleanCredentials` | Secret check, sweep failure, or why cleanup was skipped |
+| `keepWorkspace` | Snapshot saved, snapshot failure, or why persistence was skipped |
+
+A failed launcher leaves the original queue in place and ends the grant.
+For Codex and Antigravity, a bound inbox read can take up to 90 seconds per
+request. A transient failure on the initial read can repeat that read once
+before any claim. Antigravity refreshes on page one and reads subsequent
+pages from the saved overview. A denied read never implies an empty inbox.
+
+The runner polls every 30 seconds. Short runs may finish between polls.
+The final setup and execution outcomes come from the background process markers.
+A setup failure can coexist with a successful command. A missing marker is
+reported as unknown. The runner never needs to log the prompt, command, URLs,
+profile, repository names or CLI output for these events.
+
 ## Changing the managed bot’s model runner (SUPA-227)
 
 The bot stays on Cloudflare. In Setup open Harness, choose Codex and sign in with
@@ -231,6 +267,10 @@ the owner and bot separately from Claude. The bot box receives placeholders.
 Its outbound intercept authenticates only Codex model discovery and response
 requests. The model list intersects the account catalog with models we can meter.
 Prices estimate the daily limit. No automatic fallback or API key is used.
+The managed CLI sends uncompressed JSON through the relay. It skips app and
+plugin discovery and requires the configured Context MCP server for bot runs.
+A configuration failure stops the CLI before inference and still records the
+model exit and runs inbox reconciliation.
 
 For the same actions from a trusted, unbound owner grant, use MCP `manage`,
 action `area`, with `args: {bot_run: {bot, op, ...}}`.
@@ -308,9 +348,20 @@ managed account must stay paused until its prior configuration is restored.
 
 The CLI uses a one-time Google code on remote Linux. Only the authenticated
 private form submits it. Keep codes out of prompts and MCP arguments. A CLI
-profile is sealed in a separate vault record for each account. Use a fresh
-container with no bot snapshot, repo setup, shell access, inherited model key
-or environment secrets. Context injects the bot grant at outbound HTTPS.
+profile is sealed in a separate vault record for each account. Bot runs restore
+the same image-compatible workspace as Claude Code, then restore the selected
+profile separately under `/tmp/agy-private`. Before taking a snapshot the runner
+removes that directory and checks that it is gone. Cleanup failures leave the
+previous snapshot unchanged. The sweep checks for hard links and exact copies
+of eligible profile files in the bot home. It cannot rule out transformed
+credentials or copies elsewhere. Sign-in and account probes remain separate.
+
+Context injects the bot grant at outbound HTTPS. Bot runs use the shared environment, checkout,
+setup and network policy. Setup, declared variables, network secrets and native
+file and command tools work even with an empty repository list. Only explicitly
+listed repositories receive a scoped GitHub grant. Sign-in probes have no
+native tools. Project code can access the restored Google profile in this
+container. The CLI contacts Google directly under the selected network policy.
 Subscription overages are disabled. Google may report multiple unlabeled quota
 groups. Avoid assigning those groups to a model or estimating an API dollar
 price. A model listing proves discovery only. Check eligibility with a test.

@@ -97,3 +97,22 @@ test("managed inbox limits history and preserves review, priority and duplicate 
   assert.equal(codexFailure("agent thread limit reached"),"threads");
   assert.equal(codexFailure("turn failed"),"unspecified");
 });
+
+test("managed Codex uses plain JSON through the relay and only configured MCP servers", async () => {
+  const { harnessOf } = await import("../src/harnesses.js");
+  for (const script of [harnessOf("codex").probe, runCommand("codex")[2]]) {
+    for (const feature of ["apps", "plugins", "enable_request_compression"]) {
+      assert.ok(script.includes("--disable " + feature), feature);
+    }
+  }
+});
+
+test("bad Context configuration stops Codex before inference", () => {
+  const setup = codexSetup(true).replaceAll("/tmp/run", "$scratch");
+  const result = execFileSync("bash", ["-c", [
+    'scratch=$(mktemp -d) || exit 1',
+    "trap 'rm -rf \"$scratch\"' EXIT",
+    "(", setup, "echo launched", ") 2>/dev/null || echo failed",
+  ].join("\n")], { env: { PATH: process.env.PATH, MCP_CONFIG: "{}" }, encoding: "utf8" });
+  assert.equal(result.trim(), "failed");
+});

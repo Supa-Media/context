@@ -1,9 +1,11 @@
-// Only installed on a fresh, trusted container. The native CLI owns its files.
+// The native CLI owns a temporary home, recreated from the vault for each run.
 // The vault receives an authenticated, opaque profile, never parsed OAuth data.
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import {
+  lstatSync,
   mkdirSync,
+  rmSync,
   readFileSync,
   readdirSync,
   writeFileSync,
@@ -91,13 +93,65 @@ export function restore(home, key, sealed) {
     });
   }
 }
+// Compare whole files without parsing credentials or recording their contents.
+// Only hash workspace files with a matching size. Never follow project symlinks.
+function checkCopies(profile, home) {
+  const sizes = new Set();
+  const hashes = new Set();
+  const digest = path => createHash("sha256").update(readFileSync(path)).digest("hex");
+  function visit(root, prefix, collecting) {
+    for (const name of readdirSync(join(root, prefix))) {
+      const relative = join(prefix, name);
+      const path = join(root, relative);
+      const file = lstatSync(path);
+      if (file.isDirectory()) {
+        visit(root, relative, collecting);
+      } else if (file.isFile() && file.size) {
+        if (collecting) {
+          if (file.nlink > 1) throw Error("Linked profile file");
+          if (valid(relative) && file.size >= 16 && file.size <= limit) {
+            sizes.add(file.size);
+            hashes.add(digest(path));
+          }
+        } else if (sizes.has(file.size) && hashes.has(digest(path))) {
+          throw Error("Profile copy");
+        }
+      }
+    }
+  }
+  if (!lstatSync(profile).isDirectory()) throw Error("Invalid profile directory");
+  visit(profile, "", true);
+  if (sizes.size) visit(home, "", false);
+}
+
+function requireAbsent(path) {
+  try {
+    lstatSync(path);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  throw Error("Profile remains");
+}
+
+export function cleanProfile(profile, home) {
+  checkCopies(profile, home);
+  rmSync(profile, { recursive: true });
+  requireAbsent(profile);
+  // Refuse an unexpected second CLI home instead of deleting user workspace data.
+  for (const name of [".gemini", ".antigravity", ".config/gcloud"]) {
+    requireAbsent(join(home, name));
+  }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   try {
     const { HOME, PROFILE_KEY, PROFILE_DATA } = process.env;
-    if (process.argv[2] === "restore") restore(HOME, PROFILE_KEY, PROFILE_DATA);
+    if (process.argv[2] === "clean") cleanProfile(process.argv[3], HOME);
+    else if (process.argv[2] === "restore") restore(HOME, PROFILE_KEY, PROFILE_DATA);
     else if (process.argv[2] === "seal")
       process.stdout.write(seal(HOME, PROFILE_KEY));
     else process.exitCode = 2;

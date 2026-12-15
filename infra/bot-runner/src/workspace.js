@@ -8,8 +8,8 @@
  *   Dockerfile. That reference is the image version: a snapshot is restored only on the image it was taken on, and
  *   one taken on an older image is dropped (Cloudflare ties a snapshot to its image). Nothing to bump by hand. Under
  *   the `default` policy there are no named images, nothing is kept, and a container starts as it always did.
- * - **No secret is kept.** Before a snapshot the sweep (`scripts.js` `sweepCommand`) deletes `/tmp/run` (the MCP
- *   config, prompt and output), every temporary file and every file a harness keeps a credential in, and refuses when
+ * - **Credential cleanup.** Before a snapshot the sweep (`scripts.js` `sweepCommand`) deletes `/tmp/run` (the MCP
+ *   config, prompt and output), temporary files and known credential paths, and refuses when
  *   the run's own check found one of the run's secrets written under the bot's home (`secretCheckScript`).
  * - **Reset** drops the handle (`dropWorkspace`). Cloudflare offers no delete from a Worker, so the snapshot itself
  *   is left unreachable (only its id restores it) until its 30-day expiry.
@@ -20,33 +20,14 @@
 
 import { BOT_USER, HOME, PATH, sweepCommand } from "./scripts.js";
 
-/** The image's name in `wrangler.jsonc` (`containers[].images`). */
-export const IMAGE = "base";
-/** The instance size, given at start under the `durable_object` policy (the default policy's `instance_type`). */
-export const INSTANCE = "standard-1";
+import { IMAGE, INSTANCE, imageOf, freshOptions } from "./container.js";
+export { IMAGE, INSTANCE, imageOf, freshOptions };
+
 export const RESTORE_FAILED = "Started fresh: the kept workspace couldn't be restored.";
 
 const READY_TRIES = 10;
 const READY_MS = 1000;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** The image this object's containers start from, or null under the default scheduling policy. */
-export function imageOf(container) {
-  let images;
-  try {
-    images = container?.images;
-  } catch {
-    return null;
-  }
-  const image = images?.[IMAGE];
-  return typeof image === "string" && image !== "" ? image : null;
-}
-
-/** `start()`'s options for a fresh container: the named image and size where the policy has them. */
-export function freshOptions(container, extra = {}) {
-  const image = imageOf(container);
-  return image === null ? { ...extra } : { image, instance: INSTANCE, ...extra };
-}
 
 /** What `/status` shows: whether a workspace is kept and since when; never its handle or image. */
 export function workspaceOf(kept) {
@@ -75,13 +56,7 @@ async function ready(container, sleep) {
  * `beforeStart(container)` runs before each `start()` (outbound intercepts are registered there). A container already
  * running is left as it is.
  */
-export async function openWorkspace(container, storage, { isolated = false, enableInternet = true, beforeStart = async () => {}, sleep = wait } = {}) {
-  if (isolated) {
-    if (container.running) throw Error("Expected an empty container");
-    await beforeStart(container);
-    container.start(freshOptions(container, { enableInternet }));
-    return { restored: false, note: null };
-  }
+export async function openWorkspace(container, storage, { enableInternet = true, beforeStart = async () => {}, sleep = wait } = {}) {
   if (container.running) return { restored: false, note: null };
   const image = imageOf(container);
   const kept = (await storage.get("workspace")) ?? null;
@@ -111,19 +86,38 @@ export async function openWorkspace(container, storage, { isolated = false, enab
  * under the default policy, after a reset made while the run went on (`startedAt` before it), when the sweep refuses,
  * or when the snapshot fails; the last clean workspace then stays. Best effort: a run is never failed by it.
  */
-export async function keepWorkspace(container, storage, { startedAt = 0, now = Date.now() } = {}) {
+export async function keepWorkspace(container, storage, { startedAt = 0, now = Date.now(), harness, report = () => {} } = {}) {
   const image = imageOf(container);
-  if (!container.running || image === null) return { kept: false, why: "unsupported" };
+  const skip = why => {
+    report("cleanCredentials", "skipped", why);
+    report("keepWorkspace", "skipped", why);
+    return { kept: false, why };
+  };
+  if (!container.running || image === null) return skip("unsupported");
   const droppedAt = (await storage.get("workspaceDroppedAt")) ?? null;
-  if (Number.isFinite(droppedAt) && startedAt <= droppedAt) return { kept: false, why: "reset" };
+  if (Number.isFinite(droppedAt) && startedAt <= droppedAt) return skip("reset");
+  report("cleanCredentials", "started", "sweeping");
+  let swept;
   try {
-    const swept = await (await container.exec(sweepCommand(), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" })).exitCode;
-    if (swept !== 0) return { kept: false, why: swept === 3 ? "secret" : "sweep" };
+    swept = await (await container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" })).exitCode;
+  } catch {
+    // A failed exec gives no evidence that credentials were removed.
+  }
+  if (swept !== 0) {
+    report("cleanCredentials", "failed", swept === 3 ? "secret_check" : "sweep_failed");
+    report("keepWorkspace", "skipped", "cleanup_failed");
+    return { kept: false, why: swept === 3 ? "secret" : "sweep" };
+  }
+  report("cleanCredentials", "ok", "clean");
+  report("keepWorkspace", "started", "saving");
+  try {
     const snapshot = await container.snapshotContainer({});
-    if (typeof snapshot?.id !== "string" || snapshot.id === "") return { kept: false, why: "snapshot" };
+    if (typeof snapshot?.id !== "string" || snapshot.id === "") throw Error("Missing snapshot handle");
     await storage.put("workspace", { snapshot: { id: snapshot.id }, image, at: now });
+    report("keepWorkspace", "ok", "saved");
     return { kept: true };
   } catch {
+    report("keepWorkspace", "failed", "snapshot_failed");
     return { kept: false, why: "snapshot" };
   }
 }

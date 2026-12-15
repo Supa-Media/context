@@ -1,12 +1,11 @@
 import { agyModels, agyQuota, googleLogin } from "./antigravity.js";
-import { freshOptions } from "./workspace.js";
-import { BOT_USER, PATH } from "./scripts.js";
+import { freshOptions, AGY_HOME as HOME, BOT_USER, PATH, SYSTEM_BUNDLE } from "./container.js";
 
-const HOME = "/tmp/agy-private";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const expire = () => ({ state: "expired" });
 const fail = (stage) => ({ state: "failed", stage });
 const env = { HOME, PATH };
+const trust = { SSL_CERT_FILE: SYSTEM_BUNDLE, GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: SYSTEM_BUNDLE };
 const auth = "/usr/local/lib/agy-profile.mjs";
 async function run(box, cmd, extra = {}) {
   const proc = await box.exec(["bash", "-c", cmd], {
@@ -27,15 +26,22 @@ export async function restoreProfile(box, { key, data }) {
   );
   return restored === "ready";
 }
-export async function prepareGoogle(box, profile, model) {
-  if (!(await restoreProfile(box, profile))) return false;
-  const models = agyModels(await run(box, "timeout 20 agy models"));
-  if (!models.some((row) => row.id === model)) return false;
-  const groups = agyQuota(await run(box, "timeout 20 agy usage --json"));
-  return (
+export async function prepareGoogle(box, profile, model, onStage = () => {}) {
+  onStage("profile", "started", "eligible");
+  if (!(await restoreProfile(box, profile))) { onStage("profile", "failed", "profile_restore_failed"); return false; }
+  onStage("profile", "ok", "eligible");
+  onStage("models", "started", "eligible");
+  const models = agyModels(await run(box, "timeout 20 agy models", trust));
+  if (!models.some((row) => row.id === model)) { onStage("models", "failed", "model_unavailable"); return false; }
+  onStage("models", "ok", "eligible");
+  onStage("quota", "started", "eligible");
+  const groups = agyQuota(await run(box, "timeout 20 agy usage --json", trust));
+  const available = (
     groups.length > 0 &&
     groups.every((g) => g.buckets.every((b) => b.remaining > 0))
   );
+  onStage("quota", available ? "ok" : "failed", available ? "eligible" : "quota_unavailable");
+  return available;
 }
 async function discover(box, key, model) {
   if (

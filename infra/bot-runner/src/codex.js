@@ -7,7 +7,7 @@ export function codexSetup(withContext) {
     // Give each run separate private directories, both removed by the run sweep.
     "export CODEX_HOME=/tmp/run/codex TMPDIR=/tmp/run/scratch",
     'mkdir -p -m 700 "$CODEX_HOME" "$TMPDIR" || exit 1',
-    "node <<'CODEX_SETUP'",
+    "node <<'CODEX_SETUP' || exit 1",
     'const fs = require("node:fs");',
     'const claims = {exp:Math.ceil(Date.now()/1000)+7200,"https://api.openai.com/auth":{chatgpt_account_id:"injected"}};',
     'const placeholder = "e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".AA";',
@@ -32,8 +32,10 @@ export const CODEX_INBOX = [
   "For mail, check the original thread and existing replies. Return verified results or concrete blockers to the requester in that thread when a reply is needed and permitted by your instructions. Verify delivery before marking the claim verified. Do not repeat a reply. Do not wait for unrelated reviews to finish.",
 ].join(" ") + " ";
 
+// Keep requests as JSON across the intercept and transport. Only the configured
+// Context server belongs in this box. Apps and plugin discovery are not routed.
 export const CODEX =
-  "codex exec --json --ephemeral --skip-git-repo-check --model \"$MODEL\" -c 'approval_policy=\"never\"' -c 'sandbox_mode=\"danger-full-access\"' -c 'features.multi_agent=true'";
+  "codex exec --disable apps --disable plugins --disable enable_request_compression --json --ephemeral --skip-git-repo-check --model \"$MODEL\" -c 'approval_policy=\"never\"' -c 'sandbox_mode=\"danger-full-access\"' -c 'features.multi_agent=true'";
 
 // The owner receives the user code through Setup or a trusted MCP client. No workspace restore, tools, mail or grant in a login box.
 export function deviceCode(screen) {
