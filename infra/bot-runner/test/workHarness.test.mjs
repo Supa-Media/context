@@ -67,7 +67,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
     const shell = (command) => execFileSync("bash", ["-c", local(command[2])], { env, stdio: ["ignore", "pipe", "ignore"] }).toString();
     shell(runCommand());
     for (let i = 0; i < 300 && !existsSync(dir + "/exit"); i++) await wait(50);
-    assert.equal(readFileSync(dir + "/exit", "utf8").trim(), ["failed", "combined"].includes(scenario) ? "75" : "0");
+    assert.equal(readFileSync(dir + "/exit", "utf8").trim(), scenario === "failed" ? "75" : scenario === "combined" ? "1" : "0");
     const details = JSON.parse(shell(resultCommand()));
     if (scenario === "combined") {
       assert.equal(details.modelExit, 1);

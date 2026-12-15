@@ -143,13 +143,31 @@ export async function work(dir, call, [action, id, ...words]) {
     writeFileSync(resume, "");
     const names = readdirSync(inbox).filter((n) => n.endsWith(".json"));
     // Only consume signals seen before this read. A late arrival stays in the inbox.
-    // A busy workspace may change between pages. Restart only the final read once.
-    // No claims, helper runs, state writes or signal consumption are replayed.
+    // A busy workspace may change between pages while helpers are writing. Restart
+    // the final read a few times, then preserve the old view and leave the signals
+    // untouched so the next run can reconcile them. No claims, helper runs, state
+    // writes or signal consumption are replayed.
+    let refreshError = null;
     try {
       state.view = await refresh(call, state.view);
     } catch (error) {
       if (action !== "end") throw error;
-      state.view = await refresh(call);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          state.view = await refresh(call);
+          refreshError = null;
+          break;
+        } catch (retryError) {
+          refreshError = retryError;
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+      if (refreshError !== null) {
+        writeFileSync(join(dir, "inbox-stage"), "end");
+        writeFileSync(join(dir, "inbox-error"), inboxCode(refreshError));
+        save();
+        return "pending";
+      }
     }
     for (const name of names) {
       const signal = read(join(inbox, name));
