@@ -17,12 +17,14 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-test.each([
+const cases: ["shared" | "personal", string, boolean, boolean][] = [
   ["shared", "member", false, true],
   ["shared", "visitor", false, false],
   ["personal", "owner", false, false],
   ["shared", "member", true, false],
-] as const)("Organization entry for a %s %s (demo %s) is shown: %s", (kind, role, demo, visible) => {
+];
+
+test.each(cases)("Organization entry for a %s %s (demo %s) is shown: %s", (kind, role, demo, visible) => {
   const context = { id: "workspace", slug: "another-workspace", displayName: "Team", kind, role, status: "ok" } as const;
   function Entry() {
     const data = useDemoConsoleData();

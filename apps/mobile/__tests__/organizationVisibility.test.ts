@@ -2,7 +2,7 @@ import { expect, test } from "@jest/globals";
 import { organizationVisible } from "../features/console/settings/organization/visibility";
 import { settingsSectionsFor } from "../features/console/settings/sections";
 
-test.each([
+const cases: ["shared" | "personal", string, boolean, boolean][] = [
   ["shared", "owner", false, true],
   ["shared", "editor", false, true],
   ["shared", "member", false, true],
@@ -10,7 +10,9 @@ test.each([
   ["shared", "unrecognized", false, false],
   ["shared", "owner", true, false],
   ["personal", "owner", false, false],
-] as const)("Organization visibility for %s %s (demo %s) is %s", (kind, role, demo, expected) => {
+];
+
+test.each(cases)("Organization visibility for %s %s (demo %s) is %s", (kind, role, demo, expected) => {
   const enabled = organizationVisible({ kind, role }, demo);
   expect(settingsSectionsFor(kind, { organization: enabled }).some(({ key }) => key === "organization")).toBe(expected);
 });
