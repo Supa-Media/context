@@ -466,6 +466,29 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   assert.match(await (await store.get(path)).text(),/Keep this/);
 });
 
+test("ChatGPT checks an early 401 once with a renewed token and never retries 403", async () => {
+  const {store}=await manualWorld();
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {connect,openCodex}=await import("../src/botRunner/codexVault.js");
+  const token="demo."+Buffer.from(JSON.stringify({exp:Date.now()/1000+7200})).toString("base64url")+".test";
+  for (const statuses of [[401,200],[401,401],[403]]) {
+    await connect(store,"ledger",{access_token:token,refresh_token:"example-refresh-token",account_id:"demo"});
+    let checks=0, renewals=0;
+    const auth=await openCodex(store,"ledger",async(url,init)=>{
+      if (url.endsWith("/accounts/check")) {
+        assert.equal(new Headers(init.headers).get("authorization"),"Bearer "+(checks ? "renewed-example-token" : token));
+        return Response.json({accounts:[{id:"demo",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]}, {status:statuses[checks++]});
+      }
+      assert.equal(url,"https://auth.openai.com/oauth/token");
+      renewals++;
+      return Response.json({access_token:"renewed-example-token",refresh_token:"updated-example-refresh"});
+    });
+    assert.equal(checks,statuses.length);
+    assert.equal(renewals,statuses.length-1);
+    assert.equal(auth?.token,statuses.at(-1)===200 ? "renewed-example-token" : undefined);
+  }
+});
+
 test("ChatGPT token rotation stays sealed, isolated, and loses to disconnect", async () => {
   const {store}=await manualWorld();
   store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
