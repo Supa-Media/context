@@ -362,7 +362,7 @@ function organizationData(visible: boolean) {
   return data;
 }
 
-test.each([[390, "browse-scroll"], [1440, "document-scroll"]] as const)(
+test.each<[number, string]>([[390, "browse-scroll"], [1440, "document-scroll"]])(
   "the real Organization folder opens its chart in the page scroller at %s and can show its own files",
   (width, scrollerID) => {
     const container = mount(createElement(BrowsePane, { data: organizationData(true) }), width);
@@ -370,6 +370,8 @@ test.each([[390, "browse-scroll"], [1440, "document-scroll"]] as const)(
     expect(container.textContent).not.toContain("file.md");
     const files = container.querySelector<HTMLElement>('[role="tab"][aria-label="Files"]');
     expect(files).not.toBeNull();
+    const heading = container.querySelector('[role="heading"][aria-level="1"]');
+    expect(files!.compareDocumentPosition(heading!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     act(() => files?.click());
     expect(container.querySelector('[data-testid="last-chart-row"]')).toBeNull();
     expect(container.querySelector('[aria-label="file"]')).not.toBeNull();

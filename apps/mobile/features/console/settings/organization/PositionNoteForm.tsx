@@ -173,7 +173,7 @@ export function PositionNoteForm({
   }
 
   return (
-    <View style={{ gap: space.x3 }}>
+    <View style={{ gap: space.x3, width: "100%", maxWidth: 640 }}>
       <Text role="heading" aria-level={2} variant="paneTitle">
         {position ? "Edit position" : "Create position"}
       </Text>

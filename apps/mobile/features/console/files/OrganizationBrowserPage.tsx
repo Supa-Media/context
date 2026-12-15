@@ -39,9 +39,9 @@ function OrganizationFolderViews({
   return (
     <View style={styles.body} testID="organization-browser-page">
       <View style={page}>
-        {view === "chart" && <Text variant="paneTitle" role="heading" aria-level={1}>Organization</Text>}
         <ViewSwitch label="Organization folder view" options={views} value={view} onChange={setView}
           minOptionHeight={compact ? layout.minTouchTarget : undefined} />
+        {view === "chart" && <Text variant="paneTitle" role="heading" aria-level={1}>Organization</Text>}
       </View>
       {view === "chart" ? <View style={page}><OrganizationFolder context={context} /></View> : children}
     </View>
