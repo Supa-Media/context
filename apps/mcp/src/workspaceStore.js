@@ -70,6 +70,7 @@ import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
+import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
@@ -159,9 +160,11 @@ export class WorkspaceStore {
     });
     const rows = workspaceRows(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
+    let decisions;
     const store = {
       objects,
       rows,
+      get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
       // What its notes say about themselves: links and props, read from the text held here (`workspaceStore/facts.js`).
       facts: workspaceFacts(sql, objects),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).

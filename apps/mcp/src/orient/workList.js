@@ -53,7 +53,20 @@ async function taskOf(bot, item, kind = item.kind) {
   return { ...task, version: await fingerprint([task, step?.unblock]) };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot }) {
+async function decisionTask(bot, review) {
+  const { id, version, project, step, area, decision, deadline, positions } = review;
+  const task = {
+    id: await fingerprint([bot, "decision", id]),
+    kind: "decision",
+    disposition: "review",
+    project, step, area, decision,
+    due: Number.isFinite(deadline) ? deadline : undefined,
+    authority: { id, version, positions: Array.isArray(positions) ? positions.filter((position) => typeof position === "string") : undefined },
+  };
+  return { ...task, version: await fingerprint(task) };
+}
+
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [] }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -66,7 +79,12 @@ export async function workList(bot, answer, { workPage, workSnapshot }) {
   ]) {
     for (const entry of answer[source] ?? []) rows.push([entry, kind]);
   }
-  const tasks = await Promise.all(rows.map(([item, kind]) => taskOf(bot, item, kind)));
+  const tasks = await Promise.all([
+    ...rows.map(([item, kind]) => taskOf(bot, item, kind)),
+    ...reviews
+      .filter((review) => typeof review?.id === "string" && Number.isSafeInteger(review.version))
+      .map((review) => decisionTask(bot, review)),
+  ]);
   tasks.sort(
     (a, b) =>
       Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),

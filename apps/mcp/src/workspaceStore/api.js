@@ -34,6 +34,7 @@
  * after the same work, so a read cannot tell them apart (non-negotiable #5).
  */
 
+import { DECISION_OPS } from "./decisionLedger.js";
 import { R2Store } from "../store/r2.js";
 import { objectByName } from "../objectPlace.js";
 import { callTexStore, texBucket } from "../texStore/wire.js";
@@ -140,6 +141,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
   const ask = async (op, fields = {}) => await (await callTexStore(stub, op, {}, new TextEncoder().encode(JSON.stringify({ ...fields, workspaceId, ...(op === "ws.open" && slug ? { runnerWorkspace: slug } : {}) })))).json();
   return {
     bodies: new R2Store(texBucket(stub)),
+    // A whole decision transition, including delivery intent, replaces exactly one version.
+    createDecision: ({ decisionId, record, expectedChartVersion }) => ask(DECISION_OPS.CREATE, { decisionId, record, expectedChartVersion }),
+    pendingDecisions: ({ limit } = {}) => ask(DECISION_OPS.PENDING, { limit }),
+    readDecision: ({ decisionId }) => ask(DECISION_OPS.READ, { decisionId }),
+    replaceDecision: ({ decisionId, expectedVersion, record, expectedChartVersion }) => ask(DECISION_OPS.REPLACE, { decisionId, expectedVersion, record, expectedChartVersion }),
     read: async ({ ids, scope, groups = [], audience = "member", userId = null, chatNames = null }) => await ask("ws.read", { ids, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
     visible: async ({ ids, scope, groups = [], audience = "member", userId = null }) => (await ask("ws.visible", { ids, scope, groups, audience, ...(userId ? { userId } : {}) })).visible,
     rows: {

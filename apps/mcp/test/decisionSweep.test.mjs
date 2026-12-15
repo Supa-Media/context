@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decisionReviews, scheduleDecisionSweep } from "../src/projects/decisionSweep.js";
+
+function fixture() {
+  const tasks = [];
+  const attempts = [];
+  const session = {
+    workspaceId: "work", actorUserId: "user", actorClientId: "context_bot_runner_builder",
+    grantId: "grant", scopes: ["context:read", "context:write"],
+  };
+  const store = {
+    env: { CONTEXT_AUTHORITY_PREVIEW: "on" },
+    actor: { workspaceId: "work", userId: "user", clientId: session.actorClientId, grantId: "grant" },
+    objectReading: {
+      workspaceId: "work", userId: "user", home: "object", scope: "team",
+      client: { pendingDecisions: async ({ limit }) => {
+        assert.equal(limit, 4);
+        return [null, ...["one", "two", "three", "four", "five"].map((decisionId) => ({ decisionId }))];
+      } },
+    },
+    defer: (work) => tasks.push(work),
+  };
+  const options = {
+    session, store, bot: "builder",
+    retry: async (usedSession, usedStore, { action, id }) => {
+      assert.equal(usedSession, session);
+      assert.equal(usedStore, store);
+      assert.equal(action, "retry");
+      attempts.push(id);
+      if (id === "one") throw new Error("refused");
+    },
+  };
+  return { tasks, attempts, options, store, session };
+}
+
+test("a bound runner queues one bounded background sweep and retries past a refusal", async () => {
+  const f = fixture();
+  assert.equal(scheduleDecisionSweep(f.options), undefined);
+  scheduleDecisionSweep(f.options);
+  assert.equal(f.tasks.length, 1);
+  assert.deepEqual(f.attempts, []);
+  assert.equal(await f.tasks[0](), undefined);
+  assert.deepEqual(f.attempts, ["one", "two", "three"]);
+});
+
+test("unbound, mismatched, helper, read-only or disabled requests schedule nothing", () => {
+  const f = fixture();
+  scheduleDecisionSweep({ ...f.options, bot: "other" });
+  scheduleDecisionSweep({ ...f.options, session: { ...f.session, workspaceId: "other" } });
+  scheduleDecisionSweep({ ...f.options, session: { ...f.session, helper: {} } });
+  scheduleDecisionSweep({ ...f.options, session: { ...f.session, scopes: ["context:read"] } });
+  f.store.env.CONTEXT_AUTHORITY_PREVIEW = "off";
+  scheduleDecisionSweep(f.options);
+  assert.equal(f.tasks.length, 0);
+});
+
+test("review discovery uses the bound runner's chart scope and isolates failures", async () => {
+  const f = fixture();
+  const reviews = [{ id: "review", version: 1 }];
+  let calls = 0;
+  const read = async (session, store, args) => {
+    calls++;
+    assert.equal(session, f.session);
+    assert.equal(store, f.store);
+    assert.deepEqual(args, { action: "chart" });
+    return { reviews, chart: { body: "not inbox metadata" } };
+  };
+  assert.deepEqual(await decisionReviews({ ...f.options, read }), reviews);
+  assert.deepEqual(await decisionReviews({ ...f.options, bot: "different", read }), []);
+  assert.deepEqual(await decisionReviews({ ...f.options, read: async () => { throw Error("unavailable"); } }), []);
+  assert.equal(calls, 1);
+});

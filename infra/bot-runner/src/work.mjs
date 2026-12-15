@@ -192,6 +192,7 @@ export async function work(dir, call, [action, id, ...words]) {
       status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
       urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
       from: t.from, role: t.role, roles: t.roles, area: t.area,
+      project: t.project, decision: t.decision, authority: t.authority,
     }));
   }
   if (action === "claim") {

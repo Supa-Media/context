@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { decisionWriteback, readDecisionStep } from "../src/projects/decisionWriteback.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+
+const path = "projects/orbit/lifecycle.csv";
+const session = {
+  actorUserId: "u", actorClientId: "context_console", grantId: "g",
+  workspaceId: "ws", workspaceSlug: "test", role: "owner", scope: "private",
+  scopes: ["context:read", "context:write", "context:private"],
+};
+const proposal = { project: "orbit", workspace: "ws", step: "check", decision: "launch", revision: "v1" };
+const evidence = "decision-1a2b3c4d-1a2b-4c4d-8e8f-1a2b3c4d5e6f";
+
+function fixture({ waiting = "launch", approvers = "launch", loseRace = false } = {}) {
+  let content = "id,step,state,owner,waiting_on,approvers,approved,link\n" +
+    `check,Review,active,Ops,${waiting},${approvers},,previous\n` +
+    "next,Publish,waiting,Ops,,,,\n";
+  let version = "v1";
+  let writes = 0;
+  const store = withPrivacyAuthority({
+    actor: { workspaceId: "ws", userId: "u", clientId: "context_console", grantId: "g" },
+    async head(key) {
+      return key === path ? { etag: version, size: content.length } : null;
+    },
+    async get(key) {
+      return key === path ? { etag: version, text: async () => content, size: content.length } : null;
+    },
+    async put(key, next, options) {
+      if (key !== path) return { etag: "aux" };
+      assert.equal(options?.onlyIf?.etagMatches, "v1");
+      if (loseRace) return null;
+      content = next;
+      version = "v2";
+      writes += 1;
+      return { etag: version };
+    },
+  }, { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] } });
+  return { store, content: () => content, writes: () => writes, edit: (change) => { content = change(content); version = "v3"; } };
+}
+
+test("checks the active gate and saves once across retries", async () => {
+  const { store, content, writes } = fixture();
+  const input = { store, session, proposal, evidence };
+  assert.deepEqual(await readDecisionStep({ store, session, ...proposal }), { revision: "v1", owner: "Ops" });
+  const first = await decisionWriteback(input);
+  assert.equal(first.resume.owner, "Ops");
+  assert.deepEqual((await decisionWriteback(input)).resume, first.resume);
+  assert.equal(writes(), 1);
+  assert.match(content(), /Review,active,Ops,,launch,launch,/);
+  assert.match(content(), /next,Publish,waiting,Ops,,,,/);
+});
+
+test("preserves other waits and approvals, with no resume", async () => {
+  const { store, content } = fixture({ waiting: "Design", approvers: "launch; QA" });
+  assert.equal((await decisionWriteback({ store, session, proposal, evidence })).resume, null);
+  assert.match(content(), /active,Ops,Design,launch; QA,launch,/);
+});
+
+test("an already clear waiting_on permits resume if all approvals are present", async () => {
+  const { store } = fixture({ waiting: "" });
+  assert.equal((await decisionWriteback({ store, session, proposal, evidence })).resume.owner, "Ops");
+});
+
+test("refuses stale versions and lost races", async () => {
+  const { store, writes } = fixture({ loseRace: true });
+  await assert.rejects(decisionWriteback({ store, session, proposal: { ...proposal, revision: "stale" }, evidence }), /etag/);
+  await assert.rejects(decisionWriteback({ store, session, proposal, evidence }), /conflict/);
+  assert.equal(writes(), 0);
+});
+
+test("a retry suppresses a wake if the sheet acquired a dependency or changed owner", async () => {
+  const changes = [
+    (csv) => csv.replace("active,Ops,", "active,New Owner,"),
+    (csv) => csv.replace("active,Ops,,", "active,Ops,Security,"),
+    (csv) => csv.replace("active,Ops,,launch,", "active,Ops,,launch; QA,"),
+    (csv) => csv.replace("active,Ops,", "done,Ops,"),
+    (csv) => csv.replace(",launch,launch,", ",launch,,"),
+  ];
+  for (const change of changes) {
+    const { store, edit, writes } = fixture();
+    const input = { store, session, proposal, evidence };
+    assert.equal((await decisionWriteback(input)).resume.owner, "Ops");
+    edit(change);
+    assert.equal((await decisionWriteback(input)).resume, null);
+    assert.equal(writes(), 1);
+  }
+});
+
+test("write scope and an explicitly named approver are required", async () => {
+  const { store, writes } = fixture({ approvers: "QA" });
+  const input = { store, session, proposal, evidence };
+  await assert.rejects(decisionWriteback(input), /explicit active lifecycle gate/);
+  await assert.rejects(decisionWriteback({
+    ...input, session: { ...session, scopes: ["context:read"] },
+  }), /access refused/);
+  assert.equal(writes(), 0);
+});

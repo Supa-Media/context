@@ -19,6 +19,7 @@ import { attachImageUploads } from "../notes/imageUploads.js";
 import { dataSyncStubFor } from "../data/sync/aboutStatus.js";
 import { batchReadsOn } from "./batchReads.js";
 import { noteDatesOn } from "../notes/addedDates.js";
+import { decisionReviews, scheduleDecisionSweep } from "../projects/decisionSweep.js";
 import { texRecentTurns } from "../texStore/texViews.js";
 import { DESK_LEDGER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 
@@ -61,6 +62,10 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
     ctx && typeof ctx.waitUntil === "function"
       ? (work) => ctx.waitUntil(deferredWork(work))
       : null;
+  if (env.CONTEXT_AUTHORITY_PREVIEW === "on") {
+    store.sweepProjectDecisions = (bot) => scheduleDecisionSweep({ store, session, bot });
+    store.projectDecisionReviews = (bot) => decisionReviews({ store, session, bot });
+  }
   // The bucket's backup copy of every save is written behind the response too (`store/workspaceRouting.js`), as
   // `workspace-objects.md` says: before this the session store had no deferral and awaited it on every save.
   if (store.backupBehind) store.backupBehind.defer = store.defer;
