@@ -283,7 +283,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted", harness: "hermes" } });
     await press(one("bot-run-row-runs_on", container));
     expect(one("bot-run-runs-on-cloudflare", container).getAttribute("aria-disabled")).toBe("true");
-    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context runs Claude Code and Codex");
+    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context runs Claude Code, Codex and Google Antigravity");
   });
 
   test("a new key goes to the gateway, never to the card", async () => {
@@ -435,4 +435,28 @@ describe("Add a bot keeps its created step across a reload", () => {
     expect(addMemoryOf("bots").open).toBe(false);
     expect(addMemoryOf("bots").done).toBeNull();
   });
+});
+
+test("Google setup keeps an unfamiliar server ID across the heading, test, and unrelated edits while another run finishes", async () => {
+  const props={...CARD,harness:"antigravity",model:"other-unknown",billing:"subscription"};
+  const current=runSettings({...props,model:"future-ID.9"});
+  const tested:unknown[]=[];
+  const active={harness:"codex",model:"old-model"};
+  const {container,writes}=await panel({props,run:{
+    ...fakeIO(status("idle",0)),
+    managed:async data=>{
+      if(data.op==="status")return {revision:"r",current,active,accountRef:"example",configuredAccount:"example",models:[{id:current.model,label:"Example"}]} as unknown as import("../features/console/files/folderPage/areas/useBotRunIO").SetupAnswer;
+      tested.push(data.model);
+      return {testId:"demo",revision:"r"};
+    },
+  }});
+  await press(one("bot-run-row-model",container));
+  expect(one("bot-run-value-model",container).textContent).toBe(current.model);
+  expect(container.textContent).toContain("Running · codex · old-model");
+  expect(container.textContent).toContain("Next run · antigravity · future-ID.9");
+  await press(one("google-action",container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
+  expect(runEdit(current,{batchMinutes:30})).toEqual({changes:[["batch_minutes","30"]]});
+  expect(runEdit(current,{model:"something-else"})).toHaveProperty("error");
 });

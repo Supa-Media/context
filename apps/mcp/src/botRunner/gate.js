@@ -140,7 +140,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (codex && body.codex !== true) return end("codex unavailable");
   const profile = google ? await openAntigravity(store, body.bot, card.props.antigravity_account, settings.model).catch(() => null) : null;
   if (google && !profile) return end("antigravity unavailable", { limitUsd });
-  const credential = google ? { billing:"subscription", harness:"antigravity" } : codex ? await openCodex(store, body.bot, codexFetch(env, fetcher)).catch(() => null) : await openKey(store, body.bot);
+  const credential = google ? { billing:botRunner.ANTIGRAVITY_SIGN_IN, harness:"antigravity" } : codex ? await openCodex(store, body.bot, codexFetch(env, fetcher)).catch(() => null) : await openKey(store, body.bot);
   if (codex && !credential) return end("codex unavailable", { limitUsd });
   if (credential === null || credential.billing !== settings.billing) return end("no key", { limitUsd });
   // What this run writes is signed as the bot, not as its person's app.

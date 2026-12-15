@@ -131,7 +131,7 @@ export async function createGoogleBot(ask, store, session) {
     paused: "true",
     runs_on: "cloudflare",
     harness: "antigravity",
-    billing: "subscription",
+    billing: shared.ANTIGRAVITY_SIGN_IN,
   });
   if (!content) return stale();
   const result = await toolWriteNote(
@@ -384,7 +384,7 @@ export async function googleAct(ask, store, session, env, card, person) {
       runs_on: "cloudflare",
       harness: "antigravity",
       model: probe.model,
-      billing: "subscription",
+      billing: shared.ANTIGRAVITY_SIGN_IN,
       antigravity_account: account.ref,
     };
     if (!managed) changes.direct_mail_since = String(Date.now());
@@ -418,7 +418,7 @@ export async function googleAct(ask, store, session, env, card, person) {
       );
     if (result?.stage === "exhausted")
       return refuse(
-        "Subscription quota is exhausted. No paid credits were used.",
+        "Google’s included quota is exhausted. No paid credits were used.",
       );
     if (result?.stage === "account")
       return refuse("Google sign-in expired. Reconnect to verify the account.");
@@ -454,6 +454,6 @@ export async function googleAct(ask, store, session, env, card, person) {
     models,
     quota,
     testId: probe?.testId,
-    billing: "subscription",
+    billing: shared.ANTIGRAVITY_SIGN_IN,
   });
 }

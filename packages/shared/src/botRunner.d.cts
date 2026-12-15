@@ -31,6 +31,7 @@ export declare const CLOUD_HARNESSES: readonly Harness[];
 export declare const BILLINGS: readonly Billing[];
 export declare const CLAUDE_SIGN_IN: Billing;
 export declare const CHATGPT_SIGN_IN: Billing;
+export declare const ANTIGRAVITY_SIGN_IN: Billing;
 export declare const PLANS: readonly Plan[];
 export declare const MODELS: readonly RunModel[];
 export declare const DEFAULT_MODEL: Readonly<Record<Provider, string>>;
