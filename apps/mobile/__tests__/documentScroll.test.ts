@@ -52,8 +52,13 @@ jest.mock("../features/tex/history/HistoryFileView", () => ({
   HistoryFileView: () => require("react").createElement("div", { "data-testid": "history-file" }, "history"),
 }));
 
+jest.mock("../features/console/settings/organization/OrganizationFolder", () => ({
+  OrganizationFolder: () => require("react").createElement("div", { "data-testid": "last-chart-row" }, "Last position"),
+}));
+
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { OrganizationRouteProvider, organizationRouteFor } from "../features/console/files/organizationRoute";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
 import { emptyEditor } from "../features/console/files/editor";
 import type { ConsoleData } from "../features/console/types";
@@ -336,4 +341,20 @@ describe("the status bar's band on a phone", () => {
     expect(colour).not.toBe("");
     expect(window.getComputedStyle(band).backgroundColor).toBe(colour);
   });
+});
+
+test.each([null, MANY[0]!.path])("phone Organization shares the page scroller over selection %s", (selectedPath) => {
+  const data = consoleWith({ selectedPath });
+  data.contexts[0] = { ...data.contexts[0]!, kind: "shared" };
+  const route = organizationRouteFor(
+    { push: () => {}, setParams: () => {} },
+    { kind: "context", view: "browse", slug: "nora" },
+    data,
+    true,
+  );
+  const container = mount(
+    createElement(OrganizationRouteProvider, { value: route }, createElement(BrowsePane, { data })),
+    390,
+  );
+  expect(container.querySelector('[data-testid="browse-scroll"] [data-testid="last-chart-row"]')).not.toBeNull();
 });
