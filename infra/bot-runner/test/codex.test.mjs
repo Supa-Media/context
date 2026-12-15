@@ -63,3 +63,18 @@ test("failed Codex turns disclose only a fixed category, including on a failed i
   assert.match(errorOf(75,{}), /refresh the inbox/);
   assert.doesNotMatch(errorOf(1,{codexFailure:"private@example.org"}), /private/);
 });
+
+import { CODEX_INBOX, codexSetup } from "../src/codex.js";
+import { codexFailure } from "../src/codexFailure.js";
+
+test("managed inbox limits history and preserves review, priority and duplicate safeguards", () => {
+  assert.match(codexSetup(true), /tool_output_token_limit = 4096/);
+  assert.match(codexSetup(true), /model_auto_compact_token_limit = 64000/);
+  assert.doesNotMatch(codexSetup(false), /model_auto_compact_token_limit/);
+  assert.match(CODEX_INBOX, /scanning all rows.*actionable mail.*urgent work first/);
+  assert.match(CODEX_INBOX, /existing replies.*permitted.*Verify delivery.*Do not repeat/);
+  assert.equal(codexFailure("API error 413: private"),"request-413");
+  assert.equal(codexFailure("The encrypted content could not be verified"),"encrypted");
+  assert.equal(codexFailure("agent thread limit reached"),"threads");
+  assert.equal(codexFailure("turn failed"),"unspecified");
+});
