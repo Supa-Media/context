@@ -60,7 +60,7 @@ export async function orient(url, bot, fields, request = fetch) {
   const response = await request(url, {
     method: "POST",
     redirect: "error",
-    // Only the isolated Google direct-mail reader has a migration cutoff.
+    // Only the isolated Google reader has a migration cutoff.
     // Large workspaces can take longer than 20s to assemble a bound inbox.
     signal: AbortSignal.timeout(process.env.DIRECT_MAIL_SINCE ? 90_000 : 20_000),
     // The same external intercept as the harness supplies the bound grant.
@@ -103,10 +103,17 @@ function windowOf(rows, limit) {
   }));
 }
 
-export function directMail(tasks,since) {
+export function afterMigration(tasks,since) {
   if (since===undefined) return tasks;
   if (!/^\d{13}$/.test(since)) throw Error("Invalid mail cutoff");
-  return tasks.filter(t=>t.kind==="mail" && t.thread && Number.isSafeInteger(t.at) && t.at>Number(since));
+  // Work is already scoped to the bound bot. Current ownership and decision
+  // reviews are live projections without an arrival timestamp, not old asks.
+  return tasks.filter(t => {
+    if (t.kind === "project" || t.kind === "decision") return true;
+    if (!Number.isSafeInteger(t.at) || t.at <= Number(since)) return false;
+    if (t.kind === "mail" || t.kind === "comment") return Boolean(t.thread);
+    return true;
+  });
 }
 
 function ordered(state) {
@@ -192,10 +199,10 @@ export async function work(dir, call, [action, id, ...words]) {
         }
       }
     }
-    state.view.tasks=directMail(state.view.tasks,process.env.DIRECT_MAIL_SINCE);
+    state.view.tasks=afterMigration(state.view.tasks,process.env.DIRECT_MAIL_SINCE);
     for (const name of names) {
       const signal = read(join(inbox, name));
-      if (process.env.DIRECT_MAIL_SINCE) continue;
+      if (process.env.DIRECT_MAIL_SINCE && signal.type === "form") continue;
       if (signal.urgency === "urgent") state.urgent.push(signal);
       // Forms have no durable inbox row yet. Keep the delivery as a separate task.
       if (signal.type === "form") {

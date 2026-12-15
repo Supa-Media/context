@@ -64,3 +64,31 @@ test("direct mail waits for a large inbox and retries only the initial read befo
   await assert.rejects(work(dir,async () => {denied++;throw Object.assign(Error(),{status:403});},["start"]));
   assert.equal(denied,1);
 });
+
+test("migrated bot receives current position work and a new comment on refresh", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "context-role-inbox-"));
+  mkdirSync(join(dir, "inbox"));
+  const prior = process.env.DIRECT_MAIL_SINCE;
+  t.after(() => {
+    rmSync(dir, {recursive:true,force:true});
+    if (prior === undefined) delete process.env.DIRECT_MAIL_SINCE;
+    else process.env.DIRECT_MAIL_SINCE = prior;
+  });
+  const at = Date.now();
+  process.env.DIRECT_MAIL_SINCE = String(at);
+  const stale = {kind:"mail",thread:"before",at,id:"stale",version:"1",disposition:"actionable"};
+  const review = {kind:"decision",authority:{id:"decision1",positions:["cto"]},id:"review",version:"1",disposition:"review"};
+  const comment = {...stale,kind:"comment",thread:"after",id:"comment",at:at+1};
+  let tasks = [stale,review];
+  const read = async () => ({snapshot:tasks.map(t=>t.id).join("-"),total:tasks.length,tasks});
+  const run = (...args) => work(dir,read,args);
+  assert.equal(await run("start"),"pending");
+  assert.deepEqual((await run("claim","review:1")).authority,review.authority);
+  await run("verified","review:1","verified decision record");
+  tasks = [stale,comment];
+  assert.deepEqual((await run("refresh","--overview")).map(row=>row.claim),["comment:1"]);
+  assert.equal((await run("claim","comment:1")).thread,"after");
+  await run("verified","comment:1","verified comment thread");
+  tasks = [stale];
+  assert.equal(await run("end"),"idle");
+});

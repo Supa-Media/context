@@ -49,8 +49,8 @@ import {
   agyResult,
 } from "../src/antigravity.js";
 import { agyCommand } from "../src/agy-headless.mjs";
-import { handle } from "../src/agy-inbox.mjs";
-import { directMail } from "../src/work.mjs";
+import { handle, argsOf } from "../src/agy-inbox.mjs";
+import { afterMigration } from "../src/work.mjs";
 import { openWorkspace } from "../src/workspace.js";
 import { seal, restore } from "../src/agy-profile.mjs";
 import { randomBytes } from "node:crypto";
@@ -135,23 +135,23 @@ test("isolated runs never read or replace a previous workspace", async () => {
   assert.equal(result.restored, false);
   assert.ok(started && !started.containerSnapshot);
 });
-test("migration preserves only newer threaded mail, including mid-run arrivals", () => {
+test("migration excludes old asks and unthreaded mail", () => {
   const at = Date.now(),
     mail = { at: at + 1, kind: "mail", thread: "t_1" };
   assert.deepEqual(
-    directMail(
+    afterMigration(
       [
         mail,
         { ...mail, at },
         { ...mail, at: 0 },
-        { ...mail, kind: "project" },
+        { ...mail, kind: "comment", at },
         { ...mail, thread: null },
       ],
       String(at),
     ),
     [mail],
   );
-  assert.throws(() => directMail([mail], "bad"));
+  assert.throws(() => afterMigration([mail], "bad"));
 });
 test("MCP adapter pages large inboxes and strips failing tool output", async () => {
   const request = (offset) => ({
@@ -177,4 +177,25 @@ test("MCP adapter pages large inboxes and strips failing tool output", async () 
   });
   assert.equal(failure.result.isError, true);
   assert.doesNotMatch(JSON.stringify(failure), /private/);
+});
+
+import { googlePrompt } from "../src/scripts.js";
+test("current role work survives migration without replaying historical asks", () => {
+  const at = Date.now();
+  const live = [
+    { kind: "decision", authority: { id: "d", positions: ["cto"] } },
+    { kind: "project", role: "owner" },
+    { kind: "comment", thread: "ct", at },
+    ...["doc", "routine", "held"].map(kind => ({kind, at})),
+  ];
+  const old = live.slice(2).flatMap(row => [{...row,at:at-1},{...row,at:undefined}]);
+  assert.deepEqual(afterMigration([...live,...old],String(at-1)),live);
+  assert.deepEqual(afterMigration(old,undefined),old);
+  const prompt = googlePrompt("test","card.md");
+  for (const phrase of ["action comment", "reply_to", "project_authority", "expectedVersion", "review rows"]) assert.ok(prompt.includes(phrase));
+});
+test("blocked role work passes the four fields required by the ledger", () => {
+  const fields = {owner:"lead",condition:"confirm access",deadline:"2026-12-17",reference:"projects/test/about.md"};
+  assert.deepEqual(argsOf({action:"blocked",keys:["a:b"],...fields}),["blocked","a:b",...Object.values(fields)]);
+  assert.throws(() => argsOf({action:"blocked",keys:["a:b"],evidence:"not a blocker"}));
 });

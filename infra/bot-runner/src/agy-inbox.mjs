@@ -15,7 +15,7 @@ const actions = [
   "retry",
   "wait",
 ];
-export function argsOf({ action, keys = [], evidence, offset = 0 }) {
+export function argsOf({ action, keys = [], evidence, owner, condition, deadline, reference, offset = 0 }) {
   if (
     !actions.includes(action) ||
     !Array.isArray(keys) ||
@@ -32,8 +32,11 @@ export function argsOf({ action, keys = [], evidence, offset = 0 }) {
   )
     throw Error();
   if (action === "claim" && keys.length) return [action, ...keys];
+  if (action === "blocked" && keys.length === 1 &&
+      [owner, condition, deadline, reference].every(v => typeof v === "string" && v.trim() && v.length <= 2048))
+    return [action, keys[0], owner, condition, deadline, reference];
   if (
-    ["blocked", "verified", "retry"].includes(action) &&
+    ["verified", "retry"].includes(action) &&
     keys.length === 1 &&
     typeof evidence === "string" &&
     evidence.length <= 2048
@@ -56,6 +59,10 @@ const tool = {
       action: { type: "string", enum: actions },
       keys: { type: "array", items: { type: "string" } },
       evidence: { type: "string" },
+      owner: { type: "string" },
+      condition: { type: "string" },
+      deadline: { type: "string" },
+      reference: { type: "string" },
       offset: { type: "integer", minimum: 0 },
     },
     required: ["action"],
