@@ -94,7 +94,15 @@ export async function openCodex(store, bot, fetcher = fetch, report = () => {}) 
   const old = (await readSecret(...key(store), entry.id))?.codex;
   if (!old || !valid(old.access_token) || !valid(old.refresh_token)) return null;
   let token = old.access_token;
-  if (!(expiry(token) > Date.now() + 3600000)) {
+  const checkWorkspace = (access) => fetcher("https://chatgpt.com/backend-api/wham/accounts/check", {
+    redirect: "manual", signal: AbortSignal.timeout(10000),
+    headers: discoveryHeaders(access, old.account_id),
+  });
+  // A token can be rejected before its advertised expiry. Only retry this
+  // read-only lookup, once. Never replay a model request or mail delivery.
+  let check = expiry(token) > Date.now() + 3600000 ? await checkWorkspace(token) : null;
+  if (!check || check.status === 401) {
+    await check?.body?.cancel().catch(() => {});
     // Same OAuth grant as the pinned official CLI (codex-rs/login/src/auth/manager.rs).
     const response = await fetcher("https://auth.openai.com/oauth/token", {
       method: "POST",
@@ -115,13 +123,10 @@ export async function openCodex(store, bot, fetcher = fetch, report = () => {}) 
       };
     });
     if (!saved.written) return null;
+    check = await checkWorkspace(token);
   }
   // The CLI discovers workspace routing before every session. Keep unrelated
   // memberships outside the box. Refuse origins our outbound policy cannot serve.
-  const check = await fetcher("https://chatgpt.com/backend-api/wham/accounts/check", {
-    redirect: "manual", signal: AbortSignal.timeout(10000),
-    headers: discoveryHeaders(token, old.account_id),
-  });
   if (!check.ok) return unavailable(lookupFailure("workspace", check));
   const { accounts } = await check.json();
   const matches = Array.isArray(accounts) ? accounts.filter((a) => a?.id === old.account_id) : [];
