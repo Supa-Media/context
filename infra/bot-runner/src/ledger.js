@@ -1,3 +1,4 @@
+import { codexFailureWords } from "./codexFailure.js";
 /**
  * The bot runner's bookkeeping, kept apart from the Durable Object so it can be tested without Cloudflare: today's
  * spend, the queue of items waiting for a run, and when the next run starts.
@@ -160,9 +161,11 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health, workspac
 export function errorOf(exitCode, result) {
   if (exitCode === 124 || exitCode === 137) return "The run took over 45 minutes and was stopped.";
   if (result && typeof result === "object") {
+    if (result.codexFailure) return codexFailureWords(result.codexFailure);
     if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
     if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";
   }
+  if (exitCode === 75) return "Context could not refresh the inbox at the start or end of the run.";
   if (exitCode !== 0) return `The run stopped early (exit ${exitCode}).`;
   return null;
 }

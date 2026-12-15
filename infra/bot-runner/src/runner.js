@@ -473,7 +473,7 @@ export class BotRunner extends DurableObject {
       let failStreak = lastError === null ? 0 : (await this.read("failStreak", 0)) + 1;
       let error = lastError;
       if (parked) {
-        error = "The inbox still needs reconciliation after three retries. Check the latest session and wake the bot again.";
+        error = "The inbox still needs reconciliation after three retries. " + (lastError ?? "Check the latest session and wake the bot again.");
         failStreak = Math.max(failStreak, 4);
       }
       if (unfinished && !parked && !queue.length) {

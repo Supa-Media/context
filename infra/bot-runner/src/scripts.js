@@ -17,6 +17,7 @@ const { repoOf, validVariableKey } = botEnvironment;
 
 /** The bot's user in the image (Dockerfile); `exec` needs both ids, or it runs as root. */
 export const BOT_USER = "1000:1000";
+import { codexFailure } from "./codexFailure.js";
 import { CODEX, codexSetup } from "./codex.js";
 
 export const HOME = "/home/bot";
@@ -320,9 +321,9 @@ export function pollCommand() {
  * transcript is read from too); the result is its last `result` line.
  */
 export function resultCommand() {
-  const read = `const o=require("fs").readFileSync("${RUN_DIR}/out.jsonl","utf8").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
-    `console.log(JSON.stringify({usage:o.usage??null,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
-  return ["bash", "-c", `node -e '${read}' 2>/dev/null || echo '{}'`];
+  const read = `const classify=(${codexFailure.toString()});const o=require("fs").readFileSync("${RUN_DIR}/out.jsonl","utf8").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
+    `console.log(JSON.stringify({usage:o.usage??null,codexFailure:o.type==="turn.failed"?classify(o.error?.message):undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
+  return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 
 /** JSON lines back to items; anything unreadable is dropped. */
