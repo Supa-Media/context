@@ -32,38 +32,3 @@ export function codexFailure(message) {
   if (/^turn failed[.]?$/i.test(text)) return "unspecified";
   return text ? "other" : "empty";
 }
-
-const failures = new Map([
-  ["encrypted", "Codex reported an encrypted content verification problem."],
-  ["budget", "Codex reported a plan or budget limit."],
-  ["threads", "Codex reported a thread or agent limit."],
-  ["length", "Codex reported an input or size constraint."],
-  ["incomplete", "Codex returned an incomplete response."],
-  ["tool", "Codex reported a tool call or tool result problem."],
-  ["permission", "Codex reported a permission problem."],
-  ["invalid", "Codex reported a request validation problem."],
-  ["aborted", "The Codex turn was interrupted."],
-  ["internal", "Codex reported an internal failure."],
-  ["local", "Codex reported a runtime or file error."],
-  ["retry", "Codex could not complete a retry."],
-  ["unspecified", "Codex ended the turn without a specific reason."],
-  ["empty", "Codex returned no failure details."],
-  ["context", "The Codex input exceeded the model context window."],
-  ["quota", "Codex reported a usage limit. Check the ChatGPT plan."],
-  ["rate", "Codex reported a rate limit."],
-  ["auth", "Codex reported an authentication error. Check the ChatGPT connection."],
-  ["mcp", "Codex could not start its MCP connection."],
-  ["size", "The Codex request was too large."],
-  ["compact", "Codex could not compact the conversation."],
-  ["timeout", "The Codex request timed out."],
-  ["stream", "The Codex connection was interrupted before the turn finished."],
-  ["input", "Codex rejected the request input."],
-  ["server", "Codex reported a server error."],
-  ["policy", "Codex reported a policy restriction."],
-]);
-
-export function codexFailureWords(code) {
-  const match = typeof code === "string" && /^(compact|request)-([45]\d\d)$/.exec(code);
-  if (match) return "The Codex " + (match[1] === "compact" ? "compaction " : "") + "request failed (HTTP " + match[2] + ").";
-  return failures.get(code) ?? "The Codex turn failed. Check the latest session for unfinished work.";
-}

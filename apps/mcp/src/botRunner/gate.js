@@ -234,6 +234,7 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
     startedAt,
     endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
     exit: Number.isInteger(body.exit) ? body.exit : null,
+    diagnostics: body.diagnostics,
     asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
     events: Array.isArray(body.events) ? body.events : [],
   });

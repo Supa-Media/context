@@ -75,6 +75,7 @@ import {
 } from "./scripts.js";
 import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
 import { NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 
@@ -443,7 +444,7 @@ export class BotRunner extends DurableObject {
       }
     }
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
-    if (container.running) await this.transcript(await this.read("who"), run, exit);
+    await this.transcript(await this.read("who"), run, exit, runDiagnostics(result));
     // The workspace is kept for the next run: swept of every credential, then snapshotted, before the container goes.
     if (container.running) log({ event: "workspace_keep", ...(await keepWorkspace(container, this.storage, { startedAt: run.startedAt })) });
     const spend = usageCost(run.model, result.usage);
@@ -499,13 +500,15 @@ export class BotRunner extends DurableObject {
    * Reads the run's visible events from the harness's output and hands them to the gateway, which scrubs them again
    * and writes `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` as the bot. Best effort: a run is never failed by it.
    */
-  async transcript(who, run, exit) {
+  async transcript(who, run, exit, diagnostics) {
     const reader = readerOf(run.harness ?? "claude-code");
     if (!who || reader === null) return;
     let events = [];
     try {
-      const process = await this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" });
-      events = eventsOf(decode((await process.output()).stdout));
+      if (this.ctx.container.running) {
+        const process = await this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" });
+        events = eventsOf(decode((await process.output()).stdout));
+      }
     } catch {
       events = [];
     }
@@ -518,7 +521,7 @@ export class BotRunner extends DurableObject {
       model: run.model,
       startedAt: run.startedAt,
       endedAt: Date.now(),
-      exit,
+      exit, diagnostics,
       asks: Array.isArray(run.asks) ? run.asks : [],
       events,
     });
