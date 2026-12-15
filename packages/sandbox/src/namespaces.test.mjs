@@ -20,10 +20,26 @@ test("a new preview deploys only when a full preview fits above the reserve", ()
   assert.equal(headroomFor(summarize(ns("context-mcp", 498)), 5).needed, PREVIEW_NAMESPACES);
 });
 
-test("a preview whose Workers exist redeploys even when the account is nearly full", () => {
-  const summary = summarize([...ns("context-mcp", 480), ...ns("context-mcp-pr5", 10), ...ns("context-agent-pr5", 8)]);
-  assert.equal(headroomFor(summary, 5).ok, true);
-  assert.equal(headroomFor(summary, 6).ok, false, "another pull request's namespaces do not count as this one's");
+test("an existing preview reserves headroom for its remaining namespace budget", () => {
+  const preview = ns("context-mcp-pr5", 10);
+  const required = PREVIEW_NAMESPACES - preview.length;
+  const fits = NAMESPACE_LIMIT - RESERVED_NAMESPACES - PREVIEW_NAMESPACES;
+  assert.deepEqual(headroomFor(summarize([...ns("context-mcp", fits), ...preview]), 5),
+    { ok: true, needed: required, existing: preview.length });
+  assert.deepEqual(headroomFor(summarize([...ns("context-mcp", fits + 1), ...preview]), 5),
+    { ok: false, needed: required, existing: preview.length });
+  assert.equal(headroomFor(summarize([...ns("context-mcp", fits), ...preview]), 6).ok, false);
+});
+
+test("a preview already holding its full budget can redeploy", () => {
+  const summary = summarize([...ns("context-mcp", NAMESPACE_LIMIT - PREVIEW_NAMESPACES), ...ns("context-mcp-pr5", PREVIEW_NAMESPACES)]);
+  assert.deepEqual(headroomFor(summary, 5), { ok: true, needed: 0, existing: PREVIEW_NAMESPACES });
+});
+
+test("a recreated preview starts with a full budget even if prior namespaces still appear", () => {
+  const summary = summarize([...ns("context-mcp", 450), ...ns("context-mcp-pr5", PREVIEW_NAMESPACES)]);
+  assert.deepEqual(headroomFor(summary, 5, { recreate: true }),
+    { ok: false, needed: PREVIEW_NAMESPACES, existing: 0 });
 });
 
 test("the sweep warns when headroom is low", () => {

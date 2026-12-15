@@ -17,7 +17,7 @@
  *
  * `--source-root` is the preview deploy (deploy-preview.yml): the configs are read, as text, from the pull
  * request's branch checked out at DIR, and rendered into this checkout, which is main's. The emulators config
- * is copied the same way. Every rendered file must pass `deployKeyProblems`: the deploy uploads a bundle the
+ * is copied and checked the same way. Every rendered file must pass `deployKeyProblems`: the deploy uploads a bundle the
  * keyless build made (`wrangler deploy <bundle> --no-bundle`), so a branch's config may not name a build
  * command, a container image or any key that makes Wrangler read files from the runner.
  */
@@ -42,8 +42,8 @@ export const SOURCES = [
 ];
 
 /**
- * Deploy-only configs: copied from the branch with no placeholder to render, and checked only by
- * `deployKeyProblems`. Not in SOURCES, whose sections the resource census reads.
+ * Deploy-only configs: copied from the branch with no placeholder to render.
+ * These are separate from SOURCES, whose sections the resource census reads.
  */
 export const DEPLOY_ONLY_SOURCES = [
   { id: "emulators", kind: "jsonc", source: "packages/emulators/wrangler.jsonc", rendered: "packages/emulators/wrangler.preview.jsonc" },
@@ -70,6 +70,7 @@ export const DEPLOY_FORBIDDEN_KEYS = [
   "python_modules",
   "unsafe",
   "tsconfig",
+  "transferred_classes",
 ];
 
 /** The only Workers a preview section may bind to, given its pull request number. */
@@ -394,6 +395,19 @@ export function renderedProblems(text, kind, { pr, deny = [] }) {
   return [...new Set(problems)];
 }
 
+/** The emulator is disposable and defines its own Durable Object. */
+export function deployOnlyConfigProblems(text, options) {
+  const problems = deployKeyProblems(text, "jsonc");
+  if (problems.length) return problems;
+  const preview = parseJsonc(text)?.env?.preview;
+  if (!preview || typeof preview !== "object" || Array.isArray(preview)) return ["the env.preview section is missing or invalid"];
+  const bindings = preview.durable_objects?.bindings;
+  if (!Array.isArray(bindings) || bindings.some((entry) => !entry || "script_name" in Object(entry) || "environment" in Object(entry))) {
+    problems.push("the emulators preview must define its own Durable Object");
+  }
+  return [...problems, ...configProblems(JSON.stringify(preview), options)];
+}
+
 function parseArgs(argv) {
   const [command, ...rest] = argv;
   const options = {};
@@ -457,7 +471,7 @@ function main(argv) {
       problems.push(`${source.source} is missing`);
     } else {
       const text = readFileSync(sourcePath, "utf8");
-      problems.push(...deployKeyProblems(text, source.kind));
+      problems.push(...deployOnlyConfigProblems(text, { pr: options.pr, deny }));
       if (problems.length === 0) {
         writeFileSync(`${REPO}${source.rendered}`, text);
         writtenPaths.push(source.rendered);
