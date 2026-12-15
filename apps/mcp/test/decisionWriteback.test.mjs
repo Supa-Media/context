@@ -19,7 +19,7 @@ const proposal = { project: "orbit", workspace: "ws", step: "check", decision: "
 const evidence = "decision-1a2b3c4d-1a2b-4c4d-8e8f-1a2b3c4d5e6f";
 const id = "d-" + "b".repeat(64);
 
-function fixture({ waiting = "launch", approvers = "launch", loseRace = false } = {}) {
+function fixture({ waiting = "launch", approvers = "launch", loseRace = false, status = null } = {}) {
   let content =
     "id,step,state,owner,waiting_on,approvers,approved,link\n" +
     `check,Review,active,Ops,${waiting},${approvers},,previous\n` +
@@ -30,9 +30,14 @@ function fixture({ waiting = "launch", approvers = "launch", loseRace = false } 
     {
       actor: { workspaceId: "ws", userId: "u", clientId: "context_console", grantId: "g" },
       async head(key) {
+        if (status && key === "projects/orbit/about.md") return { etag: "front", size: 32 };
         return key === path ? { etag: version, size: content.length } : null;
       },
       async get(key) {
+        if (status && key === "projects/orbit/about.md") {
+          const body = `---\nstatus: ${status}\n---\n`;
+          return { etag: "front", text: async () => body, size: body.length };
+        }
         return key === path ? { etag: version, text: async () => content, size: content.length } : null;
       },
       async put(key, next, options) {
@@ -191,4 +196,15 @@ test("failed verification rejects a pending decision and suppresses a previously
   previouslyApproved.edit(failVerification);
   assert.equal((await decisionWriteback(input)).resume, null);
   assert.equal(previouslyApproved.writes(), 1);
+});
+
+test("project deferral stops decision review and delivery even with an active sheet", async () => {
+  for (const status of ["deferred", "Parked"]) {
+    const { store, writes } = fixture({ status });
+    await assert.rejects(readDecisionStep({ store, session, ...proposal }), /sheet unavailable/);
+    await assert.rejects(decisionWriteback({ store, session, proposal, evidence }), /sheet unavailable/);
+    assert.equal(writes(), 0);
+  }
+  const resumed = fixture({ status: "in progress" });
+  assert.equal((await readDecisionStep({ store: resumed.store, session, ...proposal })).revision, "v1");
 });

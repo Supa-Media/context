@@ -197,6 +197,8 @@ describe("explicit lifecycle exceptions", () => {
     ));
     expect(box.querySelector('[data-testid="lifecycle-track-qa"]')?.textContent).toBe("QA failed · back with Grace");
     expect(box.querySelector('[data-testid="lifecycle-track-ux"]')?.textContent).toContain("Mock is missing");
+    expect(box.querySelector('[data-testid="lifecycle-step-qa"] [role="button"]')?.textContent).toBe("QA failedside by side");
+    expect(box.querySelector('[data-testid="lifecycle-details-qa"]')?.textContent).toContain("Back with Grace");
     expect(box.querySelector('[data-testid="lifecycle-details-qa"]')?.textContent).not.toContain("Approvers");
     expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
   });
@@ -216,6 +218,10 @@ describe("explicit lifecycle exceptions", () => {
     const live = "live,Live,blocking,Bo,,,,,done,,,projects/example/release.md,";
     const box = await draw(csv(historical, live));
     expect(box.querySelector('[data-testid="lifecycle-step-brief"]')?.textContent).toContain("Historical exception");
+    const track = box.querySelector('[data-testid="lifecycle-track-brief"]')!;
+    expect(getComputedStyle(track).textDecorationLine || getComputedStyle(track).textDecoration).not.toContain("line-through");
+    const title = getComputedStyle(track.firstElementChild!);
+    expect(title.textDecorationLine || title.textDecoration).toContain("line-through");
     expect(csv(historical)[0]?.state).toBe("waiting");
     expect(csv(historical.replace("projects/example/release.md", ""), live)[0]?.state).toBe("waiting");
   });

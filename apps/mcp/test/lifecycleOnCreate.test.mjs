@@ -323,3 +323,13 @@ test("a new project cannot inherit a parent project's outstanding hold", () => {
   assert.equal(row.waiting_on, "");
   assert.equal(row.approvers, "Reviewer");
 });
+
+test("verification copies an explicit repair owner only for the new builder", () => {
+  const template = "id,step,type,owner\nbrief,Brief,blocking,project owner\nqa,QA,verification,project owner\n";
+  const rows = parseSheet(lifecycleCopy(template, { owner: "Lead", builder: "Engineer" })).rows;
+  assert.equal(rows[0].owner, "Lead");
+  assert.equal(rows[1].builder, "Engineer");
+  assert.equal(rows[1].owner, "Lead");
+  const next = parseSheet(lifecycleCopy(lifecycleCopy(template, { builder: "Engineer" }))).rows;
+  assert.equal(next[1].builder, "");
+});

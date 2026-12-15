@@ -1,3 +1,4 @@
+import { noteProperties } from "../lists/properties.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { callToolForSession } from "../tools/session.js";
@@ -48,6 +49,12 @@ async function readDecisionSheet({ store, session, project }) {
   );
   const visible = sheets.filter(Boolean);
   if (visible.length !== 1) throw new Error("Lifecycle decision sheet unavailable");
+  const frontPath = visible[0].path.replace(/lifecycle\.csv$/, "about.md");
+  const front = await readNoteForGateway(store, session.scope, frontPath);
+  if (!front.isError && front.opened?.path === frontPath) {
+    const status = noteProperties(front.opened.text)?.status;
+    if (typeof status === "string" && /^(parked|deferred)$/i.test(status.trim())) throw new Error("Lifecycle decision sheet unavailable");
+  }
   return visible[0];
 }
 

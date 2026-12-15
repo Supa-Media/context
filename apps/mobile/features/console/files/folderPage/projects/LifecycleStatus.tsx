@@ -308,10 +308,18 @@ export function LifecycleStatus({
                   </StatusWords>
                 );
               }
+              if (step.state === "historical") {
+                return (
+                  <Text key={step.id} variant="rowTitle" style={[styles.trackWord, styles.done]} testID={`lifecycle-track-${step.id}`}>
+                    <Text variant="rowTitle" style={[styles.trackWord, styles.trackDone]}>{step.step}</Text>
+                    {" · historical exception"}
+                  </Text>
+                );
+              }
               const closedStep = isClosedStep(step);
               return (
                 <Text key={step.id} variant="rowTitle" style={[styles.trackWord, closedStep ? styles.trackDone : styles.trackLater]} testID={`lifecycle-track-${step.id}`}>
-                  {step.state === "historical" ? `${step.step} · historical exception` : step.step}
+                  {step.step}
                 </Text>
               );
             })}
@@ -407,21 +415,23 @@ function StepLine({
   const due = paused ? null : dueWords(step, now);
   return (
     <View style={styles.step} testID={`lifecycle-step-${step.id}`}>
-      <Pressable onPress={onToggle} role="button" accessibilityState={{ expanded }} style={[styles.line, phone && styles.lineTap]}>
+      <Pressable onPress={onToggle} role="button" accessibilityLabel={failed ? `${step.step}, failed` : undefined} accessibilityState={{ expanded }} style={[styles.line, phone && styles.lineTap]}>
         {step.state === "blocked" || failed ? (
-          <StatusWords tone="blocked" numberOfLines={1} style={styles.blockedName} testID={`lifecycle-step-${step.id}-${step.state}`}>
+          <StatusWords tone="blocked" numberOfLines={failed ? 2 : 1} style={styles.blockedName} testID={`lifecycle-step-${step.id}-${step.state}`}>
             {failed ? `${step.step} failed` : step.step}
           </StatusWords>
         ) : null}
-        <Text
-          variant="meta"
-          numberOfLines={1}
-          accessibilityLabel={`${step.step}, ${STATE_WORD[step.state === "waiting" && current ? "active" : step.state]}`}
-          style={[styles.words, current && styles.open, later && styles.later, step.state === "skipped" && styles.later, step.state === "done" && styles.done]}
-        >
-          {step.state === "blocked" || failed ? "" : step.step}
-          {who === "" ? null : <Text variant="meta" style={styles.who}>{` · ${who}`}</Text>}
-        </Text>
+        {failed ? null : (
+          <Text
+            variant="meta"
+            numberOfLines={1}
+            accessibilityLabel={`${step.step}, ${STATE_WORD[step.state === "waiting" && current ? "active" : step.state]}`}
+            style={[styles.words, current && styles.open, later && styles.later, step.state === "skipped" && styles.later, step.state === "done" && styles.done]}
+          >
+            {step.state === "blocked" ? "" : step.step}
+            {who === "" ? null : <Text variant="meta" style={styles.who}>{` · ${who}`}</Text>}
+          </Text>
+        )}
         {sideBySide && !closed && !phone ? (
           <Text variant="meta" style={styles.when} testID="lifecycle-side-by-side">
             side by side
@@ -551,7 +561,6 @@ function Detail({ label, words, file = null, onOpen }: { label: string; words: s
 
 /** Who has the open step: its approvers with a tick on those who said yes, else its owner. */
 function whoHasIt(step: LifecycleStep): string {
-  if (step.state === "failed") return repairOwner(step);
   if (externalHold(step) !== "") return externalHold(step);
   if (step.approvers.length === 0 || step.state === "blocked" || step.state === "parked") return step.owner;
   const yes = step.approved;
@@ -589,7 +598,7 @@ const makeStyles = (colors: Colors) =>
     open: { fontWeight: "600" },
     // Muted words only: the step track above already crosses done steps out (Mock Verifier, #528).
     done: { color: colors.chromeMuted },
-    blockedName: { flexShrink: 1, minWidth: 0 },
+    blockedName: { alignSelf: "center", flexShrink: 1, minWidth: 0 },
     overdue: { color: colors.warnText },
     overdueBox: { alignSelf: "center" },
     who: { color: colors.text2 },
