@@ -27,6 +27,7 @@ test("a chart position exposes the exact scope and provenance of its direct gran
         }),
       ),
     );
+    expect(host.querySelector('[aria-label="Product delegate"]')?.textContent).toBe("Product delegateCasey");
     act(() => host.querySelector<HTMLElement>('[aria-label="Product delegate"]')?.click());
     expect(host.textContent).toContain("Acts for Product lead");
     expect(host.textContent).toContain("Source · Direct chart grant");

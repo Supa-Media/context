@@ -58,9 +58,6 @@ export function OrganizationChart({
     return names.join(" → ");
   };
   const occupant = (position: Position) => position.actor || "Vacant";
-  const initials = (position: Position) =>
-    position.actor?.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2)
-      .map((part) => Array.from(part)[0]?.toLocaleUpperCase()).join("") || "–";
   const reporter = (position: Position) =>
     position.parent ? `Reports to ${name(position.parent)}` : "No reporting position";
   const hasDuplicateTitle = (position: Position) =>
@@ -310,9 +307,7 @@ export function OrganizationChart({
                   style={[styles.row, styles.positionRow]}
                   onPress={() => select(position.id)}
                 >
-                  <View style={styles.initials} aria-hidden>
-                    <Text variant="railHead">{initials(position)}</Text>
-                  </View>
+                  <Icon name={position.kind === "bot" ? "robot" : "person"} size={20} color={styles.branchIcon.color} />
                   <View style={[styles.positionWords, !compact && styles.inlineRow]}>
                     <Text variant="rowTitle" style={styles.rowTitle}>{positionName(position)}</Text>
                     <Text variant="rowSub" style={!compact && styles.inlineOccupant}>{occupant(position)}</Text>
@@ -409,16 +404,6 @@ const makeStyles = (colors: Colors) =>
     areaRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     positionRow: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: space.x2, paddingVertical: space.x1 },
     positionWords: { flex: 1, minWidth: 0 },
-    initials: {
-      width: 28,
-      height: 28,
-      borderRadius: radii.pill,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
-      backgroundColor: colors.ground,
-      alignItems: "center",
-      justifyContent: "center",
-    },
     connector: {
       position: "absolute",
       top: 0,
