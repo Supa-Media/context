@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { physicalName, Registry } from "./pool/registry.mjs";
+
+function registryWorld({ name = "pr42", pullState = "closed", number = 42, repo = "Supa-Media/context", githubUnavailable = false } = {}) {
+  const data = new Map();
+  const calls = [];
+  let alarm;
+  let rejectPurge = false;
+  let onPurge;
+  const storage = {
+    get: async (key) => data.get(key),
+    put: async (key, value) => data.set(key, value),
+    delete: async (key) => data.delete(key),
+    list: async ({ prefix, startAfter = "", limit }) =>
+      new Map([...data].sort().filter(([key]) => key.startsWith(prefix) && key > startAfter).slice(0, limit)),
+    getAlarm: async () => alarm ?? null,
+    setAlarm: async (time) => { alarm = time; },
+    deleteAlarm: async () => { alarm = undefined; },
+    transaction: async (run) => run(storage),
+  };
+  const state = { id: { name }, storage };
+  const LIVE_TICKET = {
+    getByName(objectName, options) {
+      return { async fetch(url, init) {
+        calls.push({ objectName, options, url, init });
+        await onPurge?.();
+        return new Response(null, { status: rejectPurge ? 503 : 204 });
+      } };
+    },
+  };
+  const fetchImpl = async (url, init) => {
+    assert.equal(url, "https://api.github.com/repos/Supa-Media/context/pulls/42");
+    assert.equal(init.redirect, "error");
+    if (githubUnavailable) throw new Error("GitHub unavailable");
+    return Response.json({ state: pullState, number, base: { repo: { full_name: repo } } });
+  };
+  const now = () => 10_000;
+  const make = () => new Registry(state, { LIVE_TICKET }, { now, fetchImpl });
+  let registry = make();
+  return {
+    register(binding = "LIVE_TICKET", name = "same") {
+      return registry.fetch(new Request("https://pool.invalid/register", {
+        method: "POST",
+        body: JSON.stringify({ binding, name }),
+      }));
+    },
+    async alarm() {
+      alarm = undefined;
+      await registry.alarm();
+    },
+    restart() { registry = make(); },
+    failPurge(value) { rejectPurge = value; },
+    onPurge(callback) { onPurge = callback; },
+    calls,
+    time: () => alarm,
+  };
+}
+
+test("registers allowed names and revokes before purging only this tenant", async () => {
+  const world = registryWorld();
+  assert.equal((await world.register("WORKSPACE_STORE")).status, 400);
+  assert.equal((await world.register("LIVE_TICKET", "")).status, 400);
+  assert.equal((await world.register("LIVE_TICKET", '["pr77","same"]')).status, 204);
+  assert.equal((await world.register("LIVE_TICKET", '["pr77","same"]')).status, 204);
+  assert.equal(world.time(), 10_000 + 86_400_000);
+  world.onPurge(async () => { assert.equal((await world.register()).status, 410); });
+  await world.alarm();
+  assert.equal(world.calls.length, 1);
+  assert.deepEqual(world.calls[0], {
+    objectName: physicalName("pr42", '["pr77","same"]'),
+    options: { locationHint: "enam" },
+    url: "https://pool.invalid/purge",
+    init: { method: "DELETE", headers: { "x-preview-purge": "1" } },
+  });
+  world.restart();
+  assert.equal((await world.register()).status, 410);
+  assert.equal(world.time(), undefined);
+});
+
+test("keeps state when GitHub has not verified closure of this exact pull request", async () => {
+  for (const options of [{ pullState: "open" }, { number: 43 }, { repo: "somewhere/context" }, { githubUnavailable: true }]) {
+    const world = registryWorld(options);
+    await world.register();
+    await world.alarm();
+    assert.equal(world.calls.length, 0);
+    assert.ok(world.time());
+    assert.equal((await world.register()).status, 204);
+  }
+});
+
+test("bounds purge batches and retries failed work after restart", async () => {
+  const world = registryWorld();
+  for (let index = 0; index < 35; index++) {
+    assert.equal((await world.register("LIVE_TICKET", String(index))).status, 204);
+  }
+  world.failPurge(true);
+  await world.alarm();
+  assert.ok(world.calls.length > 0 && world.calls.length < 35);
+  assert.ok(world.time());
+  world.restart();
+  world.failPurge(false);
+  for (let round = 0; world.time() && round < 10; round++) await world.alarm();
+  assert.equal(world.time(), undefined);
+  assert.equal(new Set(world.calls.map((call) => call.objectName)).size, 35);
+  assert.equal((await world.register()).status, 410);
+});

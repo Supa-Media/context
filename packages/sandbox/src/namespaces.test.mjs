@@ -53,3 +53,9 @@ test("a list that is not a list or may be truncated is refused", async () => {
   await assert.rejects(listNamespaces({ request: async () => ns("x", 1000) }, "a"), /cannot be trusted/);
   assert.equal((await listNamespaces({ request: async () => ns("x", 3) }, "a")).length, 3);
 });
+
+test("verified sharing leaves four gateway classes in the account-wide pool", () => {
+  const summary = { free: 36, byPullRequest: new Map() };
+  assert.deepEqual(headroomFor(summary, 801, { shared: true }), { ok: true, needed: 16, existing: 0 });
+  assert.equal(headroomFor(summary, 801).ok, false);
+});

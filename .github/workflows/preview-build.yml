@@ -84,6 +84,12 @@ jobs:
         if: ${{ steps.pr.outputs.has_pr == 'true' }}
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Verify the preview pool against the Workers runtime
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        run: |
+          node --test scripts/preview-do-scope.test.mjs
+          node scripts/preview-pool-workerd.mjs
+
       # The same plan the deploy makes, only to skip the web export when the
       # app and the router did not change. A wrong answer here can only leave
       # the web app out, and the deploy then stops and says to rebuild with `full`.
@@ -104,7 +110,7 @@ jobs:
           OUT="$RUNNER_TEMP/preview-build"
           node packages/sandbox/src/config.mjs render --pr 1 --subdomain ctxph-build
           mkdir -p "$OUT" apps/mobile/dist
-          pnpm --dir apps/mcp exec wrangler deploy --dry-run --outdir "$OUT/mcp" --config wrangler.preview.toml --env preview --name context-mcp-pr1 --define '__CONTEXT_EMULATORS__:"https://ctxph-emulators.invalid"'
+          pnpm --dir apps/mcp exec wrangler deploy ../../packages/sandbox/src/pool/index.js --dry-run --outdir "$OUT/mcp" --config wrangler.preview.toml --env preview --name context-mcp-pr1 --define '__CONTEXT_EMULATORS__:"https://ctxph-emulators.invalid"'
           pnpm --dir packages/emulators exec wrangler deploy --dry-run --outdir "$OUT/emulators" --env preview --name context-emulators-pr1
           pnpm --dir infra/router exec wrangler deploy --dry-run --outdir "$OUT/router" --config wrangler.preview.jsonc --env preview --name context-router-pr1
 

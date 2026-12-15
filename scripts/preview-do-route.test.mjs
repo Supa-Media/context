@@ -20,8 +20,32 @@ test("the namespace plan does not admit a stale preview build", () => {
 test("deploy-preview.yml routes the open pull request using main's checked-out revision", () => {
   const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
   const planning = workflow.split("      - name: Plan Durable Object isolation\n")[1]?.split("      - name:")[0];
-  assert.ok(planning, "expected the isolation plan in the trusted resolve job");
+  assert.ok(planning, "expected the isolation plan in the trusted deploy job");
   assert.ok(planning.includes('gh api "repos/$GITHUB_REPOSITORY/pulls/$PR"'));
-  assert.ok(planning.includes('node scripts/preview-do-route.mjs "$(git rev-parse HEAD)" "$HEAD_SHA" "$GITHUB_REPOSITORY"'));
-  assert.ok(planning.includes("steps.pr.outputs.has_pr == 'true'"));
+  assert.ok(planning.includes('node scripts/preview-do-route.mjs >> "$GITHUB_STEP_SUMMARY"'));
+  assert.ok(workflow.indexOf("Install main's tools") < workflow.indexOf("Plan Durable Object isolation"));
+  assert.ok(workflow.indexOf("Render the preview's wrangler configs") < workflow.indexOf("Plan Durable Object isolation"));
+  assert.ok(workflow.indexOf("Plan Durable Object isolation") < workflow.indexOf("Check there is room"));
+  assert.ok(planning.includes('git fetch --no-tags --quiet origin "$HEAD_SHA"'));
+});
+
+test("verified pool routes an unchanged fresh preview and budgets transitions safely", async () => {
+  const { routeDeployment } = await import("./preview-do-route.mjs");
+  const host = { bindings: [
+    { type: "plain_text", name: "POOL_REVISION", text: head },
+    ...["REGISTRY", "LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET"]
+      .map(name => ({ name, type: "durable_object_namespace" })),
+  ] };
+  const input = { pull, head, repository, host, existing: null, trustedRevision: head,
+    classify: ({ deployedSha }) => ({ isolated: deployedSha !== head, matched: [], reason: "UI only" }) };
+  assert.equal(routeDeployment(input).mode, "shared");
+  assert.equal(routeDeployment({ ...input, host: null }).mode, "isolated");
+  assert.equal(routeDeployment({ ...input, host: { bindings: [...host.bindings, { name: "SECRET" }] } }).mode, "isolated");
+  assert.equal(routeDeployment({ ...input, existing: { bindings: [] } }).mode, "isolated");
+  assert.equal(routeDeployment({ ...input, pull: { ...pull, state: "closed" } }).mode, "skip");
+  const existing = { bindings: [{ name: "PREVIEW_POOL", type: "service", service: "context-preview-pool" }] };
+  assert.equal(routeDeployment({ ...input, existing }).mode, "shared");
+  const changed = routeDeployment({ ...input, existing, classify: () => ({ isolated: true, matched: ["schema"] }) });
+  assert.equal(changed.mode, "isolated");
+  assert.equal(changed.provision, true);
 });

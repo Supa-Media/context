@@ -78,8 +78,6 @@ function allowedServices(name) {
   return new Set([
     `context-mcp-${name}`,
     `context-agent-${name}`,
-    "context-site-shots-staging",
-    "context-transcribe-staging",
   ]);
 }
 
@@ -224,8 +222,8 @@ function jsonProblems(root, name, problems) {
     problems.push(`the preview binds "${key}", which a preview must never have`);
   }
   for (const entry of root.services ?? []) {
-    if (!allowedServices(name).has(entry?.service)) {
-      problems.push(`the preview binds service "${entry?.service}", which is not one of its own or an allowed shared Worker`);
+    if (!allowedServices(name).has(entry?.service) || entry.environment !== undefined) {
+      problems.push("the preview service binding must target one of its own Workers without an environment override");
     }
   }
   for (const entry of root.durable_objects?.bindings ?? []) {
@@ -266,9 +264,11 @@ function tomlProblems(section, name, problems) {
   for (const match of section.matchAll(/^\s*(vectorize|d1_databases|r2_buckets)\s*=/gm)) {
     problems.push(`the preview declares "${match[1]}", which a preview must never have`);
   }
-  for (const match of section.matchAll(/^\s*service\s*=\s*"([^"]*)"/gm)) {
-    if (!allowedServices(name).has(match[1])) {
-      problems.push(`the preview binds service "${match[1]}", which is not one of its own or an allowed shared Worker`);
+  const services = /^\[\[env\.preview\.services\]\][^\n]*\n((?:(?!^\[)[\s\S])*)/gm;
+  for (const [, block] of section.matchAll(services)) {
+    const target = /^service = "([^"]*)"$/m.exec(block)?.[1];
+    if (!allowedServices(name).has(target) || /^environment = /m.test(block)) {
+      problems.push("the preview service binding must target one of its own Workers without an environment override");
     }
   }
   const scriptKeys = /(?:^|[\s{,.])(?:"script_name"|'script_name'|script_name)[ \t]*=/gm;
@@ -389,9 +389,31 @@ export function denyList(env = process.env) {
   return (env.PREVIEW_DENY_IDENTIFIERS ?? "").split(/[\s,]+/).filter((entry) => entry !== "");
 }
 
+/**
+ * The gateway uses a restricted TOML format so the dependency-free checks see the same
+ * service declarations Wrangler does. In particular, reject quoted and dotted assignment
+ * keys, escaped strings, multiline values, and inline tables.
+ */
+function gatewayTomlProblems(text) {
+  const header = /^\[(?:[\w-]+(?:\.[\w-]+)*|\[[\w-]+(?:\.[\w-]+)*\])\]$/;
+  const quoted = '"[^"\\\\\u0000-\u001f]*"';
+  const assignment = new RegExp(`^[\\w-]+ = (?:${quoted}|true|false|[0-9]+|\\[(?:${quoted}(?:, ${quoted})*)?\\])$`);
+  if (text.split(/\r?\n/).some((line) => !/^\s*(?:#.*)?$/.test(line) && !header.test(line) && !assignment.test(line))) {
+    return ["the gateway config uses unsupported TOML syntax for preview service validation"];
+  }
+  return [];
+}
+
+/** Remove only the legacy gateway binding still carried by existing pull requests. */
+export function stripLegacySiteShots(text) {
+  const binding = /^\[\[env\.preview\.services\]\]\r?\nbinding = "SITE_SHOTS"\r?\nservice = "context-site-shots-staging"\r?\n(?=(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?:\[|(?![\s\S])))/m;
+  return text.replace(binding, "");
+}
+
 /** Problems for one rendered file's text, including any placeholder left anywhere in the file. */
 export function renderedProblems(text, kind, { pr, deny = [] }) {
-  const problems = configProblems(previewSection(text, kind), { pr, deny });
+  const problems = kind === "toml" ? gatewayTomlProblems(text) : [];
+  problems.push(...configProblems(previewSection(text.replace(/\r\n/g, "\n"), kind), { pr, deny }));
   if (text.includes(PLACEHOLDER_PREVIEW) || text.includes(PLACEHOLDER_WORKERS_DEV)) {
     problems.push("a placeholder (__PREVIEW__ or __WORKERS_DEV__) was left unrendered in the file");
   }
@@ -492,11 +514,14 @@ function main(argv) {
       if (!existsSync(sourcePath)) {
         problems.push(`${source.source} is missing`);
       } else {
-        const rendered = renderConfig(readFileSync(sourcePath, "utf8"), { pr: options.pr, subdomain: options.subdomain });
-        writeFileSync(`${REPO}${source.rendered}`, rendered);
-        writtenPaths.push(source.rendered);
+        const raw = readFileSync(sourcePath, "utf8");
+        const rendered = renderConfig(source.id === "mcp" ? stripLegacySiteShots(raw) : raw, { pr: options.pr, subdomain: options.subdomain });
         problems.push(...renderedProblems(rendered, source.kind, { pr: options.pr, deny }));
         problems.push(...deployKeyProblems(rendered, source.kind));
+        if (problems.length === 0) {
+          writeFileSync(`${REPO}${source.rendered}`, rendered);
+          writtenPaths.push(source.rendered);
+        }
       }
     } else {
       const renderedPath = `${REPO}${source.rendered}`;

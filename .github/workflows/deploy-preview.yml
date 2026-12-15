@@ -127,15 +127,6 @@ jobs:
           echo "PR=$pr" >> "$GITHUB_ENV"
           git fetch --no-tags --quiet origin "$HEAD_SHA"
 
-      # Main's policy compares Git objects as data. The previous preview
-      # deployment is an incremental build base, never the shared-code base.
-      - name: Plan Durable Object isolation
-        if: ${{ steps.pr.outputs.has_pr == 'true' }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
-            | node scripts/preview-do-route.mjs "$(git rev-parse HEAD)" "$HEAD_SHA" "$GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Record when the job started and when the commit was made
         id: times
         if: ${{ steps.pr.outputs.has_pr == 'true' }}
@@ -209,9 +200,10 @@ jobs:
       PREVIEW_STARTED_AT: ${{ needs.resolve.outputs.started_at }}
       PREVIEW_PUSHED_AT: ${{ needs.resolve.outputs.pushed_at }}
     steps:
-      # Main: every script this job runs.
+      # Main: every script this job runs. Include the trusted host revision.
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       # The branch, as data only: its configs are read as text and its Convex functions are bundled by main's CLI.
@@ -306,6 +298,19 @@ jobs:
           PREVIEW_R2_API_TOKEN: ${{ secrets.PREVIEW_R2_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
         run: node packages/sandbox/src/cleanup.mjs delete "$PR"
+
+      # The candidate commit is read as Git data only. Main supplies the classifier,
+      # service identity and authorized per-PR binding, never the preview artifact.
+      - name: Plan Durable Object isolation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "$HEAD_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
+            | node scripts/preview-do-route.mjs >> "$GITHUB_STEP_SUMMARY"
 
       # An incomplete preview can still need additional namespaces. A recreated
       # preview needs a fresh budget even if an inventory read still sees its old classes.

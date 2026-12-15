@@ -1,25 +1,84 @@
 import { pathToFileURL } from "node:url";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { classifyDurableObjectChanges } from "./preview-do-scope.mjs";
 import { resolvePreviewRoute } from "../packages/sandbox/src/routing.mjs";
+import { poolConfig, provisionLocal } from "../packages/sandbox/src/pool/config.mjs";
+import { POOL_BINDINGS } from "../packages/sandbox/src/pool/registry.mjs";
+
+const HOST = "context-preview-pool";
+const REPO = "Supa-Media/context";
 
 export function previewNamespacePlan({ pull, head, repository, classification }) {
-  // The deployment has no verified shared host. Keep this adapter free of
-  // branch-controlled inputs claiming that a host passed isolation checks.
   return resolvePreviewRoute({ pull, headSha: head, repository, classification });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [base, head, repository] = process.argv.slice(2);
-  const pull = JSON.parse(readFileSync(0, "utf8"));
-  const eligible = previewNamespacePlan({ pull, head, repository });
-  if (eligible.mode === "skip") {
-    console.log("Skip: the build no longer matches the open pull request.");
-    process.exitCode = 1;
-  } else {
-    const classification = classifyDurableObjectChanges({ base, head });
-    const route = previewNamespacePlan({ pull, head, repository, classification });
-    console.log(`Durable Object namespace mode: ${route.mode}.`);
-    console.log(classification.isolated ? "Isolation required by the code comparison." : "Code comparison passed. Shared hosting still requires verified isolation.");
+// Read only the fixed Worker's control-plane settings. No URL, binding or
+// attestation from the build or its PR description participates in selection.
+export function poolRevision(host) {
+  const bindings = host?.bindings;
+  if (!Array.isArray(bindings) || bindings.length !== POOL_BINDINGS.length + 2) return null;
+  const revision = bindings.find(b => b.type === "plain_text" && b.name === "POOL_REVISION")?.text;
+  if (!/^[a-f0-9]{40}$/.test(revision ?? "")) return null;
+  for (const name of ["REGISTRY", ...POOL_BINDINGS]) {
+    if (!bindings.some(b => b.name === name && b.type === "durable_object_namespace" &&
+        (!b.script_name || b.script_name === HOST) && !b.environment)) return null;
   }
+  return revision;
 }
+
+export function routeDeployment({ pull, head, repository, host, existing, trustedRevision, classify = classifyDurableObjectChanges }) {
+  const gate = previewNamespacePlan({ pull, head, repository });
+  if (gate.mode === "skip" || repository !== REPO) return { mode: "skip", reason: "Stale or foreign build" };
+  const previouslyShared = existing?.bindings?.some(b => b.name === "PREVIEW_POOL" && b.type === "service" && b.service === HOST);
+  const converted = existing?.bindings?.some(b => b.type === "plain_text" && b.name === "POOL_CONVERTED" && b.text === "v1");
+  // Never strand data that a gateway already keeps in its own namespaces.
+  if (existing !== null && !previouslyShared) return { ...gate, provision: Boolean(converted) };
+  const deployedSha = poolRevision(host);
+  if (!deployedSha || trustedRevision !== deployedSha) return { ...gate, provision: Boolean(previouslyShared) };
+  const classification = classify({ deployedSha, head });
+  const route = resolvePreviewRoute({
+    pull, headSha: head, repository, classification,
+    sharedAttestation: {
+      target: "disposable-preview-pool", repository, pullRequest: pull.number, headSha: head, isolationVerified: true,
+    },
+  });
+  return { ...route, provision: Boolean(previouslyShared && route.mode === "isolated") };
+}
+
+async function settings(name, env) {
+  const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CLOUDFLARE_ACCOUNT_ID +
+    "/workers/scripts/" + name + "/settings", {
+    headers: { Authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN }, redirect: "error", signal: AbortSignal.timeout(20000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Cannot determine preview binding state, HTTP " + response.status);
+  const result = await response.json();
+  if (!result.success || !Array.isArray(result.result?.bindings)) throw new Error("Incomplete preview binding state");
+  return result.result;
+}
+
+async function main(env) {
+  const pull = JSON.parse(readFileSync(0, "utf8"));
+  const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
+  if (repository !== REPO || String(pull.number) !== pr ||
+      previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
+  const existing = await settings("context-mcp-pr" + pr, env);
+  const host = await settings(HOST, env).catch(() => null);
+  const revision = poolRevision(host);
+  let trustedRevision;
+  if (revision) {
+    try {
+      execFileSync("git", ["merge-base", "--is-ancestor", revision, "HEAD"], { stdio: "ignore" });
+      trustedRevision = revision;
+    } catch { /* A deployment outside trusted history cannot supply the pool. */ }
+  }
+  const route = routeDeployment({ pull, head, repository, existing, host, trustedRevision });
+  const file = "apps/mcp/wrangler.preview.toml";
+  if (route.mode === "shared") writeFileSync(file, poolConfig(readFileSync(file, "utf8"), pr));
+  if (route.provision) writeFileSync(file, provisionLocal(readFileSync(file, "utf8"), pr));
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_GATEWAY_POOL=" + (route.mode === "shared" ? "yes" : "no") + "\n");
+  console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main(process.env);

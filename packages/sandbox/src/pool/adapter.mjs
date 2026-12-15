@@ -1,0 +1,30 @@
+import { POOL_BINDINGS } from "./registry.mjs";
+
+// This adapter runs on the branch. It grants no access. Only the service
+// binding's platform-supplied props identify the caller to the trusted host.
+export function scopedEnv(env) {
+  if (!env.PREVIEW_POOL) throw new Error("Missing preview pool binding");
+  const scoped = Object.create(Object.getPrototypeOf(env), Object.getOwnPropertyDescriptors(env));
+  for (const binding of POOL_BINDINGS) {
+    scoped[binding] = {
+      idFromName(name) {
+        if (typeof name !== "string" || !name.length) throw new TypeError("Expected a named preview object");
+        return name;
+      },
+      get(name) {
+        return {
+          fetch(input, init) {
+            const request = input instanceof Request && !init ? input : new Request(input, init);
+            return env.PREVIEW_POOL.forward(binding, name, request);
+          },
+        };
+      },
+    };
+  }
+  return scoped;
+}
+
+export function wrap(worker) {
+  return Object.fromEntries(Object.entries(worker).map(([key, fn]) =>
+    [key, (event, env, ctx) => fn.call(worker, event, env.PREVIEW_POOL ? scopedEnv(env) : env, ctx)]));
+}

@@ -15,6 +15,7 @@
  * Tests: `node --test packages/sandbox/src/namespaces.test.mjs`.
  */
 import { pathToFileURL } from "node:url";
+import { POOL_BINDINGS } from "./pool/registry.mjs";
 import { cloudflareApi, workerPullRequest } from "./cleanup.mjs";
 
 /** Cloudflare's per-account limit on Durable Object classes (Workers Paid). */
@@ -48,9 +49,9 @@ export function summarize(namespaces) {
 /**
  * Whether pull request `n`'s remaining preview budget fits above the reserve.
  */
-export function headroomFor(summary, n, { recreate = false } = {}) {
+export function headroomFor(summary, n, { recreate = false, shared = false } = {}) {
   const existing = recreate ? 0 : (summary.byPullRequest.get(String(n)) ?? 0);
-  const needed = Math.max(0, PREVIEW_NAMESPACES - existing);
+  const needed = Math.max(0, PREVIEW_NAMESPACES - (shared ? POOL_BINDINGS.length : 0) - existing);
   return { ok: needed === 0 || summary.free - needed >= RESERVED_NAMESPACES, needed, existing };
 }
 
@@ -74,7 +75,7 @@ async function main(argv) {
     if (!/^[1-9][0-9]{0,6}$/.test(value ?? "") || argv.length > 3 || (flag && flag !== "--recreate")) {
       throw new Error("usage: namespaces.mjs check <pull request number> [--recreate]");
     }
-    const { ok, needed } = headroomFor(summary, value, { recreate: flag === "--recreate" });
+    const { ok, needed } = headroomFor(summary, value, { recreate: flag === "--recreate", shared: env.PREVIEW_GATEWAY_POOL === "yes" });
     if (ok) return;
     console.error(
       `::error::No room for this preview: it needs ${needed} Durable Object namespaces and only ${summary.free} of ${NAMESPACE_LIMIT} are free ` +

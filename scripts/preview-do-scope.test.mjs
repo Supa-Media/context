@@ -27,20 +27,39 @@ test("only a proven unchanged Durable Object graph may use shared objects", (t) 
   put("packages/shared/inner.cjs", 'module.exports = require("./state.json");\n');
   put("packages/shared/state.json", "{}\n");
   put("apps/mcp/src/http.js", "export default 1;\n");
-  const base = commit();
+  const deployedSha = commit();
   const changed = (path, source) => {
-    git("checkout", "--detach", "-q", base);
+    git("checkout", "--detach", "-q", deployedSha);
     if (source === null) rmSync(join(root, path));
     else put(path, source);
-    return classifyDurableObjectChanges({ root, base, head: commit() });
+    return classifyDurableObjectChanges({ root, deployedSha, head: commit() });
   };
 
-  assert.equal(changed("apps/mcp/src/http.js", "export default 2;\n").isolated, false);
+  assert.equal(changed("apps/mcp/src/http.js", "export default 2;\n").isolated, true);
   assert.equal(changed("apps/mobile/App.tsx", "export default 2;\n").isolated, false);
   assert.equal(changed("packages/shared/state.json", '{"schema":2}\n').isolated, true);
   assert.equal(changed("packages/shared/state.json", null).isolated, true);
+  assert.equal(changed("apps/mcp/wrangler.toml", 'main = "src/index.js"\n[[durable_objects.bindings]]\nname = "STORE"\nclass_name = "WorkspaceStore"\n').isolated, true);
   assert.equal(changed("apps/mcp/tsconfig.json", "{}\n").isolated, true);
   assert.equal(changed("packages/emulators/src/worker.mjs", "export class Emulators {}\n").isolated, true);
   assert.equal(changed("apps/mcp/src/workspaceStore.js", "export const WorkspaceStore = import(path);\n").isolated, true);
-  assert.equal(classifyDurableObjectChanges({ root, base, head: "f".repeat(40) }).isolated, true);
+  assert.equal(classifyDurableObjectChanges({ root, deployedSha, head: "f".repeat(40) }).isolated, true);
+  assert.equal(classifyDurableObjectChanges({ root, base: deployedSha, head: deployedSha }).isolated, true);
+
+  git("checkout", "--detach", "-q", deployedSha);
+  put("apps/mcp/src/http.js", 'export const load = (path) => import(path);\n');
+  const unknown = commit();
+  assert.equal(classifyDurableObjectChanges({ root, deployedSha: unknown, head: unknown }).isolated, true);
+  put("apps/mobile/App.tsx", "export default 2;\n");
+  assert.equal(classifyDurableObjectChanges({ root, deployedSha: unknown, head: commit() }).isolated, true);
+
+  git("checkout", "--detach", "-q", deployedSha);
+  put("apps/mcp/src/http.js", 'export const load = () => import(`../../../packages/shared/state.json`);\n');
+  const newerMain = commit();
+  put("apps/mobile/App.tsx", "export default 2;\n");
+  const uiHead = commit();
+  assert.equal(classifyDurableObjectChanges({ root, deployedSha: newerMain, head: uiHead }).isolated, false);
+  assert.deepEqual(classifyDurableObjectChanges({ root, deployedSha, head: uiHead }).matched, ["apps/mcp/src/http.js"]);
+  put("packages/shared/state.json", '{"schema":2}\n');
+  assert.deepEqual(classifyDurableObjectChanges({ root, deployedSha: newerMain, head: commit() }).matched, ["packages/shared/state.json"]);
 });

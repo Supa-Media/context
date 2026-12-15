@@ -19,22 +19,15 @@ and the code. "Checked on every preview" means the deploy's smoke test
 
 ## Durable Object namespace routing
 
-The trusted Preview workflow compares the exact PR build commit with the main
-revision it checked out. Changes to Durable Object code, imported code,
-bindings, and migrations require per-PR namespaces. A comparison that cannot
-establish equivalence also requires per-PR namespaces.
+The private Worker `context-preview-pool` runs four gateway classes that only need their own storage. Live tickets, Gmail push bookkeeping, the search-quality key and the search test set each have one shared namespace. A fifth namespace records which objects belong to each PR. The preview host has no public URL, secrets, staging services or access to workspace storage.
 
-The deployment currently uses isolated namespaces for every preview. The planned
-shared route needs a separately provisioned preview host with verified per-PR
-isolation. Any staging reads need a narrowly scoped interface enforced outside
-the preview Worker. A Durable Object binding into staging would run with the
-staging host's bindings and secrets, so preview deployment continues to refuse
-it.
+The trusted deployment reads the host revision and bindings from Cloudflare. Main must contain the deployment commit. The classifier compares both Git trees, following gateway imports and checking schemas, builds, bindings and migrations. A fresh UI-only preview uses the pool when the graph is unchanged. Unknown inputs, a missing host or changed object code use dedicated namespaces. Existing dedicated previews stay dedicated. If a pooled gateway needs isolation, a new migration provisions its missing classes. That transition starts the four local stores empty. It does not copy the old records or delete the PR.
 
-The capacity preflight budgets remaining namespaces for each PR, including
-partially deployed previews, and preserves headroom for production and staging
-when allocation is needed. It observes current inventory at the time of the
-check.
+The branch gets a service binding whose platform-supplied props identify its PR. The host accepts only four named operations on tenant-scoped objects. The registry checks the public GitHub PR daily. After confirmed closure it revokes admission and purges the recorded objects in bounded batches, preserving revocation markers. An outage delays deletion. Reopening a purged PR cannot restore those records. The staging screenshot service is omitted from previews. Live screenshot integrations require a preview-local replacement.
+
+The host workflow publishes from trusted main only. Run it again on main after reviewing a dependency change before relying on shared routing for that revision. The existing preview budget of 20 namespaces falls to 16 for the shared route, plus five once for the host. The emulator, six environment-dependent or externally bound gateway classes and the Tex Worker still use separate namespaces per PR. This first increment does not yet solve the full capacity problem.
+
+Run `node scripts/preview-pool-workerd.mjs` after installing workspace dependencies to exercise the service boundary in workerd. Local checks do not establish that Cloudflare accepted the release. Check the deployment summary, the actual service binding, and the account inventory before reporting hosted savings.
 
 ## How to use one
 
@@ -155,7 +148,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Search by meaning (the workspace object's index, Workers AI embeddings) | Checked on every preview |
 | Web search, maps | Same keys as staging |
 | Kept out of search: the router on a preview (`*.workers.dev`, `*.preview.context.lc`) and on staging answers `/robots.txt` with `Disallow: /` and puts `X-Robots-Tag: noindex` on every answer | `infra/router/src/icons.ts` `isNonProductionHost`, held by `icons.test.ts` |
-| Room for a new preview: a first deploy needs about 20 free Durable Object namespaces above 20 kept for production and staging, or it stops before any Worker deploys | `packages/sandbox/src/namespaces.mjs check`; the sweep logs the count (`namespaces.mjs count`) |
+| Room for a new preview: a first deploy budgets 16 or 20 free Durable Object namespaces above 20 kept for production and staging, or it stops before any Worker deploys | `packages/sandbox/src/namespaces.mjs check`; the sweep logs the count (`namespaces.mjs count`) |
 | Teardown: Workers, Workflows, Durable Objects, Convex deployment, emptied buckets, search databases, indexes and scoped R2 tokens, each checked gone | `packages/sandbox/src/teardown.mjs` `verifyGone`; a leftover fails the cleanup run |
 | A pull request that merges while its preview deploys is not torn down under that run: the cleanup sweep skips a closed pull request whose deploy run is still going, and that run's last step deletes the preview, even when cancelled. Deleting its Workers mid-run failed the run on a service binding (Cloudflare code 10143). A run that finds its pull request closed (before the first Worker, and again before the seed) skips the rest of the deploy and ends green | `packages/sandbox/src/cleanup.mjs` `deployingPullRequests`; `packages/sandbox/src/still-open.mjs`; the daily sweep is the backstop |
 
