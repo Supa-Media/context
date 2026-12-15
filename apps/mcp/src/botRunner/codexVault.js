@@ -3,6 +3,23 @@
 import { changeEntry, listMeta, newEntryId, readSecret, writeEntry } from "../vault/entries.js";
 import shared from "../../../../packages/shared/src/botRunner.cjs";
 
+// Identify the gateway doing discovery on behalf of the pinned Codex runner.
+const cliVersion = "0.177.4";
+function discoveryHeaders(token, account) {
+  return {
+    Authorization: "Bearer " + token,
+    "ChatGPT-Account-Id": account,
+    "User-Agent": `Context-Bot-Runner/1.0 (Codex CLI ${cliVersion})`,
+    Accept: "application/json",
+  };
+}
+
+function lookupFailure(stage, response) {
+  const detail = response.headers?.get("cf-mitigated") === "challenge" ? ", browser challenge"
+    : response.headers?.get("content-type")?.includes("text/html") ? ", HTML response" : "";
+  return `ChatGPT ${stage} lookup failed (HTTP ${response.status}${detail}).`;
+}
+
 const key = (store) => [store, store.encryptionKey, store.actor.workspaceId];
 const valid = (s) => typeof s === "string" && /^[!-~]{16,16384}$/.test(s);
 export async function connection(store, bot) {
@@ -95,9 +112,9 @@ export async function openCodex(store, bot, fetcher = fetch, report = () => {}) 
   // memberships outside the box. Refuse origins our outbound policy cannot serve.
   const check = await fetcher("https://chatgpt.com/backend-api/wham/accounts/check", {
     redirect: "manual", signal: AbortSignal.timeout(10000),
-    headers: { Authorization: "Bearer " + token, "ChatGPT-Account-Id": old.account_id },
+    headers: discoveryHeaders(token, old.account_id),
   });
-  if (!check.ok) return unavailable(`ChatGPT workspace lookup failed (HTTP ${check.status}).`);
+  if (!check.ok) return unavailable(lookupFailure("workspace", check));
   const { accounts } = await check.json();
   const matches = Array.isArray(accounts) ? accounts.filter((a) => a?.id === old.account_id) : [];
   if (matches.length !== 1 || matches[0].is_deactivated)
@@ -112,13 +129,18 @@ export async function openCodex(store, bot, fetcher = fetch, report = () => {}) 
 }
 
 export async function availableModels(auth, fetcher = fetch, report = () => {}) {
-  const response = await fetcher("https://chatgpt.com/backend-api/codex/models?client_version=0.177.4", {
+  const response = await fetcher(`https://chatgpt.com/backend-api/codex/models?client_version=${cliVersion}`, {
     redirect: "manual",
     signal: AbortSignal.timeout(12000),
-    headers: { Authorization: "Bearer " + auth.token, "ChatGPT-Account-Id": auth.codexAccount, ...(auth.route === "NO_CONSTRAINT" ? {} : {"x-openai-account-routing-override":auth.route}) },
+    headers: {
+      ...discoveryHeaders(auth.token, auth.codexAccount),
+      originator: "context_bot_runner",
+      version: cliVersion,
+      ...(auth.route === "NO_CONSTRAINT" ? {} : { "x-openai-account-routing-override": auth.route }),
+    },
   });
   if (!response.ok) {
-    report(`ChatGPT model lookup failed (HTTP ${response.status}).`);
+    report(lookupFailure("model", response));
     return [];
   }
   const { models } = await response.json();
