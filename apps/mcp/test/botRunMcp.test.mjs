@@ -605,3 +605,44 @@ test("new Google bot creation is owner-only, paused and cannot overwrite a card"
   store.actor.helper=true;
   assert.equal((await call({...ask,bot:"second",name:"Second"})).isError,true);
 });
+
+test("migration holds old mail, checks webhooks without waking and restores the same paused card",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,4).toString("base64")}};
+  const path="bots/nora/ledger/about.md",bot="ledger",harness="antigravity",model="example-model";
+  const original=CARD.replace("runs_on: cloudflare","reach: mail\nworks_in: []\npaused: true\nhelper_limit: 3\ndaily_limit: 7")+"Keep existing memory.\n";
+  await store.put(path,original);
+  let hooked=true;
+  store.botHooks=async({action})=>{
+    if(action==="carried")return {bot:null};
+    assert.equal(action,"list");
+    return {hooks:hooked?[{bot}]:[]};
+  };
+  store.env.BOT_RUNNER.fetch=async(url,{body})=>{
+    if(url.endsWith("/status"))return Response.json({state:"idle"});
+    if(url.endsWith("/next-run"))return Response.json({ok:true});
+    return Response.json({state:"connected",data:"sample",models:[{id:model,label:"Sample"}],quota:[]});
+  };
+  const ask=async data=>{
+    const result=await call({bot,harness,...data});
+    assert.equal(result.isError,undefined,said(result));
+    return answer(result);
+  };
+  await ask({op:"login-finish",loginId:"e".repeat(32)});
+  const {testId,revision}=await ask({op:"test",model});
+  await ask({op:"switch",testId,revision});
+  let status=await ask({op:"status"});
+  assert.equal(status.webhook,"present");
+  assert.ok(status.directMailSince);
+  assert.equal(status.paused,true);
+  assert.equal((await call({bot,harness,op:"resume",revision:status.revision})).isError,true);
+  hooked=false;
+  await ask({op:"resume",revision:status.revision});
+  status=await ask({op:"status"});
+  assert.equal(status.paused,false);
+  await ask({op:"pause",revision:status.revision});
+  status=await ask({op:"status"});
+  await ask({op:"restore-paused",revision:status.revision});
+  assert.equal(await (await store.get(path)).text(),original);
+});

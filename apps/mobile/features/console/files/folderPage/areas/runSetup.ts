@@ -57,7 +57,7 @@ export interface RunKey {
   readonly ends: string | null;
 }
 /** The gateway's `status` answer: `on: false` while the runner is off for this reader, and nothing new is drawn. */
-export type RunStatus = { readonly on: false } | { readonly on: true; readonly manual?: true; readonly run: RunNow; readonly key: RunKey };
+export type RunStatus = { readonly on: false } | { readonly on: true; readonly manual?: true; readonly active?: {harness:string;model:string}; readonly run: RunNow; readonly key: RunKey };
 
 /** The harness a card's app runs, where the card names none: a Grok bot is Grok, not Claude Code. */
 const APP_HARNESS: Readonly<Record<string, Harness>> = { grok: "grok", hermes: "hermes" };
@@ -84,8 +84,8 @@ export function environmentOfCard(props: Record<string, unknown> | null | undefi
 }
 
 /** Whether v1 can start `harness` on Cloudflare. */
-export const cloudAllowed = (harness: Harness) => harness === "antigravity" || CLOUD_HARNESSES.includes(harness);
-export const CLOUD_ONLY_WORDS = "Context runs Claude Code and Codex";
+export const cloudAllowed = (harness: Harness) => CLOUD_HARNESSES.includes(harness);
+export const CLOUD_ONLY_WORDS = "Context runs Claude Code, Codex and Google Antigravity";
 
 /** The billings that can pay for a model's provider. */
 export function billingsFor(model: string): Billing[] {

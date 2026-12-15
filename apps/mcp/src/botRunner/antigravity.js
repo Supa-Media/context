@@ -38,6 +38,7 @@ const fields = {
   "restore-account": ["revision", "accountRef"],
   pause: ["revision"],
   resume: ["revision"],
+  "restore-paused": ["revision"],
 };
 export const isGoogle = (a) =>
   a.harness === "antigravity" ||
@@ -210,6 +211,9 @@ export async function googleAct(ask, store, session, env, card, person) {
       health: status?.health ?? null,
       webhook: await hookState(store, bot),
       directMailSince: p.direct_mail_since,
+      canRestorePaused: entries.some(
+        (e) => e.meta.antigravity.migration?.path === card.path,
+      ),
       previousAccount: p.previous_antigravity_account,
       previousModel: p.previous_antigravity_model,
       codexModel: p.codex_model,
@@ -300,6 +304,27 @@ export async function googleAct(ask, store, session, env, card, person) {
         : {}),
     });
   }
+  if (op === "restore-paused") {
+    const saved = entries.find(
+      (e) => e.meta.antigravity.migration?.path === card.path,
+    )?.meta.antigravity.migration;
+    if (
+      !saved ||
+      current.harness !== "antigravity" ||
+      p.paused !== "true" ||
+      !p.direct_mail_since
+    )
+      return stale();
+    const state = await callRunner(env, "/status", where);
+    if (
+      !state ||
+      state.status !== 200 ||
+      state.state !== "idle" ||
+      state.active
+    )
+      return refuse("Wait for an idle runner before restoring.");
+    return write({ ...saved.settings, paused: "true" });
+  }
   if (op === "pause" || op === "resume") {
     if (!managed) return refuse("Finish managed setup first.");
     if (
@@ -312,6 +337,10 @@ export async function googleAct(ask, store, session, env, card, person) {
   }
   if (!entry) return refuse("Connect Google Antigravity first.");
   if (op === "disconnect") {
+    if (account.migration && p.direct_mail_since)
+      return refuse(
+        "Restore the original paused configuration before deleting its backup.",
+      );
     if (
       p.antigravity_account === account.ref &&
       current.harness === "antigravity"
@@ -331,7 +360,26 @@ export async function googleAct(ask, store, session, env, card, person) {
       probe.until <= Date.now()
     )
       return stale();
-    if (!(await updateAccount(store, entry, auth, {}))) return stale();
+    const before = [
+      "harness",
+      "billing",
+      "model",
+      "runs_on",
+      "direct_mail_since",
+      "antigravity_account",
+      "previous_antigravity_account",
+      "previous_antigravity_model",
+    ];
+    const migration = !managed
+      ? {
+          path: card.path,
+          settings: Object.fromEntries(before.map((k) => [k, p[k] ?? null])),
+        }
+      : undefined;
+    if (
+      !(await updateAccount(store, entry, auth, migration ? { migration } : {}))
+    )
+      return stale();
     const changes = {
       runs_on: "cloudflare",
       harness: "antigravity",
@@ -363,10 +411,21 @@ export async function googleAct(ask, store, session, env, card, person) {
     ...auth,
     model,
   });
-  if (result?.state !== "connected")
+  if (result?.state !== "connected") {
+    if (result?.stage === "unavailable")
+      return refuse(
+        "Google did not list this exact model. Refresh models and choose again.",
+      );
+    if (result?.stage === "exhausted")
+      return refuse(
+        "Subscription quota is exhausted. No paid credits were used.",
+      );
+    if (result?.stage === "account")
+      return refuse("Google sign-in expired. Reconnect to verify the account.");
     return refuse(
       "Google could not verify this account, quota or model. Setup is unchanged.",
     );
+  }
   const { models, quota, data } = result;
   const probe =
     op === "test"

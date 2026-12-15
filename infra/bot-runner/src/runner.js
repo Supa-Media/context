@@ -40,7 +40,7 @@ import {
   statusOf,
   usageCost,
 } from "./ledger.js";
-import { agyAction, restoreProfile } from "./agy-box.js";
+import { agyAction, prepareGoogle } from "./agy-box.js";
 import { CODEX, CODEX_INBOX, codexSetup, deviceCode } from "./codex.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
@@ -366,7 +366,7 @@ export class BotRunner extends DurableObject {
       } catch {
         // Node still trusts the intercepts through NODE_EXTRA_CA_CERTS.
       }
-      if (google && !await restoreProfile(container,run.profile)) throw Error("Restore failed");
+      if (google && !await prepareGoogle(container,run.profile,run.model)) throw Error("Restore failed");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       await process.exitCode;
     } catch {

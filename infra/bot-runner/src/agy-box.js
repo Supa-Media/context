@@ -27,6 +27,16 @@ export async function restoreProfile(box, { key, data }) {
   );
   return restored === "ready";
 }
+export async function prepareGoogle(box, profile, model) {
+  if (!(await restoreProfile(box, profile))) return false;
+  const models = agyModels(await run(box, "timeout 20 agy models"));
+  if (!models.some((row) => row.id === model)) return false;
+  const groups = agyQuota(await run(box, "timeout 20 agy usage --json"));
+  return (
+    groups.length > 0 &&
+    groups.every((g) => g.buckets.every((b) => b.remaining > 0))
+  );
+}
 async function discover(box, key, model) {
   if (
     !(await run(

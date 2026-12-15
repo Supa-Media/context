@@ -17,6 +17,7 @@ type GoogleAnswer = Omit<SetupAnswer, "models"> & {
   accounts?: { accountRef: string; createdAt: number }[];
   configuredAccount?: string;
   paused?: boolean;
+  canRestorePaused?: boolean;
   quota?: { buckets: { window: string; remaining: number }[] }[];
 };
 export function GoogleSetup({
@@ -77,7 +78,8 @@ export function GoogleSetup({
       setTest(answer);
       return;
     }
-    if (op === "switch" && answer.current) onSaved(answer.current);
+    if ((op === "switch" || op === "restore-paused") && answer.current)
+      onSaved(answer.current);
     if (op === "status") {
       setInfo(answer);
       select(
@@ -119,9 +121,7 @@ export function GoogleSetup({
   const revision = info.revision ?? "";
   return (
     <View style={{ gap: space.x3 }} testID="google-setup">
-      <Text variant="body" style={{ fontWeight: "600" }}>
-        Google Antigravity
-      </Text>
+      <Text variant="body">Google Antigravity</Text>
       <Note>Uses your Google subscription. AI credit overages are off.</Note>
       {info.active ? (
         <Note>
@@ -194,7 +194,7 @@ export function GoogleSetup({
         <>
           {info.quota?.map((group, index) => (
             <Note key={index}>
-              Plan group {index + 1} ·
+              Plan group {index + 1} ·{" "}
               {group.buckets
                 .map(
                   (b) =>
@@ -264,6 +264,12 @@ export function GoogleSetup({
           {info.configuredAccount !== accountRef ||
           info.current?.harness !== "antigravity" ? (
             <TextLink label="Disconnect" onPress={() => setConfirm(true)} />
+          ) : null}
+          {info.paused && info.configuredAccount && info.canRestorePaused ? (
+            <TextLink
+              label="Restore original paused setup"
+              onPress={() => void act("restore-paused", { revision })}
+            />
           ) : null}
           {info.current?.harness === "antigravity" && info.configuredAccount ? (
             <TextLink

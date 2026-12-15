@@ -23,7 +23,7 @@ const RETRY_MAX_MS = 60 * 60 * 1000;
 /** A gateway skip that is a sign-in problem the person fixes, and the `why` it reads as. */
 export const SIGN_IN_SKIPS = { "no key": "no sign-in", "no grant": "no access", "not bound": "no access" };
 /** Skips that are no fault of the bot: they neither count as a failure nor clear one. */
-export const NEUTRAL_SKIPS = new Set(["off", "flag off", "self-hosted"]);
+export const NEUTRAL_SKIPS = new Set(["off", "flag off", "self-hosted", "paused"]);
 
 const WORDS = {
   "no sign-in": "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.",

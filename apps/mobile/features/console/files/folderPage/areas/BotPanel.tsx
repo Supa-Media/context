@@ -300,6 +300,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-kind">
             {kind}
           </Text>
+          {managed && (settings.harness==="antigravity" || live?.active?.harness==="antigravity") ? <>
+            {live?.active?<Text variant="treeMeta" style={styles.muted}>Running · {live.active.model}</Text>:null}
+            <Text variant="treeMeta" style={styles.muted}>Next run · {settings.model||"Choose a model"}</Text>
+          </>:null}
         </View>
         {back !== undefined ? null : (
           <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">

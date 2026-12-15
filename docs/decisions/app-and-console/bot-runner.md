@@ -317,3 +317,11 @@ price. A model listing proves discovery only. Check eligibility with a test.
 
 References include the official [CLI documentation](https://antigravity.google/docs/cli/headless/),
 [plans](https://antigravity.google/docs/plans/) and [terms](https://antigravity.google/terms/).
+
+For a paused direct-mail migration, use `status` with harness
+`antigravity` and check `webhook` before resuming. A present or unknown webhook
+blocks resume. The migration saves the prior runner settings and a mail cutoff.
+No webhook test is sent. To undo this migration, use `pause` with the status
+revision, wait for idle, then run `restore-paused` with a fresh revision and
+the same harness and bot. Verify that the card remains paused. Reconnect only
+if the original account is unavailable.

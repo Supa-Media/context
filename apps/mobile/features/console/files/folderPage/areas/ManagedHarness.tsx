@@ -61,13 +61,13 @@ export function ManagedHarness({
     return answer;
   }
 
-  async function read() {
+  async function read(force=false) {
     const status = await ask("status", { harness: "codex" }, "Checking account…");
     if (!status) return;
     setInfo(status);
     const saved = status.current ?? run;
     if (saved.harness !== run.harness || saved.model !== run.model) onSaved(saved);
-    if (!status.connected) return;
+    if (!status.connected || (!force && target==="antigravity")) return;
     const list = await ask("models", { harness: "codex" }, "Checking available models…");
     if (list?.models) {
       setModels(list.models);
@@ -183,6 +183,7 @@ export function ManagedHarness({
                 options={choices}
                 value={target}
                 onPick={(id) => {
+                  if(id==="codex" && target==="antigravity" && info.connected) void read(true);
                   pick(id);
                   setError("");
                   setTest(undefined);

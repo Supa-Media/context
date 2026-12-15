@@ -1,3 +1,5 @@
+import {runSettings} from "@context/shared/src/botRunner.cjs";
+import type {ManagedSetup,SetupAnswer} from "../console/files/folderPage/areas/useBotRunIO";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
@@ -96,10 +98,31 @@ if (typeof window !== "undefined") {
 }
 
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
+function setupFixture():ManagedSetup {
+ let current=runSettings(RUN.architect);
+ const active={harness:current.harness,model:current.model};
+ let model="";
+ return async a=>{
+   const info={revision:"demo",current,active};
+   if(a.harness!=="antigravity")return info;
+   if(a.op==="test"){
+     model=a.model??"";
+     return {...info,testId:"tested"};
+   }
+   if(a.op==="switch"){
+     current={...current,harness:"antigravity",model};
+     return {...info,current};
+   }
+   const models=["gemini-4-neon-high","fixture-unknown-42","claude-sonnet-5-5-low"].map(id=>({id,label:id}));
+   return {...info,accountRef:"saved",configuredAccount:current.harness==="antigravity"?"saved":undefined,models,
+     quota:[{buckets:[{remaining:0.78,window:"weekly"},{remaining:0.95,window:"5h"}]}]} as unknown as SetupAnswer;
+ };
+}
 function fakeRunIO(mail: Map<string, string>): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
+    ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
     mail: {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },

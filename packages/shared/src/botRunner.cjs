@@ -24,7 +24,7 @@
 const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
 const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
 /** What a Cloudflare run can start. */
-const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex"]);
+const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
 const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
 /** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
 const CLAUDE_SIGN_IN = BILLINGS[0];
