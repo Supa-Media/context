@@ -488,7 +488,7 @@ export class BotRunner extends DurableObject {
         await this.storage.setAlarm(retry ? now + retryMs(retries) : urgent ? now : Math.max(now, due));
       }
     });
-    log({ event: "run_end", spentUsd: spend.costUsd, exit });
+    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
     await this.checkHealth().catch(() => null);
   }
 

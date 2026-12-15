@@ -21,7 +21,17 @@ export async function sendCodex(env, request) {
   const name = "codex-transport:v1:" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
   const binding = env.BOT_RUNNER_DO;
   const stub = objectByName(binding, name);
-  return stub.fetch(new Request("http://transport" + url.pathname + url.search, request));
+  const compact = url.pathname.endsWith("/compact");
+  try {
+    const response = await stub.fetch(new Request("http://transport" + url.pathname + url.search, request));
+    if (!response.ok || compact) {
+      console.log(JSON.stringify({ worker: "bot-runner", event: "codex_response", compact, status: response.status }));
+    }
+    return response;
+  } catch (error) {
+    console.log(JSON.stringify({ worker: "bot-runner", event: "codex_transport_error", compact }));
+    throw error;
+  }
 }
 
 // Static source passed as the entrypoint. No interpolation of request data.
