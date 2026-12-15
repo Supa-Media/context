@@ -4,7 +4,7 @@ import { settingsSectionsFor } from "../features/console/settings/sections";
 
 const production = "https://mcp.context.lc/mcp";
 const staging = "https://mcp-staging.context.lc/mcp";
-const preview = "https://context-mcp-pr801.tenant.workers.dev/mcp";
+const preview = "https://context-mcp-pr801.fake-sub.workers.dev/mcp";
 const fixture = "http://localhost:8787/mcp";
 
 test.each([
@@ -18,7 +18,7 @@ test.each([
   [fixture, "supa", false],
   [fixture, "lumio", false],
   ["https://mcp.context.lc.example.org/mcp", "supa", false],
-  ["https://context-mcp-pr801.tenant.workers.dev.example.org/mcp", "lumio", false],
+  ["https://context-mcp-pr801.fake-sub.workers.dev.example.org/mcp", "lumio", false],
 ])("Organization visibility for %s in %s is %s", (endpoint, slug, expected) => {
   const enabled = organizationVisible({ slug, kind: "shared", role: "editor" }, endpoint, false, false);
   expect(settingsSectionsFor("shared", { organization: enabled }).some(({ key }) => key === "organization")).toBe(expected);
