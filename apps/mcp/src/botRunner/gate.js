@@ -119,6 +119,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
+  if (runSettings(card.props).harness === "antigravity") return end("antigravity unavailable");
   if (card.props?.runs_on === "cloudflare" && card.props.harness === "codex" && !runsOnCloudflare(card.props)) return end("codex unavailable");
   if (!runsOnCloudflare(card.props)) return end("self-hosted");
   // A runner from before injection would put the credentials in the container's environment: it starts nothing.

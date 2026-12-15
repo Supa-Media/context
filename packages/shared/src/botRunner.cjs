@@ -22,7 +22,7 @@
  */
 
 const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
-const HARNESSES = Object.freeze(["claude-code", "codex", "opencode", "deepseek-cli", "hermes", "grok"]);
+const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
 /** What a Cloudflare run can start. */
 const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex"]);
 const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
@@ -62,7 +62,7 @@ const MODELS = Object.freeze([
 ]);
 const DEFAULT_MODEL = { openai: "gpt-5.4", anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash" };
 
-const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
+const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", codex: "Codex", antigravity: "Google Antigravity", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
 const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key" });
 const PLAN_LABEL = Object.freeze({ pro: "Claude Pro", "max-5x": "Claude Max 5x", "max-20x": "Claude Max 20x" });
 
@@ -108,8 +108,8 @@ function runSettings(props) {
   const billing = oneOf(BILLINGS, p.billing, "subscription");
   const provider = harness === "codex" ? "openai" : providerOf(billing);
   const named = modelOf(p.model);
-  const model = named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
-  const plan = harness !== "codex" && billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
+  const model = harness === "antigravity" ? (typeof p.model === "string" ? p.model : "") : named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
+  const plan = harness === "claude-code" && billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
   const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
   const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
@@ -119,6 +119,13 @@ function runSettings(props) {
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
 function runsOnCloudflare(props) {
   const settings = runSettings(props);
+  // Never send a new client or a malformed harness through the Claude default.
+  if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
+  if (settings.harness === "antigravity") {
+    return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
+      /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
+      /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+  }
   if (settings.harness === "codex" && (props.billing !== "subscription" || props.model !== settings.model)) return false;
   return settings.runsOn === "cloudflare" && CLOUD_HARNESSES.includes(settings.harness);
 }

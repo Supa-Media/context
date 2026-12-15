@@ -329,6 +329,7 @@ export class BotRunner extends DurableObject {
       // Nothing to run with: the mail stays in Context, and the bot reads it on its next run. A skip that is a fault
       // counts into its health (`health.js`); its person is told by mail.
       const skip = typeof answer?.skip === "string" ? answer.skip : null;
+      if (skip === "antigravity unavailable") return this.failedStart("Check Google Antigravity setup. Work is waiting.");
       if (skip === "codex unavailable") return this.failedStart("Reconnect ChatGPT or switch back to Claude Code. Work is waiting.");
       const neutral = NEUTRAL_SKIPS.has(skip);
       const failStreak = (await this.read("failStreak", 0)) + (neutral ? 0 : 1);

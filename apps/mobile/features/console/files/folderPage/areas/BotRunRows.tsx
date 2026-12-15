@@ -207,7 +207,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
     <>
       {id === "harness" ? (
         <>
-          <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
+          <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex" && each !== "antigravity").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
           {draft.runsOn === "cloudflare" && !cloudAllowed(draft.harness) ? <Note warn>{`${CLOUD_ONLY_WORDS}. Switch Runs on to Self-hosted first.`}</Note> : null}
         </>
       ) : null}
