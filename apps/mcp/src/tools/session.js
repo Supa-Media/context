@@ -520,6 +520,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     routed.workspaceId = target.workspaceId;
   }
 
+  if (params?.name === "project_authority" && !authorityPreviewEnabled(targetStore)) {
+    return toolError("unknown tool: project_authority");
+  }
+
   if (
     params?.name === "move_note" &&
     (args.source_context !== undefined || args.destination_context !== undefined)

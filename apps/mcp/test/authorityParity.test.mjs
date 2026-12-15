@@ -142,6 +142,7 @@ escalate_after: 30m
     );
   }
   return {
+    client,
     env,
     consoleCall,
     mcpCall,
@@ -230,7 +231,8 @@ test(
   },
 );
 
-test("a decision ID cannot reveal a review when its policy is hidden", { skip: !DatabaseSync }, async () => {
+test("a decision ID cannot reveal a review when its policy is hidden", { skip: !DatabaseSync }, async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const { consoleCall, mcpCall, viewer, hidePolicyFor } = fixture();
   await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
   const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
@@ -244,4 +246,22 @@ test("a decision ID cannot reveal a review when its policy is hidden", { skip: !
   assert.deepEqual(discovery.chart.rules, []);
   assert.deepEqual(discovery.reviews, []);
   assert.deepEqual(mcpAnswer(await mcpCall(chartArgs, viewer)), discovery);
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("review ledger failures log a sanitized diagnostic and preserve chart access", { skip: !DatabaseSync }, async (t) => {
+  const { client, consoleCall, viewer } = fixture();
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const originalRead = client.readDecision.bind(client);
+  client.readDecision = async (input) => {
+    if (input.decisionId === "chart") return originalRead(input);
+    throw new Error("private ledger details");
+  };
+  const warn = t.mock.method(console, "warn", () => {});
+  const discovery = await consoleAnswer(await consoleCall({ action: "chart" }, viewer));
+  assert.deepEqual(discovery.chart.rules, [{ ...gate, policyRevision: JSON.stringify([policy, "p1"]) }]);
+  assert.deepEqual(discovery.reviews, []);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)), [
+    [{ event: "authority_review_rule_failed" }],
+  ]);
 });

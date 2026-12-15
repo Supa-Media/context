@@ -34,7 +34,8 @@ function fixture() {
   return { tasks, attempts, options, store, session };
 }
 
-test("a bound runner queues one bounded background sweep and retries past a refusal", async () => {
+test("a bound runner queues one bounded background sweep and retries past a refusal", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const f = fixture();
   assert.equal(scheduleDecisionSweep(f.options), undefined);
   scheduleDecisionSweep(f.options);
@@ -42,6 +43,9 @@ test("a bound runner queues one bounded background sweep and retries past a refu
   assert.deepEqual(f.attempts, []);
   assert.equal(await f.tasks[0](), undefined);
   assert.deepEqual(f.attempts, ["one", "two", "three"]);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)), [
+    [{ event: "authority_runner_failed", operation: "retry_decision" }],
+  ]);
 });
 
 test("unbound, mismatched, helper, read-only or disabled requests schedule nothing", () => {
@@ -55,7 +59,8 @@ test("unbound, mismatched, helper, read-only or disabled requests schedule nothi
   assert.equal(f.tasks.length, 0);
 });
 
-test("review discovery uses the bound runner's chart scope and isolates failures", async () => {
+test("review discovery uses the bound runner's chart scope and isolates failures", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const f = fixture();
   const reviews = [{ id: "review", version: 1 }];
   let calls = 0;
@@ -70,4 +75,21 @@ test("review discovery uses the bound runner's chart scope and isolates failures
   assert.deepEqual(await decisionReviews({ ...f.options, bot: "different", read }), []);
   assert.deepEqual(await decisionReviews({ ...f.options, read: async () => { throw Error("unavailable"); } }), []);
   assert.equal(calls, 1);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)), [
+    [{ event: "authority_runner_failed", operation: "read_reviews" }],
+  ]);
+});
+
+test("an unavailable pending list emits a sanitized warning without rejecting check-in", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const f = fixture();
+  f.store.objectReading.client.pendingDecisions = async () => {
+    throw new Error("private storage details");
+  };
+  scheduleDecisionSweep(f.options);
+  await f.tasks[0]();
+  assert.deepEqual(f.attempts, []);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)), [
+    [{ event: "authority_runner_failed", operation: "list_pending" }],
+  ]);
 });

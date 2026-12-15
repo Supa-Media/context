@@ -46,6 +46,7 @@ invocation_logs = false
 crons = ["23 9 * * *"]
 
 [vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "supa"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
@@ -595,6 +596,7 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "lumio"
 # Bots on Cloudflare (infra/bot-runner), as in production.
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
@@ -763,6 +765,7 @@ name = "context-mcp-__PREVIEW__"
 workers_dev = true
 
 [env.preview.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "lumio"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.

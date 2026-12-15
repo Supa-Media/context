@@ -13,6 +13,10 @@ the pull request closes. Why it is built this way is in
 [preview-environments](./decisions/testing/preview-environments.md); this page
 is the catalog of how it differs from production.
 
+The project authority gateway preview is available in the seeded Lumio
+workspace. Alpha owns it, Beta edits it, and Gamma is a member. Maison Solenne
+is outside the pilot and can be used to check workspace isolation.
+
 Last checked 2026-11-20 (the Tex Worker's source, 2026-11-29) against the live account, the deploy and cleanup logs,
 and the code. "Checked on every preview" means the deploy's smoke test
 (`packages/sandbox/src/smoke.mjs`) proves it each push.
