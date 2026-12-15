@@ -31,7 +31,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
-import { runEdit, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
@@ -78,6 +78,36 @@ describe("the gateway's answers", () => {
       { op: "secret-remove", bot: "steve-jobs", environment: "web", host: "api.example.com" },
     ]);
   });
+});
+
+test("Setup shows an unfamiliar saved Codex model without substituting the local default", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-9.9-example" };
+  const { container } = await panel({ props, run: fakeIO(status("idle", 0)) });
+  expect(one("bot-run-value-model", container).textContent).toBe(props.model);
+  const card = runOfCard(props, "codex");
+  expect(runEdit(card, { batchMinutes: 30 })).toEqual({ changes: [["batch_minutes", "30"]] });
+  expect(runEdit(card, { model: "gpt-9.9-other" })).toHaveProperty("error");
+});
+
+test("Setup uses the saved server model for the heading and test while Claude finishes", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-5.4" };
+  const current = runSettings({ ...props, model: "gpt-6.3-astra" });
+  const tested: unknown[] = [];
+  const { container, writes } = await panel({ props, run: {
+    ...fakeIO(status("idle", 0)),
+    managed: async data => {
+      if (data.op === "status") return { revision: "r", connected: true, current, active: { harness: "claude-code", model: "claude-haiku-5-5" } };
+      if (data.op === "models") return { models: ["gpt-5.4", current.model] };
+      tested.push(data.model);
+      return { testId: "demo", revision: "r" };
+    },
+  } });
+  await press(one("bot-run-row-model", container));
+  expect(one("bot-run-value-model", container).textContent).toBe("GPT-6.3 Astra");
+  expect(container.textContent).toContain("Running now · Claude Haiku 5.5");
+  await press(one("managed-apply", container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
 });
 
 test("Setup keeps Claude active until a successful Codex test is applied", async () => {

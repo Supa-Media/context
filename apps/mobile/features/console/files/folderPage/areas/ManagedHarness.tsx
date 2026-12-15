@@ -63,11 +63,13 @@ export function ManagedHarness({
     const status = await ask("status", { harness: "codex" }, "Checking account…");
     if (!status) return;
     setInfo(status);
+    const saved = status.current ?? run;
+    if (saved.harness !== run.harness || saved.model !== run.model) onSaved(saved);
     if (!status.connected) return;
     const list = await ask("models", { harness: "codex" }, "Checking available models…");
     if (list?.models) {
       setModels(list.models);
-      select(list.models.includes(run.model) ? run.model : (list.models[0] ?? ""));
+      select(list.models.includes(saved.model) ? saved.model : (list.models[0] ?? ""));
     }
   }
   useEffect(() => {

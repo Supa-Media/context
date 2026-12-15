@@ -62,9 +62,17 @@ export type RunStatus = { readonly on: false } | { readonly on: true; readonly m
 /** The harness a card's app runs, where the card names none: a Grok bot is Grok, not Claude Code. */
 const APP_HARNESS: Readonly<Record<string, Harness>> = { grok: "grok", hermes: "hermes" };
 
+const unlistedCodex = (id: string) => /^gpt-[a-z0-9][a-z0-9.-]{0,59}$/.test(id) && !modelOf(id);
+
 /** The card's run settings, read with their defaults (`runSettings`), its harness from its app where it names none. */
 export function runOfCard(props: Record<string, unknown> | null | undefined, app: string): RunSettings {
   const settings = runSettings(props);
+  // The gateway can support newer Codex models than this app bundle.
+  // Preserve the saved ID for display without adding it to the local catalog.
+  const id = typeof props?.model === "string" ? props.model.trim() : "";
+  if (settings.runsOn === "cloudflare" && settings.harness === "codex" && unlistedCodex(id)) {
+    return { ...settings, model: id };
+  }
   const said = typeof props?.harness === "string" && props.harness.trim() !== "";
   return said ? settings : { ...settings, harness: APP_HARNESS[app.trim().toLowerCase()] ?? settings.harness };
 }
@@ -100,7 +108,10 @@ export const priceWords = (id: string) => {
 export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { changes: PropertyChanges } | { error: string } {
   const next: RunSettings = { ...run, ...patch };
   if (next.runsOn === "cloudflare" && !cloudAllowed(next.harness)) return { error: `${CLOUD_ONLY_WORDS}. Switch Runs on to Self-hosted first.` };
-  if (next.harness === "codex" && (next.billing !== "subscription" || modelOf(next.model)?.provider !== "openai")) return { error: "Choose a ChatGPT model in Harness." };
+  // Unrelated edits can leave a server-selected model untouched.
+  const keepCodex = run.harness === "codex" && run.runsOn === "cloudflare" && next.runsOn === run.runsOn &&
+    next.model === run.model && unlistedCodex(run.model);
+  if (next.harness === "codex" && (next.billing !== "subscription" || (!keepCodex && modelOf(next.model)?.provider !== "openai"))) return { error: "Choose a ChatGPT model in Harness." };
   if (next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
   if (next.billing !== "subscription") next.plan = null;
   if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $1000." };
