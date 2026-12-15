@@ -9,8 +9,8 @@ const source = new URL("../../../apps/mcp/wrangler.toml", import.meta.url);
 const pr = 801;
 const gateway = renderConfig(stripLegacySiteShots(readFileSync(source, "utf8")), { pr, subdomain: "fake-sub" });
 const poolBinding = '[[env.preview.services]]\nbinding = "PREVIEW_POOL"\nservice = "context-preview-pool"\nentrypoint = "PreviewPool"\nprops = { tenant = "pr801" }';
-const routes = ["LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET"];
-const migrations = ["v4-live-ticket", "v13-gmail-push", "v6-search-quality-key", "v15-search-test-set"];
+const routes = ["LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET", "CREDIT_REST"];
+const migrations = ["v4-live-ticket", "v13-gmail-push", "v6-search-quality-key", "v15-search-test-set", "v9-credit-rest"];
 
 test("fresh pooled gateways replace exactly the dedicated bindings and migration tags", () => {
   const config = poolConfig(gateway, pr);
@@ -20,14 +20,12 @@ test("fresh pooled gateways replace exactly the dedicated bindings and migration
     assert.ok(config.includes(`name = "${binding}"`), "the non-preview bindings remain");
   }
   for (const tag of migrations) assert.ok(!config.includes(`tag = "${tag}"`));
-  assert.ok(preview.includes('name = "CREDIT_REST"'));
-  assert.ok(config.includes('tag = "v9-credit-rest"'));
   assert.ok(preview.includes('binding = "TEXTING"'));
   assert.equal(preview.split(poolBinding).length, 2);
 
   const bootstrap = gatewayBootstrap(config, { pr });
   assert.ok(bootstrap.includes(poolBinding));
-  assert.ok(bootstrap.includes('name = "CREDIT_REST"'));
+  assert.ok(!previewSection(bootstrap, "toml").includes('name = "CREDIT_REST"'));
   assert.ok(!previewSection(bootstrap, "toml").includes('binding = "TEXTING"'));
 });
 
@@ -59,7 +57,7 @@ test("an existing shared gateway can move to its own DO classes without deleting
   const duplicate = gateway.replace("[env.preview]", '[[migrations]]\ntag = "pool-to-local-v1"\nnew_sqlite_classes = ["Other"]\n\n[env.preview]');
   assert.throws(() => provisionLocal(duplicate, pr));
   assert.throws(() => provisionLocal(gateway + '\n[[migrations]]\ntag = "unexpected-late-tag"\nnew_sqlite_classes = ["Other"]\n', pr));
-  assert.ok(local.includes('new_sqlite_classes = ["LiveTicket","GmailPushMailbox","SearchQualityKey","SearchTestSet"]'));
+  assert.ok(local.includes('new_sqlite_classes = ["LiveTicket","GmailPushMailbox","SearchQualityKey","SearchTestSet","CreditRest"]'));
 });
 
 const emulator = readFileSync(new URL("../../../packages/emulators/wrangler.jsonc", import.meta.url), "utf8");

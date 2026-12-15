@@ -1,3 +1,4 @@
+import { texRef } from "./tex-preview-ref.mjs";
 import { pathToFileURL } from "node:url";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -34,6 +35,11 @@ export function routeDeployment({ pull, head, repository, host, existing, truste
   const converted = existing?.bindings?.some(b => b.type === "plain_text" && b.name === "POOL_CONVERTED" && b.text === "v1");
   // Never strand data that a gateway already keeps in its own namespaces.
   if (existing !== null && !previouslyShared) return { ...gate, provision: Boolean(converted) };
+  // A separate Tex branch may still bind CreditRest directly on the gateway.
+  // Retain the dedicated class unless we can use the trusted Tex main wrapper.
+  if (texRef(pull.body) !== "main") {
+    return { ...gate, provision: Boolean(previouslyShared), reason: "Custom Tex preview requires dedicated gateway storage" };
+  }
   const deployedSha = poolRevision(host);
   if (!deployedSha || trustedRevision !== deployedSha) return { ...gate, provision: Boolean(previouslyShared) };
   const classification = classify({ deployedSha, head });
@@ -79,6 +85,7 @@ async function main(env) {
   const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
   if (repository !== REPO || String(pull.number) !== pr ||
       previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
+  appendFileSync(env.GITHUB_ENV, "PLANNED_TEX_REF=" + texRef(pull.body) + "\n");
   const existing = await settings("context-mcp-pr" + pr, env);
   const emulator = await settings("context-emulators-pr" + pr, env);
   // A partial older deployment may already own an emulator namespace.

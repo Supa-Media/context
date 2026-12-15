@@ -5,6 +5,7 @@ const RESOURCES = [
   ["GMAIL_PUSH_MAILBOX", "GmailPushMailbox", "v13-gmail-push"],
   ["SEARCH_QUALITY_KEY", "SearchQualityKey", "v6-search-quality-key"],
   ["SEARCH_TEST_SET", "SearchTestSet", "v15-search-test-set"],
+  ["CREDIT_REST", "CreditRest", "v9-credit-rest"],
 ];
 
 /**
@@ -74,7 +75,7 @@ function removeExactBlock(blocks, table, removed, expected, matchesResource, kee
 }
 
 // A pooled preview has already passed the original migration tags. When
-// switching to branch implementations, create the four missing classes once
+// switching to branch implementations, create the five missing classes once
 // after that history. Preserve this migration on later dedicated deployments.
 export function provisionLocal(text, pr) {
   const { blocks } = gatewayConfig(text, pr, true);

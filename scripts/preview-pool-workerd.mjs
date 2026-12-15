@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { physicalName } from "../packages/sandbox/src/pool/registry.mjs";
+import creditRest from "../packages/shared/src/models/creditRest.cjs";
 import { personaEmail } from "../packages/emulators/src/seed.mjs";
 
 const fromMcp = createRequire(new URL("../apps/mcp/package.json", import.meta.url));
@@ -26,6 +27,7 @@ const client = (name, tenant) => ({
     PREVIEW_EMULATOR: { name: config.name, entrypoint: "PreviewEmulator", props: {
       tenant, origin: "https://context-emulators-" + tenant + ".test.workers.dev",
     } },
+    PREVIEW_CREDIT: { name: config.name, entrypoint: "PreviewCredit", props: { tenant } },
     PREVIEW_POOL: { name: config.name, entrypoint: "PreviewPool", props: { tenant } } },
   script: adapter + `
     export default {
@@ -33,6 +35,12 @@ const client = (name, tenant) => ({
         const { pathname } = new URL(request.url);
         if (pathname.startsWith("/google/")) return env.PREVIEW_EMULATOR.fetch(request);
         if (pathname === "/emulator") return env.PREVIEW_POOL.forward("EMULATORS", "all", request);
+        if (pathname === "/credit-forge") return env.PREVIEW_POOL.forward("CREDIT_REST", "extra", request);
+        if (["/claim", "/spent", "/clear", "/unsupported"].includes(pathname)) {
+          if (${JSON.stringify(name)} !== "first") return env.PREVIEW_CREDIT.fetch(request);
+          const ns = scopedEnv(env).CREDIT_REST;
+          return ns.get(ns.idFromName(${JSON.stringify(creditRest.CREDIT_REST_OBJECT)})).fetch(request);
+        }
         if (pathname === "/forge") return env.PREVIEW_POOL.forward("REGISTRY", "pr1", request);
         const ns = scopedEnv(env)[pathname === "/root" ? "SEARCH_QUALITY_KEY" : "LIVE_TICKET"];
         return ns.get(ns.idFromName("same")).fetch(request);
@@ -42,7 +50,7 @@ const client = (name, tenant) => ({
 });
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    client("first", "pr11"), client("second", "pr12"), client("invalid", "staging"),
+    client("first", "pr11"), client("second", "pr12"), client("mirror", "pr11"), client("invalid", "staging"),
     { ...shared, name: config.name, script: host, durableObjects: Object.fromEntries(
       config.durable_objects.bindings.map(({name, class_name}) => [name, { className: class_name, useSQLite: true }])) },
   ],
@@ -60,6 +68,21 @@ try {
   assert.equal(await spend(first, { "x-preview-purge": "1" }), 403);
   assert.deepEqual((await Promise.all([spend(first), spend(first)])).sort(), [200, 409]);
   assert.equal(await spend(second, { "x-preview-tenant": "pr11" }), 200);
+  const mirror = await mf.getWorker("mirror");
+  const payer = { name: "plan", now: 100, until: 200 };
+  const credit = (worker, action, headers) => worker.fetch("https://local.invalid/" + action, {
+    method: "POST", body: JSON.stringify(payer), headers,
+  });
+  assert.equal((await credit(await mf.getWorker("invalid"), "claim")).status, 403);
+  assert.equal((await credit(mirror, "unsupported")).status, 403);
+  assert.equal((await credit(first, "credit-forge")).status, 403);
+  assert.equal((await mirror.fetch("https://local.invalid/claim")).status, 403);
+  assert.equal((await credit(mirror, "clear", { "x-preview-purge": "1" })).status, 403);
+  assert.deepEqual(await (await credit(first, "spent")).json(), { until: 200 });
+  assert.deepEqual(await (await credit(mirror, "claim")).json(), { try: false, until: 200 });
+  assert.deepEqual(await (await credit(second, "claim", { "x-preview-tenant": "pr11" })).json(), { try: true });
+  assert.deepEqual(await (await credit(mirror, "clear")).json(), { ok: true });
+  assert.deepEqual(await (await credit(first, "claim")).json(), { try: true });
   const redirect = "https://app.test/callback";
   const callback = await first.fetch("https://local.invalid/google/o/oauth2/v2/auth/callback", {
     method: "POST", redirect: "manual",
@@ -90,7 +113,7 @@ try {
   assert.equal((await purge()).status, 204);
   assert.equal((await invoke(first, "/root")).status, 410);
   assert.equal(await rootOf(second), two);
-  console.log("workerd: two PR tenants, concurrent ticket spends, distinct roots and denied administrative requests passed");
+  console.log("workerd: two PR tenants, concurrent ticket spends, distinct roots, shared tenant credit and denied administrative requests passed");
 } finally {
   await mf.dispose();
 }

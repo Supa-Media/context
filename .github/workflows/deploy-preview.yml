@@ -511,6 +511,10 @@ jobs:
           # workflow always runs at main (tex's preview environment deploys only from main) and builds that
           # branch's Worker under main's own scripts and checks, with no line and no production value (tex#202).
           tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"
+          if [ "$tex_ref" != "$PLANNED_TEX_REF" ]; then
+            echo "::error::Tex selection changed after namespace planning. Rerun this preview."
+            exit 1
+          fi
           echo "Tex at: $tex_ref"
           # scripts/tex-run.mjs starts the run, finds it by key and waits with conditional reads, so the shared token's
           # rate limit is waited out, not failed on (Hermes t_g0bi). 75 means GitHub kept it from knowing: pending.

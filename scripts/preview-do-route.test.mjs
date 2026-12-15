@@ -33,7 +33,7 @@ test("verified pool routes an unchanged fresh preview and budgets transitions sa
   const { routeDeployment } = await import("./preview-do-route.mjs");
   const host = { bindings: [
     { type: "plain_text", name: "POOL_REVISION", text: head },
-    ...["REGISTRY", "LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET", "EMULATORS"]
+    ...["REGISTRY", "LIVE_TICKET", "GMAIL_PUSH_MAILBOX", "SEARCH_QUALITY_KEY", "SEARCH_TEST_SET", "CREDIT_REST", "EMULATORS"]
       .map(name => ({ name, type: "durable_object_namespace" })),
   ] };
   const input = { pull, head, repository, host, existing: null, trustedRevision: head,
@@ -45,6 +45,10 @@ test("verified pool routes an unchanged fresh preview and budgets transitions sa
   assert.equal(routeDeployment({ ...input, pull: { ...pull, state: "closed" } }).mode, "skip");
   const existing = { bindings: [{ name: "PREVIEW_POOL", type: "service", service: "context-preview-pool" }] };
   assert.equal(routeDeployment({ ...input, existing }).mode, "shared");
+  const branch = { ...input, pull: { ...pull, body: "Tex ref: test/topic" } };
+  assert.equal(routeDeployment(branch).mode, "isolated");
+  assert.equal(routeDeployment({ ...branch, existing }).provision, true);
+  assert.equal(routeDeployment({ ...input, pull: { ...pull, body: "Tex ref: main" } }).mode, "shared");
   const changed = routeDeployment({ ...input, existing, classify: () => ({ isolated: true, matched: ["schema"] }) });
   assert.equal(changed.mode, "isolated");
   assert.equal(changed.provision, true);

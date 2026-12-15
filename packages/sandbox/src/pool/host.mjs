@@ -4,22 +4,46 @@ import { LiveTicketObject } from "../../../../apps/mcp/src/live/ticket.js";
 import { GmailPushMailboxObject } from "../../../../apps/mcp/src/gmailPush/mailbox.js";
 import { SearchQualityKeyObject } from "../../../../apps/mcp/src/search/qualityKeyObject.js";
 import { SearchTestSetObject } from "../../../../apps/mcp/src/search/testSet/store.js";
+import creditRest from "../../../shared/src/models/creditRest.cjs";
 import { Emulators } from "../../../emulators/src/worker.mjs";
 import { emulatorRequest } from "./emulator.js";
 export { Registry } from "./registry.mjs";
+
+const { CREDIT_REST_OBJECT, CreditRestObject } = creditRest;
+const CREDIT_ACTIONS = new Set(["/claim", "/spent", "/clear"]);
 
 export default { fetch() { return new Response(null, { status: 404 }); } };
 
 export class PreviewPool extends WorkerEntrypoint {
   async forward(binding, name, request) {
     const tenant = this.ctx.props?.tenant;
-    if (typeof tenant !== "string" || !/^pr[1-9]\d{0,6}$/.test(tenant) ||
+    if (!validTenant(tenant) ||
         !GATEWAY_BINDINGS.includes(binding) || typeof name !== "string" || !name || name.length > 200 ||
-        !(request instanceof Request) || request.headers.has("x-preview-purge")) {
+        !(request instanceof Request) || request.headers.has("x-preview-purge") ||
+        (binding === "CREDIT_REST" && (name !== CREDIT_REST_OBJECT || !validCreditRequest(request)))) {
       return new Response(null, { status: 403 });
     }
     return forward(this.env, tenant, binding, name, request);
   }
+}
+
+export class PreviewCredit extends WorkerEntrypoint {
+  async fetch(request) {
+    const tenant = this.ctx.props?.tenant;
+    if (!validTenant(tenant) || !validCreditRequest(request)) {
+      return new Response(null, { status: 403 });
+    }
+    return forward(this.env, tenant, "CREDIT_REST", CREDIT_REST_OBJECT, request);
+  }
+}
+
+function validTenant(tenant) {
+  return typeof tenant === "string" && /^pr[1-9]\d{0,6}$/.test(tenant);
+}
+
+function validCreditRequest(request) {
+  return request instanceof Request && request.method === "POST" &&
+    !request.headers.has("x-preview-purge") && CREDIT_ACTIONS.has(new URL(request.url).pathname);
 }
 
 export class PreviewEmulator extends WorkerEntrypoint {
@@ -84,4 +108,5 @@ export const PoolTicket = disposable(LiveTicketObject);
 export const PoolMailbox = disposable(GmailPushMailboxObject);
 export const PoolQuality = disposable(SearchQualityKeyObject);
 export const PoolTestSet = disposable(SearchTestSetObject);
+export const PoolCredit = disposable(CreditRestObject);
 export const PoolEmulators = disposable(Emulators);

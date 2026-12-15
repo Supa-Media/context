@@ -1,9 +1,12 @@
+import creditRest from "../../../shared/src/models/creditRest.cjs";
+
 /** Private, per-preview inventory for reclaiming pooled Durable Object storage. */
 export const GATEWAY_BINDINGS = Object.freeze([
   "LIVE_TICKET",
   "GMAIL_PUSH_MAILBOX",
   "SEARCH_QUALITY_KEY",
   "SEARCH_TEST_SET",
+  "CREDIT_REST",
 ]);
 export const POOL_BINDINGS = Object.freeze([...GATEWAY_BINDINGS, "EMULATORS"]);
 
@@ -20,7 +23,8 @@ export function physicalName(tenant, name, generation = 0) {
 
 function validObject(binding, name) {
   return POOL_BINDINGS.includes(binding) && typeof name === "string" && name.length > 0 && name.length <= 200 &&
-    (binding !== "EMULATORS" || name === "all");
+    (binding !== "EMULATORS" || name === "all") &&
+    (binding !== "CREDIT_REST" || name === creditRest.CREDIT_REST_OBJECT);
 }
 
 async function hasPullState(number, state, fetchImpl) {
