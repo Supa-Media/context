@@ -78,6 +78,14 @@ function expiry(token) {
   }
 }
 
+// The private runner service owns ChatGPT transport. OAuth refresh stays
+// between the gateway vault and the auth server.
+export function codexFetch(env, fetcher = fetch) {
+  return (url, init) => new URL(url).origin === "https://chatgpt.com"
+    ? env.BOT_RUNNER.fetch(url, { ...init, signal: AbortSignal.timeout(40000) })
+    : fetcher(url, init);
+}
+
 // Setup may show these fixed diagnostics. Never relay upstream bodies or account details.
 export async function openCodex(store, bot, fetcher = fetch, report = () => {}) {
   const unavailable = (message) => { report(message); return null; };

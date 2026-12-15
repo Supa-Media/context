@@ -4,7 +4,7 @@ import { setNoteProperty } from "../lists/setProperty.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
-import { availableModels, connect, connection, disconnect, openCodex, rememberProbe } from "./codexVault.js";
+import { availableModels, connect, connection, disconnect, codexFetch, openCodex, rememberProbe } from "./codexVault.js";
 import { harnessInjection, openCredential } from "./credential.js";
 import { callRunner } from "./runnerClient.js";
 
@@ -143,14 +143,14 @@ export async function switchAct(ask, store, session, env, card, person) {
   const codex = harness === "codex";
   let diagnostic;
   const report = (message) => { diagnostic = message; };
-  const auth = codex ? await openCodex(store, bot, fetch, report) : await openCredential(store, bot);
+  const auth = codex ? await openCodex(store, bot, codexFetch(env), report) : await openCredential(store, bot);
   if (diagnostic) return refuse(diagnostic);
   if (codex && connected && !auth) return refuse("Couldn’t open the saved ChatGPT connection. Check its status and retry.");
   if (codex && !auth) return signIn(person);
   if (!codex && (!auth || model !== previous || auth.billing !== billing))
     return refuse("Reconnect the previous Claude Code account first.");
   if (codex) {
-    const models = await availableModels(auth, fetch, report);
+    const models = await availableModels(auth, codexFetch(env), report);
     if (diagnostic) return refuse(diagnostic);
     if (!models.length) return refuse("No supported models were available. Reconnect ChatGPT or check your plan.");
     if (op === "models") return ok({ models });
