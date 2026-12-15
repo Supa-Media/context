@@ -19,6 +19,7 @@ import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
+import { ManagedHarness } from "./ManagedHarness";
 import { ClaudeConnect } from "./ClaudeConnect";
 import { EnvironmentEditor, environmentWords } from "./EnvironmentEditor";
 import type { EnvironmentSummary } from "./environments";
@@ -38,6 +39,7 @@ export interface RowAsk {
 }
 
 export interface BotRunRowsProps {
+  onSwitched?: (run: RunSettings) => void;
   /** The bot's mail name, which the gateway keeps its run and key under. */
   slug: string;
   run: RunSettings;
@@ -62,7 +64,7 @@ export interface BotRunRowsProps {
   readOnly?: boolean;
 }
 
-export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -80,7 +82,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
     setOpen(open === id ? null : id);
   };
   const billing =
-    run.billing === "subscription" && open !== "billing" && !readOnly ? (
+    run.harness !== "codex" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
       <Text variant="tree" style={styles.value} numberOfLines={1}>
         {`${billingWords(run)} · `}
         <TextLink
@@ -108,7 +110,7 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
           ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : []),
-    ["keys", "Keys", keyWords(sealedKey)],
+    ["keys", run.harness === "codex" ? "Account" : "Keys", run.harness === "codex" ? "ChatGPT" : keyWords(sealedKey)],
   ];
   const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
   const close = () => {
@@ -150,7 +152,9 @@ export function BotRunRows({ slug, run, environment, sealedKey, io, write, onSea
             </Pressable>
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
-                {id === "environment" ? (
+                {io.managed && run.runsOn === "cloudflare" && (id === "harness" || (run.harness === "codex" && ["billing","keys","model"].includes(id))) ? (
+                  <ManagedHarness key={slug} bot={slug} run={run} request={io.managed} close={close} onSaved={value => onSwitched?.(value)} />
+                ) : id === "environment" ? (
                   <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
                 ) : id === "workspace" ? (
                   <WorkspaceEditor workspace={workspace} control={fresh} />
@@ -203,7 +207,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
     <>
       {id === "harness" ? (
         <>
-          <Ways<Harness> label="Harness" options={HARNESSES.map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
+          <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
           {draft.runsOn === "cloudflare" && !cloudAllowed(draft.harness) ? <Note warn>{`${CLOUD_ONLY_WORDS}. Switch Runs on to Self-hosted first.`}</Note> : null}
         </>
       ) : null}

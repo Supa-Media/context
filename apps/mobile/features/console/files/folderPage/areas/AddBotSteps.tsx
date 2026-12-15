@@ -45,7 +45,7 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "harness") {
     return (
       <>
-        <Ways<Harness> label="Harness" options={HARNESSES.map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={d.harness} onPick={(harness) => put({ harness })} testID="add-bot-harness" />
+        <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={d.harness} onPick={(harness) => put({ harness })} testID="add-bot-harness" />
         <Note>{cloudAllowed(d.harness) ? "Runs on Cloudflare or your own machine." : `${CLOUD_ONLY_WORDS}: this one runs on your own machine.`}</Note>
       </>
     );
@@ -53,7 +53,7 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "model") {
     return (
       <>
-        <OptionRows label="Model" options={MODELS.map((model) => ({ id: model.id, label: model.label, meta: priceWords(model.id) }))} value={d.model} onPick={(model) => put({ model })} testID="add-bot-model" />
+        <OptionRows label="Model" options={MODELS.filter(model => model.provider !== "openai").map((model) => ({ id: model.id, label: model.label, meta: priceWords(model.id) }))} value={d.model} onPick={(model) => put({ model })} testID="add-bot-model" />
         <Note>Price per 1M tokens, in / out</Note>
       </>
     );

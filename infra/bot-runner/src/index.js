@@ -41,7 +41,13 @@ export default {
     if (ask === null) return json({ error: "invalid_request" }, 400);
     const name = `${ask.workspaceId}:${ask.bot}`;
     try {
+      if (path === "/probe") return json(await objectOf(env, "probe:" + crypto.randomUUID()).probe(ask));
+      if (path.startsWith("/codex/")) {
+        const login = objectOf(env, "codex:" + name + ":" + ask.owner);
+        return json(path === "/codex/start" ? await login.deviceStart() : await login.deviceCheck(ask.loginId));
+      }
       if (path === "/deliver") return json(await objectOf(env, name).deliver(ask));
+      if (path === "/next-run") return json(await objectOf(env,name).nextRun());
       if (path === "/status") return json(await objectOf(env, name).status());
       if (path === "/reset") return json(await objectOf(env, name).reset());
       if (path === "/raise") return json(await objectOf(env, name).raise(ask));

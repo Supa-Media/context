@@ -42,6 +42,7 @@ import { alertShaped, sendAlert } from "./alert.js";
 import { runnerCard } from "./cards.js";
 import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
+import { openCodex } from "./codexVault.js";
 import { openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
@@ -118,6 +119,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
+  if (card.props?.runs_on === "cloudflare" && card.props.harness === "codex" && !runsOnCloudflare(card.props)) return end("codex unavailable");
   if (!runsOnCloudflare(card.props)) return end("self-hosted");
   // A runner from before injection would put the credentials in the container's environment: it starts nothing.
   if (body.inject !== true) return end("old runner");
@@ -130,7 +132,10 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
-  const credential = await openKey(store, body.bot);
+  const codex = settings.harness === "codex";
+  if (codex && body.codex !== true) return end("codex unavailable");
+  const credential = codex ? await openCodex(store, body.bot, fetcher).catch(() => null) : await openKey(store, body.bot);
+  if (codex && !credential) return end("codex unavailable", { limitUsd });
   if (credential === null || credential.billing !== settings.billing) return end("no key", { limitUsd });
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));

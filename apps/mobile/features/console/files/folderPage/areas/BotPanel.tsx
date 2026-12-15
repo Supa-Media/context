@@ -35,7 +35,8 @@ import { BotPanelStatus } from "./BotPanelStatus";
 import { BotWorksRows } from "./BotWorksRows";
 import { botKindLine } from "./botKindLine";
 import { headline } from "./botScorecard";
-import { HARNESS_LABEL } from "@context/shared/src/botRunner.cjs";
+import { useLinkedCodex } from "./linkedEnvironment";
+import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { TextLink } from "../../../../design/components/TextLink";
 import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";
@@ -85,7 +86,8 @@ type Tab = "activity" | "mail" | "setup";
 export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [tab, setTab] = useState<Tab>("activity");
+  const linkedCodex = useLinkedCodex();
+  const [tab, setTab] = useState<Tab>(linkedCodex ? "setup" : "activity");
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [numbers, setNumbers] = useState(false);
@@ -111,7 +113,11 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   // The runner's status; nothing new is drawn until it answers `on` (`useBotRun.ts`).
   const runner = useBotRun(run, bot.slug);
   const live = run !== undefined && runner.status?.on === true ? runner.status : null;
-  const settings = bot.run ?? runOfCard({}, bot.card.bot);
+  const [saved, setSaved] = useState<{slug:string; run:RunSettings} | null>(null);
+  const settings = saved?.slug === bot.slug ? saved.run : bot.run ?? runOfCard({}, bot.card.bot);
+  useEffect(() => {
+    if (saved && (saved.slug !== bot.slug || (saved.run.harness === bot.run?.harness && saved.run.model === bot.run.model))) setSaved(null);
+  },[bot.run,bot.slug,saved]);
   const managed = live !== null && settings.runsOn === "cloudflare";
   // What its card says, before and whatever the runner answers: a Context managed bot is never drawn as a webhook bot
   // while the runner is asked or can't be reached (Dev, 2026-12-13, of Urkel's panel showing its old Cursor webhook).
@@ -128,7 +134,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   };
   const writeRun = (changes: PropertyChanges) => chooseMany(bot.card.path, changes, false);
   // The status line's fix for its cause: a Setup row opened, the newest run's transcript, or a fresh workspace.
-  const [ask, setAsk] = useState<RowAsk | null>(null);
+  const [ask, setAsk] = useState<RowAsk | null>(linkedCodex ? {row:"harness",n:1} : null);
   const fix = (how: HealthFix) => {
     if (how === "fresh") return runner.startFresh();
     if (how === "last-run") return open(lastRunNote(bot.card.path, notes.map((note) => note.path)) ?? bot.card.path);
@@ -255,7 +261,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   // How it runs, split across Setup's three groups as the approved mock has them; someone else's bot reads them.
   const runRows = (only: readonly RowId[]) =>
     live === null || run === undefined ? null : (
-      <BotRunRows slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
+      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
     );
   const howRows =
     live === null || run === undefined ? null : (

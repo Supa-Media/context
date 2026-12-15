@@ -5,7 +5,7 @@ export function areaToolDefinitions() {
       name: "set_area",
       title: "Set up an area",
       description:
-        "Change an area's settings, as the app's area panel does: owner (@handle or bot name), delegate (the one bot or Tex acting for a " +
+        "Manage areas, bots and their Cloudflare runs. Set the owner (@handle or bot name), delegate (the one bot or Tex acting for a " +
         "person owner in this area), modes, approval rules and its one metric (a metric note's name in the data folder's metrics/, with a " +
         "target). bot makes or changes a bot's card; webhook saves a bot's webhook sealed (never shown again), or with remove: true removes it; test_webhook sends it a signed test call; " +
         "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; " +
@@ -130,15 +130,19 @@ export function areaToolDefinitions() {
             properties: {
               op: {
                 type: "string",
-                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link"],
+                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect"],
                 description:
                   "wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one.",
               },
               environment: { type: "string", description: "secrets, secret-remove, secret-link: the environment's name." },
               host: { type: "string", description: "secret-remove: the host whose secret goes." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },
+              harness: { type: "string", enum: ["codex","claude-code"], description: "For managed bots use codex with status, login-start (show the owner the OpenAI URL and device code privately), login-finish (loginId only after approval, retry while pending), models or disconnect. Test either harness with model, then switch with the returned testId and revision." },
+              model: { type: "string", description: "test: an eligible model from models or the previous Claude model from status." },
+              testId: { type: "string", description: "switch: successful connection test, valid for five minutes." },
+              revision: { type: "string", description: "switch or disconnect: revision from test or status." },
               loginId: { type: "string", description: "login-finish: the loginId login-start answered." },
-              code: { type: "string", description: "login-finish: the code Claude showed the person after they signed in." },
+              code: { type: "string", description: "Claude login-finish only: the code Claude showed the person after they signed in." },
             },
             required: ["op", "bot"],
             additionalProperties: false,
