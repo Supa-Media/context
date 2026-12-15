@@ -460,7 +460,7 @@ function RankedRow({
           trail={trail}
           title={projectName(item)}
           lead={lead}
-          {...(lifecycleSource === undefined || narrow ? {} : { titleAfter: <RowStep source={lifecycleSource} project={item.path} kind={item.kind} /> })}
+          {...(lifecycleSource === undefined || narrow ? {} : { titleAfter: <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> })}
           {...(narrow ? { glyph } : density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
         />
         {healthLine}

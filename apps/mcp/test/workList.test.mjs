@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
+import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const bound = async () => [{ bot: "worker", name: "Worker" }];
@@ -104,4 +105,71 @@ test("decision guidance is bounded quoted policy text and stays separate from au
   assert.deepEqual(changed.tasks[0].authority, task.authority);
   review.guidance = { path: "", text: instruction };
   assert.equal(parse(await check()).tasks[0].guidance, undefined);
+});
+
+test("work lists explicit blockers and identifies exactly which fields need triage", async () => {
+  const answer = { cursor: 8, items: [
+    { kind: "doc", note: "blocked.csv", due: 1000, lifecycle: {
+      state: "blocked", owner: "Release Lead", doneWhen: "Verification passes",
+      roles: ["owner"], unblock: { action: "Keep internal prompt out of work" },
+    } },
+    { kind: "doc", note: "failed.csv", lifecycle: {
+      state: "failed", owner: " ", doneWhen: "Retry succeeds", roles: ["owner"],
+    } },
+    { kind: "doc", note: "waiting.csv", lifecycle: {
+      state: "active", owner: "Release Lead", roles: ["waiting"],
+    } },
+    { kind: "doc", note: "active.csv", lifecycle: { state: "active", roles: ["owner"] } },
+  ] };
+  const first = parse(await read(answer));
+  const byNote = Object.fromEntries(first.tasks.map(task => [task.note, task]));
+  assert.deepEqual(byNote["blocked.csv"].blocker, {
+    owner: "Release Lead", doneWhen: "Verification passes", due: 1000, needsTriage: [],
+  });
+  assert.equal(byNote["blocked.csv"].disposition, "waiting");
+  assert.deepEqual(byNote["failed.csv"].blocker, {
+    owner: null, doneWhen: "Retry succeeds", due: null, needsTriage: ["owner", "due"],
+  });
+  assert.equal(byNote["failed.csv"].disposition, "waiting");
+  assert.deepEqual(byNote["waiting.csv"].blocker.needsTriage, ["doneWhen", "due"]);
+  assert.equal(byNote["waiting.csv"].disposition, "actionable");
+  assert.equal(byNote["active.csv"].blocker, undefined);
+  assert.doesNotMatch(JSON.stringify(first), /internal prompt/);
+
+  answer.items[1].lifecycle.owner = "Verification Lead";
+  const changed = parse(await read(answer, { workSnapshot: first.snapshot }));
+  const failed = changed.tasks.find(task => task.note === "failed.csv");
+  assert.equal(failed.disposition, "actionable");
+  assert.equal(failed.id, byNote["failed.csv"].id);
+  assert.notEqual(failed.version, byNote["failed.csv"].version);
+  assert.deepEqual(failed.blocker.needsTriage, ["due"]);
+});
+
+test("blocked and failed owned projects use explicit project blocker fields", async () => {
+  const projects = ownedProjects({
+    projects: () => [{ path: "blocked.md" }, { path: "failed.md" }],
+    propsAt: path => path === "blocked.md"
+      ? { status: "Blocked on review", owner: "Release Lead", builder: "Worker", done_when: "Review accepted", due: "2026-12-15" }
+      : { status: "failed", builder: "Worker" },
+    textOf: () => null,
+    isBot: name => name === "Worker",
+    updatedAt: () => 0,
+    lifecycleDue: () => ({ due: 1000, step: "Another step" }),
+  }, "worker", () => true);
+  const { tasks } = parse(await read({ cursor: 2, items: [], projects }));
+  assert.deepEqual(tasks.find(task => task.note === "blocked.md").blocker, {
+    owner: "Release Lead", doneWhen: "Review accepted", due: Date.parse("2026-12-16T04:59:00Z"), needsTriage: [],
+  });
+  const failed = tasks.find(task => task.note === "failed.md");
+  assert.equal(failed.disposition, "waiting");
+  assert.deepEqual(failed.blocker, {
+    owner: null, doneWhen: null, due: null, needsTriage: ["owner", "doneWhen", "due"],
+  });
+});
+
+test("a deferred project stays visible without triggering a review", async () => {
+  for (const status of ["parked", "Deferred"]) {
+    const [task] = parse(await read({ cursor: 7, items: [], projects: [{ path: "project.md", status }] })).tasks;
+    assert.equal(task.disposition, "info");
+  }
 });

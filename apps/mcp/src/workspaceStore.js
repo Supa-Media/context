@@ -156,6 +156,11 @@ export class WorkspaceStore {
         board?.noted(key, change);
         stalls?.noted(key, change);
         formRows?.noted(key, change);
+        if (change?.changed === true) {
+          const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1];
+          const path = noteId && this.store?.rows.byNoteId(noteId)?.path;
+          if (path?.endsWith("/about.md")) this.store.lifecycleAsks.treeChanged({ paths: [path] });
+        }
       },
     });
     const rows = workspaceRows(sql);
@@ -399,6 +404,7 @@ export class WorkspaceStore {
       board.treeChanged(change);
       stalls.treeChanged(change);
       docAsks.treeChanged(change);
+      store.lifecycleAsks.treeChanged(change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);

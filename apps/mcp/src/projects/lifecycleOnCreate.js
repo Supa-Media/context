@@ -104,12 +104,14 @@ export function lifecycleCopy(templateText, { owner = null } = {}) {
   for (const name of STATE_COLUMNS) if (named(name) === undefined) columns.push({ name, type: "text" });
   const stateOf = (name) => columns.find((column) => plainName(column.name) === name).name;
   const ownerColumn = named("owner");
+  const waitingOn = named("waiting_on");
   const first = rows.findIndex((row) => plainName(row[id.name]) === FIRST_STEP);
   const active = first < 0 ? 0 : first;
   const filled = typeof owner === "string" && owner.trim() !== "" ? owner.trim() : null;
   const copied = rows.map((row, at) => {
     const next = { ...row };
     for (const name of STATE_COLUMNS) next[stateOf(name)] = "";
+    if (waitingOn) next[waitingOn.name] = "";
     next[stateOf("state")] = at === active ? "active" : "waiting";
     if (ownerColumn !== undefined && filled !== null && PROJECT_OWNER.test(String(row[ownerColumn.name] ?? "").trim())) next[ownerColumn.name] = filled;
     return next;

@@ -169,3 +169,26 @@ test("a legacy sheet without waiting_on clears its named gate and retries withou
   edit((csv) => csv.replace("active,Ops,launch,launch,", "active,Ops,launch,launch,extra,"));
   await assert.rejects(decisionWriteback(input), /Malformed/);
 });
+
+test("failed verification rejects a pending decision and suppresses a previously saved resume", async () => {
+  const failVerification = (csv) =>
+    csv.replace(",state,owner", ",type,state,owner")
+      .replace("Review,active,Ops", "Review,verification,failed,Ops")
+      .replace("Publish,waiting,Ops", "Publish,blocking,waiting,Ops");
+
+  const failed = fixture();
+  failed.edit(failVerification);
+  await assert.rejects(readDecisionStep({ store: failed.store, session, ...proposal }), /requires repair/);
+  await assert.rejects(
+    decisionWriteback({ store: failed.store, session, proposal: { ...proposal, revision: "v3" }, evidence }),
+    /requires repair/,
+  );
+  assert.equal(failed.writes(), 0);
+
+  const previouslyApproved = fixture();
+  const input = { store: previouslyApproved.store, session, proposal, evidence };
+  assert.equal((await decisionWriteback(input)).resume.owner, "Ops");
+  previouslyApproved.edit(failVerification);
+  assert.equal((await decisionWriteback(input)).resume, null);
+  assert.equal(previouslyApproved.writes(), 1);
+});

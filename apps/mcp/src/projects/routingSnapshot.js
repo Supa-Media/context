@@ -1,6 +1,6 @@
 /** Read-only routing view of the lifecycle steps open in a project sheet. */
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
-import { currentSteps, lifecycleSteps } from "../workspaceStore/lifecycleAsks.js";
+import { currentSteps, isFailedVerification, lifecycleSteps } from "../workspaceStore/lifecycleAsks.js";
 
 /**
  * Return the currently open lifecycle steps and the people still awaited.
@@ -28,10 +28,13 @@ export function routingSnapshot(csv) {
   }
   const steps = lifecycleSteps(csv);
   if (steps.length !== seen.size) throw new Error("Lifecycle exceeds the supported step limit");
-  return currentSteps(steps).map((step) => ({
-    step: step.id,
-    owner: step.owner,
-    waitingOn: step.waitingOn,
-    approvers: step.approvers.filter((name) => !step.approved.includes(name)),
-  }));
+  return currentSteps(steps).map((step) => {
+    const repair = isFailedVerification(step);
+    return {
+      step: step.id,
+      owner: repair ? step.builder || step.owner : step.owner,
+      waitingOn: step.waitingOn,
+      approvers: repair ? [] : step.approvers.filter((name) => !step.approved.includes(name)),
+    };
+  });
 }
