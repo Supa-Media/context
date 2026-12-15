@@ -163,7 +163,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       unified: unifiedInbox(env, session.workspaceSlug),
       model: settings.model,
       harness: settings.harness,
-      ...(google ? { profile, directMailSince: card.props.direct_mail_since } : {}),
+      ...(google ? { profile } : {}),
       helperLimit: settings.helperLimit,
       limitUsd,
       cardPath: card.path,

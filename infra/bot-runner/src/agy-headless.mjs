@@ -68,7 +68,7 @@ export async function headless({
     "NO_PROXY",
     "INBOX_BOT",
     "INBOX_HELPER_LIMIT",
-    "DIRECT_MAIL_SINCE",
+    "ANTIGRAVITY_INBOX",
     "NODE_EXTRA_CA_CERTS",
   ]) {
     if (process.env[name]) env[name] = process.env[name];

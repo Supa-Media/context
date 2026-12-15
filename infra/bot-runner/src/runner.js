@@ -337,7 +337,7 @@ export class BotRunner extends DurableObject {
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
       INBOX_BOT: who.bot,
-      ...(google && run.directMailSince ? { DIRECT_MAIL_SINCE: run.directMailSince } : {}),
+      ...(google ? { ANTIGRAVITY_INBOX: "1" } : {}),
       INBOX_HELPER_LIMIT: String(run.helperLimit ?? 6),
       UNIFIED_INBOX: unified ? "1" : "0",
       PROMPT: google ? googlePrompt(who.bot,run.cardPath) : (run.harness === "codex" && unified ? CODEX_INBOX : run.harness === "codex" ? "Use Codex subagents for helpers. Context tools are under mcp__context. " : "") + promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),

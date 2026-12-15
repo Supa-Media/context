@@ -320,8 +320,14 @@ References include the official [CLI documentation](https://antigravity.google/d
 
 For a paused direct-mail migration, use `status` with harness
 `antigravity` and check `webhook` before resuming. A present or unknown webhook
-blocks resume. The migration saves the prior runner settings and a mail cutoff.
-No webhook test is sent. To undo this migration, use `pause` with the status
+blocks resume. The migration saves the prior runner settings and migration time for rollback.
+The runner reads the full authorized inbox, including historical asks.
+The bot reviews current ownership and prior answers before acting.
+The bound work list supplies current projects and decision reviews along with
+new area mail, comments, routines, escalations and document asks. Assigning a
+position needs no second reader or provider sign-in. Verify the live holder
+before voting. Reply to a comment in its own thread. A reply cannot itself
+record a vote. No webhook test is sent. To undo this migration, use `pause` with the status
 revision, wait for idle, then run `restore-paused` with a fresh revision and
 the same harness and bot. Verify that the card remains paused. Reconnect only
 if the original account is unavailable.
