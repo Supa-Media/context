@@ -1,8 +1,8 @@
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
-import { Button } from "../../../design/components/Button";
+import { Button, ButtonGroupContext } from "../../../design/components/Button";
 import { EmptyState } from "../../../design/components/EmptyState";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -21,10 +21,13 @@ import {
   type Review,
 } from "./projectAuthority";
 
+const phoneButtons = { size: "lg", fill: false } as const;
 const emptyChart: Chart = { positions: [], links: [], rules: [], authorizedHumans: {} };
 
 export function OrganizationSettings({ context }: { context: ConsoleContext }) {
   const mint = useConsoleGrant();
+  const compact = useWindowDimensions().width < 880;
+  const [focusedDetail, setFocusedDetail] = useState(false);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [editingPositions, setEditingPositions] = useState(false);
@@ -165,149 +168,173 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
   };
 
   return (
-    <View style={{ gap: space.x4 }}>
-      <Text variant="paneTitle" role="heading" aria-level={1}>
-        Organization
-      </Text>
-      {!!error && (
-        <Text variant="rowSub" accessibilityRole="alert">
-          {error}
-        </Text>
-      )}
-      {busy && showLoading && (
-        <Text variant="rowSub" accessibilityLiveRegion="polite">
-          {organization ? "Updating workspace…" : "Loading organization…"}
-        </Text>
-      )}
-      {(organization === null || !!error) && !busy && (
-        <Button label="Reload chart" onPress={() => void run({ action: "chart" })} />
-      )}
-      {organization !== null && (
-        <>
-          {organization.chart === null ? (
-            <EmptyState headline="No chart yet" />
-          ) : (
-            <OrganizationChart
-              chart={chart}
-              version={organization.version}
-              transferArea={
-                context.role === "owner" && !busy && draft === null && review === null && !editingPositions
-                  ? transferArea
-                  : undefined
-              }
-            />
-          )}
-          {context.role === "owner" && draft === null && review === null && (
-            <>
-              <Button
-                label={editingPositions ? "Close position editor" : "Edit positions"}
-                disabled={busy}
-                onPress={() => setEditingPositions(!editingPositions)}
-              />
-              {editingPositions && (
-                <PositionEditor
-                  key={organization.version}
-                  chart={chart}
-                  busy={busy}
-                  onSave={(next) =>
-                    void run({ action: "configure", chart: next, expectedVersion: organization.version })
-                  }
-                />
-              )}
-              {!editingPositions && (
-                <Button
-                  label="Edit chart JSON"
-                  disabled={busy}
-                  onPress={() =>
-                    setDraft({ text: JSON.stringify(chart, null, 2), version: organization.version })
-                  }
-                />
-              )}
-            </>
-          )}
-          {draft !== null && review === null && (
-            <>
-              <TextField
-                label="Chart JSON"
-                value={draft.text}
-                multiline
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChangeText={(text) => setDraft({ ...draft, text })}
-                editable={!busy}
-              />
-              <Button label="Save chart" disabled={busy} onPress={save} />
-              <Button label="Cancel editing" disabled={busy} onPress={() => setDraft(null)} />
-            </>
-          )}
-          <Text variant="rowTitle" role="heading" aria-level={2}>
-            Approvals
+    <ButtonGroupContext.Provider value={compact ? phoneButtons : null}>
+      <View style={{ gap: space.x4 }}>
+        {!focusedDetail && review === null && (
+          <Text variant="paneTitle" role="heading" aria-level={1}>
+            Organization
           </Text>
-          {organization.reviews?.map((item) => (
-            <Button
-              key={item.id}
-              label={`Review · ${item.project} · ${item.step} · ${item.decision}`}
-              disabled={busy}
-              onPress={() => {
-                setReview(null);
-                void run({ action: "read", id: item.id });
-              }}
-            />
-          ))}
-          {chart.rules.map(({ project, step, area, decision }) => (
-            <Button
-              key={JSON.stringify([project, step, decision])}
-              label={`Request review · ${project} · ${step} · ${decision}`}
-              disabled={busy}
-              onPress={() => {
-                setReview(null);
-                void run({ action: "open", project, step, area, decision });
-              }}
-            />
-          ))}
-          {review === null && (
-            <>
-              <Button
-                label={lookup ? "Hide review lookup" : "Find review by ID"}
-                disabled={busy}
-                onPress={() => setLookup(!lookup)}
-              />
-              {lookup && (
-                <>
-                  <TextField
-                    label="Review ID"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    value={code}
-                    editable={!busy}
-                    onChangeText={setCode}
-                  />
-                  <Button
-                    label="Load review"
-                    disabled={busy || !code.trim()}
-                    onPress={() => void run({ action: "read", id: code.trim() })}
-                  />
-                </>
+        )}
+        {!!error && (
+          <Text variant="rowSub" accessibilityRole="alert">
+            {error}
+          </Text>
+        )}
+        {busy && showLoading && (
+          <Text variant="rowSub" accessibilityLiveRegion="polite">
+            {organization ? "Updating workspace…" : "Loading organization…"}
+          </Text>
+        )}
+        {(organization === null || !!error) && !busy && !focusedDetail && review === null && (
+          <Button label="Reload chart" onPress={() => void run({ action: "chart" })} />
+        )}
+        {organization !== null && (
+          <>
+            <View style={review !== null ? { display: "none" } : undefined}>
+              {organization.chart === null ? (
+                <EmptyState headline="No chart yet" />
+              ) : (
+                <OrganizationChart
+                  chart={chart}
+                  version={organization.version}
+                  onFocusedDetail={setFocusedDetail}
+                  transferArea={
+                    context.role === "owner" &&
+                    !busy &&
+                    draft === null &&
+                    review === null &&
+                    !editingPositions
+                      ? transferArea
+                      : undefined
+                  }
+                />
               )}
-            </>
-          )}
-          {review !== null && (
-            <>
-              <ApprovalReview
-                key={`${organization.version}:${review.id}:${review.version}`}
-                review={review}
-                own={organization.myPositions ?? []}
-                authorizedHumans={chart.authorizedHumans[review.area] ?? []}
-                name={name}
-                busy={busy}
-                onVote={(vote) => void run({ action: "vote", ...vote })}
-                onRetry={() => void run({ action: "retry", id: review.id })}
-              />
-              <Button label="Close review" disabled={busy} onPress={() => setReview(null)} />
-            </>
-          )}
-        </>
-      )}
-    </View>
+            </View>
+            {!focusedDetail && review === null && (
+              <>
+                {context.role === "owner" && draft === null && (
+                  <>
+                    <Button
+                      label={editingPositions ? "Close position editor" : "Edit positions"}
+                      disabled={busy}
+                      onPress={() => setEditingPositions(!editingPositions)}
+                    />
+                    {editingPositions && (
+                      <PositionEditor
+                        key={organization.version}
+                        chart={chart}
+                        busy={busy}
+                        onSave={(next) =>
+                          void run({
+                            action: "configure",
+                            chart: next,
+                            expectedVersion: organization.version,
+                          })
+                        }
+                      />
+                    )}
+                    {!editingPositions && (
+                      <Button
+                        label="Edit chart JSON"
+                        disabled={busy}
+                        onPress={() =>
+                          setDraft({ text: JSON.stringify(chart, null, 2), version: organization.version })
+                        }
+                      />
+                    )}
+                  </>
+                )}
+                {draft !== null && review === null && (
+                  <>
+                    <TextField
+                      label="Chart JSON"
+                      value={draft.text}
+                      multiline
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      onChangeText={(text) => setDraft({ ...draft, text })}
+                      editable={!busy}
+                    />
+                    <Button label="Save chart" disabled={busy} onPress={save} />
+                    <Button label="Cancel editing" disabled={busy} onPress={() => setDraft(null)} />
+                  </>
+                )}
+                <Text variant="rowTitle" role="heading" aria-level={2}>
+                  Approvals
+                </Text>
+                {organization.reviews?.map((item) => (
+                  <Button
+                    key={item.id}
+                    label={`Review · ${item.project} · ${item.step} · ${item.decision}`}
+                    disabled={busy}
+                    onPress={() => {
+                      setReview(null);
+                      void run({ action: "read", id: item.id });
+                    }}
+                  />
+                ))}
+                {chart.rules.map(({ project, step, area, decision }) => (
+                  <Button
+                    key={JSON.stringify([project, step, decision])}
+                    label={`Request review · ${project} · ${step} · ${decision}`}
+                    disabled={busy}
+                    onPress={() => {
+                      setReview(null);
+                      void run({ action: "open", project, step, area, decision });
+                    }}
+                  />
+                ))}
+                {review === null && (
+                  <>
+                    <Button
+                      label={lookup ? "Hide review lookup" : "Find review by ID"}
+                      disabled={busy}
+                      onPress={() => setLookup(!lookup)}
+                    />
+                    {lookup && (
+                      <>
+                        <TextField
+                          label="Review ID"
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          value={code}
+                          editable={!busy}
+                          onChangeText={setCode}
+                        />
+                        <Button
+                          label="Load review"
+                          disabled={busy || !code.trim()}
+                          onPress={() => void run({ action: "read", id: code.trim() })}
+                        />
+                      </>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {review !== null && (
+              <View style={{ width: "100%", maxWidth: 600, alignSelf: "center", gap: space.x4 }}>
+                <Button
+                  label="Close review"
+                  disabled={busy}
+                  style={{ alignSelf: "flex-start" }}
+                  onPress={() => setReview(null)}
+                />
+                <ApprovalReview
+                  key={`${organization.version}:${review.id}:${review.version}`}
+                  review={review}
+                  own={organization.myPositions ?? []}
+                  authorizedHumans={chart.authorizedHumans[review.area] ?? []}
+                  name={name}
+                  busy={busy}
+                  onVote={(vote) => void run({ action: "vote", ...vote })}
+                  onRetry={() => void run({ action: "retry", id: review.id })}
+                />
+              </View>
+            )}
+          </>
+        )}
+      </View>
+    </ButtonGroupContext.Provider>
   );
 }

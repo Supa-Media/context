@@ -266,7 +266,7 @@ export function SettingsOverlay({
             keyboardShouldPersistTaps="handled"
             testID="settings-pane"
           >
-            <View style={styles.column}>
+            <View style={[styles.column, active === "organization" && styles.organizationColumn]}>
               {/*
                 The way back is an outline button labelled with the parent,
                 inside the page's own column (R10), not a bar across the window.
@@ -343,6 +343,7 @@ const makeStyles = (colors: Colors) =>
     body: { padding: space.x6, paddingBottom: space.x8 },
     inlineBody: { flexGrow: 1, paddingHorizontal: space.x6, paddingTop: space.x6, paddingBottom: space.x8 },
     column: { width: "100%", maxWidth: 600, alignSelf: "center" },
+    organizationColumn: { maxWidth: 940 },
     back: { alignSelf: "flex-start", marginBottom: space.x4 },
     backGlyph: { color: colors.text2 },
   });

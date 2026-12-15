@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { TextField } from "../../../design/components/Input";
@@ -19,10 +19,12 @@ export function OrganizationChart({
   chart,
   version = 0,
   transferArea,
+  onFocusedDetail,
 }: {
   chart: Chart;
   version?: number;
   transferArea?: (area: string, destination: string) => void;
+  onFocusedDetail?: (focused: boolean) => void;
 }) {
   const [view, setView] = useState<"org" | "areas">("org");
   const [filter, setFilter] = useState("");
@@ -52,7 +54,9 @@ export function OrganizationChart({
   };
   const details = (position: Position) => (
     <View style={styles.details}>
-      <Text variant="rowTitle">{positionName(position)}</Text>
+      <Text variant={compact && view === "org" ? "paneTitle" : "rowTitle"} role="heading" aria-level={2}>
+        {positionName(position)}
+      </Text>
       <Text variant="rowSub">Occupant · {position.actor || "Vacant"}</Text>
       <Text variant="rowSub">
         Reports to · {position.parent ? name(position.parent) : "No reporting position"}
@@ -123,6 +127,9 @@ export function OrganizationChart({
     const metricsAmbiguous = (owner?.metrics?.length ?? 0) > 0 && (owner?.areas.length ?? 0) > 1;
     return (
       <View style={styles.details}>
+        <Text variant={compact ? "paneTitle" : "rowTitle"} role="heading" aria-level={2}>
+          {item}
+        </Text>
         {(chart.authorizedHumans[item] ?? []).length > 0 && (
           <Text variant="rowSub">Reviewers · {chart.authorizedHumans[item].map(name).join(", ")}</Text>
         )}
@@ -181,6 +188,10 @@ export function OrganizationChart({
   };
   const activePosition = selected === null ? undefined : byId.get(selected);
   const detail = view === "org" ? activePosition && details(activePosition) : area && detailForArea(area);
+  const focusedDetail = compact && !!openInView && !!detail;
+  useEffect(() => {
+    onFocusedDetail?.(focusedDetail);
+  }, [focusedDetail, onFocusedDetail]);
   const list = (
     <View style={styles.list}>
       <TextField
@@ -200,6 +211,7 @@ export function OrganizationChart({
               >
                 <PressRow
                   selected={selected === position.id}
+                  selectedStyle={styles.selectedRow}
                   ariaExpanded={selected === position.id}
                   accessibilityLabel={positionName(position)}
                   style={styles.row}
@@ -232,6 +244,7 @@ export function OrganizationChart({
             <View style={styles.reportRow} key={item}>
               <PressRow
                 selected={area === item}
+                selectedStyle={styles.selectedRow}
                 ariaExpanded={area === item}
                 accessibilityLabel={item}
                 style={styles.row}
@@ -252,6 +265,18 @@ export function OrganizationChart({
       )}
     </View>
   );
+  if (focusedDetail) {
+    return (
+      <View style={styles.details}>
+        <Button
+          label={view === "org" ? "Back to positions" : "Back to areas"}
+          onPress={clearDetail}
+          style={styles.back}
+        />
+        {detail}
+      </View>
+    );
+  }
   return (
     <View style={styles.details}>
       <ViewSwitch
@@ -264,24 +289,19 @@ export function OrganizationChart({
           setTransfer(null);
         }}
       />
-      {compact && openInView && detail ? (
-        <View style={styles.details}>
-          <Button label={view === "org" ? "Back to positions" : "Back to areas"} onPress={clearDetail} />
-          {detail}
-        </View>
-      ) : (
-        <View style={compact ? undefined : styles.columns}>
-          {list}
-          {!compact && detail && <View style={styles.detailColumn}>{detail}</View>}
-        </View>
-      )}
+      <View style={compact ? undefined : styles.columns}>
+        {list}
+        {!compact && detail && <View style={styles.detailColumn}>{detail}</View>}
+      </View>
     </View>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    row: { minHeight: 44, justifyContent: "center", flex: 1, minWidth: 0 },
+    row: { minHeight: 44, justifyContent: "center", flex: 1, minWidth: 0, paddingHorizontal: space.x2 },
+    selectedRow: { backgroundColor: colors.hereWash },
+    back: { alignSelf: "flex-start" },
     reportRow: {
       flexDirection: "row",
       borderBottomWidth: StyleSheet.hairlineWidth,

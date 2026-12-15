@@ -35,6 +35,11 @@ test("the rendered chart opens a position and its scoped area", () => {
   );
   press("Product lead");
   expect(host.textContent).toContain("Occupant · Taylor");
+  expect(host.querySelector('[aria-label="Areas"]')).toBeNull();
+  const back = Array.from(host.querySelectorAll<HTMLElement>('[role="button"]'))
+    .find((button) => button.textContent === "Back to positions");
+  expect(back).toBeDefined();
+  act(() => back?.click());
   press("Areas");
   press("Reply speed");
   expect(host.textContent).toContain("Reviewers · Product lead");
