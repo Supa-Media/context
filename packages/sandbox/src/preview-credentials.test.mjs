@@ -1,3 +1,4 @@
+import { envFileContent } from "./convex-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createPublicKey, sign, verify } from "node:crypto";
@@ -50,7 +51,8 @@ test("the CLI masks every value and appends all six scoped fields, including mul
     .map(([, name, , value]) => [name, value]));
   assert.equal(Object.keys(values).length, 6);
   for (const [name, value] of Object.entries(derivePreviewCredentials("42", root))) assert.equal(values[name], value);
-  assert.match(values.JWT_PRIVATE_KEY, /\n-----END PRIVATE KEY-----\n$/);
+  assert.match(values.JWT_PRIVATE_KEY, /\n-----END PRIVATE KEY-----$/);
+  assert.doesNotThrow(() => envFileContent(values));
   const masks = result.stdout.trimEnd().split("\n");
   assert.equal(masks.length, 6);
   for (const value of Object.values(values)) assert.ok(masks.includes(`::add-mask::${value.replaceAll("\n", "%0A")}`));

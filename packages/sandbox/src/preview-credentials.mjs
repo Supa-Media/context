@@ -22,7 +22,7 @@ export function derivePreviewCredentials(pr, root) {
 export function previewJwtKeys() {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   return {
-    JWT_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }),
+    JWT_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).trimEnd(),
     JWKS: JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), use: "sig", alg: "RS256" }] }),
   };
 }
