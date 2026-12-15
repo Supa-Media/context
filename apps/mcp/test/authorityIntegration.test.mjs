@@ -12,6 +12,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
 
 const { DatabaseSync } = await import("node:sqlite").catch(() => ({}));
 const gate = { project: "orbit", step: "check", area: "product", decision: "launch" };
@@ -76,6 +77,7 @@ function fixture(waiting = "Finance") {
       "token",
     );
   const client = workspaceClient(env, "ws");
+  const notes = authorityPositionNotes(chart.positions);
   const path = "projects/orbit/lifecycle.csv";
   let content = `id,step,state,owner,waiting_on,approvers,approved,link\ncheck,Review,active,Ops,${waiting},launch,,\nnext,Publish,waiting,Ops,,,,\n`;
   let version = "v1";
@@ -142,11 +144,13 @@ escalate_after: 30m
                   },
                 ],
               },
+        list: notes.list,
+        treeManifest: notes.treeManifest,
         async head(key) {
-          return key === path ? { etag: version, size: content.length } : null;
+          return key === path ? { etag: version, size: content.length } : notes.get(key);
         },
         async get(key) {
-          if (key !== path) return null;
+          if (key !== path) return notes.get(key);
           const hook = afterLifecycleRead;
           if (hook !== undefined && ++lifecycleReads === hook.read) {
             afterLifecycleRead = undefined;
@@ -163,7 +167,7 @@ escalate_after: 30m
           return { etag: version };
         },
       },
-      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] } },
+      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: [] } },
     );
   const as = (session) => (args) => authorityAction({ session, store: forSession(session), args });
   return {
@@ -171,6 +175,7 @@ escalate_after: 30m
     review: as(sessionFor("review-user", "connector", "review-grant")),
     other: as(sessionFor("other-user", "connector", "other-grant")),
     content: () => content,
+    setPositions: notes.setPositions,
     onLifecycleRead(read, run) {
       lifecycleReads = 0;
       afterLifecycleRead = { read, run };
@@ -291,7 +296,7 @@ test(
 );
 
 test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {
-  const { act, onLifecycleRead, calls, writes } = fixture("launch");
+  const { act, onLifecycleRead, calls, writes, setPositions } = fixture("launch");
   await act({ action: "configure", expectedVersion: 0, chart });
   const { id, version } = await act({ action: "open", ...gate });
   await assert.rejects(
@@ -299,8 +304,31 @@ test("a queued approval cannot wake after the chart changes during retry", { ski
     /not confirmed/,
   );
   // First read judges access, second read revalidates the lifecycle receipt.
-  onLifecycleRead(2, () => act({ action: "configure", expectedVersion: 1, chart }));
+  const revised = {
+    ...chart,
+    positions: chart.positions.map((position) =>
+      position.id === "finance" ? { ...position, actor: "replacement-finance" } : position,
+    ),
+  };
+  onLifecycleRead(2, () => {
+    setPositions(revised.positions);
+    return act({ action: "configure", expectedVersion: 1, chart: revised });
+  });
   await assert.rejects(act({ action: "retry", id }), /stale/);
   assert.equal(calls.length, 1);
   assert.equal(writes(), 1);
+});
+
+test("a note edit during voting invalidates the vote before it is recorded", { skip: !DatabaseSync }, async () => {
+  const { act, onLifecycleRead, calls, writes, setPositions } = fixture();
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const opened = await act({ action: "open", ...gate });
+  onLifecycleRead(1, () => setPositions(chart.positions.map((p) =>
+    p.id === "lead" ? { ...p, actor: "replacement" } : p)));
+  await assert.rejects(act({ action: "vote", position: "lead", id: opened.id, expectedVersion: opened.version, outcome: "approve" }), /stale/);
+  setPositions(chart.positions);
+  const original = await act({ action: "read", id: opened.id });
+  assert.equal(original.version, opened.version);
+  assert.equal(writes(), 0);
+  assert.equal(calls.length, 0);
 });

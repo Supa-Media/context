@@ -7,6 +7,14 @@ import { ApprovalReview } from "../features/console/settings/organization/Approv
 import { OrganizationChart } from "../features/console/settings/organization/OrganizationChart";
 import { OrganizationSettings } from "../features/console/settings/organization/OrganizationSettings";
 
+jest.mock("../features/console/settings/organization/OrganizationFolder", () => {
+  const { createElement } = jest.requireActual<typeof import("react")>("react");
+  return {
+    OrganizationFolder: ({ onPositionsChanged }: { onPositionsChanged?: () => void }) =>
+      createElement("button", { role: "button", onClick: onPositionsChanged }, "Organization folder"),
+  };
+});
+
 jest.mock("../features/agent/useConsoleGrant", () => {
   const grant = async () => ({ accessToken: "console-test" });
   return { useConsoleGrant: () => grant };
@@ -286,7 +294,7 @@ test.each([400, 403, 409])(
           }),
         ),
       );
-      expect(host.textContent).toContain("No chart yet");
+      expect(host.textContent).toContain("Organization folder");
       expect(host.textContent).not.toContain("Publish revised targets");
     } finally {
       act(() => root.unmount());
@@ -388,4 +396,85 @@ test("filtering the rendered chart keeps a matching position’s reporting path"
   expect(host.textContent).toContain("Product engineer");
   expect(host.textContent).not.toContain("Growth lead");
   act(() => root.unmount());
+});
+
+
+test("only owners edit decision grants and save the loaded positions without file metadata", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const fetchOriginal = globalThis.fetch;
+  const payloads: Record<string, unknown>[] = [];
+  const position = {
+    id: "lead",
+    title: "Product lead",
+    actor: "Taylor",
+    parent: null,
+    kind: "human",
+    areas: ["speed"],
+    metrics: ["response time"],
+  };
+  const grants = { links: [], rules: [], authorizedHumans: { speed: ["lead"] } };
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const payload = JSON.parse(String(init.body));
+    payloads.push(payload);
+    return {
+      status: 200,
+      json: async () => ({
+        chart: {
+          positions: [{ ...position, path: "organization/lead.md", etag: "rev-1", canEdit: true }],
+          ...grants,
+        },
+        version: 2,
+        myPositions: ["lead"],
+        authorityStale: payload.action === "chart",
+      }),
+    };
+  }) as unknown as typeof fetch;
+  const render = (role: "editor" | "owner") =>
+    act(async () => root.render(
+      createElement(OrganizationSettings, {
+        context: { id: role, slug: "team", displayName: "Team", role, kind: "shared", status: "ok" },
+      }),
+    ));
+  const control = (label: string) =>
+    Array.from(host.querySelectorAll<HTMLElement>('[role="button"]')).find(
+      (button) => button.textContent === label || button.getAttribute("aria-label") === label,
+    );
+  try {
+    await render("editor");
+    expect(control("Edit decision grants")).toBeUndefined();
+    await render("owner");
+    expect(host.textContent).toContain("Decision grants need review");
+    expect(control("Edit positions")).toBeUndefined();
+    expect(control("Edit chart JSON")).toBeUndefined();
+    position.title = "Updated product lead";
+    await act(async () => control("Organization folder")?.click());
+    expect(payloads.filter(({ workspaceId, action }) => workspaceId === "owner" && action === "chart"))
+      .toHaveLength(2);
+    await act(async () => control("Edit decision grants")?.click());
+    const input = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Decision grants JSON"]')!;
+    expect(JSON.parse(input.value)).toEqual(grants);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        input, JSON.stringify({ ...grants, positions: [] }),
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => control("Save decision grants")?.click());
+    expect(payloads.filter(({ action }) => action === "configure")).toHaveLength(0);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, JSON.stringify(grants));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => control("Save decision grants")?.click());
+    expect(payloads.find(({ action }) => action === "configure")).toEqual({
+      workspaceId: "owner",
+      action: "configure",
+      expectedVersion: 2,
+      chart: { ...grants, positions: [position] },
+    });
+  } finally {
+    act(() => root.unmount());
+    globalThis.fetch = fetchOriginal;
+  }
 });

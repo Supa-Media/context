@@ -616,3 +616,6 @@ test/deliverResume.test.mjs
 test/projectAuthoritySurface.test.mjs
 test/authorityParity.test.mjs
 test/decisionDelegation.test.mjs
+test/authorityBinding.test.mjs
+test/organizationFiles.test.mjs
+test/organizationPermission.test.mjs

@@ -198,13 +198,8 @@ export function FolderLine({
   onPress,
   onLongPress,
   opening = false,
-  testID = "phone-home-folder",
-  detail,
 }: {
-  folder: Pick<HomeFolder, "title"> & Partial<Pick<HomeFolder, "notes" | "folders" | "shared">>;
-  testID?: string;
-  /** What a built-in folder opens, in place of an item count. */
-  detail?: string;
+  folder: HomeFolder;
   /** The emoji this folder was given, drawn in place of the folder icon. `null` for the plain one. */
   icon?: string | null;
   onPress: () => void;
@@ -214,7 +209,7 @@ export function FolderLine({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const counts = folder.notes === undefined || folder.folders === undefined ? null : countLabel(folder.notes, folder.folders);
+  const counts = countLabel(folder.notes, folder.folders);
   // Board 2 draws the number alone: "48 ›". The words stay for a screen reader.
   const count = folder.notes === 0 && folder.folders === 0 ? "Empty" : String(folder.notes);
   return (
@@ -222,9 +217,9 @@ export function FolderLine({
       onPress={onPress}
       onLongPress={held(onLongPress)}
       accessibilityRole="button"
-      accessibilityLabel={`${folder.title}${detail === undefined ? "" : ` ${detail.toLowerCase()}`}${folder.shared ? ", shared" : ""}${counts === null ? "" : `, ${counts}`}`}
+      accessibilityLabel={`${folder.title}${folder.shared ? ", shared" : ""}, ${counts}`}
       style={({ pressed }) => [styles.row, pressed || opening ? styles.rowPressed : null]}
-      testID={testID}
+      testID="phone-home-folder"
     >
       {icon === null ? (
         <Icon name="folder" size={20} color={colors.text2} />
@@ -243,7 +238,9 @@ export function FolderLine({
         </Text>
       </View>
       {folder.shared ? <Icon name="people" size={15} color={colors.markTeam} /> : null}
-      {(counts !== null || detail !== undefined) && <Text numberOfLines={1} style={styles.counts}>{detail ?? count}</Text>}
+      <Text numberOfLines={1} style={styles.counts}>
+        {count}
+      </Text>
       <Icon name="chevronRight" size={16} color={colors.muted} />
       {opening ? <RowOpeningBar /> : null}
     </Pressable>

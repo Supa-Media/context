@@ -1,3 +1,4 @@
+import { authorityBinding, entrustedIds } from "./authorityBinding.js";
 import { positionGraph } from "./positionGraph.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
@@ -22,9 +23,12 @@ export async function saveRecord(client, decisionId, expectedVersion, record, ex
 }
 // Only a workspace owner may publish which exact policy revision governs a
 // lifecycle gate. Editing Markdown alone cannot expand a bot's authority.
-export async function publishChart({ client, reader, session, args, principal, previous }) {
+export async function publishChart({ client, reader, session, args, principal, previous, files }) {
   ensure(session.role === "owner" && principal.human && args.expectedVersion === (previous?.version ?? 0));
-  const { positions, links, authorizedHumans, rules } = args.chart;
+  const { links, authorizedHumans, rules } = args.chart;
+  const { positions, issues } = files;
+  ensure(!issues.length && Array.isArray(args.chart.positions));
+  ensure(await authorityBinding(args.chart.positions) === await authorityBinding(positions));
   ensure(
     Array.isArray(rules) &&
       authorizedHumans &&
@@ -45,6 +49,7 @@ export async function publishChart({ client, reader, session, args, principal, p
   }
   const gates = new Set();
   const pinned = [];
+  const eligible = new Set();
   for (const { project, step, area, decision } of rules) {
     const gate = JSON.stringify([project, step, decision]);
     ensure(
@@ -57,8 +62,13 @@ export async function publishChart({ client, reader, session, args, principal, p
     gates.add(gate);
     ensure(Object.hasOwn(authorizedHumans, area) && graph.humanFor(area, (p) => authorizedHumans[area].includes(p.id)));
     const { policyMarkdown, policyRevision } = await loadDecisionPolicy({ client, reader, area, decision });
-    ensure(parsePolicy(policyMarkdown).eligiblePositions.every((id) => positions.some((p) => p.id === id)));
+    for (const id of parsePolicy(policyMarkdown).eligiblePositions) {
+      ensure(positions.some((p) => p.id === id));
+      eligible.add(id);
+    }
     pinned.push({ project, step, area, decision, policyRevision });
   }
-  return saveRecord(client, "chart", args.expectedVersion, { positions, links, authorizedHumans, rules: pinned });
+  const ids = entrustedIds(positions, links, authorizedHumans, eligible);
+  const binding = await authorityBinding(positions.filter((p) => ids.includes(p.id)));
+  return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned });
 }

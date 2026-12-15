@@ -112,7 +112,7 @@ describe("the map's address", () => {
     routeMap(router, false).openMap();
     routeMap(router, true).closeMap();
     expect(calls).toEqual([
-      ["setParams", { map: "1", organization: undefined, settings: undefined }],
+      ["setParams", { map: "1", settings: undefined }],
       ["setParams", { map: undefined }],
     ]);
   });
@@ -122,7 +122,7 @@ describe("the map's address", () => {
     routeMap(router, false).toggle();
     routeMap(router, true).toggle();
     expect(calls).toEqual([
-      ["setParams", { map: "1", organization: undefined, settings: undefined }],
+      ["setParams", { map: "1", settings: undefined }],
       ["setParams", { map: undefined }],
     ]);
   });

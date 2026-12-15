@@ -20,11 +20,15 @@ export function OrganizationChart({
   chart,
   version = 0,
   transferArea,
+  editPosition,
+  editablePositions,
   onFocusedDetail,
 }: {
   chart: Chart;
   version?: number;
   transferArea?: (area: string, destination: string) => void;
+  editPosition?: (id: string) => void;
+  editablePositions?: ReadonlySet<string>;
   onFocusedDetail?: (focused: boolean) => void;
 }) {
   const [view, setView] = useState<"org" | "areas">("org");
@@ -80,6 +84,9 @@ export function OrganizationChart({
         <Text variant="paneTitle" role="heading" aria-level={scopedArea ? 3 : 2}>
           {positionName(position)}
         </Text>
+        {scopedArea === undefined && editPosition && editablePositions?.has(position.id) && (
+          <Button label="Edit position" size="lg" onPress={() => editPosition(position.id)} />
+        )}
         <View style={styles.positionFacts}>
           <Text variant="rowTitle">Occupant · {occupant(position)}</Text>
           <Text variant="rowSub">Position type · {position.kind}</Text>

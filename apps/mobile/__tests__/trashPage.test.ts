@@ -80,7 +80,7 @@ describe("the address", () => {
   test("one page in the slot at a time: opening the trash closes the map, and the map closes the trash", () => {
     const setParams = jest.fn();
     routeTrash({ setParams }, false, "ws").openTrash();
-    expect(setParams).toHaveBeenLastCalledWith({ trash: "1", organization: undefined, map: undefined, settings: undefined });
+    expect(setParams).toHaveBeenLastCalledWith({ trash: "1", map: undefined, settings: undefined });
     routeMap({ setParams, push: jest.fn() }, false).openMap();
     expect(setParams).toHaveBeenLastCalledWith(expect.objectContaining({ map: "1", trash: undefined }));
   });

@@ -39,7 +39,7 @@ export function routeVault(router: Pick<ConsoleRouter, "setParams">, open: boole
   return {
     open,
     workspaceId,
-    openVault: () => router.setParams({ vault: "1", organization: undefined, map: undefined, trash: undefined, settings: undefined }),
+    openVault: () => router.setParams({ vault: "1", map: undefined, trash: undefined, settings: undefined }),
     closeVault: () => router.setParams({ vault: undefined, settings: undefined }),
   };
 }

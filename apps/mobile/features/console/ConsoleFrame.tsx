@@ -28,7 +28,6 @@ import { PluginTextDialog } from "./plugins/PluginTextDialog";
 import { PluginSettingsPane } from "./plugins/PluginSettingsPane";
 import { EditorRegion } from "./EditorRegion";
 import { type Dialog } from "./files/Explorer";
-import { useOrganizationRoute } from "./files/organizationRoute";
 import { useSignOutFlow } from "./useSignOutFlow";
 import { useTabs } from "./files/useTabs";
 import { TabStrip } from "./files/TabStrip";
@@ -308,6 +307,7 @@ export function ConsoleFrame({
     available: !data.demo && visitor === undefined,
     selectedPath: data.files.selectedPath,
   });
+  // Inbox or Folders, for the ‹ on Folders (`home/homeView.ts`).
   const homeView = useHomeView();
   const previousPage = usePreviousPage();
   const trashRoute = useConsoleTrashRoute(router, params.trashOpen === true, { // `?trash=1`, in the same slot
@@ -317,7 +317,7 @@ export function ConsoleFrame({
   });
   const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailRouteFacts(data, visitor)); // `?mail=1`, same slot
 
-  const selectedEntry = useOrganizationRoute()?.open ? null : noteTargetsFor({ data }).selectedEntry;
+  const { selectedEntry } = noteTargetsFor({ data });
   const reading = useReadMode();
   /*
     The phone's ••• over the open note or folder: its actions as a bottom

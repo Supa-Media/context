@@ -24,7 +24,6 @@ import { useCopyNoteText } from "../files/useCopyNoteText";
 import { BrowseNotices } from "./browsePane/BrowseNotices";
 import { BrowsePathBar } from "./browsePane/BrowsePathBar";
 import { BrowseShareDialog } from "./browsePane/BrowseShareDialog";
-import { useOrganizationRoute } from "../files/organizationRoute";
 import { DocumentSurface } from "./browsePane/DocumentSurface";
 import type { BrowsePaneProps } from "./browsePane/props";
 import { makeStyles } from "./browsePane/styles";
@@ -101,8 +100,6 @@ export function BrowsePane({
   onConnectAgent,
   summary,
 }: BrowsePaneProps) {
-  const organization = useOrganizationRoute();
-  const organizationOpen = organization?.open === true;
   const styles = useThemedStyles(makeStyles);
   const files = data.files;
   const copyNoteText = useCopyNoteText(data);
@@ -470,7 +467,8 @@ export function BrowsePane({
         (`home/phoneBack.ts`, owner's review 2026-10-01) — the path row that did
         it before is gone, and `pathBar` below is only who else is in the note.
       */}
-      {!organizationOpen && selected !== null && settled && !compact && !mapPage && !mailPage ? (
+      {/* Not over the map: it names the note under it, which is not on screen. */}
+      {selected !== null && settled && !compact && !mapPage && !mailPage ? (
         <BrowseNoteHead
           files={files}
           selected={selected}
@@ -529,7 +527,7 @@ export function BrowsePane({
         tinguishable from an untested guard, which is what this file's
         neighbours keep turning out to be.
       */}
-      {!organizationOpen && sharing !== null && files.canShare && selected?.path === sharing && !selected.readOnly ? (
+      {sharing !== null && files.canShare && selected?.path === sharing && !selected.readOnly ? (
         <BrowseShareDialog
           data={data}
           files={files}
@@ -548,16 +546,16 @@ export function BrowsePane({
       ) : null}
 
       <DocumentSurface
-        selected={organizationOpen ? null : selected}
+        selected={selected}
         compact={compact}
         commsRoute={commsRoute}
         padding={padding}
         openDocument={openDocument}
         notices={notices}
-        pathBar={organizationOpen ? null : pathBar}
-        fill={!organizationOpen && (mapPage || mailPage || drawingPage)}
-        topPage={organizationOpen ? "\u0000organization" : homeView === "folders" ? FOLDERS_PAGE : ""}
-        onSwipeHome={organizationOpen ? organization.closeFolder : selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
+        pathBar={pathBar}
+        fill={mapPage || mailPage || drawingPage}
+        topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
+        onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
       />
 
       {/*

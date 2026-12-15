@@ -3,15 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { Button, ButtonGroupContext } from "../../../design/components/Button";
-import { EmptyState } from "../../../design/components/EmptyState";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import type { ConsoleContext } from "../../types";
 import { ApprovalReview } from "./ApprovalReview";
-import { PositionEditor } from "./PositionEditor";
-import { OrganizationChart } from "./OrganizationChart";
+import { OrganizationFolder } from "./OrganizationFolder";
 import {
   positionName,
   requestAuthority,
@@ -20,6 +18,9 @@ import {
   type Request,
   type Review,
 } from "./projectAuthority";
+
+type AuthorityState = Organization & { authorityStale?: boolean };
+type DecisionGrants = Omit<Chart, "positions">;
 
 const phoneButtons = { size: "lg", fill: false } as const;
 const emptyChart: Chart = {
@@ -36,11 +37,11 @@ export function OrganizationSettings({ context }: { context: ConsoleContext }) {
 function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext }) {
   const mint = useConsoleGrant();
   const compact = useWindowDimensions().width < 880;
-  const [focusedDetail, setFocusedDetail] = useState(false);
-  const [organization, setOrganization] = useState<Organization | null>(null);
+  const [organization, setOrganization] = useState<AuthorityState | null>(null);
   const [needsReload, setNeedsReload] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
-  const [editingPositions, setEditingPositions] = useState(false);
+  const [reloadPending, setReloadPending] = useState(false);
+  const [folderRevision, setFolderRevision] = useState(0);
   const [lookup, setLookup] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -66,10 +67,14 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
               (await mint({ workspaceId: context.id as Id<"workspaces"> }, refresh)).accessToken,
           });
         const acceptChart = (body: unknown) => {
-          const next = body as Organization;
+          const next = body as AuthorityState;
           if (
             !Number.isInteger(next.version) ||
-            (next.chart !== null && !Array.isArray(next.chart?.positions))
+            (next.chart !== null &&
+              (!Array.isArray(next.chart?.positions) ||
+                !Array.isArray(next.chart.links) ||
+                !Array.isArray(next.chart.rules) ||
+                !next.chart.authorizedHumans))
           ) {
             throw new Error("The workspace returned an unreadable chart.");
           }
@@ -83,7 +88,10 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
         }
         if (request.action === "chart" || request.action === "configure") {
           acceptChart(body);
-          if (request.action === "configure") setDraft(null);
+          if (request.action === "configure") {
+            setDraft(null);
+            setFolderRevision((revision) => revision + 1);
+          }
         } else {
           const next = body as unknown as Review;
           if (typeof next.id !== "string" || !Number.isInteger(next.version) || !next.status) {
@@ -122,6 +130,11 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
     void run({ action: "chart" });
   }, [run]);
   useEffect(() => {
+    if (!reloadPending || busy) return;
+    setReloadPending(false);
+    void run({ action: "chart" });
+  }, [busy, reloadPending, run]);
+  useEffect(() => {
     if (!busy) {
       setShowLoading(false);
       return;
@@ -134,63 +147,53 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
     const position = chart.positions.find((item) => item.id === id);
     return position ? positionName(position) : id;
   };
+  const reloadAuthority = () => {
+    setDraft(null);
+    setReloadPending(true);
+  };
   const save = () => {
-    if (!draft) return;
-    let value: Chart;
+    if (!draft || context.role !== "owner") return;
+    let grants: DecisionGrants;
     try {
-      value = JSON.parse(draft.text) as Chart;
+      const value = JSON.parse(draft.text) as DecisionGrants;
       if (
-        !Array.isArray(value?.positions) ||
-        !Array.isArray(value.links) ||
+        !Array.isArray(value?.links) ||
         !Array.isArray(value.rules) ||
-        !value.authorizedHumans
-      )
+        !value.authorizedHumans ||
+        typeof value.authorizedHumans !== "object" ||
+        Array.isArray(value.authorizedHumans) ||
+        Object.keys(value).some((key) => !["links", "rules", "authorizedHumans"].includes(key))
+      ) {
         throw new Error();
+      }
+      const { links, rules, authorizedHumans } = value;
+      grants = { links, rules, authorizedHumans };
     } catch {
-      setError("Enter a chart with positions, links, rules, and reviewers by area.");
+      setError("Enter links, rules, and authorizedHumans by area.");
       return;
     }
     void run({
       action: "configure",
-      chart: value,
-      expectedVersion: draft.version,
-    });
-  };
-
-  const transferArea = (area: string, destination: string) => {
-    if (!organization) return;
-    const source = chart.positions.find((position) => position.areas.includes(area));
-    if (!source || (source.areas.length > 1 && source.metrics?.length)) return;
-    const movedMetrics = source.areas.length === 1 ? (source.metrics ?? []) : [];
-    void run({
-      action: "configure",
-      expectedVersion: organization.version,
       chart: {
-        ...chart,
-        positions: chart.positions.map((position) => ({
-          ...position,
-          areas:
-            position.id === destination
-              ? [...position.areas, area]
-              : position.areas.filter((item) => item !== area),
-          ...(movedMetrics.length === 0
-            ? {}
-            : position.id === destination
-              ? {
-                  metrics: [...new Set([...(position.metrics ?? []), ...movedMetrics])],
-                }
-              : position.id === source.id
-                ? { metrics: [] }
-                : {}),
+        ...grants,
+        positions: chart.positions.map(({ id, title, actor, parent, kind, areas, metrics }) => ({
+          id,
+          title,
+          actor,
+          parent,
+          kind,
+          areas,
+          metrics,
         })),
       },
+      expectedVersion: draft.version,
     });
   };
 
   return (
     <ButtonGroupContext.Provider value={compact ? phoneButtons : null}>
       <View style={{ gap: space.x4 }}>
-        {!focusedDetail && review === null && (
+        {review === null && (
           <Text variant="paneTitle" role="heading" aria-level={1}>
             Organization
           </Text>
@@ -205,72 +208,44 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
             {organization ? "Updating workspace…" : "Loading organization…"}
           </Text>
         )}
-        {(organization === null || !!error) && !busy && !focusedDetail && review === null && (
-          <Button label="Reload chart" onPress={() => void run({ action: "chart" })} />
+        <View style={review !== null ? { display: "none" } : undefined}>
+          <OrganizationFolder
+            key={folderRevision}
+            context={context}
+            onPositionsChanged={reloadAuthority}
+          />
+        </View>
+        {review === null && (
+          <>
+            {organization?.authorityStale === true && (
+              <Text variant="rowSub">Decision grants need review after changes to positions.</Text>
+            )}
+            {!busy && (organization === null || !!error || context.role === "owner") && (
+              <Button label="Reload authority" onPress={reloadAuthority} />
+            )}
+          </>
         )}
         {organization !== null && (
           <>
-            <View style={review !== null ? { display: "none" } : undefined}>
-              {organization.chart === null ? (
-                <EmptyState headline="No chart yet" />
-              ) : (
-                <OrganizationChart
-                  chart={chart}
-                  version={organization.version}
-                  onFocusedDetail={setFocusedDetail}
-                  transferArea={
-                    context.role === "owner" &&
-                    !busy &&
-                    draft === null &&
-                    review === null &&
-                    !editingPositions
-                      ? transferArea
-                      : undefined
-                  }
-                />
-              )}
-            </View>
-            {!focusedDetail && review === null && (
+            {review === null && (
               <>
                 {context.role === "owner" && draft === null && (
-                  <>
-                    <Button
-                      label={editingPositions ? "Close position editor" : "Edit positions"}
-                      disabled={busy}
-                      onPress={() => setEditingPositions(!editingPositions)}
-                    />
-                    {editingPositions && (
-                      <PositionEditor
-                        key={organization.version}
-                        chart={chart}
-                        busy={busy}
-                        onSave={(next) =>
-                          void run({
-                            action: "configure",
-                            chart: next,
-                            expectedVersion: organization.version,
-                          })
-                        }
-                      />
-                    )}
-                    {!editingPositions && (
-                      <Button
-                        label="Edit chart JSON"
-                        disabled={busy}
-                        onPress={() =>
-                          setDraft({
-                            text: JSON.stringify(chart, null, 2),
-                            version: organization.version,
-                          })
-                        }
-                      />
-                    )}
-                  </>
+                  <Button
+                    label="Edit decision grants"
+                    disabled={busy}
+                    onPress={() => {
+                      const { links, rules, authorizedHumans } = chart;
+                      setDraft({
+                        text: JSON.stringify({ links, rules, authorizedHumans }, null, 2),
+                        version: organization.version,
+                      });
+                    }}
+                  />
                 )}
-                {draft !== null && review === null && (
+                {context.role === "owner" && draft !== null && (
                   <>
                     <TextField
-                      label="Chart JSON"
+                      label="Decision grants JSON"
                       value={draft.text}
                       multiline
                       autoCapitalize="none"
@@ -278,7 +253,7 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
                       onChangeText={(text) => setDraft({ ...draft, text })}
                       editable={!busy}
                     />
-                    <Button label="Save chart" disabled={busy} onPress={save} />
+                    <Button label="Save decision grants" disabled={busy} onPress={save} />
                     <Button label="Cancel editing" disabled={busy} onPress={() => setDraft(null)} />
                   </>
                 )}
@@ -296,23 +271,24 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
                     }}
                   />
                 ))}
-                {chart.rules.map(({ project, step, area, decision }) => (
-                  <Button
-                    key={JSON.stringify([project, step, decision])}
-                    label={`Request review · ${project} · ${step} · ${decision}`}
-                    disabled={busy}
-                    onPress={() => {
-                      setReview(null);
-                      void run({
-                        action: "open",
-                        project,
-                        step,
-                        area,
-                        decision,
-                      });
-                    }}
-                  />
-                ))}
+                {organization.authorityStale !== true &&
+                  chart.rules.map(({ project, step, area, decision }) => (
+                    <Button
+                      key={JSON.stringify([project, step, decision])}
+                      label={`Request review · ${project} · ${step} · ${decision}`}
+                      disabled={busy}
+                      onPress={() => {
+                        setReview(null);
+                        void run({
+                          action: "open",
+                          project,
+                          step,
+                          area,
+                          decision,
+                        });
+                      }}
+                    />
+                  ))}
                 {review === null && (
                   <>
                     <Button

@@ -2,7 +2,6 @@ import { useRef } from "react";
 import { Slot, useRouter, usePathname } from "expo-router";
 import { Avatar } from "../../../features/console/AccountBlock";
 import { ConsoleFrame } from "../../../features/console/ConsoleFrame";
-import { OrganizationRouteProvider, useConsoleOrganizationRoute } from "../../../features/console/files/organizationRoute";
 import { routeForPath } from "../../../features/console/nav";
 import { useLiveConsoleData } from "../../../features/console/useLiveConsoleData";
 /*
@@ -48,14 +47,13 @@ import {
  * for which context you are in — both unchanged.
  */
 export default function ConsoleLayout() {
-  const { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, organizationOpen, meetingsOpen, vaultOpen, mailOpen, texOpen } = useConsoleParams();
+  const { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen } = useConsoleParams();
   // The audit trail is drawn only in Settings' Activity section, so it is
   // subscribed only while the URL has that section open.
   const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity" });
   const router = useRouter();
   const pathname = usePathname();
   const route = routeForPath(pathname);
-  const organization = useConsoleOrganizationRoute(router, route, data, organizationOpen);
   const handledQuickNote = useRef(false);
   /*
     What only a real console address has: which context the URL names, applied,
@@ -66,16 +64,14 @@ export default function ConsoleLayout() {
   useQuickNoteAction({ quickParams, handledQuickNote, data, cleanQuickNoteHref, router });
 
   return (
-    <OrganizationRouteProvider value={organization}>
-      <ConsoleFrame
-        data={data}
-        route={route}
-        router={router}
-        params={{ openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen }}
-      >
-        <Slot />
-      </ConsoleFrame>
-    </OrganizationRouteProvider>
+    <ConsoleFrame
+      data={data}
+      route={route}
+      router={router}
+      params={{ openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen }}
+    >
+      <Slot />
+    </ConsoleFrame>
   );
 }
 

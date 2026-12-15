@@ -98,8 +98,6 @@ import { FolderPage, type FolderPageHost } from "./folderPage/FolderPage";
 import { DataFolderPage, isDataPage } from "./data/DataFolderPage";
 import { areaTitle } from "./folderPage/areas/seat";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
-import { OrganizationFolderEntry } from "./OrganizationFolderEntry";
-import { useOrganizationRoute } from "./organizationRoute";
 import { FolderRow } from "./FolderRow";
 import { NestedRows, useOpenRows, type RowNesting } from "./NestedRows";
 import { FolderSelectBar, useFolderSelection } from "./folderSelect";
@@ -294,8 +292,6 @@ export function FolderView({
     tree, in the other place" is this file's first claim about itself.
   */
   const workspaceSort = useWorkspaceSort();
-  const organization = useOrganizationRoute();
-  const organizationAtRoot = entry.path === "" && organization !== undefined;
   const rows = listedEntries(listing?.entries ?? [], {
     sort: sortOfListing(listing, workspaceSort),
     parent: listing?.path ?? "",
@@ -445,12 +441,11 @@ export function FolderView({
           rule={compact && phoneHead !== undefined ? phoneHead : null}
           files={
             <>
-              {organizationAtRoot && <OrganizationFolderEntry compact={compact} />}
               {listing === undefined ? (
                 <Text variant="meta" style={styles.aside}>
                   Loading…
                 </Text>
-              ) : rows.length === 0 && !organizationAtRoot ? (
+              ) : rows.length === 0 ? (
                 /*
                   "Nothing you can see", not "nothing here". A member reading a
                   folder whose notes are all private would otherwise be told the

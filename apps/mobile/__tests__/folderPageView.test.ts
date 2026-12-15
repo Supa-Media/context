@@ -27,7 +27,6 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { OrganizationRouteProvider, organizationRouteFor } from "../features/console/files/organizationRoute";
 import { FolderView } from "../features/console/files/FolderView";
 import type { FolderPageHost } from "../features/console/files/folderPage/FolderPage";
 import { SETTLE_AFTER } from "../features/console/files/folderPage/useFolderPage";
@@ -118,7 +117,7 @@ function host(writes: Write[] | null): FolderPageHost {
   };
 }
 
-async function mount(folder: FileEntry, list: FolderListing | undefined, page: FolderPageHost, organization?: ReturnType<typeof organizationRouteFor>) {
+async function mount(folder: FileEntry, list: FolderListing, page: FolderPageHost) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -131,14 +130,14 @@ async function mount(folder: FileEntry, list: FolderListing | undefined, page: F
     root.render(
       createElement(SafeAreaProvider, {
         initialMetrics: { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } },
-        children: createElement(OrganizationRouteProvider, { value: organization }, createElement(FolderView, {
+        children: createElement(FolderView, {
           entry: folder,
           listing: list,
           canSetVisibility: true,
           contextLabel: "@nora",
           onSelect: (path: string) => void selected.push(path),
           page,
-        })),
+        }),
       }),
     );
   });
@@ -728,24 +727,4 @@ describe("the Projects List with the redesign on (step 7)", () => {
     expect(all("projects-ranked")).toHaveLength(0);
     expect(all("folder-view-lanes")).toHaveLength(0);
   });
-});
-
-
-test("the workspace root opens the Organization chart while the listing is loading", async () => {
-  const pushed: string[] = [];
-  const organization = organizationRouteFor(
-    { push: (href) => pushed.push(String(href)), setParams: () => {} },
-    { kind: "context", view: "browse", slug: "team" },
-    {
-      selectedContextId: "team-id", demo: false,
-      contexts: [{ id: "team-id", slug: "team", displayName: "Team", kind: "shared", role: "member", status: "ok" }],
-    },
-    false,
-  );
-  const { selected } = await mount(entry("folder", ""), undefined, host(null), organization);
-  const chart = one("folder-organization");
-  expect(chart.getAttribute("aria-label")).toBe("Organization chart");
-  await press(chart);
-  expect(pushed).toEqual(["/console/@team?organization=1"]);
-  expect(selected).toEqual([]);
 });

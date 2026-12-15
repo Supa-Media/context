@@ -1,4 +1,3 @@
-import { OrganizationFolderEntry } from "../files/OrganizationFolderEntry";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Icon } from "../../design/components/Icon";
@@ -209,7 +208,6 @@ export function PhoneInbox({
           );
         })}
       </SideScroll>
-      <OrganizationFolderEntry compact testID="phone-inbox-organization" />
 
       {inbox.pinned.length === 0 ? null : (
         <Section label="Pinned">

@@ -14,7 +14,6 @@ import {
 } from "./homeModel";
 import type { HomeSource } from "./useHomeSource";
 import { useHomeTag } from "./homeTag";
-import { useOrganizationRoute } from "../files/organizationRoute";
 import { Card, FolderLine, NoteRow, PinnedNote, Section, type HoldPoint } from "./homeRows";
 import { inboxFolderNow } from "./homeView";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
@@ -101,7 +100,6 @@ export function PhoneHome({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const organization = useOrganizationRoute();
   // The homepage's visitor has no Inbox: their page is still the workspace's own.
   const visitor = recents === null;
   // A tag pressed in search or a folder's tags lands here (`homeTag.ts`).
@@ -223,13 +221,12 @@ export function PhoneHome({
       )}
 
       <Section label="All folders">
-        {!organization && folders.length === 0 && home.notes.length === 0 ? (
+        {folders.length === 0 && home.notes.length === 0 ? (
           <Text variant="meta" style={styles.empty}>
             {activeTag === null ? "No folders yet." : `No folders hold a note tagged ${activeTag}.`}
           </Text>
         ) : (
           <Card>
-            {organization && <FolderLine folder={{ title: "Organization" }} detail="Chart" onPress={organization.openFolder} testID="phone-organization" />}
             {folders.map((folder) => (
               <FolderLine
                 key={folder.path}

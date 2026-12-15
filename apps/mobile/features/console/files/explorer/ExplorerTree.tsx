@@ -6,7 +6,6 @@ import { radii } from "../../../design/tokens";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import type { FileBrowser } from "../browser";
 import { relabelled } from "../linkedTitle";
-import { OrganizationFolderEntry } from "../OrganizationFolderEntry";
 import { FileTree } from "../FileTree";
 import { NO_PICK } from "../selection";
 import { makeStyles } from "./styles";
@@ -72,7 +71,6 @@ export function ExplorerTree({
       aria-label="Folders and notes"
       testID="explorer-tree"
     >
-      <OrganizationFolderEntry explorer />
       {files.loading ? (
         <Text variant="treeMeta" style={styles.status}>
           Reading your bucket…
