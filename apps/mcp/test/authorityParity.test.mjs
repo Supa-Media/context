@@ -267,7 +267,7 @@ test("a decision ID cannot reveal a review when its policy is hidden", { skip: !
   assert.equal(warn.mock.callCount(), 0);
 });
 
-test("unbound OAuth can view the chart without accessing decision details or acting for a position", { skip: !DatabaseSync }, async (t) => {
+test("read-only OAuth sees the chart and only authorized writers can request personal rulings", { skip: !DatabaseSync }, async (t) => {
   const { client, consoleCall, mcpCall, sessionFor, storeFor, hidePolicyFor, env } = fixture();
   const ownerOAuth = sessionFor("u", "connector");
   const memberOAuth = sessionFor("viewer", "connector", "member", ["context:read"]);
@@ -286,14 +286,8 @@ test("unbound OAuth can view the chart without accessing decision details or act
   assert.equal(discovery.canCreate, false);
   assert.ok(discovery.chart.positions.every(({ noteWritable }) => noteWritable === false));
   const ownerDiscovery = mcpAnswer(await mcpCall(view, ownerOAuth));
-  assert.deepEqual(ownerDiscovery, {
-    ...discovery,
-    canCreate: true,
-    chart: {
-      ...discovery.chart,
-      positions: discovery.chart.positions.map((position) => ({ ...position, noteWritable: true })),
-    },
-  });
+  assert.equal(ownerDiscovery.reviews[0].id, opened.id);
+  assert.deepEqual(ownerDiscovery, await consoleAnswer(await consoleCall(view)));
   const gptView = { name: "read_organization", arguments: {} };
   assert.deepEqual(mcpAnswer(await chatgptCall(gptView, storeFor(memberOAuth), memberOAuth)), discovery);
   const memberTools = await chatgptTools(memberOAuth, storeFor(memberOAuth));
@@ -301,7 +295,7 @@ test("unbound OAuth can view the chart without accessing decision details or act
     (name) => name === "read_organization" || name.endsWith("_project_decision"),
   ), ["read_organization"]);
   assert.equal((await consoleCall(view, memberOAuth)).status, 403);
-  assert.ok(readDecision.mock.calls.every(({ arguments: [input] }) => input.decisionId === "chart"));
+  assert.ok(readDecision.mock.calls.every(({ arguments: [input] }) => ["chart", opened.id].includes(input.decisionId)));
 
   hidePolicyFor(memberOAuth.actorUserId);
   assert.deepEqual(mcpAnswer(await mcpCall(view, memberOAuth)).chart.rules, []);
@@ -313,7 +307,7 @@ test("unbound OAuth can view the chart without accessing decision details or act
     { action: "configure", expectedVersion: 1, chart },
     { action: "chart", actor: "u" },
   ]) {
-    assert.equal((await mcpCall(args, ownerOAuth)).isError, true, args.action);
+    assert.equal((await mcpCall(args, memberOAuth)).isError, true, args.action);
   }
   assert.equal((await mcpCall(view, sessionFor("viewer", "connector", "member", []))).isError, true);
   assert.equal((await mcpCall(view, { ...memberOAuth, workspaceId: "wrong" })).isError, true);
@@ -378,4 +372,32 @@ test("a changed position occupant suspends approvals and old decision access unt
   const replacement = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
   assert.notEqual(replacement.id, opened.id);
   assert.equal((await consoleAnswer(await consoleCall({ action: "read", id: replacement.id }, viewer))).id, replacement.id);
+});
+
+test("owner connectors publish and rule directly while bot grants cannot inherit the account", { skip: !DatabaseSync }, async () => {
+  const { sessionFor, storeFor, consoleCall, mcpCall, sheet, reviewer } = fixture();
+  const owner = sessionFor("u", "connector");
+  const call = { name: "publish_organization", arguments: { chartJson: JSON.stringify(chart), expectedVersion: 0 } };
+  for (const session of [reviewer, sessionFor("u", "connector", "editor"), { ...owner, helper: true }]) {
+    assert.equal((await chatgptCall(call, storeFor(session), session)).isError, true);
+  }
+  assert.equal((await consoleAnswer(await consoleCall({ action: "chart" }))).version, 0);
+  const published = mcpAnswer(await chatgptCall(call, storeFor(owner), owner));
+  assert.equal(published.version, 1);
+  assert.equal((await chatgptCall(call, storeFor(owner), owner)).isError, true);
+  const opened = mcpAnswer(await mcpCall({ action: "open", ...gate }, owner));
+  const decision = { name: "vote_project_decision", arguments: {
+    id: opened.id, position: "lead", outcome: "approve", expectedVersion: opened.version,
+  } };
+  const view = mcpAnswer(await chatgptCall({ name: "read_organization", arguments: {} }, storeFor(owner), owner));
+  assert.equal(view.reviews[0].id, opened.id);
+  for (const session of [reviewer, sessionFor("stranger", "connector")]) {
+    assert.equal((await chatgptCall(decision, storeFor(session), session)).isError, true);
+  }
+  assert.match(sheet(), /Finance,launch,,/);
+  const approved = mcpAnswer(await chatgptCall(decision, storeFor(owner), owner));
+  assert.equal(approved.status, "approved");
+  assert.equal(approved.delivery, "held");
+  assert.match(sheet(), /Finance,launch,launch,/);
+  assert.equal((await chatgptCall(decision, storeFor(owner), owner)).isError, true);
 });

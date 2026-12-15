@@ -37,12 +37,13 @@ for (const original of toolDefinitions().filter(t => t.annotations.readOnlyHint)
 const definitions = await chatgptTools({ scope: "private", scopes: ["context:read", "context:write", "context:private"], contexts: [] });
 assert.ok(definitions.some(t => t.name === "orient"));
 const authorityOps = chatgptOperations().filter(op => op.target === "project_authority");
-assert.deepEqual(authorityOps.map(op => op.fixed.action), ["chart", "open", "read", "vote", "retry"]);
+assert.deepEqual(authorityOps.map(op => op.fixed.action), ["chart", "open", "read", "vote", "retry", "configure"]);
 assert.ok(!definitions.some(t => authorityOps.some(op => op.name === t.name)));
 const previewTools = await chatgptTools({ scope: "team", scopes: ["context:read", "context:write"], contexts: [] }, { env: { CONTEXT_AUTHORITY_PREVIEW: "on" } });
 for (const op of authorityOps) {
   const schema = previewTools.find(t => t.name === op.name)?.inputSchema;
   assert.ok(schema && !schema.properties.action && !schema.properties.chart);
+  if (op.fixed.action === "configure") assert.equal(schema.properties.chartJson.type, "string");
 }
 for (const name of ["save_context", "remember", "create_form", "add_comment", "read_calendar", "send_email", "read_file", "move_folder", "set_visibility"]) {
   assert.ok(definitions.some(t => t.name === name), name);

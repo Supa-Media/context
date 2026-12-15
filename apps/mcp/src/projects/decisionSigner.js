@@ -61,19 +61,18 @@ export async function signDecisionVote({ session, store, scope, positions, vote 
   const answer = await reader.client.mail.bound({ ...reader.judged, grantId });
   if (
     answer?.served !== true ||
-    answer.behind === true ||
+    answer.behind ||
     !Array.isArray(answer.bots) ||
     answer.bots.some((bot) => !identifier(bot?.bot))
   ) {
     throw new Error("Decision vote identity unavailable");
   }
 
-  // Console is a reserved first-party client. A connector's human grant owner
-  // and display name are never evidence that the person cast the vote.
+  // Recheck the grant binding at signing. Never infer a seat from a display name.
   const console = session.actorClientId === CONSOLE_CLIENT_ID;
   const actor =
     seat.kind === "human"
-      ? console && answer.bots.length === 0
+      ? answer.bots.length === 0
         ? session.actorUserId
         : null
       : !console
