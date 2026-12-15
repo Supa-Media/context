@@ -520,8 +520,8 @@ test("Google keeps a swept workspace, restores it and restores the profile again
   }
 });
 
-test("a Google timeout destroys the container without snapshotting an active profile", async () => {
-  const { runner, box, data, calls } = await harnessStart();
+for (const harness of ["claude-code", "codex", "antigravity"]) test(harness + " skips snapshots without a confirmed exit", async () => {
+  const { runner, box, data, calls } = await harnessStart({ override: { harness } });
   box.images = { base: "fixture-image" };
   data.set("run", { ...data.get("run"), startedAt: 1 });
   const previous = { snapshot: { id: "previous" }, image: "fixture-image", at: 1 };
@@ -633,5 +633,18 @@ test("a failed launcher keeps work queued and releases the container and grant",
     assert.equal(box.running, false);
     assert.equal(calls.filter(c => c.path === "/runner/end").length, 1);
     assert.equal(stages.filter(s => s.reason === "launch_failed").length, 1);
+  }
+});
+
+test("a missing repository grant keeps the queue on every harness", async () => {
+  const bot = fake({ start: () => ({ skip: "repository unavailable" }) });
+  await deliver(bot.runner);
+  await bot.runner.alarm();
+  assert.equal(bot.data.get("queue").length, 1);
+  assert.equal(bot.data.get("state"), "waiting");
+  for (const harness of ["claude-code", "codex", "antigravity"]) {
+    const { launch, data } = await harnessStart({ override: { harness, secrets: [] } });
+    assert.equal(Boolean(launch), false, harness);
+    assert.equal(data.get("state"), "waiting");
   }
 });

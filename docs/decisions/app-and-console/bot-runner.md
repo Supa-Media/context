@@ -246,10 +246,15 @@ A successful inference requires a separate CLI result.
 | `keepWorkspace` | Snapshot saved, snapshot failure, or why persistence was skipped |
 
 A failed launcher leaves the original queue in place and ends the grant.
-For Codex and Antigravity, a bound inbox read can take up to 90 seconds per
+For all three harnesses, a bound inbox read can take up to 90 seconds per
 request. A transient failure on the initial read can repeat that read once
 before any claim. Antigravity refreshes on page one and reads subsequent
 pages from the saved overview. A denied read never implies an empty inbox.
+
+Within the unified fleet, repository access follows the environment across
+harness switches. No selected repositories means no GitHub App token. Missing
+or mismatched repository grants leave work queued. A timeout without an exit
+marker preserves the last clean snapshot for every harness.
 
 The runner polls every 30 seconds. Short runs may finish between polls.
 The final setup and execution outcomes come from the background process markers.

@@ -87,7 +87,7 @@ const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 export const defaultExtraSecrets =
   (fetcher = fetch) =>
   (_store, _card, settings, env) =>
-    githubSecrets(env, { repos: settings?.repos, exact: harnessOf(settings?.harness)?.exactRepos === true, fetcher });
+    githubSecrets(env, { repos: settings?.repos, exact: settings?.unified === true, fetcher });
 
 const SECRET_HOST = /^[a-z0-9.-]{1,253}$/;
 
@@ -161,21 +161,23 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
   const environment = picked.environment;
   const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
-  // An omitted repo list would request the entire installation.
+  // The managed fleet gets only the selected repositories, independent of model.
+  // Preserve the original installation policy outside the unified fleet.
+  const unified = unifiedInbox(env, session.workspaceSlug);
   const hasRepos = Array.isArray(environment?.repos) && environment.repos.length > 0;
-  const extra = adapter.exactRepos && !hasRepos ? [] : secretsOf(await Promise.resolve()
-    .then(() => extraSecrets(store, card, { ...settings, repos: environment?.repos }, env))
+  const extra = unified && !hasRepos ? [] : secretsOf(await Promise.resolve()
+    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos }, env))
     .catch(() => []));
-  if (adapter.exactRepos && hasRepos && !["github.com", "api.github.com"].every(host =>
+  if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
     extra.some(s => s.host === host && s.header === "Authorization") &&
-    !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end(adapter.unavailable);
+    !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
   const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
   log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
-      unified: unifiedInbox(env, session.workspaceSlug),
+      unified,
       model: settings.model,
       harness: settings.harness,
       ...adapter.auth?.(credential),

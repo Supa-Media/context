@@ -79,7 +79,7 @@ import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
-import { capabilities, harnessOf, retryMessage } from "./harnesses.js";
+import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -361,7 +361,7 @@ export class BotRunner extends DurableObject {
     let opened;
     let stage = "eligibility";
     try {
-      adapter.validate?.({ run, unified, env, secrets, log });
+      validateLaunch(adapter, { run, unified, env, secrets, log });
       stage = "openWorkspace";
       report(stage, "started", "opening");
       const container = this.ctx.container;
@@ -472,7 +472,7 @@ export class BotRunner extends DurableObject {
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     await this.transcript(await this.read("who"), run, exit, diagnostics);
     const adapter = harnessOf(run.harness);
-    if (container.running && adapter && (exit !== null || !adapter.needsExitForSnapshot)) {
+    if (container.running && adapter && exit !== null) {
       const kept = await keepWorkspace(container, this.storage, { startedAt: run.startedAt, harness: run.harness, report });
       log({ event: "workspace_keep", ...kept });
     } else {
