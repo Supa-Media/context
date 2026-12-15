@@ -498,12 +498,20 @@ test("Codex accepts default ChatGPT routing and refuses ambiguous or unsupported
   const token = "test." + Buffer.from(JSON.stringify({exp: Date.now()/1000 + 10000})).toString("base64url") + ".example";
   await connect(store, "ledger", { account_id: "selected", access_token: token, refresh_token: "refresh-example-token" });
   const entry = { id: "selected", workspace_backend_origin: "NO_CONSTRAINT", account_routing_override: "NO_CONSTRAINT" };
-  const open = (accounts) => openCodex(store, "ledger", async () => Response.json({ accounts }));
+  const open = (accounts) => openCodex(store, "ledger", async (url, init) => {
+    assert.match(init.headers["User-Agent"], /Context-Bot-Runner.*0[.]177[.]4/);
+    assert.equal(init.headers.Accept, "application/json");
+    assert.equal(init.headers.originator, undefined);
+    return Response.json({ accounts });
+  });
   const auth = await open([{...entry, id:"other"}, entry]);
   assert.equal(auth?.route, "NO_CONSTRAINT");
   assert.deepEqual(await availableModels(auth, (url, init) => {
     assert.equal(new URL(url).origin, "https://chatgpt.com");
     assert.equal(init.headers["ChatGPT-Account-Id"], "selected");
+    assert.equal(init.headers.originator, "context_bot_runner");
+    assert.equal(init.headers.version, new URL(url).searchParams.get("client_version"));
+    assert.match(init.headers["User-Agent"], /Context-Bot-Runner/);
     assert.equal(init.headers["x-openai-account-routing-override"], undefined);
     return Response.json({ models: [{ slug: "gpt-6.3-astra", visibility: "list" }] });
   }), ["gpt-6.3-astra"]);
@@ -512,11 +520,11 @@ test("Codex accepts default ChatGPT routing and refuses ambiguous or unsupported
     assert.equal(await open(accounts), null);
   }
   const { mock } = await import("node:test");
-  const stub = mock.method(globalThis, "fetch", async () => new Response("private provider body", {status:403}));
+  const stub = mock.method(globalThis, "fetch", async () => new Response("private provider body", {status:403, headers:{"cf-mitigated":"challenge"}}));
   try {
     const result = await call({op:"models", bot:"ledger", harness:"codex"});
     assert.equal(result.isError, true);
-    assert.match(said(result), /workspace.*403/i);
+    assert.match(said(result), /workspace.*403.*browser challenge/i);
     assert.doesNotMatch(said(result), /private provider|login-start|refresh-example/);
   } finally {
     stub.mock.restore();
