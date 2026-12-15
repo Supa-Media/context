@@ -7,6 +7,7 @@
  * - `{op: "wake", bot}`: dispatch immediately for an unbound owner connection when status advertises manual.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
  * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
+ * - Codex: add harness codex on both login ops. The user enters the device code on OpenAI. Finish with loginId only.
  * - `{op: "login-start", bot}`: starts `claude setup-token`; answers the sign-in link to hand the person.
  * - `{op: "login-finish", bot, loginId, code}`: the code Claude showed the person; the token is sealed in the vault.
  * - `{op: "key", bot}`: answers a link to the bot's own page, where the person pastes the API key in its Keys row.
@@ -35,7 +36,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, with loginId and code for login-finish, environment for the secret ops and host for secret-remove.';
+  'bot_run takes { op: "status" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret ops and host for secret-remove.';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */

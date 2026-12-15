@@ -26,7 +26,7 @@ export function codexSetup(withContext) {
 export const CODEX =
   "codex exec --json --ephemeral --skip-git-repo-check --model \"$MODEL\" -c 'approval_policy=\"never\"' -c 'sandbox_mode=\"danger-full-access\"' -c 'features.multi_agent=true'";
 
-// Only the owner sees the device code. No workspace restore, tools, mail or grant in a login box.
+// The owner receives the user code through Setup or a trusted MCP client. No workspace restore, tools, mail or grant in a login box.
 export function deviceCode(screen) {
   const plain = screen.replace(/\x1b\[[0-9;]*m/g, "");
   return plain.match(/\b[A-Z0-9]{4,6}-[A-Z0-9]{4,6}\b/)?.[0] ?? null;
