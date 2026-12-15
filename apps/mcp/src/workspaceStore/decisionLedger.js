@@ -1,6 +1,7 @@
 // The gateway's decision state lives in the workspace's own SQL, outside its file keys.
 export const DECISION_OPS = Object.freeze({
   CREATE: "ws.decisions.create",
+  HAS_REVIEW: "ws.decisions.hasReview",
   PENDING: "ws.decisions.pending",
   READ: "ws.decisions.read",
   REPLACE: "ws.decisions.replace",
@@ -11,6 +12,9 @@ const DUE_AT = "json_extract(record, '$.nextAttemptAt')";
 const SCHEDULED = "id <> 'chart' AND json_type(record, '$.nextAttemptAt') IN ('real', 'integer')";
 const DUE_SCAN = `SELECT id, ${DUE_AT} AS due FROM ws_decisions WHERE ${SCHEDULED} AND ${DUE_AT} <= ?`;
 const DUE_ORDER = `ORDER BY ${DUE_AT}, id LIMIT ?`;
+const REVIEW_CHART = "json_extract(record, '$.proposal.chartRevision')";
+const REVIEW_DEADLINE = "json_extract(record, '$.deadline')";
+const PENDING_REVIEW = "id <> 'chart' AND json_extract(record, '$.route.status') = 'pending'";
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_decisions (id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, record TEXT NOT NULL)";
 
 const found = (row) => ({ ok: true, decision: { version: row.version, record: JSON.parse(row.record) } });
@@ -19,9 +23,32 @@ const refused = (reason) => ({ ok: false, reason });
 export function workspaceDecisionLedger(sql) {
   sql.exec(SCHEMA);
   sql.exec(`CREATE INDEX IF NOT EXISTS ws_decisions_pending ON ws_decisions (${DUE_AT}, id) WHERE ${SCHEDULED}`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS ws_decisions_review ON ws_decisions (${REVIEW_CHART}, ${REVIEW_DEADLINE}) WHERE ${PENDING_REVIEW}`);
   sql.exec("CREATE TABLE IF NOT EXISTS ws_decision_scan (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), due REAL NOT NULL, id TEXT NOT NULL)");
   const read = (id) => sql.exec("SELECT version, record FROM ws_decisions WHERE id = ?", id).toArray()[0];
   return {
+    hasReview(actors, grantId, now) {
+      // printf returns the stored revision's string form without introducing
+      // text affinity, so SQLite can seek on both expressions in the index.
+      const [result] = sql.exec(
+        `SELECT EXISTS (
+          SELECT 1 FROM ws_decisions WHERE ${PENDING_REVIEW}
+          AND ${REVIEW_CHART} = (SELECT printf('%d', version) FROM ws_decisions WHERE id = 'chart')
+          AND ${REVIEW_DEADLINE} > ?
+          AND EXISTS (
+            SELECT 1 FROM json_each(record, '$.route.eligible') AS eligible
+            JOIN json_each(?) AS actor ON actor.value = eligible.value
+            WHERE NOT EXISTS (
+              SELECT 1 FROM json_each(record, '$.ballots') AS ballot
+              WHERE json_extract(ballot.value, '$.actor') = actor.value
+                 OR json_extract(ballot.value, '$.grantId') = ?
+            )
+          )
+        ) AS found`,
+        now, JSON.stringify(actors), grantId,
+      ).toArray();
+      return result.found === 1;
+    },
     pending(now, limit) {
       // A record can remain due after a denied or failed attempt. Advance the
       // scan independently of the decision so it cannot hide later records.
@@ -67,8 +94,17 @@ export function workspaceDecisionLedger(sql) {
   };
 }
 
-export function serveDecisionCall(ledger, op, { decisionId, expectedVersion, record, expectedChartVersion = null, limit = 20 }) {
+export function serveDecisionCall(ledger, op, {
+  decisionId, expectedVersion, record, expectedChartVersion = null, limit = 20, actors, grantId, now,
+}) {
   if (ledger === undefined) return Response.json({ error: "unavailable" }, { status: 503 });
+  if (op === DECISION_OPS.HAS_REVIEW) {
+    if (!Array.isArray(actors) || !actors.length || actors.some((actor) => typeof actor !== "string" || !actor.trim()) ||
+        typeof grantId !== "string" || !grantId || !Number.isSafeInteger(now) || now < 0) {
+      return Response.json({ error: "bad_call" }, { status: 400 });
+    }
+    return Response.json(ledger.hasReview(actors, grantId, now));
+  }
   if (op === DECISION_OPS.PENDING) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
       return Response.json({ error: "bad_call" }, { status: 400 });

@@ -313,7 +313,9 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
         // Authority availability has no bearing on ordinary inbox work.
       }
     }
-    return workList(boundMail, answer, { ...hold, reviews });
+    // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
+    const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    return workList(boundMail, answer, { ...hold, reviews, managed });
   }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);

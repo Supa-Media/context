@@ -8,6 +8,9 @@ import { toolError, toolText } from "../tools/results.js";
 
 const encoder = new TextEncoder();
 const maxGuidancePathLength = 1024;
+const DEFAULT_PAGE_SIZE = 20;
+const MANAGED_PAGE_SIZE = 200;
+const MAX_PAGE_BYTES = 128 * 1024;
 async function fingerprint(value) {
   const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify(value)));
   return Array.from(new Uint8Array(bytes, 0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -97,7 +100,7 @@ async function decisionTask(bot, review) {
   return { ...task, version: await fingerprint(task) };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [] }) {
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -131,8 +134,19 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
       return toolError("Work list changed or invalid workPage. Restart from the first page.");
     start = Number(token[2]);
   }
-  const page = tasks.slice(start, start + 20);
-  const end = start + page.length;
-  const nextPage = end < tasks.length ? snapshot + ":" + end : undefined;
-  return toolText(JSON.stringify({ ...head, nextPage, tasks: page }));
+  const size = managed ? MANAGED_PAGE_SIZE : DEFAULT_PAGE_SIZE;
+  const page = tasks.slice(start, start + size);
+  const render = () => {
+    const end = start + page.length;
+    const nextPage = end < tasks.length ? snapshot + ":" + end : undefined;
+    return JSON.stringify({ ...head, nextPage, tasks: page });
+  };
+  let result = render();
+  // Keep ordinary paging compatible. Managed pages can shrink to fit, while a
+  // single oversize task still travels intact and the continuation starts after it.
+  while (managed && page.length > 1 && encoder.encode(result).byteLength > MAX_PAGE_BYTES) {
+    page.length = Math.floor(page.length / 2);
+    result = render();
+  }
+  return toolText(result);
 }

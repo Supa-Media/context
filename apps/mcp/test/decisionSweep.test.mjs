@@ -59,7 +59,7 @@ test("unbound, mismatched, helper, read-only or disabled requests schedule nothi
   assert.equal(f.tasks.length, 0);
 });
 
-test("review discovery uses the bound runner's chart scope and isolates failures", async (t) => {
+test("review discovery uses the bound runner's authority scope and isolates failures", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const f = fixture();
   const reviews = [{ id: "review", version: 1 }];
@@ -68,7 +68,7 @@ test("review discovery uses the bound runner's chart scope and isolates failures
     calls++;
     assert.equal(session, f.session);
     assert.equal(store, f.store);
-    assert.deepEqual(args, { action: "chart" });
+    assert.deepEqual(args, { action: "runner_reviews", bot: "builder" });
     return { reviews, chart: { body: "not inbox metadata" } };
   };
   assert.deepEqual(await decisionReviews({ ...f.options, read }), reviews);
@@ -92,4 +92,23 @@ test("an unavailable pending list emits a sanitized warning without rejecting ch
   assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)), [
     [{ event: "authority_runner_failed", operation: "list_pending" }],
   ]);
+});
+
+test("no actionable runner reviews skip the organization scan on the default path", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const f = fixture();
+  const client = f.store.objectReading.client;
+  client.mail = { bound: async () => ({ served: true, bots: [{ bot: "builder" }] }) };
+  let queries = 0;
+  client.hasDecisionReview = async ({ actors, grantId, now }) => {
+    queries++;
+    assert.deepEqual(actors, ["builder"]);
+    assert.equal(grantId, "grant");
+    assert.equal(typeof now, "number");
+    return false;
+  };
+  // The store does not implement organization file listing or reads.
+  assert.deepEqual(await decisionReviews(f.options), []);
+  assert.equal(queries, 1);
+  assert.equal(warn.mock.calls.length, 0);
 });

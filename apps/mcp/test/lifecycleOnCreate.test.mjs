@@ -333,3 +333,13 @@ test("verification copies an explicit repair owner only for the new builder", ()
   const next = parseSheet(lifecycleCopy(lifecycleCopy(template, { builder: "Engineer" }))).rows;
   assert.equal(next[1].builder, "");
 });
+
+test("builder-owned execution and joint evidence gathering preserve approval boundaries", () => {
+  const template = "id,step,type,owner,approvers\nbrief,Brief,blocking,project owner; project builder,Review\ncode,Build,blocking,project builder,\nqa,Check,verification,Independent,\nlive,Ship,blocking,project owner,Release\n";
+  const copy = (builder) => parseSheet(lifecycleCopy(template, { owner: "Lead", builder })).rows;
+  assert.deepEqual(copy("Engineer").map(r => r.owner), ["Lead; Engineer", "Engineer", "Independent", "Lead"]);
+  for (const builder of [null, "Lead"]) assert.deepEqual(copy(builder).map(r => r.owner), ["Lead", "Lead", "Independent", "Lead"]);
+  assert.deepEqual(copy("Engineer").map(r => r.approvers), ["Review", "", "", "Release"]);
+  assert.deepEqual(copy("Engineer").map(r => r.state), ["active", "waiting", "waiting", "waiting"]);
+  assert.equal(copy("Engineer")[0].approved, "");
+});

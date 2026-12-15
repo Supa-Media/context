@@ -30,7 +30,7 @@ function runnerReader(store, session, bot) {
 export async function decisionReviews({ store, session, bot, read = runProjectAuthority }) {
   if (!runnerReader(store, session, bot)) return [];
   try {
-    const answer = await read(session, store, { action: "chart" });
+    const answer = await read(session, store, { action: "runner_reviews", bot });
     return Array.isArray(answer?.reviews) ? answer.reviews : [];
   } catch {
     reportFailure("read_reviews");

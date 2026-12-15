@@ -81,6 +81,7 @@ test("all harness paths carry lifecycle handling rules", () => {
       promptOf({ unified }),
       JSON.parse(helperAgentsOf("Worker", unified)).helper.prompt,
     ]) {
+      assert.match(prompt, /read-only evidence.*brief review/i);
       assert.match(prompt, /failed QA.*builder.*findings/i);
       assert.match(prompt, /retest.*fix/i);
       assert.match(prompt, /explicit objection.*mandatory/i);
