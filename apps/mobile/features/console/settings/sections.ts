@@ -321,7 +321,6 @@ export const SETTINGS_SECTIONS = [
     scope: "context",
     group: null,
     icon: "folder",
-    experimental: true,
   },
   {
     key: "sharing",
@@ -661,6 +660,8 @@ export function settingsSectionsFor(
     // section nobody may see is not made visible by the kind of context it is
     // in. See `plugins/experiment.ts`.
     if (isExperimentalSection(section) && shown[section.key] !== true) return false;
+    // Organization is released. Its row requires a real shared workspace membership.
+    if (section.key === "organization" && (kind !== "shared" || shown.organization !== true)) return false;
     // And the row that has nothing in it until somebody is waiting for an
     // answer. Same shape, different question: one asks what the product
     // offers, this asks what is true for this person right now.
