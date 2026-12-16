@@ -41,7 +41,7 @@ test("nothing is known before the office has read, or for a vacant seat", () => 
 });
 
 test("a bot's folder is its card's folder", () => {
-  expect(botFolderOf("bots/shyoh/muse/about.md")).toBe("bots/shyoh/muse");
+  expect(botFolderOf("bots/acme/helper/about.md")).toBe("bots/acme/helper");
   expect(botFolderOf(undefined)).toBeNull();
   expect(botFolderOf("about.md")).toBeNull();
 });

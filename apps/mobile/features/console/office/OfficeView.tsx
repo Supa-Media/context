@@ -7,7 +7,7 @@ import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { layout, radii, space } from "../../design/tokens";
-import { botCounts, bottleneckLine, castBottleneck, castOffice, mailPairs, rateFigure, seatsWaiting, type Cast, type CastMember } from "./officeCast";
+import { botCounts, bottleneckLine, castBottleneck, castOffice, mailPairs, rateFigure, seatsWaiting, type CastMember } from "./officeCast";
 import { officeArt } from "../../design/tokens/officeColors";
 import { OfficeFloor } from "./OfficeFloor";
 import type { OfficeSelection, OrgLiveSnapshot } from "./officeModel";
