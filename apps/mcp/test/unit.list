@@ -361,6 +361,7 @@ test/lifecycleOnCreate.test.mjs
 test/lifecycleAsks.test.mjs
 test/lifecycleRouting.test.mjs
 test/lifecycleUnknownRoute.test.mjs
+test/lifecycleFinish.test.mjs
 test/projectListRoute.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
