@@ -144,7 +144,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // A whole decision transition, including delivery intent, replaces exactly one version.
     positionInbox: fields => ask(DECISION_OPS.INBOX, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
-    positionReview: fields => ask("ws.reviews", fields),
+    positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
     createDecision: ({ decisionId, record, expectedChartVersion }) => ask(DECISION_OPS.CREATE, { decisionId, record, expectedChartVersion }),
     hasDecisionReview: ({ actors, grantId, now }) => ask(DECISION_OPS.HAS_REVIEW, { actors, grantId, now }),
     pendingDecisions: ({ limit } = {}) => ask(DECISION_OPS.PENDING, { limit }),

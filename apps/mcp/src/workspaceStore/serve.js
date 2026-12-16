@@ -51,7 +51,6 @@ import { COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from ".
 import { positionHistory } from "./positionMail.js";
 import { servePositionMail } from "./positionConversations.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
-import { REVIEW_OP, serveReviewCall } from "./positionReviews.js";
 
 const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
@@ -322,10 +321,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = judgeFor(rows, fields, store.members ?? null);
       return Response.json(positionHistory(store, fields, path => judge.sees({ path })));
     }
-    // Position reviews (SUPA-236): read against the published chart in the same object turn as the write.
-    if (op === REVIEW_OP) return Response.json(serveReviewCall(store.sql, fields, { hold: store.orgHold?.() ?? [] }));
     if (DECISION_CALLS.has(op)) {
-      const answer = serveDecisionCall(store.decisions, op, fields);
+      const answer = serveDecisionCall(store.decisions, op, fields, store);
       if (fields.decisionId === "chart" && (op === DECISION_OPS.CREATE || op === DECISION_OPS.REPLACE)) {
         store.botWake?.told();
       }
