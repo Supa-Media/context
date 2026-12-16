@@ -65,7 +65,7 @@ export function promptOf({ botName, cardPath, bot, unified = false, helperLimit 
     "Verify the requested result (artifact, test, decision or live check) yourself. Record the outcome in Context. Then run /tmp/run/work verified KEY 'evidence reference'. An acknowledgement never qualifies. For duplicate rows cite the verified original.",
     ...LIFECYCLE_INSTRUCTIONS,
     'After trying the step and recording the blocker in Context, run /tmp/run/work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Use /tmp/run/work retry KEY "what remains" for incomplete work and retry once within budget. Respect approval, spend and access limits.',
-    "Before exit run /tmp/run/work refresh --overview, finish all helpers, and account for every actionable and review item. While time and budget remain, dispatch each unclaimed or retry row, including project owner reviews. Compare work claimed with the overview to catch older held versions. Never infer completion from a failed read. On exhausted budget leave unfinished work for recovery. Save a short result in MEMORY.md. Time limit 45 minutes.",
+    "Before exit run /tmp/run/work refresh --overview, finish all helpers, and account for every actionable and review item. While time and budget remain, dispatch each unclaimed or retry row (work dispatch refuses new groups after 30 minutes), including project owner reviews. Compare work claimed with the overview to catch older held versions. Never infer completion from a failed read. On exhausted budget leave unfinished work for recovery. Save a short result in MEMORY.md. Time limit 45 minutes.",
     "Your ~/work folder persists.",
   ].join("\n");
   return [
