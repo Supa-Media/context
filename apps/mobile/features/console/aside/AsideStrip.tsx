@@ -11,6 +11,7 @@ import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, type RailPageApp } from "./railApps";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute, type MailRoute } from "../mailPage/MailRouteContext";
 import { useConversations } from "../mailPage/useConversations";
+import { useOrgRoute } from "../orgPage/OrgRouteContext";
 import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";
 import type { CalendarEvent } from "../../meetings/protocol";
 
@@ -81,6 +82,7 @@ export function AsideStrip({
   const colors = useColors();
   const mapRoute = useMapRoute();
   const mailRoute = useMailRoute();
+  const orgRoute = useOrgRoute();
   const nextUp = useNextUpCard();
   const cardUp = onJoin !== null && nextUp !== null && !(open && showing === "meetings");
   // The full-page apps above the rule, each only where the console provides it.
@@ -115,6 +117,21 @@ export function AsideStrip({
       ) : null,
     // Mail, under the map, where the console provides its route (the owner's boards, 2026-11-25).
     mail: mailRoute !== undefined ? <MailButton key="mail" mailRoute={mailRoute} /> : null,
+    // The org chart, under Mail, where the console provides its route (Supa HQ, Dev2 2026-12-16).
+    org:
+      orgRoute !== undefined ? (
+        <Pressable
+          key="org"
+          onPress={orgRoute.toggle}
+          accessibilityRole="button"
+          accessibilityLabel={orgRoute.open ? "Close the org chart" : "Org chart"}
+          accessibilityState={{ selected: orgRoute.open }}
+          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.button, orgRoute.open && styles.current, hovered && styles.hover]}
+          testID="aside-strip-org"
+        >
+          <AccessoryGlyph name="org" size={GLYPH} color={colors.accent} />
+        </Pressable>
+      ) : null,
   };
   return (
     <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip" accessibilityRole={open ? "tablist" : undefined}>

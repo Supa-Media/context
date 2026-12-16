@@ -10,7 +10,8 @@ The right rail is one column of buttons split by a rule:
 
 - **Above the rule** (after the panel toggle, which is the panel's own control
   and not an app): **full-page apps**, drawn where the note is: search, the live
-  map, Agent Mail. A click in the left sidebar leaves them
+  map, Agent Mail, and the org chart (`?org=1`, added for Supa HQ by Dev2,
+  2026-12-16). A click in the left sidebar leaves them
   (`layout/leaveFullPage.ts`).
 - **Below the rule**: **side-panel apps**, opened in the panel beside the page,
   never replacing it: Calendar (Meetings), Tex, the vault, an area's bot, and
