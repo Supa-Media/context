@@ -31,7 +31,7 @@ const SEATS = [
   seat("chief-vacancy", "human", null, "chief"),
   seat("other-vacancy", "bot", null, "other-lead"),
 ];
-const MAIL_POWER = { from: "chief-assistant", to: "chief", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail", "obligations"] };
+const MAIL_POWER = { from: "chief-assistant", to: "chief", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail", "obligations"], grantedBy: "chief" };
 
 function world({ orgCore = { hold: [] }, links = [MAIL_POWER] } = {}) {
   const sql = sqlite();
