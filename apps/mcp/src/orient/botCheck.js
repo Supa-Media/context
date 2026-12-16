@@ -322,7 +322,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
       const { id, version, on, until } = hold.block ?? {};
       const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await taskItem(boundMail, answer.items, id, version) : null;
-      let target = found !== null && Array.isArray(found.workKey) ? { workKey: found.workKey } : null;
+      let target = found !== null && Array.isArray(found.workKey) ? { workKey: found.workKey, task: id, version } : null;
       if (target === null && typeof id === "string" && typeof version === "string") {
         // A project, a lifecycle step or a decision: kept by task id and version, if it's in this work list as it was.
         const task = (await workTasks(boundMail, answer, reviews)).find((each) => each.id === id);

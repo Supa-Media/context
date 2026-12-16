@@ -362,7 +362,10 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       if (name === "") return false;
       // A project, step or decision has no ask row: its blocker is kept by task id and version.
       if (workKey == null) return blockTask(sql, { bot: name, task, version, on, until, at });
-      return blockAsk(sql, { bot: name, workKey, on, until, at });
+      if (blockAsk(sql, { bot: name, workKey, on, until, at })) return true;
+      // Role mail to a position a bot holds has no obligation of the bot's to carry a blocker: the task id and
+      // version the bot saw keep it instead, the same way as a project's (`orient/workList.js` `withTaskBlock`).
+      return task != null && blockTask(sql, { bot: name, task, version, on, until, at });
     },
     /** `bot`'s blockers on tasks that aren't asks (`askBlockers.js` `taskBlocks`). */
     taskBlocks(bot, at = now()) {

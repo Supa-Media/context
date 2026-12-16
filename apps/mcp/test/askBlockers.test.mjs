@@ -153,3 +153,14 @@ test("a task blocker needs a fingerprint id and version, an owner and a future u
   assert.equal(w.inbox.taskBlocks("builder", NOW)[0].due, NOW + MAX_BLOCK_MS);
   assert.deepEqual(w.inbox.taskBlocks("someone-else", NOW), []);
 });
+
+test("role mail with no obligation of the bot's keeps its blocker by task id and version", async () => {
+  const w = world();
+  const id = "b".repeat(24);
+  const version = "c".repeat(24);
+  const workKey = ["position", "pos-9", "n-1", "t_b"];
+  // No obligation names this bot for that thread, so the ask itself can't hold it.
+  assert.equal(w.inbox.block("builder", { workKey, on: "Lead", until: NOW + HOUR }, NOW), false);
+  assert.equal(w.inbox.block("builder", { workKey, task: id, version, on: "Lead", until: NOW + HOUR }, NOW), true);
+  assert.deepEqual(w.inbox.taskBlocks("builder", NOW), [{ task: id, version, owner: "Lead", due: NOW + HOUR }]);
+});
