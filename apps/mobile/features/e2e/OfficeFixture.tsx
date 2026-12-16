@@ -15,13 +15,13 @@ import { space } from "../design/tokens";
  * bot at a dark desk, a vacant seat, a bot never started, recent mail and one open vote. A press shows what
  * it selected under the office; nothing here reaches a gateway.
  */
-const NOW = Date.parse("2026-12-16T15:00:00Z");
+export const OFFICE_NOW = Date.parse("2026-12-16T15:00:00Z");
 const MIN = 60 * 1000;
 
 const owed = (working: number, waiting: number) => ({ open: working + waiting, working, waiting, overdue: 0 });
 
 export const OFFICE_FIXTURE: OrgLiveSnapshot = {
-  at: NOW,
+  at: OFFICE_NOW,
   positions: [
     { id: "pos-1", title: "Chief executive", areas: ["company"], parent: null, holder: { handle: "@ada", kind: "human" }, obligations: owed(1, 2) },
     { id: "pos-2", title: "Chief of staff", areas: ["company"], parent: "pos-1", holder: { handle: "@ledger", kind: "bot", status: "offline" }, obligations: { ...owed(0, 6), closed7d: 9 } },
@@ -37,11 +37,11 @@ export const OFFICE_FIXTURE: OrgLiveSnapshot = {
     { id: "pos-12", title: null, areas: ["operations"], parent: "pos-10", holder: { handle: "@hermes", kind: "bot", status: "online" }, obligations: owed(1, 1) },
   ],
   mail: [
-    { from: "pos-3", to: "pos-4", at: NOW - 4 * MIN },
-    { from: "pos-4", to: "pos-7", at: NOW - 11 * MIN },
-    { from: "pos-1", to: "pos-10", at: NOW - 20 * MIN },
-    { from: "pos-12", to: "pos-2", at: NOW - 35 * MIN },
-    { from: "pos-7", to: "pos-3", at: NOW - 3 * 60 * MIN },
+    { from: "pos-3", to: "pos-4", at: OFFICE_NOW - 4 * MIN },
+    { from: "pos-4", to: "pos-7", at: OFFICE_NOW - 11 * MIN },
+    { from: "pos-1", to: "pos-10", at: OFFICE_NOW - 20 * MIN },
+    { from: "pos-12", to: "pos-2", at: OFFICE_NOW - 35 * MIN },
+    { from: "pos-7", to: "pos-3", at: OFFICE_NOW - 3 * 60 * MIN },
   ],
 };
 
@@ -74,7 +74,7 @@ function fixtureReplay(from: number, to: number): OrgReplay {
   };
 }
 
-const FIXTURE_IO: OrgLiveIO = {
+export const OFFICE_FIXTURE_IO: OrgLiveIO = {
   live: async () => OFFICE_FIXTURE,
   replay: async (from, to) => fixtureReplay(from, to),
 };
@@ -85,7 +85,7 @@ export function OfficeFixture({ pane = false }: { pane?: boolean }) {
   return (
     <ScrollView style={{ backgroundColor: colors.ground }} contentContainerStyle={styles.page}>
       {pane ? (
-        <OfficePane io={FIXTURE_IO} selected={selected} onSelect={setSelected} now={() => NOW} />
+        <OfficePane io={OFFICE_FIXTURE_IO} selected={selected} onSelect={setSelected} now={() => OFFICE_NOW} />
       ) : (
         <OfficeView
           snapshot={OFFICE_FIXTURE}
