@@ -42,6 +42,11 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
+    text:
+      'Three or more bots write in a named group: write { action: "mail", path: "inbox/mail/groups", args: { group: "<what it is for>", members: ["<bot>", "<bot>"], topic, text } } starts inbox/mail/groups/<name>.md (id and members in its front matter); members then write in that note. A pair note (inbox/mail/direct/bot-a--bot-b.md) takes only its two bots.',
+  },
+  {
+    date: "2026-12-16",
     text: "The comment email digest is gone: write's comment no longer takes email_on, email_off, email_status or read. Comments for you are still listed by fetch { id: \"comments:\" }.",
   },
   {

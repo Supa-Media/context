@@ -677,9 +677,15 @@ reading, and a `[re …]` could not find its opener in the other note. Now mail 
   `workspaceStore/mailAdopt.js`: the bot inbox and its states, obligations and receipts, references, the event log,
   urgency, and the marks that say what was already told, so the merge wakes nobody), writes every line as written in
   time order (thread ids are the openers' times, so each thread keeps its id and every `[re …]` finds its opener), reads
-  it back, and only then rewrites each half to a pointer, against the version it read. A half holding lines from a third
-  bot (a seat's note sharing a bot's name) is left where it is and named. A run again merges what landed meanwhile and
-  passes done pairs over.
+  it back, and only then rewrites each half to a pointer (with an empty mail block: a save that leaves the block out is
+  given it back), against the version it read. A run again merges what landed meanwhile and passes done pairs over.
+- **Threads with more bots.** Any bot could write in another's folder mail, so an old half can hold threads between two
+  other bots or among three or more. The move splits each pair's halves by thread (`mail/mailSplit.js`): a thread's bots
+  are its writers and whom its lines name; two go to their own pair note, three or more to a group named after the
+  thread's topic, and the note's own pair takes joins and, last, what the object keeps that is no one thread's
+  (`ws.mail.adopt` with `threads`). The dry run counts the groups by how many bots each has.
 
-A simplification that wrote each line where the sender named, sorted a merge by note instead of time, merged without
-the object's marks, or opened no obligation for a pair ask fails `apps/mcp/test/botPairMail.test.mjs`.
+### Groups of three or more bots, named first (Dev2, 2026-12-16)
+
+Three or more bots write in a named group note, `inbox/mail/groups/<group-name>.md`, named before its first line:
+[note-mail-groups](./note-mail-groups.md).
