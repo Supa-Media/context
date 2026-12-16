@@ -42,5 +42,6 @@ was revoked. `apps/mcp/test/orgGuide.test.mjs` fails on both.
 
 **Open.** "Since your last check-in" uses the check-in record, so a position a
 bot lost is said as "the chart was republished", not by name: the chart keeps no
-history of former seats. Bot-to-bot mail in `mail/direct` and project mail are
-added to the mail lines (`ORG_MAIL_LINES`) when they ship.
+history of former seats. Project mail (`projects/<slug>/mail.md`, `to:
+"project:<id>"`) is in the mail lines; bot-to-bot mail in `mail/direct` is
+added to `ORG_MAIL_LINES` when it ships.
