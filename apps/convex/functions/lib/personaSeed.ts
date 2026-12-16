@@ -176,8 +176,9 @@ export async function seedRuleAChat(ctx: MutationCtx): Promise<{
   const chatId = existing?._id ?? await ctx.db.insert("textGroups", { groupKey: RULE_A_CHAT_KEY, ...fields });
   if (existing) await ctx.db.patch(existing._id, fields);
   const room = { people: [beta, gamma], guests: [] };
+  // The asker is the grant's own reader, as a group grant passes it (`textGroupHomeOnly.ts`), so `askerRole` is theirs.
   const roomOf = async (asker: Id<"users">) =>
-    (await liveReach(ctx, [lumio], [asker], beta, [], now, false, room)).map(({ workspace, ...row }) => ({ ...row, workspaceId: workspace._id, slug: workspace.slug }));
+    (await liveReach(ctx, [lumio], [asker], asker, [], now, false, room)).map(({ workspace, ...row }) => ({ ...row, workspaceId: workspace._id, slug: workspace.slug }));
   // `alphaJoins`: the room were Lumio's owner to ask in this chat, so QA can see `askerCanOpen` on a note only that owner opens.
   const rooms = { beta: await roomOf(beta), gamma: await roomOf(gamma), alphaJoins: await roomOf(alpha) };
   return { groupKey: RULE_A_CHAT_KEY, chatId, covered: groupRuleACovers("lumio"), rooms, users: { alpha, beta, gamma } };
