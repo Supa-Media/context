@@ -9,7 +9,7 @@ import type { Position } from "../console/settings/organization/projectAuthority
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useColors } from "../design/theme";
 import { OfficePane } from "../console/office/OfficePane";
-import { OFFICE_FIXTURE_IO, OFFICE_NOW } from "./OfficeFixture";
+import { OFFICE_FIXTURE_IO, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
 
 /**
  * `screen=org-page`: the Org chart page beside the right rail's org chart button, on a made-up company shaped like
@@ -87,7 +87,7 @@ export function OrgPageFixture({ at }: { at?: string } = {}) {
                   testID="org-view"
                 />
               }
-              {...(view === "office" ? { view: <OfficePane io={OFFICE_FIXTURE_IO} onSelect={() => {}} now={() => OFFICE_NOW} /> } : {})}
+              {...(view === "office" ? { view: <OfficePane io={OFFICE_FIXTURE_IO} onSelect={() => {}} now={() => OFFICE_NOW} people={OFFICE_PEOPLE} place={OFFICE_PLACE} /> } : {})}
             />
           ) : null}
         </View>

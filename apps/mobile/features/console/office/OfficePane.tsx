@@ -6,7 +6,8 @@ import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { layout, space } from "../../design/tokens";
-import { OfficeView } from "./OfficeView";
+import { usePeopleNames, usePlace } from "../orgPage/peopleNames";
+import { easternClock, OfficeView } from "./OfficeView";
 import type { OfficeSelection, OrgLiveSnapshot } from "./officeModel";
 import { clockWords, dayStart, dayWindow, dayWords, eventsPerHour, firstDay, replayAt, stepDay, type OrgReplay } from "./officeReplay";
 import type { OrgLiveIO } from "./useOrgLiveIO";
@@ -30,9 +31,15 @@ export function OfficePane({
   selected = null,
   onSelect,
   now: nowProp,
+  people: peopleProp,
+  place: placeProp,
   testID = "office-pane",
 }: {
   io: OrgLiveIO;
+  /** Account id to `@handle`; the open workspace's members otherwise. */
+  people?: ReadonlyMap<string, string>;
+  /** The workspace's name and handle for the wall board; the open workspace's otherwise. */
+  place?: { name: string; handle: string };
   selected?: OfficeSelection | null;
   onSelect: (selection: OfficeSelection) => void;
   /** The clock, for a fixture or a test; the device's otherwise. */
@@ -42,6 +49,9 @@ export function OfficePane({
   const styles = useThemedStyles(makeStyles);
   const now = nowProp ?? Date.now;
   const [mode, setMode] = useState<Mode>("live");
+  const members = usePeopleNames();
+  const open = usePlace();
+  const look = { people: peopleProp ?? members, place: placeProp ?? open };
   return (
     <View style={styles.pane} testID={testID}>
       <ViewSwitch<Mode>
@@ -55,15 +65,17 @@ export function OfficePane({
         testID={`${testID}-mode`}
       />
       {mode === "live" ? (
-        <LiveOffice io={io} selected={selected} onSelect={onSelect} />
+        <LiveOffice io={io} selected={selected} onSelect={onSelect} look={look} />
       ) : (
-        <ReplayOffice io={io} selected={selected} onSelect={onSelect} now={now} />
+        <ReplayOffice io={io} selected={selected} onSelect={onSelect} now={now} look={look} />
       )}
     </View>
   );
 }
 
-function LiveOffice({ io, selected, onSelect }: { io: OrgLiveIO; selected: OfficeSelection | null; onSelect: (s: OfficeSelection) => void }) {
+type Look = { people: ReadonlyMap<string, string>; place: { name: string; handle: string } };
+
+function LiveOffice({ io, selected, onSelect, look }: { io: OrgLiveIO; selected: OfficeSelection | null; onSelect: (s: OfficeSelection) => void; look: Look }) {
   const styles = useThemedStyles(makeStyles);
   const [snapshot, setSnapshot] = useState<OrgLiveSnapshot | null | "failed">(null);
   useEffect(() => {
@@ -82,7 +94,21 @@ function LiveOffice({ io, selected, onSelect }: { io: OrgLiveIO; selected: Offic
   }, [io]);
   if (snapshot === null) return <Text variant="meta" style={styles.quiet}>Loading the office…</Text>;
   if (snapshot === "failed") return <Text variant="meta" style={styles.quiet}>The office could not be loaded. It will try again in a minute.</Text>;
-  return <OfficeView snapshot={snapshot} selected={selected} onSelect={onSelect} testID="office" />;
+  return (
+    <OfficeView
+      snapshot={snapshot}
+      people={look.people}
+      place={look.place}
+      heading={{
+        label: "The real org",
+        clock: easternClock(snapshot.at),
+        line: `Live from ${look.place.handle || "this workspace"}, read again every minute. Times are Eastern. Press anyone to open their settings.`,
+      }}
+      selected={selected}
+      onSelect={onSelect}
+      testID="office"
+    />
+  );
 }
 
 function ReplayOffice({
@@ -90,11 +116,13 @@ function ReplayOffice({
   selected,
   onSelect,
   now,
+  look,
 }: {
   io: OrgLiveIO;
   selected: OfficeSelection | null;
   onSelect: (s: OfficeSelection) => void;
   now: () => number;
+  look: Look;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -225,7 +253,22 @@ function ReplayOffice({
               A very busy day: only its first 5,000 events are shown.
             </Text>
           ) : null}
-          {snapshot === null ? null : <OfficeView snapshot={snapshot} selected={selected} onSelect={onSelect} testID="office" />}
+          {snapshot === null ? null : (
+            <OfficeView
+              snapshot={snapshot}
+              people={look.people}
+              place={look.place}
+              heading={{
+                label: dayWords(day, now()),
+                clock: easternClock(t),
+                line: `${replay.events.filter((e) => e.kind === "mail" && e.at <= t).length} mail between seats so far this day. Times are Eastern.`,
+              }}
+              card={t >= end && !playing && replay.events.length > 0 ? { title: `${dayWords(day, now())}, replayed`, line: `${replay.events.filter((e) => e.kind === "mail").length} mail between seats` } : null}
+              selected={selected}
+              onSelect={onSelect}
+              testID="office"
+            />
+          )}
           <Text variant="meta" style={styles.quiet}>
             Seats and pauses are today&apos;s; check-ins are kept from Dec 16, 2026, so earlier days show bots by what they did.
           </Text>

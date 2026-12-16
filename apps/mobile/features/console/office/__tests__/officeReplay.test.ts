@@ -117,6 +117,7 @@ describe("reading the gateway's answers", () => {
       at: 5,
       positions: [{ id: "pos-1", title: null, areas: ["x"], parent: null, holder: { handle: "q", kind: "bot" }, obligations: { open: 2, working: 0, waiting: 2, overdue: 0, closed7d: 4 } }],
       mail: [{ from: "pos-1", to: "pos-2", at: 1 }],
+      bots: [],
     });
     expect(readOrgLive({ served: false })).toBeNull();
   });

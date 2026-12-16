@@ -251,7 +251,6 @@
   "apps/mobile/features/report/ReportDialog.tsx": {"radius":1},
   "apps/mobile/features/studio/CastStudio.tsx": {"radius":2,"modal":1},
   "apps/mobile/features/studio/sounds/StudioSoundsPanel.tsx": {"icon":2},
-  "apps/mobile/features/studio/StudioMoreMenu.tsx": {"icon":1},
   "apps/mobile/features/studio/StudioRecord.tsx": {"colour":1},
   "apps/mobile/features/studio/StudioScriptRail.tsx": {"icon":2},
   "apps/mobile/features/studio/StudioScriptRow.tsx": {"pill":1,"icon":2},

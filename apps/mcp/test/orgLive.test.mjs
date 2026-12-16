@@ -131,9 +131,35 @@ test("bot status: idle, online, paused, offline and never, from check-ins and ac
   assert.equal(status.resting, "paused");
   assert.equal("hidden" in status, false, "a card the reader cannot open is left out");
   const planner = live.bots.find((b) => b.handle === "planner");
-  assert.deepEqual(planner, { handle: "planner", position: "pos-2", status: "online", lastCheckAt: NOW - 5 * MIN, lastActivityAt: NOW - 5 * MIN, owed: 0 });
+  assert.deepEqual(planner, { handle: "planner", position: "pos-2", positions: ["pos-2"], status: "online", lastCheckAt: NOW - 5 * MIN, lastActivityAt: NOW - 5 * MIN, owed: 0 });
   w.inbox.checks = () => [];
   assert.equal(read(w).bots.find((b) => b.handle === "builder").status, "never");
+});
+
+test("a bot woken by webhook is not offline for a quiet hour, only for mail left unread", () => {
+  const w = world();
+  const cards = [...CARDS.filter((c) => c.slug !== "sleeper"), card("sleeper", { reach: "webhook", holder: "Sleeper Bot" })];
+  const quiet = w.inbox.checks().map((c) => (c.bot === "sleeper" ? { ...c, at: NOW - 80 * MIN } : c));
+  w.inbox.checks = () => quiet;
+  const readWith = () => orgLive(w.sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => cards, inbox: w.inbox, now: NOW });
+  const sleeper = readWith().bots.find((b) => b.handle === "sleeper");
+  assert.notEqual(sleeper.status, "offline", "a webhook bot keeps no check-in cadence");
+  assert.equal(sleeper.name, "Sleeper Bot");
+  assert.equal(readWith().positions.find((p) => p.id === "pos-4").holder.name, "Sleeper Bot");
+  w.setCounts([{ bot: "sleeper", count: 1, asks: 1, unread: 1, unreadSince: NOW - 2 * 60 * MIN }]);
+  assert.equal(readWith().bots.find((b) => b.handle === "sleeper").status, "offline", "mail unread past its window is offline");
+});
+
+test("a bot holding two seats is one bot, and mail to it lands on its first seat", () => {
+  const sql = sqlite();
+  const seats = [...SEATS, seat("pos-7", "bot", "planner", "pos-1")];
+  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: seats, links: [] }).ok, true);
+  botEvents(sql, { now: () => NOW }).record({ bot: "planner", event: "asked", noteKey: "note-open", note: PATHS["note-open"], mailKind: "ask", from: "builder", at: NOW - MIN });
+  const live = orgLive(sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: null, now: NOW });
+  const planner = live.bots.find((b) => b.handle === "planner");
+  assert.equal(planner.position, "pos-2");
+  assert.deepEqual(planner.positions, ["pos-2", "pos-7"]);
+  assert.deepEqual(live.mail, [{ from: "pos-3", to: "pos-2", at: NOW - MIN }]);
 });
 
 test("a bot with mail waiting is online, not idle", () => {
