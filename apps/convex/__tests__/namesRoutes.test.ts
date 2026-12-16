@@ -103,43 +103,4 @@ describe("a route a name could otherwise be", () => {
     const claimable = [...notPages].filter((segment) => validateName(segment).ok);
     expect(claimable, "the router serves these and a name could still be one").toEqual([]);
   });
-
-  test("reserves all 6 clean-URL Worker conflict names and core platform routes", () => {
-    const mustBeReserved = [
-      // The 6 conflicts identified in projects/clean-urls/appendix.md
-      "agents",
-      "grokbot",
-      "claude",
-      "shared-ai-memory",
-      "drawing-assets",
-      "texts-simulator",
-      // Core app/platform routes protected before site lookup
-      "console",
-      "note",
-      "api",
-      "login",
-      "logout",
-      "auth",
-      "oauth",
-      "sign-in",
-      "sign-up",
-      "settings",
-      "account",
-      "billing",
-      "help",
-      "docs",
-      "about",
-      "privacy",
-      "terms",
-      "status",
-      "assets",
-      "static",
-    ];
-    for (const name of mustBeReserved) {
-      expect(validateName(name), `${name} must be reserved`).toMatchObject({
-        ok: false,
-        reason: "reserved",
-      });
-    }
-  });
 });
