@@ -267,7 +267,12 @@ export function noteWriteToolDefinitions() {
               reply_to: {
                 type: "string",
                 description:
-                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one.",
+                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one. An ask to your position carries a reference (r_…) in your check-in: pass it here, with any path, and the answer goes into that ask's own note and thread and settles that ask only, returning its receipt; a retry returns the same receipt.",
+              },
+              position: {
+                type: "string",
+                description:
+                  "send, position mail: the position you write as (pos-N or its slug), needed only when your bot works several. With path \"mail/direct\" and to \"role:<position>\", the line goes to the one conversation between the two positions (mail/direct/pos-A--pos-B.md). Only kind \"ask\" is owed there; a line that names no reference settles nothing and lists the open asks you may have meant.",
               },
               read_only: {
                 type: "boolean",

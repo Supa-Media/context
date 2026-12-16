@@ -49,6 +49,7 @@ import { serveBotCheck } from "./serveBotCheck.js";
 import { COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
 
 import { positionHistory } from "./positionMail.js";
+import { servePositionMail } from "./positionConversations.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 
 const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
@@ -388,6 +389,17 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path })));
+    }
+    // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
+    if (op === "ws.bots.position") {
+      if (store.areaRoutines?.bots === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      const answer = servePositionMail(store.sql, store.areaRoutines.bots, fields, {
+        sees: (path) => judge.sees({ path }),
+        pathOf: (noteId) => rows.byNoteId(noteId)?.path ?? null,
+        routing: store.orgRouting?.() ?? false,
+      });
+      return Response.json({ served: true, ...answer });
     }
     // A bot closes what waits for it in one note without answering there (`botInbox.js` `close`): only a note this
     // reader may read, and only for the bot the gateway found this connection bound as (`tools/notes/mail.js`).

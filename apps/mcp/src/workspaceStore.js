@@ -297,6 +297,8 @@ export class WorkspaceStore {
       arm: () => this.tex().arm(),
     });
     store.areaRoutines = routines;
+    // Role mail's routing setting, for position mail answered by reference (`positionConversations.js`, SUPA-234).
+    store.orgRouting = () => orgRouting(this.env, rows.runnerWorkspace());
     // The delegate seat's guard in this object's save paths (`workspaceStore/seatCheck.js`).
     store.seatSetting = () => this.env?.CONTEXT_DELEGATE_SEAT;
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;

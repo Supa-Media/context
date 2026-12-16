@@ -26,6 +26,7 @@ import { test } from "node:test";
 
 import { runFixture } from "./orgCoreHarness.mjs";
 import { createReference } from "./orgCoreReference.mjs";
+import { createStoreAdapter } from "./orgCoreStore.mjs";
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./fixtures/org-core/${name}.json`, import.meta.url), "utf8"));
 const FIXTURES = ["supa234-wrong-thread", "supa236-handover", "supa235-handover"].map(load);
@@ -36,6 +37,14 @@ for (const fixture of FIXTURES) {
     assert.deepEqual(runFixture(fixture, createReference()), []);
   });
 }
+
+// SUPA-234 is built: its fixture also runs against the real store (`orgCoreStore.mjs`), unchanged. Sabotage record for
+// the store (each tried by hand on 2026-12-16, then put back): dropping the "worked by the acting position" check in
+// `answerable` fails step 9 (another position's reference) and discloses its topic; letting the former holder act as the
+// position fails step 18; reading an FYI line in a conversation as an ask fails steps 19 and 22.
+test("SUPA-234 position messaging: the real store passes supa234-wrong-thread", () => {
+  assert.deepEqual(runFixture(byId["supa234-wrong-thread"], createStoreAdapter()), []);
+});
 
 const SABOTAGE = [
   ["mergeBySubject", "supa234-wrong-thread", /step 3 \(reply: the SUPA-225 mistake/],

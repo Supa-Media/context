@@ -26,6 +26,7 @@
  */
 
 import {preparePositions, positionAsks} from "./positionMail.js";
+import { refOfAsk } from "./positionConversations.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
 import { helperOfNote } from "./botMail.js";
@@ -360,7 +361,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const items = [];
       for (const row of positionAsks(sql,directory(),sees,name,{orgCore:orgCore()})) {
         const note=pathOf(row);
-        if (note && sees(note)) items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,
+        if (note && sees(note)) items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),
           ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {})});
       }
       for (const row of all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC", name))) {
