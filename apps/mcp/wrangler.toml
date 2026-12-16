@@ -151,9 +151,6 @@ CONTEXT_ORG_CORE = "on"
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): while CONTEXT_ORG_CORE is on, role mail to
 # these positions, and to any under them, keeps today's route. Sayo's (Product & Growth) until his own yes via Billy.
 CONTEXT_ORG_CORE_HOLD = "product-and-growth"
-# SUPA-228 Step 0 on in production and staging at Dev2's word (2026-12-16 2:30 AM ET: "no need to put this behind a
-# flag really just push straight to prod"). Set "off" to roll back; every record is kept.
-CONTEXT_ORG_CORE = "on"
 
 # Batched object reads (projects/gateway-do-overload, SUPA-203; src/http/batchReads.js): a /files/read-many batch
 # is one lookup and one read in its workspace object. "on" for every workspace, or a list of workspace names; left
@@ -652,9 +649,6 @@ CONTEXT_ORG_CORE = "on"
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): while CONTEXT_ORG_CORE is on, role mail to
 # these positions, and to any under them, keeps today's route. Sayo's (Product & Growth) until his own yes via Billy.
 CONTEXT_ORG_CORE_HOLD = "product-and-growth"
-# SUPA-228 Step 0 on in production and staging at Dev2's word (2026-12-16 2:30 AM ET: "no need to put this behind a
-# flag really just push straight to prod"). Set "off" to roll back; every record is kept.
-CONTEXT_ORG_CORE = "on"
 
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
