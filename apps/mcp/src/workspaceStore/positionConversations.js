@@ -249,7 +249,7 @@ export function startRef(sql, { ref, by, at }) {
   return target ? store.startOne(target.id, { by, at }) : false;
 }
 
-export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start"]);
+export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start", "reach"]);
 
 /**
  * The object's answer to the gateway's `write mail` and check-in (`ws.bots.position`): one call per action, every
@@ -277,6 +277,13 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     if (!acting) return { ok: false, error: "access" };
     const to = typeof fields.to === "string" ? (seatOf(current.seats, fields.to)?.id ?? null) : null;
     return { ok: true, position: acting.seat.id, to, signer: acting.signer };
+  }
+  // The published chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
+  // kinds, holders' names and parents only.
+  if (action === "reach") {
+    const current = chart(sql);
+    const seats = current.seats.map((s) => ({ id: s.id, kind: s.kind, actor: s.actor ?? null, parent: s.parent ?? null, areas: s.areas ?? [], ...(s.aliases?.length ? { aliases: s.aliases } : {}) }));
+    return { ok: true, version: current.version ?? null, seats, links: current.links };
   }
   if (action === "inbox" || action === "candidates") {
     const found = action === "inbox" ? positionInbox(sql, bots, { as: fields.as, by, ...opts }) : candidatesFrom(sql, bots, { as: fields.as, by, to: fields.to, ...opts });

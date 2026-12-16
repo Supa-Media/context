@@ -211,3 +211,7 @@ See [A username changes twice, and the old one stays yours](./identity-and-acces
 ### Dev sign-in on previews and staging: Cloudflare Access, then a persona code
 
 See [Dev sign-in on previews and staging](./identity-and-access/dev-sign-in.md).
+
+### A bot mails past its manager only as an escalation
+
+See [A bot mails past its manager only as an escalation](./identity-and-access/mail-reach.md).
