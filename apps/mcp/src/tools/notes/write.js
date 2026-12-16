@@ -49,6 +49,7 @@ import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
+import { movedFolderWritePath, withMovedFolderLine } from "./movedFolderWrite.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
 const SHARE_REQUESTS = new Set(["members", "anyone", "collect"]);
@@ -211,6 +212,14 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const found = leaving ? { exists: false } : await phase(store, "write_find", () => noteBeingWritten(store, path, { editing: !creating }));
   if (found.refusal) return toolError(found.refusal);
   const exists = found.exists;
+  // A new note under a top-level folder that has since moved is saved where the folder went (`movedFolderWrite.js`).
+  if (!exists && options.followedFolder !== true) {
+    const moved = await movedFolderWritePath(store, path);
+    if (moved !== null) {
+      const followed = await toolWriteNote(writer, scope, rules, overrides, { ...args, path: moved }, { ...options, followedFolder: true });
+      return withMovedFolderLine(followed, path, moved);
+    }
+  }
   const inheritedVisibility = visibilityOf(path, rules);
   const existingVisibility = exists
     ? effectiveVisibility(path, rules, overrides)
