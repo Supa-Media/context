@@ -227,6 +227,17 @@ groups per bot for its next run. Set it to null to restore six. This limit
 controls dispatch only. One group may cover any number of related assignments.
 The platform's physical capacity and the bot's spending limits still apply.
 
+Managed Claude Code, Codex and Antigravity use the same orchestration prompt.
+The orchestrator groups independent work and calls `/tmp/run/work dispatch a:v b:v + c:v`
+to reserve two slots in one transaction. A run-local supervisor starts one CLI
+process per group using the same model, workspace, permissions and provider setup.
+The orchestrator checks `/tmp/run/work helpers`, verifies each result, records each
+outcome and refills free slots. Use `claim` alone for existing evidence or holds.
+An interrupted run stops outstanding children and leaves incomplete work for
+reconciliation. Reports stay in the temporary run directory. The `helper_pool`
+event records counts (started, peak concurrent, failed) and the configured limit.
+Counts measure process activity. Confirm delivery against the actual work.
+
 ## Managed run adapters and diagnostics
 
 The gateway adapter in `apps/mcp/src/botRunner/harnesses.js` opens the selected

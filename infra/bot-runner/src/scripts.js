@@ -9,6 +9,7 @@
  * variables of its one process, never as a command's arguments.
  */
 
+import { helperLimitOf, DEFAULT_HELPER_LIMIT } from "../../../packages/shared/src/botRunner.cjs";
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
 import { RUN_SECONDS } from "./ledger.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
@@ -20,7 +21,22 @@ import { BOX_UI } from "./browser.js";
 import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { harnessOf } from "./harnesses.js";
 export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
+import { helperAgentsOf } from "./prompts.js";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
+
+// Use one normalized capacity for the prompt, ledger, and process supervisor.
+export function orchestrationEnv(adapter, who, run, unified) {
+  const botName = run.botName ?? who.botName;
+  const cardPath = run.cardPath ?? "";
+  const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
+  return {
+    INBOX_BOT: who.bot,
+    INBOX_HELPER_LIMIT: String(helperLimit),
+    UNIFIED_INBOX: unified ? "1" : "0",
+    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath }),
+    AGENTS: helperAgentsOf(botName, unified, cardPath),
+  };
+}
 
 const INBOX = `${RUN_DIR}/inbox`;
 /** The longest an environment's setup script runs before the bot starts anyway. */
@@ -279,8 +295,9 @@ export function pollCommand(progress = false) {
 export function resultCommand() {
   const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
+    `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=o.usage??{};for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
-    `console.log(JSON.stringify({modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:o.usage??null,codexFailure:failure,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
+    `console.log(JSON.stringify({modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,codexFailure:failure,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 

@@ -40,7 +40,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
       ITEMS: '{"type":"wake","unified":"1"}',
       MCP_CONFIG: mcpConfigOf(url),
       PROMPT: "test",
-      AGENTS: "{}",
+      AGENTS: JSON.stringify({ helper: { prompt: "test helper" } }),
       INBOX_BOT: "worker",
       UNIFIED_INBOX: "1",
     };
@@ -48,8 +48,10 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
       text
         .replaceAll("/tmp/run", dir)
         .replaceAll("/home/bot/work", base)
-        .replaceAll("/usr/local/lib/context-work.mjs", base + "/work.mjs");
-    writeFileSync(join(base, "work.mjs"), local(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
+        .replaceAll("/usr/local/lib/helperPool.mjs", base + "/helperPool.mjs")
+        .replaceAll("/usr/local/lib/context-work.mjs", base + "/context-work.mjs");
+    writeFileSync(join(base, "helperPool.mjs"), local(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
+    writeFileSync(join(base, "context-work.mjs"), local(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
     writeFileSync(
       join(base, "claude"),
       local(

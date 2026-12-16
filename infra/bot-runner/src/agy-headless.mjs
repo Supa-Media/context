@@ -45,11 +45,12 @@ export async function headless({
   prompt,
   seconds,
   probe = false,
+  helper = false,
   onEvent,
 }) {
   const config = join(home, ".gemini/config");
   mkdirSync(config, { recursive: true, mode: 0o700 });
-  writeFileSync(
+  if (!helper) writeFileSync(
     join(config, "mcp_config.json"),
     JSON.stringify({ mcpServers: servers }),
     { mode: 0o600 },
@@ -106,6 +107,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const probe = process.argv[2] === "probe";
+  const helper = process.argv[2] === "helper";
   const servers = {};
   if (!probe) {
     const { url } = JSON.parse(readFileSync("/tmp/run/mcp.json", "utf8"))
@@ -118,7 +120,7 @@ if (
   }
   const prompt = probe
     ? "Reply with only OK. Do not use tools."
-    : readFileSync("/tmp/run/prompt.txt", "utf8");
+    : readFileSync(helper ? 0 : "/tmp/run/prompt.txt", "utf8");
   let verified = false;
   const status = await headless({
     home: process.env.HOME,
@@ -126,6 +128,7 @@ if (
     servers,
     prompt,
     probe,
+    helper,
     seconds: probe ? 50 : 3000,
     onEvent(event) {
       if (event.event === "result") {
