@@ -41,7 +41,7 @@ function fixture(waiting = "Finance") {
       return { toArray: () => [] };
     },
   };
-  const durable = { rows: workspaceRows(sql), decisions: workspaceDecisionLedger(sql) };
+  const durable = { sql, rows: workspaceRows(sql), decisions: workspaceDecisionLedger(sql) };
   const calls = [];
   let queue = [];
   const env = {
@@ -198,6 +198,7 @@ escalate_after: 30m
     readFeedback: (args) => callToolForSession({ name: "manage", arguments: args }, forSession(ops), ops),
     hidePolicy: () => { policyVisible = false; },
     calls,
+    client,
   };
 }
 
@@ -369,4 +370,29 @@ test("a note edit during voting invalidates the vote before it is recorded", { s
   assert.equal(original.version, opened.version);
   assert.equal(writes(), 0);
   assert.equal(calls.length, 0);
+});
+
+test("position reviews run through project_authority as the session's own principal (SUPA-236)", { skip: !DatabaseSync }, async () => {
+  const { act, review, other, client } = fixture();
+  // This harness keeps no position notes in rows, so the seat's mail list is stubbed; reviews are the real store's.
+  client.positionInbox = async () => ({ served: true, threads: [] });
+  assert.equal((await act({ action: "configure", expectedVersion: 0, chart })).version, 1);
+  // The reviewer bot asks the lead's position; nothing in the arguments names who acts.
+  const asked = await review({ action: "request", position: "reviewer", topic: "Launch copy", revision: 1, require: [{ position: "lead" }], holds: ["finance"] });
+  assert.equal(asked.ok, true, JSON.stringify(asked));
+  assert.match(asked.id, /^rv-[a-f0-9]{32}$/);
+  assert.deepEqual(asked.owed, ["lead"]);
+  // Another bot cannot request as the reviewer's position, read the review, or vote as the lead.
+  assert.deepEqual(await other({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "lead" }] }), { ok: false, error: "access" });
+  assert.deepEqual(await other({ action: "read", id: asked.id }), { ok: false, error: "access" });
+  assert.deepEqual(await other({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve" }), { ok: false, error: "access" });
+  // The lead's holder sees it on their seat and decides it; the finance hold stays.
+  const seat = await act({ action: "chart", position: "lead" });
+  assert.deepEqual(seat.positionReviews.map((r) => r.topic), ["Launch copy"]);
+  assert.equal((await act({ action: "vote", id: asked.id, position: "lead", revision: 2, outcome: "approve" })).error, "stale");
+  const voted = await act({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve", key: "k1" });
+  assert.deepEqual([voted.status, voted.holds], ["approved", ["finance"]]);
+  assert.deepEqual(await act({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve", key: "k1" }), voted);
+  assert.deepEqual((await review({ action: "read", id: asked.id })).signers, ["u for lead"]);
+  assert.deepEqual((await act({ action: "chart", position: "lead" })).positionReviews, []);
 });

@@ -23,8 +23,14 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_obligation_receipts (id TEXT PRIMARY KEY, obligation TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, by TEXT NOT NULL, for_whom TEXT, power TEXT, at INTEGER NOT NULL)",
 ];
 
-export const SOURCES = Object.freeze(["mail", "comment"]);
-export const RECEIPT_KINDS = Object.freeze(["reply", "close", "resolve"]);
+/**
+ * `review` (SUPA-236): a review request owed by a position (`owed_by` is the position id, read against the live chart
+ * on every call, so a handover moves it with no write). Only a verified decision (`decide`) or the requester's
+ * withdrawal (`withdraw`) clears one, and those two kinds clear nothing else: typing "approved" is a reply, never a vote.
+ */
+export const SOURCES = Object.freeze(["mail", "comment", "review"]);
+export const RECEIPT_KINDS = Object.freeze(["reply", "close", "resolve", "decide", "withdraw"]);
+const REVIEW_KINDS = new Set(["decide", "withdraw"]);
 /**
  * How a handler was reached: the position's own holder, its assistant's power, or its manager while it is vacant; or
  * `returned`, handed back to the person who owes it after the assistant left it past its due time (only `handBack`
@@ -89,6 +95,7 @@ export function obligations(sql) {
      */
     receipt({ source, noteId, thread, by, kind, at, account = false }) {
       if (!SOURCES.includes(source) || !RECEIPT_KINDS.includes(kind) || !name(by) || !Number.isSafeInteger(at)) return [];
+      if ((source === "review") !== REVIEW_KINDS.has(kind)) return [];
       const open = all(sql.exec("SELECT * FROM ws_obligations WHERE source = ? AND note_id = ? AND thread = ? AND receipt IS NULL", source, noteId, thread));
       const cleared = [];
       for (const row of open) {
@@ -96,7 +103,7 @@ export function obligations(sql) {
         const personOwes = row.power !== null || row.via === "returned";
         const debtor = by === row.owed_by && account === personOwes;
         const handler = !account && row.via !== "returned" && by === row.handled_by;
-        if (!debtor && !handler && kind === "reply") continue;
+        if (!debtor && !handler && (kind === "reply" || source === "review")) continue;
         // "assistant for person, under power": only when the handler, not the person, answered.
         const acting = handler && !debtor && row.via !== "holder";
         const receiptId = `${row.id}@${at}`;

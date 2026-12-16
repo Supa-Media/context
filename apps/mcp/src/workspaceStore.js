@@ -199,6 +199,8 @@ export class WorkspaceStore {
       // A personal workspace's object is also its person's: reach, shares to them and their connections.
       person: personRows(sql, this.personOptions()),
       sql,
+      // The positions whose subtree keeps today's route (CONTEXT_ORG_CORE_HOLD), for position reviews (SUPA-236).
+      orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
       members: workspaceMembers(sql),

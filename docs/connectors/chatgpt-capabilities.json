@@ -93,6 +93,9 @@
     "vote_project_decision",
     "retry_project_decision",
     "publish_organization",
+    "request_position_review",
+    "vote_position_review",
+    "revise_position_review",
     "set_folder_job",
     "get_website_status",
     "check_website",
@@ -225,7 +228,10 @@
         "read_project_decision",
         "vote_project_decision",
         "retry_project_decision",
-        "publish_organization"
+        "publish_organization",
+        "request_position_review",
+        "vote_position_review",
+        "revise_position_review"
       ]
     },
     {

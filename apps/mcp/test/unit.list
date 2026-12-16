@@ -631,3 +631,4 @@ test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs
 test/formerPositionHolder.test.mjs
 test/positionMessaging.test.mjs
+test/positionReviews.test.mjs
