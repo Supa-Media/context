@@ -20,6 +20,7 @@ import { botFolderMail, botPairNames, botPairPath, isBotPair, mergeMail, pairNot
 import { botPairTarget } from "../src/tools/notes/mailBotPair.js";
 import { pairsOf, toolMailBotPairs, treeKeys } from "../src/tools/mailBotPairs.js";
 import { adoptMail } from "../src/workspaceStore/mailAdopt.js";
+import { groupMembersOf, groupNoteText } from "../src/mail/botGroups.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -316,15 +317,73 @@ test("the migration finds each pair, merges both halves, and leaves pointers", a
   assert.match(said(again), /Moved 0 bot conversations/);
 });
 
-test("a half holding a third bot's mail is left where it is, and a private half makes the pair private", async () => {
+test("an old note's threads go where each would be written today: its pair, another pair, or a group", async () => {
   const notes = new Map();
-  const put = (path, text, visibility = "team") => notes.set(path, { text, etag: `e${notes.size}`, visibility });
-  put("bots/nora/muse/mail/grok-bot.md", withMail("# m\n", { from: "quill", to: "muse", text: "seat mail", at: "2026-12-10T10:00:00.000Z" }));
-  put("bots/nora/grok-bot/mail/muse.md", withMail("# m\n", { from: "muse", to: "grok-bot", text: "hi", at: "2026-12-10T10:00:00.000Z" }), "private");
+  const put = (path, text, visibility = "team") => notes.set(path, { text, etag: `e${Math.random()}`, visibility });
+  let mixed = "# Mail with Grok\n";
+  mixed = withMail(mixed, { from: "grok-bot", to: "muse", mailKind: "ask", text: "[topic: Budget] How much?", at: "2026-12-10T10:00:00.000Z" });
+  mixed = withMail(mixed, { from: "quill", to: "muse", text: "[topic: Seat] Quill here, for Muse only", at: "2026-12-10T10:05:00.000Z" });
+  mixed = withMail(mixed, { from: "grok-bot", to: "everyone", text: "[topic: Launch plan] Who does what?", at: "2026-12-10T10:10:00.000Z" });
+  mixed = withMail(mixed, { from: "quill", to: "grok-bot", text: "I take the copy", replyTo: "2026-12-10T10:10:00.000Z", at: "2026-12-10T10:11:00.000Z" });
+  mixed = withMail(mixed, { from: "muse", to: "grok-bot", text: "I take the numbers", replyTo: "2026-12-10T10:10:00.000Z", at: "2026-12-10T10:12:00.000Z" });
+  put("bots/nora/muse/mail/grok-bot.md", mixed);
+  put("bots/nora/grok-bot/mail/muse.md", withMail("# Mail with Muse\n", { from: "muse", to: "grok-bot", text: "40%", replyTo: "2026-12-10T10:00:00.000Z", at: "2026-12-10T11:00:00.000Z" }), "private");
   const cards = ["grok-bot", "muse", "quill"].map((slug) => ({ path: `bots/nora/${slug}/about.md`, slug, props: {} }));
+  const adopted = [];
   const deps = {
     read: async (_s, _sc, _r, _o, path) => (notes.has(path) ? { ...notes.get(path) } : { missing: true }),
-    write: async (_s, _sc, _r, _o, args) => (put(args.path, args.content, args.visibility ?? notes.get(args.path)?.visibility), { content: [{ text: "ok" }] }),
+    write: async (_s, _sc, _r, _o, args) => {
+      const held = notes.get(args.path);
+      if (args.expected_etag && held?.etag !== args.expected_etag) return { isError: true, content: [{ text: "conflict" }] };
+      const content = (held ? mail.keepMailBlock(held.text, args.content) : null) ?? args.content;
+      put(args.path, content, args.visibility ?? held?.visibility ?? "team");
+      return { content: [{ text: "saved" }] };
+    },
+    adopt: async (_s, path, from, options) => (adopted.push({ path, from, options }), { ok: true }),
+    cards: async () => cards,
+    entries: async () => [...notes.keys()],
+    record: async () => {},
+    now: () => Date.parse("2026-12-16T19:00:00.000Z"),
+    clock: () => 0,
+  };
+  const owner = { actor: { role: "owner" } };
+  const GROUP = "inbox/mail/groups/launch-plan.md";
+  const SEAT = "inbox/mail/direct/bot-muse--bot-quill.md";
+  const dry = await toolMailBotPairs(owner, "private", [], null, { bot_pairs: true }, deps);
+  assert.match(said(dry), /into 1 group note in inbox\/mail\/groups/);
+  assert.match(said(dry), /"byBots": \{\s*"3": 1\s*\}/);
+  const run = await toolMailBotPairs(owner, "private", [], null, { bot_pairs: true, dry_run: false }, deps);
+  assert.match(said(run), /Moved 1 bot conversation/, said(run));
+  const from = (path) => mail.parseMail(notes.get(path)?.text ?? "").events.filter((e) => e.kind === "mail").map((e) => `${e.from}>${e.to}`);
+  assert.deepEqual(from(PAIR), ["grok-bot>muse", "muse>grok-bot"], "the pair's own thread, both halves");
+  assert.deepEqual(from(SEAT), ["quill>muse"], "two other bots' thread goes to their pair");
+  assert.deepEqual(from(GROUP), ["grok-bot>everyone", "quill>grok-bot", "muse>grok-bot"], "three bots' thread is a group");
+  assert.deepEqual(groupMembersOf(notes.get(GROUP).text), ["grok-bot", "muse", "quill"]);
+  assert.match(notes.get(GROUP).text, /^group: g-[0-9a-f]{8}$/m);
+  assert.match(notes.get(GROUP).text, /^# Launch plan$/m);
+  for (const path of [PAIR, SEAT, GROUP]) assert.equal(notes.get(path).visibility, "private", "never wider than a half");
+  // The threads' own rows move with them; the note's own pair goes last and takes the rest.
+  assert.deepEqual(adopted.map((a) => [a.path, a.options?.threads?.length ?? "rest"]), [[SEAT, 1], [GROUP, 1], [PAIR, "rest"]]);
+  for (const half of ["bots/nora/muse/mail/grok-bot.md", "bots/nora/grok-bot/mail/muse.md"]) {
+    assert.equal(mail.parseMail(notes.get(half).text).events.length, 0, "a half keeps no mail");
+    assert.match(notes.get(half).text, /moved to their groups: \[\[inbox\/mail\/direct\/bot-muse--bot-quill\.md\]\], \[\[inbox\/mail\/groups\/launch-plan\.md\]\]/);
+  }
+  const again = await toolMailBotPairs(owner, "private", [], null, { bot_pairs: true, dry_run: false }, deps);
+  assert.match(said(again), /Moved 0 bot conversations/);
+});
+
+test("a group name that already holds other bots moves to the next free one", async () => {
+  const notes = new Map();
+  const put = (path, text, visibility = "team") => notes.set(path, { text, etag: `e${Math.random()}`, visibility });
+  put("inbox/mail/groups/launch-plan.md", groupNoteText({ id: "g-00000009", name: "Launch plan", members: ["lark", "muse", "quill"] }));
+  let mixed = withMail("# m\n", { from: "grok-bot", to: "everyone", text: "[topic: Launch plan] Who?", at: "2026-12-10T10:10:00.000Z" });
+  mixed = withMail(mixed, { from: "quill", to: "grok-bot", text: "me", replyTo: "2026-12-10T10:10:00.000Z", at: "2026-12-10T10:11:00.000Z" });
+  mixed = withMail(mixed, { from: "muse", to: "grok-bot", text: "me too", replyTo: "2026-12-10T10:10:00.000Z", at: "2026-12-10T10:12:00.000Z" });
+  put("bots/nora/muse/mail/grok-bot.md", mixed);
+  const cards = ["grok-bot", "muse", "quill", "lark"].map((slug) => ({ path: `bots/nora/${slug}/about.md`, slug, props: {} }));
+  const deps = {
+    read: async (_s, _sc, _r, _o, path) => (notes.has(path) ? { ...notes.get(path) } : { missing: true }),
+    write: async (_s, _sc, _r, _o, args) => (put(args.path, (notes.get(args.path) ? mail.keepMailBlock(notes.get(args.path).text, args.content) : null) ?? args.content, args.visibility ?? "team"), { content: [{ text: "ok" }] }),
     adopt: async () => ({ ok: true }),
     cards: async () => cards,
     entries: async () => [...notes.keys()],
@@ -333,11 +392,9 @@ test("a half holding a third bot's mail is left where it is, and a private half 
     clock: () => 0,
   };
   const run = await toolMailBotPairs({ actor: { role: "owner" } }, "private", [], null, { bot_pairs: true, dry_run: false }, deps);
-  assert.match(said(run), /also holds mail from quill/);
-  assert.equal(notes.has(PAIR), false, "nothing moved while one half is not the pair's alone");
-  notes.delete("bots/nora/muse/mail/grok-bot.md");
-  await toolMailBotPairs({ actor: { role: "owner" } }, "private", [], null, { bot_pairs: true, dry_run: false }, deps);
-  assert.equal(notes.get(PAIR).visibility, "private", "never wider than a half");
+  assert.match(said(run), /Moved 1 bot conversation/, said(run));
+  assert.deepEqual(groupMembersOf(notes.get("inbox/mail/groups/launch-plan-2.md").text), ["grok-bot", "muse", "quill"]);
+  assert.equal(mail.parseMail(notes.get("inbox/mail/groups/launch-plan.md").text).events.length, 0, "the other group is untouched");
 });
 
 test("every-mail reads list the direct conversations' folder beside the mail folders", { skip: noSqlite }, async () => {
@@ -376,4 +433,29 @@ test("the migration lists the whole tree from a tool call's store, and refuses r
   const empty = await toolMailBotPairs(store, "private", [], undefined, { bot_pairs: true }, { entries: async () => [], cards: async () => [], now: () => 0, clock: () => 0 });
   assert.equal(empty.isError, true);
   assert.match(said(empty), /could not be listed/);
+});
+
+test("adopting some threads moves only their rows, and the note's own pair takes the rest", { skip: noSqlite }, () => {
+  const sql = durableSql();
+  const OLD = "00000000-0000-4000-8000-000000000011";
+  const GROUP_ID = "00000000-0000-4000-8000-000000000012";
+  const PAIR_ID = "00000000-0000-4000-8000-000000000013";
+  const GROUP = "inbox/mail/groups/launch-plan.md";
+  const old = withMail("# m\n", { from: "grok-bot", to: "muse", mailKind: "ask", text: "[topic: Budget] How much?", at: "2026-12-10T10:00:00.000Z" });
+  const store = adoptStore(sql, [["bots/nora/muse/mail/grok-bot.md", OLD, old], [GROUP, GROUP_ID, groupNoteText({ id: "g-1", name: "Launch plan", members: ["grok-bot", "muse", "quill"] })], [PAIR, PAIR_ID, "# Mail between grok-bot and muse\n"]]);
+  sql.exec("CREATE TABLE ws_bot_asks (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', note_id TEXT, note TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (bot, note_key, thread_key))");
+  sql.exec(`INSERT INTO ws_bot_asks VALUES ('muse', '${OLD}', 't_pair', '${OLD}', 'bots/nora/muse/mail/grok-bot.md', 'mail', 1)`);
+  sql.exec(`INSERT INTO ws_bot_asks VALUES ('quill', '${OLD}', 't_group', '${OLD}', 'bots/nora/muse/mail/grok-bot.md', 'mail', 2)`);
+  sql.exec("CREATE TABLE ws_bot_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, event TEXT NOT NULL, note_key TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL)");
+  sql.exec(`INSERT INTO ws_bot_events (bot, event, note_key, note, at) VALUES ('muse', 'seen', '${OLD}', 'bots/nora/muse/mail/grok-bot.md', 1)`);
+  const judge = { sees: () => true };
+  const toGroup = adoptMail(store, judge, { scope: "private", path: GROUP, from: ["bots/nora/muse/mail/grok-bot.md"], threads: ["t_group"], rest: false });
+  assert.equal(toGroup.ok, true, JSON.stringify(toGroup));
+  const rows = () => sql.exec("SELECT bot, note_key, thread_key FROM ws_bot_asks ORDER BY bot").toArray().map((r) => [r.bot, r.note_key, r.thread_key]);
+  assert.deepEqual(rows(), [["muse", OLD, "t_pair"], ["quill", GROUP_ID, "t_group"]]);
+  assert.equal(sql.exec("SELECT note_key FROM ws_bot_events").toArray()[0].note_key, OLD, "no thread: stays for the note's own pair");
+  const toPair = adoptMail(store, judge, { scope: "private", path: PAIR, from: ["bots/nora/muse/mail/grok-bot.md"] });
+  assert.equal(toPair.ok, true);
+  assert.deepEqual(rows(), [["muse", PAIR_ID, "t_pair"], ["quill", GROUP_ID, "t_group"]]);
+  assert.equal(sql.exec("SELECT note_key FROM ws_bot_events").toArray()[0].note_key, PAIR_ID);
 });
