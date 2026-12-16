@@ -58,7 +58,8 @@ import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
-import { countNoteWrite, countObjectCall, objectCaller } from "./observability/callCounts.js";
+import { countNoteWrite, countObjectCall, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { indexBuilder } from "./workspaceStore/indexBuild.js";
@@ -109,6 +110,18 @@ export class WorkspaceStore {
     this.tree = null;
     this.access = null;
     this.texSide = null;
+    // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
+    this.meter = null;
+  }
+
+  /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
+  costed(op, caller, started) {
+    try {
+      const { read, written } = this.meter?.take() ?? { read: 0, written: 0 };
+      countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
+    } catch {
+      // Counting never fails a call.
+    }
   }
 
   /** How this object's person rows are checked (`personRows.js`): strictly, unless a bench object says otherwise. */
@@ -134,7 +147,8 @@ export class WorkspaceStore {
 
   ready() {
     if (this.store !== null) return this.store;
-    const sql = this.state.storage.sql;
+    this.meter = meteredSql(this.state.storage.sql);
+    const sql = this.meter.sql;
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -437,7 +451,17 @@ export class WorkspaceStore {
     const arrived = Date.now();
     // Every call counted by op and caller, under this object's id (`observability/callCounts.js`).
     const tex = isTexCall(request);
-    countObjectCall(this.env, this.state.id?.toString?.(), opOf(request) ?? new URL(request.url).pathname.slice(1), objectCaller(request, { tex }));
+    const op = opOf(request) ?? new URL(request.url).pathname.slice(1);
+    const caller = objectCaller(request, { tex });
+    countObjectCall(this.env, this.state.id?.toString?.(), op, caller);
+    try {
+      return await this.answer(request, { arrived, tex });
+    } finally {
+      this.costed(op, caller, arrived);
+    }
+  }
+
+  async answer(request, { arrived, tex }) {
     // A call naming its person is their Tex's, sockets included, and nothing of the workspace's.
     if (tex) return await this.tex().fetch(request);
     const store = this.ready();
@@ -478,10 +502,12 @@ export class WorkspaceStore {
     // While it runs, a timed write says so (`serveWrites.js`): the alarm shares the object with the calls it overlaps.
     this.alarmRunning = true;
     this.alarmStarts = (this.alarmStarts ?? 0) + 1;
+    const started = Date.now();
     try {
       await this.runAlarm();
     } finally {
       this.alarmRunning = false;
+      this.costed("alarm", "alarm", started);
     }
   }
 
@@ -542,6 +568,15 @@ export class WorkspaceStore {
   }
 
   async webSocketMessage(ws, raw) {
+    const started = Date.now();
+    try {
+      return await this.frame(ws, raw);
+    } finally {
+      this.costed("frame", "socket", started);
+    }
+  }
+
+  async frame(ws, raw) {
     this.ready();
     const id = this.state.id?.toString?.();
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));
