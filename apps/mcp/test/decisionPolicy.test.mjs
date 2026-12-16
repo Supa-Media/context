@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadDecisionPolicy } from "../src/projects/decisionPolicy.js";
 
+const newHome = "organization/policies/engineering/ship.md";
 const override = "policies/engineering/ship.md";
 const fallback = "policies.md";
 const policyMarkdown = `---
@@ -21,7 +22,7 @@ const found = (path, text = policyMarkdown) => ({
 });
 const missing = { path: override, found: false, absent: true };
 
-function fixture(exact, { home = "object", behind = false } = {}) {
+function fixture(exact, { home = "object", behind = false, atNew = { path: newHome, found: false, absent: true } } = {}) {
   const calls = [];
   const reader = { userId: "human", scope: "team" };
   const client = {
@@ -31,7 +32,7 @@ function fixture(exact, { home = "object", behind = false } = {}) {
         const [path] = request.paths;
         calls.push(path);
         assert.deepEqual(request, { ...reader, paths: [path], withBody: true });
-        const row = path === override ? exact : found(fallback);
+        const row = path === newHome ? atNew : path === override ? exact : found(fallback);
         if (row instanceof Error) throw row;
         return { rows: [row], behind, accessVersion: 1 };
       },
@@ -47,7 +48,7 @@ test("pins the exact path and object body version", async () => {
   const { calls, load } = fixture(found(override));
   const policyRevision = JSON.stringify([override, "v1"]);
   assert.deepEqual(await load({ policyRevision }), { path: override, policyRevision, policyMarkdown });
-  assert.deepEqual(calls, [override]);
+  assert.deepEqual(calls, [newHome, override]);
   await assert.rejects(load({ policyRevision: JSON.stringify([fallback, "v1"]) }), /stale/);
   await assert.rejects(load({ policyRevision: JSON.stringify([override, "v0"]) }), /stale/);
 });
@@ -55,7 +56,23 @@ test("pins the exact path and object body version", async () => {
 test("falls back only for an authoritative absence", async () => {
   const { calls, load } = fixture(missing);
   assert.equal((await load()).path, fallback);
-  assert.deepEqual(calls, [override, fallback]);
+  assert.deepEqual(calls, [newHome, override, fallback]);
+});
+
+test("organization/policies is read first and wins over the old policies/ folder", async () => {
+  const { calls, load } = fixture(found(override), { atNew: found(newHome) });
+  const answer = await load();
+  assert.equal(answer.path, newHome);
+  assert.deepEqual(calls, [newHome]);
+});
+
+test("a decision opened before its policy moved keeps its revision, unless the policy changed", async () => {
+  const { load } = fixture(missing, { atNew: found(newHome) });
+  const before = JSON.stringify([override, "v1"]);
+  assert.equal((await load({ policyRevision: before })).path, newHome);
+  await assert.rejects(load({ policyRevision: JSON.stringify([override, "v0"]) }), /stale/);
+  await assert.rejects(load({ policyRevision: JSON.stringify(["policies/other/ship.md", "v1"]) }), /stale/);
+  await assert.rejects(load({ policyRevision: JSON.stringify([fallback, "v1"]) }), /stale/);
 });
 
 test("blocks hidden, unreadable, misaddressed, invalid and behind overrides", async () => {
@@ -71,7 +88,7 @@ test("blocks hidden, unreadable, misaddressed, invalid and behind overrides", as
   ]) {
     const { calls, load } = fixture(row, options);
     await assert.rejects(load(), /policy/i);
-    assert.deepEqual(calls, [override]);
+    assert.deepEqual(calls, options?.behind ? [newHome] : [newHome, override]);
   }
 });
 

@@ -1,12 +1,12 @@
 /**
- * The mail-reach check on a bot's send (`mail/mailReach.js`, `@supa policies/company/mail.md`): read the policy note's
+ * The mail-reach check on a bot's send (`mail/mailReach.js`, `organization/policies/company/mail.md`): read the policy note's
  * front matter and the published chart on every send, judge the line, and refuse it (when the note says
  * `enforced: true`) or warn and log (until then). Every refusal is logged by reason and position ids, never a note's
  * words, as role mail's are (`mailRoleTo.js`).
  */
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { factProps } from "../../tree/facts.js";
-import { MAIL_POLICY_PATH, reachPolicy, reachRefusal, reachVerdict } from "../../mail/mailReach.js";
+import { MAIL_POLICY_PATHS, reachPolicy, reachRefusal, reachVerdict } from "../../mail/mailReach.js";
 
 const { EVERYONE } = mail;
 export const MAX_ESCALATION_REASON = 300;
@@ -42,7 +42,9 @@ export async function reachCheck(store, { bot, to, events, root, escalation }) {
   // People are never restricted (`humans_unrestricted`), and a line to everyone asks nobody.
   if (!bot || !to || to === EVERYONE) return {};
   if (typeof store.objectBots?.position !== "function") return {};
-  const found = (await factProps(store, [MAIL_POLICY_PATH]))?.get(MAIL_POLICY_PATH);
+  // The new home first; the old top-level `policies/` only when the new home has none.
+  const props = await factProps(store, MAIL_POLICY_PATHS);
+  const found = MAIL_POLICY_PATHS.map((path) => props?.get(path)).find((each) => reachPolicy(each?.props?.properties ?? null) !== null);
   const policy = reachPolicy(found?.props?.properties ?? null);
   if (!policy) return {};
   const chart = await store.objectBots.position("reach", { by: bot });

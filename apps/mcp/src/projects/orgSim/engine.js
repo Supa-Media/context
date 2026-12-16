@@ -60,7 +60,7 @@ function validate(input) {
 /**
  * Run `input` and answer what the office's Simulation mode shows. `input`:
  * - `positions`, `links`, `authorizedHumans` (area → position ids; left out, every person may decide): the chart;
- * - `policies`: area → the policy note's Markdown, as `policies/<area>/routine_change.md` holds it;
+ * - `policies`: area → the policy note's Markdown, as `organization/policies/<area>/routine_change.md` holds it;
  * - `calibration`: actor → `{medianMs, p90Ms, perDay}` (`calibrate.js`); a seat with none takes the defaults;
  * - `asks`: `[{id, at, area, scope: S|M|L, priority: 0-2, customerFacing}]`;
  * - `options`: `seed`, `start` (ms), `hours` (24), `builder` (position, "software-engineer"), `builderSlots` (3),

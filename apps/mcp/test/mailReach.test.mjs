@@ -97,7 +97,7 @@ test("assistants carry their person's reach; exceptions always allow; a reply to
 });
 
 // Through write mail: the policy note read live, the chart from the workspace object.
-const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "policies", vis: "team" }];
+const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "policies", vis: "team" }, { prefix: "organization", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@lee"\nreach: webhook\n---\n\n# ${holder}\n`;
 const policyNote = (enforced) =>
   `---\npolicy: mail_reach\ndefault: allow\nrefuse: [skip_level_up]\nescalation_requires: [reason]\nescalation_copies: own_manager\nassistants_inherit_reach: true\nhumans_unrestricted: true\nexceptions: []\nenforced: ${enforced}\n---\n\n# Who can mail whom\n`;
@@ -107,12 +107,13 @@ function sqlite() {
   return { exec: (q, ...args) => { const rows = db.prepare(q).all(...args); return { toArray: () => rows }; } };
 }
 
-async function world(enforced = "true") {
+async function world(enforced = "true", { at = ["policies/company/mail.md"], older = null } = {}) {
   const base = createMemoryStore();
   for (const [name, handle] of [["Atlas", "atlas"], ["Beacon", "beacon"], ["Wren", "wren"], ["Quill", "quill"]]) await base.put(`bots/lee/${handle}/about.md`, card(name, handle));
-  await base.put("policies/company/mail.md", policyNote(enforced));
+  for (const path of at) await base.put(path, policyNote(enforced));
+  if (older !== null) await base.put("policies/company/mail.md", policyNote(older));
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "inbox", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "policies", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "inbox", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "policies", visibility: "team" }, { prefix: "organization", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -235,4 +236,20 @@ test("seat hint: pure parts, and no chart or no seat gives no hint", async () =>
   assert.equal(await seatedBotHint({ objectBots: { position: async () => ({ ok: false }) } }, { bot: "wren", to: "atlas", root: null }), null);
   assert.equal(await seatedBotHint({ objectBots: { position: async () => { throw new Error("down"); } } }, { bot: "wren", to: "atlas", root: null }), null);
   assert.equal(await seatedBotHint({}, { bot: "wren", to: "atlas", root: null }), null);
+});
+
+test("write mail: the policy under organization/policies is read, and wins over an old policies/ copy", async () => {
+  const NEW = "organization/policies/company/mail.md";
+  for (const options of [{ at: [NEW] }, { at: [NEW], older: '"advisory"' }]) {
+    const { store, as } = await world("true", options);
+    as("wren");
+    const refused = await send(store, "inbox/mail/direct", { text: "Approve?", to: "role:pos-2", kind: "ask", topic: "Deploy" });
+    assert.equal(refused.isError, true, said(refused));
+    assert.match(said(refused), /organization\/policies\/company\/mail\.md/);
+  }
+  // An advisory policy in the new home is not overridden by an enforced old copy.
+  const { store, as } = await world('"advisory"', { at: [NEW], older: "true" });
+  as("wren");
+  const warned = await send(store, "inbox/mail/direct", { text: "Approve?", to: "role:pos-2", kind: "ask", topic: "Deploy" });
+  assert.equal(warned.isError, undefined, said(warned));
 });

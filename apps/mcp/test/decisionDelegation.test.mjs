@@ -111,7 +111,7 @@ test("delegation cannot chain, add human rulings, or manufacture quorum capacity
 });
 
 test("a live acting vote is authenticated as the delegate and never as the represented signer", async () => {
-  const path = "policies/product/launch.md";
+  const path = "organization/policies/product/launch.md";
   const policyRevision = JSON.stringify([path, "p1"]);
   const session = {
     workspaceId: "test",
