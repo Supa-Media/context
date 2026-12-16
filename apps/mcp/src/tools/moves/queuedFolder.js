@@ -24,7 +24,7 @@ import { probeWithLegacyFallback } from "../../notes/storage.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 import { announceMoves } from "../../moves/keyedCollaboration.js";
 import { readDocument as readCollaborationDocument } from "@context/collaboration";
-import { afterObjectMoves, objectServesMoves, startObjectMove } from "./objectMove.js";
+import { afterObjectMoves, objectServesMoves, startObjectMove, startObjectMoveBatch } from "./objectMove.js";
 
 /**
  * A keyed row move's open editors: each moved note's room is told where it went (`keyedCollaboration.js`).
@@ -195,6 +195,17 @@ export async function planKeyedBatchMove(store, scope, rules, overrides, moves) 
  */
 async function objectBatchMove(store, scope, moves, versions, privacy) {
   if (!objectServesMoves(store, scope)) return null;
+  // The whole list in one object transaction, all or nothing (SUPA-220); the one-at-a-time walk below is the way a
+  // list the object leaves to the control plane, or an object without the batch op, still moves.
+  const items = moves.map((move, index) => ({ source: move.source, destination: move.destination, expectedEtag: versions[index] }));
+  const batch = await startObjectMoveBatch(store, scope, items, { kind: "note", action: "move_notes", privacy });
+  if (batch !== null) {
+    if (batch.isError === true) return batch;
+    return withActivityHint(
+      toolText(`moved notes: ${batch.pairs.length}\n` + batch.pairs.map((pair) => `- ${pair.from} → ${pair.to}`).join("\n") + FOLLOWING_LINE),
+      { moves: batch.pairs },
+    );
+  }
   const made = [];
   const files = [];
   // What landed is said once, however the batch ended (`afterObjectMoves`).

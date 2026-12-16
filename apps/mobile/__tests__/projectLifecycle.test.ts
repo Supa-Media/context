@@ -169,3 +169,29 @@ describe("a parked step stays parked (Bug Basher's QA on #589, t_64ug)", () => {
     expect(rowStep(parked)).toEqual({ kind: "waiting", words: "Write the brief: parked, Dec 14 backlog review" });
   });
 });
+
+describe("verification outcomes", () => {
+  it("routes a failed check to the builder and keeps independent blockers", () => {
+    const text = [
+      "id,step,type,owner,approvers,state,builder,note,waiting_on",
+      "qa,QA,verification,Lead,Reviewer,failed,Builder,Tests failed,Vendor",
+      "ux,UX review,verification,Designer,Peer,blocked,,Needs a recording",
+      "live,Live,blocking,Lead,,waiting,,",
+    ].join("\n");
+    const steps = parseLifecycle(text);
+    expect(steps[0]?.state).toBe("failed");
+    expect(myApproval(steps[0]!, ["Reviewer"])).toBeNull();
+    expect(approveStep(text, "qa", "Reviewer", "now")).toBeNull();
+    expect(skipStep(text, "qa", "Lead", "test", "now")).toBeNull();
+    expect(blockingLine(steps)?.words).toMatch(/QA failed.*Builder.*Vendor.*Needs a recording/);
+    expect(currentSteps(steps).map(({ id }) => id)).toEqual(["qa", "ux"]);
+  });
+
+  it("shows FYI recipients separately and ignores legacy self-review placeholders", () => {
+    const text = [
+      "id,step,type,owner,approvers,state",
+      "qa,QA,verification,Lead,Reviewer; Builder's QA subagent; Urkel/Self Review UI Subagent; Bug Basher keeps blocking power (FYI),active",
+    ].join("\n");
+    expect(parseLifecycle(text)[0]).toMatchObject({ approvers: ["Reviewer"], fyi: ["Bug Basher"] });
+  });
+});

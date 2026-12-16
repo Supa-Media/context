@@ -69,14 +69,21 @@ export function tokenSecrets(token) {
   ];
 }
 
+// GitHub accepts short names during minting. Check the returned owners too.
+export function matchesRepositories(repos, granted) {
+  if (!Array.isArray(repos) || !repos.length || !Array.isArray(granted) || granted.length !== repos.length) return false;
+  const names = new Set(repos.map(repo => repo.toLowerCase()));
+  return granted.every(row => typeof row?.full_name === "string" && names.delete(row.full_name.toLowerCase())) && !names.size;
+}
+
 /**
  * The run's GitHub secrets: `[]` when the App isn't set up, the repositories named can't be read, or GitHub refuses.
  * `repos` absent asks for every repository the installation has; a list that names none we can read mints nothing,
  * so it never widens to all of them.
  */
-export async function githubSecrets(env, { repos, fetcher = fetch, nowMs = Date.now() } = {}) {
+export async function githubSecrets(env, { repos, exact = false, fetcher = fetch, nowMs = Date.now() } = {}) {
   const app = botGithubAppOf(env);
-  if (app === null) return [];
+  if (app === null || (exact && !repos?.length)) return [];
   const body = { permissions: BOT_GITHUB_PERMISSIONS };
   if (repos !== undefined && repos !== null) {
     const names = repoNamesOf(repos);
@@ -92,6 +99,7 @@ export async function githubSecrets(env, { repos, fetcher = fetch, nowMs = Date.
     });
     if (response.status !== 201) return [];
     const minted = await response.json();
+    if (exact && !matchesRepositories(repos, minted?.repositories)) return [];
     return tokenSecrets(minted?.token);
   } catch {
     return [];

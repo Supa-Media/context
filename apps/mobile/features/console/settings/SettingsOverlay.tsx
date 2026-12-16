@@ -8,6 +8,8 @@ import { Text } from "../../design/components/Text";
 
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { OrganizationSettings } from "./organization/OrganizationSettings";
+import { organizationVisible } from "./organization/visibility";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";
@@ -149,6 +151,7 @@ export function SettingsOverlay({
     current?.kind === "personal" || current?.kind === "shared" ? current.kind : null,
     {
       plugins: showPluginsSection(data),
+      organization: organizationVisible(current, data.demo),
       invitations: (data.invitations?.length ?? 0) > 0,
       premium: (sellingKnowable && selling) || returned !== null,
     },
@@ -196,7 +199,9 @@ export function SettingsOverlay({
     row already says ("Healthy"), and the owner called the screen cluttered.
     A broken bucket still announces itself on that row and on the Storage page.
   */
-  const body = account ? (
+  const body = active === "organization" && current !== null ? (
+    <OrganizationSettings key={current.id} context={current} />
+  ) : account ? (
     <AccountSection
       section={active}
       data={data}
@@ -239,7 +244,8 @@ export function SettingsOverlay({
           {atName(current?.slug ?? "this workspace")}
         </Text>
       )}
-      {body}
+      {/* One 600 column on a wide window too, as the settings home (R10); a phone is already one column. */}
+      {compact ? body : <View style={[styles.column, active === "organization" && styles.organizationColumn]}>{body}</View>}
     </ScrollView>
   );
 
@@ -260,7 +266,7 @@ export function SettingsOverlay({
             keyboardShouldPersistTaps="handled"
             testID="settings-pane"
           >
-            <View style={styles.column}>
+            <View style={[styles.column, active === "organization" && styles.organizationColumn]}>
               {/*
                 The way back is an outline button labelled with the parent,
                 inside the page's own column (R10), not a bar across the window.
@@ -337,6 +343,7 @@ const makeStyles = (colors: Colors) =>
     body: { padding: space.x6, paddingBottom: space.x8 },
     inlineBody: { flexGrow: 1, paddingHorizontal: space.x6, paddingTop: space.x6, paddingBottom: space.x8 },
     column: { width: "100%", maxWidth: 600, alignSelf: "center" },
+    organizationColumn: { maxWidth: 1280 },
     back: { alignSelf: "flex-start", marginBottom: space.x4 },
     backGlyph: { color: colors.text2 },
   });

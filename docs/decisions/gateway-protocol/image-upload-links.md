@@ -18,7 +18,9 @@ So, still one tool, now an action in `write`'s `args`
    one ticket per picture and answers with a `curl` line for each. Nothing is
    written.
 2. The agent runs it: `PUT /api/image-upload`, the ticket in
-   `Authorization: Bearer`, the file as the body. The gateway measures the
+   `X-Upload-Ticket`, the file as the body. A managed Box replaces Authorization on the gateway host.
+   Earlier commands can still use Bearer when the dedicated header is absent. A malformed dedicated header
+   fails closed. The runner scrubs tickets from transcripts. The gateway measures the
    body, sniffs its type, hashes it, and spends the ticket for that hash.
 3. `write_note` with `images: [{ name, sha256 }]` embeds it, exactly as an
    attached picture: a content-hashed leaf in the opaque image store, the

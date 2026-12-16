@@ -1,6 +1,6 @@
 /**
  * The bot card's Cloudflare run lines that `manage set_area { bot }` sets (`tools/notes/setArea.js`): `batch_minutes`
- * (how long its mail waits so a burst is one run) and `environment` (which of its person's environments a run gets,
+ * (how long its mail waits so a burst is one run), `helper_limit` (concurrent helpers) and `environment` (which of its person's environments a run gets,
  * `botEnvironment.cjs`). Only the bot's own person sets them; the caller checks that.
  */
 
@@ -8,7 +8,7 @@ import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 
 /** The run line keys `bot` asks to change. */
-export const RUN_LINE_KEYS = Object.freeze(["batch_minutes", "environment"]);
+export const RUN_LINE_KEYS = Object.freeze(["batch_minutes", "helper_limit", "environment"]);
 
 /** `{lines: [[key, value]], words}` for the card and the answer, or `{error}`; null for a cleared line. */
 export function runLines(bot) {
@@ -19,6 +19,12 @@ export function runLines(bot) {
     if (bot.batch_minutes !== null && minutes === null) return { error: "invalid: bot.batch_minutes is a whole number of minutes from 1 to 30, or null for the default of 15. Pass one, then try again." };
     lines.push(["batch_minutes", minutes === null ? null : String(minutes)]);
     words.push(`mail batched every ${minutes ?? botRunner.DEFAULT_BATCH_MINUTES} min`);
+  }
+  if (bot.helper_limit !== undefined) {
+    const limit = typeof bot.helper_limit === "number" ? botRunner.helperLimitOf(bot.helper_limit) : null;
+    if (bot.helper_limit !== null && limit === null) return { error: "invalid: bot.helper_limit must be a whole number from 1 to 12, or null to restore the default of 6." };
+    lines.push(["helper_limit", limit === null ? null : String(limit)]);
+    words.push(`concurrent helper limit set to ${limit ?? botRunner.DEFAULT_HELPER_LIMIT}`);
   }
   if (bot.environment !== undefined) {
     const name = bot.environment === null || bot.environment === "" ? null : typeof bot.environment === "string" ? bot.environment.trim() : "";

@@ -60,7 +60,7 @@ import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
 import { actorFor, contextsFor, stampedActor, TEX_STAGING_DEPLOYMENT } from "../context/identity.js";
 import { isStagingPersonaSession, narrowedToPersona, stagingPersonaCheckFailed, STAGING_REFUSED } from "./stagingPersona.js";
-import { isGroupSession, logStagingGroup, stagingGroupCheckFailed } from "./stagingGroup.js";
+import { isGroupSession, logStagingGroup, stagingGroupCheckFailed, stagingLabGroupCheckFailed } from "./stagingGroup.js";
 import { isStagingDeveloperSession, stagingDeveloperActionRefusal, stagingDeveloperRefusal } from "./stagingDevelopers.js";
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
@@ -151,11 +151,15 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   // Or a named developer, off until an admin names one (`stagingDevelopers.js`): marked, so their writes are narrowed.
   // Or a staging-only group chat's grant for that persona, reaching that chat's home and the persona's own workspace
   // alone (`stagingGroup.js`, Sayo's six conditions): its writes stay in its home (`texMcpHomeOnly.js`), stamped staging.
+  // Or a named developer's Lab test chat grant in one of their group chats, reaching that chat's home alone (Dev,
+  // 2026-12-14): marked, so it only reads (`texMcpReadOnly.js`).
   if (deployment === TEX_STAGING_DEPLOYMENT && !isStagingPersonaSession(narrowedToPersona(session, workerEnv), workerEnv)) {
     if (isGroupSession(session)) {
       const failed = stagingGroupCheckFailed(session, workerEnv);
-      logStagingGroup(failed === null, "tex_mcp");
-      if (failed !== null) return mcp.done(STAGING_REFUSED(failed));
+      const lab = failed === null ? "persona" : stagingLabGroupCheckFailed(session, workerEnv);
+      logStagingGroup(failed === null || lab === null, "tex_mcp");
+      if (failed !== null && lab !== null) return mcp.done(STAGING_REFUSED(failed));
+      if (lab === null) session.stagingLabGroup = true;
     } else {
       if (!isStagingDeveloperSession(session, workerEnv)) return mcp.done(STAGING_REFUSED(stagingPersonaCheckFailed(session, workerEnv)));
       session.stagingDeveloper = true;
@@ -188,7 +192,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (path === TEX_MCP_ACTION_PATH) {
     // A test chat's turn makes none of Tex's actions that keep the person's records (`texMcpReadOnly.js`).
-    const testChat = texMcpTestChatActionRefusal(call.params, call.meta);
+    const testChat = texMcpTestChatActionRefusal(call.params, call.meta, session);
     if (testChat !== null) return answer(testChat);
     const developerAction = stagingDeveloperActionRefusal(call.params, session);
     if (developerAction !== null) return answer(developerAction);

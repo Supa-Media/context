@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { MessagesBackupFiles } from "@context/desktop-bridge";
 import { Button } from "../../../design/components/Button";
 import { Grow, Row } from "../../../design/components/Card";
+import { PageTitle } from "../../../design/components/PageTitle";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -31,9 +32,9 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
 
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("messages")}
-      </Text>
+      </PageTitle>
       <Text variant="paneSub" style={styles.sub}>
         Texts from this Mac, copied into your own storage. Tex and your AIs read them when you ask. They never
         show up in your notes.

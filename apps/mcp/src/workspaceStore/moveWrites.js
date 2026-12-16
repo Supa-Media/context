@@ -86,8 +86,11 @@ function ownPart(path, jobs) {
   return isInboxPart(path, jobs.inbox) || isTexPart(path, jobs.tex) || isDataPart(path, jobs.data);
 }
 
-/** `ws.write.move`: `{from, to | archive, expectedEtag?, trash?, scope, groups?, userId?, sealsChatHomes?}`. */
-function move(ctx, body) {
+/**
+ * `ws.write.move`: `{from, to | archive, expectedEtag?, trash?, scope, groups?, userId?, sealsChatHomes?}`. Also each
+ * item of `ws.write.moveMany` (`moveManyWrites.js`), in that op's one transaction.
+ */
+export function move(ctx, body) {
   const archiving = body.archive !== undefined;
   if (!text(body.from) || (archiving ? body.to !== undefined : !text(body.to))) throw new WriteOpRefused("a move names where from and where to");
   if (archiving && !archiveAsk(body.archive)) throw new WriteOpRefused("an archive names its root and roots");

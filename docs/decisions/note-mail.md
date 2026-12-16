@@ -508,6 +508,14 @@ before it was stored while its sender read "sent to everyone".
   is always woken; a loop or runner bot that is paused, offline (three missed checks) or has never checked in reads
   `NOTHING WILL WAKE IT` on the `told` line, with how each other bot wakes ("checks every 15 min"). Tested by
   `apps/mcp/test/mailWakeWarning.test.mjs`.
+- **A bot Context runs keeps no check-in cadence** (Dev, 2026-12-13: "it shouldnt matter how often it checks its mail,
+  it should just be that it didnt miss its schedule"). A card with `runs_on: cloudflare` is woken by the runner when
+  mail arrives, so a quiet hour is not absence. It reads offline only when mail has waited unread longer than its
+  `batch_minutes` plus 30 minutes for a run (`presenceOf`'s `unreadSince`, the arrival of the oldest unread item
+  that came after its last check-in, from `botInbox.js` `counts`: a run already woken for an item doesn't count it again,
+  read or not). The roster says "Context managed, runs when mail arrives", and the app's bot status reads
+  Online, Not answering or Offline ("Missed a run") on the same rule, whatever webhook its card once had. Tested by
+  `apps/mcp/test/botPresence.test.mjs`, `orientArea.test.mjs` and `apps/mobile/__tests__/botHealth.test.ts`.
 
 Tested by `apps/mcp/test/mailNamedReaders.test.mjs` and `botLogins.test.mjs` ("a several-bot send that names no bot,
 and an ask to nobody, are sent and told the dry run").
@@ -522,3 +530,91 @@ repeat with a kept answer gets it back and appends nothing; a repeat whose first
 line in the note by its time and sender, so the note stays the one source of truth. A send with no key behaves as
 before. Where a note is not in its workspace object yet, the key cannot be kept and the answer says so. The app keeps
 its send-once stopgap text (context#328) until Sayo's UI freeze lifts. Test: `apps/mcp/test/mailSendKey.test.mjs`.
+
+### Mail to a published position
+
+Publish the chart once after upgrading. The workspace owner uses the existing
+configure action and the exact current revision. Each later publication
+updates the holder. Keep a position’s ID stable across title or holder changes.
+
+Send `write {action:"mail", path:"areas/example/mail/ada.md", args:{kind:"ask",to:"role:quality-lead",text:"Please review the attached evidence."}}`.
+Use an existing mail note within the reader’s access. The position ID stays
+in the original mail block. Personal addresses and comment mentions stay
+personal. Historic personal messages cannot be reliably attributed to a seat.
+
+Open Organization → position details → Open inbox. The equivalent MCP call
+is `manage {action:"project_authority",args:{action:"chart",position:"quality-lead",offset:0}}`.
+The occupant or workspace owner sees accessible source threads. Increase
+offset by 50 while more is true. Fetch the returned path with full enabled.
+Reply in that thread with reply_to. Address a follow-up to the same role.
+Close a completed request in the thread. A reply by the current bot also
+settles its request. A reply cannot authorize a decision.
+
+A vacant seat holds new correspondence. The next published occupant sees its
+open work and history subject to source and position access. Bot history stays
+within the original principal. The workspace store keeps routing metadata and
+reads paths by note ID. No message body or grant is copied. Use a personal
+recipient for personal work. Role mail never creates a second bot.
+
+Legacy area shortcuts can be configured on the Areas root about.md with
+`mail_aliases: [short-name=folder/subfolder]`. Joined names and bots
+precede bare aliases. Explicit published position IDs precede aliases.
+
+## Role mail reaches an assistant, and one obligation and receipt covers mail and comments (SUPA-228 Step 0, Dev2, 2026-12-16)
+
+Behind `CONTEXT_ORG_CORE` (off, `on`, or a list of workspace names), on everywhere from launch at Dev2's word (2026-12-16); `off` rolls it back. Mail to a position held by a person
+goes to the one executive assistant holding that person's `mail` power on an Acts-for link in the published chart; a
+person with none reaches their manager's assistant (the nearest person above with one). A vacant position goes to its
+first held manager position, then the same way. Each is woken through the unified inbox and listed in the handler's
+check-in under the position's id. A position in `CONTEXT_ORG_CORE_HOLD`, or under one, keeps today's route; the
+hold held Sayo's Product & Growth until Dev2 lifted it for every org (2026-12-16) and is now left out, kept only as a rollback. A bot-held position is unchanged.
+
+Every routed ask, and every doc or comment ask, opens one **obligation** in the workspace object
+(`workspaceStore/obligations.js`): who owes it, who handles it, under which power, and when it is due. Only a
+**receipt** clears it: a reply by the debtor or handler, a close in the thread, or the ask leaving its note. A
+receipt by an assistant records "assistant for person, under power". An obligation an assistant leaves past its due
+time goes back to the person, never to another bot. Ids, names and times only; never a message's words. Turning the
+flag off restores today's routing and keeps every record, and receipts still land. A simplification that let anything
+but a receipt clear an obligation, or that rerouted a held subtree, fails `apps/mcp/test/obligations.test.mjs`.
+Publishing under the flag also refuses a policy whose filled bot seats are fewer than its bot approvals.
+
+### A person's own reply is the receipt, and an overdue assistant hands back (Dev2, 2026-12-16)
+
+A mail line names its writer only by a mail name, which anyone may pick, while the chart names a position's person by
+account id, and a seat is never inferred from a display name. So when a person sends a line from their own
+connection (no bound bot, no helper, no job, not Tex), the gateway stages it in the workspace object with the account
+it resolved for the session (`ws.mail.person`, `workspaceStore/personLines.js`), before the save. When the save lands,
+the line with that note, mail name and time is a receipt by that account: it clears what the person's position owes
+and answers the position's mail. A person-owed obligation takes a person's reply only this way, never by a mail name
+that happens to equal an account id; its assistant still answers by its mail name.
+
+Role mail an assistant handles is due a day after the ask (`ROLE_MAIL_DUE_MS`). Past it, the workspace object's alarm
+hands it back (`obligationsDue`): still open and owed by the person, now handled by them (`via: returned`), off the
+assistant's check-in, and cleared only by the person's own reply or a close. A newer ask in the thread goes to the
+assistant again. A simplification that let a mail name stand in for the person, or left an overdue ask with the
+assistant, fails `apps/mcp/test/obligationFollowUps.test.mjs`.
+
+## Position conversations, and an ask answered by its reference (SUPA-234, Dev2, 2026-12-16)
+
+Mail between two positions lives in one note, `mail/direct/pos-A--pos-B.md`, the numbers sorted numerically, so
+either side writes to the same place and a rename or a new holder moves nothing. A bot writes there with `write mail`,
+`path: "mail/direct"` and `to: "role:<position>"` (`position` names the one it writes as when it works several); the
+note is made on its first line. Only an `ask` is owed in a conversation; any other line there is an FYI that owes
+nothing (an answer in a thread still wakes the position it is addressed to).
+
+Every ask held by a position carries an opaque **reference** (`r_` and 20 characters), bound in the workspace object
+(`workspaceStore/positionConversations.js`, table `ws_mail_refs`) to the note, the thread and the position that owes
+it; check-ins list it as the ask's `reply_to`. A reply that passes it lands in that ask's own note and thread, legacy
+notes included, settles that ask alone and returns its Step 0 receipt; a retry returns the same receipt and writes
+nothing. A reply that names no reference settles nothing: it is a new topic, and the sender is shown the open asks it
+may have meant, by reference. Nothing is ever settled by subject (SUPA-225). Who may answer is read from the live chart
+on every call: the holder, or the Executive assistant with its person's `mail` power (or the manager's assistant mail
+was routed to); a vacancy's asks are worked by its first held manager position; a former holder can do nothing at once.
+A reference that is unknown, or not the acting position's, is a bare "stale", so it never names a hidden thread. Every
+bot-held position's ask now also opens an obligation, and the row clearing in its thread is its receipt, so a new
+holder's answer settles what the former one left open.
+
+Not yet: a person answering by reference through MCP (people answer in the thread, in the app), a helper answering for
+its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
+a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and
+`apps/mcp/test/positionMessaging.test.mjs`.

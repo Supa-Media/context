@@ -48,7 +48,7 @@ import { audienceOfNames } from "./lib/pinnedReaders";
 import { readsAsChat } from "./lib/nodes/chatFolders";
 import { TEX_SETUP_CLIENTS } from "./lib/texSetupRead";
 import { flagsFor } from "./lib/featureFlags";
-import { stagingChatHomeFor } from "./lib/stagingChat";
+import { labChatHomeFor, stagingChatHomeFor } from "./lib/stagingChat";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, internalQuery } from "../_generated/server";
@@ -108,14 +108,17 @@ export const resolveGatewaySession = internalQuery({
     remember: v.union(v.null(), v.object(grantCache.rememberGrantResolveArgs)),
     // A staging persona's group grant on a staging-only chat: that chat's home (`lib/stagingChat.ts`). Null for anyone else.
     stagingChat: v.union(v.null(), v.object({ workspaceId: v.string(), chatHome: v.string() })),
+    // A named staging developer's Lab group grant: that chat's home (`lib/stagingChat.ts` `labChatHomeFor`). Null for anything else.
+    labChat: v.union(v.null(), v.object({ workspaceId: v.string(), chatHome: v.string() })),
   }),
   handler: async (ctx, args) => {
     const answer = await session.resolveGatewaySessionHandler(ctx, args);
     // The acting person's feature flags, in the same read, for a person their object does not answer for yet
     // (`flagObjects.ts`; one whose object does gets them there).
-    if (answer.session === null) return { ...answer, flags: [], stagingChat: null };
+    if (answer.session === null) return { ...answer, flags: [], stagingChat: null, labChat: null };
     const stagingChat = await stagingChatHomeFor(ctx, answer.session.texChatId, answer.session.actorUserId);
-    return { ...answer, flags: await flagsFor(ctx, answer.session.actorUserId), stagingChat };
+    const labChat = await labChatHomeFor(ctx, answer.session.grantId, answer.session.texChatId, answer.session.actorUserId);
+    return { ...answer, flags: await flagsFor(ctx, answer.session.actorUserId), stagingChat, labChat };
   },
 });
 

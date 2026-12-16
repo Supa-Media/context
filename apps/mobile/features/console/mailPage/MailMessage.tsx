@@ -186,10 +186,8 @@ export function RepliesLink({ replies, open, faceOf, onPress }: { replies: reado
       testID="mail-replies"
     >
       <View style={styles.replyFaces} aria-hidden>
-        {faces.map((reply, at) => (
-          <View key={reply.from} style={at === 0 ? undefined : styles.replyFaceBehind}>
-            <OwnerFace face={faceOf(reply.from, reply.app)} size={20} />
-          </View>
+        {faces.map((reply) => (
+          <OwnerFace key={reply.from} face={faceOf(reply.from, reply.app)} size={20} />
         ))}
       </View>
       <Text variant="treeMeta" style={styles.repliesWord}>
@@ -254,15 +252,9 @@ const makeStyles = (colors: Colors) =>
     },
     repliesOn: {
       borderColor: colors.line,
-      backgroundColor: colors.cardSurface,
+      backgroundColor: colors.chrome,
     },
     replyFaces: { flexDirection: "row" },
-    replyFaceBehind: {
-      marginLeft: -5,
-      borderRadius: radii.sm,
-      borderWidth: 1.5,
-      borderColor: colors.pageSurface,
-    },
     replyKey: {
       position: "absolute",
       top: 4,
@@ -274,5 +266,5 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.line,
       backgroundColor: colors.cardSurface,
     },
-    repliesWord: { color: colors.accent, fontWeight: "700", flexShrink: 0 },
+    repliesWord: { color: colors.text2, fontWeight: "600", flexShrink: 0 },
   });

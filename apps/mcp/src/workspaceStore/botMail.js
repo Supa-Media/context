@@ -36,6 +36,7 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
+import { activateUrgency, closeUrgency } from "./mailUrgency.js";
 import { mailRoute } from "./mailRoute.js";
 import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
@@ -152,7 +153,11 @@ export function cardFolderBot(area, propsJson) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: {bot: string, area: string, note: string, from: string}) => void, defer?: (work: () => void) => void}} deps
  */
-export function botMailWatch(sql, { rows, objects, facts, tell, routines = null, seats = () => undefined, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
+import {preparePositions, indexPositionLine} from "./positionMail.js";
+import { takePersonLine } from "./personLines.js";
+import { DIRECT_FOLDER, isConversation } from "./positionConversations.js";
+export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => false, routines = null, seats = () => undefined, orgCore = () => false, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
+  preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
   // The seat each sender writes from, so a reply reaches whoever holds the asking seat now (`mailRoute.js`).
   // The bot cards, so a holder line reaches the mail name its card says (`botDirectory.js`).
@@ -178,7 +183,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
 
   function check(noteId, onlyFresh) {
     const row = rows.byNoteId(noteId);
-    const area = areaOfMailNote(row?.path);
+    // A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is read as mail with no area of its own.
+    const area = areaOfMailNote(row?.path) ?? (isConversation(row?.path) ? DIRECT_FOLDER : null);
     if (area === null) {
       if (typeof row?.path === "string" && row.path.includes("/routines/")) checkRoutine(noteId, row.path);
       if (typeof row?.path === "string") until.changed(row.path);
@@ -222,16 +228,18 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     // What the bot said it used, and the routines it answered (`areaRoutines.js`).
     if (bot !== null) routines?.recordMail(noteId, area, folderBot ?? holder);
     // One wake per bot and thread for a save, however many of its lines it brought.
-    const told = new Set();
+    const told = new Map();
     const wake = (message) => {
       const key = `${message.bot}\n${message.thread ?? ""}`;
-      if (told.has(key)) return;
-      told.add(key);
+      const previous = told.get(key);
+      if (!previous || message.urgent) told.set(key, message);
+    };
+    for (const line of fresh) noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake });
+    for (const message of told.values()) {
       // Its webhook's answer decides delivered (seen) or a retry with backoff (`askStates.js`, change 4).
       const reply = tell(message);
       routines?.inbox?.states?.track({ bot: message.bot, noteId, note: row.path, thread: message.thread ?? null }, message, reply);
-    };
-    for (const line of fresh) noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake });
+    }
   }
 
   /** Each new join by a bot with a card: the lines still owed to it here go in its queue, as asks sent now. */
@@ -252,6 +260,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake }) {
+    const recipient = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person: takePersonLine(sql, noteId, line) });
     const writer = line.from.toLowerCase();
     const at = Date.parse(line.at);
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
@@ -265,6 +274,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     if (bot !== null && writer === bot) routines?.inbox?.seen?.(bot, at);
     // A close line drops the asks waiting in its thread, by the bot or anyone (`botInbox.js` `closeThread`).
     if (line.mailKind === "close") routines?.inbox?.closeThread?.({ noteId, note: row.path }, line.thread, at);
+    if (line.mailKind === "close") closeUrgency(sql, row.path, line.thread);
     // An ack, a close or a new topic wakes nobody and is nobody's to answer (draft 3 §1): it only cleared the writer's.
     if (SILENT_KINDS.includes(line.mailKind)) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
@@ -272,13 +282,25 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     if (folderBot === null || writer !== bot) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
     // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
     const helper = helperOfNote(row.path) !== null;
+    const notify = (recipient) => {
+      const message = { bot: recipient, area, note: row.path, from: line.from, ...threadOf(line) };
+      if (!unified(recipient)) return wake(message);
+      // Broadcast notes are informational. Direct notes can resolve dependencies.
+      if (!helper && addressed === "everyone" && !writer.startsWith("@")) return;
+      const urgent = activateUrgency(sql, row.path, line, recipient, now());
+      wake({ ...message, version: line.at, ...(urgent ? { urgent: true } : {}) });
+    };
+    if (line.to?.startsWith("role:")) {
+      if (recipient && recipient !== writer) notify(recipient);
+      return;
+    }
     // The lines up to this one: who the conversation's other end is when this line was written.
     const upTo = lines.slice(0, lines.indexOf(line) + 1);
     // The other end of the conversation hears it too: the seat that asked, as whoever holds it now (Dev, 2026-11-28).
     for (const other of route.recipients(noteId, upTo, { from: writer, to: line.to }, bot)) {
       routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread, text: line.text });
       if (ask && !helper) until.keep({ bot: other, noteId, note: row.path, text: line.text, at, thread: line.thread });
-      wake({ bot: other, area, note: row.path, from: line.from, ...threadOf(line) });
+      notify(other);
     }
     if (bot === null || writer === bot) return;
     // An area whose share of the bot's week is spent is held: the mail stays in the note, and the bot finds it there
@@ -290,7 +312,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     // folder is no seat.
     routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread, text: line.text, seat: folderBot === null ? area : null });
     if (ask && !helper) until.keep({ bot, noteId, note: row.path, text: line.text, at, thread: line.thread });
-    wake({ bot, area, note: row.path, from: line.from, ...threadOf(line) });
+    notify(bot);
   }
 
   function drain() {
@@ -332,7 +354,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     treeChanged(change) {
       if (!Array.isArray(change?.paths)) return;
       for (const path of change.paths) {
-        if (areaOfMailNote(path) === null) continue;
+        if (areaOfMailNote(path) === null && !isConversation(path)) continue;
         const noteId = rows.byPath?.(path)?.noteId;
         if (typeof noteId === "string" && noteId !== "") queue(noteId, true);
       }

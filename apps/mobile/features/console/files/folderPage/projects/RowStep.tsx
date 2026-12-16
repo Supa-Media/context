@@ -11,11 +11,12 @@
 
 import { StyleSheet } from "react-native";
 import { StatusWords } from "../../../../design/components/StatusWords";
+import { projectsLook } from "../projectsLook";
 import { Text } from "../../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMemo } from "react";
 import type { FolderListSource } from "../../listBlock/model";
-import { currentSteps, lifecycleCandidates, parseLifecycle, trackLabel } from "./lifecycle";
+import { currentSteps, lifecycleCandidates, parseLifecycle, projectPause, trackLabel } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
 
 /**
@@ -23,7 +24,9 @@ import { useNearestLifecycle } from "./useNearestLifecycle";
  * ("Write the brief: waiting on Lin and Grace"), side-by-side steps joined with "+", and the strongest mark among
  * them. Null when there is nothing to say.
  */
-export function rowStepOf(text: string | null): { kind: "blocked" | "waiting" | "moving"; words: string } | null {
+export function rowStepOf(text: string | null, status = ""): { kind: "blocked" | "waiting" | "moving"; words: string } | null {
+  const paused = projectPause(status);
+  if (paused !== null) return { kind: "waiting", words: `Project ${paused}` };
   if (text === null) return null;
   const open = currentSteps(parseLifecycle(text));
   if (open.length === 0) return null;
@@ -32,14 +35,22 @@ export function rowStepOf(text: string | null): { kind: "blocked" | "waiting" | 
   return { kind, words: labels.map((label) => label.words).join(" + ") };
 }
 
-export function RowStep({ source, project, kind }: { source: FolderListSource; project: string; kind: "folder" | "note" }) {
+export function RowStep({ source, project, kind, status = "" }: { source: FolderListSource; project: string; kind: "folder" | "note"; status?: string }) {
   const styles = useThemedStyles(makeStyles);
   const candidates = useMemo(() => lifecycleCandidates(project, kind), [project, kind]);
   const nearest = useNearestLifecycle(source, candidates);
   // Only the project's own copy: a folder's steps above it mean it has not started.
   const own = nearest !== null && nearest.path === candidates[0] && nearest.body.kind === "text" ? nearest.body.text : null;
-  const step = useMemo(() => rowStepOf(own), [own]);
+  const step = useMemo(() => rowStepOf(own, status), [own, status]);
   if (step === null) return null;
+  // With the redesign the row's status column says why with its pencil mark (`cardStatus`): the step is plain words, once.
+  if (projectsLook.redesign) {
+    return (
+      <Text variant="meta" numberOfLines={1} style={styles.quiet} testID="projects-row-step">
+        {currentSteps(parseLifecycle(own ?? "")).map((open) => open.step).join(" + ")}
+      </Text>
+    );
+  }
   if (step.kind === "moving") {
     return (
       <Text variant="meta" numberOfLines={1} style={styles.quiet} testID="projects-row-step">

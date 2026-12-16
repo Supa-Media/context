@@ -99,7 +99,10 @@ export function VaultPeople({
       {rows.map((row, index) => (
         <View key={row.to} style={styles.person} testID={`vault-person-${row.to}`}>
           <View style={styles.personRow}>
-            <Face name={row.kind === "everyone" ? choices?.workspace.handle ?? "*" : row.isYou ? row.handle ?? row.name : row.name} square={row.kind !== "person"} />
+            <Face
+              name={row.kind === "everyone" ? (choices?.workspace.handle ?? "*") : row.isYou ? (row.handle ?? row.name) : row.name}
+              square={row.kind !== "person"}
+            />
             <View style={styles.who}>
               <Text variant="rowTitle" numberOfLines={1}>
                 {row.isYou ? "You" : row.name}

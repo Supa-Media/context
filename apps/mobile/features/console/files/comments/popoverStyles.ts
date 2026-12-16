@@ -37,7 +37,7 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cwx { width: 26px; height: 26px; border-radius: 50%; color: ${colors.muted}; font-size: ${typeScale.ui}px; }
 .cm-cwx:hover { background: ${colors.chipFill}; }
 .cm-btn { padding: 4px 10px; border-radius: ${radii.sm}px; font-weight: 600; font-size: ${typeScale.meta}px; }
-.cm-btn-pri { background: ${colors.accent}; color: ${colors.surface}; }
+.cm-btn-pri { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; }
 .cm-btn-sec { background: ${colors.chipFill}; color: ${colors.text}; }
 .cm-btn-danger { background: ${colors.critText}; color: ${colors.surface}; }
 .cm-cwlog { max-height: 200px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
@@ -120,11 +120,11 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-send {
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
   display: grid; place-items: center;
-  background: ${colors.accent}; color: ${colors.surface};
+  background: ${colors.primaryFill}; color: ${colors.primaryLabel};
   transition: transform 100ms ease;
 }
 .cm-send svg { width: 16px; height: 16px; }
-.cm-send:disabled { opacity: 0.35; cursor: default; }
+.cm-send:disabled { background: ${colors.primaryDisabledFill}; color: ${colors.primaryDisabledLabel}; cursor: default; }
 .cm-send:not(:disabled):active { transform: scale(0.9); }
 /* The comments margin (margin.ts): the text steps left and the threads live in a column on its right. */
 .cm-scroller.cm-cmt-margin > .cm-content {

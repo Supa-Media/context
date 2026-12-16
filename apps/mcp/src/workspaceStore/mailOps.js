@@ -38,12 +38,14 @@ import { mailBots } from "./mailBots.js";
 import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 import { isArchivedPath } from "../mail/archive.js";
+import { stageUrgency } from "./mailUrgency.js";
+import { stagePersonLine } from "./personLines.js";
 import { readersOf, waitingFor } from "./mailReaders.js";
 import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -90,7 +92,8 @@ function heldText(store, key) {
 }
 
 /** A note directly in a mail folder: agent mail (`tools/notes/mailThread.js` `AGENT_MAIL_NOTE`). */
-const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$/;
+// A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is agent mail too.
+const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
 
 /**
  * The ledger's tally, kept to live notes this reader may see directly in one of `prefixes` (any mail folder when
@@ -177,6 +180,22 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
   const note = visibleNote(store, judge, fields.path);
   // Whether each name a line goes to can open the note, and when it last checked in (agent mail v2 change 1).
   if (op === MAIL_OPS.READERS) return readersOf(store, note, fields.names);
+  if (op === MAIL_OPS.URGENT) {
+    const unavailable = { served: true, ok: false, reason: "Urgent delivery unavailable." };
+    if (!note || !store.unifiedInbox?.(fields.to)) return unavailable;
+    if (fields.human !== true) {
+      const bots = (store.mailBots ??= mailBots(store.sql));
+      if (!bots.of(fields.grantId).some((item) => item.bot === fields.sender)) return unavailable;
+    }
+    if (fields.urgentFrom && (!text(fields.urgentFrom.note, 1024) || !visibleNote(store, judge, fields.urgentFrom.note))) return unavailable;
+    return { served: true, ...stageUrgency(store.sql, fields, now()) };
+  }
+  // A line a person sends from their own connection, staged before its save with the account the gateway resolved, so
+  // their own reply can clear what their position owes (`personLines.js`). Only a member's read names an account.
+  if (op === MAIL_OPS.PERSON) {
+    if (!note || fields.audience !== "member" || typeof fields.userId !== "string") return { served: true, ok: false };
+    return { served: true, ok: stagePersonLine(store.sql, { noteId: noteIdOf(note.key), sender: fields.sender, at: fields.at, account: fields.userId }, now()) };
+  }
   if (op === MAIL_OPS.FILED) {
     if (!OUTCOMES.includes(fields.outcome)) throw new MailAskRefused(`a filed line's outcome is one of ${OUTCOMES.join(", ")}`);
     if (note === null) return { served: true, recorded: false };

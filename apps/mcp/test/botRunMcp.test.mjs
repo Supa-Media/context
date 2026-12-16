@@ -267,3 +267,418 @@ test("status without a kept workspace, or from an older runner, reads as nothing
   const { call } = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null, workspace: { kept: "yes", at: "x", handle: "snap-1" } } } });
   assert.deepEqual(answer(await call({ op: "status", bot: "ledger" })).run.workspace, { kept: false, at: null });
 });
+
+async function manualWorld() {
+  const fixture = await world({ runner: { "/deliver": { ok: true } } });
+  const { store, session } = fixture;
+  store.env.CONTEXT_UNIFIED_INBOX = "team";
+  Object.assign(session, { actorClientId: "client", actorUserId: "user", grantId: "grant" });
+  Object.assign(store.actor, { clientId: "client", userId: "user", grantId: "grant" });
+  store.objectReading = {
+    home: "object", scope: "private", workspaceId: session.workspaceId, names: [],
+    client: { mail: { bound: async ({ grantId }) => ({ served: grantId === "grant", bots: [] }) } },
+  };
+  return fixture;
+}
+
+test("an unbound owner can wake a managed bot through MCP but cannot stage a console interrupt", async () => {
+  const { call, calls } = await manualWorld();
+  assert.equal(answer(await call({ op: "status", bot: "ledger" })).manual, true);
+  assert.equal(answer(await call({ op: "wake", bot: "ledger" })).ok, true);
+  const delivery = calls.find((c) => c.path === "/deliver");
+  assert.equal(delivery.body.urgent, true);
+  assert.equal(delivery.body.item.type, "wake");
+  assert.equal((await call({ op: "urgent", bot: "ledger" })).isError, true);
+  for (const bot of ["money", "unknown"]) assert.equal((await call({ op: "wake", bot })).isError, true);
+  assert.equal(calls.filter((c) => c.path === "/deliver").length, 1);
+});
+
+test("MCP manual wake denies bots, helpers, unknown bindings, read-only grants and other workspaces", async () => {
+  for (const change of [
+    ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] }); },
+    ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: false }); },
+    ({ store }) => { store.objectReading.client.mail.bound = async () => { throw Error("offline"); }; },
+    ({ store }) => { store.botHooks = async () => ({ bot: "bound" }); },
+    ({ store }) => { delete store.objectReading; },
+    ({ session, store }) => { session.actorClientId = store.actor.clientId = "context_bot_runner_ledger"; },
+    ({ session }) => { session.helper = { bot: "ledger" }; },
+    ({ session }) => { session.scopes = ["context:read"]; },
+    ({ session }) => { session.grantId = "other"; },
+    ({ store }) => { store.env.CONTEXT_UNIFIED_INBOX = "other"; },
+  ]) {
+    const fixture = await manualWorld();
+    change(fixture);
+    const { call, calls } = fixture;
+    assert.equal(answer(await call({ op: "status", bot: "ledger" })).manual, undefined);
+    assert.equal((await call({ op: "wake", bot: "ledger" })).isError, true);
+    assert.equal(calls.some((c) => c.path === "/deliver"), false);
+  }
+});
+
+test("only the card owner can set or clear a bot's concurrent helper limit", async () => {
+  const { store, session } = await world();
+  const set = (helper_limit, name = "Ledger") =>
+    callTool("set_area", { area: "areas/finance", create: true, bot: { name, helper_limit } }, store, "team", { session });
+  const read = async () => (await store.get("bots/nora/ledger/about.md")).text();
+  for (const n of [1, 12]) {
+    const saved = await set(n);
+    assert.equal(saved.isError, undefined, said(saved));
+    assert.match(await read(), new RegExp('^helper_limit: "?' + n + '"?$', "m"));
+  }
+  for (const invalid of [0, 13, 2.5, "six", false, "4"]) {
+    const refused = await set(invalid);
+    assert.equal(refused.isError, true);
+    assert.match(said(refused), /1 to 12/);
+  }
+  assert.match(await read(), /^helper_limit: "?12"?$/m);
+  assert.equal((await set(null)).isError, undefined);
+  assert.doesNotMatch(await read(), /helper_limit/);
+  assert.match(said(await set(5, "Money")), /own person/);
+  assert.doesNotMatch(await (await store.get("bots/kim/money/about.md")).text(), /helper_limit/);
+});
+
+test("run settings parse helper counts from the card, falling back to six", async () => {
+  const { default: runner } = await import("../../../packages/shared/src/botRunner.cjs");
+  assert.equal(runner.runSettings().helperLimit, 6);
+  for (const value of ["1", 3, "12"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
+  for (const value of [0, 13, 3.1, true, "2e0", "1.5", null]) {
+    assert.equal(runner.helperLimitOf(value), null);
+    assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, 6);
+  }
+});
+
+test("Codex owner authorizes on OpenAI and completes through MCP without the console", async () => {
+  const { call, store, session } = await manualWorld();
+  session.scope = "team";
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
+  const loginId = "a".repeat(32);
+  const args = { bot: "ledger", harness: "codex" };
+  const finish = { ...args, op: "login-finish", loginId };
+  const expires = Date.now() + 60000;
+  const creds = { access_token: "access-example-value", refresh_token: "refresh-example-value", account_id: "owner-example" };
+  const seen = [];
+  let state = "pending";
+  store.env.BOT_RUNNER.fetch = async (url, { body }) => {
+    const data = JSON.parse(body);
+    if (url.endsWith("/status")) return Response.json({ state: "idle" });
+    seen.push([new URL(url).pathname, data]);
+    if (url.endsWith("/codex/start")) return Response.json({ loginId, code: "DEMO-DEMO", expires, ...creds });
+    return Response.json({ state, ...creds });
+  };
+  const ask = async (input) => {
+    const result = await call(input);
+    assert.equal(result.isError, undefined, said(result));
+    assert.doesNotMatch(said(result), /access-example|refresh-example|owner-example/);
+    return answer(result);
+  };
+  const start = await ask({ ...args, op: "login-start" });
+  assert.equal(start.url, "https://auth.openai.com/codex/device");
+  assert.equal(start.code, "DEMO-DEMO");
+  assert.equal(start.loginId, loginId);
+  assert.equal(start.expires, expires);
+  assert.equal((await call({ ...finish, code: start.code })).isError, true);
+  assert.equal((await call({ ...finish, loginId: "bad" })).isError, true);
+  assert.equal((await call({ op: "device-check", bot: args.bot, loginId })).isError, true);
+  assert.equal((await ask(finish)).state, "pending");
+  const identity = { workspaceId: store.actor.workspaceId, bot: args.bot, owner: store.actor.userId };
+  assert.deepEqual(seen, [["/codex/start", identity], ["/codex/check", { ...identity, loginId }]]);
+  const status = () => ask({ ...args, op: "status" });
+  assert.equal((await status()).connected, false);
+  for (state of ["expired", "denied"]) {
+    const failed = await call(finish);
+    assert.equal(failed.isError, true);
+    assert.doesNotMatch(said(failed), /access-example|refresh-example|owner-example/);
+    assert.equal((await status()).connected, false);
+  }
+  state = "connected";
+  assert.equal((await ask(finish)).state, "connected");
+  assert.equal((await status()).connected, true);
+  assert.equal((await status()).current.harness, "claude-code");
+  state = "expired";
+  assert.equal((await call(finish)).isError, true);
+  assert.equal((await status()).connected, true);
+});
+
+test("Codex settings reject bot-bound grants, unknown models and malformed operations",async()=>{
+  const {call,store}=await manualWorld();
+  store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
+  for(const ask of [{op:"login-start",harness:"codex"},{op:"login-finish",harness:"codex",loginId:"a".repeat(32)},{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
+    assert.equal((await call({bot:"ledger",...ask})).isError,true);
+  }
+});
+
+test("managed switch through MCP preserves the card and Claude key, rejects stale tests and revokes Codex",async t=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey = {current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {connect,openCodex}=await import("../src/botRunner/codexVault.js");
+  const {saveCredential,openCredential}=await import("../src/botRunner/credential.js");
+  const bot="ledger",path="bots/nora/ledger/about.md";
+  const claude="example-claude-"+"x".repeat(30);
+  await saveCredential(store,{bot,billing:"subscription",secret:claude});
+  const access="demo."+Buffer.from(JSON.stringify({exp:Math.ceil(Date.now()/1000)+7200})).toString("base64url")+".x";
+  assert.ok(await connect(store,bot,{access_token:access,refresh_token:"refresh-example-token",account_id:"example"}));
+  assert.equal(await openCodex(store,"other"),null);
+  const rows={models:[{slug:"gpt-6.3-astra",visibility:"list"},{slug:"gpt-5.5",visibility:"hide"}]};
+  t.mock.method(globalThis,"fetch",async url=>{
+    if (String(url).endsWith("/wham/accounts/check")) return Response.json({accounts:[{id:"example",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
+    assert.match(String(url),/^https:\/\/chatgpt.com\/backend-api\/codex\/models/);return Response.json(rows)});
+  let pass=false;
+  store.env.BOT_RUNNER.fetch=async (url,{body,headers})=>{
+    if (url.startsWith("https://chatgpt.com/")) {
+      assert.equal(headers.Authorization, "Bearer " + access);
+      return fetch(url);
+    }
+    const data=JSON.parse(body);
+    if(url.endsWith("/probe")){
+      assert.equal(data.secret.value,"Bearer "+(data.harness==="codex"?access:claude));
+      assert.doesNotMatch(JSON.stringify(data.env),/example-claude|demo\./);
+      return Response.json({ok:pass});
+    }
+    return Response.json({state:"running",active:{harness:"claude-code",model:"claude-sonnet-5-5"}});
+  };
+  const ask=async data=>{
+    const result=await call({bot,...data});
+    assert.equal(result.isError,undefined,said(result));
+    assert.doesNotMatch(said(result),/example-claude|demo\.|refresh-example/);
+    return answer(result);
+  };
+  const test={op:"test",harness:"codex",model:"gpt-6.3-astra"};
+  assert.deepEqual((await ask({op:"models",harness:"codex"})).models,["gpt-6.3-astra"]);
+  assert.equal((await call({bot,...test})).isError,true);
+  assert.equal(await (await store.get(path)).text(),CARD);
+  pass=true;
+  const apply=({revision,testId})=>({op:"switch",revision,testId});
+  const stale=apply(await ask(test));
+  await store.put(path,CARD+"\nKeep this.\n");
+  assert.equal((await call({bot,...stale})).isError,true);
+  const fresh=apply(await ask(test));
+  assert.equal((await ask(fresh)).current.harness,"codex");
+  assert.equal((await call({bot,...fresh})).isError,true);
+  const status=await ask({op:"status",harness:"codex"});
+  assert.equal(status.active.harness,"claude-code");
+  assert.equal(status.current.model,"gpt-6.3-astra");
+  await ask({op:"disconnect",harness:"codex",revision:status.revision});
+  assert.equal(await openCodex(store,bot),null);
+  const restored=await ask(apply(await ask({op:"test",harness:"claude-code",model:status.previous})));
+  assert.equal(restored.current.harness,"claude-code");
+  assert.equal((await openCredential(store,bot)).token,claude);
+  assert.match(await (await store.get(path)).text(),/Keep this/);
+});
+
+test("ChatGPT checks an early 401 once with a renewed token and never retries 403", async () => {
+  const {store}=await manualWorld();
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {connect,openCodex}=await import("../src/botRunner/codexVault.js");
+  const token="demo."+Buffer.from(JSON.stringify({exp:Date.now()/1000+7200})).toString("base64url")+".test";
+  for (const statuses of [[401,200],[401,401],[403]]) {
+    await connect(store,"ledger",{access_token:token,refresh_token:"example-refresh-token",account_id:"demo"});
+    let checks=0, renewals=0;
+    const auth=await openCodex(store,"ledger",async(url,init)=>{
+      if (url.endsWith("/accounts/check")) {
+        assert.equal(new Headers(init.headers).get("authorization"),"Bearer "+(checks ? "renewed-example-token" : token));
+        return Response.json({accounts:[{id:"demo",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]}, {status:statuses[checks++]});
+      }
+      assert.equal(url,"https://auth.openai.com/oauth/token");
+      renewals++;
+      return Response.json({access_token:"renewed-example-token",refresh_token:"updated-example-refresh"});
+    });
+    assert.equal(checks,statuses.length);
+    assert.equal(renewals,statuses.length-1);
+    assert.equal(auth?.token,statuses.at(-1)===200 ? "renewed-example-token" : undefined);
+  }
+});
+
+test("ChatGPT token rotation stays sealed, isolated, and loses to disconnect", async () => {
+  const {store}=await manualWorld();
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
+  const {connect,connection,openCodex,disconnect}=await import("../src/botRunner/codexVault.js");
+  const bot="ledger", creds={access_token:"expired-example-access",refresh_token:"first-example-refresh",account_id:"demo"};
+  await connect(store,bot,creds);
+  const fresh="demo."+Buffer.from(JSON.stringify({exp:Math.ceil(Date.now()/1000)+7200})).toString("base64url")+".test";
+  let rotations=0;
+  const fetcher=async(url,init)=>{
+    if(url.endsWith("/accounts/check")) return Response.json({accounts:[{id:"demo",workspace_backend_origin:"https://chatgpt.com",account_routing_override:"us"}]});
+    assert.equal(JSON.parse(init.body).refresh_token,creds.refresh_token);
+    rotations++;
+    return Response.json({access_token:fresh,refresh_token:"new-example-refresh"});
+  };
+  assert.equal((await openCodex(store,bot,fetcher)).token,fresh);
+  assert.equal((await openCodex(store,bot,fetcher)).route,"us");
+  assert.equal(rotations,1);
+  store.actor.userId="other";
+  assert.equal(await openCodex(store,bot,fetcher),null);
+  store.actor.userId="user";
+  await connect(store,bot,creds);
+  assert.equal(await openCodex(store,bot,async(...args)=>{
+    await disconnect(store,await connection(store,bot));
+    return fetcher(...args);
+  }),null);
+  assert.equal(await openCodex(store,bot,fetcher),null);
+});
+
+test("Codex accepts default ChatGPT routing and refuses ambiguous or unsupported workspaces", async () => {
+  const { call, store, session } = await manualWorld();
+  session.scope = "team";
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
+  const { connect, openCodex, availableModels } = await import("../src/botRunner/codexVault.js");
+  const token = "test." + Buffer.from(JSON.stringify({exp: Date.now()/1000 + 10000})).toString("base64url") + ".example";
+  await connect(store, "ledger", { account_id: "selected", access_token: token, refresh_token: "refresh-example-token" });
+  const entry = { id: "selected", workspace_backend_origin: "NO_CONSTRAINT", account_routing_override: "NO_CONSTRAINT" };
+  const open = (accounts) => openCodex(store, "ledger", async (url, init) => {
+    assert.match(init.headers["User-Agent"], /Context-Bot-Runner.*0[.]177[.]4/);
+    assert.equal(init.headers.Accept, "application/json");
+    assert.equal(init.headers.originator, undefined);
+    return Response.json({ accounts });
+  });
+  const auth = await open([{...entry, id:"other"}, entry]);
+  assert.equal(auth?.route, "NO_CONSTRAINT");
+  assert.deepEqual(await availableModels(auth, (url, init) => {
+    assert.equal(new URL(url).origin, "https://chatgpt.com");
+    assert.equal(init.headers["ChatGPT-Account-Id"], "selected");
+    assert.equal(init.headers.originator, "context_bot_runner");
+    assert.equal(init.headers.version, new URL(url).searchParams.get("client_version"));
+    assert.match(init.headers["User-Agent"], /Context-Bot-Runner/);
+    assert.equal(init.headers["x-openai-account-routing-override"], undefined);
+    return Response.json({ models: [{ slug: "gpt-6.3-astra", visibility: "list" }] });
+  }), ["gpt-6.3-astra"]);
+  for (const accounts of [[entry, entry], [], [{ ...entry, id: "other" }], [{ ...entry, workspace_backend_origin: "https://example.org" }],
+    [{ ...entry, account_routing_override: "invalid" }], [{ ...entry, is_deactivated: true }], {}]) {
+    assert.equal(await open(accounts), null);
+  }
+  const { mock } = await import("node:test");
+  const stub = mock.method(store.env.BOT_RUNNER, "fetch", async (url) => url.startsWith("https://chatgpt.com/") ? new Response("private provider body", {status:403, headers:{"cf-mitigated":"challenge"}}) : Response.json({}));
+  try {
+    const result = await call({op:"models", bot:"ledger", harness:"codex"});
+    assert.equal(result.isError, true);
+    assert.match(said(result), /workspace.*403.*browser challenge/i);
+    assert.doesNotMatch(said(result), /private provider|login-start|refresh-example/);
+  } finally {
+    stub.mock.restore();
+  }
+});
+
+test("Antigravity through MCP isolates sign-ins, preserves active runs and refuses stale or replayed switches", async () => {
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,8).toString("base64")}};
+  const model="unknown-Fixture.42", bot="ledger", harness="antigravity";
+  const path="bots/nora/ledger/about.md";
+  const setup={bot,harness};
+  const active={harness:"claude-code",model:"original"};
+  let approved=false;
+  store.env.BOT_RUNNER.fetch=async(url,{body})=>{
+    const req=JSON.parse(body);
+    if(url.endsWith("/status"))return Response.json({state:"running",active});
+    if(url.endsWith("/next-run"))return Response.json({ok:true});
+    if(req.op==="login-start"||!approved)return Response.json({state:"pending",url:"https://accounts.google.com/o/oauth2/auth",loginId:req.loginId});
+    if(req.op==="test" && req.model!==model)return Response.json({state:"failed"});
+    return Response.json({state:"connected",data:"profile-fixture",key:"secret-fixture",models:[{id:model,label:"Fixture"}],quota:[]});
+  };
+  const ask=async data=>{
+    const result=await call({...setup,...data});
+    assert.equal(result.isError,undefined,said(result));
+    assert.doesNotMatch(said(result),/profile-fixture|secret-fixture/);
+    return answer(result);
+  };
+  const {loginId,link}=await ask({op:"login-start"});
+  assert.equal(link,`https://app.example.com/console/@team?note=bots%2Fnora%2Fledger&connect=antigravity&loginId=${loginId}`);
+  delete store.appOrigin;
+  store.env.APP_ORIGIN="https://routed.example.com/";
+  const poll=await ask({op:"login-finish",loginId});
+  assert.equal(poll.link,link.replace("app.example.com","routed.example.com"));
+  assert.equal((await ask({op:"login-finish",loginId})).state,"pending");
+  assert.equal((await call({...setup,op:"login-finish",loginId,code:"example-no-chat"})).isError,true);
+  approved=true;
+  const {handleBotRun}=await import("../src/botRunner/appRoute.js");
+  const finish=await handleBotRun(new Request("https://example.test/app/bots/run",{
+    method:"POST",body:JSON.stringify({...setup,op:"login-finish",loginId,code:"4/example-approved-by-owner"}),
+  }),store,{...session,actorClientId:"context_console"},store.env);
+  assert.equal(finish.status,200);
+  const ownerReply=await finish.json();
+  assert.equal(ownerReply.state,"connected");
+  assert.doesNotMatch(JSON.stringify(ownerReply),/example-approved|profile-fixture|secret-fixture/);
+  const {accountRef}=await ask({op:"login-finish",loginId});
+  assert.equal(ownerReply.accountRef,accountRef);
+  assert.equal((await ask({op:"login-finish",loginId})).accountRef,accountRef);
+  assert.equal((await ask({op:"models"})).models[0].id,model);
+  assert.equal((await call({...setup,op:"test",model:"other"})).isError,true);
+  const probe=async()=>{const {testId,revision}=await ask({op:"test",model});return {bot,op:"switch",testId,revision};};
+  const stale=await probe();
+  await store.put(path,CARD+"\nOriginal body\n");
+  assert.equal((await call(stale)).isError,true);
+  const fresh=await probe();
+  assert.equal(answer(await call(fresh)).current.model,model);
+  assert.equal((await call(fresh)).isError,true);
+  const status=await ask({op:"status"});
+  assert.deepEqual(status.active,active);
+  assert.equal(status.current.harness,harness);
+  assert.equal(status.configuredAccount,accountRef);
+  assert.equal((await call({...setup,op:"disconnect",revision:status.revision,accountRef})).isError,true);
+  const next=await ask({op:"login-start"});
+  const replacement=await ask({op:"login-finish",loginId:next.loginId});
+  assert.notEqual(replacement.accountRef,accountRef);
+  assert.equal((await ask({op:"status"})).configuredAccount,accountRef);
+  assert.equal((await ask({op:"restore-account",revision:status.revision,accountRef})).accountRef,accountRef);
+  assert.match(await (await store.get(path)).text(),/Original body/);
+  store.actor.userId="other";
+  assert.equal((await call({...setup,op:"models",accountRef})).isError,true);
+});
+
+test("new Google bot creation is owner-only, paused and cannot overwrite a card",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  const ask={bot:"field",name:"Field",harness:"antigravity",op:"create"};
+  const created=await call(ask);
+  assert.equal(created.isError,undefined,said(created));
+  const {path}=answer(created);
+  assert.equal(path,"bots/nora/field/about.md");
+  const content=await (await store.get(path)).text();
+  assert.match(content,/paused: "?true/);
+  assert.match(content,/works_in: \[\]/);
+  assert.doesNotMatch(content,/model:|api-key/);
+  assert.equal((await call(ask)).isError,true);
+  store.actor.helper=true;
+  assert.equal((await call({...ask,bot:"second",name:"Second"})).isError,true);
+});
+
+test("migration holds old mail, checks webhooks without waking and restores the same paused card",async()=>{
+  const {call,store,session}=await manualWorld();
+  session.scope="team";
+  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,4).toString("base64")}};
+  const path="bots/nora/ledger/about.md",bot="ledger",harness="antigravity",model="example-model";
+  const original=CARD.replace("runs_on: cloudflare","reach: mail\nworks_in: []\npaused: true\nhelper_limit: 3\ndaily_limit: 7")+"Keep existing memory.\n";
+  await store.put(path,original);
+  let hooked=true;
+  store.botHooks=async({action})=>{
+    if(action==="carried")return {bot:null};
+    assert.equal(action,"list");
+    return {hooks:hooked?[{bot}]:[]};
+  };
+  store.env.BOT_RUNNER.fetch=async(url,{body})=>{
+    if(url.endsWith("/status"))return Response.json({state:"idle"});
+    if(url.endsWith("/next-run"))return Response.json({ok:true});
+    return Response.json({state:"connected",data:"sample",models:[{id:model,label:"Sample"}],quota:[]});
+  };
+  const ask=async data=>{
+    const result=await call({bot,harness,...data});
+    assert.equal(result.isError,undefined,said(result));
+    return answer(result);
+  };
+  await ask({op:"login-finish",loginId:"e".repeat(32)});
+  const {testId,revision}=await ask({op:"test",model});
+  await ask({op:"switch",testId,revision});
+  let status=await ask({op:"status"});
+  assert.equal(status.webhook,"present");
+  assert.ok(status.directMailSince);
+  assert.equal(status.paused,true);
+  assert.equal((await call({bot,harness,op:"resume",revision:status.revision})).isError,true);
+  hooked=false;
+  await ask({op:"resume",revision:status.revision});
+  status=await ask({op:"status"});
+  assert.equal(status.paused,false);
+  await ask({op:"pause",revision:status.revision});
+  status=await ask({op:"status"});
+  await ask({op:"restore-paused",revision:status.revision});
+  assert.equal(await (await store.get(path)).text(),original);
+});

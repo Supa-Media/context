@@ -137,6 +137,14 @@ export async function ownLineHandler(ctx: ActionCtx, body: Record<string, unknow
   return json(await ctx.runQuery(internal.functions.labWho.ownLine, { hashedAccessToken }));
 }
 
+/**
+ * The Lab routes staging Tex may ask, for a named staging developer's own grant alone (`stagingBodyIsDeveloperOnly`'s
+ * `accessToken` subject): each answers only about the token's own person. `lab-group-session` mints a test text's
+ * grant in a group chat the developer is in, the chat's own reach and never more, as production's Lab does (Dev,
+ * 2026-12-14: staging's Lab opens group test chats). Every other one stays closed to staging.
+ */
+export const STAGING_LAB_ROUTES: ReadonlySet<string> = new Set(["/agent-texts/lab-who", "/agent-texts/lab-own-chat", "/agent-texts/lab-group-session"]);
+
 /** Registered together in `http.ts`, each behind the agent Worker's secret. */
 export const LAB_WHO_ROUTES = [
   ["/agent-texts/lab-who", labWhoHandler],

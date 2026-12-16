@@ -2,9 +2,10 @@ import { Pressable, Text as Inline, StyleSheet, View } from "react-native";
 import { Icon } from "../design/components/Icon";
 import { Pill } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
-import { pointerType, radii, space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { radii, space } from "../design/tokens";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { castTimeLabel } from "../home/cast/castTimeline";
+import { CastFace } from "./CastFace";
 import { StudioInlineField } from "./StudioInlineField";
 import type { ScriptRow } from "./studioScript";
 
@@ -18,7 +19,6 @@ export function StudioScriptRow({
   now,
   done,
   open,
-  face,
   changedBy,
   moved,
   onPlay,
@@ -29,7 +29,6 @@ export function StudioScriptRow({
   now: boolean;
   done: boolean;
   open: boolean;
-  face: string | null;
   /** Who just changed this step from outside the studio, to mark it; `undefined` when nobody did. */
   changedBy?: string | null;
   /** Its time moved because of an edit here. */
@@ -40,7 +39,6 @@ export function StudioScriptRow({
   onWords?: (words: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fallbackFace = useColors().muted;
   const who = row.actor === null ? null : <Inline style={styles.who}>{`${row.actor.name} `}</Inline>;
   const words =
     row.words === null ? null : onWords === undefined ? (
@@ -82,13 +80,7 @@ export function StudioScriptRow({
             <Icon name="clock" size={14} />
           </View>
         ) : (
-          <View style={[styles.face, { backgroundColor: face ?? fallbackFace }, done ? styles.faded : null]}>
-            {row.actor.kind === "agent" ? (
-              <Icon name="robot" size={15} color="#FFFFFF" />
-            ) : (
-              <Inline style={styles.initial}>{row.actor.name.replace(/^@/, "").slice(0, 1).toUpperCase()}</Inline>
-            )}
-          </View>
+          <CastFace actor={row.actor} size={24} faded={done} />
         )}
       </Pressable>
       <View style={styles.body}>
@@ -137,9 +129,8 @@ const makeStyles = (colors: Colors) =>
     time: { width: 36, color: colors.muted },
     timeNow: { color: colors.accentText },
     timeMoved: { color: colors.warnText, fontWeight: "600" },
-    face: { width: 24, height: 24, borderRadius: radii.card, alignItems: "center", justifyContent: "center" },
+    face: { width: 24, height: 24, borderRadius: radii.pill, alignItems: "center", justifyContent: "center" },
     faded: { opacity: 0.5 },
-    initial: { color: "#FFFFFF", fontSize: pointerType.meta, fontWeight: "700" },
     waitFace: { backgroundColor: colors.chipFill },
     body: { flex: 1, minWidth: 0, paddingTop: 2 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 36 },

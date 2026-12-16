@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { useThemedStyles } from "../../../design/theme";
 import { contextHandle, type AudienceContext } from "../../privacy/audience";
 import { baseName, folderLabel } from "../paths";
@@ -155,15 +156,12 @@ export function GrantRows({
       {/* The members grant is the General access line's Members position, never a row here. */}
       {peopleOf(list).map((entry) => row(entry, true))}
       {parent === null || (list.base === null && list.grantees.length === 0) ? null : (
-        <Text
-          variant="meta"
-          style={[metaStyle, styles.link, { paddingVertical: 8 }]}
-          role="button"
+        <TextLink
+          label={`Go back to sharing like the folder, ${displayName(folderLabel(baseName(parent)))}`}
+          disabled={grants.saving}
+          onPress={() => onWrite(backToFolder())}
           testID="share-grants-back"
-          onPress={() => !grants.saving && onWrite(backToFolder())}
-        >
-          {`Go back to sharing like the folder, ${displayName(folderLabel(baseName(parent)))}`}
-        </Text>
+        />
       )}
     </>
   );

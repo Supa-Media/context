@@ -27,9 +27,14 @@
  * card line is, so an agent sets them the same way.
  */
 
+import { createGoogleBot } from "./antigravity.js";
+import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
+import { objectReader } from "../store/objectLookup.js";
+import { unifiedInbox } from "./unified.js";
+import { speakerOf } from "../tools/notes/botCards.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
@@ -44,12 +49,13 @@ export function runnerOn(env) {
 }
 
 const MAX_BODY_BYTES = 4096;
-const OPS = new Set(["status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const MANUAL_OPS = new Set(["wake", "urgent"]);
+const OPS = new Set([...MANUAL_OPS, "status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set(["raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
+const WRITES = new Set([...MANUAL_OPS, "raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HOST = /^[A-Za-z0-9.*-]{1,253}$/;
 
@@ -70,9 +76,11 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
+  if (MANUAL_OPS.has(body.op) && Object.keys(body).length !== 2) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
   if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
@@ -121,18 +129,46 @@ export async function handleBotRun(request, store, session, env) {
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const ask = await runAskOf(request);
   if (ask === null) return json({ error: "invalid_request" }, 400);
-  const [body, status] = await runAct(ask, store, session, env);
+  const [body, status] = await runAct(ask, store, session, env, { consoleDoor: true });
   return json(body, status);
 }
 
 const refused = (message) => [{ error: "refused", message }, 409];
 const ok = (body) => [body, 200];
 
+/** A wake spends the owner's budget. An empty bot list from a failed lookup
+ * cannot prove a grant is unbound, so check the authoritative bindings directly. */
+export async function unboundOwner(store, session, card) {
+  const actor = store?.actor;
+  if (!actor || !session || card?.mine !== true || actor.helper || session.helper || actor.groupChat || session.texChatId) return false;
+  if (!hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE)) return false;
+  const { actorClientId, actorUserId, workspaceId, grantId } = session;
+  if (![actorClientId, actorUserId, workspaceId, grantId].every((id) => typeof id === "string" && id.trim() !== "")) return false;
+  if (actor.clientId !== actorClientId || actor.userId !== actorUserId || actor.grantId !== grantId || actor.workspaceId !== workspaceId) return false;
+  if (actorClientId.startsWith("context_bot_runner_") || actorClientId === "context_tex_machine_run") return false;
+  try {
+    const reader = objectReader(store.objectReading ?? {});
+    if (reader?.workspaceId !== workspaceId || reader.judged.audience !== "member") return false;
+    const answer = await reader.client.mail.bound({ ...reader.judged, grantId });
+    if (answer?.served !== true || !Array.isArray(answer.bots) || answer.bots.length !== 0) return false;
+    // Bindings created before the workspace migration can still be carried on first use.
+    if (typeof store.botHooks === "function") {
+      const carried = await store.botHooks({ action: "carried" });
+      if (carried?.bot !== null) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env) {
+export async function runAct(ask, store, session, env, { consoleDoor = false } = {}) {
+  const person = consoleDoor && session?.actorClientId === "context_console";
+  if ((ask.op === "urgent" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
   if (!runnerOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
@@ -143,10 +179,41 @@ export async function runAct(ask, store, session, env) {
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
 
+  if (ask.op==="create" && ask.harness==="antigravity") {
+    if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
+    return createGoogleBot(ask,store,session);
+  }
+  if (isSwitchAsk(ask)) {
+    if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,card)))) return [{error:"forbidden"},403];
+    return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
+  }
+
+  const manual = (MANUAL_OPS.has(ask.op) || ask.op === "status") && hasScope(session, SCOPE_WRITE) && card?.mine === true &&
+    botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug) &&
+    (person || (!consoleDoor && await unboundOwner(store, session, card)));
+  if (MANUAL_OPS.has(ask.op)) {
+    if (!manual) return refused("Wake is available only for your managed bots.");
+    if (ask.op === "urgent") {
+      // Stage one interrupt against this person's own mail note. The ordinary
+      // note write still enforces clearance and checks the current revision.
+      const sender = speakerOf(store).toLowerCase();
+      if (!sender || !card.path.endsWith("/about.md")) return refused("Reopen the bot and try again.");
+      const slug = sender.replace(/^@/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      const path = card.path.slice(0, -"/about.md".length) + "/mail/" + slug + ".md";
+      const at = new Date().toISOString();
+      const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
+      return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
+    }
+    const answer = await callRunner(env, "/deliver", {
+      ...where, owner: card.owner, botName: name, batchMinutes: botRunner.runSettings(card.props).batchMinutes,
+      urgent: true, item: { type: "wake", unified: "1", urgency: "urgent", version: crypto.randomUUID() },
+    });
+    return answer?.ok === true ? ok({ ok: true }) : refused("The runner couldn't be reached. Try again.");
+  }
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    return ok({ on: true, run: runOf(run), key });
+    return ok({ on: true, run: runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");

@@ -62,9 +62,10 @@ export function ConsoleHeader({
           {entry.label}
         </Text>
         {entry.key === "credentials" && unsetCount > 0 ? (
-          <View style={styles.count} testID="admin-credentials-count">
-            <Text style={styles.countText}>{unsetCount}</Text>
-          </View>
+          // The count is words after the label, as the view switch draws one: no bubble, no tint (rubric: no pills or badges).
+          <Text style={[styles.tabLabel, compact && styles.tabLabelCompact, styles.countText]} testID="admin-credentials-count">
+            {unsetCount}
+          </Text>
         ) : null}
         {on ? <View style={styles.marker} /> : null}
       </Pressable>
@@ -177,20 +178,7 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.pill,
       backgroundColor: colors.accent,
     },
-    count: {
-      paddingHorizontal: 6,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderColor: colors.warnBorder,
-      backgroundColor: colors.warnWash,
-    },
-    countText: {
-      fontSize: pointerType.label,
-      lineHeight: leading(pointerType.label, 1.45),
-      fontWeight: "600",
-      color: colors.warnText,
-      fontVariant: ["tabular-nums"],
-    },
+    countText: { color: colors.muted, fontVariant: ["tabular-nums"] },
 
     windowRow: { marginTop: space.x4, flexDirection: "row" },
   });

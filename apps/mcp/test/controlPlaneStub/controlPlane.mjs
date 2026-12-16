@@ -193,7 +193,7 @@ export function createControlPlaneStub(options = {}) {
     // `apps/convex/functions/lib/controlPlane/liveGrants.ts`).
     grantedNames,
     expiresAt,
-    texLivePersona, texStagingChat, // the control plane's words: Tex's staging test account, and its staging-only chat (`gatewayRoutes/sessions.ts`)
+    texLivePersona, texStagingChat, texLabChat, // the control plane's words: Tex's staging test account, and its staging-only chat (`gatewayRoutes/sessions.ts`)
     toolsListedAt, texChatId, homeOnly, chatHome, // `texChatId`: a group chat's grant's chat (`liveGrants.ts` `texChatIdOf`); `homeOnly`: its one row is the home `chatHome`
   }) {
     const grantId = `grant_${++grantCounter}`;
@@ -210,7 +210,7 @@ export function createControlPlaneStub(options = {}) {
       grantedNames,
       status: "active",
       expiresAt: expiresAt ?? Date.now() + 3_600_000,
-      toolsListedAt, texChatId, homeOnly, chatHome, texLivePersona, texStagingChat,
+      toolsListedAt, texChatId, homeOnly, chatHome, texLivePersona, texStagingChat, texLabChat,
     });
     accessTokens.set(await sha256Hex(accessToken), grantId);
     if (refreshToken) refreshTokens.set(await sha256Hex(refreshToken), grantId);
@@ -342,7 +342,7 @@ export function createControlPlaneStub(options = {}) {
             defaultWorkspaceId: grant.workspaceId,
             workspaces: coveredContexts(grant),
             ...(grant.toolsListedAt === undefined ? {} : { toolsListedAt: grant.toolsListedAt }), ...(grant.texChatId === undefined ? {} : { texChatId: grant.texChatId }),
-            ...(grant.texLivePersona === undefined ? {} : { texLivePersona: grant.texLivePersona }), ...(grant.texStagingChat === undefined ? {} : { texStagingChat: grant.texStagingChat }),
+            ...(grant.texLivePersona === undefined ? {} : { texLivePersona: grant.texLivePersona }), ...(grant.texStagingChat === undefined ? {} : { texStagingChat: grant.texStagingChat }), ...(grant.texLabChat === undefined ? {} : { texLabChat: grant.texLabChat }),
           },
         });
       }

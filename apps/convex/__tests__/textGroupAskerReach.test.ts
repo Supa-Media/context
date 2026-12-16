@@ -28,6 +28,7 @@ import { SCOPE_PRIVATE } from "../functions/lib/consentScopes";
  *   `liveReach` handing the personal row `role: "owner"`      -> "an ask reads the asker's own personal workspace..." fails
  *   `liveReach` keeping a personal row without `askerOwn`     -> "a stored reach keeps a personal workspace only..." fails
  *   `liveReach` skipping the owner re-check                   -> "an asker who no longer owns..." fails
+ *   `homeOnlyRows` dropping `room` from its `liveReach` call  -> "rule A: an owner's ask is judged by everyone here" fails
  */
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -103,6 +104,20 @@ async function dropMember(t: T, workspaceId: Id<"workspaces">, userId: Id<"users
 }
 
 describe("a group ask runs on the asker's own access", () => {
+  test("rule A: an owner's ask is judged by everyone here, not the asker alone (homeOnlyRows passes the chat's room)", async () => {
+    const w = await world();
+    vi.stubEnv("CONTEXT_GROUP_RULE_A", "on");
+    // Sam owns @studio-co; Jo, here too, is a member there. Sam's grant reads for Sam alone, the room is the chat's row.
+    const sam = await turn(w.t, SAM);
+    expect(sam).toMatchObject({ status: "ready", reach: ["studio-co"] });
+    const session = await resolves(w.t, sam.accessToken);
+    const studio = session?.workspaces.find((row) => row.slug === "studio-co") as (Row & { people?: { userId: string; tier: string }[] }) | undefined;
+    const people: { userId: string; tier: string }[] = studio?.people ?? [];
+    expect(people.map((person) => person.userId).sort()).toEqual([w.sam.userId, w.sol.userId, w.jo.userId].map(String).sort());
+    expect(people.find((person) => person.userId === w.sam.userId)?.tier).toBe("private");
+    expect(people.find((person) => person.userId === w.jo.userId)?.tier).toBe("team");
+  });
+
   test("each asker reads their own workspaces, under the room's ceiling: @harbor-care only when Sam or Sol names it", async () => {
     const w = await world();
     const jo = await turn(w.t, JO);

@@ -21,6 +21,12 @@
  * in tables of their own, answered to a call that names the person.
  */
 
+import { bootstrapDocs } from "./workspaceStore/bootstrapDocs.js";
+import { runnerBound } from "./botRunner/runnerClient.js";
+import { unifiedInbox } from "./botRunner/unified.js";
+import { orgCoreOn } from "./projects/orgCore.js";
+import { orgRouting } from "./workspaceStore/positionMail.js";
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
@@ -60,16 +66,18 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
-import { docAsksWatch } from "./workspaceStore/docAsks.js";
+import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
+import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
+import { obligationsDue } from "./workspaceStore/obligations.js";
 
 const CALL = "x-tex-call";
 /** How long a person-object write that failed waits before it is sent again. */
@@ -115,7 +123,7 @@ export class WorkspaceStore {
       // An owed member write waits its retry, whatever Tex arms the one alarm for.
       // So does an index build with changes still waiting (`workspaceStore/indexBuild.js`): the earlier of the two.
       const otherWake = () => {
-        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.projectStalls?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
+        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.obligationsDue?.wake() ?? null, store.projectStalls?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
         const set = times.filter((at) => typeof at === "number");
         return set.length === 0 ? null : Math.min(...set);
       };
@@ -151,13 +159,20 @@ export class WorkspaceStore {
         board?.noted(key, change);
         stalls?.noted(key, change);
         formRows?.noted(key, change);
+        if (change?.changed === true) {
+          const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1];
+          const path = noteId && this.store?.rows.byNoteId(noteId)?.path;
+          if (path?.endsWith("/about.md")) this.store.lifecycleAsks.treeChanged({ paths: [path] });
+        }
       },
     });
     const rows = workspaceRows(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
+    let decisions;
     const store = {
       objects,
       rows,
+      get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
       // What its notes say about themselves: links and props, read from the text held here (`workspaceStore/facts.js`).
       facts: workspaceFacts(sql, objects),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
@@ -184,6 +199,8 @@ export class WorkspaceStore {
       // A personal workspace's object is also its person's: reach, shares to them and their connections.
       person: personRows(sql, this.personOptions()),
       sql,
+      // The positions whose subtree keeps today's route (CONTEXT_ORG_CORE_HOLD), for position reviews (SUPA-236).
+      orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
       members: workspaceMembers(sql),
@@ -236,10 +253,16 @@ export class WorkspaceStore {
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
     // A bot whose card says `runs_on: cloudflare` is handed its mail by the bot runner Worker instead (`botRunner/deliver.js`).
     const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
+    const unified = (bot) => unifiedInbox(this.env, rows.runnerWorkspace()) && botRunner.runsOnCloudflare(runnerCards(bot)?.props ?? {});
+    store.unifiedInbox = unified;
+    store.bootstrapDocs = (slug) => {
+      if (!unifiedInbox(this.env, slug) || slug !== rows.runnerWorkspace() || !runnerBound(this.env)) return;
+      if (bootstrapDocs(store)) this.tex().arm();
+    };
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
-      const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+      const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
       if (ran !== null) {
         this.state.waitUntil?.(ran);
         return ran;
@@ -263,18 +286,33 @@ export class WorkspaceStore {
       objects,
       facts: store.facts,
       tell: tellBot,
+      managed: unified,
+      signal: (message) => {
+        const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace());
+        if (sent) this.state.waitUntil?.(sent);
+        return sent;
+      },
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
+      orgCore: () => orgRouting(this.env, rows.runnerWorkspace()),
       arm: () => this.tex().arm(),
     });
     store.areaRoutines = routines;
+    // Role mail's routing setting, for position mail answered by reference (`positionConversations.js`, SUPA-234).
+    store.orgRouting = () => orgRouting(this.env, rows.runnerWorkspace());
     // The delegate seat's guard in this object's save paths (`workspaceStore/seatCheck.js`).
     store.seatSetting = () => this.env?.CONTEXT_DELEGATE_SEAT;
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.tex().arm() });
+    // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
+    // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
+    store.obligationsDue = obligationsDue(sql);
     botMail = botMailWatch(sql, {
+      unified,
+      // SUPA-228 Step 0: role mail to a person-held or vacant position reaches its assistant or manager.
+      orgCore: () => orgRouting(this.env, rows.runnerWorkspace()),
       rows,
       objects,
       facts: store.facts,
@@ -285,7 +323,7 @@ export class WorkspaceStore {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
-        const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+        const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
         if (ran !== null) {
           this.state.waitUntil?.(ran);
           return ran;
@@ -344,8 +382,14 @@ export class WorkspaceStore {
       arm: () => this.tex().arm(),
     });
     store.projectStalls = stalls;
-    docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots });
+    docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()) });
     store.docAsks = docAsks;
+    try {
+      retireTranscriptLines(store);
+    } catch {
+      // Never block workspace startup. The marker rolls back with the change.
+      console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
+    }
     // Lifecycle steps in the inboxes of whoever they wait on (`workspaceStore/lifecycleAsks.js`), read from each sheet
     // the gateway hands over; `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off. `CONTEXT_LIFECYCLE_PINNED = "on"` pins them:
     // no won't-reply close, an unblock note on each, and a blocked step asks only its owner (off by default).
@@ -373,6 +417,7 @@ export class WorkspaceStore {
       board.treeChanged(change);
       stalls.treeChanged(change);
       docAsks.treeChanged(change);
+      store.lifecycleAsks.treeChanged(change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
@@ -463,6 +508,15 @@ export class WorkspaceStore {
         store.botWake.run();
       } catch (error) {
         console.log(JSON.stringify({ event: "bot_wake_failed", reason: String(error?.name ?? "Error") }));
+      }
+    }
+    // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
+    const owedAt = store.obligationsDue.wake();
+    if (owedAt !== null && owedAt <= Date.now()) {
+      try {
+        store.obligationsDue.run();
+      } catch (error) {
+        console.log(JSON.stringify({ event: "obligations_hand_back_failed", reason: String(error?.name ?? "Error") }));
       }
     }
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`); a failure is a code, never a path.

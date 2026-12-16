@@ -61,6 +61,8 @@ const comments = require("./comments.cjs");
 const MAIL_INFO = "mail";
 const EVERYONE = "everyone";
 const NAME = "[a-z0-9][a-z0-9-]{0,23}";
+const POSITION = "role:[a-z0-9]+(?:-[a-z0-9]+)*";
+const DESTINATION = new RegExp(`^(?:${NAME}|${POSITION})$`);
 const NAME_RE = new RegExp(`^${NAME}$`);
 const PERSON = "@[a-z0-9][a-z0-9-]{0,63}";
 const MAIL_KINDS = ["note", "ask", "interrupt", "ack", "close", "topic"];
@@ -81,7 +83,7 @@ const TOPIC_RE = /^\[topic: ([^\]\n]{1,80})\](?: |$)/;
 /** The longest topic, in characters. */
 const MAX_TOPIC = 80;
 const LINE_RE = new RegExp(
-  `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined|left)|to (${NAME})(?: \\[(ask|interrupt|ack|close|topic)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
+  `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined|left)|to (${POSITION}|${NAME})(?: \\[(ask|interrupt|ack|close|topic)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
 );
 /** The most a `[used N%]` tag says: a bot's whole week. */
 const MAX_USED = 100;
@@ -290,7 +292,7 @@ function appendMail(text, entry) {
     line = `- ${at} ${who} ${entry.kind}`;
   } else {
     const to = entry?.to ?? EVERYONE;
-    if (!NAME_RE.test(to)) return { error: `mail.to must be "${EVERYONE}" or a name that joined` };
+    if (!DESTINATION.test(to)) return { error: `mail.to must be "${EVERYONE}" or a name that joined` };
     const body = formatText(entry?.text);
     if (!body) return { error: "mail.text is empty" };
     if (body.length > MAX_TEXT) return { error: `mail.text is too long; keep a message under ${MAX_TEXT} characters` };

@@ -1,3 +1,5 @@
+import {runSettings} from "@context/shared/src/botRunner.cjs";
+import type {ManagedSetup,SetupAnswer} from "../console/files/folderPage/areas/useBotRunIO";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
@@ -61,6 +63,7 @@ const HEALTH: Record<string, RunHealth> = {
 };
 const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: number, tokensOut: number, ends: string | null, health: RunHealth = { ok: true }, keptAt: number | null = null): RunStatus => ({
   on: true,
+  manual: true,
   run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });
@@ -95,10 +98,37 @@ if (typeof window !== "undefined") {
 }
 
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
-function fakeRunIO(): BotRunIO {
+function setupFixture():ManagedSetup {
+ let current=runSettings(RUN.architect);
+ const active={harness:current.harness,model:current.model};
+ let model="";
+ return async a=>{
+   const info={revision:"demo",current,active};
+   if(a.harness!=="antigravity")return info;
+   if(a.op==="test"){
+     model=a.model??"";
+     return {...info,testId:"tested"};
+   }
+   if(a.op==="switch"){
+     current={...current,harness:"antigravity",model};
+     return {...info,current};
+   }
+   const models=["gemini-4-neon-high","fixture-unknown-42","claude-sonnet-5-5-low"].map(id=>({id,label:id}));
+   return {...info,accountRef:"saved",configuredAccount:current.harness==="antigravity"?"saved":undefined,models,
+     quota:[{buckets:[{remaining:0.78,window:"weekly"},{remaining:0.95,window:"5h"}]}]} as unknown as SetupAnswer;
+ };
+}
+function fakeRunIO(mail: Map<string, string>): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
+    ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
+    mail: {
+      read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
+      write: async (path, text) => { mail.set(path, text); },
+    },
+    wake: async () => param("unavailable") ? { error: "The runner is unavailable. Try again." } : { ok: true },
+    urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     status: async (bot) => now.get(bot) ?? run("idle", 0, 0, 0, null),
     raise: async (bot) => {
       const was = now.get(bot);
@@ -129,6 +159,12 @@ const NOTES = (): ListNote[] => [
     properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
+  { path: "bots/architect/helpers/check-build.md", properties: { kind: "helper", task: "Check the latest build", status: "working", progress: "Running the mobile tests", started: new Date(Date.now() - 180000).toISOString() } },
+  { path: "bots/architect/helpers/review.md", properties: { kind: "helper", task: "Review the release notes", status: "done", ended: new Date(Date.now() - HOUR).toISOString() } },
+  { path: "bots/architect/mail/lin.md", properties: {} },
+  { path: "bots/architect/mail/pipeline.md", properties: {} },
+  { path: "bots/architect/mail/finance.md", properties: {} },
+  { path: "bots/architect/sessions/2026-12-13T12-00-00Z.md", properties: { kind: "bot-session" } },
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
   { path: "areas/devops/about.md", properties: { owner: "Pipeline" } },
@@ -150,7 +186,8 @@ export function BotsPageFixture() {
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
   // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
   const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
-  const botRun = useMemo(() => (runnerOn ? fakeRunIO() : undefined), [runnerOn]);
+  const [mail] = useState(() => new Map<string, string>());
+  const botRun = useMemo(() => (runnerOn ? fakeRunIO(mail) : undefined), [mail, runnerOn]);
   const [seat, setSeat] = useState<SeatState>(seatOn ? { on: true, seat: "Grok Bot", dead_letter: "", bots: MINE } : { on: false });
   const seatIO = useMemo<SeatIO>(
     () => ({
@@ -175,6 +212,10 @@ export function BotsPageFixture() {
         return [...was.filter((note) => note.path !== path), { path, properties } as ListNote];
       });
     const create = async (path: string, text: string) => {
+      if (path.includes("/mail/")) {
+        mail.set(path, text);
+        return;
+      }
       setBodies((was) => ({ ...was, [path]: text }));
       setNotes((was) => (was.some((note) => note.path === path) ? was : [...was, { path, properties: {} } as ListNote]));
     };
@@ -195,7 +236,7 @@ export function BotsPageFixture() {
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
       },
     } as unknown as FolderPageHost;
-  }, [notes, bodies, seatIO, botRun]);
+  }, [notes, bodies, seatIO, botRun, mail]);
   // Each bot's health, as the workspace's webhook list and routine state would give it: Grok Bot's webhook answered,
   // Capabilities checked in from Muse 4 minutes ago, and Finance, a Poke bot, has no webhook saved yet.
   const lookups = useMemo(() => {

@@ -6,7 +6,8 @@
 
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { radii, space } from "../../design/tokens";
+import { TextLink } from "../../design/components/TextLink";
+import { pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { agoLabel } from "../files/mail/model";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -55,16 +56,8 @@ export function MailHits({
               <Text variant="tree" numberOfLines={1} style={[styles.name, styles.grow]}>
                 {sideName(name, me)}
               </Text>
-              <Pressable onPress={() => onQuery(mailboxQuery("from", name))} accessibilityRole="button" accessibilityLabel={`Mail ${sideName(name, me)} sent`} style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.pick, hovered && styles.pickOn]} testID={`mail-box-${name}-sent`}>
-                <Text variant="treeMeta" style={styles.pickWord}>
-                  Sent
-                </Text>
-              </Pressable>
-              <Pressable onPress={() => onQuery(mailboxQuery("to", name))} accessibilityRole="button" accessibilityLabel={`Mail sent to ${sideName(name, me)}`} style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.pick, hovered && styles.pickOn]} testID={`mail-box-${name}-received`}>
-                <Text variant="treeMeta" style={styles.pickWord}>
-                  Received
-                </Text>
-              </Pressable>
+              <TextLink label="Sent" onPress={() => onQuery(mailboxQuery("from", name))} accessibilityLabel={`Mail ${sideName(name, me)} sent`} testID={`mail-box-${name}-sent`} />
+              <TextLink label="Received" onPress={() => onQuery(mailboxQuery("to", name))} accessibilityLabel={`Mail sent to ${sideName(name, me)}`} testID={`mail-box-${name}-received`} />
             </View>
           ))}
         </View>
@@ -128,11 +121,9 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     list: { paddingHorizontal: space.x4, paddingVertical: space.x2, gap: space.x3 },
     section: { gap: 2 },
-    sectionTitle: { color: colors.muted, textTransform: "uppercase", letterSpacing: 0.4, marginVertical: space.x1 },
+    // Sentence case, muted, 600: a section label, not a shout (rules.md "Group labels").
+    sectionTitle: { color: colors.muted, fontWeight: "600", fontSize: pointerType.meta, marginVertical: space.x1 },
     box: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingVertical: space.x1 },
-    pick: { paddingHorizontal: space.x2, paddingVertical: 2, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },
-    pickOn: { backgroundColor: colors.chrome },
-    pickWord: { color: colors.text, fontWeight: "600" },
     row: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
     rowOn: { backgroundColor: colors.rowSelected },
     rowText: { gap: 2, minWidth: 0 },
