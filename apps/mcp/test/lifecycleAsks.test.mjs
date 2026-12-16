@@ -660,9 +660,9 @@ test("lifecycle asks set from to the step owner rather than hardcoded lifecycle"
   save(sheet("signoff,Sign off,blocking,Ada,Urkel,,active,,,,"), "projects/human/lifecycle.csv");
   assert.equal(senderOf("urkel", "lifecycle:signoff"), "grok-bot");
 
-  // Unregistered owner: falls back to the plain owner name, never "lifecycle".
+  // Unregistered owner and no Hermes card here: null, never the plain owner name (it has no inbox) nor "lifecycle".
   save(sheet("mystery,Mystery,blocking,Unknown Owner (temp),Urkel,,active,,,,"), "projects/unknown/lifecycle.csv");
-  assert.equal(senderOf("urkel", "lifecycle:mystery"), "Unknown Owner");
+  assert.equal(senderOf("urkel", "lifecycle:mystery"), null);
 
   // Empty owner: sender is null, never "lifecycle".
   save(sheet("empty,Empty,blocking,,Urkel,,active,,,,"), "projects/empty/lifecycle.csv");
@@ -683,4 +683,18 @@ test("lifecycle asks never dead-letter as not_member even when isMember returns 
   assert.equal(row.sender, "steve-jobs");
   assert.equal(row.dead_reason, null, "doc/lifecycle asks are not mail-note membership checks");
   assert.equal(row.escalated_to, "grok-bot", "escalates normally to the bot's principal delegate");
+});
+
+// CTO ruling (t_52bp): an ownerless ask is sent from Hermes so replies reach an inbox. Sabotage: restore `owners[0]` → fails.
+test("an ask whose owner has no inbox is sent from Hermes when Hermes has a card", { skip }, () => {
+  CARDS.set("hermes", { slug: "hermes", path: "bots/ada/hermes/about.md", ownerFolder: "ada", props: { holder: "Hermes" } });
+  try {
+    const { sql, save } = world();
+    save(sheet("mystery,Mystery,blocking,Claude Project,Urkel,,active,,,,"));
+    const sender = sql.exec("SELECT sender FROM ws_ask_states WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender;
+    assert.equal(sender, "hermes");
+    assert.equal(sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender, "hermes");
+  } finally {
+    CARDS.delete("hermes");
+  }
 });

@@ -78,6 +78,10 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
   // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
   sql.exec("UPDATE ws_ask_states SET escalation_closed_at = seen_at WHERE escalation_closed_at IS NULL AND escalated_at IS NOT NULL AND seen_at IS NOT NULL AND seen_at >= escalated_at");
+  // A dead letter for being unseen whose bot has since seen or acked the ask, from before a seen closed it: closed at its
+  // seen time, so the principal's check-in stops reporting "never saw an ask" for a step the bot acted on (Antigravity,
+  // t_52bp / t_wwg0, 2026-12-16). Idempotent, and cheap.
+  sql.exec("UPDATE ws_ask_states SET dead_closed_at = seen_at WHERE dead_closed_at IS NULL AND dead_at IS NOT NULL AND dead_reason = 'unseen' AND seen_at IS NOT NULL");
   const where = () => ({ bots: bots(), facts, areasRoot });
   const memberOf = (row) => {
     try {
@@ -180,10 +184,10 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       if (name === "" || !Number.isFinite(at)) return;
       const key = keyOf(noteId, note);
       const threadClause = thread === null ? "" : " AND thread_key = ?";
-      // Seen closes an escalation it was under for being unseen, as an ack does.
+      // Seen closes an escalation it was under for being unseen, as an ack does, and a dead letter for being unseen.
       sql.exec(
-        `UPDATE ws_ask_states SET seen_at = ?, seen_by = ?, escalation_closed_at = CASE WHEN escalated_at IS NOT NULL THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND done_at IS NULL AND seen_at IS NULL AND sent_at <= ?${threadClause}`,
-        at, by, at, name, key, at, ...(thread === null ? [] : [threadKeyOf(thread)]),
+        `UPDATE ws_ask_states SET seen_at = ?, seen_by = ?, escalation_closed_at = CASE WHEN escalated_at IS NOT NULL THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END, dead_closed_at = CASE WHEN dead_at IS NOT NULL AND dead_reason = 'unseen' THEN COALESCE(dead_closed_at, ?) ELSE dead_closed_at END WHERE bot = ? AND note_key = ? AND done_at IS NULL AND seen_at IS NULL AND sent_at <= ?${threadClause}`,
+        at, by, at, at, name, key, at, ...(thread === null ? [] : [threadKeyOf(thread)]),
       );
       if (by === "webhook") sql.exec(`DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ?${threadClause}`, name, key, ...(thread === null ? [] : [threadKeyOf(thread)]));
     },
@@ -197,8 +201,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const name = mailJoinName(bot ?? "");
       if (name === "" || !Number.isFinite(at)) return;
       sql.exec(
-        "UPDATE ws_ask_states SET accepted_at = COALESCE(accepted_at, ?), seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, 'ack'), escalation_closed_at = CASE WHEN escalated_at IS NOT NULL THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND thread_key = ? AND done_at IS NULL AND sent_at <= ?",
-        at, at, at, name, keyOf(noteId, note), threadKeyOf(thread), at,
+        "UPDATE ws_ask_states SET accepted_at = COALESCE(accepted_at, ?), seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, 'ack'), escalation_closed_at = CASE WHEN escalated_at IS NOT NULL THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END, dead_closed_at = CASE WHEN dead_at IS NOT NULL AND dead_reason = 'unseen' THEN COALESCE(dead_closed_at, ?) ELSE dead_closed_at END WHERE bot = ? AND note_key = ? AND thread_key = ? AND done_at IS NULL AND sent_at <= ?",
+        at, at, at, at, name, keyOf(noteId, note), threadKeyOf(thread), at,
       );
     },
     /**
