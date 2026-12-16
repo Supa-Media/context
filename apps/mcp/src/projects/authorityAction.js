@@ -14,6 +14,7 @@ import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 import { positionByIdOrAlias } from "./positionIds.js";
 import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
+import { simulateOrganization } from "./orgSim/action.js";
 
 function publishedSeat(stored, files, asked) {
   // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat.
@@ -26,7 +27,7 @@ function publishedSeat(stored, files, asked) {
 async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
-  const write = action !== "chart" && action !== "read";
+  const write = !["chart", "read", "simulate"].includes(action);
   ensure(
     store.env?.CONTEXT_AUTHORITY_PREVIEW === "on" &&
       session.workspaceId &&
@@ -194,6 +195,8 @@ export async function authorityAction({ store, session, args }) {
   let stored = await readRecord(client, "chart");
   if (action === "configure") stored = await publishChart({ ...ctx, previous: stored, files });
   const { chart, authorityStale } = await grantsForFiles(stored, files);
+  // The organization simulator reads the same chart and files and changes nothing (`orgSim/action.js`).
+  if (action === "simulate") return simulateOrganization(ctx, { chart, files });
   if (action === "chart" || action === "configure" || action === "runner_reviews") {
     const view = await chartView(ctx, chart, present);
     if (action === "runner_reviews") return { reviews: view.reviews };

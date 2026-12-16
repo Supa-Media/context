@@ -137,7 +137,9 @@ test("the full list stays compact", () => {
   assert.ok(baseline < 20_900);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
-  assert.ok(liveToolListSection(definitions).length - baseline <= 520);
+  // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
+  // own policies and chart, with seed, hours, perDay and a what-if fork, asked for by Dev2): the addition stood at 607.
+  assert.ok(liveToolListSection(definitions).length - baseline <= 620);
 });
 
 /* -------------------------------------------------------------------------- */
