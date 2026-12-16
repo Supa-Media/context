@@ -16,7 +16,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
-import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
+import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
@@ -637,4 +637,48 @@ test("an open step keeps its age across routing, but a new episode starts fresh"
   tick(60000);
   save(wsheet(LIVE("")));
   assert.ok(since("steve-jobs") > start);
+});
+
+test("lifecycle asks set from to the step owner rather than hardcoded lifecycle", { skip }, () => {
+  const { sql, save } = world();
+  const senderOf = (bot, thread) => sql.exec("SELECT sender FROM ws_ask_states WHERE bot = ? AND thread_key = ?", bot, thread).toArray()[0]?.sender;
+  const queuedFrom = (bot, thread) => sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = ? AND thread_key = ?", bot, thread).toArray()[0]?.sender;
+
+  // Bot owner with approver: both rows carry the owner's bot mail name.
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
+  assert.equal(senderOf("urkel", "lifecycle:brief"), "steve-jobs");
+  assert.equal(queuedFrom("urkel", "lifecycle:brief"), "steve-jobs");
+  assert.equal(senderOf("steve-jobs", "lifecycle:brief"), "steve-jobs");
+
+  // Multiple owners with parenthetical roles: first owner with an inbox wins.
+  save(sheet("scope,Scope,blocking,Steve Jobs (scope); Urkel (screens),Workhorse,,active,,,,"), "projects/multi/lifecycle.csv");
+  assert.equal(senderOf("workhorse", "lifecycle:scope"), "steve-jobs");
+
+  // Human owner: resolves to their delegate bot's mail name.
+  save(sheet("signoff,Sign off,blocking,Ada,Urkel,,active,,,,"), "projects/human/lifecycle.csv");
+  assert.equal(senderOf("urkel", "lifecycle:signoff"), "grok-bot");
+
+  // Unregistered owner: falls back to the plain owner name, never "lifecycle".
+  save(sheet("mystery,Mystery,blocking,Unknown Owner (temp),Urkel,,active,,,,"), "projects/unknown/lifecycle.csv");
+  assert.equal(senderOf("urkel", "lifecycle:mystery"), "Unknown Owner");
+
+  // Empty owner: sender is null, never "lifecycle".
+  save(sheet("empty,Empty,blocking,,Urkel,,active,,,,"), "projects/empty/lifecycle.csv");
+  assert.equal(senderOf("urkel", "lifecycle:empty"), null);
+
+  // Failed verification step with a builder: responsible owner is the builder.
+  const bhead = "id,step,type,owner,builder,approvers,due,state,by,at,link,approved";
+  save([bhead, "qa,QA,verification,Steve Jobs,Workhorse,Urkel,,failed,,,,"].join("\n") + "\n", "projects/failed/lifecycle.csv");
+  assert.equal(senderOf("workhorse", "lifecycle:qa"), "workhorse");
+});
+
+test("lifecycle asks never dead-letter as not_member even when isMember returns false", { skip }, () => {
+  const { sql, inbox, save, tick } = world({ runner: { isMember: () => false } });
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
+  tick(LOOP_LIMIT_MS);
+  inbox.states.run();
+  const row = sql.exec("SELECT sender, dead_reason, escalated_to FROM ws_ask_states WHERE bot = 'urkel' AND thread_key = 'lifecycle:brief'").toArray()[0];
+  assert.equal(row.sender, "steve-jobs");
+  assert.equal(row.dead_reason, null, "doc/lifecycle asks are not mail-note membership checks");
+  assert.equal(row.escalated_to, "grok-bot", "escalates normally to the bot's principal delegate");
 });

@@ -481,3 +481,77 @@ test("the area's holder and a joined bot are members; a bot that joins later is 
   w.save("m1", TO_WORKER, w.notes.get("m1").text);
   assert.equal(w.told.length, told);
 });
+
+test("closing a dead letter clears it from both heldBy and sentBy on subsequent check-ins", { skip }, () => {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "ada-bot", to: "kbot", text: "Please check by 3 PM", topic: "look" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  assert.equal(w.row("kbot").dead_reason, "not_member");
+  assert.equal(w.states().heldBy("ada-bot", () => true).filter((each) => each.bot === "kbot").length, 1);
+  assert.equal(w.states().sentBy("ada-bot", () => true).filter((each) => each.bot === "kbot").length, 1);
+  // Sender closes the dead letter: leaves both held and sent, and stays gone past due time.
+  const closed = w.routines.inbox.close("ada-bot", { noteId: "m1", note: TO_WORKER });
+  assert.equal(closed.closed, 1);
+  assert.deepEqual(w.states().heldBy("ada-bot", () => true).filter((each) => each.bot === "kbot"), []);
+  assert.deepEqual(w.states().sentBy("ada-bot", () => true).filter((each) => each.bot === "kbot"), []);
+  w.at(Date.parse(START) + 24 * 60 * 60 * 1000);
+  w.routines.run();
+  assert.deepEqual(w.states().heldBy("ada-bot", () => true).filter((each) => each.bot === "kbot"), []);
+  assert.deepEqual(w.states().sentBy("ada-bot", () => true).filter((each) => each.bot === "kbot"), []);
+});
+
+test("answering or removing a dead letter settles it cleanly", { skip }, () => {
+  const w = world();
+  // 1. A not_member dead letter cleared from the queue settles as done.
+  w.ask("m1", TO_WORKER, { from: "ada-bot", to: "kbot", text: "Can you look?", topic: "look" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  assert.equal(w.row("kbot").dead_reason, "not_member");
+  w.routines.inbox.closeAsk("kbot", { noteId: "m1", note: TO_WORKER }, w.now() + 1000);
+  assert.equal(w.row("kbot").done_by, "thread");
+  assert.deepEqual(w.states().heldBy("ada-bot", () => true).filter((each) => each.bot === "kbot"), []);
+  assert.deepEqual(w.states().sentBy("ada-bot", () => true).filter((each) => each.bot === "kbot"), []);
+
+  // 2. A dropped dead letter stays until answered, then settles as done.
+  const asked = w.ask("m2", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.sql.exec("DELETE FROM ws_bot_asks WHERE bot = 'worker' AND note_key = 'm2'");
+  w.routines.run();
+  const dropped = () => w.sql.exec("SELECT * FROM ws_ask_states WHERE bot = 'worker' AND note_key = 'm2'").toArray()[0];
+  assert.equal(dropped().dead_reason, "dropped");
+  assert.equal(dropped().done_at, null);
+  assert.equal(w.states().heldBy("keeper", () => true).length, 1);
+  // Another alarm tick without an answer keeps the dropped dead letter intact.
+  w.at(w.now() + 5 * 60_000);
+  w.routines.run();
+  assert.equal(dropped().done_at, null);
+  // Answering in the note settles it.
+  w.at(w.now() + 60_000);
+  w.save("m2", TO_WORKER, withMail(w.notes.get("m2").text, { from: "worker", text: "Done.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  assert.equal(dropped().done_by, "thread");
+  assert.deepEqual(w.states().heldBy("keeper", () => true), []);
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
+});
+
+test("dead letters whose source path no longer resolves are hidden and settled as gone", { skip }, () => {
+  const w = world();
+  // Case 1: note_id-backed dead letter whose note is deleted (even while a stale queue row remains).
+  w.ask("m1", TO_WORKER, { from: "ada-bot", to: "kbot", text: "Look?", topic: "look" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  assert.equal(w.row("kbot").dead_reason, "not_member");
+  w.notes.delete("m1");
+  assert.deepEqual(w.states().heldBy("ada-bot", () => true), []);
+  assert.deepEqual(w.states().sentBy("ada-bot", () => true), []);
+  w.routines.run();
+  assert.equal(w.row("kbot").done_by, "gone");
+
+  // Case 2: path-only dead letter (note_id is null) whose path no longer resolves via rows.byPath.
+  const ghostPath = `${NORA_AREA}/mail/deleted.md`;
+  w.states().sent({ bot: "worker", noteId: null, note: ghostPath, from: "ada-bot", at: w.now(), thread: "t_ghost" });
+  w.sql.exec("UPDATE ws_ask_states SET dead_at = ?, dead_owner = 'keeper', dead_reason = 'unseen' WHERE bot = 'worker' AND thread_key = 't_ghost'", w.now());
+  assert.deepEqual(w.states().heldBy("keeper", () => true), []);
+  assert.deepEqual(w.states().sentBy("ada-bot", () => true), []);
+  w.routines.run();
+  assert.equal(w.sql.exec("SELECT done_by FROM ws_ask_states WHERE bot = 'worker' AND thread_key = 't_ghost'").toArray()[0]?.done_by, "gone");
+});
