@@ -32,7 +32,6 @@ import {
   repairOwner,
   dueWords,
   externalHold,
-  trackLabel,
   lifecycleAt,
   lifecycleCandidates,
   noInboxLines,
@@ -48,6 +47,7 @@ import {
   type NoInbox,
 } from "./lifecycle";
 import { useNearestLifecycle } from "./useNearestLifecycle";
+import { StepTrack } from "./StepTrack";
 
 /** What the panel is handed to draw and change a project's lifecycle (`FolderPageHost.lifecycle`). */
 export interface ProjectLifecycleHost {
@@ -102,10 +102,19 @@ export function ProjectLifecycle({
   const [wrote, setWrote] = useState<{ path: string; text: string; fromPath: string; from: string | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const read = nearest !== null && nearest.body.kind === "text" ? nearest.body.text : null;
-  const shown = wrote !== null && nearest !== null && wrote.fromPath === nearest.path && wrote.from === read ? { path: wrote.path, text: wrote.text } : nearest === null ? null : { path: nearest.path, text: read };
+  const shown =
+    wrote !== null && nearest !== null && wrote.fromPath === nearest.path && wrote.from === read
+      ? { path: wrote.path, text: wrote.text }
+      : nearest === null
+        ? null
+        : { path: nearest.path, text: read };
   const shownText = shown?.text ?? null;
   const steps = useMemo(() => (shownText === null ? [] : parseLifecycle(shownText)), [shownText]);
-  const unknown = useNoInbox(host, nearest === null || host === undefined || candidates === null || nearest.path !== candidates[0] ? null : nearest.path, shownText);
+  const unknown = useNoInbox(
+    host,
+    nearest === null || host === undefined || candidates === null || nearest.path !== candidates[0] ? null : nearest.path,
+    shownText,
+  );
   if (host === undefined || candidates === null || nearest === null || shown === null) return null;
   const own = candidates[0]!;
   // Read from a folder above: the project has no copy of its own yet, so nothing has started.
@@ -166,12 +175,15 @@ export function ProjectLifecycle({
       noInbox={unknown}
       onOpen={onOpen}
       onEdit={() => onEdit(shown.path)}
-      onApprove={(step, approver) => void change((text) => approveStep(text, step.id, approver, lifecycleAt(new Date())), "Couldn't approve", "Already approved, or the step has moved on.")}
+      onApprove={(step, approver) =>
+        void change((text) => approveStep(text, step.id, approver, lifecycleAt(new Date())), "Couldn't approve", "Already approved, or the step has moved on.")
+      }
       {...(by === ""
         ? {}
         : {
             onStart: () => void start(),
-            onSkip: (step: LifecycleStep, reason: string) => change((text) => skipStep(text, step.id, by, reason, lifecycleAt(new Date())), "Couldn't skip", moved),
+            onSkip: (step: LifecycleStep, reason: string) =>
+              change((text) => skipStep(text, step.id, by, reason, lifecycleAt(new Date())), "Couldn't skip", moved),
             onBlock: (step: LifecycleStep, reason: string) => change((text) => blockStep(text, step.id, reason), "Couldn't mark it blocked", moved),
             onUnblock: (step: LifecycleStep) => void change((text) => unblockStep(text, step.id), "Couldn't unblock", moved),
           })}
@@ -284,7 +296,12 @@ export function LifecycleStatus({
   return (
     <View style={styles.section} testID="task-panel-lifecycle">
       <View style={styles.headRow}>
-        <Text variant="eyebrow" style={styles.head}>{`Status · ${done} of ${total} steps`}</Text>
+        <View style={styles.headWords}>
+          <Text variant="meta" style={styles.stepsLabel}>
+            Steps
+          </Text>
+          <Text variant="meta" style={styles.later}>{`${done} of ${total} done`}</Text>
+        </View>
         {onEdit === undefined ? null : <TextLink label="Edit lifecycle" onPress={onEdit} testID="lifecycle-edit" />}
       </View>
       {/* The step track (call 1, picked 2026-12-08): every step in a row, done ones crossed out, the open one with its mark. */}
@@ -298,32 +315,7 @@ export function LifecycleStatus({
         ) : null}
         {/* The track and Open on one line, Approve under them, at every width (A-P19, Steve Jobs, 2026-12-07). */}
         <View style={styles.blockerLine} testID="lifecycle-blocker-line">
-          <View style={styles.track} testID="lifecycle-track">
-            {steps.map((step) => {
-              if (open.has(step.id)) {
-                const label = trackLabel(step);
-                return (
-                  <StatusWords key={step.id} tone={label.tone} variant="rowTitle" textStyle={styles.trackWord} testID={`lifecycle-track-${step.id}`}>
-                    {label.words}
-                  </StatusWords>
-                );
-              }
-              if (step.state === "historical") {
-                return (
-                  <Text key={step.id} variant="rowTitle" style={[styles.trackWord, styles.done]} testID={`lifecycle-track-${step.id}`}>
-                    <Text variant="rowTitle" style={[styles.trackWord, styles.trackDone]}>{step.step}</Text>
-                    {" · historical exception"}
-                  </Text>
-                );
-              }
-              const closedStep = isClosedStep(step);
-              return (
-                <Text key={step.id} variant="rowTitle" style={[styles.trackWord, closedStep ? styles.trackDone : styles.trackLater]} testID={`lifecycle-track-${step.id}`}>
-                  {step.step}
-                </Text>
-              );
-            })}
-          </View>
+          <StepTrack steps={steps} open={open} variant="rowTitle" />
           {file === null ? null : (
             <View style={styles.openLink}>
               <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />
@@ -345,12 +337,19 @@ export function LifecycleStatus({
         )}
         {approval === undefined ? null : (
           <View style={styles.blockerAct} testID="lifecycle-approve-row">
-            <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(approval.step, approval.name)} accessibilityLabel={`Approve ${approval.step.step}`} testID="lifecycle-approve" />
+            <Button label="Approve" kind="quiet" size="sm" onPress={() => onApprove?.(approval.step, approval.name)} accessibilityLabel={`Approve ${approval.step.step}`} testID="lifecycle-approve" />
           </View>
         )}
         {!notStarted || paused !== null || onStart === undefined ? null : (
           <View style={styles.blockerAct} testID="lifecycle-start-row">
-            <Button label="Start lifecycle" kind="primary" size="sm" onPress={onStart} accessibilityLabel="Start lifecycle: copy these steps into this project" testID="lifecycle-start" />
+            <Button
+              label="Start lifecycle"
+              kind="quiet"
+              size="sm"
+              onPress={onStart}
+              accessibilityLabel="Start lifecycle: copy these steps into this project"
+              testID="lifecycle-start"
+            />
           </View>
         )}
       </View>
@@ -499,7 +498,14 @@ function StepActionsRow({ step, actions, phone }: { step: LifecycleStep; actions
   if (step.state === "blocked") {
     return (
       <View style={styles.acts} testID={`lifecycle-actions-${step.id}`}>
-        <Button label="Unblock" kind="quiet" size={size} onPress={() => actions.onUnblock(step)} accessibilityLabel={`Unblock ${step.step}`} testID="lifecycle-unblock" />
+        <Button
+          label="Unblock"
+          kind="quiet"
+          size={size}
+          onPress={() => actions.onUnblock(step)}
+          accessibilityLabel={`Unblock ${step.step}`}
+          testID="lifecycle-unblock"
+        />
       </View>
     );
   }
@@ -542,7 +548,14 @@ function StepActionsRow({ step, actions, phone }: { step: LifecycleStep; actions
   return (
     <View style={styles.acts} testID={`lifecycle-actions-${step.id}`}>
       <Button label="Skip" kind="quiet" size={size} onPress={() => setAsking("skip")} accessibilityLabel={`Skip ${step.step}`} testID="lifecycle-skip" />
-      <Button label="Blocked" kind="quiet" size={size} onPress={() => setAsking("block")} accessibilityLabel={`Mark ${step.step} blocked`} testID="lifecycle-block" />
+      <Button
+        label="Blocked"
+        kind="quiet"
+        size={size}
+        onPress={() => setAsking("block")}
+        accessibilityLabel={`Mark ${step.step} blocked`}
+        testID="lifecycle-block"
+      />
     </View>
   );
 }
@@ -574,7 +587,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { gap: 0 },
     headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x2, paddingBottom: space.x1 },
-    head: { flexShrink: 1 },
+    headWords: { flexDirection: "row", alignItems: "baseline", gap: space.x2, flexShrink: 1 },
+    stepsLabel: { fontWeight: "600", color: colors.chromeMuted },
     problem: { color: colors.critText, paddingBottom: space.x1 },
     step: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     details: { gap: space.x1, paddingBottom: space.x2 },
@@ -584,11 +598,6 @@ const makeStyles = (colors: Colors) =>
     blockerLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     blockerAct: { flexDirection: "row" },
     noInbox: { paddingTop: space.x2, gap: space.x1 },
-    // The step track (the guide's call 1 mock): steps at the interface size, wrapping, done ones crossed out.
-    track: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, rowGap: space.x1 },
-    trackWord: { fontWeight: "400" },
-    trackDone: { color: colors.chromeMuted, textDecorationLine: "line-through", textDecorationColor: colors.lineStrong },
-    trackLater: { color: colors.text2 },
     // The words take the line, and Open keeps its place at the line's end.
     // Open keeps its words whole at the line's end.
     openLink: { flexShrink: 0, marginLeft: "auto" },

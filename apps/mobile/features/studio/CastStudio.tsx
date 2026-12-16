@@ -8,7 +8,6 @@ import { Text } from "../design/components/Text";
 import { radii, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { castTimeLabel } from "../home/cast/castTimeline";
-import { castColors } from "../home/cast/castRun";
 import { castPreviewFragment } from "../home/castPreview";
 import { pagesByName, useScenePages, type ReadScenePage } from "./scenePages";
 import { useSceneEmoji, type LoadEmoji } from "./sceneEmoji";
@@ -128,7 +127,6 @@ export function CastStudio({
     if (ours.current !== null && draft === ours.current) player.hold();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per version of the note
   }, [draft]);
-  const memberColors = useMemo(() => castColors(splitWebsiteCast(stripFrontmatter(draft)).steps), [draft]);
   const emoji = useSceneEmoji([scene, ...pages.map((page) => page.markdown)], loadEmoji);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new page is what reads a new draft
   const src = useMemo(() => `/#${castPreviewFragment(scene, title, pages, emoji)}`, [player.stageKey, title, pages, emoji]);
@@ -224,7 +222,6 @@ export function CastStudio({
             <StudioScriptRail
               rows={script.rows}
               current={player.current}
-              colors={memberColors}
               problems={script.problems}
               onJump={player.jump}
               cast={cast}

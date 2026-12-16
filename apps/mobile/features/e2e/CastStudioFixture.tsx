@@ -29,7 +29,7 @@ const SCENE = [
   "",
 ].join("\n");
 
-const ANNOYED = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+const ANNOYED = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACBUlEQVR42u2by23DMAyGLcJzdIAeemmATNA5es9AvWeOTBCgueTQAbJIezJqGLFEig+LMnUMHJn/J5KiYGoYYux7JMuXXb9efjHPHU+P1AUArOAtgSRL0W/vr6g57rcfMxhJUzhWcA0QKRBJWriUaCwMLogkJV5beA4EBwJ4FL98JyfZJm/Cpb0BvIvnegN4F8+FAD2I50CA2hd4gCACYCLpQfwSAsYLoDfxVAigfZBpYeS0QA9xz7EdenN9aijAsPMB3lf/4/Ob5QWjlBGX86Ep0dgxahilASMnmrMAiev+pdXgwKCsNOY906lxfmIcLd0VY6S0aPUQmBtRMl4iTKTDS9QDKDBycyz/q5lgk8X2RxWkuass88BoHfsYz1h7XgPKqL3a898u5wNaRGketUpw96WwZoWGTYxS84QHBABjAKXkhE1eUvOEB2yxDU6rw92/peZRPw16Gs9Og5EEA0AA+B9TbOSalHqK//CAAPAEQKthwDkArbm/SiFkKUy8EJIsijSE1VSCudVH5QDPOwLG9tUQOJ4eyapHQPuzWq51rthTVxsK1t8Lqa6PBuDxkIQVT64DPOQDqo1AjaGWIdS0zEJNImkRQm2/MCkEWoXAaZau7rNvoX1W4s5A9WFoa2+QujARV2akDNvtpSkMCCoQl9fmqDCkavmmAdQCsbw6G2Pv4w/Fh1GRAT0YUQAAAABJRU5ErkJggg==";
 
 /** `screen=cast-studio-pages`: the scene goes on to another page (`opens:`). */
 const GOES_ON = "@jon resolves\n@maya opens: team\n@maya types: and the team is on it.";
@@ -88,7 +88,7 @@ export function CastStudioFixture({ pages = false, folders = false }: { pages?: 
         setDraft(text);
         return null;
       }}
-      // A one-pixel picture for `:annoyed:`, as the workspace's emoji would answer.
+      // A small drawn face for `:annoyed:`, as the workspace's emoji would answer.
       loadEmoji={async (name) => (name === "annoyed" ? ANNOYED : null)}
       onEditScript={(change) => {
         const text = change(draft);
