@@ -113,6 +113,12 @@ test("a team reader never sees a private note, and a private folder answers as e
   const hidden = await grepFor(ws, READERS.team)({ pattern: "TODO", folder: "projects/secret" });
   assert.deepEqual(hidden.notes, []);
   assert.equal(hidden.total, 0);
+  assert.equal(hidden.before, 0, "an empty answer still counts from zero, so the tool never says NaN");
+  const { rules, overrides } = parsedRules(RULES);
+  const none = await toolGrepNotes({ objectGrep: grepFor(ws, READERS.team) }, "team", rules, overrides, { grep: "TODO", prefix: "projects/secret" });
+  const out = none.content.map((part) => part.text).join("\n");
+  assert.match(out, /read 0 of 0 notes/, out);
+  assert.doesNotMatch(out, /NaN/, out);
 });
 
 test("an encrypted note is counted, never quoted", { skip }, async () => {

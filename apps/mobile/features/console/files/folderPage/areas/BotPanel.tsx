@@ -12,6 +12,7 @@
  * is, one status line, its spend when Context runs it, then three tabs: Activity, Mail and Setup.
  */
 
+import { appendMail } from "@context/shared/src/mail.cjs";
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -34,7 +35,9 @@ import { BotPanelStatus } from "./BotPanelStatus";
 import { BotWorksRows } from "./BotWorksRows";
 import { botKindLine } from "./botKindLine";
 import { headline } from "./botScorecard";
-import { HARNESS_LABEL } from "@context/shared/src/botRunner.cjs";
+import { GoogleApproval } from "./GoogleSetup";
+import { useGoogleLogin, useLinkedCodex } from "./linkedEnvironment";
+import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { TextLink } from "../../../../design/components/TextLink";
 import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";
@@ -84,7 +87,9 @@ type Tab = "activity" | "mail" | "setup";
 export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [tab, setTab] = useState<Tab>("activity");
+  const linkedCodex = useLinkedCodex();
+  const loginId = useGoogleLogin();
+  const [tab, setTab] = useState<Tab>(linkedCodex ? "setup" : "activity");
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [numbers, setNumbers] = useState(false);
@@ -110,7 +115,11 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   // The runner's status; nothing new is drawn until it answers `on` (`useBotRun.ts`).
   const runner = useBotRun(run, bot.slug);
   const live = run !== undefined && runner.status?.on === true ? runner.status : null;
-  const settings = bot.run ?? runOfCard({}, bot.card.bot);
+  const [saved, setSaved] = useState<{slug:string; run:RunSettings} | null>(null);
+  const settings = saved?.slug === bot.slug ? saved.run : bot.run ?? runOfCard({}, bot.card.bot);
+  useEffect(() => {
+    if (saved && (saved.slug !== bot.slug || (saved.run.harness === bot.run?.harness && saved.run.model === bot.run.model))) setSaved(null);
+  },[bot.run,bot.slug,saved]);
   const managed = live !== null && settings.runsOn === "cloudflare";
   // What its card says, before and whatever the runner answers: a Context managed bot is never drawn as a webhook bot
   // while the runner is asked or can't be reached (Dev, 2026-12-13, of Urkel's panel showing its old Cursor webhook).
@@ -127,7 +136,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   };
   const writeRun = (changes: PropertyChanges) => chooseMany(bot.card.path, changes, false);
   // The status line's fix for its cause: a Setup row opened, the newest run's transcript, or a fresh workspace.
-  const [ask, setAsk] = useState<RowAsk | null>(null);
+  const [ask, setAsk] = useState<RowAsk | null>(linkedCodex ? {row:"harness",n:1} : null);
   const fix = (how: HealthFix) => {
     if (how === "fresh") return runner.startFresh();
     if (how === "last-run") return open(lastRunNote(bot.card.path, notes.map((note) => note.path)) ?? bot.card.path);
@@ -156,6 +165,64 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       setSent(mine);
     } catch {
       setProblem("That didn't send. Try again.");
+    }
+  };
+
+  const manual = managed && editsCaps && live?.manual && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
+  const [waking, setWaking] = useState(false);
+  const [wakeSent, setWakeSent] = useState(false);
+  const wake = async () => {
+    if (manual === undefined || waking) return;
+    setWaking(true);
+    setProblem(null);
+    try {
+      const answer = await manual.wake(bot.slug);
+      if ("error" in answer) return setProblem(answer.error);
+      setWakeSent(true);
+    } finally {
+      setWaking(false);
+    }
+  };
+  useEffect(() => {
+    if (!wakeSent) return;
+    const timer = setTimeout(() => setWakeSent(false), 8_000);
+    return () => clearTimeout(timer);
+  }, [wakeSent]);
+
+  const mailIO = io ?? manual?.mail;
+  const sendUrgent = async (text: string) => {
+    if (!manual || !mine || !create || !me || !mailIO) return false;
+    try {
+      if (!hasMine && !startedMail(mine)) {
+        await create(mine, `# Mail with ${bot.name}\n`);
+        noteStarted(mine);
+      }
+      const current = await mailIO.read(mine);
+      if (!current.etag) throw new Error();
+      const ticket = await manual.urgent(bot.slug);
+      if ("error" in ticket) {
+        setProblem(ticket.error);
+        return false;
+      }
+      if (ticket.path !== mine || ticket.sender !== me.toLowerCase()) throw new Error();
+      const note = appendMail(current.text, {
+        kind: "mail", from: ticket.sender, to: bot.slug, at: ticket.at, mailKind: "interrupt", text,
+      });
+      if (note.error !== undefined) {
+        setProblem(note.error);
+        return false;
+      }
+      let next = current.text;
+      for (const change of [...note.changes].sort((a, b) => b.from - a.from)) {
+        next = next.slice(0, change.from) + change.insert + next.slice(change.to);
+      }
+      await mailIO.write(mine, next, current.etag);
+      setProblem(null);
+      setSent(mine);
+      return true;
+    } catch {
+      setProblem("Couldn't confirm delivery. Check your mail before trying again.");
+      return false;
     }
   };
 
@@ -196,7 +263,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   // How it runs, split across Setup's three groups as the approved mock has them; someone else's bot reads them.
   const runRows = (only: readonly RowId[]) =>
     live === null || run === undefined ? null : (
-      <BotRunRows slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
+      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
     );
   const howRows =
     live === null || run === undefined ? null : (
@@ -216,13 +283,14 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   ];
 
   return (
-    <View style={[styles.panel, { width }]} testID="bot-panel">
+    <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
       {back === undefined ? null : (
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
           <Icon name="chevronLeft" size={20} color={colors.text} />
           <Text variant="tree" style={styles.strong}>{back}</Text>
         </Pressable>
       )}
+      {loginId && editsCaps && run?.managed?<GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed}/>:null}
       <View style={styles.head}>
         <OwnerFace face={faceOf(bot.name)} size={32} />
         <View style={styles.headText}>
@@ -232,6 +300,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-kind">
             {kind}
           </Text>
+          {managed && (settings.harness==="antigravity" || live?.active?.harness==="antigravity") ? <>
+            {live?.active?<Text variant="treeMeta" style={styles.muted}>Running · {live.active.model}</Text>:null}
+            <Text variant="treeMeta" style={styles.muted}>Next run · {settings.model||"Choose a model"}</Text>
+          </>:null}
         </View>
         {back !== undefined ? null : (
           <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
@@ -244,6 +316,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       <View style={styles.top}>
         <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
+        {manual ? <Button size="lg" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
       </View>
 
       <View style={styles.tabs}>
@@ -286,9 +359,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       {tab === "mail" ? (
         <View style={styles.body}>
           {canWrite && mine !== null ? <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} /> : null}
+          {manual && canWrite && mailIO ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
           {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent. Its answer comes back in the same note.</Text>}
           {mail.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text>
+            sent === null ? <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text> : null
           ) : (
             mail.map((each) => {
               const last = threads.get(each.path)?.last;
@@ -324,7 +398,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
           <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
-          {runRows(bot.mine ? ["batch", "keys"] : ["batch"])}
+          {runRows(bot.mine ? ["batch", "helpers", "keys"] : ["batch", "helpers"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
@@ -355,6 +429,29 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   );
 }
 
+function UrgentMail({ send }: { send: (text: string) => Promise<boolean> }) {
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    if (await send(text)) {
+      setText("");
+      setOpen(false);
+    }
+    setBusy(false);
+  };
+  if (!open) return <Button size="lg" label="Urgent mail" onPress={() => setOpen(true)} testID="bot-panel-urgent" />;
+  return (
+    <>
+      <TextField label="What needs immediate attention?" value={text} onChangeText={setText} editable={!busy} testID="bot-urgent-input" />
+      <Button size="lg" label={busy ? "Sending…" : "Send urgent mail"} kind="quiet" disabled={busy || !text.trim()} onPress={() => void submit()} testID="bot-urgent-send" />
+      <TextLink label="Cancel" disabled={busy} onPress={() => setOpen(false)} />
+    </>
+  );
+}
+
 /** The box to write to the bot: mail, and it says so. */
 function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean; reach: "webhook" | "check" | "none"; onSend: (text: string) => Promise<void> }) {
   const styles = useThemedStyles(makeStyles);
@@ -370,7 +467,7 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
       ) : (
         <View style={styles.write}>
           <TextField label={`Mail ${bot.name}`} labelHidden size="sm" containerStyle={styles.flexField} value={text} onChangeText={setText} onSubmitEditing={go} accessibilityLabel={`Mail ${bot.name}`} placeholder={`Mail ${bot.name}…`} testID="bot-panel-input" />
-          <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={go} testID="bot-panel-send" />
+          <Button label="Send" kind="primary" size="lg" style={{ alignSelf: "center" }} onPress={go} testID="bot-panel-send" />
         </View>
       )}
       <Text variant="treeMeta" style={styles.muted} testID="bot-panel-mail-note">

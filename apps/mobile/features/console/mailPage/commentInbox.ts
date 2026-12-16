@@ -97,10 +97,12 @@ export function commentInboxAnswer(body: unknown): { items: CommentInboxItem[]; 
 }
 
 /** Agent Mail's one row of tabs. Today's views (Waiting, Bots, Areas, Notes) are pills under Mail. */
-export type InboxTab = "all" | "mail" | "comments" | "subscribed";
+export type InboxTab = "all" | "owed" | "mail" | "comments" | "subscribed";
 
 export const INBOX_TABS: readonly { readonly id: InboxTab; readonly label: string }[] = [
   { id: "all", label: "All" },
+  // What you and your team owe (SUPA-226, the unified inbox; `owedInbox.ts`).
+  { id: "owed", label: "Owed" },
   { id: "mail", label: "Mail" },
   { id: "comments", label: "Comments" },
   { id: "subscribed", label: "Subscribed" },
@@ -118,7 +120,7 @@ export function viaSubscription(item: Pick<CommentInboxItem, "reason">): boolean
 
 /** The items one tab lists, newest first: Mail lists none, Subscribed what following a doc or thread brought. */
 export function commentsFor(tab: InboxTab, items: readonly CommentInboxItem[]): CommentInboxItem[] {
-  if (tab === "mail") return [];
+  if (tab === "mail" || tab === "owed") return [];
   const kept = tab === "subscribed" ? items.filter((each) => each.reason === "subscribed" || each.reason === "following") : items;
   return [...kept].sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path));
 }

@@ -19,6 +19,7 @@ import { translateV2Params } from "../tools/v2/translate.js";
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_DEVELOPERS = 20;
+const BOT_RUNNER_CLIENT_ID = /^context_bot_runner_[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The named developers as `[{ userId, workspaceId }]`; any malformed entry makes the whole list nobody (fail closed). */
 export function stagingDevelopersOf(env) {
@@ -38,6 +39,17 @@ export function stagingDevelopersOf(env) {
 export function isStagingDeveloperSession(session, env) {
   if (session === null || typeof session !== "object") return false;
   return stagingDevelopersOf(env).some((dev) => session.actorUserId === dev.userId && session.workspaceId === dev.workspaceId);
+}
+
+/**
+ * Whether `session` is a bot-runner grant minted for a named staging developer's account (e.g. on `@supa`), allowed
+ * ONLY on `TexMcpStaging` `tools/list` so `tex_dev { on: "staging" }` can verify `doorOffersTexDev` without ever
+ * opening `@supa` for tool calls, batches or actions (SUPA-232).
+ */
+export function isStagingDeveloperBotToolsList(session, env) {
+  if (session === null || typeof session !== "object") return false;
+  if (typeof session.actorClientId !== "string" || !BOT_RUNNER_CLIENT_ID.test(session.actorClientId)) return false;
+  return stagingDevelopersOf(env).some((dev) => session.actorUserId === dev.userId);
 }
 
 /** Whether a texts session ask names a named developer's personal workspace. */

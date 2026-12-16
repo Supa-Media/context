@@ -6,3 +6,16 @@ export class WriteOpRefused extends Error {
     this.name = "WriteOpRefused";
   }
 }
+
+/**
+ * A batch op that stopped part way (`ws.write.moveMany`): thrown inside the op's transaction so every change the batch
+ * had made rolls back with it, and answered as `answer` (`serveWrites.js`), never as a 422: the batch was a write, one
+ * item of it was refused.
+ */
+export class WriteBatchStopped extends Error {
+  constructor(answer) {
+    super("the batch stopped");
+    this.name = "WriteBatchStopped";
+    this.answer = answer;
+  }
+}

@@ -65,8 +65,11 @@ test("transcript: Claude Code's stream gives the bot's words and its tools, neve
 test("transcript: every harness a Cloudflare run can start has a reader, and its source runs on its own in node", () => {
   for (const harness of botRunner.CLOUD_HARNESSES) {
     assert.equal(typeof EVENT_READERS[harness], "function", `${harness} has no transcript reader`);
-    const out = execFileSync("node", ["-e", readerOf(harness)], { input: STREAM }).toString();
-    assert.deepEqual(JSON.parse(out), claudeCodeEventsOf(STREAM));
+    const codex = harness === "codex";
+    const google = harness === "antigravity";
+    const input = google ? JSON.stringify({event:"result",result:{status:"SUCCESS",response:"Ready"}}) : codex ? JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Ready" } }) : STREAM;
+    const out = execFileSync("node", ["-e", readerOf(harness)], { input }).toString();
+    assert.deepEqual(JSON.parse(out), google || codex ? [{ who: "bot", helper: false, text: "Ready" }] : claudeCodeEventsOf(STREAM));
   }
   assert.equal(readerOf("grok"), null);
   // The reader comes in the environment and reads the run's own output file; nothing is an argument.
@@ -107,8 +110,9 @@ test("transcript: the run writes JSON lines, and the result's counts are read fr
   const [, , result] = resultCommand();
   assert.match(result, /out\.jsonl/);
   assert.match(result, /r\.type==="result"/);
-  // Still counts only: the result's text never leaves.
-  assert.equal(result.includes("o.result"), false);
+  // Still counts only: the result's text never leaves. Its one read is a usage-limit test that yields a boolean.
+  const reads = result.match(/o\.result[^,;]*/g) ?? [];
+  assert.deepEqual(reads, ['o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||undefined']);
 });
 
 test("transcript: a run's transcript is read and sent before its grant ends and its container goes", () => {
@@ -119,4 +123,20 @@ test("transcript: a run's transcript is read and sent before its grant ends and 
   const send = source.slice(source.indexOf("async transcript("), source.indexOf("async endRun("));
   assert.match(send, /"\/runner\/transcript"/);
   assert.match(send, /READER: reader/);
+});
+
+test("a screenshot command never leaves its one-time ticket in a transcript", () => {
+  const value = "example-ticket-12345";
+  const events = eventsOf(JSON.stringify([{ who: "bot", text: "curl -H 'X-Upload-Ticket: " + value + "'" }]));
+  assert.match(JSON.stringify(events), /redacted/);
+  assert.ok(!JSON.stringify(events).includes(value));
+});
+
+test("a quiet transcript reports measured overlap and distinguishes a pool failure from model or inbox failure", async () => {
+  const {transcriptMarkdown}=await import("../../../packages/shared/src/botTranscript.cjs");
+  const text=transcriptMarkdown({startedAt:1,endedAt:2,exit:75,diagnostics:{modelExit:0,poolFailed:true,
+    helpers:{limit:10,running:0,peak:7,started:13,failed:1,details:"private details"}}});
+  assert.match(text,/7 of 10 running together/);
+  assert.match(text,/helper supervisor/);
+  assert.doesNotMatch(text,/private details|model run failed|Inbox check/);
 });

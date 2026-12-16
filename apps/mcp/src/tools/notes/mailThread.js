@@ -20,8 +20,10 @@
  * refusal and the sender's next try are counted for the first-retry fix rate.
  */
 
+import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import threads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
+import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../../mail/botPairs.js";
 
 /**
  * New lines grouped by their thread, each group headed by the thread's id, name and how it stands, threads in the
@@ -51,8 +53,18 @@ export function byThread(lines, events, now = Date.now()) {
  */
 export const THREADS_ENFORCED = true;
 
-/** A note in a bot's or an area's mail folder: agent mail, where threads are required. */
-export const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$/;
+const { isProjectMailNote } = projectMail;
+/**
+ * A note directly in a `mail/` folder, or a direct conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234, or
+ * `inbox/mail/direct/bot-a--bot-b.md`, `mail/botPairs.js`).
+ */
+const FOLDER_OR_DIRECT = DIRECT_OR_FOLDER_NOTE;
+/**
+ * Agent mail, where threads are required and every agent line says what it used: a note directly in a `mail/` folder,
+ * a position conversation, or a project's own `mail.md` (`packages/shared/src/projectMail.cjs`). Kept as `{test}` so
+ * every reader of the old pattern reads the same.
+ */
+export const AGENT_MAIL_NOTE = Object.freeze({ test: (path) => typeof path === "string" && (FOLDER_OR_DIRECT.test(path) || isProjectMailNote(path)) });
 
 /** Whether `args.mail` is a thread close (`close: "t_8f2"`), as against a bot's won't-reply (`close: true`). */
 export const isThreadClose = (request) => request !== null && typeof request === "object" && typeof request.close === "string";

@@ -315,3 +315,21 @@ test("a key that is not one is refused before anything is written", { skip }, wi
   assert.match(sent.text, /mail\.key is a key you pick once/);
   assert.equal((await lines(w)).length, 0);
 }));
+
+test("a bound, directed escalation survives the MCP door, and a keyed retry consumes no second wake", { skip }, withBucket(async () => {
+  const w = await world();
+  const client = workspaceClient(w.env, PWID);
+  w.object.store.unifiedInbox = (bot) => bot === "builder";
+  await client.mail.bind({ grantId: "gClaude", bot: "lead", name: "Lead" });
+  await w.object.store.objects.put(KEY, "# Plan\n\n```mail\n- 2026-10-15T18:21:04.512Z builder (App) joined\n```\n");
+  const args = { path: PATH, mail: { kind: "ask", to: "builder", text: "Please investigate.", topic: "Health", urgent: true, reason: "offline", key: "event1" } };
+  const first = await rpc(w, "write_note", args);
+  assert.ok(!first.isError, first.text);
+  assert.doesNotMatch(first.text, /Urgent wake skipped/);
+  const second = await rpc(w, "write_note", args);
+  assert.match(second.text, /already sent/);
+  const rows = w.object.store.sql.exec("SELECT sender, recipient, stamp FROM ws_mail_urgency").toArray();
+  assert.deepEqual(rows.map(row => ({...row})), [{ sender: "lead", recipient: "builder", stamp: (await lines(w))[0].at }]);
+  const invalid = await client.mail.urgent({ path: PATH, sender: "lead", grantId: "unbound", to: "builder", at: new Date().toISOString(), reason: "offline", scope: "team" });
+  assert.equal(invalid.ok, false);
+}));

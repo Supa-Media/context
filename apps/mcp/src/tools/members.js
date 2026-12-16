@@ -75,7 +75,7 @@ function personLine(person, emails) {
   const name = typeof person.name === "string" && person.name !== "" ? JSON.stringify(person.name) : null;
   const ids = [person.handle ? `@${person.handle}` : null, emails ? (person.email ?? null) : null].filter(Boolean).join(", ");
   const role = person.owner ? "the owner" : person.role === "owner" ? "a co-owner" : roleWords(person.role);
-  return `- ${[name, ids].filter(Boolean).join(" ")}: ${role}${person.you ? " (this is the person)" : ""}`;
+  return `- ${[name, ids].filter(Boolean).join(" ")}: ${role}${person.you ? " (this is the person)" : ""}${person.userId ? ` · account ID ${person.userId}` : ""}`;
 }
 
 function listText(people, invitations, emails) {

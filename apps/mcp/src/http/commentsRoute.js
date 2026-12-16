@@ -4,21 +4,18 @@
  * items and counts an agent gets from `fetch { id: "comments:" }` (`tools/commentsList.js`). Under `/files/`, a first
  * segment no workspace can be called; the app addresses it as `/@<slug>/files/comments`.
  *
- * Body: `{workspaceId, filter?, follow?, read?, email?}`.
+ * Body: `{workspaceId, filter?, follow?}`.
  * - `filter`: `all` (default) | `comments` (the same: every comment item) | `subscribed` (subscribed and following
  *   items) | `mail` (no comment items, only the counts, for the page's mail tab).
  * - `follow: {path, mode, thread?}`: Subscribe (`subscribe`), Unsubscribe (`unsubscribe`), Mute (`mute`, with
  *   `thread`) or clear (`clear`) first, as `write { action: "comment", args: { action: "subscribe" | ... } }` does.
- * - `read: {path, thread?}`: the person opened these comments (one thread, or the note's); the comment email never
- *   mails what was read (`workspaceStore/commentEmail.js`). The app sends it when a thread is shown.
- * - `email: {enabled?, timeZone?}`: the person's own comment email in this workspace, turned on or off (`enabled`),
- *   with the device's IANA zone for the quiet hours; with neither, read back. Answered as `email: {enabled, timeZone}`.
+ * - `read` and `email`, from an app built before the comment email digest was removed (2026-12-16), are ignored.
  *
  * - `check: {path, names}` instead (no `follow`): who of `names` can't be mentioned in the note, as the app's @ list
  *   and Send say before a comment is written: `{served, found, cantOpen, unknown}` (`mentionCheck` below).
  *
  * Answer: `{served: true, items, counts: {total, unread, overdue}, subscriptions, followed?}`, or `{served: false}`
- * where the workspace's notes are not in their object yet, plus `read` (items marked) and `email` when asked. `subscriptions`: the paths of the notes the caller
+ * where the workspace's notes are not in their object yet. `subscriptions`: the paths of the notes the caller
  * subscribed to, for the note's bell. Each item: `{noteId, path, thread, quote, text, from, at, reason, unread,
  * overdue, via, textChanged, resolved, bot?}` (`workspaceStore/commentInbox.js`).
  *
@@ -95,22 +92,10 @@ export async function handleComments(request, store, session) {
     if (answer === null) return json({ served: false });
     followed = answer.found === true && answer.ok === true;
   }
-  let read;
-  if (body.read !== undefined) {
-    const answer = await store.objectComments.read(reader, body.read.path, body.read.thread ?? null);
-    if (answer === null) return json({ served: false });
-    read = answer.found === true ? Number(answer.read ?? 0) : 0;
-  }
-  let email;
-  if (body.email !== undefined) {
-    const answer = await store.objectComments.email(reader, body.email);
-    if (answer === null) return json({ served: false });
-    email = answer.ok === true ? { enabled: answer.enabled === true, timeZone: answer.timeZone ?? null } : { error: "not_changed" };
-  }
   const filter = body.filter ?? "all";
   const answer = await store.objectComments.inbox(reader, FILTERS[filter]);
   if (answer === null) return json({ served: false });
-  return json({ served: true, items: filter === "mail" ? [] : answer.items, counts: answer.counts, subscriptions: answer.subscriptions ?? [], ...(followed === undefined ? {} : { followed }), ...(read === undefined ? {} : { read }), ...(email === undefined ? {} : { email }) });
+  return json({ served: true, items: filter === "mail" ? [] : answer.items, counts: answer.counts, subscriptions: answer.subscriptions ?? [], ...(followed === undefined ? {} : { followed }) });
 }
 
 /**

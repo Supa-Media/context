@@ -78,6 +78,13 @@ export const SERVER_TREE_FLOOR_MS = 15_000;
  * walk per hint of a busy workspace would read its whole tree every second.
  */
 export const NODES_TREE_FLOOR_MS = 10_000;
+/**
+ * The least time between two walks a browser tab makes only because the tree signal said something changed
+ * (`RefreshRequest.background`): the folders on screen are live already, so this walk keeps Home, pins and recents
+ * current, and on a workspace bots write to all day it would otherwise re-read the whole tree every ten seconds.
+ * Opening a context still walks at once.
+ */
+export const TREE_SIGNAL_FLOOR_MS = 5 * 60 * 1000;
 /** Fifty notes, up to four megabytes. */
 export const READ_TIMEOUT_MS = 60_000;
 
@@ -88,6 +95,12 @@ export interface MirrorActions {
     source?: "tree";
   }) => Promise<ManifestPage & { source?: "tree" | "bucket" | "nodes" }>;
   readNotes: (args: { workspaceId: string; paths: string[]; plain?: boolean }) => Promise<{ results: BatchRead[] }>;
+  /**
+   * A browser tab's tree page from the workspace's object, through the gateway
+   * (`gatewayTree.ts`); `null` hands the page to `syncManifest`. Absent: every
+   * tab walks the control plane.
+   */
+  gatewayTree?: (args: { workspaceId: string; cursor?: string }) => Promise<ManifestPage | null>;
   /** What changed since a cursor; absent, every sync walks the whole tree. */
   syncTreeChanges?: (args: {
     workspaceId: string;
@@ -352,6 +365,9 @@ export function useMirrorSync(options: {
   const refreshing = useRef(new Map<string, boolean>());
   const walkedAt = useRef(new Map<string, number>());
   const walkedFrom = useRef(new Map<string, string | undefined>());
+  // Contexts somebody asked to see now, and how to wake a tab walk held for the tree signal's floor.
+  const wantedNow = useRef(new Set<string>());
+  const wakeHeld = useRef(new Map<string, () => void>());
   const runRefresh = useCallback((workspaceId: string, walk: () => Promise<void>) => {
     const inFlight = refreshing.current;
     if (inFlight.has(workspaceId)) {
@@ -376,9 +392,17 @@ export function useMirrorSync(options: {
         epoch,
         mine: () => epoch === currentEpoch(),
         now: () => Date.now(),
-        // The Convex tree's rows (`lib/nodes/treeReads.ts`), never the bucket;
-        // the answer says where it came from, and that sets how soon to walk again.
+        // The workspace's object first, through the gateway (`gatewayTree.ts`):
+        // one call judged there, not the control plane reading it a thousand
+        // rows at a time (@supa, 2026-12-16). Then the Convex tree's rows
+        // (`lib/nodes/treeReads.ts`), never the bucket; the answer says where
+        // it came from, and that sets how soon to walk again.
         manifest: async (workspaceId, cursor) => {
+          const fromObject = await actionsRef.current.gatewayTree?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }) }).catch(() => null);
+          if (fromObject != null) {
+            walkedFrom.current.set(workspaceId, "nodes");
+            return fromObject;
+          }
           const page = await withTimeout(
             actionsRef.current.syncManifest({
               workspaceId,
@@ -396,8 +420,13 @@ export function useMirrorSync(options: {
   );
   useEffect(
     () =>
-      onMirrorRefreshRequest((workspaceId) => {
+      onMirrorRefreshRequest((workspaceId, request) => {
         focused.current = workspaceId;
+        // A request somebody is waiting on wakes a tab walk held back for the tree signal's floor.
+        if (request.background !== true) {
+          wantedNow.current.add(workspaceId);
+          wakeHeld.current.get(workspaceId)?.();
+        }
         if (reachabilityRef.current !== "online") return;
         if (epochRef.current !== currentEpoch()) return;
         const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
@@ -414,10 +443,25 @@ export function useMirrorSync(options: {
           runRefresh(workspaceId, async () => {
             // A busy workspace signals every few seconds; one walk of its
             // bucket per `SERVER_TREE_FLOOR_MS` is live enough and spares it.
-            const from = walkedFrom.current.get(workspaceId);
-            const floor = from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
-            const wait = (walkedAt.current.get(workspaceId) ?? -Infinity) + floor - Date.now();
-            if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+            // Only the tree signal asking: the folders on screen are live, so wait the longer floor, unless somebody
+            // asks meanwhile (`wakeHeld`), and then the usual one.
+            for (;;) {
+              const from = walkedFrom.current.get(workspaceId);
+              const now = wantedNow.current.has(workspaceId);
+              const floor = !now ? TREE_SIGNAL_FLOOR_MS : from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
+              const wait = (walkedAt.current.get(workspaceId) ?? -Infinity) + floor - Date.now();
+              if (wait <= 0) break;
+              const woken = await new Promise<boolean>((resolve) => {
+                const timer = setTimeout(() => resolve(false), wait);
+                wakeHeld.current.set(workspaceId, () => {
+                  clearTimeout(timer);
+                  resolve(true);
+                });
+              });
+              wakeHeld.current.delete(workspaceId);
+              if (!woken) break;
+            }
+            wantedNow.current.delete(workspaceId);
             walkedAt.current.set(workspaceId, Date.now());
             const deps = serverDeps();
             await walkServerTree({

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { castActors, setCastPace, splitWebsiteCast, type CastPaceName } from "@context/shared";
 import type { PresenceMember } from "../console/presence/protocol";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
-import { radii, space } from "../design/tokens";
+import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { castTimeLabel } from "../home/cast/castTimeline";
-import { castColors } from "../home/cast/castRun";
 import { castPreviewFragment } from "../home/castPreview";
 import { pagesByName, useScenePages, type ReadScenePage } from "./scenePages";
 import { useSceneEmoji, type LoadEmoji } from "./sceneEmoji";
 import { stripFrontmatter } from "../share/markdown";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { STUDIO_FRAMES, studioFrame, type StudioFrameId } from "./studioFrames";
 import { studioScript } from "./studioScript";
 import { StudioRecord } from "./StudioRecord";
@@ -128,15 +128,19 @@ export function CastStudio({
     if (ours.current !== null && draft === ours.current) player.hold();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per version of the note
   }, [draft]);
-  const memberColors = useMemo(() => castColors(splitWebsiteCast(stripFrontmatter(draft)).steps), [draft]);
   const emoji = useSceneEmoji([scene, ...pages.map((page) => page.markdown)], loadEmoji);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new page is what reads a new draft
   const src = useMemo(() => `/#${castPreviewFragment(scene, title, pages, emoji)}`, [player.stageKey, title, pages, emoji]);
   const total = script.timeline.total;
 
+  // Focus lands on the studio itself when it opens, not on "Back to note", so no focus ring shows until Tab is pressed.
+  const ground = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS === "web") (ground.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+  }, []);
   return (
     <Modal visible animationType="none" onRequestClose={recording ? () => setRecording(false) : onClose}>
-      <View style={styles.ground} testID="cast-studio">
+      <View ref={ground} style={styles.ground} tabIndex={-1} testID="cast-studio">
         <View style={styles.top}>
           <View style={styles.topSide}>
             <Pressable
@@ -163,42 +167,31 @@ export function CastStudio({
             </View>
           </View>
           {fullHeader ? (
-            <View style={styles.frames} accessibilityRole="radiogroup" aria-label="Frame">
-              {STUDIO_FRAMES.map((one) => {
-                const on = one.id === frameId;
-                return (
-                  <Pressable
-                    key={one.id}
-                    onPress={() => setFrameId(one.id)}
-                    accessibilityRole="radio"
-                    aria-checked={on}
-                    style={[styles.frameButton, on ? styles.frameOn : null]}
-                    testID={`studio-frame-${one.id}`}
-                  >
-                    <View style={[styles.frameGlyph, { aspectRatio: one.width / one.height }, on ? styles.frameGlyphOn : null]} />
-                    <Text variant="rowSub" style={on ? styles.frameTextOn : styles.muted}>
-                      {one.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ViewSwitch
+              options={STUDIO_FRAMES.map((one) => ({
+                value: one.id,
+                label: one.label,
+                leading: <View style={[styles.frameGlyph, { aspectRatio: one.width / one.height }, one.id === frameId ? styles.frameGlyphOn : null]} />,
+              }))}
+              value={frameId}
+              onChange={setFrameId}
+              label="Frame"
+              role="radiogroup"
+              optionTestID={(id) => `studio-frame-${id}`}
+              minOptionHeight={38}
+            />
           ) : null}
           <View style={[styles.topSide, styles.topEnd, fullHeader ? null : styles.topEndNarrow]}>
             {fullHeader ? <StudioPace pace={script.pace} onChange={choosePace} /> : null}
             {fullHeader ? (
-              <Pressable
+              <Button
+                label={soundsOpen ? "Hide sounds" : "Sounds"}
+                kind="quiet"
                 onPress={() => setSoundsOpen((open) => !open)}
-                accessibilityRole="button"
-                aria-pressed={soundsOpen}
-                style={[styles.frameButton, styles.soundsButton, soundsOpen ? styles.frameOn : null]}
+                leading={<Icon name="speaker" size={16} />}
+                style={styles.sounds}
                 testID="studio-sounds-toggle"
-              >
-                <Icon name="speaker" size={16} />
-                <Text variant="rowSub" style={soundsOpen ? styles.frameTextOn : styles.muted}>
-                  Sounds
-                </Text>
-              </Pressable>
+              />
             ) : (
               <StudioMoreMenu
                 frameId={frameId}
@@ -224,7 +217,6 @@ export function CastStudio({
             <StudioScriptRail
               rows={script.rows}
               current={player.current}
-              colors={memberColors}
               problems={script.problems}
               onJump={player.jump}
               cast={cast}
@@ -262,7 +254,7 @@ export function CastStudio({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    ground: { flex: 1, backgroundColor: colors.ground },
+    ground: { flex: 1, backgroundColor: colors.ground, outlineStyle: "none" } as never,
     top: {
       height: 60,
       flexDirection: "row",
@@ -280,13 +272,9 @@ const makeStyles = (colors: Colors) =>
     back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, minWidth: 44, paddingRight: space.x2 },
     titleBox: { minWidth: 0, flexShrink: 1 },
     muted: { color: colors.muted },
-    frames: { flexDirection: "row", gap: 2, padding: 3, borderRadius: radii.xl, backgroundColor: colors.chipFill },
-    frameButton: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 38, paddingHorizontal: space.x3, borderRadius: radii.lg },
-    soundsButton: { backgroundColor: colors.chipFill },
-    frameOn: { backgroundColor: colors.rowSelected },
+    sounds: { alignSelf: "center" },
     frameGlyph: { height: 14, maxWidth: 20, borderWidth: 1.4, borderColor: colors.muted, borderRadius: 2 },
     frameGlyphOn: { borderColor: colors.text },
-    frameTextOn: { color: colors.text, fontWeight: "600" },
     recordDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.crit },
     body: { flex: 1, flexDirection: "row", minHeight: 0 },
     main: { flex: 1, minWidth: 0, paddingTop: space.x5, paddingHorizontal: space.x5, backgroundColor: colors.chromeSurface },

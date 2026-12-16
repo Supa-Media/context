@@ -7,11 +7,14 @@
  */
 
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { sendCodex } from "./codexTransport.js";
 import { allowFetch, injectFetch } from "./egressPlan.js";
 
 export class InjectSecrets extends WorkerEntrypoint {
   fetch(request) {
-    return injectFetch(request, this.ctx.props);
+    const props = this.ctx.props;
+    return injectFetch(request, props, props.codexAccount && props.host === "chatgpt.com"
+      ? (authorized) => sendCodex(this.env, authorized) : fetch);
   }
 }
 

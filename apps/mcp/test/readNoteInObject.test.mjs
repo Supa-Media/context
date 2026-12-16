@@ -112,7 +112,7 @@ async function world({ body = "# Plan\n\nFirst words.\n", edited = true, rowKey 
   const longClient = { bodies: side.client.bodies };
   side.calls.length = 0;
   logged.length = 0;
-  return { ...side, bucket, settle, logged, store: layered(routed), long: layered(route(longClient)) };
+  return { ...side, objectStore: side.store, bucket, settle, logged, store: layered(routed), long: layered(route(longClient)) };
 }
 
 const ops = (calls) => calls.map((call) => call.op);
@@ -141,6 +141,42 @@ test("a note nobody edited together is its Markdown, in one call, with the Markd
   assert.doesNotMatch(fast.content[0].text, /document_id:/);
   assert.deepEqual(ops(calls).filter((op) => op !== "head"), ["ws.collab.read"]);
   assert.equal((await read(long)).content[0].text, fast.content[0].text);
+});
+
+test("an object collaboration read reuses the decoded Markdown while its live etag matches", async () => {
+  const { objectStore } = await world();
+  const { objects } = objectStore;
+  const get = objects.get.bind(objects);
+  let bodyReads = 0;
+  objects.get = (key, options) => {
+    if (key === KEY) bodyReads += 1;
+    return get(key, options);
+  };
+  const answer = await serveCollabRead(objectStore, { path: PATH, key: KEY, noteId: NOTE_ID });
+  assert.equal(answer.collaboration.text, "# Plan\n\nSecond words.\n");
+  assert.equal(answer.markdown.text, answer.collaboration.text);
+  assert.equal(bodyReads, 1);
+  assert.deepEqual(answer.writes, []);
+});
+
+test("an object collaboration read still repairs Markdown that changes during the engine read", async () => {
+  const { objectStore } = await world();
+  const { objects } = objectStore;
+  const get = objects.get.bind(objects);
+  let changed;
+  objects.get = (key, options) => {
+    const found = get(key, options);
+    if (!changed && key.startsWith(`${COLLAB}v1/documents/`)) {
+      changed = objects.put(KEY, "# Plan\n\nOutside edits\n");
+    }
+    return found;
+  };
+  const answer = await serveCollabRead(objectStore, { path: PATH, key: KEY, noteId: NOTE_ID });
+  assert.ok(changed, "the external write ran during the read");
+  assert.notEqual((await changed).etag, answer.markdown.etag);
+  assert.equal(answer.collaboration.text, "# Plan\n\nSecond words.\n");
+  assert.equal(answer.markdown.text, answer.collaboration.text);
+  assert.equal(answer.writes.find((write) => write.key === KEY)?.etag, answer.markdown.etag);
 });
 
 test("a path read serves the live row in one call, and a call naming another note is refused", async () => {

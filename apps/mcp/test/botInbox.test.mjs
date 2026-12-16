@@ -628,3 +628,39 @@ test("counts say when the oldest unread item arrived, and leave it out once ever
   assert.equal(inbox.counts()[0].unread, 0);
   assert.equal("unreadSince" in inbox.counts()[0], false);
 });
+
+// Dec 13, 5:35 AM ET: with every unread ask counted, Steve Jobs, Tex Worker, Urkel, Workhorse and Bug Basher all read
+// offline on asks from days ago that their runs had already been woken for. Only mail since its last check-in counts.
+// Sabotage: drop the `at > last` test in `counts` → this fails.
+test("unreadSince leaves out mail that arrived before the bot's last check-in, read or not", () => {
+  const T = Date.parse("2026-12-13T10:00:00.000Z");
+  const sql = durableSql();
+  const inbox = botInbox(sql, { now: () => T });
+  const note = `${AREA}/mail/kim.md`;
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 3 * 24 * 3600_000, addressed: "one", thread: "t_old1" });
+  inbox.seen("grok-bot", T - 3600_000);
+  assert.equal(inbox.counts()[0].unread, 1, "still unread");
+  assert.equal("unreadSince" in inbox.counts()[0], false, "but a run was woken for it");
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 600_000, addressed: "one", thread: "t_new1" });
+  assert.equal(inbox.counts()[0].unreadSince, T - 600_000);
+});
+
+test("runner work check through MCP session yields one JSON block and a stable refresh", async () => {
+  const { callToolForSession } = await import("../src/tools/session.js");
+  const items = [{ kind: "routine", note: ROUTINE, at: 120 }];
+  const asked = [];
+  const store = orientStore(async (bot, options) => (asked.push({ bot, options }), { items, cursor: 31, previousAt: null }));
+  store.get = async (key) => (key === PRIVACY_KEY ? { [PRE_PARSED_RULES]: { rules: RULES, overrides: new PrivacyOverrides() }, etag: "e" } : null);
+  const read = async (extra) => {
+    const params = { name: "orient", arguments: { for: "muse", check: true, work: true, ...extra } };
+    const result = await callToolForSession(params, store, { scope: "team", workspaceId: "ws-test" }, { appLinks: true });
+    assert.equal(result.content.length, 1);
+    assert.notEqual(result.isError, true, text(result));
+    return JSON.parse(text(result));
+  };
+  const { tasks, snapshot, cursor } = await read({});
+  assert.equal(tasks[0].kind, "routine");
+  assert.equal((await read({ cursor, workSnapshot: snapshot })).unchanged, true);
+  assert.equal(asked[1].options.work, true);
+  assert.equal(asked[1].options.after, 31);
+});

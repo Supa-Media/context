@@ -24,8 +24,19 @@
 
 type Listener = (workspaceId: string) => void;
 
+/**
+ * A refresh asked for because something somewhere changed (the tree signal), not because somebody is looking: a
+ * browser tab's folders on screen are live already, so such a walk only keeps Home, pins and recents current, and
+ * is held to `TREE_SIGNAL_FLOOR_MS` (`useMirrorSync.ts`). On 2026-12-16 every open @supa tab re-walked the whole
+ * tree every ten seconds as bots wrote, and the workspace object spent most of its time answering those walks.
+ */
+export interface RefreshRequest {
+  background?: boolean;
+}
+type RefreshListener = (workspaceId: string, request: RefreshRequest) => void;
+
 const listed = new Set<Listener>();
-const requested = new Set<Listener>();
+const requested = new Set<RefreshListener>();
 const notes = new Set<Listener>();
 const folders = new Set<(workspaceId: string, folder: string) => void>();
 
@@ -49,9 +60,9 @@ export function onMirrorNotesChanged(listener: Listener): () => void {
 
 let lastRequested: string | null = null;
 
-export function requestMirrorRefresh(workspaceId: string): void {
+export function requestMirrorRefresh(workspaceId: string, request: RefreshRequest = {}): void {
   lastRequested = workspaceId;
-  for (const listener of [...requested]) listener(workspaceId);
+  for (const listener of [...requested]) listener(workspaceId, request);
 }
 
 /**
@@ -63,7 +74,7 @@ export function lastMirrorRefreshRequest(): string | null {
   return lastRequested;
 }
 
-export function onMirrorRefreshRequest(listener: Listener): () => void {
+export function onMirrorRefreshRequest(listener: RefreshListener): () => void {
   requested.add(listener);
   return () => requested.delete(listener);
 }

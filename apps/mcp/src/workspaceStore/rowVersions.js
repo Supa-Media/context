@@ -21,13 +21,16 @@ export const RESTAMP_LIMIT = 500;
  * Re-stamp up to `limit` drifted rows. Returns how many changed. Never throws: a listing still answers.
  * @param {{exec: (query: string, ...args: unknown[]) => {toArray: () => Array<Record<string, unknown>>}}} sql
  * @param {{originate: (change: {id: string, fields: object}, now: number) => unknown}} rows
+ * @param {number} now
+ * @param {{limit?: number, objectsTable?: string, paths?: string[]}} options
  */
-export function restampRowVersions(sql, rows, now = Date.now(), { limit = RESTAMP_LIMIT, objectsTable = "objects" } = {}) {
+export function restampRowVersions(sql, rows, now = Date.now(), { limit = RESTAMP_LIMIT, objectsTable = "objects", paths } = {}) {
   try {
     const drifted = sql
       .exec(
         `SELECT r.id AS id, o.etag AS etag FROM ws_rows r JOIN ${objectsTable} o ON o.key = r.storage_key
-          WHERE r.gone = 0 AND r.kind = 'file' AND (r.etag IS NULL OR r.etag != o.etag) LIMIT ?`,
+          WHERE ${paths ? "r.path IN (SELECT value FROM json_each(?)) AND" : ""} r.gone = 0 AND r.kind = 'file' AND (r.etag IS NULL OR r.etag != o.etag) LIMIT ?`,
+        ...(paths ? [JSON.stringify(paths)] : []),
         limit,
       )
       .toArray();

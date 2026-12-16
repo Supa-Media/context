@@ -13,6 +13,11 @@ the pull request closes. Why it is built this way is in
 [preview-environments](./decisions/testing/preview-environments.md); this page
 is the catalog of how it differs from production.
 
+Project authority is enabled for every workspace in the preview gateway. Use
+the seeded Lumio workspace to check its roles. Alpha owns it, Beta edits it,
+and Gamma is a member. Test workspace isolation with Gamma, who can access
+Lumio and has no membership in Maison Solenne.
+
 Last checked 2026-11-20 (the Tex Worker's source, 2026-11-29) against the live account, the deploy and cleanup logs,
 and the code. "Checked on every preview" means the deploy's smoke test
 (`packages/sandbox/src/smoke.mjs`) proves it each push.
@@ -53,7 +58,9 @@ A preview is the quick way to iterate on a code change: open the pull request as
    preview chat** (`.github/workflows/lab-preview-chat.yml`) on main, which
    signs `alpha` in on this preview and carries each call to its texting
    Worker and back (`packages/sandbox/src/lab-bridge.mjs`; about a minute to
-   start, stops after twenty minutes unused).
+   start, stops after twenty minutes unused). The console sign-in counts as a
+   Tex developer only on an isolated preview (`labWho.ts`, Context #765): on main
+   and staging it stays refused, so a preview needs a branch that contains #765.
 2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
    Cloudflare Access with your supa.media account, and pick a persona
    (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same
@@ -134,6 +141,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Search by meaning (the workspace object's index, Workers AI embeddings) | Checked on every preview |
 | Web search, maps | Same keys as staging |
 | Kept out of search: the router on a preview (`*.workers.dev`, `*.preview.context.lc`) and on staging answers `/robots.txt` with `Disallow: /` and puts `X-Robots-Tag: noindex` on every answer | `infra/router/src/icons.ts` `isNonProductionHost`, held by `icons.test.ts` |
+| Room for a new preview: a first deploy needs about 20 free Durable Object namespaces above 20 kept for production and staging, or it stops before any Worker deploys | `packages/sandbox/src/namespaces.mjs check`; the sweep logs the count (`namespaces.mjs count`) |
 | Teardown: Workers, Workflows, Durable Objects, Convex deployment, emptied buckets, search databases, indexes and scoped R2 tokens, each checked gone | `packages/sandbox/src/teardown.mjs` `verifyGone`; a leftover fails the cleanup run |
 | A pull request that merges while its preview deploys is not torn down under that run: the cleanup sweep skips a closed pull request whose deploy run is still going, and that run's last step deletes the preview, even when cancelled. Deleting its Workers mid-run failed the run on a service binding (Cloudflare code 10143). A run that finds its pull request closed (before the first Worker, and again before the seed) skips the rest of the deploy and ends green | `packages/sandbox/src/cleanup.mjs` `deployingPullRequests`; `packages/sandbox/src/still-open.mjs`; the daily sweep is the backstop |
 

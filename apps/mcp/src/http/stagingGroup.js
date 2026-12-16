@@ -69,3 +69,39 @@ export function stagingGroupCheckFailed(session, env) {
 export function logStagingGroup(admitted, door = "gateway") {
   console.log(JSON.stringify({ event: "staging_gateway_group", door: door === "tex_mcp" ? "tex_mcp" : "gateway", outcome: admitted ? "admitted" : "refused" }));
 }
+
+/**
+ * Which check a Lab test chat's group grant fails on `TexMcpStaging`, or null when it passes (Dev, 2026-12-14: "Yes,
+ * Lab test grants only"). A named staging developer's test text in one of their own group chats runs on staging Tex as
+ * it does on production's Lab, and only that: it passes only when every one of these holds, and anything unreadable
+ * refuses.
+ *
+ *  - the grant acts as a named staging developer (`stagingDevelopers.js`), and the list holds at most two entries;
+ *  - the control plane says it is that developer's Lab group grant on a chat they are in, and names the chat's home
+ *    (`texLabChat`, `apps/convex/.../lib/stagingChat.ts` `labChatHomeFor`), so a real turn's group grant is refused;
+ *  - every row it reaches is that home, exactly once, and its setup row, if any, is that same home: no shared
+ *    workspace the chat reaches, no other chat's home, no developer's own workspace.
+ *
+ * The door then holds it to reads (`texMcpReadOnly.js`, `session.stagingLabGroup`): a Lab test turn's writes are kept
+ * in its test chat, never sent here.
+ */
+export function stagingLabGroupCheckFailed(session, env) {
+  try {
+    if (!isGroupSession(session)) return "not_group";
+    const developers = stagingDevelopersOf(env);
+    if (developers.length === 0) return "no_developers";
+    if (developers.length > MAX_DEVELOPERS) return "developer_list_wide";
+    if (!developers.some((dev) => dev.userId === session.actorUserId)) return "not_developer";
+    const lab = session.texLabChat;
+    if (typeof session.texChatId !== "string" || lab === null || typeof lab !== "object") return "not_lab_chat";
+    if (typeof lab.workspaceId !== "string" || typeof lab.chatHome !== "string") return "not_lab_chat";
+    const home = (row) => row?.homeOnly === true && row.workspaceId === lab.workspaceId && row.chatHome === lab.chatHome;
+    const reached = session.workspaces;
+    if (!Array.isArray(reached) || reached.length !== 1 || !home(reached[0])) return "reaches_other_workspaces";
+    const setup = session.setupReach;
+    if (setup !== null && setup !== undefined && !home(setup)) return "reaches_other_workspaces";
+    return null;
+  } catch {
+    return "unreadable";
+  }
+}

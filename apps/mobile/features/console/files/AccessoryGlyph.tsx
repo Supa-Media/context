@@ -78,6 +78,19 @@ const MIC: readonly Stroke[] = [
   [[50, 76], [50, 90]],
 ];
 
+/** The org chart's rail button: one seat over a bus with three under it, the chart's own shape. */
+const ORG: readonly Stroke[] = [
+  [[36, 14], [64, 14], [64, 32], [36, 32], [36, 12]],
+  [[50, 32], [50, 48]],
+  [[20, 48], [80, 48]],
+  [[20, 48], [20, 62]],
+  [[50, 48], [50, 62]],
+  [[80, 48], [80, 62]],
+  [[10, 62], [30, 62], [30, 80], [10, 80], [10, 60]],
+  [[40, 62], [60, 62], [60, 80], [40, 80], [40, 60]],
+  [[70, 62], [90, 62], [90, 80], [70, 80], [70, 60]],
+];
+
 const GLYPHS = {
   checklist: ICONS.checklist!,
   bullets: BULLETS,
@@ -85,6 +98,7 @@ const GLYPHS = {
   search: ICONS.search!,
   calendar: CALENDAR,
   people: ICONS.people!,
+  org: ORG,
   page: ICONS.page!,
   key: ICONS.key!,
   links: LINKS,

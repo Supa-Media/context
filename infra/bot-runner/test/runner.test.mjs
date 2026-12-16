@@ -205,7 +205,7 @@ test("a check that finds no mail stays free: no container starts for an empty qu
   assert.ok(idle < start.indexOf("this.gateway("), "and before the gateway is asked for a run");
   // The window the card set is the one the poll re-arms with when a run leaves mail behind.
   const poll = source.slice(source.indexOf("  async poll() {"), source.indexOf("  async endRun("));
-  assert.match(poll, /setAlarm\(Date\.now\(\) \+ \(await this\.read\("batchMs", BATCH_MS\)\)\)/);
+  assert.match(poll, /queuedAt \+ await this.read\("batchMs", BATCH_MS\)/);
 });
 
 test("github: commits are by the bot, gh starts with a placeholder token, and the run's secrets never reach the container's environment", async () => {
@@ -246,4 +246,26 @@ test("github: the image has gh, in a block of its own", async () => {
   assert.match(dockerfile, /apt-get install -y --no-install-recommends gh/);
   // Root installs it, before the bot's user takes over.
   assert.ok(dockerfile.indexOf("install -y --no-install-recommends gh") < dockerfile.indexOf("USER bot"));
+});
+
+test("every bot prompt says pushes work through the App, and to try a step before calling it blocked", async () => {
+  const { GITHUB_ACCESS, TRY_FIRST } = await import("../src/prompts.js");
+  const prompts = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
+    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+    JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
+  ];
+  for (const prompt of prompts) {
+    assert.ok(prompt.includes(GITHUB_ACCESS));
+    assert.match(prompt, /permissions all false/);
+    assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
+  }
+});
+
+test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
+  for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
+    assert.match(prompt, /Move a lifecycle step only by updating its own row/);
+    assert.match(prompt, /pull request link for the code step/);
+  }
 });

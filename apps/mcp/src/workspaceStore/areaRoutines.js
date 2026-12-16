@@ -34,6 +34,7 @@ import { membersOf } from "./mailRedeliver.js";
 import { botInbox } from "./botInbox.js";
 import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
+import { cutOverOf } from "./cutOver.js";
 import { botHandover } from "./botHandover.js";
 
 const { cardMailName } = botFolders;
@@ -93,16 +94,16 @@ function propsOf(json) {
  * routine to the control plane, `{type: "routine", bot, area, note, from}`; `arm()` re-arms the object's one alarm.
  *
  * @param {any} sql
- * @param {{rows: any, objects: any, facts: any, tell: (message: object) => void, findAreasRoot: () => string|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number}} deps
+ * @param {{rows: any, objects: any, facts: any, tell: (message: object) => void, managed?: (bot: string) => boolean, signal?: (message: object) => any, findAreasRoot: () => string|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRoot, seats = () => undefined, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, signal, findAreasRoot, seats = () => undefined, orgCore = () => false, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addDeliveryColumns(sql);
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
   let directory = null;
-  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, rows, arm, now, isMember: (row) => memberOfNote(row) });
-  const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, arm, now });
+  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, arm, now, isMember: (row) => memberOfNote(row) });
+  const inbox = withAskStates(botInbox(sql, { rows, now, directory: () => directory, orgCore }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
 
@@ -141,7 +142,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now });
+  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });

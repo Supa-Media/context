@@ -26,6 +26,7 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
+import { depthOf, withinDepth } from "../workspaceStore/manifest.js";
 
 export const FOLDER_NOTES_PATH = "/files/folder-notes";
 
@@ -48,7 +49,7 @@ export function propsAsking(store) {
 
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
-const FIELDS = new Set(["folder", "subfolders", "cursor"]);
+const FIELDS = new Set(["folder", "subfolders", "cursor", "depth"]);
 
 const notServed = () => json({ error: "not_object" }, 409);
 
@@ -74,10 +75,11 @@ function folderOf(raw) {
   return folder;
 }
 
-function inFolder(path, prefix, subfolders) {
+function inFolder(path, prefix, subfolders, depth) {
   if (!path.startsWith(prefix) || !path.endsWith(".md")) return false;
   const rest = path.slice(prefix.length);
   if (rest.split("/").some((segment) => segment.startsWith("."))) return false;
+  if (depth !== null) return withinDepth(rest, depth);
   return subfolders || !rest.includes("/");
 }
 
@@ -100,6 +102,11 @@ export async function handleFolderNotes(request, store, session) {
   const cursor = body.cursor === undefined || body.cursor === null ? null : body.cursor;
   if (cursor !== null && (typeof cursor !== "string" || cursor.length > MAX_PATH || cursor.includes("\0"))) return json({ error: "invalid_request" }, 400);
   const subfolders = body.subfolders === true;
+  // `depth`: only the levels a folder page draws (`manifest.js` `withinDepth`), its subfolders' front notes included.
+  const depth = depthOf(body.depth);
+  if (depth === undefined) return json({ error: "invalid_request" }, 400);
+  // The object lists only what this answer keeps: one level for a folder without its subfolders, never the subtree.
+  const listDepth = depth ?? (subfolders ? null : 1);
 
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.rows?.manifest !== "function" || typeof reader.client.facts !== "function") return notServed();
@@ -107,7 +114,7 @@ export async function handleFolderNotes(request, store, session) {
 
   const [privacy, listing] = await Promise.all([
     loadPrivacyState(store),
-    client.rows.manifest({ folder, ...(cursor === null ? {} : { cursor }), ...judged }).catch(() => null),
+    client.rows.manifest({ folder, ...(cursor === null ? {} : { cursor }), ...(listDepth === null ? {} : { depth: listDepth }), ...judged }).catch(() => null),
   ]);
   if (privacy.error) return json({ error: "unavailable" }, 503);
   if (listing === null) return json({ error: "unavailable" }, 503);
@@ -122,7 +129,7 @@ export async function handleFolderNotes(request, store, session) {
   const next = !more ? null : listing.entries.length > FOLDER_PAGE_NOTES ? page[page.length - 1].path : listing.cursor;
   const visible = page.filter(
     (entry) =>
-      entry && typeof entry.path === "string" && inFolder(entry.path, prefix, subfolders) && canSee(entry.path, session.scope, rules, overrides, names),
+      entry && typeof entry.path === "string" && inFolder(entry.path, prefix, subfolders, depth) && canSee(entry.path, session.scope, rules, overrides, names),
   );
 
   const paths = visible.map((entry) => entry.path);

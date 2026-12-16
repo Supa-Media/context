@@ -29,7 +29,7 @@ export interface ServerListIO {
    * One page of the folder's notes with their front matter already parsed.
    * `available: false` where the server cannot answer yet.
    */
-  folderNotes(folder: string, subfolders: boolean, cursor: string | undefined): Promise<FolderNotesPage>;
+  folderNotes(folder: string, subfolders: boolean, cursor: string | undefined, depth?: number): Promise<FolderNotesPage>;
 }
 
 export interface FolderNotesPage {
@@ -49,12 +49,12 @@ const MAX_TABLE_PAGES = 50;
  * filled in by reading the notes. A failure to answer at all is thrown, so
  * the caller can fall back to the device's copy.
  */
-export async function tableListNotes(io: ServerListIO, folder: string, subfolders: boolean): Promise<ListSource> {
+export async function tableListNotes(io: ServerListIO, folder: string, subfolders: boolean, depth?: number): Promise<ListSource> {
   const notes: ListNote[] = [];
   const missing: string[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_TABLE_PAGES; page += 1) {
-    const answer = await io.folderNotes(folder, subfolders, cursor);
+    const answer = await io.folderNotes(folder, subfolders, cursor, depth);
     if (!answer.available) return { notes: [], complete: false };
     for (const row of answer.notes) {
       const parsed = JSON.parse(row.props) as {
@@ -112,4 +112,17 @@ export async function serverFrontNotes(io: Pick<ServerListIO, "readNotes">, fold
     }
   }
   return notes;
+}
+
+/**
+ * Whether `path` is within `depth` levels of `folder`, or a front note one level further (the gateway's
+ * `workspaceStore/manifest.js` `withinDepth`): what a folder page's level listing holds, wherever it was read.
+ */
+export function withinDepth(folder: string, path: string, depth: number): boolean {
+  const prefix = folder === "" ? "" : `${folder}/`;
+  if (!path.startsWith(prefix)) return false;
+  const rest = path.slice(prefix.length);
+  const segments = rest.split("/").length;
+  if (segments <= depth) return true;
+  return segments === depth + 1 && FRONT_NOTES.includes(rest.slice(rest.lastIndexOf("/") + 1));
 }

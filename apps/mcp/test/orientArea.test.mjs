@@ -361,3 +361,68 @@ test("orient { area, all: true } through the tool call lists closed threads too"
   assert.match(out, /## Mail threads \(all, as of/);
   assert.match(out, /- t_aaaa Old thing — billy, closed/);
 });
+
+const APPROVAL_DEFAULT = "policies.md";
+const APPROVAL_OVERRIDE = "policies/finance/release.md";
+const approvalMarkdown = (count) => [
+  "---", "area: finance", "decision: release", `bot_approvals: ${count}`,
+  "eligible_positions: [maintainer]", "allow_proposer_vote: false", "escalate_after: 2h", "---",
+].join("\n");
+
+function approvalStore(flag, overrides = {}) {
+  const notes = {
+    [APPROVAL_DEFAULT]: approvalMarkdown(1),
+    [APPROVAL_OVERRIDE]: approvalMarkdown(2),
+    ...overrides,
+  };
+  const reads = [];
+  return {
+    ...store(),
+    env: { CONTEXT_AUTHORITY_PREVIEW: flag },
+    treeEntries: async () => [...ENTRIES, ...Object.keys(notes).filter((key) => notes[key] !== null).map((key) => ({ key }))],
+    get: async (key) => {
+      reads.push(key);
+      assert.ok(notes[key], `unexpected read of ${key}`);
+      return { text: async () => notes[key] };
+    },
+    reads,
+  };
+}
+
+test("approval policy preview is off by default and shows only visible decision overrides when enabled", async () => {
+  const { rules, overrides } = parsePrivacyManifest(MANIFEST.replace("  # none", "  policies.md: team\n  policies/finance/release.md: team"));
+  const orient = (source, area = "areas/finance") => toolOrient(source, "team", rules, overrides, { area });
+  for (const flag of [undefined, "true"]) {
+    const source = approvalStore(flag);
+    assert.doesNotMatch(text(await orient(source)), /Approval policy preview/i);
+    assert.deepEqual(source.reads, []);
+  }
+
+  const source = approvalStore("on");
+  const out = text(await orient(source));
+  assert.match(out, /Approval policy preview/);
+  assert.match(out, /release.*2 bot approvals.*maintainer/);
+  assert.doesNotMatch(out, /release.*1 bot approval/);
+  assert.doesNotMatch(text(await orient(source, "areas/engineering")), /Approval policy preview/);
+});
+
+test("approval policy preview neither reads hidden notes nor substitutes a default for a visible bad override", async () => {
+  const { rules, overrides } = parsePrivacyManifest(MANIFEST.replace("  # none", "  policies.md: team"));
+  const orient = (source, view = { rules, overrides }) => toolOrient(source, "team", view.rules, view.overrides, { area: "areas/finance" });
+  const hidden = approvalStore("on");
+  const absent = approvalStore("on", { [APPROVAL_OVERRIDE]: null });
+  const out = text(await orient(hidden));
+  assert.equal(out, text(await orient(absent)));
+  assert.deepEqual(hidden.reads, [APPROVAL_DEFAULT]);
+  assert.match(out, /release.*default candidate.*1 bot approval/);
+  assert.doesNotMatch(out, /policies\/finance\/release\.md/);
+  const entirelyHidden = approvalStore("on");
+  assert.doesNotMatch(text(await orient(entirelyHidden, { rules: RULES, overrides: OVERRIDES })), /Approval policy preview/);
+  assert.deepEqual(entirelyHidden.reads, []);
+
+  const bothVisible = parsePrivacyManifest(MANIFEST.replace("  # none", "  policies.md: team\n  policies/finance/release.md: team"));
+  const invalid = approvalStore("on", { [APPROVAL_OVERRIDE]: approvalMarkdown(2).replace("decision: release", "decision: spend") });
+  const bad = text(await orient(invalid, bothVisible));
+  assert.match(bad, /release.*unavailable/);
+  assert.doesNotMatch(bad, /1 bot approval|default candidate|^- spend.*approval/m);
+});

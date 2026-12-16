@@ -38,6 +38,7 @@ import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.j
 import { botPictureClash } from "../../notes/botPictureClash.js";
 import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
+import { positionMemorySave } from "./positionMemorySave.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
 import { mailInSave } from "./writeMail.js";
@@ -46,7 +47,7 @@ import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
-import { newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
+import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
@@ -181,6 +182,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (!writesOneRule(path)) return toolError(UNWRITABLE_PATH_REFUSAL);
   const strayRoot = expectedEtag === undefined && path.includes("bots/") ? await botsRootRefusal(store, scope, rules, overrides, path, { content }) : null;
   if (strayRoot) return toolError(strayRoot);
+  // A position's records are written by whoever acts for it in the chart now, and signed (`positionMemorySave.js`).
+  const memory = await positionMemorySave(store, path, content);
+  if (memory?.refusal) return toolError(memory.refusal);
+  if (memory) content = memory.content;
 
   // From here the note's row is looked up once for the whole save (`oneWrite`, `store/idLayout.js`): the find, the
   // load, the engine's note id and the save itself each asked it again before. A refusal above touches no store.
@@ -370,6 +375,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     const opened = await openNoteBeingWritten(store, path, found);
     return { existing: opened, storedBody: opened ? await opened.text() : null };
   });
+  const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
+  if (unproven) return toolError(unproven);
   // A tool's whole-note save that would cut a long note by more than half, as a save made from a part would (`partialEtag.js`).
   if (options.guardShrink === true && storedBody !== null && !isEncryptedNote(storedBody)) {
     const shrunk = shrinkRefusal(path, storedBody, content, args);

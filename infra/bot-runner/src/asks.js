@@ -8,11 +8,16 @@ const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "form"]);
+const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "form", "version", "urgency", "unified"]);
 const MAX_BYTES = 4096;
 
 const KEYS = {
+  "/antigravity": ["workspaceId","owner","bot","op","loginId","code","key","data","model"],
+  "/codex/start": ["workspaceId", "bot", "owner"],
+  "/codex/check": ["workspaceId", "bot", "owner", "loginId"],
+  "/probe": ["workspaceId", "bot", "model", "secret", "env", "harness"],
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
+  "/next-run": ["workspaceId","bot"],
   "/status": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
@@ -33,7 +38,7 @@ function itemOf(value) {
 /** The ask for `path`, or null. */
 export function askOf(path, text) {
   const keys = KEYS[path];
-  if (!keys || typeof text !== "string" || text.length === 0 || text.length > MAX_BYTES) return null;
+  if (!keys || typeof text !== "string" || text.length === 0 || text.length > (path === "/antigravity" ? 100000 : path === "/probe" ? 24576 : MAX_BYTES)) return null;
   let body;
   try {
     body = JSON.parse(text);
@@ -45,9 +50,34 @@ export function askOf(path, text) {
   if (typeof body.workspaceId !== "string" || !WORKSPACE.test(body.workspaceId)) return null;
   if (typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   const ask = { workspaceId: body.workspaceId, bot: body.bot };
+  if (path === "/antigravity") {
+    if (typeof body.owner!=="string" || !WORKSPACE.test(body.owner)) return null;
+    const {op,key,data,loginId,model,code}=body;
+    const login=["login-start","login-finish","login-cancel"].includes(op);
+    if (!login && op!=="test" && op!=="models") return null;
+    if (login ? typeof loginId!=="string" || !/^[a-f0-9]{32}$/.test(loginId) || data!==undefined :
+        loginId!==undefined || typeof data!=="string" || !/^[A-Za-z0-9+/=]{36,96000}$/.test(data)) return null;
+    if ((!login || op==="login-finish") ? typeof key!=="string" || !/^[A-Za-z0-9+/]{43}=$/.test(key) : key!==undefined) return null;
+    if (code!==undefined && (op!=="login-finish" || typeof code!=="string" || !CODE.test(code))) return null;
+    if (op==="test" ? typeof model!=="string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(model) : model!==undefined) return null;
+    return body;
+  }
+  if (path === "/codex/start" || path === "/codex/check") {
+    if (typeof body.owner !== "string" || !WORKSPACE.test(body.owner)) return null;
+    if (path === "/codex/check" && (typeof body.loginId !== "string" || !LOGIN_ID.test(body.loginId))) return null;
+    return body;
+  }
+  if (path === "/probe") {
+    if (!["codex","claude-code"].includes(body.harness) || typeof body.model !== "string" || !/^[a-z0-9.-]{1,64}$/.test(body.model)) return null;
+    if (!body.env || typeof body.env !== "object" || !["chatgpt.com","api.anthropic.com","api.deepseek.com"].includes(body.secret?.host)) return null;
+    if ((body.harness === "codex") !== Boolean(body.secret.codexAccount)) return null;
+    return body;
+  }
   if (path === "/deliver") {
     if (typeof body.owner !== "string" || !HANDLE.test(body.owner)) return null;
     const item = itemOf(body.item);
+    if (item?.unified !== undefined && item.unified !== "1") return null;
+    if (item?.urgency !== undefined && (item.urgency !== "urgent" || body.urgent !== true)) return null;
     if (item === null) return null;
     const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
     // The card's batch window: a whole number of minutes from 1 to 30, or left out for the default.

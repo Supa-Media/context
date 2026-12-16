@@ -13,6 +13,7 @@ import { ACTIONS } from "../tools/v2/actions.js";
 import { PRIVATE_TIER_ONLY_TOOLS, STAFF_ONLY_TOOLS, toolDefinitions } from "../tools/registry.js";
 import { V2_TOOLS } from "../tools/advertised.js";
 import { appOf, liveToolListSection } from "../tools/liveList.js";
+import { FETCH_ACTIONS, SEARCH_ACTIONS, rowLine } from "./searchFetchActions.js";
 
 /** The write-family tools that carry actions, in the order the six are listed. */
 const ACTION_FAMILIES = ["write", "manage", "send"];
@@ -44,26 +45,27 @@ export function actionArguments(entry, carrier = carrierOf(entry)) {
  * named to a connection that reads no private notes, exactly as the tool
  * itself is not offered to it.
  */
-function visibleTo(scope, entry) {
+function visibleTo(scope, entry, store) {
+  if (entry.preview && store?.env?.[entry.preview] !== "on") return false;
   return scope === "private" || !PRIVATE_TIER_ONLY_TOOLS.has(entry.tool);
 }
 
 /** Every action of one family the connection at `scope` may be told about, as `[name, entry]`. */
-function actionsOf(family, scope) {
-  return Object.entries(ACTIONS[family] || {}).filter(([, entry]) => visibleTo(scope, entry));
+function actionsOf(family, scope, store) {
+  return Object.entries(ACTIONS[family] || {}).filter(([, entry]) => visibleTo(scope, entry, store));
 }
 
 /** Every action name across the families this scope may see, for `orient about:` and its error. */
-export function actionNames(scope) {
-  return ACTION_FAMILIES.flatMap((family) => actionsOf(family, scope).map(([name]) => name));
+export function actionNames(scope, store) {
+  return ACTION_FAMILIES.flatMap((family) => actionsOf(family, scope, store).map(([name]) => name));
 }
 
 /** The family an action name belongs to, with its entry, or null. */
-export function findAction(name, scope) {
+export function findAction(name, scope, store) {
   for (const family of ACTION_FAMILIES) {
     if (!Object.hasOwn(ACTIONS[family], name)) continue;
     const entry = ACTIONS[family][name];
-    if (visibleTo(scope, entry)) return { family, name, entry };
+    if (visibleTo(scope, entry, store)) return { family, name, entry };
   }
   return null;
 }
@@ -78,28 +80,6 @@ async function offeredToolsOf(store) {
   }
 }
 
-const SEARCH_ARGS = [
-  "- `prefix`: a folder to search within; the archive is left out of every other search, so prefix `archive/` searches it",
-  "- `grep: true`: every line holding `query` exactly, with its line number, in every note you may read in one workspace, nothing ranked or left out; `regex: true` for a regex (ripgrep's syntax), `case: true` to match case, `files` a glob to narrow the notes, `limit`, and `cursor` from the last answer to go on",
-  "- `glob: true`: the note paths `query` matches (`projects/**/status.md`, `*.md`), with `limit` and `cursor`",
-  "- `from`, `to` (YYYY-MM-DD, at most 14 days): every note line naming each day",
-  "- `email: true`: their Gmail, live, in Gmail's search syntax",
-  "- `texts: true` with `with`, `since`: their texts, when their Mac backs them up",
-].join("\n");
-
-const FETCH_IDS = [
-  "- a note path, e.g. `projects/togather/status.md`: that note",
-  "- a file path, e.g. a PDF, Word, Excel or picture file a note links (an email's attachments): the words in it; a long one in parts with args `{ from }`, and a CSV's totals with args `{ summary: { by, where: [{ column, contains }], dates } }`",
-  "- a folder path ending in `/`, e.g. `projects/`: lists it",
-  "- `calendar:` with args `{ date: \"YYYY-MM-DD\", days, account? }`: what is on their calendar that day (and the days after), from every connected account, or only the connected address `account` names",
-  "- `meetings:`, `messages:`, `contacts:`, `activity:`, `changes:`, `comments:` (the comments for you), `links:`, `vault:`, `plugins:`, `access:`: each kind, listed or read by id",
-  "- `apps:`: the apps the person connects through Context (and which need the browser instead); `apps:<app>` lists one's tools, and with args `{ tool, arguments }` runs a read",
-  "- `texts:`: their text conversations (iMessage and SMS), when their Mac backs them up; `texts:<id>`, from it or from `search` with args `{ texts: true, with, since }`, reads one, with args `{ since, before, limit }`",
-  "- `email:<address>/<id>`, from `search` with args `{ email: true }`: one email read live from their Gmail; args `{ attachment }` reads one of its files (with `from` and `summary` as for a file)",
-  "- a note or folder path (a project's board, an area with its chart), or `map:`, `mail:`, `home:` (the live map, Agent Mail, the front page), with args `{ render: true, width? }`: a PNG of that page in the Context app as the person sees it; `width` 1440 (the default) or 390 for a phone. Show the person the picture",
-  "- `chat:`: their Google Chat spaces, with ids; `chat:<spaces/…>` reads one live, newest messages, args `{ limit }`, and `chat:` with args `{ to }` (a work email) reads the direct message with that person",
-].join("\n");
-
 /** The whole manual: the six tools, every action, and the fetch ids. */
 export async function toolsManual(store, scope) {
   const offered = await offeredToolsOf(store);
@@ -107,23 +87,34 @@ export async function toolsManual(store, scope) {
     return "## Context's tools\n\nThe tool list could not be read just now; try again in a moment.";
   }
   const offeredNames = new Set(offered.map((tool) => tool.name));
-  const families = ACTION_FAMILIES.filter((family) => offeredNames.has(family) && actionsOf(family, scope).length > 0).map((family) => {
-    const lines = actionsOf(family, scope).filter(([, entry]) => !STAFF_ONLY_TOOLS.has(entry.tool) || offeredNames.has(entry.tool)).map(([name, entry]) => {
+  const families = ACTION_FAMILIES.filter((family) => offeredNames.has(family) && actionsOf(family, scope, store).length > 0).map((family) => {
+    const lines = actionsOf(family, scope, store).filter(([, entry]) => !STAFF_ONLY_TOOLS.has(entry.tool) || offeredNames.has(entry.tool)).map(([name, entry]) => {
       const { note } = shapeOf(entry);
       const top = note.length ? `top level: ${note.join(", ")}; ` : "";
       return `  - ${name} — ${entry.summary}\n    ${top}args: ${actionArguments(entry)}`;
     });
     return `### ${family}\n${lines.join("\n")}`;
   });
+  // Every tool that carries actions names each one on its own line (Dev, 2026-12-13): search's and fetch's from
+  // `searchFetchActions.js`, the three families' from their rows; the most used get a line there too.
+  const familyNames = Object.fromEntries(
+    ACTION_FAMILIES.map((family) => [family, actionsOf(family, scope, store).filter(([, entry]) => !STAFF_ONLY_TOOLS.has(entry.tool) || offeredNames.has(entry.tool)).map(([name]) => name)])
+  );
+  const toolActions = (name) => {
+    const rows = name === "search" ? SEARCH_ACTIONS : name === "fetch" ? FETCH_ACTIONS : null;
+    if (rows) return { names: rows.map((row) => row.name), hot: rows.filter((row) => row.hot).map((row) => `${row.name} — ${row.line}`) };
+    return familyNames[name]?.length ? { names: familyNames[name] } : null;
+  };
   return [
-    liveToolListSection(offered, appOf(store)),
+    liveToolListSection(offered, appOf(store), toolActions) +
+      "\n\n`orient about: \"<action>\"` gives any action in full: its arguments and how to call it.",
     "## Actions\n\n" +
       "`write`, `manage` and `send` each take `action`, and an action's own arguments go in `args`. " +
       "`write` takes a note's `path`, `content` and `expected_etag` at the top level; an action that " +
       "does not name a note takes none. `orient about: \"<action>\"` gives one action in full.\n\n" +
       families.join("\n\n"),
-    "## Search args\n\n`search` takes `query` and, in `args`:\n" + SEARCH_ARGS,
-    "## Fetch ids\n\n`fetch` takes one id:\n" + FETCH_IDS,
+    "## search\n\n`search` takes `query` and, in `args`, what picks its action:\n" + SEARCH_ACTIONS.map(rowLine).join("\n"),
+    "## fetch\n\n`fetch` takes one `id`; the id, and some args, pick its action:\n" + FETCH_ACTIONS.map(rowLine).join("\n"),
   ].join("\n\n");
 }
 

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { radii, space } from "../../design/tokens";
+import { pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 
 /**
@@ -46,11 +46,7 @@ export function MeetingRow({
   const [hovered, setHovered] = useState(false);
   const body = (
     <>
-      <Text
-        variant="rowSub"
-        style={[styles.when, whenTone === "now" && styles.whenNow]}
-        numberOfLines={1}
-      >
+      <Text variant="rowSub" style={[styles.when, whenTone === "now" && styles.whenNow]} numberOfLines={1}>
         {when}
       </Text>
       <Text variant="rowTitle" style={styles.title} numberOfLines={1}>
@@ -103,15 +99,7 @@ export function JoinPill({
 }
 
 /** The open-note mark at the end of a past row, shown on hover. */
-export function OpenNoteButton({
-  onPress,
-  accessibilityLabel,
-  testID,
-}: {
-  onPress: () => void;
-  accessibilityLabel: string;
-  testID?: string;
-}) {
+export function OpenNoteButton({ onPress, accessibilityLabel, testID }: { onPress: () => void; accessibilityLabel: string; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   return (
@@ -171,5 +159,6 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2,
       paddingBottom: 2,
     },
-    headLabel: { color: colors.muted },
+    /** Sentence case, 12.5, 600, muted: never uppercase, never letter-spaced (the Areas and Data panels). */
+    headLabel: { color: colors.muted, fontSize: pointerType.meta, fontWeight: "600" },
   });

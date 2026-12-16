@@ -89,18 +89,37 @@ export function searchAndMoveToolDefinitions() {
     },
     {
       name: "move_note",
-      title: "Move note",
+      title: "Move notes and folders",
       description:
-        "Move or rename one note without recreating it. Links to it are rewritten across every note this connection can see, so references follow the note rather than breaking — you do not need to find and fix them yourself. Private overrides are preserved and privacy is never implicitly reduced. A team note moved by personal access into a private-default folder safely becomes private.",
+        "Move or rename notes and folders. One: source and destination (a path ending in .md is a note, any other a folder; kind says which when the name cannot). Many in one call, whenever more than one thing moves, such as archiving finished projects to archive/projects/<name>: moves, a list of up to 100 notes and folders mixed. A list is checked whole first; if anything in it cannot move, nothing moves and the answer says which. Links to everything moved are rewritten across every note this connection can see, so references follow rather than breaking. Private overrides are preserved and privacy is never implicitly reduced; a team note moved by personal access into a private-default folder safely becomes private. dry_run only checks. One note into another workspace: source_context and destination_context.",
       inputSchema: {
         type: "object",
         properties: {
-          source: { type: "string", description: "Existing markdown note path" },
-          destination: { type: "string", description: "New markdown note path" },
+          source: { type: "string", description: "The note or folder to move, for one move" },
+          destination: { type: "string", description: "Its new path" },
+          kind: { type: "string", enum: ["note", "folder"], description: "Only when the path does not say: a note ends in .md" },
+          moves: {
+            type: "array",
+            minItems: 1,
+            maxItems: 100,
+            description: "Instead of source and destination: every note and folder to move, in one call",
+            items: {
+              type: "object",
+              properties: {
+                source: { type: "string" },
+                destination: { type: "string" },
+                kind: { type: "string", enum: ["note", "folder"] },
+                expected_source_etag: { type: "string" },
+              },
+              required: ["source", "destination"],
+              additionalProperties: false,
+            },
+          },
+          dry_run: { type: "boolean", description: "When true, check everything and change nothing" },
           source_context: {
             type: "string",
             description:
-              'Optional source context, as "@name". Use with destination_context to move a note between workspaces.',
+              'Optional source context, as "@name". Use with destination_context to move one note between workspaces.',
           },
           destination_context: {
             type: "string",
@@ -109,10 +128,10 @@ export function searchAndMoveToolDefinitions() {
           },
           expected_source_etag: {
             type: "string",
-            description: "Optional etag from read_note for conflict-safe moves",
+            description: "Optional etag from read_note for a conflict-safe move of one note",
           },
         },
-        required: ["source", "destination"],
+        required: [],
         additionalProperties: false,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -160,6 +179,31 @@ export function searchAndMoveToolDefinitions() {
           dry_run: { type: "boolean", description: "When true, validate and return the move plan only" },
         },
         required: ["source", "destination"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    {
+      // Never listed (`UNLISTED_TOOLS`) and refused to any caller but `manage move`'s own fan-out (`moveItems.js`).
+      name: "move_folders",
+      title: "Move folders in one step",
+      description: "Internal to manage move; not callable.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          moves: {
+            type: "array",
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              type: "object",
+              properties: { source: { type: "string" }, destination: { type: "string" } },
+              required: ["source", "destination"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["moves"],
         additionalProperties: false,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

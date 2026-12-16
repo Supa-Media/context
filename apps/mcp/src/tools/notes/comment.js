@@ -51,7 +51,6 @@ import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 import { botCards, speakersOf } from "./botCards.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { answeredComment, delegateAuthor, followComments, FOLLOW_ACTIONS, refusedMention, withMentions } from "./commentPeople.js";
-import { commentEmailSetting, EMAIL_ACTIONS, readCommentsMark } from "./commentEmail.js";
 
 const { cardName, cardOwner, findBotCard, handleOf } = botFolders;
 const { addThread, appendEvent, applyChanges, deleteComment, parseComments, sanitizeAuthor } = comments;
@@ -212,10 +211,9 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
   // visibility change beside its comment should be told none happened.
   const extra = ["images", "share", "share_short", "visibility", "confirm_team_publish"].find((key) => args[key] !== undefined);
   if (extra) return toolError(`${extra} cannot be combined with comment; comment first, then write_note again for that`);
-  // The person's own comment email (`commentEmail.js`): a setting of theirs in this workspace, so no note is read.
-  if (EMAIL_ACTIONS.has(request.action)) return await commentEmailSetting(store, request);
-  if (request.time_zone !== undefined) return toolError("comment.time_zone goes with email_on");
-  if (!ACTIONS.has(request.action) && !FOLLOW_ACTIONS.has(request.action) && request.action !== "read") return toolError("comment.action must be add, reply, resolve, reopen, delete, subscribe, unsubscribe, mute, unmute, read, email_on, email_off or email_status");
+  // The comment email digest was removed (2026-12-16): its actions say so rather than "not an action".
+  if (["email_on", "email_off", "email_status", "read"].includes(request.action)) return toolError("comment emails were removed, so there is nothing to turn on, off or mark read");
+  if (!ACTIONS.has(request.action) && !FOLLOW_ACTIONS.has(request.action)) return toolError("comment.action must be add, reply, resolve, reopen, delete, subscribe, unsubscribe, mute or unmute");
   if (request.mention !== undefined && request.action !== "add" && request.action !== "reply") return toolError("comment.mention goes with add or reply");
   if (typeof request.text === "string" && request.text.length > 5000) {
     return toolError("comment.text is too long; keep a comment under 5000 characters");
@@ -252,7 +250,6 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     const text = parsed.body;
     // Following a note or muting a thread writes nothing in it (`commentPeople.js`).
     if (FOLLOW_ACTIONS.has(request.action)) return await followComments(store, path, request);
-    if (request.action === "read") return await readCommentsMark(store, path, request.thread);
     // Someone who may not open the note can't be mentioned in it: refused before anything is written, naming them.
     if (attempt === 0 && typeof body === "string" && (request.action === "add" || request.action === "reply")) {
       const refused = await refusedMention(store, path, body);

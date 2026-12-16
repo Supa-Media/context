@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Pressable, Text as Inline, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import type { CastActor } from "@context/shared";
-import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
-import { pointerType, radii, space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { radii, space } from "../design/tokens";
+import { useThemedStyles, type Colors } from "../design/theme";
+import { CastFace } from "./CastFace";
 import { StudioInlineField } from "./StudioInlineField";
 
 /**
@@ -26,16 +26,13 @@ export function asOtherKind(actor: CastActor): string {
  */
 export function StudioCastStrip({
   cast,
-  colors: memberColors,
   onRename,
 }: {
   cast: readonly CastActor[];
-  colors: ReadonlyMap<string, string>;
   /** Absent where the script cannot be changed; `false` when the name cannot be used. */
   onRename?: (from: string, to: string) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fallbackFace = useColors().muted;
   const [open, setOpen] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const opened = cast.find((actor) => actor.name === open) ?? null;
@@ -65,14 +62,8 @@ export function StudioCastStrip({
               style={[styles.chip, on ? styles.chipOn : null]}
               testID={`studio-cast-${actor.name}`}
             >
-              <View style={[styles.face, { backgroundColor: memberColors.get(actor.name) ?? fallbackFace }]}>
-                {actor.kind === "agent" ? (
-                  <Icon name="robot" size={12} color="#FFFFFF" />
-                ) : (
-                  <Inline style={styles.initial}>{actor.name.replace(/^@/, "").slice(0, 1).toUpperCase()}</Inline>
-                )}
-              </View>
-              <Text variant="rowSub" numberOfLines={1} style={styles.name}>
+              <CastFace actor={actor} size={22} />
+              <Text variant="rowSub" numberOfLines={1} style={[styles.name, on ? styles.nameOn : null]}>
                 {actor.name}
               </Text>
             </Pressable>
@@ -117,7 +108,7 @@ export function StudioCastStrip({
             })}
           </View>
           <Text variant="rowSub" style={styles.label}>
-            A new name changes every step they are in. People are written @name; agents get the robot face.
+            A new name changes every step they are in. People are written @name; agents get their bot’s face.
           </Text>
         </View>
       ) : null}
@@ -129,12 +120,12 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     strip: { paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x3, gap: space.x2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     head: { color: colors.muted },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.x1 },
-    chip: { flexDirection: "row", alignItems: "center", gap: space.x1, height: 32, paddingLeft: 4, paddingRight: space.x3, borderRadius: radii.tile, backgroundColor: colors.chipFill, maxWidth: 200 },
-    chipOn: { backgroundColor: colors.accentDim },
-    face: { width: 22, height: 22, borderRadius: radii.card, alignItems: "center", justifyContent: "center" },
-    initial: { color: "#FFFFFF", fontSize: pointerType.label, fontWeight: "700" },
-    name: { color: colors.text },
+    chips: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x4, rowGap: space.x1 },
+    // A face and a name on the paper, no capsule (the approved mock: no pills); the open one's name is bold.
+    chip: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 32, maxWidth: 200 },
+    chipOn: {},
+    name: { color: colors.text2 },
+    nameOn: { color: colors.text, fontWeight: "600" },
     editor: { gap: space.x2, padding: space.x3, borderRadius: radii.xl, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
     label: { color: colors.muted },
     nameField: { flexDirection: "row", borderRadius: radii.md, backgroundColor: colors.chipFill, paddingLeft: space.x2 },

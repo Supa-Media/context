@@ -172,7 +172,7 @@ describe("a folder whose children have statuses", () => {
     expect(one("folder-view-list").getAttribute("aria-selected")).toBe("true");
     // A project in progress serving no area says so, quietly, after its name (the owner, 2026-11-25).
     // The status words say why at the row's end (the approved pages mock, 2026-12-09).
-    expect(all("folder-row").map((node) => strip(node.textContent))).toEqual(["appWaiting: no one namedNo area", "do thisNo status", "webOn trackNo area", "looseNo status"]);
+    expect(all("folder-row").map((node) => strip(node.textContent))).toEqual(["appWaiting: no one namedNo areaNo owner", "do thisNo statusNo owner", "webOn trackNo area", "looseNo statusNo owner"]);
     // Nothing declared, so active and paused are In progress words.
     expect(dotOf(rowNamed("web"))).toBe("On track");
     expect(dotOf(rowNamed("app"))).toBe("Waiting: no one named");
