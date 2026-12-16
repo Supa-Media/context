@@ -25,7 +25,7 @@ import { Button } from "../../design/components/Button";
 import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 import { TextLink } from "../../design/components/TextLink";
 import { Text } from "../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { errorMessageOf } from "../../vault/vaultLink";
 import {
   VAULT_FILTERS,
@@ -91,7 +91,6 @@ export function VaultList({
   layoutWidth?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [entries, setEntries] = useState<VaultEntry[] | null>(null);
   const [picked, setPickedState] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ what: Opened; token: string | null; n: number } | null>(null);
