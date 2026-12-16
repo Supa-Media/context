@@ -268,7 +268,7 @@ async function objectWorld() {
     await call("ws.create", { workspaceId: "ws_fake", path, noteId: id, key: `notes/${id}.md`, text: body, tier, at: 5 });
     await settle();
   };
-  return { store, call, create };
+  return { store, sql, call, create };
 }
 
 const TEAM = { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member" };
@@ -403,4 +403,29 @@ test("a close closed by its thread is an event the log keeps (by: thread)", { sk
   assert.equal(log.record({ bot: "grok-bot", event: "closed", noteKey: "k", note: "a.md", mailKind: "ask", by: "thread", at: 2 }), true);
   assert.equal(log.record({ bot: "grok-bot", event: "closed", noteKey: "k", note: "a.md", mailKind: "ask", by: "someone", at: 2 }), false);
   assert.deepEqual(log.of("grok-bot").map((each) => each.by), ["thread"]);
+});
+
+// Antigravity's CTO ruling (t_52bp, 2026-12-16): a lifecycle sheet is a file (`files/<id>.csv`), and its asks are keyed
+// by the row's id, so a dead-letter owner's close there finds them. Sabotage: pass `noteId` (null for a .csv) instead
+// of `sheetId` to `inbox.close` in serve.js `ws.bots.close` → "nothing waits", closed 0.
+test("through the object: a dead-letter owner's close on a lifecycle .csv closes the dead letter there", { skip }, async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, status: 0 }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const w = await objectWorld();
+    const sheetId = "0199a000-0000-7000-8000-0000000000d1";
+    const path = "areas/ops/lifecycle.csv";
+    w.store.rows.put([{ id: "row-sheet", noteId: sheetId, path, kind: "file", storageKey: `files/${sheetId}.csv`, etag: "e1", at: 3 }]);
+    const at = Date.now() - 3 * 60 * 60 * 1000;
+    w.sql.exec(
+      "INSERT INTO ws_ask_states (bot, note_key, thread_key, note_id, note, kind, sender, sent_at, limit_at, escalated_at, dead_at, dead_owner, dead_reason) VALUES ('workhorse', ?, 'lifecycle:qa', ?, ?, 'doc', 'steve-jobs', ?, ?, ?, ?, 'grok-bot', 'unseen')",
+      sheetId, sheetId, path, at, at, at, at,
+    );
+    const closed = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path });
+    assert.equal(closed.closed, 1, JSON.stringify(closed));
+    const row = w.sql.exec("SELECT dead_closed_at FROM ws_ask_states WHERE bot = 'workhorse'").toArray()[0];
+    assert.notEqual(row.dead_closed_at, null);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

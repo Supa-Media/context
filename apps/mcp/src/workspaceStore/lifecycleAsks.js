@@ -323,14 +323,18 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return delegate === null ? null : { bot: delegate, via: plainName(name) };
   }
 
-  /** Who sent a lifecycle ask: the step's first owner with an inbox (as its bot mail name), else its first plain owner name, else null. */
+  /**
+   * Who sent a lifecycle ask: the step's first owner with an inbox (as its bot mail name), else Hermes (the lifecycle
+   * runner's operations seat) when its card is here, else null. Never a plain owner name with no inbox: a dead letter
+   * or reply addressed to it reaches nobody (Antigravity, CTO ruling, t_52bp, 2026-12-16).
+   */
   function senderOf(step) {
     const owners = namesIn(responsibleOwner(step)).map(plainName).filter((name) => name !== "");
     for (const owner of owners) {
       const reached = inboxOf(owner);
       if (reached !== null) return reached.bot;
     }
-    return owners[0] ?? null;
+    return botOf("hermes") ?? null;
   }
 
   /** When the step started waiting: the previous closed step's `at`, else when this object first saw it open. */
