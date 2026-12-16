@@ -66,6 +66,7 @@ function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {
   const runner = new BotRunner(ctx, env);
   return {
     runner,
+    container,
     data,
     calls,
     alerts: () => calls.filter((each) => each.path === "/runner/alert"),
@@ -647,4 +648,22 @@ test("a missing repository grant keeps the queue on every harness", async () => 
     assert.equal(Boolean(launch), false, harness);
     assert.equal(data.get("state"), "waiting");
   }
+});
+
+test("running status exposes observed helper overlap and no task data", async () => {
+  const bot = fake();
+  bot.data.set("state","running");
+  const startedAt=Date.now();
+  bot.data.set("lastRunAt",startedAt);
+  bot.data.set("run",{startedAt, unified:true, harness:"claude-code",helperLimit:10});
+  bot.container.running=true;
+  bot.container.exec=async()=>({output:async()=>({stdout:new TextEncoder().encode(
+    'executing\nhelpers {"running":3,"started":14,"peak":8,"failed":1,"private":"secret"}\nblocked [["0123456789abcdef01234567",'+(Date.now()+300000)+']]'
+  )})});
+  await bot.runner.poll();
+  const status=await bot.runner.status();
+  assert.deepEqual(status.helpers,{running:3,started:14,peak:8,failed:1,limit:10,startedAt,observedAt:status.helpers.observedAt});
+  assert.equal(bot.data.get("blocked").length,1);
+  assert.equal(JSON.stringify(status).includes("secret"),false);
+  await bot.settle();
 });

@@ -404,3 +404,23 @@ record a vote. No webhook test is sent. To undo this migration, use `pause` with
 revision, wait for idle, then run `restore-paused` with a fresh revision and
 the same harness and bot. Verify that the card remains paused. Reconnect only
 if the original account is unavailable.
+
+### Managed inbox throughput and recovery (SUPA-226)
+
+Use Context manage with action `area` and args
+`{"bot_run":{"op":"status","bot":"workhorse"}}`. Check `run.state` and
+`run.helpers.observedAt` before interpreting `running`. The runner samples
+the supervisor at each poll. `peak` measures overlapping child processes
+since `startedAt`, `started` counts all launches across waves, `failed`
+counts failed reports and `limit` is the configured ceiling. A missing
+sample means unknown. A process may be waiting on a tool or provider.
+The session note saves the last sample. Verify delivered work separately
+from PRs, tests and project changes.
+
+The per-bot Durable Object retains up to 512 opaque task-version hashes
+and review times across containers. A confirmed block leaves the runnable
+queue until matching mail, an urgent wake, a revised task or review time.
+Recheck within 24 hours, or after 30 minutes for an already overdue hold.
+These hints never grant access or mark a task complete. A new run still
+reads the bound inbox. When a final read cannot be confirmed, retain the
+continuation and distinguish that failure from the model and supervisor.
