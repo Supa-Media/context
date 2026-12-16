@@ -590,6 +590,8 @@ test("parked project suspends existing and stale lifecycle asks; resume reads th
   assert.deepEqual(keys(inbox.check("workhorse")), []);
   assert.deepEqual(watch.stale(), []);
   properties.set(about, { status: "active" });
+  // Saving about.md tells the watcher, as the object does (`workspaceStore.js` onPut, onTreeChange).
+  watch.treeChanged({ paths: [about] });
   assert.deepEqual(watch.stale((path) => path === about), [], "seeing the project note does not grant access to the sheet");
   assert.deepEqual(watch.stale((path) => path === SHEET), [SHEET], "sheet access controls discovery after resume");
   watch.saved({ path: SHEET, text: files.get(SHEET) });

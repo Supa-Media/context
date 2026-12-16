@@ -31,3 +31,13 @@ behind it.
 Asking every job on every arm puts the per-arm cost back on every save, and running every step on every alarm puts
 the rescan back on every write burst. Tests: `apps/mcp/test/dueTimes.test.mjs` (each guard sabotage-checked) and
 `apps/mcp/test/callCounts.test.mjs` ("an alarm writes a cost point for each step it ran").
+
+## The lifecycle sweep is flagged, not scheduled (Dev2, 2026-12-16)
+
+The check-in's lifecycle sweep (`orient/lifecycleSweep.js`) is housekeeping like the index builds, but it cannot be a
+`ws_due` kind: a lifecycle sheet lives in the files bucket, which the workspace object cannot read, so only the gateway
+can hand a sheet over. Instead the object keeps a flag (`lifecycleAsks.js` `stale`): set when a sheet's row or a
+project's `about.md` changes, when the routing flags change, and when the object starts; cleared by a sweep that finds
+no sheet waiting. A check-in with nothing flagged looks at no sheet. A sweep that does run finds the projects root once,
+not once a sheet (2026-12-16: about 110k rows a sweep on @supa, named by the `stmt` meter). Test:
+`apps/mcp/test/lifecycleAsks.test.mjs` ("a check-in's sweep costs nothing until ...", sabotage-checked).
