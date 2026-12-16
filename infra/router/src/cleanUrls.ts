@@ -16,8 +16,8 @@
 import {
   cleanConsolePath,
   cleanSitePath,
+  consolePathWithoutIndex,
   isProtectedTopLevelSegment,
-  normalizeNotePath,
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
 import { SHORT_LINK_SLUG } from "./preview/shortLinks";
@@ -49,6 +49,21 @@ function preservedSearch(params: URLSearchParams, omit: ReadonlySet<string>): st
 }
 
 /** Split an optional `#msg-...` anchor from a `?note=` query value. */
+/**
+ * The note part a redirect may carry for a stored path, or `null` to leave
+ * the request to the app. The Worker has no view of a workspace's tree, so it
+ * never rewrites a note path in a way only a tree lookup could undo: a path
+ * that is URL-safe as stored (`Projects/Brief.md`, `notes/a-b.md`) is carried
+ * verbatim and the app moves the address to its clean form once it has
+ * resolved the note; anything that would need percent-encoding (spaces,
+ * punctuation, non-ASCII) stays on its legacy address, which the app opens and
+ * then rewrites to the clean path. Normalizing it here (`Notes/A B.md` ->
+ * `notes/a-b.md`) could land on a different note.
+ */
+function redirectableNotePath(slug: string, rawPath: string, anchor: string | null): string | null {
+  return consolePathWithoutIndex(slug, rawPath, anchor);
+}
+
 function splitNoteParam(raw: string): { path: string; anchor: string | null } {
   const match = MESSAGE_ANCHOR_SUFFIX.exec(raw);
   if (!match) return { path: raw, anchor: null };
@@ -70,10 +85,10 @@ export function cleanUrlRedirect(url: URL): string | null {
     const parts = rest.split("/").filter((p) => p !== "");
     if (parts.length >= 2) {
       const slug = normalizeWorkspaceSlug(parts[0]!);
-      const rawPath = parts.slice(1).join("/");
-      const notePath = normalizeNotePath(rawPath);
-      if (slug !== null && notePath !== null) {
-        const targetPath = cleanConsolePath(slug, notePath);
+      const decoded = parts.slice(1).map((part) => safeDecodeSegment(part));
+      const rawPath = decoded.every((part) => part !== null) ? decoded.join("/") : null;
+      if (slug !== null && rawPath !== null) {
+        const targetPath = redirectableNotePath(slug, rawPath, null);
         if (targetPath !== null) {
           const qs = preservedSearch(searchParams, new Set(["note", "slug"]));
           return `${origin}${targetPath}${qs}`;
@@ -123,19 +138,24 @@ export function cleanUrlRedirect(url: URL): string | null {
     }
 
     const hasLegacyQuery = searchParams.has("note") || searchParams.has("slug");
-    let notePath: string | null = null;
-    let anchor: string | null = null;
+    let canonicalPath: string | null;
 
     if (rawSegments.length > 1) {
-      notePath = normalizeNotePath(rawSegments.slice(1).join("/"));
+      // A path the app reads as segments: only the workspace part and trailing
+      // slash are canonicalized here; the note part is carried as given (see
+      // `redirectableNotePath`), or the request is left to the app.
+      const decoded = rawSegments.slice(1).map((part) => safeDecodeSegment(part));
+      if (decoded.some((part) => part === null)) return null;
+      canonicalPath = redirectableNotePath(slug, decoded.join("/"), null);
     } else if (searchParams.has("note")) {
-      const rawNote = searchParams.get("note") ?? "";
-      const split = splitNoteParam(rawNote);
-      notePath = normalizeNotePath(split.path);
-      anchor = split.anchor;
+      const split = splitNoteParam(searchParams.get("note") ?? "");
+      canonicalPath = redirectableNotePath(slug, split.path, split.anchor);
+    } else {
+      canonicalPath = cleanConsolePath(slug);
     }
-
-    const canonicalPath = cleanConsolePath(slug, notePath, anchor);
+    // The note part cannot be named without percent-encoding: no redirect at
+    // all (a target would carry the encoded `?note=`); the app opens the legacy
+    // address, resolves the note against the tree and moves to its clean path.
     if (canonicalPath === null) return null;
 
     const qs = preservedSearch(searchParams, new Set(["note", "slug"]));

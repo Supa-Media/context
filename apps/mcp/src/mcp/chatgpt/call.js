@@ -7,12 +7,14 @@ import { toolError } from "../../tools/results.js";
 import { flagOn } from "../../flags.js";
 import cleanUrlsModule from "../../../../../packages/shared/src/cleanUrls.cjs";
 
-const { CLEAN_URLS_FLAG, cleanConsoleUrl } = cleanUrlsModule;
+const { CLEAN_URLS_FLAG, consolePathWithoutIndex } = cleanUrlsModule;
+// Clean URLs (SUPA-233): the stored path verbatim when URL-safe, else the legacy link (`consolePathWithoutIndex`).
+const withConsolePath = (consolePath) => (consolePath === null ? null : `https://context.lc${consolePath}`);
 const textOf = r => r?.content?.filter(c => c.type === "text").map(c => c.text).join("\n") ?? "";
 const structured = value => ({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });
 const urlFor = (workspace, path, cleanUrls = false) =>
   cleanUrls
-    ? (cleanConsoleUrl("https://context.lc", workspace ?? "context", path) ?? `https://context.lc/console/${encodeURIComponent(workspace?.startsWith("@") ? workspace : `@${workspace ?? "context"}`)}?note=${encodeURIComponent(path)}`)
+    ? (withConsolePath(consolePathWithoutIndex(workspace ?? "context", path)) ?? `https://context.lc/console/${encodeURIComponent(workspace?.startsWith("@") ? workspace : `@${workspace ?? "context"}`)}?note=${encodeURIComponent(path)}`)
     : `https://context.lc/console/${encodeURIComponent(workspace?.startsWith("@") ? workspace : `@${workspace ?? "context"}`)}?note=${encodeURIComponent(path)}`;
 const addressKeys = ["context", "mailbox", "person_said"];
 

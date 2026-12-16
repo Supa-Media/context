@@ -21,7 +21,7 @@ import { type NoteShare, shareUrl } from "../shares";
 import { copyDeferred } from "../../../design/clipboard";
 import { consoleOrigin } from "../shareOrigin";
 import { noteHref } from "../../nav";
-import { useCleanUrls } from "../../../urls/cleanUrls";
+import { cleanPathIndexOf, useCleanUrls } from "../../../urls/cleanUrls";
 import { mergeLinkPaths } from "../paths";
 import { canShare } from "../../capabilities";
 import type { FileBrowserOptions } from "./types";
@@ -225,7 +225,12 @@ export function useShares(deps: SharesDeps) {
          * Access is unchanged either way: the console decides by membership.
          * The token is a locator for the card, never a grant.
          */
-        return `${consoleOrigin()}${noteHref(slug, target.path, undefined, { cleanUrls })}`;
+        return `${consoleOrigin()}${noteHref(slug, target.path, undefined, {
+          cleanUrls,
+          // Built at copy time from the same tree the console resolves against,
+          // so the copied clean path opens this note and no other.
+          index: cleanUrls ? cleanPathIndexOf(listings, linkPaths) : null,
+        })}`;
       };
 
       const { ok, text } = await copyDeferred(produce);
@@ -255,7 +260,7 @@ export function useShares(deps: SharesDeps) {
       if (ok) setNotice(message);
       return { ok, message };
     },
-    [createLinkShareAction, createTeamShareMutation, mayShare, slug, workspaceId],
+    [cleanUrls, createLinkShareAction, createTeamShareMutation, linkPaths, listings, mayShare, slug, workspaceId],
   );
 
   const setShareSlugMutation = useMutation(api.functions.shares.setShareSlug);
@@ -331,6 +336,7 @@ export function useShares(deps: SharesDeps) {
   return {
     mayShare, shares, sharesRef, createShare, revokeShareMutation, runShare, share,
     createTeamShareMutation, createLinkShareAction, openLinkPaths, linkPaths, copyShareLink,
+    notePathsIndexed: indexedPaths !== null,
     setShareSlug, setShareCollecting, revokeShare,
   };
 }

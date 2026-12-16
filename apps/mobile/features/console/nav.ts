@@ -1,6 +1,11 @@
 import { DEFAULT_SETTINGS_SECTION, SETTINGS_HOME, isSettingsSection, type SettingsSectionKey } from "./settings/sections";
 import { inviteHref } from "../auth/redirect";
-import { cleanConsolePath, normalizeWorkspaceSlug } from "@context/shared/src/cleanUrls.cjs";
+import {
+  cleanConsolePath,
+  cleanNotePathFor,
+  normalizeWorkspaceSlug,
+  type CleanPathIndex,
+} from "@context/shared/src/cleanUrls.cjs";
 
 /**
  * The console's navigation model.
@@ -134,6 +139,13 @@ function safeDecode(segment: string): string {
 export interface CleanUrlOptions {
   /** Enable Clean URLs (SUPA-233 Option A). Off by default. */
   cleanUrls?: boolean;
+  /**
+   * The workspace's stored-to-clean path map (`buildCleanPathIndex`). Without
+   * it a note gets a clean path only when its stored path is already clean;
+   * any other keeps its `?note=` link, never a guessed clean path that could
+   * open a different note.
+   */
+  index?: CleanPathIndex | null;
 }
 
 export function browseHref(slug: string, options?: CleanUrlOptions): string {
@@ -187,7 +199,12 @@ export function noteHref(
   options?: CleanUrlOptions,
 ): string {
   if (options?.cleanUrls === true) {
-    return cleanConsolePath(slug, path, anchor ?? null) ?? browseHref(slug, options);
+    const workspace = normalizeWorkspaceSlug(slugFromSegment(slug));
+    const clean = cleanNotePathFor(options.index ?? null, path);
+    if (workspace !== null && clean !== null) {
+      const suffix = anchor !== undefined && /^[a-z0-9_-]+$/i.test(anchor) ? `#${anchor}` : "";
+      return `/console/${workspace}/${clean}${suffix}`;
+    }
   }
   const target = anchor ? `${path}#${anchor}` : path;
   return `${browseHref(slug)}?note=${encodeURIComponent(target)}`;
@@ -541,7 +558,7 @@ export function routeForPath(pathname: string, options?: CleanUrlOptions): Conso
   if (options?.cleanUrls === true && !head.startsWith("@") && !head.startsWith("%40")) {
     const cleanSlug = normalizeWorkspaceSlug(head);
     if (cleanSlug === null) return LANDING_ROUTE;
-    const view: ContextView = rest[1] === "settings" ? "settings" : "browse";
+    const view: ContextView = rest.length === 2 && rest[1] === "settings" ? "settings" : "browse";
     return { kind: "context", slug: cleanSlug, view };
   }
 

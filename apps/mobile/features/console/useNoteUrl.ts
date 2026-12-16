@@ -2,6 +2,7 @@ import { useNavigation, useRouter } from "expo-router";
 import { useCallback } from "react";
 import { Platform } from "react-native";
 import { browseHref, noteHref } from "./nav";
+import type { CleanPathIndex } from "@context/shared/src/cleanUrls.cjs";
 
 /**
  * Write the open note into `/console/@slug?note=…`.
@@ -107,6 +108,8 @@ export function useNoteUrl(
   pushable: boolean,
   /** Enable Clean URLs (`/console/<workspace>/<note-path>`, no `?note=`). Off by default. */
   cleanUrls = false,
+  /** The workspace's clean path map, so a pushed address is the note's own clean path. */
+  index: CleanPathIndex | null = null,
 ): (note: string | null, mode: "push" | "replace") => void {
   /*
     Typed to the one method used. `useNavigation`'s default is React
@@ -123,7 +126,7 @@ export function useNoteUrl(
         const href =
           note === null
             ? browseHref(slug, { cleanUrls: true })
-            : noteHref(slug, note, undefined, { cleanUrls: true });
+            : noteHref(slug, note, undefined, { cleanUrls: true, index });
         if (mode === "push") {
           router.push(href);
         } else {
@@ -137,6 +140,6 @@ export function useNoteUrl(
       }
       navigation.setParams({ note: note ?? undefined });
     },
-    [cleanUrls, navigation, pushable, router, slug],
+    [cleanUrls, index, navigation, pushable, router, slug],
   );
 }

@@ -131,7 +131,8 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       ["/console/@supa?slug=%40supa&note=1-projects%2Ffoo.md", `${ORIGIN}/console/supa/1-projects/foo.md`],
       ["/console/%40supa", `${ORIGIN}/console/supa`],
       ["/console/@supa", `${ORIGIN}/console/supa`],
-      ["/console/supa?note=My%20Folder%2FMy%20Note.md", `${ORIGIN}/console/supa/my-folder/my-note.md`],
+      // A URL-safe stored path is carried verbatim; the app moves it to its clean path.
+      ["/console/@supa?note=Projects%2FBrief.md", `${ORIGIN}/console/supa/Projects/Brief.md`],
       [
         "/console/@supa?note=1-projects%2Ffoo.md&comment=thread1",
         `${ORIGIN}/console/supa/1-projects/foo.md?comment=thread1`,
@@ -140,13 +141,34 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       ["/@kingdomcity-nyc/about", `${ORIGIN}/kingdomcity-nyc/about`],
       ["/%40KingdomCity-NYC/My%20Page/", `${ORIGIN}/kingdomcity-nyc/my-page`],
       ["/note/@supa/1-projects/overview.md", `${ORIGIN}/console/supa/1-projects/overview.md`],
-      ["/note/%40supa/My%20Folder/My%20Note.md", `${ORIGIN}/console/supa/my-folder/my-note.md`],
+      ["/note/%40supa/Projects/Brief.md", `${ORIGIN}/console/supa/Projects/Brief.md`],
     ])("301 redirects %s -> %s with zero percent-encoding", (input, expected) => {
       const decision = route(makeUrl(input), null, null, { cleanUrls: true });
       expect(decision).toEqual({ kind: "redirect", location: expected });
       if (decision.kind === "redirect") {
         expect(hasPercentEncoding(decision.location)).toBe(false);
       }
+    });
+  });
+
+  describe("a note path only the tree can resolve is never rewritten at the edge", () => {
+    // "Notes/A B.md", "notes/a-b.md" and "Notes/a&b.md" all normalize to "notes/a-b.md".
+    // The Worker cannot see the tree, so a guessed 301 could open another note.
+    // These stay on their address; the app resolves the note and replaces the
+    // address with its clean path (`resolveCleanNotePath`).
+    it.each([
+      "/console/supa?note=My%20Folder%2FMy%20Note.md",
+      "/console/@supa?note=Notes%2Fa%26b.md",
+      "/note/%40supa/My%20Folder/My%20Note.md",
+      "/console/supa/Notes/A%20B.md",
+    ])("%s is not redirected", (input) => {
+      const decision = route(makeUrl(input), null, null, { cleanUrls: true });
+      expect(decision.kind).not.toBe("redirect");
+    });
+
+    it("no redirect target carries a guessed lowercase note path", () => {
+      const decision = route(makeUrl("/console/@supa?note=Notes%2FA%20B.md"), null, null, { cleanUrls: true });
+      expect(decision).not.toEqual({ kind: "redirect", location: `${ORIGIN}/console/supa/notes/a-b.md` });
     });
   });
 
@@ -158,7 +180,8 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       ["/kingdomcity-nyc/My%20Page", `${ORIGIN}/kingdomcity-nyc/my-page`],
       ["/console/Supa", `${ORIGIN}/console/supa`],
       ["/console/supa/", `${ORIGIN}/console/supa`],
-      ["/console/Supa/Organization/", `${ORIGIN}/console/supa/organization`],
+      // The workspace lowercases; the note part keeps its case (only the tree can say which note it is).
+      ["/console/Supa/Organization/", `${ORIGIN}/console/supa/Organization`],
       ["/console/Map/", `${ORIGIN}/console/map`],
       ["/console/", `${ORIGIN}/console`],
     ])("301 redirects %s -> %s", (input, expected) => {

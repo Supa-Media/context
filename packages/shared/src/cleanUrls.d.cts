@@ -28,3 +28,28 @@ export declare function cleanConsoleUrl(
   anchor?: string | null,
 ): string | null;
 export declare function hasPercentEncoding(value: string): boolean;
+
+export declare const RESERVED_CONSOLE_ROOT_SEGMENTS: ReadonlySet<string>;
+export interface CleanPathIndex {
+  toClean: ReadonlyMap<string, string>;
+  toStored: ReadonlyMap<string, string>;
+}
+export type CleanPathEntry = string | { path: string; kind: string };
+export declare function isLosslessNotePath(storedPath: string): boolean;
+export declare function isUrlSafeStoredPath(storedPath: string): boolean;
+export declare function buildCleanPathIndex(
+  entries: Iterable<CleanPathEntry> | null | undefined,
+): CleanPathIndex;
+export declare function cleanNotePathFor(
+  index: CleanPathIndex | null | undefined,
+  storedPath: string,
+): string | null;
+export declare function resolveCleanNotePath(
+  index: CleanPathIndex | null | undefined,
+  requested: string,
+): string | null;
+export declare function consolePathWithoutIndex(
+  workspace: string,
+  storedPath: string,
+  anchor?: string | null,
+): string | null;
