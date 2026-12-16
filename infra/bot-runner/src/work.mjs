@@ -226,6 +226,7 @@ export async function work(dir, call, [action, id, ...words]) {
       status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
       urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
       from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
+      blocker: t.blocker, stepOwner: t.stepOwner, since: t.since, via: t.via,
       project: t.project, decision: t.decision, authority: t.authority,
     }));
   }

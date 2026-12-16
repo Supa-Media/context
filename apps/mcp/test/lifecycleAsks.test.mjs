@@ -619,3 +619,22 @@ test("park wording outside an explicit folder-project status leaves the lifecycl
   watch.treeChanged({ paths: [about] });
   assert.deepEqual(inbox.check("steve-jobs").map((ask) => ask.note), [solo]);
 });
+
+test("an open step keeps its age across routing, but a new episode starts fresh", { skip }, () => {
+  const { inbox, watch, save, tick } = world({ waitingOn: true });
+  const since = bot => watch.describe(bot, inbox.check(bot))[0].lifecycle.since;
+  save(wsheet(LIVE("")));
+  const start = since("steve-jobs");
+  tick(60000);
+  save(wsheet(LIVE("Workhorse")));
+  assert.equal(since("workhorse"), start);
+  tick(60000);
+  save(wsheet(LIVE("Ada")));
+  assert.equal(since("grok-bot"), start);
+  save(wsheet(LIVE("")));
+  assert.equal(since("steve-jobs"), start);
+  save(wsheet());
+  tick(60000);
+  save(wsheet(LIVE("")));
+  assert.ok(since("steve-jobs") > start);
+});

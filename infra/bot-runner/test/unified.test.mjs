@@ -346,3 +346,13 @@ test("helper limit accepts 1 through 12 and falls back to six for invalid values
     });
   }
 });
+
+test("managed helpers reconcile the addressed thread without self-referral or blanket closure", async () => {
+  const { googlePrompt } = await import("../src/prompts.js");
+  for (const prompt of [promptOf({ unified: true }), JSON.parse(helperAgentsOf("Worker", true)).helper.prompt, googlePrompt("worker", "card.md")]) {
+    assert.match(prompt, /same principal.*one vote/i);
+    assert.match(prompt, /original thread.*reply_to/i);
+    assert.match(prompt, /never close the whole note/i);
+    assert.match(prompt, /existing open ask.*before sending/i);
+  }
+});

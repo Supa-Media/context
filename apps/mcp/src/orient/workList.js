@@ -57,6 +57,12 @@ async function taskOf(bot, item, kind = item.kind) {
   const due = item.due ?? item.dueAt ?? undefined;
   const blocker = blockerOf(item, due);
   const task = { id, disposition: disposition(kind, item, blocker), kind, note, due };
+  if (blocker && step?.roles?.includes("waiting")) {
+    // The original step owner is waiting on this inbox, possibly via a delegate.
+    task.stepOwner = blocker.owner;
+    blocker.owner = step.via?.[0] || bot;
+    blocker.needsTriage = blocker.needsTriage.filter(field => field !== "owner");
+  }
   if (blocker) task.blocker = blocker;
   for (const field of [
     "position",

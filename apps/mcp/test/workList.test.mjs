@@ -208,3 +208,21 @@ test("a deferred project stays visible without triggering a review", async () =>
     assert.equal(task.disposition, "info");
   }
 });
+
+test("a routed blocker names the responsible recipient, preserving the original step owner", async () => {
+  const lifecycle = { roles: ["waiting"], owner: "Requester", step: "qa", state: "blocked" };
+  const answer = { cursor: 1, items: [{ kind: "doc", note: "project.md", lifecycle }] };
+  const routed = async () => parse(await read(answer)).tasks[0];
+  const task = await routed();
+  assert.equal(task.disposition, "actionable");
+  assert.equal(task.blocker.owner, "worker");
+  assert.equal(task.stepOwner, "Requester");
+  lifecycle.via = ["Lead"];
+  const delegated = await routed();
+  assert.equal(delegated.blocker.owner, "Lead");
+  assert.deepEqual(delegated.via, ["Lead"]);
+  lifecycle.roles = ["owner"];
+  const held = await routed();
+  assert.equal(held.blocker.owner, "Requester");
+  assert.equal(held.disposition, "waiting");
+});

@@ -97,3 +97,19 @@ test("migrated bot receives current position work and a new comment on refresh",
   tasks = [stale];
   assert.equal(await run("end"),"idle");
 });
+
+test("overview carries routing evidence for the helper without exposing raw claim internals", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "context-route-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "inbox"));
+  const task = { id: "a", version: "1", kind: "doc", disposition: "actionable", roles: ["waiting"],
+    stepOwner: "Requester", via: ["Lead"], since: 100, blocker: { owner: "Lead", due: 200 }, workKey: "private" };
+  const run = (...args) => work(dir, async () => ({ snapshot: "v1", total: 1, tasks: [task] }), args);
+  await run("start");
+  const [row] = await run("overview");
+  assert.deepEqual(row.blocker, task.blocker);
+  assert.equal(row.since, 100);
+  assert.equal(row.stepOwner, "Requester");
+  assert.deepEqual(row.via, ["Lead"]);
+  assert.equal("workKey" in row, false);
+});
