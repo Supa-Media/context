@@ -8,7 +8,18 @@ import { withPower } from "../console/settings/organization/seatSettings";
 import type { SeatSettingsIO } from "../console/settings/organization/useSeatSettings";
 import { useColors } from "../design/theme";
 import { space } from "../design/tokens";
+import { BotLookupsScope } from "../console/files/folderPage/areas/botHealth";
+import { useBotsFixtureHost, type FixtureCard } from "./BotsPageFixture";
 import { OFFICE_FIXTURE, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
+
+/** The office's bots as the Bots page's cards, so a pressed bot opens the Bots page's own panel. */
+const BOT_CARDS: FixtureCard[] = [
+  ...new Map(
+    OFFICE_FIXTURE.positions.flatMap((p) =>
+      p.holder?.kind === "bot" ? [[p.holder.handle, [p.holder.handle, p.holder.name ?? p.holder.handle, "@ada", "mail", false] as FixtureCard] as const] : [],
+    ),
+  ).values(),
+];
 
 /**
  * `screen=seat-settings`: the live office with its side panel open beside it (`OrgSidePanelView`), on the office
@@ -42,6 +53,7 @@ function first(who: string | null): SeatSelection | null {
 export function SeatSettingsFixture() {
   const colors = useColors();
   const phone = useWindowDimensions().width < 880;
+  const { host, lookups } = useBotsFixtureHost(BOT_CARDS);
   const [positions, setPositions] = useState(initialPositions);
   const [links, setLinks] = useState<PowerLink[]>([
     { from: "pos-12", to: "pos-1", areas: [], actions: [], powers: ["mail", "routine"], grantedBy: "pos-1" },
@@ -61,9 +73,9 @@ export function SeatSettingsFixture() {
         version: 3,
         stale: false,
         held: HELD,
-        cards: Object.fromEntries(Object.keys(cards).map((a) => [a, `bots/ada/${a}/about.md`])),
+        cards: Object.fromEntries(BOT_CARDS.map(([slug]) => [slug, `bots/${slug}/about.md`])),
       },
-      card: actor && cards[actor] ? { path: `bots/ada/${actor}/about.md`, etag: "card", props: cards[actor] } : null,
+      card: actor && cards[actor] ? { path: `bots/${actor}/about.md`, etag: "card", props: cards[actor] } : null,
       error: "",
       busy: false,
       owner: true,
@@ -90,7 +102,9 @@ export function SeatSettingsFixture() {
     setOpen(true);
   };
   const panel = open ? (
-    <OrgSidePanelView selection={selection} snapshot={OFFICE_FIXTURE} people={OFFICE_PEOPLE} onPick={pick} onClose={() => setOpen(false)} io={io} fill={phone} />
+    <BotLookupsScope lookups={lookups}>
+      <OrgSidePanelView selection={selection} snapshot={OFFICE_FIXTURE} people={OFFICE_PEOPLE} host={host} onSelect={() => {}} onPick={pick} onClose={() => setOpen(false)} io={io} fill={phone} />
+    </BotLookupsScope>
   ) : null;
   if (phone && panel) return <View style={[styles.fill, { backgroundColor: colors.ground }]}>{panel}</View>;
   return (

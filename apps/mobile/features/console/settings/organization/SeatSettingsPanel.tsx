@@ -69,6 +69,8 @@ type PanelProps = {
   bare?: boolean;
   /** Drawn first in the panel's scroll: a person's facts in the office's side panel. */
   lead?: ReactNode;
+  /** Drawn last in the panel's scroll: a person's assistant and what they wait on. */
+  tail?: ReactNode;
 };
 
 export function SeatSettingsPanel(props: PanelProps) {
@@ -77,7 +79,7 @@ export function SeatSettingsPanel(props: PanelProps) {
 }
 
 /** The panel drawn from its reads and writes, so a fixture can draw it with writes kept in memory. */
-export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill = false, bare = false, lead = null, io }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
+export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill = false, bare = false, lead = null, tail = null, io }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
   const styles = useThemedStyles(makeStyles);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
@@ -273,6 +275,7 @@ export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill =
           </View>
         ) : null}
 
+        {tail}
       </ScrollView>
     </View>
   );

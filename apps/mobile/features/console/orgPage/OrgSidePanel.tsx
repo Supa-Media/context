@@ -2,8 +2,6 @@ import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
-import { PressRow } from "../../design/components/PressRow";
-import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -18,6 +16,7 @@ import { resolveSelection } from "../settings/organization/seatSettings";
 import { useSeatSettings, type SeatReads, type SeatSettingsIO } from "../settings/organization/useSeatSettings";
 import type { ConsoleContext } from "../types";
 import { OrgBotPanel } from "./OrgBotPanel";
+import { BotState, OrgPersonPanel } from "./OrgPersonPanel";
 import { botFolderOf, knownHolder, type KnownHolder } from "./orgPanelFacts";
 
 type Tab = "bot" | "seats";
@@ -96,7 +95,6 @@ export function OrgSidePanelView({
       {...(onChanged === undefined ? {} : { onChanged })}
       nameOf={nameOf}
       bare
-      lead={kind === "human" && known !== null ? <PersonFacts known={known} onPick={onPick} /> : null}
       io={io}
     />
   );
@@ -104,8 +102,9 @@ export function OrgSidePanelView({
   const sub =
     kind === "human" ? `Person · ${seatLine(known)}` : kind === "bot" ? `Bot · ${seatLine(known)}` : resolved.actor === null && resolved.seat ? "Vacant seat" : "";
 
+  const person = kind === "human" && known !== null;
   const head = (
-    <View style={styles.head}>
+    <View style={[styles.head, person && styles.headInBody]}>
       <View style={[styles.card, kind === "human" && styles.cardPerson]}>{member !== null ? <OfficeAvatar member={member} size={64} /> : null}</View>
       <View style={styles.grow}>
         <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={1}>
@@ -122,6 +121,11 @@ export function OrgSidePanelView({
     </View>
   );
 
+  const memberOf = (id: string) => {
+    if (snapshot === null) return null;
+    const cast = castOffice(snapshot, people);
+    return [...cast.members, ...cast.overflow].find((m) => m.id === id) ?? null;
+  };
   const botPanel = kind === "bot" && host !== undefined && botFolder !== null && onSelect !== undefined;
   return (
     <View style={fill ? styles.fill : styles.panel} testID="org-side-panel">
@@ -148,6 +152,25 @@ export function OrgSidePanelView({
             </>
           )}
         </>
+      ) : person ? (
+        <OrgPersonPanel
+          known={known}
+          head={head}
+          memberOf={memberOf}
+          onPick={onPick}
+          seats={(lead, tail) => (
+            <SeatSettingsView
+              selection={selection}
+              onClose={onClose}
+              {...(onChanged === undefined ? {} : { onChanged })}
+              nameOf={nameOf}
+              bare
+              lead={lead}
+              tail={tail}
+              io={io}
+            />
+          )}
+        />
       ) : (
         <>
           {head}
@@ -172,66 +195,16 @@ function seatLine(known: KnownHolder | null): string {
   return titles.length === 1 ? titles[0]! : `${titles[0]} and ${titles.length - 1} more`;
 }
 
-function BotState({ status }: { status: string }) {
-  if (status === "offline") return <StatusWords tone="blocked">Offline</StatusWords>;
-  if (status === "paused") return <StatusWords tone="waiting">Paused</StatusWords>;
-  if (status === "never") return <Text variant="rowSub">Not started</Text>;
-  return <StatusWords tone="ok">{status === "idle" ? "Idle, answers its mail" : "Online"}</StatusWords>;
-}
-
-/** A person's card under their head: what their seats owe, and who assists them. */
-function PersonFacts({ known, onPick }: { known: KnownHolder; onPick: (selection: OfficeSelection) => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.facts} testID="org-panel-person">
-      <View style={styles.figures}>
-        <Figure value={known.open} words="Open" />
-        <Figure value={known.overdue} words="Overdue" hot={known.overdue > 0} />
-        <Figure value={known.closed7d ?? "–"} words="Closed, 7 days" />
-      </View>
-      <View style={styles.section}>
-        <Text variant="sectionHead">Assistant</Text>
-        {known.assistants.length === 0 ? (
-          <Text variant="rowSub">No assistant. Their mail and asks come to them.</Text>
-        ) : (
-          known.assistants.map((a) => (
-            <PressRow key={a.id} onPress={() => onPick({ kind: "actor", id: a.id })} accessibilityLabel={`Open ${a.name}`} style={styles.pick} testID={`org-panel-assistant-${a.id}`}>
-              <Text variant="rowTitle">{a.name}</Text>
-              <Text variant="rowSub">Holds assistant powers for them</Text>
-            </PressRow>
-          ))
-        )}
-      </View>
-    </View>
-  );
-}
-
-function Figure({ value, words, hot = false }: { value: number | string; words: string; hot?: boolean }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.figure}>
-      <Text variant="rowSub">{words}</Text>
-      <Text variant="paneTitle" style={hot ? styles.hot : undefined}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { width: layout.asideWidth + space.x8, alignSelf: "stretch", borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
     fill: { flex: 1, alignSelf: "stretch" },
     tabs: { paddingHorizontal: space.x4, paddingTop: space.x3 },
     head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, padding: space.x4 },
+    // A person's head scrolls with their panel, inside its padding.
+    headInBody: { padding: 0 },
     // The figure is office art, which stays light in both schemes: its tile is the art's paper.
     card: { width: 72, height: 72, borderRadius: radii.card, backgroundColor: officeArt.bubble, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center", overflow: "hidden" },
     cardPerson: { borderTopLeftRadius: radii.tile * 2, borderTopRightRadius: radii.tile * 2 },
     grow: { flex: 1, minWidth: 0, gap: 2 },
-    facts: { gap: space.x5 },
-    figures: { flexDirection: "row", gap: space.x2 },
-    figure: { flex: 1, minWidth: 0, paddingVertical: space.x2, paddingHorizontal: space.x3, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
-    hot: { color: colors.critText },
-    section: { gap: space.x2 },
-    pick: { paddingVertical: space.x2 },
   });
