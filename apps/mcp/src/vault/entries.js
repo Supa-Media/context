@@ -147,7 +147,7 @@ export async function listMeta(store, keys, workspaceId) {
 }
 
 /** Seal and write one entry. Control plane only (`apps/convex/functions/vault.ts`). */
-export async function writeEntry(store, keys, workspaceId, { id, meta, secret }) {
+export async function writeEntry(store, keys, workspaceId, { id, meta, secret }, options) {
   const record = {
     format: "context-vault-entry",
     version: 1,
@@ -155,7 +155,7 @@ export async function writeEntry(store, keys, workspaceId, { id, meta, secret })
     meta: await sealPart(keys, { workspaceId, entryId: id, part: "meta" }, meta),
     secret: await sealPart(keys, { workspaceId, entryId: id, part: "secret" }, secret),
   };
-  await store.put(entryKey(id), JSON.stringify(record));
+  return store.put(entryKey(id), JSON.stringify(record), options);
 }
 
 /** Rewrite one entry's meta and keep its sealed secret as it is. */

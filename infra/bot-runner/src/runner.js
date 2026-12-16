@@ -53,8 +53,6 @@ import {
   RUN_SECRETS,
   helperAgentsOf,
   inboxCommand,
-  itemsOf,
-  leftoverCommand,
   loginCodeCommand,
   loginFailedOf,
   loginMarksOf,
@@ -64,11 +62,9 @@ import {
   loginUrlOf,
   mcpConfigOf,
   parseExit,
-  parseResult,
   pollCommand,
-  prepareCommand,
   prepareErrorOf,
-  resultCommand,
+  readOutcome,
   runCommand,
   runEnvOf,
   trustCommand,
@@ -78,6 +74,7 @@ import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./h
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
+import { watchQuota, quotaRevision } from "./providerQuota.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 
@@ -89,6 +86,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const decode = (buffer) => new TextDecoder().decode(buffer);
 
 export class BotRunner extends DurableObject {
+  async recordQuota(nonce) {
+    await this.storage.put("providerQuota", nonce);
+  }
+
   constructor(ctx, env) {
     super(ctx, env);
     // A restarted object starts with no inactivity timeout, so a running container would stop as soon as it went idle.
@@ -336,6 +337,7 @@ export class BotRunner extends DurableObject {
     const report = lifecycle(log, run.harness);
     this.#phase = null;
     const plan = egressPlan(run);
+    const quotaWatch = watchQuota(plan, run, who);
     const env = runEnvOf(run, {
       // Who commits, and gh's placeholder; the GitHub token itself is an outbound intercept's (`run.secrets`).
       ...gitEnvOf(run.gitIdentity),
@@ -386,12 +388,22 @@ export class BotRunner extends DurableObject {
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       const launchExit = await process.exitCode;
       if (Number.isInteger(launchExit) && launchExit !== 0) throw Error("Launcher failed");
-    } catch {
+    } catch (error) {
+      const exhausted = stage === "authenticate" && error?.code === "google_quota_exhausted";
+      let moved = false;
+      if (exhausted && run.fallbackRevision) {
+        const result = await this.gateway("/runner/transcript", {
+          ...who, harness:run.harness, model:run.model, exit:1,
+          fallbackRevision:run.fallbackRevision, asks:[], events:[], startedAt:Date.now(),
+        });
+        moved = result?.fallbackSwitched === true;
+      }
       if (stage === "openWorkspace" && !opened) adapter.onContainer?.(log, false);
       if (stage === "eligibility") report("authenticate", "failed", "denied");
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
       if (adapter.authenticate && this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
       await this.endRun(who);
+      if (exhausted) return this.failedStart(moved ? "Google plan limit reached. The next run will use the fallback." : "Google plan limit reached. Work is waiting.");
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
     log({ event: "run_start", network: plan.network, intercepts: plan.intercepts.length, dropped: plan.dropped });
@@ -400,7 +412,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs, note: opened.note };
+    const kept = { generation, unified, quotaWatch, startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs, note: opened.note };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
@@ -439,38 +451,14 @@ export class BotRunner extends DurableObject {
       await this.storage.put("state", "finishing");
       run = await this.read("run", run);
     });
-    let leftover = [];
-    let unreadable = true;
-    if (container.running) {
-      try {
-        const out = await (await container.exec(leftoverCommand(), { stderr: "ignore" })).output();
-        leftover = itemsOf(decode(out.stdout));
-        unreadable = out.exitCode !== undefined && out.exitCode !== 0;
-      } catch {
-        leftover = [];
-      }
-    }
-    let preparation = "";
-    if (container.running) {
-      try {
-        preparation = decode((await (await container.exec(prepareCommand(), { stderr: "ignore" })).output()).stdout).trim();
-      } catch {
-        preparation = "";
-      }
-    }
-    let result = {};
-    if (exit !== null) {
-      try {
-        result = parseResult(decode((await (await container.exec(resultCommand(), { stderr: "ignore" })).output()).stdout));
-      } catch {
-        result = {};
-      }
-    }
+    const { leftover, unreadable, preparation, result } = await readOutcome(container, exit);
     const prepared = prepareErrorOf(preparation);
     const diagnostics = runDiagnostics(result);
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
-    await this.transcript(await this.read("who"), run, exit, diagnostics);
+    const marker = run.quotaWatch ? await this.read("providerQuota") : null;
+    const revision = quotaRevision(run, marker, exit, diagnostics);
+    const switched = await this.transcript(await this.read("who"), run, exit, diagnostics, revision);
     const adapter = harnessOf(run.harness);
     if (container.running && adapter && exit !== null) {
       const kept = await keepWorkspace(container, this.storage, { startedAt: run.startedAt, harness: run.harness, report });
@@ -502,10 +490,12 @@ export class BotRunner extends DurableObject {
         const verified = run.asks.filter((item) => item.version);
         await this.storage.put("receipts", verified.reduce(enqueue, await this.read("receipts", [])));
       }
-      const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + 1 : 0;
+      // Reconcile against the live inbox on the backup, even on the last
+      // primary attempt. Never resubmit the previous model turn.
+      const retries = switched ? 0 : unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + 1 : 0;
       const parked = retries > 3;
       let failStreak = lastError === null ? 0 : (await this.read("failStreak", 0)) + 1;
-      let error = lastError;
+      let error = switched ? "Plan limit reached. The next run will use the fallback." : lastError;
       if (parked) {
         error = "The inbox still needs reconciliation after three retries. " + (lastError ?? "Check the latest session and wake the bot again.");
         failStreak = Math.max(failStreak, 4);
@@ -533,7 +523,7 @@ export class BotRunner extends DurableObject {
    * Reads the run's visible events from the harness's output and hands them to the gateway, which scrubs them again
    * and writes `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` as the bot. Best effort: a run is never failed by it.
    */
-  async transcript(who, run, exit, diagnostics) {
+  async transcript(who, run, exit, diagnostics, revision) {
     const reader = readerOf(run.harness ?? "claude-code");
     if (!who || reader === null) return;
     let events = [];
@@ -555,10 +545,12 @@ export class BotRunner extends DurableObject {
       startedAt: run.startedAt,
       endedAt: Date.now(),
       exit, diagnostics,
+      ...(revision ? run.quotaWatch.claude ? { claudeQuotaRevision: revision } : { fallbackRevision: revision } : {}),
       asks: Array.isArray(run.asks) ? run.asks : [],
       events,
     });
     log({ event: "transcript", saved: answer?.ok === true, events: events.length });
+    return answer?.claudeSwitched === true || answer?.fallbackSwitched === true;
   }
 
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */

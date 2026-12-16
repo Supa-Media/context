@@ -52,6 +52,7 @@ export interface RunNow {
 }
 export type RunHealth = { readonly ok: true } | { readonly ok: false; readonly why: string; readonly words: string };
 export interface RunKey {
+  readonly claude?: { revision: string; hasBackup: boolean; usingBackup: boolean };
   readonly saved: boolean;
   readonly billing: string | null;
   readonly ends: string | null;

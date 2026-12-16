@@ -1,3 +1,4 @@
+import { providerError } from "./providerQuota.js";
 // A private, disposable transport for the managed CLI. No restored workspace,
 // bot code, grants, persistent credential files or caller-selected destinations.
 import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
@@ -7,21 +8,8 @@ import { codexFailure } from "./codexFailure.js";
 // A 400 may become a generic CLI error. Inspect a bounded copy only for
 // JSON rejections. Never log arbitrary provider fields or read an SSE stream.
 async function rejectionReason(response) {
-  if (!/^application\/json\b/i.test(response.headers.get("content-type") ?? "") || !response.body) return "other";
-  const reader = response.clone().body.getReader();
-  const cancel = () => { void reader.cancel().catch(() => {}); };
-  const timer = setTimeout(cancel, 1000);
   try {
-    const bytes = new Uint8Array(8192);
-    let size = 0;
-    for (;;) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      if (size + value.length > bytes.length) return "other";
-      bytes.set(value, size);
-      size += value.length;
-    }
-    const error = JSON.parse(new TextDecoder().decode(bytes.subarray(0,size)))?.error;
+    const error = await providerError(response);
     if (typeof error?.code === "string") {
       const code = codexFailure(error.code);
       if (!["empty","other","invalid","input"].includes(code)) return code;
@@ -31,9 +19,6 @@ async function rejectionReason(response) {
     return error?.type === "invalid_request_error" ? "input" : "other";
   } catch {
     return "other";
-  } finally {
-    clearTimeout(timer);
-    cancel();
   }
 }
 

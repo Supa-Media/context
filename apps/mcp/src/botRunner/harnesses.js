@@ -7,6 +7,7 @@ import { unifiedInbox } from "./unified.js";
 const claude = {
   credential: ({ openKey, store, bot }) => openKey(store, bot),
   inject: harnessInjection,
+  auth: ({ claudeRevision }) => claudeRevision ? { claudeRevision } : {},
 };
 
 const codex = {

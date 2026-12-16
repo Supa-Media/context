@@ -26,7 +26,7 @@ export async function restoreProfile(box, { key, data }) {
   );
   return restored === "ready";
 }
-export async function prepareGoogle(box, profile, model, onStage = () => {}) {
+export async function prepareGoogle(box, profile, model, onStage = () => {}, exhausted = () => {}) {
   onStage("profile", "started", "eligible");
   if (!(await restoreProfile(box, profile))) { onStage("profile", "failed", "profile_restore_failed"); return false; }
   onStage("profile", "ok", "eligible");
@@ -41,6 +41,7 @@ export async function prepareGoogle(box, profile, model, onStage = () => {}) {
     groups.every((g) => g.buckets.every((b) => b.remaining > 0))
   );
   onStage("quota", available ? "ok" : "failed", available ? "eligible" : "quota_unavailable");
+  if (groups.some(g => g.buckets.some(b => b.remaining === 0))) exhausted();
   return available;
 }
 async function discover(box, key, model) {

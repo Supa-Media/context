@@ -27,6 +27,17 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
 - **The Claude login is a button.** The panel's "Connect Claude" runs `claude setup-token` in a short-lived container
   of its own, shows the person Claude's sign-in page, writes back the code they paste, and seals the token it prints
   in their vault. Nobody sees it, and the container is destroyed when the sign-in ends.
+- **Subscription failover.** Billing can store a second Claude sign-in with the primary in the same
+  owner-scoped vault record. The owner signs in through the console and the runner tests it before saving.
+  Only the selected credential reaches a run. The owner can select the primary again or remove an inactive backup.
+  Harness can append tested subscription configurations to an ordered list. The list is private to the owner
+  and bot, references existing credentials and applies only to the matching primary configuration.
+  A confirmed Claude plan rejection first selects the secondary Claude login if present. Further confirmed
+  rejections advance through the ordered list. A Codex quota response or an exhausted Google preflight can
+  also advance it. No automatic wraparound. Rewind manually when capacity returns.
+  Provider signals come from the outbound intercept or Google quota check. A stale report, generated text,
+  generic 429, timeout or authentication error cannot advance the list. The next run reconciles its inbox
+  normally. The daily budget, model billing, repository grants and independent holds continue to apply.
 - **Money.** The daily limit is in dollars only (default $10), reset at midnight ET; tokens are shown read-only.
   Spend is estimated at list price from each run's token counts, with cache writes at 1.25 times and cache reads at
   a tenth of the input price, also for a subscription, which shows no plan-window percentage in v1. A bot at its

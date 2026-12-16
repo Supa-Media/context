@@ -52,7 +52,9 @@ const antigravity = {
   },
   async authenticate(container, run, log) {
     const ready = await prepareGoogle(container, run.profile, run.model, (stage, outcome, reason) =>
-      emitAntigravityDiagnostic(log, stage, outcome, reason));
+      emitAntigravityDiagnostic(log, stage, outcome, reason), () => {
+        throw Object.assign(Error("Google plan limit reached"), { code:"google_quota_exhausted" });
+      });
     if (!ready) throw Error("Restore failed");
   },
   command: seconds =>

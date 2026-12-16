@@ -472,3 +472,48 @@ test("Google callback waits for discovery and identifies submission failures wit
     expect(result.error).not.toContain("secret-fixture");
   }
 });
+
+test("Billing selects the saved Claude backup for future runs and confirms removal", async () => {
+  const original = status("idle", 0);
+  if (!original.on) throw new Error("expected live runner");
+  const accounts = { revision: "r1", hasBackup: true, usingBackup: false };
+  const live = () => ({ ...original, key: { ...original.key, claude: { ...accounts } } });
+  const commands: string[] = [];
+  const { container } = await panel({ run: {
+    ...fakeIO(live()), status: async () => live(),
+    managed: async data => {
+      expect(data.revision).toBe(accounts.revision);
+      commands.push(data.op);
+      accounts.usingBackup = data.op === "claude-backup";
+      accounts.hasBackup = data.op !== "claude-remove";
+      accounts.revision += "x";
+      return { ok: true };
+    },
+  } });
+  await press(one("bot-run-row-billing", container));
+  await press(one("claude-switch", container));
+  expect(container.textContent).toContain("Use primary account");
+  await press(one("claude-switch", container));
+  await press(one("claude-remove", container));
+  expect(commands).toEqual(["claude-backup", "claude-primary"]);
+  await press(one("claude-confirm", container));
+  expect(commands.at(-1)).toBe("claude-remove");
+  expect(container.textContent).toContain("Add backup account");
+});
+
+test("Harness can save a tested configuration without applying it as the primary", async () => {
+  const { container, writes } = await panel({run:{...fakeIO(status("idle",0)),managed:async data=>{
+    if (data.op === "status") return { revision:"r1",connected:true };
+    if (data.op === "models") return { models:["gpt-5.4"] };
+    if (data.op === "test") return { testId:"tested", revision:"r1" };
+    expect(data).toMatchObject({op:"fallback-add",testId:"tested",revision:"r1"});
+    return {revision:"r2",fallbacks:[{harness:"codex",model:"gpt-5.4",testId:"tested"}]};
+  }}});
+  await press(one("bot-run-row-harness",container));
+  await press(one("managed-model-gpt-5.4",container));
+  await press(one("managed-apply",container));
+  await press(one("fallback-add",container));
+  expect(container.textContent).toContain("1. Codex");
+  expect(one("bot-run-value-harness",container).textContent).toBe("Claude Code");
+  expect(writes).toEqual([]);
+});

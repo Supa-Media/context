@@ -289,3 +289,45 @@ test("the current bot card controls the helper group limit at run start", async 
   const answer = await (await serveRunnerGate(start({}), env, deps)).json();
   assert.equal(answer.run.helperLimit, 4);
 });
+
+test("a quota report selects the backup once, preserving the primary and ignoring obsolete reports", async () => {
+  const { createMemoryStore } = await import("./gmailSync/fixtures.mjs");
+  const { saveCredential, credentialFacts, editClaude, openCredential } = await import("../src/botRunner/credential.js");
+  const store = createMemoryStore();
+  const bot = "ledger";
+  store.actor = { workspaceId: WS, userId: "owner" };
+  store.encryptionKey = { current:"k1",keys:{k1:Buffer.alloc(32,8).toString("base64")} };
+  const primary = "p".repeat(40), backup = "b".repeat(40);
+  const save = secret => saveCredential(store,{bot,billing:"subscription",secret});
+  const facts = async () => (await credentialFacts(store,bot)).claude;
+  await save(primary);
+  const add = {bot,op:"claude-add",revision:(await facts()).revision};
+  assert.ok((await editClaude(store,add,primary)).error);
+  assert.ok((await editClaude(store,add,backup)).ok);
+  const {deps} = harness();
+  deps.openStore = async () => store;
+  deps.resolve = async () => ({ workspaceId:WS, actorUserId:"owner" });
+  deps.openKey = openCredential;
+  const launch = async () => (await (await serveRunnerGate(start({}),env,deps)).json()).run;
+  const run = await launch();
+  assert.equal(run.claudeRevision,(await facts()).revision);
+  assert.equal(JSON.stringify(run).includes(backup),false);
+  const report = async exit => (await serveRunnerGate(new Request("https://gate/runner/transcript", {
+    method:"POST",body:JSON.stringify({workspaceId:WS,bot,owner:"@nora",harness:"claude-code",exit,claudeQuotaRevision:run.claudeRevision}),
+  }),env,deps)).json();
+  assert.equal((await report(0)).claudeSwitched,undefined);
+  assert.equal((await report(1)).claudeSwitched,true);
+  const next = await launch();
+  assert.equal(next.secrets[0].value,"Bearer "+backup);
+  assert.equal(next.claudeRevision,undefined);
+  assert.equal(JSON.stringify(next).includes(primary),false);
+  const choose = async op => editClaude(store,{bot,op,revision:(await facts()).revision});
+  assert.ok((await choose("claude-remove")).error);
+  await save("c".repeat(40));
+  assert.ok((await choose("claude-primary")).ok);
+  assert.equal((await report(1)).claudeSwitched,undefined);
+  assert.equal((await openCredential(store,bot)).token,primary);
+  assert.ok((await choose("claude-remove")).ok);
+  assert.equal((await facts()).hasBackup,false);
+  assert.equal((await openCredential(store,"other")),null);
+});

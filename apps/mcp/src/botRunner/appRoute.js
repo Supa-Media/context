@@ -27,6 +27,7 @@
  * card line is, so an agent sets them the same way.
  */
 
+import { configureFallback, fallbackOps, validFallback } from "./fallbacks.js";
 import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
@@ -36,7 +37,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { unifiedInbox } from "./unified.js";
 import { speakerOf } from "../tools/notes/botCards.js";
 import { runnerCard } from "./cards.js";
-import { credentialFacts, saveCredential } from "./credential.js";
+import { credentialFacts, editClaude, harnessInjection, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
@@ -49,6 +50,7 @@ export function runnerOn(env) {
 }
 
 const MAX_BODY_BYTES = 4096;
+const CLAUDE_OPS = new Set(["claude-add", "claude-primary", "claude-backup", "claude-remove"]);
 const MANUAL_OPS = new Set(["wake", "urgent"]);
 const OPS = new Set([...MANUAL_OPS, "status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
@@ -76,7 +78,15 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  if (fallbackOps.has(body.op)) return typeof body.bot === "string" && BOT.test(body.bot) && validFallback(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
+  if (CLAUDE_OPS.has(body.op)) {
+    if (typeof body.bot !== "string" || !BOT.test(body.bot) ||
+        typeof body.revision !== "string" || !/^[a-f0-9-]{1,40}$/.test(body.revision)) return null;
+    if (body.op !== "claude-add") return Object.keys(body).length === 3 ? body : null;
+    return Object.keys(body).length === 5 && typeof body.loginId === "string" && LOGIN_ID.test(body.loginId) &&
+      typeof body.code === "string" && CODE.test(body.code.trim()) ? body : null;
+  }
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
@@ -182,6 +192,35 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   if (ask.op==="create" && ask.harness==="antigravity") {
     if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
     return createGoogleBot(ask,store,session);
+  }
+  if (fallbackOps.has(ask.op)) {
+    if (!card?.mine || !hasScope(session, SCOPE_WRITE) ||
+        (!person && (consoleDoor || !await unboundOwner(store,session,card)))) return [{error:"forbidden"},403];
+    const result = await configureFallback(store,session,card,ask).catch(() => ({error:"Reopen Harness and try again."}));
+    if (result.error) return refused(result.error);
+    if (ask.op !== "fallback-list") await callRunner(env,"/next-run",where);
+    return ok(result);
+  }
+  if (CLAUDE_OPS.has(ask.op)) {
+    if (!card?.mine || !hasScope(session, SCOPE_WRITE) ||
+        (!person && (consoleDoor || ask.op === "claude-add" || !await unboundOwner(store, session, card)))) {
+      return [{ error: "forbidden" }, 403];
+    }
+    let token;
+    if (ask.op === "claude-add") {
+      const login = await callRunner(env, "/login/finish", { ...where, loginId: ask.loginId, code: ask.code.trim() }, { timeoutMs: 90_000 });
+      if (!login?.token) return refused("Sign in to the backup Claude account again.");
+      token = login.token;
+    }
+    if (token) {
+      const { model, harness, billing } = botRunner.runSettings(card.props);
+      if (harness !== "claude-code" || billing !== CLAUDE_SIGN_IN) return refused("Select Claude Code and sign in with a Claude plan first.");
+      const tested = await callRunner(env, "/probe", { ...where, model, harness:"claude-code",
+        ...harnessInjection({ billing: CLAUDE_SIGN_IN, token },model) }, {timeoutMs:80000});
+      if (!tested?.ok) return refused("The backup failed its Claude test. Check its plan and sign in again.");
+    }
+    const result = await editClaude(store, ask, token).catch(() => ({ error: "Reopen Billing and check the saved sign-ins." }));
+    return result.error ? refused(result.error) : ok(result);
   }
   if (isSwitchAsk(ask)) {
     if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,card)))) return [{error:"forbidden"},403];

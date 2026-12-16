@@ -130,7 +130,7 @@ export function areaToolDefinitions() {
             properties: {
               op: {
                 type: "string",
-                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "create", "login-cancel", "refresh", "select", "restore-account", "restore-paused", "pause", "resume"],
+                enum: ["status", "fallback-list", "fallback-add", "fallback-up", "fallback-use", "fallback-remove", "fallback-reset", "claude-primary", "claude-backup", "claude-remove", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "create", "login-cancel", "refresh", "select", "restore-account", "restore-paused", "pause", "resume"],
                 description:
                   "wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one.",
               },
@@ -142,7 +142,7 @@ export function areaToolDefinitions() {
               harness: { type: "string", enum: ["codex","claude-code","antigravity"], description: "Antigravity uses the signed-in Google account’s included quota. Start login, hand the owner the private approval link, then poll login-finish with loginId only. Never collect a Google code in chat. Use models to get exact IDs. For managed bots use codex with status, login-start (show the owner the OpenAI URL and device code privately), login-finish (loginId only after approval, retry while pending), models or disconnect. Test either harness with model, then switch with the returned testId and revision." },
               model: { type: "string", description: "test: an eligible model from models or the previous Claude model from status." },
               testId: { type: "string", description: "switch: successful connection test, valid for five minutes." },
-              revision: { type: "string", description: "switch or disconnect: revision from test or status." },
+              revision: { type: "string", description: "To add a fallback, call fallback-add with testId and revision from a successful test of a signed-in account. For fallback-up, fallback-use or fallback-remove use the item testId and revision from fallback-list. fallback-reset uses list revision to return to primary. For switch or disconnect use the revision from test or status. For claude-primary, claude-backup or claude-remove use key.claude.revision from status. Add a second Claude login in Billing. Selection applies to future runs. Remove only an inactive backup." },
               loginId: { type: "string", description: "login-finish: the loginId login-start answered." },
               code: { type: "string", description: "Claude login-finish only: the code Claude showed the person after they signed in." },
             },

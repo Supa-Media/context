@@ -400,3 +400,36 @@ export function loginFailedOf(screen) {
   // The sign-in draws spaces as cursor moves, so words run together once they are stripped ("Pastecodehere").
   return /OAuth\s*error|wasn't\s*accepted|invalid|expired|failed/i.test(plainScreen(screen));
 }
+
+/** Read each part independently so a missing result never hides pending work. */
+export async function readOutcome(container, exit) {
+  const decode = buffer => new TextDecoder().decode(buffer);
+  let leftover = [];
+  let unreadable = true;
+  if (container.running) {
+    try {
+      const out = await (await container.exec(leftoverCommand(), { stderr: "ignore" })).output();
+      leftover = itemsOf(decode(out.stdout));
+      unreadable = out.exitCode !== undefined && out.exitCode !== 0;
+    } catch {
+      leftover = [];
+    }
+  }
+  let preparation = "";
+  if (container.running) {
+    try {
+      preparation = decode((await (await container.exec(prepareCommand(), { stderr: "ignore" })).output()).stdout).trim();
+    } catch {
+      preparation = "";
+    }
+  }
+  let result = {};
+  if (exit !== null) {
+    try {
+      result = parseResult(decode((await (await container.exec(resultCommand(), { stderr: "ignore" })).output()).stdout));
+    } catch {
+      result = {};
+    }
+  }
+  return { leftover, unreadable, preparation, result };
+}

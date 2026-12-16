@@ -1,3 +1,4 @@
+import { FallbackOrder } from "./FallbackOrder";
 import { GoogleSetup } from "./GoogleSetup";
 import { useEffect, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
@@ -230,7 +231,7 @@ export function ManagedHarness({
               {chosen && (codex ? models.includes(chosen) : current.harness !== "claude-code") ? (
                 test?.testId ? (
                   <>
-                    <Note>Test passed. The next run uses your choice. Files, memory and mail stay with this bot.</Note>
+                    <Note>Test passed. Use this configuration as the primary or add it as a fallback.</Note>
                     {action("Use " + labelOf(chosen), apply)}
                   </>
                 ) : (
@@ -246,6 +247,8 @@ export function ManagedHarness({
           )}
         </>
       )}
+      {!busy && !login && !done && !confirm && target !== "antigravity" ?
+        <FallbackOrder bot={bot} request={request} tested={test} clear={() => setTest(undefined)} /> : null}
       {!busy ? (
         <Button
           testID="managed-close"
