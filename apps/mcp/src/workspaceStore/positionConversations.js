@@ -197,6 +197,9 @@ export function answerable(sql, bots, { ref, as, by, now = Date.now(), routing =
   const found = { ok: true, noteId: bound.note_id, thread: bound.thread, position: addressed.id, signer: acting.signer };
   if (row.pending) {
     if (!(addressed.kind === "bot" && addressed.actor) && !(routing && row.routed)) return stale;
+    // An ask handed back to its person past its due time (`obligations.js` `handBack`) is the person's alone now.
+    const open = obligations(sql).forPosition({ source: "mail", noteId: bound.note_id, thread: bound.thread, position: addressed.id }).filter((o) => o.receipt === null);
+    if (acting.via !== "holder" && open.some((o) => o.via === "returned")) return stale;
     return found;
   }
   // Answered: a retry by the one who answered gets its receipt back; anyone else learns only that it is stale.

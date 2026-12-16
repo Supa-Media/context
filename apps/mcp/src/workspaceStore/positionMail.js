@@ -151,10 +151,11 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
         noteId,
         line.thread,
       );
-      // The position's own obligation in this thread clears with it, so a new holder's answer is its receipt too.
+      // A bot-held position's own obligation in this thread clears with it, so a new holder's answer is its receipt too.
+      // A person's or a vacancy's is cleared by `receipt` above, by its own rules (a handed-back one only by the person).
       const store = obligations(sql);
       for (const owed of store.forPosition({ source: "mail", noteId, thread: line.thread, position: seat.id }))
-        if (owed.receipt === null && owed.opened_at <= at)
+        if (owed.receipt === null && owed.via === "holder" && owed.opened_at <= at)
           store.settle(owed.id, { by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
     }
   }
