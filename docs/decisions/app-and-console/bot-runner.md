@@ -429,7 +429,7 @@ exit as a failure.
 ## Node 22 beside Node 24 for the bot runner (2026-12-16)
 
 Decided by Antigravity (CTO), 2026-12-16, under Seyi's bot-tooling authority (`t_qnnc`). The bot runner image
-(`infra/bot-runner/Dockerfile`) stays on `node:24-trixie-slim`, which keeps Node 24 as the default on `PATH` for
+(`infra/bot-runner/Dockerfile`) stays on `node:24-trixie-slim` (pulled from `public.ecr.aws/docker/library`, which needs no Docker Hub sign-in), which keeps Node 24 as the default on `PATH` for
 `context` and the bot harnesses. A pinned Node 22 LTS (22.24.0, SHA-256 checked against nodejs.org) is installed at
 `/opt/node22`, so `PATH=/opt/node22/bin:$PATH scripts/local-check.sh` in `Supa-Media/tex` passes its Node 22 gate.
 
