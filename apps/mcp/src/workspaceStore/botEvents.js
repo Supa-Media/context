@@ -29,6 +29,8 @@
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_bot_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, event TEXT NOT NULL, note_key TEXT NOT NULL, note TEXT NOT NULL, mail_kind TEXT, sender TEXT, by TEXT, where_to TEXT, reason TEXT, at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS ws_bot_events_bot_at ON ws_bot_events (bot, at)",
+  // The office's recent mail and last-activity reads filter on the kind of line first (`orgLive.js`).
+  "CREATE INDEX IF NOT EXISTS ws_bot_events_event_at ON ws_bot_events (event, at)",
   "CREATE TABLE IF NOT EXISTS ws_bot_days (bot TEXT NOT NULL, day TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, closed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, day))",
 ];
 

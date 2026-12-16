@@ -9,6 +9,12 @@ import type { OrgLiveBot, OrgLivePosition, OrgLiveSnapshot, OrgLiveStatus } from
 import type { OrgReplay, ReplayBot, ReplayEvent } from "./officeReplay";
 
 export const ORG_LIVE_PATH = "/files/org-live";
+/** The live office is asked again every minute. */
+export const LIVE_EVERY_MS = 60_000;
+/** After a failed ask, try again sooner: 10s, 20s, 40s, then every minute. */
+export function nextLiveAskMs(failures: number): number {
+  return failures <= 0 ? LIVE_EVERY_MS : Math.min(LIVE_EVERY_MS, 10_000 * 2 ** (failures - 1));
+}
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const STATUSES: readonly OrgLiveStatus[] = ["online", "idle", "paused", "offline", "never"];
 
