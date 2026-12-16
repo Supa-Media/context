@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { orgChangedLine, orgGuideSection, orgGuideText, powersHeld, seatsHeldBy } from "../src/orient/orgGuide.js";
+import { ORG_GUIDE_REVISION, orgChangedLine, orgGuideSection, orgGuideText, orgRefreshDue, powersHeld, seatsHeldBy } from "../src/orient/orgGuide.js";
 import { toolOrient } from "../src/orient/tool.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -154,4 +154,58 @@ test("orient { for } carries the section, flagged against the bot's previous che
   assert.match(out, /- You now hold pos-3 Ops lead \(since 2026-12-16T10:00:00Z\)\./);
   assert.match(out, /This organization's mail policy: `policies\/team\/mail\.md` \(enforced/);
   assert.match(out, /its folder: `organization\/positions\/ops-lead\/`/);
+});
+
+// Dev2, 2026-12-16: "can we just force a full refresh, a full orient?" A seated bot whose last check-in is older than
+// the chart's last publish or the guide's revision gets the full orient on its next check-in, once.
+test("a refresh is due for a seated bot when the chart or the guide changed since its last check-in, and only then", async () => {
+  const store = (seats, at) => ({ objectReading: { home: "object", workspaceId: "ws-x", scope: "team", client: { readDecision: async () => ({ ok: true, decision: { version: 2, record: { mailSeats: seats, links: [], publishedBy: { at } } } }) } } });
+  const old = EARLIER - 1;
+  assert.equal(await orgRefreshDue(store(SEATS, EARLIER), "kite", LATER, old), false); // nothing changed since
+  assert.equal(await orgRefreshDue(store(SEATS, LATER), "kite", EARLIER, old), true); // chart republished
+  assert.equal(await orgRefreshDue(store(SEATS, EARLIER), "kite", LATER, NOW), true); // the guide's rules changed
+  assert.equal(await orgRefreshDue(store(SEATS, LATER), "stray", EARLIER, NOW), false); // holds no seat
+  assert.equal(await orgRefreshDue(store(SEATS, LATER), "kite", null, NOW), false); // first check-in: already full
+  assert.equal(await orgRefreshDue({}, "kite", EARLIER, NOW), false); // no chart
+  assert.ok(Number.isFinite(ORG_GUIDE_REVISION));
+});
+
+function seatedWorld(previousAt) {
+  const base = createMemoryStore();
+  const store = withPrivacyAuthority(withServedTree(base), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "organization", visibility: "team" }], notes: [] },
+    async setAccess() {
+      return { ok: true, version: 2 };
+    },
+  });
+  store.actor = { workspaceId: "ws-x", workspaceKind: "shared", role: "editor", userId: "user-of-bot", grantId: "grant-1" };
+  store.treeEntries = async () => (await base.list({})).objects;
+  const client = {
+    readDecision: async () => ({ ok: true, decision: { version: 5, record: { mailSeats: SEATS, links: [], publishedBy: { at: EARLIER } } } }),
+    mail: { bound: async () => ({ served: true, bots: [{ bot: "kite", name: "Kite" }] }) },
+  };
+  store.objectReading = { home: "object", workspaceId: "ws-x", scope: "team", userId: "user-of-bot", client };
+  store.objectBots = { check: async () => ({ items: [], previousAt, cursor: 1 }) };
+  return store;
+}
+const said = (result) => result.content.map((part) => part.text).join("\n");
+const RULES = [{ prefix: "organization", vis: "team" }];
+
+test("a check-in from before the guide's revision gets the full orient with the org section; after it, one line", async () => {
+  const before = said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION - 60_000), "team", RULES, new PrivacyOverrides(), { for: "Kite", check: true }));
+  assert.match(before, /## How this organization works/);
+  assert.match(before, /### Where lessons go/);
+  const after = said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION + 60_000), "team", RULES, new PrivacyOverrides(), { for: "Kite", check: true }));
+  assert.doesNotMatch(after, /## How this organization works/);
+  assert.match(after, /Nothing new/);
+});
+
+test("orient { about: \"org\" } is the org section alone, for a bot runner's first call", async () => {
+  const out = said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION + 60_000), "team", RULES, new PrivacyOverrides(), { about: "org" }));
+  assert.match(out, /^## How this organization works/);
+  assert.match(out, /### Mail\n/);
+  assert.match(out, /### Where lessons go/);
+  const store = seatedWorld(null);
+  store.objectReading.client.mail.bound = async () => ({ served: true, bots: [] });
+  assert.match(said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { about: "org" })), /No published org chart seats this connection's bots/);
 });

@@ -67,3 +67,19 @@ line and a line to a role, a project or everyone are never touched.
 one bot" back in a rule, brings the old habit back with no signal.
 `apps/mcp/test/mailReach.test.mjs` and `apps/mcp/test/botMailRules.test.mjs`
 fail on both.
+
+## A changed chart or guide refreshes every seated bot (Dev2, 2026-12-16)
+
+Dev2: "can we just force a full refresh, a full orient?" Bots run on cheap
+check-ins, so a new rule (mail the position, keep lessons in the position's
+folder) never reached them. Now a seated bot whose previous check-in is older
+than the chart's last publish, or older than `ORG_GUIDE_REVISION` in
+`orient/orgGuide.js`, gets the full orient on its next check-in, once, as a
+first check-in does. Republishing the chart is the owner's refresh button;
+bumping the revision at merge is the code's. The bot runner now starts every
+run with `orient { about: "org" }`, the org section alone, because its work
+list never shows the full orient.
+
+**What a simplification would cost.** Back to one line on a change, and bots
+keep working from memory written before the rule. `apps/mcp/test/orgGuide.test.mjs`
+fails.
