@@ -46,8 +46,8 @@ export function blockFields({ on, until }, now) {
 
 /**
  * Record `bot`'s blocker on one ask of its inbox, named by the work key its check-in gave (`botInbox.js` `check`):
- * `[note_key, thread_key]` for an inbox row, `["position", position, note_id, thread]` for role mail. The matching
- * open obligations it owes or handles are blocked with it.
+ * `[note_key, thread_key]` for an inbox row, `["position", position, note_id, thread]` for role mail. Only the open
+ * obligations of that thread this bot owes or handles are blocked with it, never a person's or another bot's.
  *
  * @returns {boolean} whether anything was blocked
  */
@@ -73,7 +73,7 @@ export function blockAsk(sql, { bot, workKey, on, until, at }) {
   if (typeof noteId === "string" && noteId !== "" && typeof thread === "string" && thread !== "" && hasObligations(sql)) {
     const where = position === null
       ? ["note_id = ? AND thread = ? AND receipt IS NULL AND (owed_by = ? OR handled_by = ?)", noteId, thread, bot, bot]
-      : ["note_id = ? AND thread = ? AND receipt IS NULL AND position = ?", noteId, thread, position];
+      : ["note_id = ? AND thread = ? AND receipt IS NULL AND position = ? AND (owed_by = ? OR handled_by = ?)", noteId, thread, position, bot, bot];
     const [clause, ...args] = where;
     const before = all(sql.exec(`SELECT COUNT(*) AS n FROM ws_obligations WHERE ${clause} AND opened_at <= ?`, ...args, at))[0]?.n ?? 0;
     sql.exec(`UPDATE ws_obligations SET blocked_on = ?, blocked_until = ?, blocked_at = ? WHERE ${clause} AND opened_at <= ?`, fields.owner, fields.until, at, ...args, at);
