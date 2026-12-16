@@ -34,11 +34,16 @@ async function treeObject({ flag = "@supa", slug = "supa" } = {}) {
   const stub = { fetch: (request) => serveWorkspaceStore(store, request) };
   const bodies = new R2Store(texBucket(stub));
   await bodies.put(KEY, "# A\n\nthe plan\n");
+  // A build is one page built afresh: the cache's `build()` called, however many reads it makes (a page whose rows
+  // were stamped is read again).
   let builds = 0;
-  const filesPage = store.rows.filesPage.bind(store.rows);
-  store.rows.filesPage = (fields) => {
-    builds += 1;
-    return filesPage(fields);
+  const cache = store.treeFiles;
+  store.treeFiles = {
+    ...cache,
+    listing: (s, fields, build) => cache.listing(s, fields, () => {
+      builds += 1;
+      return build();
+    }),
   };
   const ask = async (op, fields = {}) =>
     await (await stub.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ ...fields, workspaceId: "ws" }) }))).json();
