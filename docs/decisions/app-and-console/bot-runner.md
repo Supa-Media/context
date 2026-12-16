@@ -448,3 +448,14 @@ check, preview or pull request link, or the Context note that holds the result
 sheets from before the rule still save. Bots are told the same in every prompt: a step moves by its row, never by a
 comment. Simplifying it away lets a step read as worked on with nothing behind it, which is what Grok Bot's Dec 16
 report found on a dozen projects; `test/lifecycleEvidence.test.mjs` and the sheet gateway checks fail if it goes.
+
+## Antigravity falls back to Codex (Dev2, 2026-12-16)
+
+A Cloudflare bot on Antigravity runs on Codex when Antigravity can't: its fleet or Google profile is unavailable, its
+launch fails, or a run fails, times out or hits a limit. After such a run the runner rests Antigravity for three hours
+(`infra/bot-runner/src/fallback.js`) and asks the gateway for the fallback; the gateway starts Codex if the bot has a
+ChatGPT sign-in, and otherwise the card's own harness as before (`fallbackOf`, `apps/mcp/src/botRunner/gate.js`).
+The model is `fallback_model:`, GPT-6.1 Terra when the card names none; `fallback: none` turns it off, and another
+harness falls back only when its card says `fallback: codex`. No new credential: it is the bot's own ChatGPT sign-in,
+spent against the same daily limit. This is narrower than the ordered fallbacks of draft PR #845, which can replace it.
+Reversing it: `apps/mcp/test/antigravityDev.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.

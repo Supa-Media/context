@@ -50,7 +50,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 
-const { money, runSettings, runsOnCloudflare, modelOf, providerOf } = botRunner;
+const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbackOf } = botRunner;
 const { modelClassesOf } = modelClasses;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
@@ -122,39 +122,66 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
-  const settings = runSettings(card.props);
-  const adapter = harnessOf(settings.harness);
-  if (!adapter) return end("self-hosted");
+  const primary = runSettings(card.props);
+  const primaryAdapter = harnessOf(primary.harness);
+  if (!primaryAdapter) return end("self-hosted");
   const cloud = runsOnCloudflare(card.props);
-  if (adapter.preflight && !adapter.preflight({ body, session, env, cloud })) return end(adapter.unavailable);
+  // Codex, when the card's own harness can't run (`fallbackOf`): Antigravity's by default, another's when its card asks.
+  const backup = cloud ? fallbackOf(card.props) : null;
+  const ready = (adapter) => !adapter.preflight || adapter.preflight({ body, session, env, cloud });
+  const primaryReady = ready(primaryAdapter);
+  if (!primaryReady && !backup) return end(primaryAdapter.unavailable);
   if (card.props?.paused === "true") return end("paused");
-  if (!cloud) return end(card.props?.runs_on === "cloudflare" && card.props.harness === settings.harness
-    ? adapter.unavailable ?? "self-hosted" : "self-hosted");
+  if (!cloud) return end(card.props?.runs_on === "cloudflare" && card.props.harness === primary.harness
+    ? primaryAdapter.unavailable ?? "self-hosted" : "self-hosted");
   // A runner from before injection would put the credentials in the container's environment: it starts nothing.
   if (body.inject !== true) return end("old runner");
   const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
-  const limitUsd = settings.dailyLimit + raised;
+  const limitUsd = primary.dailyLimit + raised;
   if (spent >= limitUsd) {
     if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner }, { callTool, bind }).catch(() => null);
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
-  if (adapter.eligible && !adapter.eligible({ body })) return end(adapter.unavailable);
-  const authLog = (outcome, reason) => log({ event: "run_stage", worker: "gateway", harness: settings.harness, stage: "authenticate", outcome, reason });
-  authLog("started", "opening_credential");
-  let credential;
-  try {
-    credential = await adapter.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings, env, fetcher });
-  } catch (error) {
-    authLog("failed", "credential_error");
-    throw error;
+  // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: the backup goes
+  // first then, and the card's own harness is the backup's backup. Otherwise the card's own harness goes first.
+  const order = backup === null ? [primary] : body.fallback === true || !primaryReady ? [backup, ...(primaryReady ? [primary] : [])] : [primary, backup];
+  let settings = null;
+  let adapter = null;
+  let credential = null;
+  let refused = null;
+  const refuse = (reason, extra = {}) => { refused ??= { reason, extra }; };
+  // Nothing could start: the card's own harness's reason is the one its person sees.
+  if (!primaryReady) refuse(primaryAdapter.unavailable);
+  for (const each of order) {
+    const tried = harnessOf(each.harness);
+    if (each !== primary && !ready(tried)) { refuse(tried.unavailable); continue; }
+    if (tried.eligible && !tried.eligible({ body })) { refuse(tried.unavailable); continue; }
+    const authLog = (outcome, reason) => log({ event: "run_stage", worker: "gateway", harness: each.harness, stage: "authenticate", outcome, reason });
+    authLog("started", "opening_credential");
+    let opened;
+    try {
+      opened = await tried.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings: each, env, fetcher });
+    } catch (error) {
+      authLog("failed", "credential_error");
+      if (order.length === 1) throw error;
+      refuse(tried.unavailable ?? "no key", { limitUsd });
+      continue;
+    }
+    if (!opened || opened.billing !== each.billing) {
+      authLog("failed", opened ? "billing_mismatch" : "credential_unavailable");
+      refuse(opened ? "no key" : tried.unavailable ?? "no key", { limitUsd });
+      continue;
+    }
+    authLog("ok", "credential_opened");
+    settings = each;
+    adapter = tried;
+    credential = opened;
+    break;
   }
-  if (!credential || credential.billing !== settings.billing) {
-    authLog("failed", credential ? "billing_mismatch" : "credential_unavailable");
-    return end(credential ? "no key" : adapter.unavailable ?? "no key", { limitUsd });
-  }
-  authLog("ok", "credential_opened");
+  if (adapter === null) return end(refused.reason, refused.extra);
+  const fellBack = settings !== primary;
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   if (bound.ok !== true) return end("not bound", { limitUsd });
@@ -175,13 +202,15 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
   const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
       unified,
       model: settings.model,
       harness: settings.harness,
+      // Started on the card's fallback (Codex) rather than its own harness; or, on its own harness, one to fall back to.
+      ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
       // The small, medium and large models this run's helpers start on, by the class its orchestrator gives each group.
