@@ -8,7 +8,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { LoopChoice } from "../../design/components/sketch/LoopChoice";
-import { pointerType, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { INBOX_TABS, type InboxTab } from "./commentInbox";
 import { MAIL_VIEWS, type MailView } from "./model";
