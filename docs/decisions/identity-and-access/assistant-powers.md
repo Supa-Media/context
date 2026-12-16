@@ -39,7 +39,8 @@ replaces their person card's `delegate:` line and, because a seat comes before
 an area's own line, every area `delegate:` line on areas they own, for area
 mail, role mail and orient alike. New seat and area delegate lines are refused
 for them; `null` still removes an old one. A person who is not cut over keeps
-today's lines. Positions under `CONTEXT_ORG_CORE_HOLD` cut nobody over.
+today's lines. Positions under `CONTEXT_ORG_CORE_HOLD` cut nobody over;
+the hold is empty everywhere since 2026-12-16 (Dev2), a rollback only.
 
 Human positions carry account ids, not handles, so the person is matched
 through the assistant's bot card owner, never a position's text: an edit to a
