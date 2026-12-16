@@ -23,14 +23,7 @@ export function codexSetup(withContext) {
   ].join("\n");
 }
 
-// Large mailboxes can produce hundreds of tool calls. Keep tool history bounded
-// and have the CLI compact it before the next round of parallel tool results.
-export const CODEX_INBOX = [
-  "Use Codex subagents for helpers. Context tools are under mcp__context.",
-  "Read long overview output in slices by saving it to /tmp/run/overview first. Use targeted searches and excerpts for large notes. Never treat partial results as complete.",
-  "After scanning all rows, reserve a helper slot in the first batch for actionable mail when available, respecting urgent work first. Keep the configured helper limit.",
-  "For mail, check the original thread and existing replies. Return verified results or concrete blockers to the requester in that thread when a reply is needed and permitted by your instructions. Verify delivery before marking the claim verified. Do not repeat a reply. Do not wait for unrelated reviews to finish.",
-].join(" ") + " ";
+export { INBOX_POLICY as CODEX_INBOX } from "./prompts.js";
 
 // Keep requests as JSON across the intercept and transport. Only the configured
 // Context server belongs in this box. Apps and plugin discovery are not routed.

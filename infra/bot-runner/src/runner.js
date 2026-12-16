@@ -51,7 +51,7 @@ import {
   gitEnvOf,
   PATH,
   RUN_SECRETS,
-  helperAgentsOf,
+  orchestrationEnv,
   inboxCommand,
   itemsOf,
   leftoverCommand,
@@ -343,11 +343,7 @@ export class BotRunner extends DurableObject {
       HOME,
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-      INBOX_BOT: who.bot,
-      INBOX_HELPER_LIMIT: String(run.helperLimit ?? 6),
-      UNIFIED_INBOX: unified ? "1" : "0",
-      PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
-      AGENTS: helperAgentsOf(run.botName ?? who.botName, unified),
+      ...orchestrationEnv(adapter, who, run, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     });
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
@@ -479,6 +475,10 @@ export class BotRunner extends DurableObject {
       const reason = container.running ? "timeout" : "stopped";
       report("cleanCredentials", "skipped", reason);
       report("keepWorkspace", "skipped", reason);
+    }
+    if (Array.isArray(result.helpers) && result.helpers.length === 3 && result.helpers.every(Number.isSafeInteger)) {
+      const [started, peak, failed] = result.helpers;
+      log({ event: "helper_pool", harness: run.harness, limit: run.helperLimit ?? 6, started, peak, failed });
     }
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);

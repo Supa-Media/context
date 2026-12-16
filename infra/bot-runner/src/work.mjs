@@ -11,7 +11,7 @@ const key = (task) => task.id + ":" + task.version;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
-function helperLimit() {
+export function helperLimit() {
   const value = process.env.INBOX_HELPER_LIMIT;
   return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
 }
@@ -22,11 +22,12 @@ const hints = new Map([
   ["Stale claim", "Run work claimed. Once its helper stops, use work retry OLD_KEY with the reason. Recheck current work and previous results before dispatch."],
   ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
   ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
+  ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
   ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "Context record reference". Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
-  ["Unknown command", "Use work overview, list, claim, claimed, verified, blocked, retry, wait or refresh."],
+  ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
 
 export function correctiveHint(error) {
@@ -115,6 +116,20 @@ function validDeadline(value) {
   if (!match) return false;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
+}
+
+// Read a single atomic ledger snapshot. A changed assignment must never be
+// substituted for the version the orchestrator reviewed.
+export function dispatchedGroups(dir) {
+  const state = read(join(dir, "tasks.json"));
+  const tasks = new Map(ordered(state).map(t => [key(t), t]));
+  const groups = new Map();
+  for (const [claim, job] of Object.entries(state.jobs)) {
+    if (!job.dispatch || job.status !== "claimed") continue;
+    if (!groups.has(job.group)) groups.set(job.group, []);
+    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim } : null);
+  }
+  return groups;
 }
 
 export async function work(dir, call, [action, id, ...words]) {
@@ -245,28 +260,57 @@ export async function work(dir, call, [action, id, ...words]) {
       project: t.project, decision: t.decision, authority: t.authority,
     }));
   }
-  if (action === "claim") {
-    // Validate the entire group under the existing work lock before saving any claim.
+  const resultFile = group => join(dir, "helper-" + group + ".json");
+  if (action === "helpers") {
+    const groups = new Map();
+    for (const [claim, job] of held) {
+      if (!job.dispatch) continue;
+      if (!groups.has(job.group)) groups.set(job.group, []);
+      groups.get(job.group).push(claim);
+    }
+    return Array.from(groups, ([group, keys]) => ({
+      group, keys, ...(existsSync(resultFile(group)) ? read(resultFile(group)) : { status: "running" }),
+    }));
+  }
+  if (action === "claim" || action === "dispatch") {
+    // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
-    const group = [id, ...words].map(claim => {
+    const groups = [[]];
+    for (const claim of [id, ...words]) {
+      if (action === "dispatch" && claim === "+") {
+        if (!groups.at(-1).length) throw Error("Stale");
+        groups.push([]);
+        continue;
+      }
       const task = byKey.get(claim);
       if (!task) throw Error("Stale");
       if (claimed.has(task.id)) throw Error("Unavailable");
       claimed.add(task.id);
-      return { ...task, claim };
-    });
-    // Each atomic claim call reserves one helper, regardless of batch size. Outcomes
-    // replace jobs individually, so a partially settled or stale group still counts.
-    if (new Set(held.map(([claim, job]) => job.group ?? claim)).size >= state.helperLimit) throw Error("Helper limit");
-    state.lastGroup = (state.lastGroup ?? 0) + 1;
-    for (const { claim, kind, note, thread, step } of group) {
-      state.jobs[claim] = { status: "claimed", group: state.lastGroup, route: { kind, note, thread, step } };
+      groups.at(-1).push({ ...task, claim });
+    }
+    if (!groups.at(-1).length) throw Error("Stale");
+    const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
+    if (busy + groups.length > state.helperLimit) throw Error("Helper limit");
+    const dispatched = [];
+    for (const tasks of groups) {
+      const group = state.lastGroup = (state.lastGroup ?? 0) + 1;
+      dispatched.push(group);
+      for (const { claim, kind, note, thread, step } of tasks) {
+        state.jobs[claim] = { status: "claimed", group, route: { kind, note, thread, step },
+          dispatch: action === "dispatch" };
+      }
     }
     save();
-    return group.length === 1 ? group[0] : group;
+    if (action === "dispatch") return { dispatched };
+    return groups[0].length === 1 ? groups[0][0] : groups[0];
   }
   if (["verified", "blocked", "retry"].includes(action)) {
     if (state.jobs[id]?.status !== "claimed") throw Error("No claim");
+    const job = state.jobs[id];
+    if (job.dispatch) {
+      if (!existsSync(resultFile(job.group))) throw Error("Helper running");
+      if (action === "verified" && read(resultFile(job.group)).status !== "done") throw Error("Stale claim");
+    }
     if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
     if (action === "blocked") {
       const [owner, condition, deadline, reference] = words.map(word => word.trim());
