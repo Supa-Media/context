@@ -8,6 +8,7 @@ import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 import { BotPresencePage } from "./BotPresenceFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { MembersFixture } from "./MembersFixture";
+import { TexPageFixture } from "./TexPageFixture";
 import { VaultPanelBody } from "./VaultPanelFixture";
 
 /**
@@ -19,6 +20,7 @@ import { VaultPanelBody } from "./VaultPanelFixture";
  * - `bot`: the bots list as the page, one bot's panel beside it.
  * - `members`: the members page in the window.
  * - `bots`: the bots folder page in the window.
+ * - `texpage`: the Tex page as the main area of the window.
  *
  * Everything is the fakes the single fixtures already use: no real names.
  */
@@ -51,6 +53,17 @@ function Page({ children }: { children: ReactNode }) {
 export function RailFrameFixture({ at }: { at?: string }) {
   const { width } = useWindowDimensions();
   const phone = width < 700;
+  if (at === "texpage")
+    return (
+      <AppFrameVisualFixture
+        fakeMeeting={false}
+        main={
+          <Page>
+            <TexPageFixture params={{}} />
+          </Page>
+        }
+      />
+    );
   if (at === "members")
     return (
       <AppFrameVisualFixture
