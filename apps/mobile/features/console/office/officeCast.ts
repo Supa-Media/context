@@ -7,10 +7,12 @@
  *   (Dev2, Dec 16: Bug Basher was drawn twice). A seat nobody holds is an empty desk with its title.
  * - **Names.** A person is their `@handle` from the workspace's members (the chart names them by account), a bot the
  *   name on its card, else its handle in words.
- * - **Desks** are the mockup's: two in the exec suite, six in Engineering, nine in Product and growth, five in
- *   Operations. A holder works on the floor of its branch of the chart: the top seat and the seats beside it with
- *   nobody under them are the exec suite; each branch under the top goes to the floor its head's title or areas name.
- *   A full floor sends the rest to a floor with room; past 22 the rest are listed, never dropped.
+ * - **Desks** are the mockup's: six in the exec suite, six in Engineering, nine in Product and growth, five in
+ *   Operations. The exec suite is the people and their assistants (Dev2, Dec 16: "humans and their assistants in the
+ *   executive suite"), read from the chart: every seat a person holds, and every seat holding a person's acting power
+ *   (the read's `assists`), each person with their assistant at the desk in front. Everyone else works on the floor of
+ *   their branch, the floor its head's title or areas name. A full floor sends the rest to another floor with room
+ *   (never into the exec suite); past the desks the rest are listed, never dropped.
  * - **Where each stands**: an online bot or any person at its desk, an idle bot in the break room, a paused one in the
  *   lounge, an offline one at its desk faded with its tag on a red swipe, one never started not drawn at all.
  */
@@ -49,7 +51,7 @@ export interface CastMember {
 
 export interface Cast {
   members: CastMember[];
-  /** Holders past the floor's 22 desks. */
+  /** Holders past the floors' desks. */
   overflow: CastMember[];
   /** Which member sits at each seat id. */
   bySeat: ReadonlyMap<string, string>;
@@ -57,9 +59,14 @@ export interface Cast {
 
 /** The mockup's desks, per floor, in the order they fill. */
 export const DESKS: Record<Floor, readonly Spot[]> = {
+  // Three pairs: a person at the back desk, their assistant at the desk in front.
   exec: [
-    [1.2, 2.0],
-    [3.4, 2.0],
+    [0.6, 0.9],
+    [0.6, 2.9],
+    [2.5, 0.9],
+    [2.5, 2.9],
+    [4.4, 0.9],
+    [4.4, 2.9],
   ],
   eng: [
     [0.8, 7],
@@ -103,7 +110,7 @@ export const LOUNGE: readonly Spot[] = [
   [13.2, 3.2],
   [15.4, 3.4],
 ];
-const FILL_ORDER: readonly Floor[] = ["pg", "eng", "ops", "exec"];
+const FILL_ORDER: readonly Floor[] = ["pg", "eng", "ops"];
 
 /** pos-12 sorts after pos-2; other ids after every numbered one. */
 export function seatOrder(id: string): number {
@@ -172,13 +179,40 @@ function floorWords(position: OrgLivePosition): Floor | null {
   return null;
 }
 
-function floorOf(position: OrgLivePosition, head: Map<string, OrgLivePosition>, positions: readonly OrgLivePosition[]): Floor {
-  const top = position.parent === null || !positions.some((p) => p.id === position.parent);
-  if (top) return "exec";
+function floorOf(seats: readonly OrgLivePosition[], head: Map<string, OrgLivePosition>): Floor {
+  if (seats.some((s) => s.holder?.kind === "human" || (s.assists?.length ?? 0) > 0)) return "exec";
+  const position = seats[0];
   const branch = head.get(position.id) ?? position;
-  // A seat beside the top with nobody under it (an assistant) sits in the exec suite.
-  if (branch.id === position.id && !positions.some((p) => p.parent === position.id)) return floorWords(position) ?? "exec";
-  return floorWords(branch) ?? "pg";
+  return floorWords(branch) ?? floorWords(position) ?? "pg";
+}
+
+/**
+ * The exec suite's desks: each person (in chart order) takes a pair, back desk theirs and the front one their first
+ * assistant's; the desks left go to the rest in order. Members past the suite's desks are left out, to go elsewhere.
+ */
+function execDesks(drafts: readonly { id: string; kind: CastMember["kind"]; seats: OrgLivePosition[] }[]): Map<string, Spot> {
+  const desks = DESKS.exec;
+  const placed = new Map<string, Spot>();
+  const free = new Set(desks.map((_, i) => i));
+  const take = (id: string, i: number) => {
+    placed.set(id, desks[i]);
+    free.delete(i);
+  };
+  const people = drafts.filter((d) => d.kind === "human" && d.seats[0].holder !== null);
+  for (let pair = 0; pair < people.length && pair * 2 + 1 < desks.length; pair++) {
+    const person = people[pair];
+    take(person.id, pair * 2);
+    const theirs = new Set(person.seats.map((s) => s.id));
+    const helper = drafts.find((d) => !placed.has(d.id) && d.kind === "bot" && d.seats.some((s) => s.assists?.some((id) => theirs.has(id))));
+    if (helper) take(helper.id, pair * 2 + 1);
+  }
+  for (const draft of drafts) {
+    if (placed.has(draft.id)) continue;
+    const next = [...free][0];
+    if (next === undefined) break;
+    take(draft.id, next);
+  }
+  return placed;
 }
 
 const LIVE_ORDER: Record<CastStatus, number> = { online: 0, idle: 0, offline: 1, paused: 2, never: 3, vacant: 4 };
@@ -209,7 +243,7 @@ export function castOffice(snapshot: OrgLiveSnapshot, people: ReadonlyMap<string
       kind === "human"
         ? { shirt: pickBy(SHIRTS, id), skin: pickBy(SKINS, id, 7), hair: pickBy(HAIR, id, 13) }
         : { shell: pickBy(SHELLS, id) };
-    return { id, name, kind, status, seats, working, waiting, closed7d: closed, floor: floorOf(first, head, positions), look, depth: depthOf(first, positions) };
+    return { id, name, kind, status, seats, working, waiting, closed7d: closed, floor: floorOf(seats, head), look, depth: depthOf(first, positions) };
   });
   // Leads first on each floor, then by the chart's order.
   drafts.sort((a, b) => a.depth - b.depth || LIVE_ORDER[a.status] - LIVE_ORDER[b.status] || byChart(a.seats[0], b.seats[0]));
@@ -218,13 +252,16 @@ export function castOffice(snapshot: OrgLiveSnapshot, people: ReadonlyMap<string
   const overflow: CastMember[] = [];
   let breaks = 0;
   let lounge = 0;
+  const exec = execDesks([...drafts.filter((d) => d.floor === "exec")].sort((a, b) => byChart(a.seats[0], b.seats[0])));
+  used.exec = DESKS.exec.length;
   for (const { depth: _depth, ...draft } of drafts) {
-    let floor: Floor | undefined = used[draft.floor] < DESKS[draft.floor].length ? draft.floor : FILL_ORDER.find((f) => used[f] < DESKS[f].length);
+    const suite = exec.get(draft.id);
+    let floor: Floor | undefined = suite !== undefined ? "exec" : draft.floor !== "exec" && used[draft.floor] < DESKS[draft.floor].length ? draft.floor : FILL_ORDER.find((f) => used[f] < DESKS[f].length);
     if (floor === undefined) {
       overflow.push({ ...draft, desk: [0, 0], at: [0, 0] });
       continue;
     }
-    const desk = DESKS[floor][used[floor]++];
+    const desk = suite ?? DESKS[floor][used[floor]++];
     const home: Spot = [desk[0] - 0.2, desk[1] - 0.2];
     const at: Spot = draft.status === "idle" ? BREAK[breaks++ % BREAK.length] : draft.status === "paused" ? LOUNGE[lounge++ % LOUNGE.length] : home;
     members.push({ ...draft, floor, desk, at });

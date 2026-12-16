@@ -32,6 +32,7 @@ import { seatOf } from "./positionMail.js";
 import { blockerOf } from "./askBlockers.js";
 import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
+import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
@@ -76,7 +77,7 @@ const seatsOf = (seats, handle) => seats.filter((seat) => seat.actor && seat.act
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
 
 function publishedChart(sql) {
-  if (!hasTable(sql, "ws_decisions")) return { version: null, seats: [] };
+  if (!hasTable(sql, "ws_decisions")) return { version: null, seats: [], links: [] };
   const row = all(sql.exec("SELECT version, record FROM ws_decisions WHERE id = 'chart'"))[0];
   let record = {};
   try {
@@ -84,7 +85,27 @@ function publishedChart(sql) {
   } catch {
     record = {};
   }
-  return { version: row?.version ?? null, seats: Array.isArray(record.mailSeats) ? record.mailSeats : [] };
+  return { version: row?.version ?? null, seats: Array.isArray(record.mailSeats) ? record.mailSeats : [], links: Array.isArray(record.links) ? record.links : [] };
+}
+
+/**
+ * For each assistant seat, the people's seats it holds an acting power for (Dev2, Dec 16: "humans and their assistants
+ * in the executive suite"). Read through `assistantsWithPower`, the same rule mail routing uses, so a lapsed or
+ * ungranted link places nobody.
+ */
+export function assistsOf(seats, links, now) {
+  const positions = seats.map((seat) => ({ ...seat, parent: seat.parent ?? null, areas: seat.areas ?? [] }));
+  const assists = new Map();
+  for (const person of positions) {
+    if (person.kind !== "human" || !person.actor) continue;
+    for (const power of ACTING_POWERS)
+      for (const assistant of assistantsWithPower(positions, links, person.id, power, now)) {
+        const list = assists.get(assistant.id) ?? [];
+        if (!list.includes(person.id)) list.push(person.id);
+        assists.set(assistant.id, list);
+      }
+  }
+  return assists;
 }
 
 /** A seat's holder: handle, kind, a bot's status and its card's name when this reader may open the card. */
@@ -118,7 +139,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
     const path = pathOf(noteId);
     return typeof path === "string" && sees(path);
   };
-  const { version, seats } = publishedChart(sql);
+  const { version, seats, links } = publishedChart(sql);
   const positionOf = (name) => (typeof name === "string" && name !== "" ? seatOf(seats, name)?.id ?? null : null);
   const heldBy = (handle) => firstSeat(seats, handle);
 
@@ -179,6 +200,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
   const statusOf = new Map(bots.map((bot) => [bot.handle, bot.status]));
   const nameOf = new Map(bots.filter((bot) => bot.name).map((bot) => [bot.handle, bot.name]));
 
+  const assists = assistsOf(seats, links, now);
   const positions = seats.map((seat) => {
     const holder = holderOf(seat, statusOf, nameOf);
     return {
@@ -188,6 +210,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
       parent: seat.parent ?? null,
       holder,
       obligations: owed.get(seat.id) ?? empty(),
+      ...(assists.has(seat.id) ? { assists: assists.get(seat.id) } : {}),
     };
   });
 

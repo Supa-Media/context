@@ -83,9 +83,10 @@ export function useOrgSlot(compact: boolean): ReactNode | null {
       {...(office === undefined ? {} : { view: office })}
     />
   );
-  if (!settings) return page;
+  // One tree whether or not the panel is open: opening it beside the page must not remount the page, or the office
+  // reloads on every press (Dev2, Dec 16).
   return (
-    <View style={{ flex: 1, flexDirection: "row" }} testID="org-with-seat-settings">
+    <View style={{ flex: 1, flexDirection: "row" }} testID={settings ? "org-with-seat-settings" : "org-slot"}>
       <View style={{ flex: 1, minWidth: 0 }}>{page}</View>
       {settings}
     </View>

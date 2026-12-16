@@ -46,7 +46,7 @@ export const OFFICE_FIXTURE: OrgLiveSnapshot = {
   at: OFFICE_NOW,
   positions: [
     human("pos-1", "Company lead", null, ADA, ["company"], owed(0, 2)),
-    bot("pos-2", "Executive assistant to @ada", "pos-1", "ledger", "Ledger", "online", ["company"], owed(1, 9, 40)),
+    { ...bot("pos-2", "Executive assistant to @ada", "pos-1", "ledger", "Ledger", "online", ["company"], owed(1, 9, 40)), assists: ["pos-1"] },
     bot("pos-3", "CTO", "pos-1", "forge", "Forge", "online", ["architecture"], owed(1, 2, 30)),
     bot("pos-4", "DevOps lead", "pos-3", "tally", "Tally", "online", ["devops"], owed(1, 6, 60)),
     bot("pos-5", "Developer experience", "pos-3", "tally", "Tally", "online", ["devops"]),
@@ -54,7 +54,7 @@ export const OFFICE_FIXTURE: OrgLiveSnapshot = {
     bot("pos-7", "Quality engineer", "pos-3", "sieve", "Sieve", "offline", ["engineering"], owed(0, 4, 2)),
     human("pos-8", "Evaluations lead", "pos-3", JO, ["engineering"]),
     human("pos-9", "Product & Growth", "pos-1", LIN, ["product", "growth"], owed(0, 1)),
-    bot("pos-10", "Executive assistant to @lin", "pos-9", "pilot", "Pilot", "online", ["product"], owed(0, 3, 50)),
+    { ...bot("pos-10", "Executive assistant to @lin", "pos-9", "pilot", "Pilot", "online", ["product"], owed(0, 3, 50)), assists: ["pos-9"] },
     bot("pos-11", "Product lead", "pos-9", "quill", "Quill", "online", ["product"], owed(2, 7, 45)),
     bot("pos-12", "Designer", "pos-11", "sketch", "Sketch", "online", ["design"], owed(0, 2, 12)),
     bot("pos-13", "Growth lead", "pos-9", "scout", "Scout", "paused", ["growth"]),
