@@ -91,12 +91,16 @@ function owner(w, pos) {
   return p.holder || !p.manager ? pos : owner(w, p.manager);
 }
 
-function wakes(w, pos) {
+function wakes(w, pos, bug) {
   const p = w.positions.get(owner(w, pos));
   if (!p.holder) return [];
   if (w.actors[p.holder]?.kind !== "human") return [p.holder];
-  const link = w.powers.find((l) => l.person === p.holder && l.powers.includes("mail") && (!l.limit || l.limit.includes(p.id)));
-  return link ? [w.positions.get(link.assistant).holder].filter(Boolean) : [];
+  // A person with no `mail` assistant: the nearest manager's assistant (Step 0 default, Supa-Media/context #853).
+  for (let m = p; m; m = m.manager && !bug.has("noManagerFallback") ? w.positions.get(m.manager) : null) {
+    const link = w.powers.find((l) => l.person === m.holder && l.powers.includes("mail") && (!l.limit || l.limit.includes(m.id)));
+    if (link) return [w.positions.get(link.assistant).holder].filter(Boolean);
+  }
+  return [];
 }
 
 function obligation(w, { owedBy, from, thread, topic, ref, decision }) {
@@ -119,13 +123,13 @@ function visibleTo(w, actor, as, o) {
 }
 
 const OPS = {
-  send(w, s) {
+  send(w, s, bug = new Set()) {
     const to = resolve(w, s.to);
     if (!to || !canAct(w, s.actor, s.as, "mail")) return { ok: false, error: "access" };
     const note = conversation(s.as, to.id);
     const thread = { id: "t_" + w.next++, note, topic: s.topic, lines: [s.text] };
     w.threads.set(note + "#" + thread.id, thread);
-    const out = { ok: true, conversation: note, thread: thread.id, wakes: s.ask ? wakes(w, to.id) : [] };
+    const out = { ok: true, conversation: note, thread: thread.id, wakes: s.ask ? wakes(w, to.id, bug) : [] };
     if (s.ask) {
       const o = obligation(w, { owedBy: to.id, from: s.as, thread, topic: s.topic });
       Object.assign(out, { ref: o.ref, owedBy: owner(w, to.id) });

@@ -18,6 +18,7 @@
 // - `skipRefCheck` (any reference settles, whoever holds it): another position settles an ask it cannot see.
 // - `skipHolderCheck` (a vote is taken from whoever names a position): the former holder votes after a handover.
 // - `countTwice` (no one-vote-per-principal check): one bot in two roles, or its helper, votes twice.
+// - `noManagerFallback` (a person with no mail assistant wakes nobody): the Product lead's ask goes unseen.
 // - `leakAcrossPositions` (search ignores the acting position): a two-job bot sees the other job's lesson.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -41,6 +42,7 @@ const SABOTAGE = [
   ["skipRefCheck", "supa234-wrong-thread", /step 9 \(reply: another position cannot use a reference/],
   ["skipHolderCheck", "supa236-handover", /step 14 \(vote: the former holder cannot vote on the new revision/],
   ["countTwice", "supa236-handover", /step 5 \(vote: one principal in two roles is one vote\)/],
+  ["noManagerFallback", "supa234-wrong-thread", /\(send: a person with no mail assistant.*wakes is \[\], want \["Quill"\]/],
   ["leakAcrossPositions", "supa235-handover", /step 2 \(search: the same bot in its other job/],
 ];
 for (const [bug, id, caught] of SABOTAGE) {
