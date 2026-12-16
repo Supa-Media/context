@@ -59,6 +59,7 @@ let mockSetNote: (note: string | undefined) => void = () => {};
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
+  usePathname: () => "/console/" + mockParams.slug,
   useRouter: () => ({ push: () => {}, replace: () => {} }),
   useNavigation: () => ({
     setParams: ({ note }: { note?: string }) => {
