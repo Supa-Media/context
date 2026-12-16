@@ -252,7 +252,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
       (mail.length
         ? mail.map(({ key, uploaded }) => `- ${key}${uploaded ? ` — last change ${relativeAge(uploaded, now)}` : ""}`).join("\n")
         : "No mail yet.") +
-      `\nOne note per sender in ${mailPrefix}. Read one with fetch { id: "<note>", args: { mail: true } }; answer in the same note, in its thread, with write { action: "mail", path: "<note>", args: { text, reply_to: "<thread>" } }.\n${botMailRulesText()}`,
+      `\nAreas take no mail: ${mailPrefix} holds only old threads until they move (manage mail_archive { areas: true }). Answer an old thread where it is, in its thread, with write { action: "mail", path: "<note>", args: { text, reply_to: "<thread>" } }; write anything new to a position, a bot, a project or a group, never in ${mailPrefix}.\n${botMailRulesText()}`,
   );
   parts.push(...(await areaWorkSections(store, entries, area, areasRoot, props.get(`${area}/about.md`)?.properties, await botsState(store))));
   parts.push(
@@ -268,7 +268,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
       `- Notes, goals and decisions you want to keep: \`${area}/\`.\n` +
       `- New projects: \`${projectsRoot ?? "projects"}/<name>/\`, with \`area: ${area}\` in its about.md unless it serves another area.\n` +
       `- The seat itself (owner, modes, metric, rules) is the front matter of \`${area}/about.md\`.\n` +
-      `- Anything for another area or bot: that area's mail, never your own app's messages or tasks.`,
+      `- Anything for another position or bot: mail to it in \`inbox/mail/direct\` (to: "role:<position>" or "<bot>"), a project's mail (to: "project:<id>") or a group in \`inbox/mail/groups\`; never an area's mail (areas take no mail), never your own app's messages or tasks.`,
   );
   return toolText(parts.join("\n\n"));
 }

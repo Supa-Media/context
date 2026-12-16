@@ -436,22 +436,24 @@ test("a named bot with a card may be asked in its own unjoined mail folder (Herm
 
 // Hermes t_yrxi (2026-12-09) narrowed the 2026-12-04 rule: a named bot that is no member of another area's mail never
 // sees the line, so the send is refused and names the bot's own mail, where it is joined.
+// Since 2026-12-16 areas take no mail: a person's new line to a bot in an area's mail is refused before membership is
+// asked, and told the bot's own mail folder.
 test("a named bot with a card that is no member of another area's mail is refused, told its own mail (Hermes t_yrxi)", async () => {
   const { store, text } = await world({ role: "editor", name: "@nora" }, CARD, BUG_EXTRA);
   const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: OPS_NOTE, mail: { text: "Can you check the card?", to: "bug-basher", kind: "ask", used: 1 } });
   assert.equal(sent.isError, true, said(sent));
-  assert.match(said(sent), /^refused: "bug-basher" is not a member of this note's mail and this is not its own inbox/);
-  assert.match(said(sent), /bots\/nora\/bug-basher\/mail\//);
+  assert.match(said(sent), /^refused: a person writes to a bot in the bot's own mail folder/);
+  assert.match(said(sent), /Areas take no mail any more/);
   assert.doesNotMatch(await text(OPS_NOTE), /Can you check the card\?/);
 });
 
 // Hermes t_yrxi (2026-12-09): in its own inbox, its folder's mail or the mail of an area it holds, a bot that never
 // joined is joined for the sender, so the line lands where it reads. Sabotage: drop `autoJoin` in `mail.js` → these fail
 // on the joined line; answer false from `isOwnInbox` → they are refused.
-test("a named bot is joined for the sender in its own folder's mail and in an area it holds (Hermes t_yrxi)", async () => {
-  const QA_NOTE = "areas/qa/mail/nora.md";
-  const { store, text } = await world({ role: "editor", name: "@nora" }, CARD, { ...BUG_EXTRA, "areas/qa/about.md": "---\nowner: Bug Basher\n---\n\n# QA\n", [QA_NOTE]: "# Mail with QA\n" });
-  for (const path of [BUG_BOX, QA_NOTE]) {
+// An area it holds took mail too until 2026-12-16; areas take no mail now (`mailArea.js`), so only its folder is left.
+test("a named bot is joined for the sender in its own folder's mail (Hermes t_yrxi)", async () => {
+  const { store, text } = await world({ role: "editor", name: "@nora" }, CARD, BUG_EXTRA);
+  for (const path of [BUG_BOX]) {
     const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { text: `Look at ${path}`, to: "bug-basher", kind: "ask", used: 1 } });
     assert.equal(sent.isError, undefined, `${path}: ${said(sent)}`);
     assert.match(said(sent), /mail: bug-basher was not a member of this note's mail; this is its own inbox, so it was joined here/);

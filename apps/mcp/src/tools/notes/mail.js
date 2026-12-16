@@ -49,6 +49,7 @@ import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
 import { sendBotGroupMail } from "./mailBotGroup.js";
+import { sendAreaMail } from "./mailArea.js";
 import { toolLeaveMail } from "./mailLeave.js";
 import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.js";
 import { seatedBotHint } from "./mailSeatHint.js";
@@ -158,6 +159,10 @@ export async function toolMailNote(store, scope, rules, overrides, args, session
   if (isPositionMail(args)) return await sendPositionMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   // Project mail (`mailProject.js`): to `project:<id>`, or unaddressed in a project's `mail.md`: to its owner position.
   if (isProjectMail(args)) return await sendProjectMail(store, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
+  // Areas take no mail (`mailArea.js`; Dev2, 2026-12-16): a line in an area's mail goes to a position, a bot, a routine's
+  // own note or the note its thread moved to, or is refused with where to write instead.
+  const areaSent = await sendAreaMail(store, scope, rules, overrides, args, (moved) => toolMailNote(store, scope, rules, overrides, moved, session));
+  if (areaSent !== null) return areaSent;
   // Bot-to-bot mail (`mailBotPair.js`): one note per pair of bots, whichever half's path the sender names.
   // Three or more bots (`mailBotGroup.js`): one named group note, started with its name and members.
   const groupSent = await sendBotGroupMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));

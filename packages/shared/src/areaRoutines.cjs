@@ -14,7 +14,7 @@
  *   in the same format as Tex's routines (`routines.cjs`): the folder says how
  *   often, front matter says when (`at`, `on`, `timezone`, `paused`), the body
  *   says what to do. When it is due, Context sends it to the bot that holds
- *   the area; the bot answers in the area's mail.
+ *   the area; the bot answers in the routine's own note (areas take no mail).
  * - **A bot's caps** live on its card, one line per area it works in:
  *   `works_in: [areas/operations/Scorecard · 20%]`. The cap is a share of the
  *   bot's weekly usage, which the bot reports on each answer as `[used N%]`
@@ -269,7 +269,7 @@ function weekOf(ms, timeZone = DEFAULT_ROUTINE_ZONE) {
 /** The words a bot is told about talking to other bots: only in Context mail (the owner, 2026-11-25). */
 function mailOnlyText(reach = "webhook") {
   return (
-    "Talk to other areas and other bots only in Context mail: to ask an area anything, write in its mail (<that area>/mail/<your name>.md), and its bot is told for you. " +
+    "Talk to other bots and positions only in Context mail. Areas take no mail: to ask for anything, write to the position whose job it is (write { action: \"mail\", path: \"inbox/mail/direct\", args: { to: \"role:<position>\", text, topic } }), to a bot the same way with to: \"<bot>\", to a project with to: \"project:<id>\", or to three or more bots in a group (inbox/mail/groups), and whoever it is for is told. " +
     `Never use your own app's messages, tasks, memory or schedules to talk to another bot or to keep a recurring job (${reach === "direct" ? "you keep no schedule for Context: its calls reach this chat" : `your 15-minute check-in is the one schedule you keep${reach === "webhook" ? ", beside your webhook's relay routine" : ""}`}): bots here belong to different people and run in different apps, and anything that isn't in Context didn't happen.`
   );
 }
@@ -285,8 +285,8 @@ function routinesText(where, reach = "webhook") {
   return (
     `Your recurring jobs are the area's routines, notes in ${where}routines/<how often>/<name>.md. Context runs them on time and sends each one to you (${how}. ` +
     "Fetch the routine note: its run brief comes after it, with the area, its metric worked out now, its budget left and where heavy lifting goes, so a run needs no research. " +
-    `Do the job, then answer in the area's mail, saying how much of your weekly usage it took: write { action: "mail", path: "${where}mail/<your name>.md", args: { text, topic: "<the routine's name>", standing: true, used: <whole percent> } }, so every run of a routine answers in its one thread. ` +
-    "When several routines or mail lines wait, or several arrive at once, do every one, oldest first, and answer each in its own area's mail: never only the newest, and never drop one because others came with it. " +
+    `Do the job, then answer in the routine's own note, saying how much of your weekly usage it took: write { action: "mail", path: "<the routine note>", args: { text, topic: "<the routine's name>", standing: true, used: <whole percent> } }, so every run of a routine answers in its one thread. ` +
+    "When several routines or mail lines wait, or several arrive at once, do every one, oldest first, and answer each where it was asked: never only the newest, and never drop one because others came with it. " +
     "An area may cap how much of your week it spends; once its share is used, Context holds its routines and mail pings until Monday."
   );
 }

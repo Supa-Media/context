@@ -27,10 +27,12 @@ describe("an area bot's prompt", () => {
     expect(text).toContain("put area: areas/operations/finance in its about.md");
   });
 
-  test("mail is one note per sender in the area's mail folder", () => {
+  // Areas take no mail (Dev2, 2026-12-16): the prompt says so and teaches direct, project and group mail.
+  test("areas take no mail: mail goes to a position, a bot, a project or a group", () => {
     const text = areaPrompt(AREA);
-    expect(text).toContain("areas/operations/finance/mail/<sender>.md");
-    expect(text).toContain('args: { join: "finance" }');
+    expect(text).toContain("Areas take no mail: nobody writes in areas/operations/finance/mail/ any more.");
+    expect(text).toContain('path: "inbox/mail/direct", args: { to: "role:<position>" or "<bot>"');
+    expect(text).not.toContain("areas/operations/finance/mail/<sender>.md");
   });
 
   test("routines are the area's and Context runs them; other bots are reached only in Context mail", () => {
@@ -39,7 +41,7 @@ describe("an area bot's prompt", () => {
     for (const text of [areaPrompt(AREA), delegatePrompt({ bot: "Chief", kind: "grok", whose: "@nora", workspace: "supa" })]) {
       expect(text).toContain("never set up a routine of your own");
       expect(text).toContain("used: <whole percent>");
-      expect(text).toContain("Talk to other areas and other bots only in Context mail");
+      expect(text).toContain("Talk to other bots and positions only in Context mail. Areas take no mail");
     }
     expect(areaPrompt(AREA)).toContain("areas/operations/finance/routines/<how often>/<name>.md");
   });
