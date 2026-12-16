@@ -34,8 +34,8 @@ Every act is recorded as "assistant for person, under power".
 ## Flag and rollback
 
 Behind `CONTEXT_ORG_CORE` (`on`, or a list of workspace names; anything else is
-off). Off, a chart that carries powers is refused and nothing reads them, which
-is today's behaviour.
+off). Off, a chart that carries powers is refused and nothing reads them. On in
+staging and production since 2026-12-16 (Dev2); the flag stays as the rollback.
 
 Tests: `apps/mcp/test/assistantPowers.test.mjs` and the assistant-powers case in
 `apps/mcp/test/authorityAction.test.mjs`. Removing the self-grant check or the
