@@ -21,7 +21,7 @@
  *
  * Every function here is pure; `tools/notes/positionMemorySave.js` reads the chart and the bound bots for them.
  */
-import { POWERS, actingLabel, assistantsWithPower } from "./assistantPowers.js";
+import { ACTING_POWERS, actingLabel, assistantsWithPower } from "./assistantPowers.js";
 import { positionByIdOrAlias } from "./positionIds.js";
 import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
 
@@ -108,7 +108,7 @@ export function memoryAccess({ seats, links, folder, mode, part = null, bots = [
     if (seat.kind === "human" && human && userId === seat.actor) return { ok: true, position: seat.id, folder: home, author: `${seat.actor} for ${seat.id}` };
   }
   if (!human && seat.kind === "human" && named(seat.actor) && Array.isArray(links)) {
-    const powers = named(under) ? (POWERS.includes(under) ? [under] : []) : POWERS;
+    const powers = named(under) ? (ACTING_POWERS.includes(under) ? [under] : []) : ACTING_POWERS;
     const positions = seats.map((s) => ({ ...s, parent: s.parent ?? null, areas: s.areas ?? [] }));
     for (const power of powers) {
       const assistant = assistantsWithPower(positions, links, seat.id, power, now).find((a) => bots.includes(a.actor));

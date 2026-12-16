@@ -17,6 +17,8 @@
  * is caught and an area it cannot see answers like one that does not exist.
  */
 
+import { toolUnbindBot } from "./botUnbind.js";
+import { toolRunRoutine } from "./routineRunNow.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
 import { setNoteProperty } from "../../lists/setProperty.js";
@@ -172,6 +174,10 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (args?.bot_run !== undefined) return await toolBotRun(store, args.bot_run, session);
   if (args?.start_helper !== undefined) return await toolStartHelper(store, scope, rules, overrides, args.start_helper);
   if (args?.end_helper !== undefined) return await toolEndHelper(store, scope, rules, overrides, args.end_helper);
+  // An area routine sent to its bot now, the area panel's Run now (`routineRunNow.js`); it takes no area.
+  if (args?.run_routine !== undefined) return await toolRunRoutine(store, args.run_routine, session);
+  // A connection stops being bots it bound itself as (`botUnbind.js`); it takes no area.
+  if (args?.unbind_bot !== undefined) return await toolUnbindBot(store, args.unbind_bot);
   if (args?.setup_bot !== undefined) return await toolSetupBot(store, scope, rules, overrides, args.setup_bot);
   if (args?.bind_bot !== undefined && (args.area === undefined || args.area === null || args.area === "")) return await toolBindBot(store, scope, rules, overrides, args.bind_bot);
   // A person's one delegate seat, on their person card, for every area they own (`personSeat.js`, SUPA-194).

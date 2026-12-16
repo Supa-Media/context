@@ -156,13 +156,29 @@ test("CTO mail fails closed on an unavailable, stale or missing holder", async (
   const { store, text } = await world();
   const original = await text(PRODUCT_MAIL);
   const seat = {id:"cto",kind:"bot",actor:"tally"};
-  for (const [positions,authorityStale] of [[[],false],[[seat],true],[[{...seat,actor:"missing"}],false],[[seat,seat],false]]) {
-    store.mailPositionChart = async () => ({version:3,authorityStale,deliverySeat:{id:"cto"},chart:{positions}});
+  // A stale chart fails closed unless the seat itself was verified against its published pin (`deliverySeat`).
+  for (const [positions,authorityStale,deliverySeat] of [[[],false,{id:"cto"}],[[seat],true,null],[[{...seat,actor:"missing"}],false,{id:"cto"}],[[seat,seat],false,{id:"cto"}],[[seat],false,{id:"other"}],[[seat],false,null]]) {
+    store.mailPositionChart = async () => ({version:3,authorityStale,deliverySeat,chart:{positions}});
+    assert.equal((await send(store,PRODUCT_MAIL,"role:cto")).isError,true);
+  }
+  for (const [version, issues] of [[0, []], [3, ["Position notes use duplicate IDs."]]]) {
+    store.mailPositionChart = async () => ({version,issues,authorityStale:false,deliverySeat:{id:"cto"},chart:{positions:[seat]}});
     assert.equal((await send(store,PRODUCT_MAIL,"role:cto")).isError,true);
   }
   delete store.mailPositionChart;
   assert.equal((await send(store,PRODUCT_MAIL,"role:cto")).isError,true);
   assert.equal(await text(PRODUCT_MAIL),original);
+});
+
+// Dev2's role:pos-12 (2026-12-16): a chart stale for this reader (a private area note it can't see, or an area moved
+// since the last publish) still delivers to a seat that is exactly as published; before, every position was refused.
+test("a seat verified against its published pin is reached even when the rest of the chart is stale", async () => {
+  const { store, text } = await world();
+  store.mailPositionChart = async () => ({ version: 8, authorityStale: true, issues: [], deliverySeat: { id: "pos-12" },
+    chart: { positions: [{ id: "pos-12", aliases: ["growth-assistant"], kind: "bot", actor: "tally" }] } });
+  const sent = await send(store, PRODUCT_MAIL, "role:pos-12");
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-12");
 });
 
 test("new positions work without a code change and exact position IDs precede area aliases", async () => {

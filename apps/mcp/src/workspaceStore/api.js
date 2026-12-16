@@ -285,6 +285,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       reads: async (fields) => await ask("ws.mail.reads", fields),
       // Which bot a connection is here (`workspaceStore/mailBots.js`).
       bind: async (fields) => await ask("ws.mail.bind", fields),
+      unbind: async (fields) => await ask("ws.mail.unbind", fields),
       bound: async (fields) => await ask("ws.mail.bound", fields),
       // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).
       threads: async (fields) => await ask("ws.mail.threads", fields),

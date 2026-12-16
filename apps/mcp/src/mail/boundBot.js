@@ -22,6 +22,7 @@ function mailClientOf(store) {
     return {
       bound: (fields) => mail.bound({ ...judged, ...fields }),
       bind: typeof mail.bind === "function" ? (fields) => mail.bind({ ...judged, ...fields }) : undefined,
+      unbind: typeof mail.unbind === "function" ? (fields) => mail.unbind({ ...judged, ...fields }) : undefined,
     };
   } catch {
     return null;
@@ -141,6 +142,24 @@ export async function bindBot(store, { bot, name, drop = [] }) {
   asked.delete(store.actor);
   const logins = Array.isArray(answer.logins) ? answer.logins.filter((each) => typeof each === "string" && each !== "").slice(0, 20) : [];
   return { ok: true, logins };
+}
+
+/**
+ * Stops this store's own connection being `bots` here, or every bot it is when `bots` is left out: `{ok: true,
+ * dropped}` (the mail names it stopped being) or `{error}`. The connection is then its own person again, as it was
+ * before it bound (`tools/notes/botUnbind.js`).
+ */
+export async function unbindBots(store, bots) {
+  const client = mailClientOf(store);
+  const grantId = grantOf(store);
+  if (client === null || grantId === null || typeof client.unbind !== "function") return { error: "this workspace holds no bot logins" };
+  const answer = await client.unbind({ grantId, ...(bots === undefined ? {} : { bots }) }).catch(() => null);
+  if (answer === null || answer.served !== true) return { error: "the workspace could not be reached. Wait a moment" };
+  if (answer.ok !== true) return { error: typeof answer.error === "string" ? answer.error : "no answer" };
+  asked.delete(store.actor);
+  const workspace = store?.actor?.workspaceId;
+  if (typeof workspace === "string") heldBound.delete(`${workspace}:${grantId}`);
+  return { ok: true, dropped: Array.isArray(answer.dropped) ? answer.dropped.filter((each) => typeof each === "string") : [] };
 }
 
 /** A seat's name in mail: its folder's last part, as a mail name (`areas/operations` → "operations"). */
