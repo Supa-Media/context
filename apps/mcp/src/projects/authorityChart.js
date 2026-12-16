@@ -2,6 +2,8 @@ import { authorityBinding, entrustedIds } from "./authorityBinding.js";
 import { positionGraph } from "./positionGraph.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
+import { assistantLinkProblems, carriesPowers } from "./assistantPowers.js";
+import { orgCoreOn } from "./orgCore.js";
 
 export function ensure(value) {
   if (!value) throw new Error("Decision unavailable or stale");
@@ -23,7 +25,7 @@ export async function saveRecord(client, decisionId, expectedVersion, record, ex
 }
 // Only a workspace owner may publish which exact policy revision governs a
 // lifecycle gate. Editing Markdown alone cannot expand a bot's authority.
-export async function publishChart({ client, reader, session, args, principal, previous, files }) {
+export async function publishChart({ client, reader, session, store, args, principal, previous, files }) {
   ensure(session.role === "owner" && principal.human && args.expectedVersion === (previous?.version ?? 0));
   const { links, authorizedHumans, rules } = args.chart;
   const { positions, issues } = files;
@@ -36,6 +38,13 @@ export async function publishChart({ client, reader, session, args, principal, p
       !Array.isArray(authorizedHumans),
   );
   const graph = positionGraph(positions, links);
+  // Executive assistant powers ride on Acts-for links only where CONTEXT_ORG_CORE is on, and only under the
+  // grant-down rule (`assistantPowers.js`). Off, a chart carrying them is refused rather than stored half-read.
+  if (carriesPowers(links)) {
+    ensure(orgCoreOn(store?.env, session.workspaceSlug));
+    const problems = assistantLinkProblems(positions, links);
+    if (problems.length) throw new Error(`Assistant powers refused: ${problems.join(" ")}`);
+  }
   for (const p of positions) {
     ensure(!p.metrics || (Array.isArray(p.metrics) && p.metrics.every((s) => typeof s === "string")));
     ensure(p.title === undefined || typeof p.title === "string");

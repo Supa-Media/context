@@ -112,6 +112,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - One connection reaches every context its person belongs to
 - One context is pinned for everybody, and the pin is reach rather than membership
 - [A routing suggestion is a dry-run, never permission](./identity-and-access/routing-suggestions.md)
+- [An Executive assistant acts for a person only under a named power](./identity-and-access/assistant-powers.md)
 - A grant is one person's tooling, and the refusal follows the listing
 - An invitation is addressed to a string, and its token is stored in the clear
 - An invitation is delivered, and the delivery is scheduled rather than sent
