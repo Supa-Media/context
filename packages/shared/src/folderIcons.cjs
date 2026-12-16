@@ -119,6 +119,8 @@ const DEFAULT_INBOX_FOLDER_ICONS = Object.freeze({
   calendar: contextPartMarker("inbox_calendar"),
   contacts: contextPartMarker("inbox_contacts"),
   email: contextPartMarker("inbox_email"),
+  // Agent Mail between bots and positions (`inbox/mail/direct`, Dev2 2026-12-16): drawn as email is.
+  mail: contextPartMarker("inbox_email"),
   forms: contextPartMarker("inbox_forms"),
   "google-chat": contextPartMarker("inbox_chat"),
   imessage: contextPartMarker("inbox_imessage"),

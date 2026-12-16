@@ -23,6 +23,8 @@
  * - `ws.mail.filed {path, sender, client, outcome}` → `{served, recorded}` and `ws.mail.tally {prefixes?, since}` →
  *   `{served, rows}`: each line a bound bot sent to agent mail, filed or refused, and the tally per sender of those in
  *   some mail folders (`mailRefusals.js`; the dry run and the first-retry fix rate). No words are kept.
+ * - `ws.mail.adopt {path, from}` → `{served, ok, moved}`: a bot pair note takes over what is kept about its two old
+ *   halves' mail (`mailAdopt.js`), at the owner tier only.
  * - `ws.mail.key {path, sender, key, at?, answer?}` → `{served, found, sent?}` or `{served, kept}`: a send's key, so a
  *   retry appends nothing (`mailSendKeys.js`). Without `at` it looks the key up; with `at` it keeps the send.
  *
@@ -44,10 +46,12 @@ import { stageUrgency } from "./mailUrgency.js";
 import { stagePersonLine } from "./personLines.js";
 import { readersOf, waitingFor } from "./mailReaders.js";
 import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
+import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../mail/botPairs.js";
+import { adoptMail } from "./mailAdopt.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", UNBIND: "ws.mail.unbind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", UNBIND: "ws.mail.unbind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key", ADOPT: "ws.mail.adopt" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -94,9 +98,9 @@ function heldText(store, key) {
 }
 
 /** A note directly in a mail folder: agent mail (`tools/notes/mailThread.js` `AGENT_MAIL_NOTE`). */
-// A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is agent mail too.
+// A direct conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234, or `mail/direct/bot-a--bot-b.md`) is agent mail too.
 // A project's own `mail.md` too (`packages/shared/src/projectMail.cjs`).
-const AGENT_MAIL_NOTE = { test: (path) => /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/.test(path) || projectMail.isProjectMailNote(path) };
+const AGENT_MAIL_NOTE = { test: (path) => DIRECT_OR_FOLDER_NOTE.test(path) || projectMail.isProjectMailNote(path) };
 
 /**
  * The ledger's tally, kept to live notes this reader may see directly in one of `prefixes` (any mail folder when
@@ -178,6 +182,8 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     if (problem !== null) throw new MailAskRefused(problem);
     return { served: true, rows: tallyUnder(store, judge, prefixes, Number(fields.since)) };
   }
+  // Two halves of a bot-to-bot conversation adopted by their pair note (`mailAdopt.js`): owner tier only.
+  if (op === MAIL_OPS.ADOPT) return adoptMail(store, judge, fields);
   // What one bot owes, by its mail name, in notes this reader may see (`mailReaders.js`, agent mail v2 change 3).
   if (op === MAIL_OPS.WAITING) return waitingFor(store, fields.bot, (path) => judge.sees({ path }));
   if (!text(fields.path, 1024)) throw new MailAskRefused("a mail ask names its note's path");
