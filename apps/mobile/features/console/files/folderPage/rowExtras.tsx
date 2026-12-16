@@ -219,13 +219,11 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
         lead={
           shown[0] !== undefined ? (
             <OwnerFace face={shown[0]} size={FACE} />
-          ) : projectsLook.redesign ? (
+          ) : (
             // No dashed ring where a face would go (the approved mock, 2026-12-09: no rings on faces); quiet words instead.
             <Text variant="treeMeta" style={styles.noOwner} testID="owner-face-placeholder">
               No owner
             </Text>
-          ) : (
-            <View style={styles.nobody} testID="owner-face-placeholder" />
           )
         }
         glyph
@@ -319,7 +317,5 @@ const makeStyles = (colors: Colors) =>
     overlap: { marginLeft: -4 },
     // A status not set yet: a dashed ring, 15pt, where the words go.
     unset: { width: 15, height: 15, borderRadius: radii.pill, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.chromeMuted },
-    // Where a face goes once somebody owns it: the face's own size, dashed.
     noOwner: { color: colors.chromeMuted },
-    nobody: { width: FACE, height: FACE, borderRadius: radii.pill, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
   });
