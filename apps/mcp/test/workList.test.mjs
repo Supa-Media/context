@@ -226,3 +226,32 @@ test("a routed blocker names the responsible recipient, preserving the original 
   assert.equal(held.blocker.owner, "Requester");
   assert.equal(held.disposition, "waiting");
 });
+
+test("orient block on a project or lifecycle step keeps it in Context by task id and version, through the check-in", async () => {
+  const inbox = botInbox(durableSqlite().sql);
+  const items = [{ kind: "doc", note: "sheet.csv", thread: "lifecycle:qa", lifecycle: { roles: ["owner"], step: "qa" } }];
+  const projects = [{ path: "project.md", priority: "P1", role: "builder", status: "build" }];
+  // The stub object answers like serveBotCheck: a block is kept, and every work check-in carries the task blockers.
+  const store = { objectBots: { check: async (_bot, { block } = {}) => {
+    const blocked = block ? inbox.block("worker", { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: block.until }, 100) : undefined;
+    const taskBlocks = inbox.taskBlocks("worker", 100);
+    return { cursor: 3, items, projects, ...(taskBlocks.length ? { taskBlocks } : {}), ...(block ? { blocked } : {}) };
+  } } };
+  const call = (options) => botCheckAnswer(store, "worker", async () => ({ content: [] }), 100, bound, { work: true, ...options });
+  const first = parse(await call());
+  for (const note of ["project.md", "sheet.csv"]) {
+    const task = first.tasks.find(t => t.note === note);
+    assert.notEqual(task.disposition, "waiting");
+    const answer = parse(await call({ block: { id: task.id, version: task.version, on: "Design lead", until: 100 + 3_600_000 } }));
+    assert.equal(answer.blocked, true, note);
+    const after = answer.tasks.find(t => t.note === note);
+    assert.equal(after.disposition, "waiting", note);
+    assert.equal(after.blocker.owner, "Design lead");
+  }
+  // A later run reads both as waiting.
+  const later = parse(await call());
+  assert.ok(later.tasks.every(t => t.disposition === "waiting"));
+  // A version it never saw is refused, not kept.
+  const stale = await call({ block: { id: first.tasks[0].id, version: "0".repeat(24), on: "Lead", until: 100 + 3_600_000 } });
+  assert.equal(stale.isError, true);
+});
