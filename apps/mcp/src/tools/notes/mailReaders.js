@@ -29,8 +29,8 @@ export const NAMED_BOT_ENFORCED = false;
 
 /** The words a sender of an unnamed new ask is told, refused or (in the dry run) warned. */
 export const UNNAMED_ASK_TEXT =
-  "this ask names no reader, so nobody owes it an answer and no check lists it. Name one with to (a bot's mail name, " +
-  'an @person, or someone in this mail), or answer a thread with reply_to; a line nobody must answer is kind "note"';
+  "this ask names no reader, so nobody owes it an answer and no check lists it. Name one with to (a position as " +
+  'role:<pos-N>, a bot\'s mail name, an @person, or someone in this mail), or answer a thread with reply_to; a line nobody must answer is kind "note"';
 
 /**
  * What to do with a line for change 1: `null` (not an unnamed new ask), `{warn}` in the dry run, or `{error}` once

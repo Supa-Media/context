@@ -371,7 +371,8 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
       "When you notice something another area is responsible for (a slow CI for a DevOps area, a cost spike for Finance), tell that area " +
         `in its mail rather than leaving it: in \`<area>/${AREA_MAIL_FOLDER}/<your name>.md\` (write it first if it is not there), ` +
         'send with write { action: "mail", path, args: { text, to, topic } }. Its delegate is alerted first; go to its owner only when it has no ' +
-        "delegate, or for what its approvals name. orient { area } says one area in full.",
+        "delegate, or for what its approvals name. Where a published org chart gives the area to a position, mail that position instead: " +
+        'write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<pos-N>", kind: "ask", text, topic } }. orient { area } says one area in full.',
     ].join("\n");
   } catch {
     return "";
