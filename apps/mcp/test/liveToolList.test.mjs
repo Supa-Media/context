@@ -135,7 +135,9 @@ test("the full list stays compact", () => {
   const definitions = toolDefinitions();
   const baseline = liveToolListSection(definitions.filter((tool) => tool.name !== "project_authority")).length;
   assert.ok(baseline < 20_900);
-  assert.ok(liveToolListSection(definitions).length - baseline <= 320);
+  // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
+  // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
+  assert.ok(liveToolListSection(definitions).length - baseline <= 520);
 });
 
 /* -------------------------------------------------------------------------- */
