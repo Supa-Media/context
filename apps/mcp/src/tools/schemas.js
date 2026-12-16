@@ -8,6 +8,7 @@
  * whole list was, so every call still builds fresh objects.
  */
 
+import { projectAuthorityDefinition } from "./schemas/projectAuthority.js";
 import { coreToolDefinitions } from "./schemas/core.js";
 import { communicationsToolDefinitions } from "./schemas/communications.js";
 import { noteWriteToolDefinitions } from "./schemas/notes.js";
@@ -64,6 +65,7 @@ export function baseToolDefinitions() {
     ...texDevToolDefinitions(),
     ...fillDatesToolDefinitions(),
     ...projectIdsToolDefinitions(),
+    projectAuthorityDefinition,
     ...mailArchiveToolDefinitions(),
     ...dataSyncToolDefinitions(),
     ...areaToolDefinitions(),

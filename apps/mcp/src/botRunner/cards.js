@@ -3,12 +3,13 @@
  * bot's own person sets up, pays for and starts its runs, the same rule as the rest of its setup ("Only you").
  */
 
+import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { areasRootOf, botCards, speakersOf } from "../tools/notes/botCards.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;
 
-/** `{path, props, name, owner, mine}` for the card whose bot signs `bot`, or null when no card names it. */
+/** `{path, props, name, owner, mine, home}` (`home`: the Bots page's folder) for the card whose bot signs `bot`, or null when no card names it. */
 export async function runnerCard(store, bot, trace) {
   const me = speakersOf(store);
   const root = await areasRootOf(store);
@@ -19,5 +20,5 @@ export async function runnerCard(store, bot, trace) {
   const card = cards.find((each) => cardMailName(each) === bot) ?? null;
   if (card === null) return null;
   const owner = cardOwner(card).toLowerCase();
-  return { path: card.path, props: card.props ?? {}, name: cardName(card) || bot, owner, mine: owner !== "" && me.includes(owner) };
+  return { path: card.path, props: card.props ?? {}, name: cardName(card) || bot, owner, mine: owner !== "" && me.includes(owner), home: areaRoutines.botsHome(root) };
 }

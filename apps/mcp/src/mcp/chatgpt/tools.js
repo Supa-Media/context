@@ -1,6 +1,6 @@
 import { toolDefinitions } from "../../tools/registry.js";
 import { toolsForSession } from "../../tools/advertised.js";
-import { hasScope, SCOPE_WRITE } from "../../session.js";
+import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../../session.js";
 import { ACTIONS } from "../../tools/v2/actions.js";
 import { chatgptOperations } from "./operations.js";
 
@@ -32,6 +32,9 @@ export function operationSchema(op) {
   let required = op.required ?? (source.required ?? []).filter(k => fields.includes(k));
   let properties = Object.fromEntries([...new Set([...fields, ...address])].filter(k => source.properties?.[k] || original.properties?.[k]).map(k => [k, source.properties?.[k] ?? original.properties[k]]));
   if (op.nested && op.nested !== "site") properties.path = original.properties.path;
+  if (op.target === "project_authority" && op.fixed.action === "configure") {
+    properties.chartJson = { type: "string", maxLength: 24000, description: "JSON with positions from read_organization, links, authorizedHumans and rules." };
+  }
   if (op.custom === "search") {
     const p = base.get("search_notes").inputSchema.properties;
     properties = Object.fromEntries(["query", "prefix", ...address].map(k => [k, p[k]])); required = ["query"];
@@ -69,7 +72,12 @@ export function operationSchema(op) {
 export async function chatgptTools(session, store) {
   const offered = await toolsForSession(session, store, { shape: "all" });
   const names = new Set(offered.map(t => t.name));
-  return chatgptOperations().filter(op => !op.target || names.has(op.target)).filter(op => op.name !== "report_problem" || hasScope(session, SCOPE_WRITE)).map(op => {
+  return chatgptOperations().filter(op => !op.target || names.has(op.target)).filter(op => {
+    if (op.target === "project_authority") {
+      return hasScope(session, SCOPE_READ) && (op.fixed.action === "chart" || hasScope(session, SCOPE_WRITE));
+    }
+    return op.name !== "report_problem" || hasScope(session, SCOPE_WRITE);
+  }).map(op => {
     const inherited = base.get(op.target);
     const readOnly = op.readOnly ?? inherited?.annotations.readOnlyHint ?? true;
     const title = op.name === "orient" ? "Orient in your Context" : op.name.replaceAll("_", " ").replace(/^./, c => c.toUpperCase());

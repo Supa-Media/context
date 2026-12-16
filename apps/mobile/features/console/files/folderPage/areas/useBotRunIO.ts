@@ -11,13 +11,39 @@ import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
-import type { RunKey, RunNow, RunState, RunStatus } from "./runSetup";
+import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
 export type Refused = { readonly error: string };
 
+import type { RunSettings } from "@context/shared/src/botRunner.cjs";
+
+export interface SetupAnswer {
+  error?: string;
+  warning?: string;
+  previous?: string;
+  connected?: boolean;
+  revision?: string;
+  state?: string;
+  loginId?: string;
+  code?: string;
+  models?: string[];
+  testId?: string;
+  current?: RunSettings;
+  active?: { harness: string; model: string };
+  ok?: boolean;
+}
+export type ManagedSetup = (body: Record<string, string>) => Promise<SetupAnswer>;
+
 export interface BotRunIO {
+  managed?: ManagedSetup;
+  /** In-memory mail when the bot panel has no live workspace. */
+  readonly mail?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
   /** The bot's run and its sealed key, `{ on: false }` while the runner is off, or null when it couldn't be read. */
   status(bot: string): Promise<RunStatus | null>;
+  /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
+  wake(bot: string): Promise<{ ok: true } | Refused>;
+  urgent(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
+  reset(bot: string): Promise<{ dropped: boolean } | Refused>;
   /** Adds the raise step to today's limit. */
   raise(bot: string): Promise<{ raisedUsd: number } | Refused>;
   /** Seals a new API key (or a Claude token) for the bot; answers its last four characters. */
@@ -25,6 +51,26 @@ export interface BotRunIO {
   /** Starts a Claude sign-in: the page to open, and the id the code is finished with. */
   loginStart(bot: string): Promise<{ loginId: string; url: string } | Refused>;
   loginFinish(bot: string, loginId: string, code: string): Promise<{ ends: string | null } | Refused>;
+  /** An environment's network secrets: hosts and headers, never a value. */
+  secrets(bot: string, environment: string): Promise<{ secrets: NetworkSecret[] } | Refused>;
+  /** Seals a network secret for one host of the environment (`header` Authorization and `scheme` Bearer when left out). */
+  saveSecret(bot: string, secret: NewNetworkSecret): Promise<{ host: string } | Refused>;
+  removeSecret(bot: string, environment: string, host: string): Promise<{ removed: boolean } | Refused>;
+}
+
+/** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
+export interface NetworkSecret {
+  readonly environment: string;
+  readonly host: string;
+  readonly header: string;
+  readonly scheme: string;
+}
+export interface NewNetworkSecret {
+  readonly environment: string;
+  readonly host: string;
+  readonly header?: string;
+  readonly scheme?: string;
+  readonly secret: string;
 }
 
 /** `POST /app/bots/run` beside the MCP endpoint, or null for one this build cannot reach. */
@@ -43,6 +89,19 @@ const num = (value: unknown) => (typeof value === "number" && Number.isFinite(va
 const textOr = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
+/** The runner's health: ok unless it says plainly that it is not, with its words. */
+function healthOf(value: unknown): RunHealth {
+  const raw = record(value);
+  if (raw === null || raw.ok !== false) return { ok: true };
+  return { ok: false, why: textOr(raw.why) ?? "unknown", words: textOr(raw.words) ?? "It needs a look." };
+}
+
+/** Whether the bot's workspace is kept, and since its run at `at`; nothing kept unless it says so. */
+function workspaceOf(value: unknown): RunNow["workspace"] {
+  const raw = record(value);
+  return raw !== null && raw.kept === true ? { kept: true, at: typeof raw.at === "number" && Number.isFinite(raw.at) ? raw.at : null } : { kept: false, at: null };
+}
+
 /** The gateway's status answer as the page reads it, or null for anything else. */
 export function runStatusOf(body: unknown): RunStatus | null {
   const raw = record(body);
@@ -60,9 +119,12 @@ export function runStatusOf(body: unknown): RunStatus | null {
     runsToday: num(run.runsToday),
     lastRunAt: typeof run.lastRunAt === "number" ? run.lastRunAt : null,
     lastError: textOr(run.lastError),
+    health: healthOf(run.health),
+    workspace: workspaceOf(run.workspace),
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
-  return { on: true, run: now, key: sealed };
+  const active=record(raw.active);
+  return { on: true, run: now, key: sealed, ...(typeof active?.harness==="string" && typeof active.model==="string"?{active:{harness:active.harness,model:active.model}}:{}), ...(raw.manual === true ? { manual: true as const } : {}) };
 }
 
 /** What a refusal says: the gateway's own words, else a plain line. */
@@ -78,6 +140,18 @@ export function botRunIOOver(ask: Ask): BotRunIO {
   const call = (body: Record<string, unknown>) => ask(body).catch(() => null);
   const ok = (answer: { status: number; body: unknown } | null) => (answer?.status === 200 ? record(answer.body) : null);
   return {
+    managed: async body => {
+      const answer = await call(body);
+      const data = ok(answer);
+      if (body.harness === "antigravity" && body.op === "login-finish") {
+        if (answer === null) return { error: "No response from Context. Check the sign-in status before trying again." };
+        if (answer.status === 401 || answer.status === 403) return { error: "Sign in to Context as the bot’s owner and reopen this link." };
+        if (answer.status === 400) return { error: "Context could not accept the sign-in details. Check that the code belongs to this link." };
+        if (data?.on === false) return { error: "The bot runner is unavailable." };
+        if (!data) return refusalOf(answer, "Context could not verify the account (HTTP " + answer.status + ").");
+      }
+      return data && data.on !== false ? data : refusalOf(answer, "Couldn’t reach Setup. Try again.");
+    },
     status: async (bot) => {
       const answer = await call({ op: "status", bot });
       return answer?.status === 200 ? runStatusOf(answer.body) : null;
@@ -86,6 +160,22 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "raise", bot });
       const body = ok(answer);
       return body?.ok === true ? { raisedUsd: num(body.raisedUsd) } : refusalOf(answer, "That didn't raise it. Try again.");
+    },
+    wake: async (bot) => {
+      const answer = await call({ op: "wake", bot });
+      return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "Couldn't wake the bot. Try again.");
+    },
+    urgent: async (bot) => {
+      const answer = await call({ op: "urgent", bot });
+      const body = ok(answer);
+      return body?.ok === true && typeof body.sender === "string" && typeof body.at === "string" && typeof body.path === "string"
+        ? { sender: body.sender, at: body.at, path: body.path }
+        : refusalOf(answer, "Couldn't send urgent mail. Try again.");
+    },
+    reset: async (bot) => {
+      const answer = await call({ op: "reset", bot });
+      const body = ok(answer);
+      return body?.ok === true ? { dropped: body.dropped === true } : refusalOf(answer, "That didn't start it fresh. Try again.");
     },
     key: async (bot, billing, secret) => {
       const answer = await call({ op: "key", bot, billing, secret });
@@ -102,10 +192,36 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const body = ok(answer);
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
     },
+    secrets: async (bot, environment) => {
+      const answer = await call({ op: "secrets", bot, environment });
+      const list = ok(answer)?.secrets;
+      if (!Array.isArray(list)) return refusalOf(answer, "The environment's secrets couldn't be read. Try again.");
+      const secrets = list.flatMap((each): NetworkSecret[] => {
+        const raw = record(each);
+        return raw !== null && typeof raw.host === "string" && typeof raw.header === "string" ? [{ environment, host: raw.host, header: raw.header, scheme: typeof raw.scheme === "string" ? raw.scheme : "" }] : [];
+      });
+      return { secrets };
+    },
+    saveSecret: async (bot, secret) => {
+      const answer = await call({ op: "secret", bot, ...secret });
+      const body = ok(answer);
+      return body?.ok === true && typeof body.host === "string" ? { host: body.host } : refusalOf(answer, "That secret wasn't saved. Try again.");
+    },
+    removeSecret: async (bot, environment, host) => {
+      const answer = await call({ op: "secret-remove", bot, environment, host });
+      const body = ok(answer);
+      return body?.ok === true ? { removed: body.removed === true } : refusalOf(answer, "That secret wasn't removed. Try again.");
+    },
   };
 }
 
 export const BOT_RUN_TIMEOUT_MS = 20_000;
+
+export function setupTimeout(body: Record<string, unknown>) {
+  // The runner can take 140 seconds for login, model discovery and vault sealing.
+  if (body.harness === "antigravity") return 150_000;
+  return body.op === "test" || body.op === "login-start" ? 90_000 : BOT_RUN_TIMEOUT_MS;
+}
 
 /** The live IO for a workspace, or undefined where the gateway can't be asked. */
 export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefined {
@@ -117,6 +233,6 @@ export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefin
     if (workspaceId === undefined || url === null) return undefined;
     const id = workspaceId as Id<"workspaces">;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
-    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: BOT_RUN_TIMEOUT_MS }));
+    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) }));
   }, [workspaceId]);
 }

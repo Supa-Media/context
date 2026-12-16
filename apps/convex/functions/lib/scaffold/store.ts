@@ -43,6 +43,8 @@ export interface ScaffoldStore {
   list(options?: {
     prefix?: string;
     delimiter?: string;
+    /** A recursive picker reuses one directory snapshot across all levels. */
+    walkFolders?: boolean;
     cursor?: string;
     limit?: number;
     /**

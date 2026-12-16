@@ -46,9 +46,9 @@ export const DOOR_SESSION_MAX = 256;
 /** A session's fields `normalizeSession` reads (`sessionPayload.js`), and of each covered workspace; nothing else. */
 const SESSION_FIELDS = [
   "grantId", "clientId", "clientName", "actorUserId", "scopes", "workspaces", "defaultWorkspaceId", "expiresAt",
-  "toolsListedAt", "flags", "helper", "texChatId", "texTaggerId", "texterIdentity", "texLivePersona", "texStagingChat",
+  "toolsListedAt", "flags", "helper", "texChatId", "texTaggerId", "texterIdentity", "texLivePersona", "texStagingChat", "texLabChat",
 ];
-const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn"];
+const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn", "people", "roomRoles", "askerRole"];
 
 const pick = (from, names) => Object.fromEntries(names.filter((name) => Object.hasOwn(from, name)).map((name) => [name, from[name]]));
 

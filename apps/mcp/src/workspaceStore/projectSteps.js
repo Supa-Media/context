@@ -129,7 +129,7 @@ export function stalledStep(steps, updatedAt, nowMs) {
 }
 
 /** Statuses of a project nobody is working to a date: no stall alert for them. */
-const RESTING = /^(done|complete|completed|shipped|live|archived|cancell?ed|paused|parked|on hold|backlog)\b/i;
+const RESTING = /^(done|complete|completed|shipped|live|archived|cancell?ed|paused|parked|deferred|on hold|backlog)\b/i;
 
 /** Whether a project's `status:` says it is not being worked to its dates. */
 export function isResting(status) {

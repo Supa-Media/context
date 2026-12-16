@@ -15,7 +15,7 @@
  */
 import { batchReadsCover } from "../http/batchReads.js";
 
-/** Pages kept at most; the oldest is dropped first. */
+/** Pages kept at most between writes. */
 export const TREE_PAGES_KEPT = 32;
 /** Rows across every kept page at most: one page holds up to 1,000. */
 export const TREE_ROWS_KEPT = 8000;
@@ -76,10 +76,11 @@ export function treeFilesCache({ env = null, pages = TREE_PAGES_KEPT, rows = TRE
       // Anything changed since an entry was kept makes it stale: let them all go at once.
       for (const [other, value] of kept) if (value.at !== after) drop(other);
       const size = Array.isArray(answer?.rows) ? answer.rows.length : 0;
-      if (size > rows) return answer;
+      // A walk larger than the cache would evict the first pages just before the next walk needs them.
+      // Serve overflow pages without displacing the pages this revision has already cached.
+      if (kept.size >= pages || held + size > rows) return answer;
       kept.set(key, { at: after, answer, size });
       held += size;
-      while (kept.size > pages || held > rows) drop(kept.keys().next().value);
       return answer;
     },
   };

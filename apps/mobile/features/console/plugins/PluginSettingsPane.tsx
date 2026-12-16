@@ -1,16 +1,14 @@
 import { useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { FormError } from "../../design/components/Input";
 import { TextField } from "../../design/components/Input";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
+import { Switch } from "../../design/components/Switch";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { PluginSettingControl, PluginSettingRow, RuntimeView } from "./runtime";
-import { densityFor } from "../../app/frame";
 
 /**
  * A plugin's own settings pane, drawn by the console.
@@ -46,11 +44,9 @@ import { densityFor } from "../../app/frame";
  */
 export function PluginSettingsPane({ runtime }: { runtime?: RuntimeView }) {
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   /*
-    Optional for `PluginSuggestDialog`'s reason, which was a crash rather than a
-    preference: a viewer who is not the owner has no runtime, and neither does
+    Optional, because the console renders this before it knows whether there is
+    a runtime at all — a viewer who is not the owner has none, and neither does
     the landing page's demo.
   */
   const pane = runtime?.settingsPane ?? null;
@@ -59,69 +55,43 @@ export function PluginSettingsPane({ runtime }: { runtime?: RuntimeView }) {
 
   if (pane === null) return null;
 
-  const touch = Platform.OS !== "web" || densityFor(width) === "compact";
-
   return (
-    <Modal
-      transparent
-      visible
-      animationType="fade"
-      onRequestClose={() => close?.()}
+    <Dialog
+      title={`${shown(pane.pluginId.replace(/[-_]+/g, " "))} settings`}
+      onClose={() => close?.()}
       testID="plugin-settings-pane"
     >
-      <Pressable style={styles.scrim} onPress={() => close?.()} accessibilityLabel="Close">
-        <View style={[styles.centre, touch ? styles.centreTouch : styles.centrePointer]}>
-          <View
-            style={[styles.panel, { paddingBottom: touch ? insets.bottom : 0 }]}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.head}>
-              {/* Whose settings these are. A reader is about to change how
-                  third-party code behaves, and that is the first thing to say. */}
-              <Text variant="treeMeta" style={styles.who}>
-                {pane.pluginId}
-              </Text>
-              <Text variant="rowTitle">Settings</Text>
-            </View>
+      {pane.error === null ? null : (
+        /*
+          `display()` threw part-way. Said outright, because a pane that
+          stops silently looks exactly like a plugin with fewer settings —
+          the quieter failure and the worse one. Found for real: the shim
+          was missing `hide()`, and seventeen of twenty-one rows vanished
+          with no error anywhere.
+        */
+        <FormError
+          headline="This plugin's settings stopped part-way"
+          next={`${pane.error} — what is below is what it managed to draw, and there may be more settings it did not reach.`}
+        />
+      )}
 
-            {pane.error === null ? null : (
-              /*
-                `display()` threw part-way. Said outright, because a pane that
-                stops silently looks exactly like a plugin with fewer settings —
-                the quieter failure and the worse one. Found for real: the shim
-                was missing `hide()`, and seventeen of twenty-one rows vanished
-                with no error anywhere.
-              */
-              <View style={styles.errorRow}>
-                <FormError
-                  headline="This plugin's settings stopped part-way"
-                  next={`${pane.error} — what is below is what it managed to draw, and there may be more settings it did not reach.`}
-                />
-              </View>
-            )}
+      <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
+        {pane.rows.length === 0 && pane.error === null ? (
+          <Text variant="rowSub" style={styles.muted} testID="plugin-settings-empty">
+            This plugin drew no settings.
+          </Text>
+        ) : (
+          pane.rows.map((row, at) => <Row key={rowKey(row, at)} row={row} onChange={change} />)
+        )}
+      </ScrollView>
 
-            <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
-              {pane.rows.length === 0 && pane.error === null ? (
-                <Text variant="rowSub" style={styles.muted} testID="plugin-settings-empty">
-                  This plugin drew no settings.
-                </Text>
-              ) : (
-                pane.rows.map((row, at) => (
-                  <Row key={rowKey(row, at)} row={row} onChange={change} />
-                ))
-              )}
-            </ScrollView>
-
-            <View style={styles.foot}>
-              <Text variant="hint" style={styles.muted}>
-                {LINKS_NOTE}
-              </Text>
-              <Button label="Done" onPress={() => close?.()} testID="plugin-settings-close" />
-            </View>
-          </View>
-        </View>
-      </Pressable>
-    </Modal>
+      <Text variant="hint" style={styles.muted}>
+        {LINKS_NOTE}
+      </Text>
+      <DialogActions>
+        <Button label="Done" kind="primary" onPress={() => close?.()} testID="plugin-settings-close" />
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -173,7 +143,7 @@ function Row({
 
   const label = (
     <View style={styles.labels}>
-      <Text variant="rowTitle">{row.name}</Text>
+      <Text variant="rowTitle">{shown(row.name)}</Text>
       {row.desc === "" ? null : (
         <Text variant="rowSub" style={styles.muted}>
           {row.desc}
@@ -188,22 +158,14 @@ function Row({
       <View style={styles.control} testID={`plugin-setting-${row.index}`}>
         {label}
         {/*
-          A pill and a button rather than a switch, and not for want of one:
-          this design system has no `Switch` primitive on purpose, and
-          `ContextPluginsCard` states why. On/off is marked more than one way —
-          a dot and a word — and the control is an ordinary button whose label
-          says what pressing it does, so it reads correctly to a screen reader
-          without an accessibility label restating the state.
+          A small ink switch, the one On/Off control in the console. The
+          plugin's name is its label; the switch is the answer.
         */}
-        <Pill tone={on ? "ok" : "neutral"}>
-          <Dot tone={on ? "ok" : "neutral"} />
-          {on ? " On" : " Off"}
-        </Pill>
-        <Button
-          label={on ? "Turn off" : "Turn on"}
-          variant="mini"
+        <Switch
+          value={on}
+          onValueChange={(next) => onChange?.(row.index, next)}
+          label={shown(row.name)}
           disabled={row.disabled}
-          onPress={() => onChange?.(row.index, !on)}
           testID={`plugin-setting-toggle-${row.index}`}
         />
       </View>
@@ -224,7 +186,9 @@ function Row({
       <View style={styles.control} testID={`plugin-setting-${row.index}`}>
         {label}
         <Button
-          label={row.label || "Run"}
+          label={shown(row.label) || "Run"}
+          kind="quiet"
+          size="sm"
           disabled={row.disabled}
           onPress={() => onChange?.(row.index, true)}
           testID={`plugin-setting-button-${row.index}`}
@@ -246,7 +210,7 @@ function Row({
   return (
     <View style={styles.stacked} testID={`plugin-setting-${field.index}`}>
       <TextField
-        label={field.name}
+        label={shown(field.name)}
         value={String(field.value ?? "")}
         placeholder={field.placeholder}
         editable={!field.disabled}
@@ -290,7 +254,8 @@ function Options({
     return (
       <Button
         label={chosen?.label ?? String(row.value ?? "Choose")}
-        variant="mini"
+        kind="quiet"
+        size="sm"
         disabled={row.disabled}
         onPress={() => setOpen(true)}
         testID={`plugin-setting-dropdown-${row.index}`}
@@ -322,32 +287,7 @@ function Options({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The literal the other overlays here use rather than `colors.scrim`, which
-    // no overlay in this codebase uses yet — see `Overlay`.
-    scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
-    centre: { flex: 1, alignItems: "center" },
-    centrePointer: { paddingTop: "8%" },
-    centreTouch: { justifyContent: "flex-end" },
-    panel: {
-      width: "100%",
-      maxWidth: 620,
-      maxHeight: "88%",
-      backgroundColor: colors.surface,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-      overflow: "hidden",
-    },
-    head: {
-      paddingHorizontal: space.x3,
-      paddingTop: space.x3,
-      paddingBottom: space.x2,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
-    who: { color: colors.muted },
-    errorRow: { paddingHorizontal: space.x3, paddingTop: space.x3 },
-    body: { paddingHorizontal: space.x3, paddingVertical: space.x2 },
+    body: { maxHeight: 360 },
     heading: { marginTop: space.x3, marginBottom: space.x1 },
     note: { color: colors.muted, marginVertical: space.x1 },
     control: {
@@ -362,16 +302,19 @@ const makeStyles = (colors: Colors) =>
     options: {
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: radii.card,
+      borderRadius: radii.control,
       overflow: "hidden",
     },
     option: { paddingHorizontal: space.x3, paddingVertical: space.x2 },
     optionActive: { backgroundColor: colors.accentDim },
-    foot: {
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
-      paddingHorizontal: space.x3,
-      paddingVertical: space.x2,
-      gap: space.x2,
-    },
   });
+
+/*
+  Plugins often name settings with lowercase keys ("vimMode", "fontsize").
+  Shown as words starting with a capital, like every other label in the
+  app; the plugin still reads and writes by its own key.
+*/
+export function shown(words: string | undefined | null): string {
+  const text = String(words ?? "");
+  return text === "" ? text : text[0].toUpperCase() + text.slice(1);
+}

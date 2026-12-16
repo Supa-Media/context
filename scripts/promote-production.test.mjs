@@ -266,3 +266,30 @@ test('a plain 403 without rate-limit signs still fails at once, and never waits'
   assert.deepEqual(sleeps, []);
   assert.deepEqual(gh.calls, []);
 });
+
+test('an existing prod-deploy branch is moved to the sha; any other 422 fails the promote', async () => {
+  const ref422 = body => async (url, init = {}) => {
+    if (url.pathname.endsWith('/git/refs') && init.method === 'POST') {
+      return { ok: false, status: 422, text: async () => body, json: async () => ({}), headers: new Map() };
+    }
+    return gh.request(url, init);
+  };
+  const patched = [];
+  const gh = github({ ci: { [TIP]: [green(TIP)] }, staging: { [TIP]: [green(TIP)] } });
+  const existing = async (url, init = {}) => {
+    if (url.pathname.endsWith(`/git/refs/heads/prod-deploy/${TIP.slice(0, 12)}`) && init.method === 'PATCH') {
+      patched.push(JSON.parse(init.body));
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    return ref422('{"message":"Reference already exists"}')(url, init);
+  };
+  const result = await promote(env, { ...quiet, request: existing });
+  assert.equal(result.promoted, true);
+  assert.deepEqual(patched, [{ sha: TIP, force: true }]);
+
+  const other = github({ ci: { [TIP]: [green(TIP)] }, staging: { [TIP]: [green(TIP)] } });
+  const badSha = ref422('{"message":"Object does not exist"}');
+  const failing = async (url, init = {}) => (url.pathname.endsWith('/git/refs') && init.method === 'POST') ? badSha(url, init) : other.request(url, init);
+  await assert.rejects(promote(env, { ...quiet, request: failing }), /failed \(HTTP 422\)/);
+  assert.deepEqual(other.calls, []);
+});

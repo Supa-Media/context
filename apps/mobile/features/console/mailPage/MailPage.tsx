@@ -26,9 +26,9 @@ import { onWantedThread, takeWantedThread, type MailRoute } from "./MailRouteCon
 import { MailThread, type MailFocus, type MailHit, type MailNoteIO } from "./MailThread";
 import { useConversations } from "./useConversations";
 import { useMailIO } from "./useMailIO";
+import type { MailLoad } from "./useMailNotes";
 import { MailHits } from "./MailHits";
 import { mailboxNames, mailboxQuery, suggestedMailboxes } from "./mailQuery";
-import type { MailNoteRow } from "./model";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { FaceRow } from "./FaceRow";
 import { MAIL_ROWS, firstEntries, nearEnd } from "./listWindow";
@@ -63,7 +63,7 @@ export function MailPage({
   onOpen: (path: string) => void;
   onClose: () => void;
   /** The e2e fixture's notes, their text and its comments door, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
-  fixture?: { load: () => Promise<{ notes: MailNoteRow[]; complete: boolean }>; io: MailNoteIO; ask?: CommentsAsk };
+  fixture?: { load: MailLoad; io: MailNoteIO; ask?: CommentsAsk };
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -255,14 +255,17 @@ export function MailPage({
   ) : null;
 
   const mailEmpty = view === "all" ? "No mail yet." : view === "waiting" ? "Nothing is waiting on an answer." : view === "bots" ? "No mail with a bot yet." : view === "areas" ? "No area mail yet." : "No note has mail yet.";
+  // The tabs that list mail, and so say how the mail's own load went (Dev, 2026-12-13: the All tab said "No mail or
+  // comments yet" while mail was failing to load).
+  const mailInTab = tab === "all" || tab === "mail";
   const empty = tab === "mail" ? mailEmpty : tab === "all" ? "No mail or comments yet." : tab === "comments" ? "No comments for you yet." : "No new threads on docs you follow yet.";
   const list = found ?? (
     <View style={styles.list} testID="mail-list">
-      {state.status === "loading" && tab !== "comments" && tab !== "subscribed" ? (
+      {state.status === "loading" && mailInTab ? (
         <Text variant="treeMeta" style={styles.muted}>
           Gathering mail…
         </Text>
-      ) : state.status === "unavailable" && tab === "mail" ? (
+      ) : state.status === "unavailable" && mailInTab ? (
         state.retrying ? (
           <Text variant="treeMeta" style={styles.muted} testID="mail-retrying">
             Mail is taking longer than usual to load. Trying again…
@@ -321,7 +324,7 @@ export function MailPage({
           </Text>
         </Pressable>
       ) : null}
-      {state.status === "ready" && !state.complete && tab !== "comments" && tab !== "subscribed" ? (
+      {state.status === "ready" && !state.complete && mailInTab ? (
         <Text variant="treeMeta" style={styles.muted}>
           Still gathering: more mail shows when you look again.
         </Text>

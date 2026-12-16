@@ -114,7 +114,7 @@ async function openBatch(batch, { tools, store, session, env, workerEnv, control
     try {
       if (entry.kind === "list") return { result: { tools: await mcp.step("answer", () => tools.list(session, store, { shape: entry.shape })) } };
       if (entry.kind === "action") {
-        const testChat = texMcpTestChatActionRefusal(entry.params, meta);
+        const testChat = texMcpTestChatActionRefusal(entry.params, meta, session);
         if (testChat !== null) return { result: testChat };
         const developerAction = stagingDeveloperActionRefusal(entry.params, session);
         if (developerAction !== null) return { result: developerAction };

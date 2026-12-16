@@ -298,6 +298,15 @@ jobs:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
         run: node packages/sandbox/src/cleanup.mjs delete "$PR"
 
+      # Cloudflare allows 500 Durable Object namespaces per account and a full preview makes about 19, so a new
+      # preview stops here, before Convex or any Worker, when it would not fit: reaching the cap mid-deploy left a
+      # half-deployed preview (code 10067). A preview whose Workers exist always passes (packages/sandbox/src/namespaces.mjs).
+      - name: Check there is room for this preview's Durable Objects
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node packages/sandbox/src/namespaces.mjs check "$PR"
+
       # Main's Convex CLI, run in the branch's directory: it bundles the branch's functions and uploads them,
       # and runs no code of the branch's here. Types and generated code are the branch's own, as committed.
       - name: Deploy the preview Convex deployment

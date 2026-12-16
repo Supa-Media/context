@@ -134,7 +134,7 @@ import * as textDecideMeter from "./functions/lib/gatewayRoutes/textDecideMeter"
 import * as textEngagement from "./functions/lib/gatewayRoutes/textEngagement";
 import * as texStyleRoutes from "./functions/lib/gatewayRoutes/texStyle";
 import * as texReviewSharing from "./functions/lib/gatewayRoutes/texReviewSharing";
-import { LAB_WHO_ROUTES } from "./functions/lib/gatewayRoutes/labWho";
+import { LAB_WHO_ROUTES, STAGING_LAB_ROUTES } from "./functions/lib/gatewayRoutes/labWho";
 import { retiredLinesExportHandler } from "./functions/lib/gatewayRoutes/retiredLines";
 import * as noteCard from "./functions/lib/gatewayRoutes/noteCard";
 import * as builtinModel from "./functions/lib/gatewayRoutes/builtinModel";
@@ -966,7 +966,7 @@ for (const [path, handler] of texStyleRoutes.AGENT_GROUP_ROUTES) http.route({ pa
 /* Facts for a texted yes to sharing with the devs, which Tex keeps (`functions/texReviews.ts` `textsSharingFacts`). */
 http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agentWorkerRoute(texReviewSharing.agentTextsReviewSharingHandler, "phone") });
 /* The Lab in Tex's Worker asks who its caller is, their Tex page and the chats shared with developers (`labWho.ts`). */
-for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) });
+for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler, STAGING_LAB_ROUTES.has(path) ? "accessToken" : null) });
 http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute(retiredLinesExportHandler) }); // retired old-line rows, phones hashed (`retiredLines.ts`)
 export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler); // never staging Tex's: it set fictional numbers up on production (Dev, 2026-12-07; docs/decisions/app-and-console/test-users.md)
 http.route({ path: "/agent-texts/setup", method: "POST", handler: agentTextsSetup });

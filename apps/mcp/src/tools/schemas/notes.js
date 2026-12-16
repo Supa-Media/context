@@ -256,6 +256,14 @@ export function noteWriteToolDefinitions() {
                 description:
                   "send: which bot this line is from, as its mail name (e.g. \"grok-bot\"), when this connection is bound as several bots (manage area { bind_bot }). In a bot's own bots/<bot>/ folder it is that bot without this. leave: the one name to leave as.",
               },
+              urgent: { type: "boolean", description: "Direct ask only. An owner can send urgent mail to their managed bot from their own mail note with an unbound writable connection. Bound bots must give a reason (1 to 160 characters) and have a quota. Refused bot escalations retain ordinary delivery." },
+              urgentFrom: {
+                type: "object",
+                additionalProperties: false,
+                description: "For a necessary handoff of an active urgent ask you received, name its note and thread. Same-thread asks inherit automatically.",
+                properties: { note: { type: "string" }, thread: { type: "string" } },
+                required: ["note", "thread"],
+              },
               reply_to: {
                 type: "string",
                 description:

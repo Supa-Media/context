@@ -30,10 +30,11 @@ export function objectFirstBots(options) {
      * unserved. `waitMs` holds it until something new is owed; `after` is an earlier answer's cursor
      * (`workspaceStore/serveBotCheck.js`).
      */
-    async check(bot, { after = null, waitMs = 0, fullAfterMs = null } = {}) {
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
-        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs });
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}) });
+        if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
         const cursor = Number.isSafeInteger(answer.cursor) && answer.cursor >= 0 ? answer.cursor : null;

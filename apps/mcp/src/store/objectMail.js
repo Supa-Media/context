@@ -16,6 +16,15 @@ export function objectFirstMail(options) {
   const { client, judged, settledBehind, log, workspaceId } = reader;
   const served = (answer) => (answer?.served === true && !settledBehind(answer) ? answer : null);
   return {
+    async urgent(path, fields) {
+      if (typeof client.mail.urgent !== "function") return null;
+      try {
+        return served(await client.mail.urgent({ ...fields, path, ...judged }));
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "urgent", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     async since(path, name, readThrough) {
       try {
         return served(await client.mail.since({ path, name, readThrough: readThrough ?? null, ...judged }));

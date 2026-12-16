@@ -382,3 +382,32 @@ export function objectFirstHooks(hooks, options) {
   };
   return { ...hooks, lookup, lookupRead, resolve, wrote, adopt };
 }
+
+/**
+ * `search` with `grep`, answered in the workspace's object for this session's reader (`ws.grep`,
+ * `workspaceStore/grepHere.js`), or `null` where this session does not read the object and the gateway greps as before
+ * (`tools/grepNotes.js`). The function answers the object's answer, or `null` for one it did not serve (no rules held,
+ * a failure, the object behind), and the gateway greps then.
+ *
+ * @param {Parameters<typeof objectReader>[0]} options
+ * @returns {((request: object) => Promise<object|null>) | null}
+ */
+export function objectFirstGrep(options) {
+  const reader = objectReader(options);
+  if (reader === null || typeof reader.client.grep !== "function") return null;
+  const { client, workspaceId, log, judged, settledBehind } = reader;
+  return async (request) => {
+    const started = Date.now();
+    let answer;
+    try {
+      answer = await client.grep({ ...request, ...judged });
+    } catch (error) {
+      log("workspace_object_grep_failed", { workspaceId, error: String(error?.message ?? error) });
+      return null;
+    }
+    if (settledBehind(answer)) return null;
+    const served = answer?.served === true;
+    log("workspace_object_grep", { workspaceId, served, read: served ? answer.read ?? null : null, ms: Date.now() - started });
+    return served ? answer : null;
+  };
+}

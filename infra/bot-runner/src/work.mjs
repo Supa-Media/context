@@ -1,0 +1,296 @@
+#!/usr/bin/env node
+// Runs inside the per-bot container, serialized by flock. No note bodies or
+// credentials are persisted. State lasts for this run, including its helpers.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+
+const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
+const key = (task) => task.id + ":" + task.version;
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+
+// Pin the runner's setting when the run starts. Later shell calls share the same budget.
+function helperLimit() {
+  const value = process.env.INBOX_HELPER_LIMIT;
+  return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
+}
+
+// CLI errors can come from the filesystem, network or workspace. Never print their text.
+const hints = new Map([
+  ["No claim", "No matching claim. Run work claimed and copy its exact claim field. Only for new assignments, claim the key from work list before dispatch."],
+  ["Stale claim", "Run work claimed. Once its helper stops, use work retry OLD_KEY with the reason. Recheck current work and previous results before dispatch."],
+  ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
+  ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
+  ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
+  ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
+  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "Context record reference". Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
+  ["Unknown command", "Use work overview, list, claim, claimed, verified, blocked, retry, wait or refresh."],
+]);
+
+export function correctiveHint(error) {
+  return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
+}
+
+/** A failed page or changed snapshot must never turn into an empty workload. */
+export async function refresh(call, previous = {}) {
+  const tasks = new Map();
+  const pages = new Set();
+  let page = await call(previous.snapshot ? { workSnapshot: previous.snapshot } : {});
+  if (page.unchanged && previous.snapshot && previous.snapshot === page.snapshot) return previous;
+  const { snapshot, total } = page;
+  if (!snapshot || !Number.isSafeInteger(total)) throw Error("Missing work snapshot");
+  for (;;) {
+    if (page.snapshot !== snapshot || page.total !== total || !Array.isArray(page.tasks)) throw Error("Work changed");
+    for (const task of page.tasks) {
+      if (!task.id || !task.version || !["actionable", "review", "info", "waiting"].includes(task.disposition)) throw Error("Invalid task");
+      tasks.set(key(task), task);
+    }
+    if (!page.nextPage) break;
+    if (!page.tasks.length || tasks.size >= total || pages.has(page.nextPage)) throw Error("Invalid work page");
+    pages.add(page.nextPage);
+    page = await call({ workPage: page.nextPage });
+  }
+  if (tasks.size !== total) throw Error("Incomplete work snapshot");
+  return { snapshot, tasks: Array.from(tasks.values()) };
+}
+
+export async function orient(url, bot, fields, request = fetch) {
+  const response = await request(url, {
+    method: "POST",
+    redirect: "error",
+    // Large workspaces can take longer than 20s to assemble a bound inbox.
+    signal: AbortSignal.timeout(process.env.SLOW_INBOX_READ ? 90_000 : 20_000),
+    // The same external intercept as the harness supplies the bound grant.
+    headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "orient", arguments: { for: bot, check: true, work: true, ...fields } },
+    }),
+  });
+  if (!response.ok) throw Object.assign(Error("Check-in failed"), { status: response.status });
+  const { result } = await response.json();
+  if (result?.isError || !result?.content?.[0]?.text) throw Error("Check-in unavailable");
+  return JSON.parse(result.content[0].text.split("\n")[0]);
+}
+
+const isUrgent = (t) => t.urgent || t.urgency === "urgent";
+
+// Keep urgent rows and priority order. Reserve up to half a bounded window
+// for actionable work so review-only projects cannot hide every direct ask.
+function windowOf(rows, limit) {
+  const visible = rows.slice(0, limit);
+  if (visible.length < rows.length) {
+    let needed = Math.min(3, Math.floor(limit / 2)) - visible.filter((t) => t.disposition === "actionable").length;
+    const extras = [];
+    for (let i = limit; needed > 0 && i < rows.length; i++) {
+      if (rows[i].disposition !== "actionable") continue;
+      const at = visible.findLastIndex((t) => !isUrgent(t) && t.disposition === "review");
+      if (at < 0) break;
+      visible.splice(at, 1);
+      extras.push(rows[i]);
+      needed--;
+    }
+    visible.push(...extras);
+  }
+  return visible.map((t, i) => ({
+    ...t, claim: key(t),
+    ...(i === 0 && rows.length > visible.length ? { remaining: rows.length - visible.length } : {}),
+  }));
+}
+
+function ordered(state) {
+  const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
+  const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
+  return active
+    .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
+    .sort((a, b) => rank(a) - rank(b) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+}
+
+function validDeadline(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z)?$/.exec(value);
+  if (!match) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
+}
+
+export async function work(dir, call, [action, id, ...words]) {
+  const overview = action === "overview" || (action === "refresh" && id === "--overview" && !words.length);
+  let limit;
+  if (!overview && ["list", "refresh"].includes(action) && id !== undefined) {
+    if (id !== "--limit" || words.length !== 1 || !/^(?:[1-9]|[1-4][0-9]|50)$/.test(words[0])) throw Error("Limit");
+    limit = Number(words[0]);
+  }
+  const file = join(dir, "tasks.json");
+  const resume = join(dir, "continue");
+  const inbox = join(dir, "inbox");
+  if (action === "wait") {
+    const hasSignal = () => readdirSync(inbox).some((name) => name.endsWith(".json"));
+    const until = Date.now() + 30000;
+    while (!hasSignal() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (hasSignal()) return "refresh";
+
+    // The wait runs without the work lock. Read the latest atomically saved state
+    // after the timer, so claims and outcomes recorded while waiting are counted.
+    const latest = read(file);
+    const unclaimed = ordered(latest).filter((task) => latest.jobs[key(task)]?.status !== "claimed");
+    const reviews = unclaimed.filter((task) => task.disposition === "review").length;
+    const held = Object.values(latest.jobs).filter((job) => job.status === "claimed").length;
+    if (!unclaimed.length && !held) return "quiet";
+    return `pending: ${unclaimed.length - reviews} actionable, ${reviews} review unclaimed; ${held} held claim${held === 1 ? "" : "s"}`;
+  }
+  const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
+  state.helperLimit ??= helperLimit();
+  const save = () => {
+    writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
+    renameSync(file + ".tmp", file);
+  };
+  if (["start", "refresh", "end"].includes(action)) {
+    writeFileSync(resume, "");
+    const names = readdirSync(inbox).filter((n) => n.endsWith(".json"));
+    // Only consume signals seen before this read. A late arrival stays in the inbox.
+    // A busy workspace may change between pages while helpers are writing. Restart
+    // the final read a few times, then preserve the old view and leave the signals
+    // untouched so the next run can reconcile them. No claims, helper runs, state
+    // writes or signal consumption are replayed.
+    let refreshError = null;
+    try {
+      state.view = await refresh(call, state.view);
+    } catch (error) {
+      const retryStart = action === "start" && process.env.SLOW_INBOX_READ &&
+        ["timeout", "unavailable", "http-502", "http-503", "http-504", "changed"].includes(inboxCode(error));
+      if (action !== "end" && !retryStart) throw error;
+      // Repeat just the initial read once, before any claims or model work.
+      if (retryStart) {
+        state.view = await refresh(call);
+      } else {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            state.view = await refresh(call);
+            refreshError = null;
+            break;
+          } catch (retryError) {
+            refreshError = retryError;
+            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+          }
+        }
+        if (refreshError !== null) {
+          writeFileSync(join(dir, "inbox-stage"), "end");
+          writeFileSync(join(dir, "inbox-error"), inboxCode(refreshError));
+          save();
+          return "pending";
+        }
+      }
+    }
+    for (const name of names) {
+      const signal = read(join(inbox, name));
+      if (signal.urgency === "urgent") state.urgent.push(signal);
+      // Forms have no durable inbox row yet. Keep the delivery as a separate task.
+      if (signal.type === "form") {
+        const id = hash(signal);
+        state.forms[id] = { id, version: hash(signal), kind: "form", disposition: "actionable", note: signal.note, form: signal.form };
+      }
+    }
+    for (const t of [...state.view.tasks, ...Object.values(state.forms)]) {
+      if (state.urgent.some((s) => s.note && s.note === t.note && (!s.thread || s.thread === t.thread))) t.urgent = true;
+    }
+    save();
+    for (const name of names) {
+      const signal = read(join(inbox, name));
+      if (signal.type === "form" && state.jobs[key(state.forms[hash(signal)])]?.status !== "verified") continue;
+      renameSync(join(inbox, name), join(dir, "taken", name));
+    }
+    if (action === "end" || action === "start") {
+      const pending = ordered(state).length || Object.values(state.jobs).some((j) => j.status === "claimed");
+      if (!pending) rmSync(resume, { force: true });
+      return pending ? "pending" : "idle";
+    }
+  }
+  const pending = ordered(state);
+  const held = Object.entries(state.jobs).filter(([, job]) => job.status === "claimed");
+  const current = new Set(pending.map(key));
+  // Keep the original version and only enough routing information to match each helper.
+  // Keep older claims visible until the orchestrator explicitly releases them.
+  if (action === "claimed") {
+    return held.map(([claim, job]) => ({ claim, group: job.group ?? claim, stale: !current.has(claim), ...job.route }));
+  }
+  const claimed = new Set(held.map(([k]) => k.split(":")[0]));
+  if (overview) {
+    // Include every disposition. Full task metadata is returned when a group is claimed.
+    const other = [...state.view.tasks, ...Object.values(state.forms)].filter(t => !current.has(key(t)));
+    return [...pending, ...other].map(t => ({
+      claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
+      status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
+      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
+      from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
+      project: t.project, decision: t.decision, authority: t.authority,
+    }));
+  }
+  if (action === "claim") {
+    // Validate the entire group under the existing work lock before saving any claim.
+    const byKey = new Map(pending.map(t => [key(t), t]));
+    const group = [id, ...words].map(claim => {
+      const task = byKey.get(claim);
+      if (!task) throw Error("Stale");
+      if (claimed.has(task.id)) throw Error("Unavailable");
+      claimed.add(task.id);
+      return { ...task, claim };
+    });
+    // Each atomic claim call reserves one helper, regardless of batch size. Outcomes
+    // replace jobs individually, so a partially settled or stale group still counts.
+    if (new Set(held.map(([claim, job]) => job.group ?? claim)).size >= state.helperLimit) throw Error("Helper limit");
+    state.lastGroup = (state.lastGroup ?? 0) + 1;
+    for (const { claim, kind, note, thread, step } of group) {
+      state.jobs[claim] = { status: "claimed", group: state.lastGroup, route: { kind, note, thread, step } };
+    }
+    save();
+    return group.length === 1 ? group[0] : group;
+  }
+  if (["verified", "blocked", "retry"].includes(action)) {
+    if (state.jobs[id]?.status !== "claimed") throw Error("No claim");
+    if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
+    if (action === "blocked") {
+      const [owner, condition, deadline, reference] = words.map(word => word.trim());
+      if (words.length !== 4 || !owner || !condition || !reference ||
+          !validDeadline(deadline)) throw Error("Blocker required");
+    }
+    const evidence = words.join(" ").trim();
+    if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
+    state.jobs[id] = { status: action, evidence: hash(evidence) };
+    save();
+    return action;
+  }
+  if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
+  return windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
+}
+
+export function inboxCode(error) {
+  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
+  if (error?.name === "TimeoutError") return "timeout";
+  if (error?.message === "Work changed") return "changed";
+  if (error?.message === "Check-in unavailable") return "unavailable";
+  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
+  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
+  return "unavailable";
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const dir = "/tmp/run";
+    const { url } = read(dir + "/mcp.json").mcpServers.context;
+    const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields), process.argv.slice(2));
+    // Give summaries line breaks so long tool results can be read in ranges.
+    const summary = process.argv[2] === "overview" || (process.argv[2] === "refresh" && process.argv[3] === "--overview");
+    if (summary) console.log("[" + result.map(row => JSON.stringify(row)).join(",\n") + "]");
+    else console.log(typeof result === "string" ? result : JSON.stringify(result));
+  } catch (error) {
+    if (["start", "end"].includes(process.argv[2])) {
+      try { writeFileSync("/tmp/run/inbox-error", inboxCode(error)); } catch { /* keep the original failure */ }
+    }
+    console.error(correctiveHint(error));
+    process.exitCode = 1;
+  }
+}

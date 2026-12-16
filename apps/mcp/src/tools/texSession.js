@@ -68,6 +68,9 @@ export async function texSessionAction(store, session, args, door = {}) {
     return toolError(`${TEX_SESSION_TOOL} answers a texting, check-in, nightly or routine grant's own session only: call it with the token the text came with.`);
   }
   const facts = turnSessionFacts(session, { searchSettings: store?.searchSettings ?? null, textsCleared: textsCleared(session), readsAsChat: readsAsChat(session?.grantedGroups) });
+  // Rule A's `people` (each person's id and names) judge notes here, in the gateway; Tex reads only `roomRoles` and
+  // `askerRole` (display names and roles), so another person's names never leave Context.
+  if (Array.isArray(facts.session.workspaces)) facts.session.workspaces = facts.session.workspaces.map(({ people: _people, ...row }) => row);
   const seals = await sealsFor(door?.env ?? null, session).catch(() => null);
   return { content: [{ type: "text", text: JSON.stringify({ workspaceId: facts.session.workspaceId }) }], structuredContent: { ...facts, seals } };
 }

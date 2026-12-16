@@ -97,7 +97,7 @@ jobs:
 
       - name: Run test suite
         working-directory: apps/mcp
-        run: node test/test.mjs
+        run: node --import ./test/tsRegister.mjs test/test.mjs
 
   deploy:
     name: Deploy gateway
@@ -370,6 +370,11 @@ jobs:
           GOOGLE_DATA_CLIENT_SECRET: ${{ secrets.GOOGLE_DATA_CLIENT_SECRET }}
           SHOPIFY_DATA_CLIENT_ID: ${{ secrets.SHOPIFY_DATA_CLIENT_ID }}
           SHOPIFY_DATA_CLIENT_SECRET: ${{ secrets.SHOPIFY_DATA_CLIENT_SECRET }}
+          BOT_GITHUB_APP_ID: ${{ secrets.BOT_GITHUB_APP_ID }}
+          BOT_GITHUB_INSTALLATION_ID: ${{ secrets.BOT_GITHUB_INSTALLATION_ID }}
+          BOT_GITHUB_APP_KEY: ${{ secrets.BOT_GITHUB_APP_KEY }}
+          BOT_GITHUB_APP_SLUG: ${{ secrets.BOT_GITHUB_APP_SLUG }}
+          BOT_GITHUB_BOT_USER_ID: ${{ secrets.BOT_GITHUB_BOT_USER_ID }}
         run: |
           set -euo pipefail
 
@@ -421,8 +426,12 @@ jobs:
           # - SHOPIFY_DATA_*: Context's public Shopify app, one-click Shopify
           #   (src/data/connect/shopifyApp.js); without both, it answers 501
           #   and the store's-own-app form still works. Same rule as GH_DATA_*.
+          # - BOT_GITHUB_*: the GitHub App bots on the bot runner act as
+          #   (src/botRunner/github.js, docs/bot-github-app.md); without the
+          #   id, installation and key no run gets a GitHub token. Same rule
+          #   as GH_DATA_*.
           export AI_KEY_USE=prod
-          node ../../scripts/worker-secrets.mjs GATEWAY_SECRET CONTROL_PLANE_URL '?TRANSCRIBE_WORKER_URL' '?TRANSCRIBE_WORKER_SECRET' '?BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' '?GH_DATA_APP_ID' '?GH_DATA_APP_SLUG' '?GH_DATA_CLIENT_ID' '?GH_DATA_CLIENT_SECRET' '?GH_DATA_PRIVATE_KEY' '?META_DATA_APP_ID' '?META_DATA_APP_SECRET' '?META_DATA_CONFIG_ID' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?SHOPIFY_DATA_CLIENT_ID' '?SHOPIFY_DATA_CLIENT_SECRET' \
+          node ../../scripts/worker-secrets.mjs GATEWAY_SECRET CONTROL_PLANE_URL '?TRANSCRIBE_WORKER_URL' '?TRANSCRIBE_WORKER_SECRET' '?BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' '?GH_DATA_APP_ID' '?GH_DATA_APP_SLUG' '?GH_DATA_CLIENT_ID' '?GH_DATA_CLIENT_SECRET' '?GH_DATA_PRIVATE_KEY' '?META_DATA_APP_ID' '?META_DATA_APP_SECRET' '?META_DATA_CONFIG_ID' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?SHOPIFY_DATA_CLIENT_ID' '?SHOPIFY_DATA_CLIENT_SECRET' '?BOT_GITHUB_APP_ID' '?BOT_GITHUB_INSTALLATION_ID' '?BOT_GITHUB_APP_KEY' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID' \
             | pnpm exec wrangler secret bulk --config "$MCP_WRANGLER_CONFIG"
           echo "OK — the Worker's secrets match this repository's."
 
