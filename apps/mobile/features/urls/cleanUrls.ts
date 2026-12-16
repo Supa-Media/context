@@ -24,11 +24,11 @@ type Listings = Readonly<
  */
 export function cleanPathIndexOf(listings: Listings, linkPaths: readonly string[]): CleanPathIndex {
   const entries: { path: string; kind: string }[] = [];
-  for (const listing of Object.values(listings)) {
+  for (const listing of Object.values(listings ?? {})) {
     if (listing === undefined) continue;
     for (const entry of listing.entries) entries.push({ path: entry.path, kind: entry.kind });
   }
-  for (const path of linkPaths) entries.push({ path, kind: "file" });
+  for (const path of linkPaths ?? []) entries.push({ path, kind: "file" });
   return buildCleanPathIndex(entries);
 }
 
