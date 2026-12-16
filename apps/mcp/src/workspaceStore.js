@@ -77,6 +77,7 @@ import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
+import { obligationsDue } from "./workspaceStore/obligations.js";
 
 const CALL = "x-tex-call";
 /** How long a person-object write that failed waits before it is sent again. */
@@ -122,7 +123,7 @@ export class WorkspaceStore {
       // An owed member write waits its retry, whatever Tex arms the one alarm for.
       // So does an index build with changes still waiting (`workspaceStore/indexBuild.js`): the earlier of the two.
       const otherWake = () => {
-        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.projectStalls?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
+        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.obligationsDue?.wake() ?? null, store.projectStalls?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
         const set = times.filter((at) => typeof at === "number");
         return set.length === 0 ? null : Math.min(...set);
       };
@@ -301,6 +302,9 @@ export class WorkspaceStore {
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.tex().arm() });
+    // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
+    // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
+    store.obligationsDue = obligationsDue(sql);
     botMail = botMailWatch(sql, {
       unified,
       // SUPA-228 Step 0: role mail to a person-held or vacant position reaches its assistant or manager.
@@ -500,6 +504,15 @@ export class WorkspaceStore {
         store.botWake.run();
       } catch (error) {
         console.log(JSON.stringify({ event: "bot_wake_failed", reason: String(error?.name ?? "Error") }));
+      }
+    }
+    // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
+    const owedAt = store.obligationsDue.wake();
+    if (owedAt !== null && owedAt <= Date.now()) {
+      try {
+        store.obligationsDue.run();
+      } catch (error) {
+        console.log(JSON.stringify({ event: "obligations_hand_back_failed", reason: String(error?.name ?? "Error") }));
       }
     }
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`); a failure is a code, never a path.
