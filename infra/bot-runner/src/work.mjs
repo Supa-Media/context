@@ -57,12 +57,12 @@ export async function refresh(call, previous = {}) {
   return { snapshot, tasks: Array.from(tasks.values()) };
 }
 
-export async function orient(url, bot, fields, request = fetch) {
+export async function orient(url, bot, fields, request = fetch, deadline = Infinity) {
   const response = await request(url, {
     method: "POST",
     redirect: "error",
     // Large workspaces can take longer than 20s to assemble a bound inbox.
-    signal: AbortSignal.timeout(process.env.SLOW_INBOX_READ ? 90_000 : 20_000),
+    signal: AbortSignal.timeout(Math.max(1, Math.min(deadline - Date.now(), process.env.SLOW_INBOX_READ ? 90_000 : 20_000))),
     // The same external intercept as the harness supplies the bound grant.
     headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({
@@ -103,12 +103,47 @@ function windowOf(rows, limit) {
   }));
 }
 
+// Only opaque version hashes and review times cross the container boundary.
+// No assignment, approval, outcome text or authority survives a fresh run.
+function restoreBlocks(state, signals, initial) {
+  const now = Date.now();
+  let saved = new Map();
+  if (initial) {
+    try { saved = new Map(JSON.parse(process.env.INBOX_BLOCKED || "[]")); }
+    catch { /* unreadable checkpoint: show the work */ }
+  }
+  for (const task of state.view.tasks) {
+    const claim = key(task);
+    const job = state.jobs[claim];
+    if (job && job.status !== "blocked") continue;
+    const until = job?.until ?? saved.get(hash(claim));
+    const fresh = signals.some(s => s.note && s.note === task.note && (!s.thread || s.thread === task.thread));
+    if (fresh || (initial && isUrgent(task)) || !Number.isSafeInteger(until) || until <= now) {
+      if (job?.status === "blocked") delete state.jobs[claim];
+    } else if (!job) state.jobs[claim] = { status: "blocked", until };
+  }
+}
+
+function checkpoint(dir, state) {
+  const rows = [];
+  for (const task of state.view.tasks) {
+    const claim = key(task);
+    const job = state.jobs[claim];
+    if (job?.status === "blocked" && job.until > Date.now()) rows.push([hash(claim), job.until]);
+    if (rows.length >= 512) break;
+  }
+  const path = join(dir, "blocked.json");
+  writeFileSync(path + ".tmp", JSON.stringify(rows), {mode:0o600});
+  renameSync(path + ".tmp", path);
+}
+
 function ordered(state) {
+  const build = task => task.disposition === "actionable" && (task.step === "code" || task.thread === "lifecycle:code");
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
-    .sort((a, b) => rank(a) - rank(b) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+    .sort((a, b) => rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
 }
 
 function validDeadline(value) {
@@ -145,7 +180,12 @@ export async function work(dir, call, [action, id, ...words]) {
   if (action === "wait") {
     const hasSignal = () => readdirSync(inbox).some((name) => name.endsWith(".json"));
     const until = Date.now() + 30000;
-    while (!hasSignal() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 1000));
+    while (!hasSignal() && Date.now() < until) {
+      const ready = Object.values(read(file).jobs).some(job =>
+        job.dispatch && job.status === "claimed" && existsSync(join(dir, "helper-" + job.group + ".json")));
+      if (ready) return "pending: helper results ready; run work helpers";
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
     if (hasSignal()) return "refresh";
 
     // The wait runs without the work lock. Read the latest atomically saved state
@@ -162,6 +202,7 @@ export async function work(dir, call, [action, id, ...words]) {
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
     renameSync(file + ".tmp", file);
+    if (state.view) checkpoint(dir, state);
   };
   if (["start", "refresh", "end"].includes(action)) {
     writeFileSync(resume, "");
@@ -171,35 +212,28 @@ export async function work(dir, call, [action, id, ...words]) {
     // the final read a few times, then preserve the old view and leave the signals
     // untouched so the next run can reconcile them. No claims, helper runs, state
     // writes or signal consumption are replayed.
-    let refreshError = null;
-    try {
-      state.view = await refresh(call, state.view);
-    } catch (error) {
-      const retryStart = action === "start" && process.env.SLOW_INBOX_READ &&
-        ["timeout", "unavailable", "http-502", "http-503", "http-504", "changed"].includes(inboxCode(error));
-      if (action !== "end" && !retryStart) throw error;
-      // Repeat just the initial read once, before any claims or model work.
-      if (retryStart) {
-        state.view = await refresh(call);
-      } else {
-        for (let attempt = 0; attempt < 3; attempt++) {
-          try {
-            state.view = await refresh(call);
-            refreshError = null;
-            break;
-          } catch (retryError) {
-            refreshError = retryError;
-            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
-          }
+    // Keep the whole final read (including pagination and retries) inside the
+    // shutdown grace period. Never replay the model, a write or a claim.
+    const tries = action === "end" ? 4 : action === "refresh" || process.env.SLOW_INBOX_READ ? 2 : 1;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        state.view = await refresh(call, attempt === 1 ? state.view : {});
+        break;
+      } catch (error) {
+        const code = inboxCode(error);
+        const transient = ["timeout","changed","network","unavailable","http-429","http-502","http-503","http-504"].includes(code);
+        if (attempt < tries && transient) {
+          await new Promise(resolve => setTimeout(resolve, 100 * 2 ** (attempt - 1)));
+          continue;
         }
-        if (refreshError !== null) {
-          writeFileSync(join(dir, "inbox-stage"), "end");
-          writeFileSync(join(dir, "inbox-error"), inboxCode(refreshError));
-          save();
-          return "pending";
-        }
+        if (action !== "end") throw error;
+        writeFileSync(join(dir, "inbox-stage"), "end");
+        writeFileSync(join(dir, "inbox-error"), code);
+        save();
+        return "pending";
       }
     }
+    restoreBlocks(state, names.map(name => read(join(inbox, name))), action === "start");
     // A verified artifact need not have reached the requester. Only an explicit
     // in-run refresh schedules a delivery check. Never wake a new run just for
     // this, and never send, close or re-execute anything from reconciliation.
@@ -320,6 +354,14 @@ export async function work(dir, call, [action, id, ...words]) {
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     state.jobs[id] = { status: action, evidence: hash(evidence) };
+    if (action === "blocked") {
+      const deadline = words[2].trim();
+      const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);
+      // Overdue holds get a short cooldown. External dependencies may change
+      // without a Context revision, so recheck even long holds within a day.
+      const now = Date.now();
+      state.jobs[id].until = due <= now ? now + 30*60_000 : Math.min(due, now + 86400_000);
+    }
     save();
     return action;
   }
@@ -341,7 +383,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const dir = "/tmp/run";
     const { url } = read(dir + "/mcp.json").mcpServers.context;
-    const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields), process.argv.slice(2));
+    const deadline = ["end","refresh"].includes(process.argv[2]) ? Date.now() + 90_000 : Infinity;
+    const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields, fetch, deadline), process.argv.slice(2));
     // Give summaries line breaks so long tool results can be read in ranges.
     const summary = process.argv[2] === "overview" || (process.argv[2] === "refresh" && process.argv[3] === "--overview");
     if (summary) console.log("[" + result.map(row => JSON.stringify(row)).join(",\n") + "]");

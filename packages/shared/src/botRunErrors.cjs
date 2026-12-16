@@ -36,6 +36,7 @@ function codexFailureWords(code) {
 }
 
 const inboxReasons = new Map([
+  ["locked", "Another inbox operation held the work lock."],
   ["timeout", "The inbox check timed out."],
   ["changed", "The inbox changed while reading its pages."],
   ["unavailable", "Context could not return the work list."],
@@ -44,8 +45,19 @@ const inboxReasons = new Map([
 ]);
 
 // Both sides of the Worker binding accept only known codes, never a log line.
+function helperCounts(value) {
+  if (!value || typeof value !== "object") return;
+  const {limit, started, running, peak, failed} = value;
+  if (![limit, started, running, peak, failed].every(n => Number.isSafeInteger(n) && n >= 0) ||
+      limit < 1 || limit > 12 || running > peak || peak > limit || peak > started || failed + running > started) return;
+  return {limit, started, running, peak, failed};
+}
+
 function runDiagnostics(value = {}) {
   const result = {};
+  const helpers = helperCounts(value?.helpers);
+  if (helpers) result.helpers = helpers;
+  if (value?.poolFailed === true) result.poolFailed = true;
   if (Number.isInteger(value?.modelExit) && value.modelExit >= 0 && value.modelExit <= 255) result.modelExit = value.modelExit;
   if (value?.inboxStage === "start" || value?.inboxStage === "end") {
     result.inboxStage = value.inboxStage;
@@ -71,7 +83,8 @@ function errorLines(run) {
       : d.codexFailure ? codexFailureWords(d.codexFailure) : "The model run failed.";
     lines.push(label + (exit ? " (exit " + exit + ")" : "") + " — " + reason);
   }
-  if (d.inboxStage || run.exit === 75) {
+  if (d.poolFailed) lines.push("The helper supervisor stopped unexpectedly. Check partial work before retrying.");
+  if (d.inboxStage || (run.exit === 75 && !d.poolFailed && d.modelExit === undefined)) {
     const phase = d.inboxStage === "start" ? "Initial inbox check" : d.inboxStage === "end" ? "Final inbox refresh" : "Inbox check";
     const reason = d.inboxCode?.startsWith("http-") ? "Context returned HTTP " + d.inboxCode.slice(5) + "."
       : inboxReasons.get(d.inboxCode) ?? "Context could not confirm the remaining work.";
@@ -80,4 +93,4 @@ function errorLines(run) {
   return lines.length ? ["## Errors", "", ...lines.map(line => "- " + line), ""] : [];
 }
 
-module.exports = { codexFailureWords, runDiagnostics, errorLines };
+module.exports = { helperCounts, codexFailureWords, runDiagnostics, errorLines };
