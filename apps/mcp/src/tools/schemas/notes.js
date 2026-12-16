@@ -243,7 +243,7 @@ export function noteWriteToolDefinitions() {
                   "send, with topic: true for a scheduled job's one standing thread (e.g. topic \"Daily metric check\"): the line answers the open thread of that topic, and opens it only when there is none, so a job that runs every day keeps one thread.",
               },
               rename: { type: "string", description: "alone, with topic: the id of a thread you opened (e.g. t_8f2), to give it a new topic; the old one stays in the note." },
-              to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply." },
+              to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply. \"project:<id>\" (e.g. \"project:SUPA-12\"), path left out: the project's own mail.md, to its owner position; a fresh line in a project's mail.md that names nobody goes to that owner too." },
               kind: {
                 type: "string",
                 enum: ["note", "ask", "interrupt", "ack"],

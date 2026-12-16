@@ -46,8 +46,10 @@ import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
+import { isProjectMail, sendProjectMail } from "./mailProject.js";
 /** A note in a bot's or an area's mail folder, or a position conversation (SUPA-234): every agent line says what it used. */
-const MAIL_FOLDER_NOTE = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
+// A project's own `mail.md` is one too (`packages/shared/src/projectMail.cjs`, `mailProject.js`).
+const MAIL_FOLDER_NOTE = AGENT_MAIL_NOTE;
 
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, newFor, pairCount, parseMail } = mail;
 
@@ -153,6 +155,9 @@ export function mailGuard({ events, from, to, mailKind, role, now }) {
 export async function toolMailNote(store, scope, rules, overrides, args, session = null) {
   // Position mail (SUPA-234, `mailPosition.js`): a line to `mail/direct`, or a reply by an ask's reference.
   if (isPositionMail(args)) return await sendPositionMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
+  // Project mail (`mailProject.js`): a line to `project:<id>`, or a fresh unaddressed line in a project's `mail.md`, goes
+  // to the project's own mail note, addressed to its owner position.
+  if (isProjectMail(args)) return await sendProjectMail(store, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   const seatNote = store.actor?.helper || typeof args?.path !== "string" ? null : seatNoteOf(await boundBotsOf(store), args.path);
   if (seatNote === null) return mailNoteAt(store, scope, rules, overrides, args, session);
   // A mailbox joined on the note named for the bot stays there; one on the seat's note goes on.
