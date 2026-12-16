@@ -108,7 +108,4 @@ export const makeOneSignInStyles = (colors: Colors) =>
     },
     // Links at rest carry no underline (UI guide; the sketch draws the legal line plain).
     legalLink: { color: colors.muted },
-    // Links at rest carry no underline (UI guide; banned list, Dec 9). The shared TextLink drops it for every caller
-    // in #669; until that lands, the sign-in's own links draw it off here.
-    plainLink: { textDecorationLine: "none" },
   });

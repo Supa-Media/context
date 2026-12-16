@@ -202,7 +202,7 @@ export function GoogleSignInScreen() {
           </View>
           {errorView}
           <View style={styles.links}>
-            <TextLink style={styles.plainLink} label="Sign in another way" onPress={back} testID="google-back" />
+            <TextLink label="Sign in another way" onPress={back} testID="google-back" />
           </View>
         </View>
       </OneSignInFrame>
@@ -220,7 +220,7 @@ export function GoogleSignInScreen() {
           {WAITLIST_WHY}
         </Text>
         <View style={styles.links}>
-          <TextLink style={styles.plainLink} label="Use a different number" onPress={phone.changeNumber} testID="google-phone-change" />
+          <TextLink label="Use a different number" onPress={phone.changeNumber} testID="google-phone-change" />
         </View>
       </OneSignInFrame>
     );
@@ -254,8 +254,8 @@ export function GoogleSignInScreen() {
           </View>
           {errorView}
           <View style={styles.links}>
-            <TextLink style={styles.plainLink} label="Send a new code" disabled={phone.submitting} onPress={() => void phone.send(true)} testID="google-phone-resend" />
-            <TextLink style={styles.plainLink} label="Use a different number" onPress={phone.changeNumber} testID="google-phone-change" />
+            <TextLink label="Send a new code" disabled={phone.submitting} onPress={() => void phone.send(true)} testID="google-phone-resend" />
+            <TextLink label="Use a different number" onPress={phone.changeNumber} testID="google-phone-change" />
           </View>
         </View>
       </OneSignInFrame>
@@ -298,9 +298,9 @@ export function GoogleSignInScreen() {
         </View>
         <View style={styles.links}>
           {allowNew ? (
-            <TextLink style={styles.plainLink} label="I'm new here" onPress={() => void finish({ newAccount: true }, "done", NEW_ACCOUNT_FAILED)} testID="google-new" />
+            <TextLink label="I'm new here" onPress={() => void finish({ newAccount: true }, "done", NEW_ACCOUNT_FAILED)} testID="google-new" />
           ) : null}
-          <TextLink style={styles.plainLink} label="Sign in another way" onPress={back} testID="google-back" />
+          <TextLink label="Sign in another way" onPress={back} testID="google-back" />
         </View>
       </View>
     </OneSignInFrame>

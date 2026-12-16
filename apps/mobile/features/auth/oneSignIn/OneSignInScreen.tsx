@@ -106,7 +106,7 @@ export function OneSignInScreen({ google }: { google: boolean }) {
           {WAITLIST_WHY}
         </Text>
         <View style={styles.links}>
-          <TextLink style={styles.plainLink} label="Use a different number or email" onPress={back} testID="one-sign-in-back" />
+          <TextLink label="Use a different number or email" onPress={back} testID="one-sign-in-back" />
         </View>
       </OneSignInFrame>
     );
@@ -159,13 +159,13 @@ export function OneSignInScreen({ google }: { google: boolean }) {
             </Text>
           ) : null}
           <View style={styles.links}>
-            <TextLink style={styles.plainLink}
+            <TextLink
               label="Send a new code"
               disabled={busy}
               onPress={() => void (codeFor.where === "email" ? email.resend() : phone.send(true))}
               testID="login-resend"
             />
-            <TextLink style={styles.plainLink}
+            <TextLink
               label={codeFor.where === "email" ? "Use a different email" : "Use a different number"}
               disabled={busy}
               onPress={back}
