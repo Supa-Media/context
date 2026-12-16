@@ -95,14 +95,14 @@ function propsOf(json) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: object) => void, managed?: (bot: string) => boolean, signal?: (message: object) => any, findAreasRoot: () => string|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, signal, findAreasRoot, seats = () => undefined, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, signal, findAreasRoot, seats = () => undefined, orgCore = () => false, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addDeliveryColumns(sql);
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
   let directory = null;
   const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, arm, now, isMember: (row) => memberOfNote(row) });
-  const inbox = withAskStates(botInbox(sql, { rows, now, directory: () => directory }), states, sql, { rows, arm, now });
+  const inbox = withAskStates(botInbox(sql, { rows, now, directory: () => directory, orgCore }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
 

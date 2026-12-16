@@ -24,6 +24,8 @@
 import { bootstrapDocs } from "./workspaceStore/bootstrapDocs.js";
 import { runnerBound } from "./botRunner/runnerClient.js";
 import { unifiedInbox } from "./botRunner/unified.js";
+import { orgCoreOn } from "./projects/orgCore.js";
+import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
@@ -290,6 +292,7 @@ export class WorkspaceStore {
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
+      orgCore: () => orgRouting(this.env, rows.runnerWorkspace()),
       arm: () => this.tex().arm(),
     });
     store.areaRoutines = routines;
@@ -300,6 +303,8 @@ export class WorkspaceStore {
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.tex().arm() });
     botMail = botMailWatch(sql, {
       unified,
+      // SUPA-228 Step 0: role mail to a person-held or vacant position reaches its assistant or manager.
+      orgCore: () => orgRouting(this.env, rows.runnerWorkspace()),
       rows,
       objects,
       facts: store.facts,
@@ -369,7 +374,7 @@ export class WorkspaceStore {
       arm: () => this.tex().arm(),
     });
     store.projectStalls = stalls;
-    docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots });
+    docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()) });
     store.docAsks = docAsks;
     try {
       retireTranscriptLines(store);

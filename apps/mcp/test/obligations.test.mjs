@@ -1,0 +1,204 @@
+// SUPA-228 Step 0: one obligation and receipt for mail and comments, and role mail to a person-held or vacant position
+// reaching the assistant holding the person's `mail` power (or the manager), behind CONTEXT_ORG_CORE.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import mail from "../../../packages/shared/src/mail.cjs";
+import { botMailWatch } from "../src/workspaceStore/botMail.js";
+import { botInbox } from "../src/workspaceStore/botInbox.js";
+import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { obligations } from "../src/workspaceStore/obligations.js";
+import { deliveryOf } from "../src/workspaceStore/positionMail.js";
+
+function sqlite() {
+  const db = new DatabaseSync(":memory:");
+  return {
+    exec(q, ...args) {
+      const result = db.prepare(q).all(...args);
+      return { toArray: () => result };
+    },
+  };
+}
+
+// Invented positions and people only.
+const seat = (id, kind, actor, parent = null) => ({ id, kind, actor, parent, areas: [], path: `organization/positions/${id}.md` });
+const SEATS = [
+  seat("chief", "human", "user-chief"),
+  seat("chief-assistant", "bot", "aide", "chief"),
+  seat("other-lead", "human", "user-other", "chief"),
+  seat("ops-lead", "bot", "opsbot", "chief"),
+  seat("ops-vacancy", "bot", null, "ops-lead"),
+  seat("chief-vacancy", "human", null, "chief"),
+  seat("other-vacancy", "bot", null, "other-lead"),
+];
+const MAIL_POWER = { from: "chief-assistant", to: "chief", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail", "obligations"] };
+
+function world({ orgCore = { hold: [] }, links = [MAIL_POWER] } = {}) {
+  const sql = sqlite();
+  const ledger = workspaceDecisionLedger(sql);
+  assert.equal(ledger.create("chart", { mailSeats: SEATS, links }).ok, true);
+  const bots = {
+    cardOfMail: (name) => (["aide", "opsbot", "stranger"].includes(name) ? { props: { belongs_to: "@chief" } } : null),
+    mailOf: (v) => v,
+  };
+  const rows = { byNoteId: (id) => ({ path: "areas/test/mail/" + id + ".md" }) };
+  let on = orgCore;
+  const inbox = () => botInbox(sql, { rows, directory: () => bots, orgCore: () => on });
+  const routines = { inbox: inbox(), bots, budget: () => null };
+  const told = [];
+  let text = "# Test\n";
+  const watch = botMailWatch(sql, {
+    rows,
+    objects: { get: () => ({ body: new TextEncoder().encode(text) }) },
+    facts: { props: () => ({ props: [] }) },
+    tell: (m) => told.push(m.bot),
+    defer: () => {},
+    orgCore: () => on,
+    routines,
+  });
+  let now = Date.now() - 5000;
+  function send(from, to, replyTo, mailKind = "ask") {
+    const at = new Date(++now).toISOString();
+    const outcome = mail.appendMail(text, { from, to, at, replyTo, mailKind, text: "Check this request" });
+    assert.equal(outcome.error, undefined);
+    for (const change of outcome.changes) text = text.slice(0, change.from) + change.insert + text.slice(change.to);
+    watch.noted("notes/n.md", { created: false, changed: true });
+    watch.drain();
+    return at;
+  }
+  return { sql, send, told, inbox, store: obligations(sql), setOrgCore: (v) => (on = v) };
+}
+
+test("the store: only a receipt from the debtor or handler clears; close and resolve by anyone; never by an older line", () => {
+  const store = obligations(sqlite());
+  const id = store.open({ source: "mail", noteId: "n", thread: "t", position: "chief", owedBy: "user-chief", handledBy: "aide", power: "mail", via: "assistant", at: 100, due: 500 });
+  assert.ok(id);
+  assert.deepEqual(store.receipt({ source: "mail", noteId: "n", thread: "t", by: "stranger", kind: "reply", at: 200 }), []);
+  assert.deepEqual(store.receipt({ source: "mail", noteId: "n", thread: "t", by: "aide", kind: "reply", at: 50 }), []);
+  assert.deepEqual(store.receipt({ source: "comment", noteId: "n", thread: "t", by: "aide", kind: "reply", at: 200 }), []);
+  assert.equal(store.openFor("aide").length, 1);
+  assert.equal(store.overdue(400).length, 0);
+  assert.equal(store.overdue(600)[0].returnTo, "user-chief");
+  assert.deepEqual(store.receipt({ source: "mail", noteId: "n", thread: "t", by: "aide", kind: "reply", at: 300 }), [id]);
+  const done = store.get(id);
+  // Recorded as "assistant for person, under power".
+  assert.deepEqual([done.receipt.by, done.receipt.for_whom, done.receipt.power, done.receipt.kind], ["aide", "user-chief", "mail", "reply"]);
+  assert.equal(store.openFor("aide").length, 0);
+  // A repeated save of the same ask cannot reopen an answered obligation; a newer ask does.
+  store.open({ source: "mail", noteId: "n", thread: "t", owedBy: "user-chief", handledBy: "aide", power: "mail", via: "assistant", at: 100 });
+  assert.equal(store.openFor("aide").length, 0);
+  store.open({ source: "mail", noteId: "n", thread: "t", owedBy: "user-chief", handledBy: "aide", power: "mail", via: "assistant", at: 400 });
+  assert.equal(store.openFor("aide").length, 1);
+  assert.equal(store.receipt({ source: "mail", noteId: "n", thread: "t", by: "anyone", kind: "close", at: 500 }).length, 1);
+  // A comment ask: the doc change that took it out of the note is its receipt.
+  store.open({ source: "comment", noteId: "d", thread: "k1", owedBy: "opsbot", at: 10, due: 20 });
+  assert.equal(store.overdue(30).length, 0, "only an assistant's missed obligation goes back to a person");
+  assert.equal(store.receipt({ source: "comment", noteId: "d", thread: "k1", by: "note", kind: "resolve", at: 40 }).length, 1);
+  assert.equal(store.get(obligationIdOf("comment", "d", "k1", "opsbot")).receipt.for_whom, null);
+  // Malformed input opens nothing.
+  assert.equal(store.open({ source: "sms", noteId: "n", thread: "t", owedBy: "x", at: 1 }), null);
+  assert.equal(store.open({ source: "mail", noteId: "n", thread: "t", owedBy: "x", via: "assistant", at: 1 }), null);
+});
+
+function obligationIdOf(...parts) {
+  return parts.map((p) => encodeURIComponent(p)).join(":");
+}
+
+test("deliveryOf: person to their assistant, else the manager's; vacant to manager; held subtrees keep today's route", () => {
+  const chart = { seats: SEATS, links: [MAIL_POWER] };
+  const now = Date.now();
+  assert.deepEqual(deliveryOf(chart, "chief", now), { handler: "aide", owedBy: "user-chief", via: "assistant", power: "mail" });
+  assert.deepEqual(deliveryOf(chart, "chief-vacancy", now), { handler: "aide", owedBy: "user-chief", via: "assistant", power: "mail" });
+  assert.deepEqual(deliveryOf(chart, "ops-vacancy", now), { handler: "opsbot", owedBy: "opsbot", via: "manager", power: null });
+  // A person with no mail assistant of their own goes to their manager's assistant, still owed by them.
+  assert.deepEqual(deliveryOf(chart, "other-lead", now), { handler: "aide", owedBy: "user-other", via: "manager", power: "mail" });
+  assert.deepEqual(deliveryOf(chart, "other-vacancy", now), { handler: "aide", owedBy: "user-other", via: "manager", power: "mail" });
+  // A held position, and everything under it, keeps today's route (Sayo's positions until his yes).
+  assert.equal(deliveryOf(chart, "other-lead", now, { hold: ["other-lead"] }), null);
+  assert.equal(deliveryOf(chart, "other-vacancy", now, { hold: ["other-lead"] }), null);
+  assert.deepEqual(deliveryOf(chart, "chief", now, { hold: ["other-lead"] }).handler, "aide");
+  // A bot-held position answers itself: not rerouted.
+  assert.equal(deliveryOf(chart, "ops-lead", now), null);
+  // No grant anywhere up the chain, an expired grant, or a link without the mail power: nothing to reroute to.
+  assert.equal(deliveryOf({ seats: SEATS, links: [] }, "other-lead", now), null);
+  assert.equal(deliveryOf({ seats: SEATS, links: [{ ...MAIL_POWER, expiresAt: now - 1 }] }, "chief", now), null);
+  assert.equal(deliveryOf({ seats: SEATS, links: [{ ...MAIL_POWER, powers: ["routine"] }] }, "chief", now), null);
+  // Two assistants claiming the mail power is no single home: nothing is rerouted.
+  const second = { ...MAIL_POWER, from: "ops-lead" };
+  assert.equal(deliveryOf({ seats: SEATS, links: [MAIL_POWER, second] }, "chief", now), null);
+  // A chain of vacancies with no holder at its top reroutes nothing.
+  assert.equal(deliveryOf({ seats: [seat("a", "bot", null, "b"), seat("b", "bot", null)], links: [] }, "a", now), null);
+});
+
+test("role mail to a person-held position wakes the assistant holding the mail power; its reply is the receipt", () => {
+  const { send, told, inbox, store } = world();
+  const root = send("@sender", "role:chief");
+  assert.deepEqual(told, ["aide"]);
+  const asks = inbox().check("aide");
+  assert.equal(asks.length, 1);
+  assert.equal(asks[0].position, "chief");
+  const [open] = store.openFor("aide");
+  assert.deepEqual([open.owed_by, open.handled_by, open.power, open.via, open.position], ["user-chief", "aide", "mail", "assistant", "chief"]);
+  // No message words are kept.
+  assert.equal(JSON.stringify(store.get(open.id)).includes("Check this request"), false);
+  // A stranger's reply clears nothing; the assistant's does.
+  send("stranger", "everyone", root, "note");
+  assert.equal(store.openFor("aide").length, 1);
+  assert.equal(inbox().check("aide").length, 1);
+  send("aide", "everyone", root, "note");
+  assert.equal(store.openFor("aide").length, 0);
+  assert.equal(inbox().check("aide").length, 0);
+  assert.equal(store.get(open.id).receipt.for_whom, "user-chief");
+});
+
+test("vacant position mail reaches its manager; a close by anyone is a receipt", () => {
+  const { send, told, inbox, store } = world();
+  const root = send("@sender", "role:ops-vacancy");
+  assert.deepEqual(told, ["opsbot"]);
+  assert.equal(inbox().check("opsbot").length, 1);
+  assert.equal(store.openFor("opsbot")[0].via, "manager");
+  send("@sender", "everyone", root, "close");
+  assert.equal(store.openFor("opsbot").length, 0);
+  assert.equal(inbox().check("opsbot").length, 0);
+});
+
+test("flag off is today's route: no bot woken for a person or a vacancy, no obligation; receipts still land", () => {
+  const { send, told, inbox, store, setOrgCore } = world({ orgCore: false });
+  send("@sender", "role:chief");
+  send("@sender", "role:ops-vacancy");
+  assert.deepEqual(told, []);
+  assert.equal(inbox().check("aide").length, 0);
+  assert.equal(inbox().check("opsbot").length, 0);
+  assert.equal(store.openFor("aide").length, 0);
+  // Turned on, then off again: the record stays, the routing goes back, and the assistant's reply still clears it.
+  setOrgCore({ hold: [] });
+  const root = send("@sender", "role:chief");
+  assert.equal(store.openFor("aide").length, 1);
+  setOrgCore(false);
+  send("@sender", "role:chief", null);
+  assert.equal(told.filter((b) => b === "aide").length, 1);
+  assert.equal(inbox().check("aide").length, 0, "flag off: routed mail waits in the position again");
+  send("aide", "everyone", root, "note");
+  assert.equal(store.openFor("aide").length, 0);
+});
+
+test("a person with no assistant reaches the manager's assistant; a held subtree keeps today's route", () => {
+  const routed = world();
+  routed.send("@sender", "role:other-lead");
+  assert.deepEqual(routed.told, ["aide"]);
+  assert.equal(routed.store.openFor("user-other")[0].via, "manager");
+  const held = world({ orgCore: { hold: ["other-lead"] } });
+  held.send("@sender", "role:other-lead");
+  held.send("@sender", "role:other-vacancy");
+  assert.deepEqual(held.told, []);
+  assert.equal(held.store.openFor("aide").length, 0);
+  assert.equal(held.inbox().check("aide").length, 0);
+});
+
+test("a policy whose eligible filled bot seats are fewer than its bot approvals cannot reach quorum", async () => {
+  const { quorumReachable } = await import("../src/projects/authorityChart.js");
+  const positions = [seat("a", "bot", "bot-a"), seat("b", "bot", null), seat("c", "human", "user-c"), seat("d", "bot", "bot-d")];
+  assert.equal(quorumReachable({ eligiblePositions: ["a", "d"], botApprovals: 2 }, positions), true);
+  // A vacant seat and a person's seat count for nothing toward a bot quorum.
+  assert.equal(quorumReachable({ eligiblePositions: ["a", "b", "c"], botApprovals: 2 }, positions), false);
+});

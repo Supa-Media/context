@@ -1,7 +1,12 @@
 // The index owns no message text. The note remains the source for the thread
 // and its ACL. Never move a position thread into an occupant's personal queue.
 import folders from "../../../../packages/shared/src/botFolders.cjs";
+import { assistantWithPower } from "../projects/assistantPowers.js";
+import { obligations } from "./obligations.js";
+import { orgCoreOn } from "../projects/orgCore.js";
 const { cardOwner } = folders;
+/** How far up a chain of vacant positions role mail looks for a holder. */
+const MAX_MANAGER_HOPS = 16;
 const all = (cursor) => cursor.toArray();
 export function preparePositions(sql) {
   sql.exec(
@@ -13,19 +18,76 @@ export function preparePositions(sql) {
   sql.exec(
     "CREATE INDEX IF NOT EXISTS ws_position_note ON ws_position_mail(note_id,thread)",
   );
+  // `routed`: the entry was sent while CONTEXT_ORG_CORE was on, so a human-held or vacant position's mail reaches the
+  // assistant or manager `deliveryOf` names (SUPA-228 Step 0). Entries from before stay where they were.
+  const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_position_mail')")).map((c) => c.name);
+  if (!columns.includes("routed")) sql.exec("ALTER TABLE ws_position_mail ADD COLUMN routed INTEGER NOT NULL DEFAULT 0");
 }
 function chart(sql) {
   const row = all(
     sql.exec("SELECT version,record FROM ws_decisions WHERE id='chart'"),
   )[0];
+  const record = JSON.parse(row?.record ?? "{}");
   return {
     version: row?.version,
-    seats: JSON.parse(row?.record ?? "{}").mailSeats ?? [],
+    seats: record.mailSeats ?? [],
+    links: Array.isArray(record.links) ? record.links : [],
   };
 }
 // A seat answers to its permanent ID and to the slug it had before numbering.
 const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
 const namesOf = (seat) => [seat.id, ...(seat.aliases ?? [])];
+
+/**
+ * The routing settings for this workspace: false while CONTEXT_ORG_CORE is off, else `{hold}`, the positions in
+ * `CONTEXT_ORG_CORE_HOLD` (comma or space separated ids) whose subtree keeps today's route. Sayo's positions are held
+ * this way until his own yes via Billy (SUPA-228 Step 0).
+ */
+export function orgRouting(env, slug) {
+  if (!orgCoreOn(env, slug)) return false;
+  const said = typeof env?.CONTEXT_ORG_CORE_HOLD === "string" ? env.CONTEXT_ORG_CORE_HOLD : "";
+  return { hold: said.split(/[\s,]+/).filter(Boolean) };
+}
+
+/**
+ * Who answers role mail to `id` under CONTEXT_ORG_CORE (SUPA-228 Step 0, "Role mail"): `{handler, owedBy, via,
+ * power}`, or null for today's route. Read from the published chart only.
+ *
+ * - A vacant position goes up to its first held manager position; a bot there answers it.
+ * - A person-held position (or the first person up from a vacancy) goes to the one assistant holding that person's
+ *   `mail` power; with none, to the assistant of the nearest person above who has one (the manager's assistant).
+ * - A position that is, or sits under, one in `hold` keeps today's route, and so does one with nobody to reach.
+ */
+export function deliveryOf({ seats, links }, id, now, { hold = [] } = {}) {
+  const byId = new Map(seats.map((s) => [s.id, s]));
+  const start = seatOf(seats, id);
+  const positions = seats.map((s) => ({ ...s, parent: s.parent ?? null, areas: s.areas ?? [] }));
+  const assistantOf = (seat) => {
+    const found = assistantWithPower(positions, links, seat.id, "mail", now);
+    return found?.kind === "bot" && found.actor ? found : null;
+  };
+  const chain = [];
+  for (let seat = start; seat && chain.length <= MAX_MANAGER_HOPS && !chain.includes(seat); seat = seat.parent ? byId.get(seat.parent) : null)
+    chain.push(seat);
+  if (chain.some((seat) => namesOf(seat).some((name) => hold.includes(name)))) return null;
+  const at = chain.findIndex((seat) => seat.actor);
+  if (at < 0) return null;
+  const holder = chain[at];
+  if (holder.kind === "bot")
+    return at === 0 ? null : { handler: holder.actor, owedBy: holder.actor, via: "manager", power: null };
+  const own = assistantOf(holder);
+  if (own) return { handler: own.actor, owedBy: holder.actor, via: "assistant", power: "mail" };
+  for (const above of chain.slice(at + 1)) {
+    if (above.kind !== "human" || !above.actor) continue;
+    const theirs = assistantOf(above);
+    if (theirs && theirs.actor !== holder.actor)
+      return { handler: theirs.actor, owedBy: holder.actor, via: "manager", power: "mail" };
+  }
+  return null;
+}
+
+/** A seat whose mail is routed under the flag: held by a person, or held by nobody. */
+const routedSeat = (seat) => seat.kind !== "bot" || !seat.actor;
 function owner(bots, seat) {
   if (seat?.kind !== "bot" || !seat.actor) return null;
   const card = bots?.cardOfMail(seat.actor);
@@ -37,7 +99,11 @@ function visible(row, seat, bots) {
 
 // Only explicit addresses create an entry. Subsequent replies stay in that
 // thread. Repeated saves cannot reopen a later answer.
-export function indexPositionLine(sql, bots, noteId, line) {
+export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now() } = {}) {
+  const at = Date.parse(line.at);
+  // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on.
+  if (!["ack", "topic"].includes(line.mailKind) && Number.isSafeInteger(at))
+    obligations(sql).receipt({ source: "mail", noteId, thread: line.thread, by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
   const position = line.to?.startsWith("role:") ? line.to.slice(5) : null;
   if (!position && !line.replyTo) return null;
   const entries = all(
@@ -48,16 +114,19 @@ export function indexPositionLine(sql, bots, noteId, line) {
     ),
   );
   if (!position && !entries.length) return null;
-  const { seats } = chart(sql);
-  const at = Date.parse(line.at);
+  const current = chart(sql);
+  const { seats } = current;
   const silent = ["close", "ack", "topic"].includes(line.mailKind);
   const addressed = position && seatOf(seats, position);
   for (const row of entries) {
     const seat = seatOf(seats, row.position);
     if (row.at >= at || !visible(row, seat, bots)) continue;
+    const handler =
+      orgCore && row.routed && routedSeat(seat) ? deliveryOf(current, seat.id, now, orgCore)?.handler : null;
     if (
       line.mailKind === "close" ||
-      (!silent && seat.kind === "bot" && seat.actor === line.from)
+      (!silent && seat.kind === "bot" && seat.actor === line.from) ||
+      (!silent && handler && handler === line.from)
     ) {
       sql.exec(
         "UPDATE ws_position_mail SET pending=0,at=? WHERE position=? AND note_id=? AND thread=?",
@@ -74,19 +143,37 @@ export function indexPositionLine(sql, bots, noteId, line) {
   const existing = entries.find((r) => namesOf(addressed).includes(r.position));
   if (existing && (existing.at >= at || !visible(existing, addressed, bots)))
     return null;
+  // Under the flag a person-held or vacant position is routed; a bot-held one is as before.
+  const delivery =
+    orgCore && routedSeat(addressed) ? deliveryOf(current, position, now, orgCore) : null;
+  const routed = delivery !== null && delivery.handler !== line.from;
   sql.exec(
-    "INSERT INTO ws_position_mail(position,note_id,thread,principal,sender,at,pending) VALUES (?,?,?,?,?,?,1) ON CONFLICT(position,note_id,thread) DO UPDATE SET sender=excluded.sender,at=excluded.at,pending=1,principal=COALESCE(ws_position_mail.principal,excluded.principal)",
+    "INSERT INTO ws_position_mail(position,note_id,thread,principal,sender,at,pending,routed) VALUES (?,?,?,?,?,?,1,?) ON CONFLICT(position,note_id,thread) DO UPDATE SET sender=excluded.sender,at=excluded.at,pending=1,principal=COALESCE(ws_position_mail.principal,excluded.principal),routed=MAX(ws_position_mail.routed,excluded.routed)",
     existing?.position ?? addressed.id,
     noteId,
     line.thread,
     principal,
     line.from,
     at,
+    routed ? 1 : 0,
   );
-  return addressed.kind === "bot" ? addressed.actor : null;
+  if (routed)
+    obligations(sql).open({
+      source: "mail",
+      noteId,
+      thread: line.thread,
+      position: addressed.id,
+      owedBy: delivery.owedBy,
+      handledBy: delivery.handler,
+      power: delivery.power,
+      via: delivery.via,
+      at,
+    });
+  if (!routedSeat(addressed)) return addressed.actor;
+  return routed ? delivery.handler : null;
 }
 
-export function positionAsks(sql, bots, sees, name) {
+export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Date.now() } = {}) {
   if (
     !bots ||
     !all(sql.exec("SELECT 1 FROM ws_position_mail WHERE pending=1 LIMIT 1"))
@@ -94,7 +181,29 @@ export function positionAsks(sql, bots, sees, name) {
   )
     return [];
   const out = [];
-  for (const seat of chart(sql).seats) {
+  const current = chart(sql);
+  for (const seat of current.seats) {
+    // A person-held or vacant position's routed mail is listed for whoever handles it now (SUPA-228 Step 0).
+    if (routedSeat(seat)) {
+      // Flag off: routed entries wait in the position as they did before (rollback keeps every record).
+      if (!orgCore || !seat.path || !sees(seat.path)) continue;
+      const handler = deliveryOf(current, seat.id, now, orgCore)?.handler;
+      if (!handler || (name && handler !== name)) continue;
+      for (const row of namesOf(seat).flatMap((id) =>
+        all(sql.exec("SELECT * FROM ws_position_mail WHERE pending=1 AND routed=1 AND position=?", id)),
+      ))
+        out.push({
+          ...row,
+          assigned: row.at,
+          bot: handler,
+          kind: "mail",
+          addressed: "one",
+          ask: 1,
+          thread_key: row.thread,
+          note_key: row.note_id,
+        });
+      continue;
+    }
     if (
       seat.kind !== "bot" ||
       !seat.actor ||
