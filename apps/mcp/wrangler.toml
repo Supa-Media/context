@@ -801,6 +801,9 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # One delegate seat per person (SUPA-194): on for everyone in previews, where the people are stand-ins.
 CONTEXT_DELEGATE_SEAT = "on"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): Executive assistant powers on
+# Acts-for links. On in previews; left out in staging and production, which is off.
+CONTEXT_ORG_CORE = "on"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"

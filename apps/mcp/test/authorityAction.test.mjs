@@ -76,3 +76,23 @@ test("vacant file-backed positions remain visible without an authenticated occup
     chart: { ...chart, positions: [chart.positions[0], { ...vacant, actor: "alice" }] },
   }));
 });
+test("assistant powers publish only under CONTEXT_ORG_CORE and the grant-down rule", async () => {
+  const positions = [
+    { id: "chief", parent: null, actor: "alice", kind: "human", areas: ["product"] },
+    { id: "aide", parent: "chief", actor: "pip", kind: "bot", areas: [] },
+  ];
+  const aide = (grantedBy, powers = ["mail"]) => ({
+    from: "aide", to: "chief", areas: [], actions: [], exclusions: [], expiresAt: null, powers, grantedBy,
+  });
+  const withPowers = (link) => ({ action: "configure", expectedVersion: 0, chart: { ...chart, positions, links: [link] } });
+  const on = { env: { CONTEXT_AUTHORITY_PREVIEW: "on", CONTEXT_ORG_CORE: "@team" } };
+  const slug = { workspaceSlug: "team" };
+  // Off (unset, or another workspace): refused, nothing stored.
+  await assert.rejects(fixture([], positions)(withPowers(aide("chief")), slug));
+  await assert.rejects(fixture([], positions)(withPowers(aide("chief")), { workspaceSlug: "other" }, on));
+  // On: the person may grant; a bot may not grant to its own position, nor grant an unknown power.
+  await assert.rejects(fixture([], positions)(withPowers(aide("aide")), slug, on), /may not grant/);
+  await assert.rejects(fixture([], positions)(withPowers(aide("chief", ["sign-anything"])), slug, on), /powers must/);
+  const run = fixture([], positions);
+  assert.equal((await run(withPowers(aide("chief", ["mail", "obligations"])), slug, on)).version, 1);
+});
