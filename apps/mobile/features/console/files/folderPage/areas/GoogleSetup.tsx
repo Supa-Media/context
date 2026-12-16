@@ -1,3 +1,4 @@
+import { FallbackOrder } from "./FallbackOrder";
 import { useEffect, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
@@ -192,6 +193,7 @@ export function GoogleSetup({
         </>
       ) : (
         <>
+          <FallbackOrder bot={bot} request={request} tested={tested} clear={() => setTest(undefined)} />
           {info.quota?.map((group, index) => (
             <Note key={index}>
               Plan group {index + 1} ·{" "}
@@ -243,7 +245,7 @@ export function GoogleSetup({
             label="Refresh models and quota"
             onPress={() => void act("refresh", { revision, accountRef })}
           />
-          <TextLink label="Reconnect" onPress={start} />
+          <TextLink label="Connect another Google account" onPress={start} />
           {info.accounts
             ?.filter((a) => a.accountRef !== accountRef)
             .map((a) => (

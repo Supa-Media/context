@@ -43,7 +43,8 @@ import { runnerCard } from "./cards.js";
 import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { openAntigravity } from "./agyVault.js";
-import { openCredential } from "./credential.js";
+import { advance, fallbackRun, matchesLogin } from "./fallbacks.js";
+import { editClaude, openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
 import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
@@ -120,7 +121,15 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
 
+  const route = await fallbackRun(store, body.bot, card);
   const settings = runSettings(card.props);
+  if (route.row) {
+    settings.harness = route.row.harness;
+    settings.model = route.row.model;
+    settings.billing = { "claude-code": botRunner.CLAUDE_SIGN_IN, codex: botRunner.CHATGPT_SIGN_IN, antigravity: botRunner.ANTIGRAVITY_SIGN_IN }[route.row.harness];
+  }
+  const launchCard = route.row?.harness === "antigravity"
+    ? { ...card, props: { ...card.props, antigravity_account: route.row.ref } } : card;
   const adapter = harnessOf(settings.harness);
   if (!adapter) return end("self-hosted");
   const cloud = runsOnCloudflare(card.props);
@@ -143,7 +152,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   authLog("started", "opening_credential");
   let credential;
   try {
-    credential = await adapter.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings, env, fetcher });
+    credential = await adapter.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card: launchCard, settings, env, fetcher });
   } catch (error) {
     authLog("failed", "credential_error");
     throw error;
@@ -152,6 +161,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     authLog("failed", credential ? "billing_mismatch" : "credential_unavailable");
     return end(credential ? "no key" : adapter.unavailable ?? "no key", { limitUsd });
   }
+  if (route.row && !await matchesLogin(route.row, credential)) return end("no key");
   authLog("ok", "credential_opened");
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
@@ -181,6 +191,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       model: settings.model,
       harness: settings.harness,
       ...adapter.auth?.(credential),
+      ...(route.revision ? { fallbackRevision:route.revision } : {}),
+      ...(route.row && credential.claudeRevision ? { claudeRevision:null } : {}),
       helperLimit: settings.helperLimit,
       limitUsd,
       cardPath: card.path,
@@ -251,6 +263,17 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
   const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
   const path = sessionPathOf(card.path, startedAt);
   if (path === null) return end("no folder");
+  // Only the private runner reports a provider denial. A later reconnect,
+  // manual selection or removal invalidates this run's vault revision.
+  const settings = runSettings(card.props);
+  const eligible = body.harness === "claude-code" && body.exit === 1 && settings.harness === "claude-code" &&
+    settings.billing === botRunner.CLAUDE_SIGN_IN && runsOnCloudflare(card.props) && typeof body.claudeQuotaRevision === "string";
+  const changed = eligible && await editClaude(store, {
+    op: "claude-backup", bot: body.bot, revision: body.claudeQuotaRevision,
+  }).catch(() => null);
+  const moved = !eligible && body.exit === 1 && typeof body.fallbackRevision === "string" &&
+    await advance(store, body.bot, card, body.fallbackRevision).catch(() => false);
+  const switched = changed?.ok ? { claudeSwitched: true } : moved ? { fallbackSwitched:true } : {};
   const content = transcriptMarkdown({
     botName: card.name,
     harness: typeof body.harness === "string" ? body.harness : "claude-code",
@@ -274,7 +297,7 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
   }
   await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
   log({ event: "transcript", workspaceId: body.workspaceId, bot: body.bot, saved, events: Array.isArray(body.events) ? body.events.length : 0 });
-  return saved ? json({ ok: true, path }) : skip("not saved");
+  return saved ? json({ ok: true, path, ...switched }) : json({ skip: "not saved", ...switched });
 }
 
 /** The bot tells its person, in their own mail with it, that it stopped at its limit. Once a day; best effort. */

@@ -184,6 +184,6 @@ export async function switchAct(ask, store, session, env, card, person) {
   return (await rememberProbe(store, entry, probe)) ? ok({ testId, revision, harness, model }) : stale();
 }
 
-async function fingerprint(value) {
+export async function fingerprint(value) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))).join(".");
 }

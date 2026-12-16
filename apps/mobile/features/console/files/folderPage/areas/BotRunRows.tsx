@@ -6,7 +6,7 @@
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
- * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
+ * Each Claude bot can keep a primary account and one backup.
  */
 
 import { useEffect, useState } from "react";
@@ -20,7 +20,7 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ManagedHarness } from "./ManagedHarness";
-import { ClaudeConnect } from "./ClaudeConnect";
+import { ClaudeAccounts } from "./ClaudeAccounts";
 import { EnvironmentEditor, environmentWords } from "./EnvironmentEditor";
 import type { EnvironmentSummary } from "./environments";
 import { workspaceWords, type KeptWorkspace } from "./runHealth";
@@ -159,7 +159,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
                 ) : id === "workspace" ? (
                   <WorkspaceEditor workspace={workspace} control={fresh} />
                 ) : (
-                  <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />
+                  <Editor sealedKey={sealedKey} id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />
                 )}
               </View>
             ) : null}
@@ -170,7 +170,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   );
 }
 
-function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: RowId; slug: string; run: RunSettings; io: BotRunIO; reconnect: boolean; write: BotRunRowsProps["write"]; onSealed: BotRunRowsProps["onSealed"]; close: () => void }) {
+function Editor({ sealedKey, id, slug, run, io, reconnect, write, onSealed, close }: { sealedKey: RunKey; id: RowId; slug: string; run: RunSettings; io: BotRunIO; reconnect: boolean; write: BotRunRowsProps["write"]; onSealed: BotRunRowsProps["onSealed"]; close: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const [draft, setDraft] = useState<RunSettings>(run);
@@ -226,7 +226,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
                 <Text variant="treeMeta">Plan</Text>
                 <Ways<Plan> label="Plan" options={PLANS.map((each) => ({ id: each, label: PLAN_SHORT[each] }))} value={draft.plan ?? "max-20x"} onPick={(plan) => put({ plan })} testID="bot-run-plan" />
               </View>
-              <ClaudeConnect io={io} bot={slug} autoStart={reconnect} label={sub ? "Reconnect Claude account" : "Connect Claude account"} onDone={(ends) => onSealed({ saved: true, billing: "subscription", ends })} testID="bot-run-connect" />
+              <ClaudeAccounts io={io} bot={slug} reconnect={reconnect} saved={sealedKey} onSealed={onSealed} />
             </>
           ) : (
             <Note>{`Paid per token with this bot's own key.${draft.billing !== run.billing ? " Paste it in Keys after saving." : ""}`}</Note>

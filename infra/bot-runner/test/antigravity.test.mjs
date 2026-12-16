@@ -163,6 +163,12 @@ test("prepareGoogle emits only stage codes for synthetic success and failures", 
   const fixture = (modelOutput, quotaOutput, restore = true) => ({ exec: async ([, , command]) => ({ output: async () => ({ exitCode: 0, stdout: new TextEncoder().encode(command.includes("agy models") ? modelOutput : command.includes("agy usage") ? quotaOutput : restore ? "ready" : "no") }) }) });
   const model = "gemini-4-neon-medium\tFixture Model";
   const quota = JSON.stringify({command:{data:{groups:[{buckets:[{window:"day",remaining_fraction:0.5,reset_time:"2030-01-01T00:00:00Z"}]}]}}});
+  for (const [reading, shouldSwitch] of [[quota, false], ["{}", false], [quota.replace("0.5", "0"), true]]) {
+    let exhausted = false;
+    await prepareGoogle(fixture(model, reading), {key:"fixture", data:"synthetic"}, "gemini-4-neon-medium",
+      undefined, () => { exhausted = true; });
+    assert.equal(exhausted, shouldSwitch);
+  }
   for (const [box, expected, result] of [
     [fixture(model, quota), ["profile:started", "profile:ok", "models:started", "models:ok", "quota:started", "quota:ok"], true],
     [fixture("", quota), ["profile:started", "profile:ok", "models:started", "models:failed"], false],

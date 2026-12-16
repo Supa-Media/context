@@ -453,7 +453,12 @@ test("managed switch through MCP preserves the card and Claude key, rejects stal
   await store.put(path,CARD+"\nKeep this.\n");
   assert.equal((await call({bot,...stale})).isError,true);
   const fresh=apply(await ask(test));
+  const added = await ask({...fresh,op:"fallback-add"});
+  assert.equal(added.fallbacks[0].harness,"codex");
+  assert.equal(added.selected,null);
+  assert.equal((await call({...fresh,bot,op:"fallback-add"})).isError,true);
   assert.equal((await ask(fresh)).current.harness,"codex");
+  assert.deepEqual((await ask({op:"fallback-list"})).fallbacks,[]);
   assert.equal((await call({bot,...fresh})).isError,true);
   const status=await ask({op:"status",harness:"codex"});
   assert.equal(status.active.harness,"claude-code");
@@ -608,6 +613,11 @@ test("Antigravity through MCP isolates sign-ins, preserves active runs and refus
   await store.put(path,CARD+"\nOriginal body\n");
   assert.equal((await call(stale)).isError,true);
   const fresh=await probe();
+  const plan = answer(await call({...fresh,op:"fallback-add"}));
+  assert.equal(plan.fallbacks[0].harness,"antigravity");
+  const use = {bot,op:"fallback-use",testId:fresh.testId,revision:plan.revision};
+  assert.equal(answer(await call(use)).selected,fresh.testId);
+  assert.equal((await call(use)).isError,true);
   assert.equal(answer(await call(fresh)).current.model,model);
   assert.equal((await call(fresh)).isError,true);
   const status=await ask({op:"status"});
@@ -682,3 +692,7 @@ test("migration holds old mail, checks webhooks without waking and restores the 
   await ask({op:"restore-paused",revision:status.revision});
   assert.equal(await (await store.get(path)).text(),original);
 });
+
+import { checkFallbacks, checkClaudeLogin } from "./runnerFallbacks.mjs";
+test("ordered fallbacks skip a disconnected login, reject stale reports and stop at the end", () => checkFallbacks(manualWorld));
+test("only a console login with a passing Claude probe adds a backup", () => checkClaudeLogin(manualWorld));

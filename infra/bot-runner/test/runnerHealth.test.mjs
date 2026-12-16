@@ -648,3 +648,30 @@ test("a missing repository grant keeps the queue on every harness", async () => 
     assert.equal(data.get("state"), "waiting");
   }
 });
+
+test("confirmed quota on the final retry reconciles the inbox once on the fallback", async () => {
+  const { resultCommand, pollCommand } = await import("../src/scripts.js");
+  const bot = pilot();
+  await deliver(bot.runner, task("1"));
+  await bot.runner.alarm();
+  bot.data.set("continuations", 3);
+  bot.data.get("run").quotaWatch = { nonce: "only-this-turn", revision: "saved-order" };
+  await bot.runner.recordQuota("only-this-turn");
+  const original = bot.runner.gateway.bind(bot.runner);
+  let report;
+  bot.runner.gateway = async (path, body) => {
+    if (path !== "/runner/transcript") return original(path, body);
+    report = body;
+    return { ok: true, fallbackSwitched: true };
+  };
+  bot.container.exec = async (command) => {
+    const output = command[2] === pollCommand(true)[2] ? "1" : command[2] === resultCommand()[2] ? '{"modelExit":1}' : "";
+    return { output: async () => ({ stdout: new TextEncoder().encode(output), exitCode: 0 }) };
+  };
+  await bot.runner.alarm();
+  await bot.settle();
+  assert.equal(report.fallbackRevision, "saved-order");
+  assert.deepEqual(bot.data.get("queue"), [{ type: "continuation", unified: "1" }]);
+  assert.equal(bot.data.get("continuations"), 0);
+  assert.equal(bot.data.has("receipts"), false);
+});

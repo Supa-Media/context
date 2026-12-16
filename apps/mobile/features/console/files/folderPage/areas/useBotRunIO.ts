@@ -18,6 +18,8 @@ export type Refused = { readonly error: string };
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 
 export interface SetupAnswer {
+  selected?: string | null;
+  fallbacks?: { testId: string; harness: "claude-code" | "codex" | "antigravity"; model: string; account?: string }[];
   error?: string;
   warning?: string;
   previous?: string;
@@ -122,7 +124,12 @@ export function runStatusOf(body: unknown): RunStatus | null {
     health: healthOf(run.health),
     workspace: workspaceOf(run.workspace),
   };
-  const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
+  const accounts = record(key.claude);
+  const sealed: RunKey = {
+    ...(key.billing === "subscription" && typeof accounts?.revision === "string" ? {
+      claude: { revision: accounts.revision, hasBackup: accounts.hasBackup === true, usingBackup: accounts.usingBackup === true },
+    } : {}),
+    saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
   const active=record(raw.active);
   return { on: true, run: now, key: sealed, ...(typeof active?.harness==="string" && typeof active.model==="string"?{active:{harness:active.harness,model:active.model}}:{}), ...(raw.manual === true ? { manual: true as const } : {}) };
 }
@@ -219,6 +226,7 @@ export const BOT_RUN_TIMEOUT_MS = 20_000;
 
 export function setupTimeout(body: Record<string, unknown>) {
   // The runner can take 140 seconds for login, model discovery and vault sealing.
+  if (body.op === "claude-add") return 185_000;
   if (body.harness === "antigravity") return 150_000;
   return body.op === "test" || body.op === "login-start" ? 90_000 : BOT_RUN_TIMEOUT_MS;
 }
