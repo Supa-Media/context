@@ -5,6 +5,7 @@ import { fonts, texPageType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
+import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
 
 /**
@@ -55,8 +56,6 @@ export function T({
   serif = false,
   mono = false,
   line,
-  // Kept so callers need no change: section labels are sentence case now (UI guide, call 5), never capitals.
-  upper: _upper = false,
   numberOfLines,
   selectable,
   style,
@@ -70,7 +69,6 @@ export function T({
   mono?: boolean;
   /** Line height as a multiple; the mock's body is 1.5. */
   line?: number;
-  upper?: boolean;
   numberOfLines?: number;
   /** Lets the reader select and copy it, as a code they type elsewhere. */
   selectable?: boolean;
@@ -100,12 +98,12 @@ export function T({
   );
 }
 
-/** `.eh`: a section's small capital heading. */
+/** A section's label: the app's one shared label (`Text` eyebrow), sentence case, as the approved mock's `.grp`. */
 export function SectionHead({ children }: { children: ReactNode }) {
   return (
-    <T size={12} weight="600" tone="muted" upper style={{ marginBottom: 4 }}>
+    <Text variant="eyebrow" style={{ marginBottom: 4 }}>
       {children}
-    </T>
+    </Text>
   );
 }
 
