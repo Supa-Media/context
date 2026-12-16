@@ -23,11 +23,11 @@
  * "Cursor" without the facts the main chat had (Dev, 2026-11-26).
  *
  * An area's routine that came due says which routine, never its words; the bot
- * reads the note, does its job and answers where `answer_in` says (the area's mail, under its mail name):
+ * reads the note, does its job and answers where `answer_in` says (the routine's own note; areas take no mail):
  *   {"type":"routine","workspace":"@supa","bot":"grok-bot","from":"context",
  *    "area":"areas/operations/Scorecard",
  *    "note":"areas/operations/Scorecard/routines/weekly/score-every-area.md",
- *    "answer_in":"areas/operations/Scorecard/mail/grok-bot.md","at":"…"}
+ *    "answer_in":"areas/operations/Scorecard/routines/weekly/score-every-area.md","at":"…"}
  *
  * A bot tagged in a note's comment (`@grok-bot`) is told which note and which thread, never the words; it reads the
  * thread at its own clearance and answers in it (Seyi, 2026-12-02):
@@ -83,12 +83,12 @@ function openArgs(workspace) {
   return `{ context: ${JSON.stringify(handle.startsWith("@") ? handle : `@${handle}`)}, `;
 }
 
-/** Where a call's answer goes: the mail note itself, or for a routine its area's mail under the bot's mail name. */
-function answerIn({ type, area, note, bot, answer_in: given }) {
+/** Where a call's answer goes: the mail note itself, or for a routine its own note (areas take no mail, 2026-12-16). */
+function answerIn({ type, note, answer_in: given }) {
   if (type === "mail" || type === "comment") return note;
   if (type !== "routine") return "";
   if (typeof given === "string" && given !== "") return given;
-  return `${area}/mail/${bot}.md`;
+  return note;
 }
 
 /**

@@ -68,7 +68,7 @@ test("in the object, the chart's assistant replaces the person card's and the ar
 });
 
 // ---- The gateway: role mail and the retired writes.
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
+const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "projects", vis: "team" }];
 const card = (holder, handle, owner) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "${owner}"\nreach: webhook\n---\n\n# ${holder}\n`;
 async function world({ orgCore = "on", chart = { positions, links }, stale = false } = {}) {
   const base = createMemoryStore();
@@ -77,10 +77,10 @@ async function world({ orgCore = "on", chart = { positions, links }, stale = fal
   await base.put("bots/ben/tally/about.md", card("Tally", "tally", "@ben"));
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
   await base.put("areas/devops/about.md", "---\nowner: \"@ana\"\ndelegate: Rex\n---\n\n# Devops\n");
-  await base.put("areas/devops/mail/ben.md", "# Mail with Devops\n");
+  await base.put("projects/devops/mail/ben.md", "# Mail with Devops\n");
   await base.put("areas/about.md", "---\nmail_aliases: [devops-lead=devops]\n---\n");
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -98,9 +98,9 @@ async function world({ orgCore = "on", chart = { positions, links }, stale = fal
 const said = (result) => result.content.map((part) => part.text).join("\n");
 async function roleMail(options) {
   const { store, text } = await world(options);
-  const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "areas/devops/mail/ben.md", mail: { text: "Can you take this?", to: "role:devops-lead", kind: "ask", used: 1 } });
+  const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "projects/devops/mail/ben.md", mail: { text: "Can you take this?", to: "role:devops-lead", kind: "ask", used: 1 } });
   assert.equal(sent.isError, undefined, said(sent));
-  return mail.parseMail((await text("areas/devops/mail/ben.md")) ?? "").events.filter((e) => e.kind === "mail").at(-1).to;
+  return mail.parseMail((await text("projects/devops/mail/ben.md")) ?? "").events.filter((e) => e.kind === "mail").at(-1).to;
 }
 
 test("role mail to an area a cut-over person owns reaches their assistant, not the delegate line", async () => {

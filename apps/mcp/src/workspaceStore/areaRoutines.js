@@ -13,7 +13,7 @@
  *   - **A run.** When one is due, the bot that holds its area (its bot owner, or a person owner's one delegate, as
  *     area mail reaches it: `botMail.js` `botOfArea`) is told through the control plane, like mail: a signed call to
  *     its webhook naming the area and the routine note, never the note's words. The bot reads it at its own
- *     clearance and answers in the area's mail. A bot that checks its mail itself finds it in `orient`.
+ *     clearance and answers in the routine's own note. A bot that checks its mail itself finds it in `orient`.
  *   - **Who is sent work.** The bot an area names. Its card may give a cap for an area (`works_in:`); an area with no
  *     number there has no cap (the owner, 2026-11-27).
  *   - **The budget.** A bot says on each answer how much of its week the work took (`[used N%]`, `mail.cjs`); this
@@ -449,7 +449,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
           answeredAt: row.answered_at ?? null,
           // The webhook's status for the last send (0: no webhook took it), and whether its answer is overdue.
           deliveredStatus: row.delivered_status ?? null,
-          answerIn: row.last_bot ? `${row.area}/mail/${row.last_bot}.md` : null,
+          // Areas take no mail (2026-12-16): a routine is answered in its own note.
+          answerIn: row.path,
           missed: row.last_outcome === "sent" && row.answered_at == null && row.last_at != null && at - Number(row.last_at) > ROUTINE_MISSED_MS,
           ...(row.problem ? { problem: row.problem } : {}),
         }));

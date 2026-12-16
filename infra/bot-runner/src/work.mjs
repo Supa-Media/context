@@ -125,11 +125,17 @@ function windowOf(rows, limit) {
 
 function ordered(state) {
   const build = task => task.disposition === "actionable" && (task.step === "code" || task.thread === "lifecycle:code");
+  // A lifecycle step the bot owes (code, QA, UX, live) comes before mail, and an overdue one before everything but
+  // urgent work (Dev2, 2026-12-16: steps sat for days while runs answered mail one thread at a time).
+  const step = task => task.disposition === "actionable" && (typeof task.step === "string" || /^lifecycle:/.test(task.thread ?? ""));
+  const now = Date.now();
+  const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
-    .sort((a, b) => rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+    .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
+      rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
 }
 
 function validDeadline(value) {

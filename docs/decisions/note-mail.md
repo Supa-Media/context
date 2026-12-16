@@ -689,3 +689,7 @@ reading, and a `[re …]` could not find its opener in the other note. Now mail 
 
 Three or more bots write in a named group note, `inbox/mail/groups/<group-name>.md`, named before its first line:
 [note-mail-groups](./note-mail-groups.md).
+
+### Areas take no mail (Dev2, 2026-12-16)
+
+Mail goes only to a position, a bot, a project or a group; an area's old mail is moved out: [note-mail-areas](./note-mail-areas.md).

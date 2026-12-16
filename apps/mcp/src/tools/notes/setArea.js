@@ -32,7 +32,6 @@ import { attachProjects } from "./attachProjects.js";
 import { toolBindBot, toolSetupBot } from "./botBind.js";
 import { helperRefusal, toolEndHelper, toolStartHelper } from "./botHelpers.js";
 import { areaPulse } from "./areaPulse.js";
-import { makeMailNote } from "./mailNoteMade.js";
 import { isSpeaker, lookUpBot, speakerOf } from "./botCards.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { cutOverSeatOf, delegateRefusal, toolSetSeat } from "./personSeat.js";
@@ -266,7 +265,6 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   }
   // A bot named as owner or delegate is the speaker's own bot of that name first, and the line says whose it is when
   // another owner's bot shares the name: `owner: Muse (@shyoh)` (`botFolders.cjs`; Dev2, 2026-11-28).
-  const seatMail = new Map();
   for (const entry of seat) {
     const [key, value] = entry;
     if ((key !== "owner" && key !== "delegate") || !isBot(value) || value.toLowerCase() === "tex") continue;
@@ -277,20 +275,11 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
     }
     if (found.card === null) continue;
     entry[1] = botOwnerLine(found.cards, found.card);
-    seatMail.set(entry[1], cardMailName(found.card));
   }
   if (seat.length > 0) {
     const wrote = await change(store, scope, rules, overrides, `${area}/about.md`, seat, { create: area !== root && args.create === true });
     if (wrote.error) return toolError(wrote.error);
     done.push(wrote.unchanged ? `${area}: already so` : `${area}: set ${seat.map(([key]) => key).filter((key) => key !== "metric" && key !== "target" && key !== "helper").join(", ")}`);
-    // The bot that now holds the area gets its mail note there at once, so its first routine answer has somewhere to
-    // land (Dev, 2026-11-27; `mailNoteMade.js`). Tex reads its mail another way.
-    const seated = seat.find(([key, value]) => (key === "owner" || key === "delegate") && typeof value === "string" && isBot(value) && value.toLowerCase() !== "tex");
-    if (seated !== undefined) {
-      const mailPath = `${area}/mail/${seatMail.get(seated[1]) ?? mailJoinName(seated[1])}.md`;
-      const made = await makeMailNote(store, scope, rules, overrides, mailPath);
-      if (made === "made") done.push(`${mailPath}: made`);
-    }
   }
 
   // A bot: its card, and its name on the agents list.

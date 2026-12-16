@@ -3,14 +3,14 @@
  * Capabilities' routine answers came back NOT_FOUND because `<area>/mail/capabilities.md` had never been made, so the
  * bot answered somewhere the card doesn't count).
  *
- * A bot is told to answer its routines in `<area>/mail/<its name>.md` (`areaRoutines.cjs` `routinesText`). Nothing made
- * that note, so the first answer had nowhere to go. Now:
+ * A bot was told to answer its routines in `<area>/mail/<its name>.md`. Nothing made that note, so the first answer had
+ * nowhere to go. (Since 2026-12-16 areas take no mail and a routine is answered in its own note, `tools/notes/mailArea.js`,
+ * so no line reaches here for an area's mail.) Now:
  *
  *   - the first mail write (or join) to a missing `<folder>/mail/<name>.md` makes it, when `<folder>/about.md` is
  *     there: an area's settings or a bot's card. A path under any other folder stays "not found", so a typo never
  *     makes a mail folder somewhere new;
  *   - the same for a project's own `mail.md` (`projects/<slug>/mail.md`) beside its `about.md`;
- *   - `manage area` making a bot an area's owner or delegate makes the bot's note there at once (`setArea.js`).
  *
  * The note is made through `toolWriteNote` like any save, so the caller needs write access to the folder, and its
  * visibility is the folder's. An existing note is never touched.

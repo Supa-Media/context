@@ -14,7 +14,7 @@ import { GROUP_MIN, groupId, groupPath, groupSlug } from "./botGroups.js";
 const NAME_FROM_TEXT = 60;
 
 /** A group's name from its thread's opener: its topic, else the start of its words. */
-function nameOf(opener, key) {
+export function threadNameOf(opener, key) {
   if (typeof opener?.topic === "string" && opener.topic.trim() !== "") return opener.topic.trim();
   const words = typeof opener?.text === "string" ? opener.text.replace(/\s+/g, " ").trim() : "";
   if (words !== "") return words.length > NAME_FROM_TEXT ? `${words.slice(0, NAME_FROM_TEXT).replace(/\s+\S*$/, "")}` : words;
@@ -60,7 +60,7 @@ export function splitThreads(halves, natural, isBot) {
   for (const thread of threads.values()) {
     const bots = [...thread.bots].sort();
     if (bots.length >= GROUP_MIN) {
-      const name = nameOf(thread.opener, thread.key);
+      const name = threadNameOf(thread.opener, thread.key);
       const base = groupSlug(name) ?? `thread-${groupId(thread.key).slice(2)}`;
       // The same name for other bots is another group: numbered, never merged.
       let slug = base;
