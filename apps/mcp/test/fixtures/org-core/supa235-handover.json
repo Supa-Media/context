@@ -1,0 +1,31 @@
+{
+  "id": "supa235-handover",
+  "project": "SUPA-235 position memory",
+  "about": "Working knowledge stays with the position. A bot with two jobs never sees one job's lessons from the other. A fresh holder finds the open ask and the last correction without the predecessor's access; the former holder's queued save is rejected. Structured role saves to a bot's own folder are refused. An Executive assistant writes lessons only for the positions its power is limited to, signed as acting for the person. Runs once per runner kind named in the release gate. Invented positions and bots only.",
+  "clients": ["codex", "claude-code", "antigravity", "external-mcp"],
+  "seed": {
+    "actors": { "Lee": { "kind": "human" }, "Vale": { "kind": "bot" }, "Nova": { "kind": "bot" }, "Quill": { "kind": "bot" } },
+    "positions": [
+      { "id": "pos-1", "title": "Company lead", "holder": "Lee", "manager": null },
+      { "id": "pos-3", "title": "Product lead", "aliases": ["product-lead"], "holder": "Vale", "manager": "pos-1" },
+      { "id": "pos-4", "title": "Engineering lead", "aliases": ["engineering-lead"], "holder": "Vale", "manager": "pos-1" },
+      { "id": "pos-9", "title": "Executive assistant", "holder": "Quill", "manager": "pos-1" }
+    ],
+    "powers": [{ "assistant": "pos-9", "person": "Lee", "powers": ["obligations"], "limit": ["pos-1"] }]
+  },
+  "steps": [
+    { "op": "saveLesson", "actor": "Vale", "as": "pos-3", "text": "Confirm the rollback check before sign-off", "expect": { "ok": true, "author": "Vale for pos-3" } },
+    { "op": "search", "note": "the same bot in its other job does not see it", "actor": "Vale", "as": "pos-4", "query": "rollback", "expect": { "ok": true, "count": 0 }, "absent": ["rollback"] },
+    { "op": "search", "actor": "Vale", "as": "pos-3", "query": "rollback", "expect": { "ok": true, "count": 1 } },
+    { "op": "saveLesson", "note": "a structured role save to a bot path is refused", "actor": "Vale", "as": "pos-3", "path": "bots/team/vale/MEMORY.md", "text": "x", "expect": { "ok": false, "error": "wrong-place" } },
+    { "op": "send", "note": "an open ask owed by the position", "actor": "Lee", "as": "pos-1", "to": "role:product-lead", "ask": true, "topic": "Pick launch date", "text": "Which date?", "expect": { "ok": true, "owedBy": "pos-3" } },
+    { "op": "reassign", "note": "a fresh bot takes the Product lead", "position": "pos-3", "holder": "Nova", "expect": { "ok": true } },
+    { "op": "saveLesson", "note": "the former holder's queued save is rejected", "actor": "Vale", "as": "pos-3", "text": "late lesson", "expect": { "ok": false, "error": "access" } },
+    { "op": "search", "actor": "Vale", "as": "pos-3", "query": "rollback", "expect": { "ok": false, "error": "access" }, "absent": ["rollback"] },
+    { "op": "inbox", "note": "the successor finds the open ask", "actor": "Nova", "as": "pos-3", "expect": { "ok": true, "count": 1, "topics": ["Pick launch date"] } },
+    { "op": "search", "note": "and the last correction, with its source", "actor": "Nova", "as": "pos-3", "query": "rollback", "expect": { "ok": true, "count": 1, "authors": ["Vale for pos-3"] } },
+    { "op": "saveLesson", "note": "an assistant writes for the person, under its power", "actor": "Quill", "as": "pos-1", "under": "obligations", "text": "Batch FYI mail", "expect": { "ok": true, "author": "Quill for Lee, under obligations" } },
+    { "op": "saveLesson", "note": "but never for a position outside its limit", "actor": "Quill", "as": "pos-3", "under": "obligations", "text": "x", "expect": { "ok": false, "error": "access" } },
+    { "op": "search", "actor": "Quill", "as": "pos-3", "under": "obligations", "query": "rollback", "expect": { "ok": false, "error": "access" } }
+  ]
+}

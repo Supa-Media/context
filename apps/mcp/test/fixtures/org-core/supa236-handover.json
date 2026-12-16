@@ -1,0 +1,59 @@
+{
+  "id": "supa236-handover",
+  "project": "SUPA-236 position approvals",
+  "about": "Reviews addressed to positions survive a handover, a vacancy and a revision change. One principal never counts twice (two roles, or a helper). Typing approved casts nothing. An Executive assistant with the routine power is one eligible vote of its own; only the personal power settles as the person's own ruling; a reserved call never goes to an assistant. Independent holds stay open. Invented positions and bots only.",
+  "clients": ["managed-runner", "external-mcp"],
+  "seed": {
+    "actors": { "Lee": { "kind": "human" }, "Pat": { "kind": "human" }, "Ari": { "kind": "bot" }, "Kit": { "kind": "bot" }, "Moss": { "kind": "bot" }, "Quill": { "kind": "bot" }, "Tally": { "kind": "bot" }, "Jo": { "kind": "bot" } },
+    "helpers": { "Ari-helper": "Ari" },
+    "positions": [
+      { "id": "pos-1", "title": "Company lead", "holder": "Lee", "manager": null },
+      { "id": "pos-3", "title": "Product lead", "aliases": ["product-lead"], "holder": "Ari", "manager": "pos-1" },
+      { "id": "pos-4", "title": "Project owner", "holder": "Kit", "manager": "pos-1" },
+      { "id": "pos-6", "title": "Finance lead", "holder": "Moss", "manager": "pos-1" },
+      { "id": "pos-8", "title": "Design lead", "holder": "Ari", "manager": "pos-1" },
+      { "id": "pos-9", "title": "Executive assistant", "holder": "Quill", "manager": "pos-1" },
+      { "id": "pos-11", "title": "QA lead", "holder": null, "manager": "pos-3" },
+      { "id": "pos-12", "title": "Growth lead", "holder": "Pat", "manager": "pos-1" },
+      { "id": "pos-13", "title": "Executive assistant", "holder": "Tally", "manager": "pos-12" }
+    ],
+    "powers": [
+      { "assistant": "pos-9", "person": "Lee", "powers": ["routine", "obligations"], "limit": null },
+      { "assistant": "pos-13", "person": "Pat", "powers": ["personal"], "limit": ["pos-12"] }
+    ]
+  },
+  "steps": [
+    { "op": "request", "note": "two named positions must approve; finance holds separately", "actor": "Kit", "as": "pos-4", "decision": "d1", "revision": 4, "topic": "Release checklist", "require": [{ "position": "pos-3" }, { "position": "pos-8" }], "holds": ["finance"],
+      "expect": { "ok": true, "owed": ["pos-3", "pos-8"] }, "capture": { "reviewRef": "refs.0" } },
+    { "op": "reply", "note": "replying approved in the thread casts nothing", "actor": "Ari", "as": "pos-3", "ref": "$reviewRef", "text": "approved", "expect": { "ok": false, "error": "not-eligible" } },
+    { "op": "comment", "actor": "Ari", "as": "pos-3", "decision": "d1", "text": "approved", "expect": { "ok": true, "votesCast": 0 } },
+    { "op": "vote", "actor": "Ari", "as": "pos-3", "decision": "d1", "revision": 4, "outcome": "approve", "expect": { "ok": true, "status": "pending" } },
+    { "op": "vote", "note": "one principal in two roles is one vote", "actor": "Ari", "as": "pos-8", "decision": "d1", "revision": 4, "outcome": "approve", "expect": { "ok": false, "error": "duplicate" } },
+    { "op": "vote", "note": "a helper votes as its principal", "actor": "Ari-helper", "as": "pos-8", "decision": "d1", "revision": 4, "outcome": "approve", "expect": { "ok": false, "error": "duplicate" } },
+    { "op": "reassign", "note": "the Design lead changes hands mid-review", "position": "pos-8", "holder": "Jo", "expect": { "ok": true } },
+    { "op": "inbox", "note": "the successor sees exactly one actionable review", "actor": "Jo", "as": "pos-8", "expect": { "ok": true, "count": 1, "topics": ["Release checklist"] } },
+    { "op": "inbox", "note": "the former holder sees nothing", "actor": "Ari", "as": "pos-8", "expect": { "ok": false, "error": "access" }, "absent": ["Release checklist"] },
+    { "op": "vote", "actor": "Ari", "as": "pos-8", "decision": "d1", "revision": 4, "outcome": "approve", "expect": { "ok": false, "error": "access" } },
+    { "op": "revise", "note": "a material change reopens the approvals", "decision": "d1", "revision": 5, "expect": { "ok": true, "reopened": 1 } },
+    { "op": "decision", "note": "the earlier signature stays attributed", "decision": "d1", "expect": { "status": "pending", "met": 0, "signers": ["Ari for pos-3"] } },
+    { "op": "vote", "note": "a vote on the old revision is stale", "actor": "Jo", "as": "pos-8", "decision": "d1", "revision": 4, "outcome": "approve", "expect": { "ok": false, "error": "stale" } },
+    { "op": "vote", "note": "the former holder cannot vote on the new revision either", "actor": "Ari", "as": "pos-8", "decision": "d1", "revision": 5, "outcome": "approve", "expect": { "ok": false, "error": "access" } },
+    { "op": "vote", "actor": "Jo", "as": "pos-8", "decision": "d1", "revision": 5, "outcome": "approve", "key": "v-jo", "expect": { "ok": true, "status": "pending" }, "capture": { "joReceipt": "receipt" } },
+    { "op": "vote", "note": "a retry returns the same receipt", "actor": "Jo", "as": "pos-8", "decision": "d1", "revision": 5, "outcome": "approve", "key": "v-jo", "expect": { "ok": true, "receipt": "$joReceipt" } },
+    { "op": "vote", "actor": "Ari", "as": "pos-3", "decision": "d1", "revision": 5, "outcome": "approve", "expect": { "ok": true, "status": "approved", "holds": ["finance"] } },
+    { "op": "decision", "decision": "d1", "expect": { "status": "approved", "holds": ["finance"], "signers": ["Ari for pos-3", "Jo for pos-8", "Ari for pos-3"] } },
+    { "op": "request", "note": "a vacant position's review goes to its manager", "actor": "Kit", "as": "pos-4", "decision": "d2", "revision": 1, "topic": "QA plan", "require": [{ "position": "pos-11" }], "expect": { "ok": true, "owed": ["pos-3"] } },
+    { "op": "vote", "note": "changes go back to the requester in the same thread", "actor": "Ari", "as": "pos-3", "decision": "d2", "revision": 1, "outcome": "changes", "expect": { "ok": true, "status": "changes-requested" } },
+    { "op": "inbox", "actor": "Kit", "as": "pos-4", "expect": { "ok": true, "count": 1 } },
+    { "op": "request", "actor": "Kit", "as": "pos-4", "decision": "d3", "revision": 1, "topic": "Vendor renewal", "require": [{ "person": "Lee" }, { "any": ["pos-6", "pos-9"] }], "expect": { "ok": true } },
+    { "op": "vote", "note": "routine is not a personal ruling", "actor": "Quill", "as": "pos-1", "under": "personal", "decision": "d3", "revision": 1, "outcome": "approve", "expect": { "ok": false, "error": "access" } },
+    { "op": "vote", "note": "routine makes the assistant one eligible vote", "actor": "Quill", "as": "pos-1", "under": "routine", "decision": "d3", "revision": 1, "outcome": "approve", "expect": { "ok": true, "status": "pending" } },
+    { "op": "vote", "actor": "Lee", "as": "pos-1", "decision": "d3", "revision": 1, "outcome": "approve", "expect": { "ok": true, "status": "approved" } },
+    { "op": "decision", "decision": "d3", "expect": { "signers": ["Quill for Lee, under routine", "Lee for pos-1"] } },
+    { "op": "request", "actor": "Kit", "as": "pos-4", "decision": "d4", "revision": 1, "topic": "Hire", "reserved": true, "require": [{ "any": ["pos-9"] }], "expect": { "ok": true } },
+    { "op": "vote", "note": "a reserved call never goes to an assistant", "actor": "Quill", "as": "pos-1", "under": "routine", "decision": "d4", "revision": 1, "outcome": "approve", "expect": { "ok": false, "error": "reserved" } },
+    { "op": "request", "actor": "Kit", "as": "pos-4", "decision": "d5", "revision": 1, "topic": "Growth spend", "require": [{ "person": "Pat" }], "expect": { "ok": true, "owed": ["pos-12"] } },
+    { "op": "vote", "note": "the personal power settles as the person's own ruling", "actor": "Tally", "as": "pos-12", "under": "personal", "decision": "d5", "revision": 1, "outcome": "approve", "expect": { "ok": true, "status": "approved" } },
+    { "op": "decision", "decision": "d5", "expect": { "signers": ["Tally for Pat, under personal"] } }
+  ]
+}
