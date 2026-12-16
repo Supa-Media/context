@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { SideScroll } from "../../design/components/SideScroll";
 import { useThemedStyles } from "../../design/theme";
 import { useFieldFont } from "../../design/fieldFont";
 import { texPageType } from "../../design/tokens";
@@ -38,8 +39,10 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
     <>
       <View style={styles.filters}>
         <TexSelect options={DAY_OPTIONS} selected={day} onPick={(k) => setDay(k as DayChoice)} label="Which day" look="pick" testID="tex-history-day-choice" />
-        {/* The kinds wrap onto a second line on a phone rather than running off its edge with no fade (the mock). */}
-        {slide ? <View style={[styles.slide, styles.kinds]}>{kinds}</View> : kinds}
+        {/* The kinds slide sideways on the shared SideScroll, with its edge fade, when the row is wider than the screen (UI guide, call 4 A). */}
+        <SideScroll style={styles.slide} contentContainerStyle={styles.kinds} room={0} testID="tex-history-kinds">
+          {kinds}
+        </SideScroll>
       </View>
       {day === "pick" ? (
         <TextInput
@@ -57,11 +60,11 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
 
 const makeStyles = () =>
   StyleSheet.create({
-    // Wraps on a phone rather than running off the edge.
-    filters: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center", zIndex: 2 },
+    // One line: the day menu stays put and the kinds slide beside it.
+    filters: { flexDirection: "row", gap: 6, alignItems: "center", zIndex: 2 },
     toggle: { paddingVertical: 10, paddingHorizontal: 6 },
     slide: { flex: 1, minWidth: 0 },
-    kinds: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" },
+    kinds: { flexDirection: "row", gap: 6, alignItems: "center" },
     off: { textDecorationLine: "line-through" },
     day: { width: 150 },
   });
