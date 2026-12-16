@@ -91,6 +91,7 @@ import { toolRotateEncryptionKeys } from "./encryption/rotate.js";
 import { toolSaveContext } from "./saveContext.js";
 import { toolSetFolderVisibility, toolSetVisibility } from "./visibility.js";
 import { toolWriteNote } from "./notes/write.js";
+import { positionMemoryMove } from "./notes/positionMemorySave.js";
 import { toolImageUploadLinks } from "../notes/imageUploads.js";
 import { toolRemember } from "./notes/remember.js";
 import { toolCommentNote } from "./notes/comment.js";
@@ -196,6 +197,7 @@ async function runTool(name, args, store, scope, options = {}) {
     );
   }
   const { rules, overrides } = privacy;
+  let memoryMove;
   switch (name) {
     case "orient":
       return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot });
@@ -301,19 +303,25 @@ async function runTool(name, args, store, scope, options = {}) {
     case "related_notes":
       return toolRelatedNotes(store, scope, rules, overrides, args);
     case "archive_note":
+      // A position's records move only for whoever may write them (`positionMemorySave.js`), here and in every move.
+      if ((memoryMove = await positionMemoryMove(store, [args.path]))) return toolError(memoryMove.refusal);
       return toolArchiveNote(store, scope, rules, overrides, args.path, args.expected_etag);
     // A move may not start a folder in the bots folder that is nobody's (`notes/botsRoot.js`).
     case "move_note":
+      if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination])) ??
         toolMoveNote(store, scope, rules, overrides, args.source, args.destination, args.expected_source_etag)
       );
     case "move_notes":
+      if ((memoryMove = await positionMemoryMove(store, Array.isArray(args.moves) ? args.moves.flatMap((move) => [move?.source, move?.destination]) : [])))
+        return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [])) ??
         toolMoveNotes(store, scope, rules, overrides, args.moves, args.dry_run === true)
       );
     case "move_folder":
+      if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
         toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, args.dry_run === true)
@@ -321,6 +329,8 @@ async function runTool(name, args, store, scope, options = {}) {
     // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
     case "move_folders":
       if (options.folderBatch !== true) return toolError(`unknown tool: ${name}`);
+      if ((memoryMove = await positionMemoryMove(store, Array.isArray(args.moves) ? args.moves.flatMap((move) => [move?.source, move?.destination]) : [])))
+        return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [], true)) ??
         toolMoveFolderBatch(store, scope, rules, overrides, args.moves)
