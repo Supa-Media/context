@@ -212,8 +212,13 @@ function treeListing(store, fields) {
     return { served: true, supportsLevel: true, rows: [], cursor: null, rules: store.rows.rules(fields.audience ?? "member") };
   }
   const build = () => {
-    if (store.sql) restampRowVersions(store.sql, store.rows);
-    return { served: true, ...store.rows.filesPage(fields), rules: store.rows.rules(fields.audience ?? "member") };
+    // Only this page's rows are stamped: a whole-tree stamp scanned every row on every page (@supa, 2026-12-16).
+    let page = store.rows.filesPage(fields);
+    if (store.sql && page.rows.length > 0) {
+      const paths = page.rows.map((row) => row.path);
+      if (restampRowVersions(store.sql, store.rows, Date.now(), { paths }) > 0) page = store.rows.filesPage(fields);
+    }
+    return { served: true, ...page, rules: store.rows.rules(fields.audience ?? "member") };
   };
   const page = store.treeFiles ? store.treeFiles.listing(store, fields, build) : build();
   if (!fields.compact) return page;
