@@ -1,9 +1,9 @@
 /**
  * Bot-to-bot mail in `write mail` (`mail/botPairs.js`; Dev2, 2026-12-16): a bound bot's line to another bot lands in
- * their one conversation, `mail/direct/bot-<a>--bot-<b>.md`, whatever path it names.
+ * their one conversation, `inbox/agentmail/direct/bot-<a>--bot-<b>.md`, whatever path it names.
  *
- * - `path: "mail/direct"` with `to: "<bot's mail name>"` (not `role:`): the pair note with that bot.
- * - `path: "mail/direct/bot-a--bot-b.md"`: that note, when the sender is one of the two.
+ * - `path: "inbox/agentmail/direct"` (or `"mail/direct"`, as position mail is addressed) with `to: "<bot's mail name>"` (not `role:`): the pair note with that bot.
+ * - `path: "inbox/agentmail/direct/bot-a--bot-b.md"`: that note, when the sender is one of the two.
  * - A path in either bot's own mail folder for the other (`bots/<owner>/<b>/mail/<a>.md`, the old way to write, or
  *   `bots/<owner>/<a>/mail/<b>.md`, the old way to answer): the pair note, and the answer says where it went.
  *
@@ -26,7 +26,8 @@ import mailLib from "../../../../../packages/shared/src/mail.cjs";
 
 const { mailName } = mail;
 const { cardByMailName, cardMailName } = botFolders;
-const DIRECT = /^mail\/direct\/?$/;
+/** `mail/direct` (as position mail is addressed) or the bot pairs' own folder, `inbox/agentmail/direct`. */
+const DIRECT = /^(?:mail\/direct|inbox\/agentmail\/direct)\/?$/;
 
 const folderOf = (cardPath) => cardPath.slice(0, cardPath.lastIndexOf("/"));
 

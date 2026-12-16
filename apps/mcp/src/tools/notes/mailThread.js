@@ -56,7 +56,7 @@ export const THREADS_ENFORCED = true;
 const { isProjectMailNote } = projectMail;
 /**
  * A note directly in a `mail/` folder, or a direct conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234, or
- * `mail/direct/bot-a--bot-b.md`, `mail/botPairs.js`).
+ * `inbox/agentmail/direct/bot-a--bot-b.md`, `mail/botPairs.js`).
  */
 const FOLDER_OR_DIRECT = DIRECT_OR_FOLDER_NOTE;
 /**

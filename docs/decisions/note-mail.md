@@ -659,10 +659,9 @@ unaddressed line to everyone while the owner holds a position, fails `apps/mcp/t
 Dev2: "right now bot to bot lives in 2 places, causing issues, i'd like to migrate it so that it lives in one place".
 Bot A wrote to bot B in B's folder under its own name (`bots/<owner>/<b>/mail/<a>.md`) and B answered in A's
 (`bots/<owner>/<a>/mail/<b>.md`), so one conversation was two notes, a reply often sat in the half the asker was not
-reading, and a `[re …]` could not find its opener in the other note. Now mail between two bots is one note beside the
-position conversations: `mail/direct/bot-<a>--bot-<b>.md`, the two mail names sorted (`apps/mcp/src/mail/botPairs.js`).
+reading, and a `[re …]` could not find its opener in the other note. Now mail between two bots is one note in the agent mail inbox (Dev2: "inbox/agentmail/direct"): `inbox/agentmail/direct/bot-<a>--bot-<b>.md`, the two mail names sorted (`apps/mcp/src/mail/botPairs.js`).
 
-- **Where a line lands.** A bound bot's line goes there whatever path it names: `path: "mail/direct"` with `to` a
+- **Where a line lands.** A bound bot's line goes there whatever path it names: `path: "inbox/agentmail/direct"` (or `"mail/direct"`) with `to` a
   bot's mail name, the pair note itself, or either bot's folder mail for the other, the old way to write and the old
   way to answer (`tools/notes/mailBotPair.js`). The answer says where it was kept. A line to `role:<position>` is the
   position's and is never moved; a helper's line, a person's line, a line in an area's mail and a note for anyone who is
