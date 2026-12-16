@@ -1,5 +1,5 @@
 /**
- * One card on a project's Board (the approved artboard): its priority and
+ * One card on a project's Board (the approved artboard): its priority (old look only) and
  * first tag, its name, how far along it is — a bar and "2/4" — for a
  * task that holds subtasks, when it is due, its estimate ("M"), and whose it
  * is as a face.
@@ -35,7 +35,7 @@ import { progressPercent } from "./ProgressMeter";
 import { projectAreaTag } from "./areas/areaProjects";
 import { PropertyValue } from "./PropertyValue";
 import { faceFor } from "./taskFace";
-import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf, priorityWord } from "./taskProps";
+import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf } from "./taskProps";
 import { projectsLook } from "./projectsLook";
 import { StatusWords } from "../../../design/components/StatusWords";
 import { statusWhy } from "./statusWhy";
@@ -118,16 +118,9 @@ export function BoardCard({
         style={[styles.card, hovered && styles.cardHover, selected && styles.cardSelected, edit !== null && !compact && styles.grab]}
         testID="folder-card"
       >
-        {redesign ? (
-          // With the redesign on, a project says its priority in a flat Pill, "P1" (Dev, 2026-12-08); with none, no line.
-          item.priority === null ? null : (
-            <View style={styles.line}>
-              <StatusWords tone="quiet" variant="pill" testID="folder-card-priority">
-                {priorityWord(item.priority)}
-              </StatusWords>
-            </View>
-          )
-        ) : item.priority === null && tag === undefined ? null : (
+        {/* The redesign's cards carry no priority (the approved mock; the Mock Verifier's grade of main, 2026-12-15, failed
+            "P0-P4 on every card"). Priority is the List's grouping and the panel's Priority row. */}
+        {redesign ? null : item.priority === null && tag === undefined ? null : (
           <View style={styles.line}>
             <PriorityGlyph priority={item.priority} />
             <View style={styles.push} />
@@ -195,7 +188,11 @@ export function BoardCard({
               variant="meta"
               style={[styles.meta, styles.why]}
               quiet={bare}
-              lead={<StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">{why.words}</StatusWords>}
+              lead={
+                <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
+                  {why.words}
+                </StatusWords>
+              }
               glyph
               testID="folder-card-status"
             />

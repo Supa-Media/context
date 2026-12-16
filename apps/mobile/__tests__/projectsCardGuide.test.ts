@@ -53,19 +53,16 @@ afterEach(() => {
 });
 
 describe("a project's card with the Projects redesign", () => {
-  test("no progress bar, percent or fraction; the priority is a flat word above the name", async () => {
+  test("no progress bar, percent, fraction or priority on a card (the approved mock: P0-P4 on every card fails)", async () => {
     await mount(host([], { notes: REDESIGN_NOTES, files: [], toasts: [] }), LISTING);
     await press(one("folder-view-board"));
     const photos = card("Take photos");
     expect(all("folder-card-bar", photos)).toHaveLength(0);
     expect(all("folder-card-progress", photos)).toHaveLength(0);
-    const priority = one("folder-card-priority", card("Sign the lease"));
-    expect(strip(priority.textContent)).toBe("P0");
-    expect(priority.closest('[data-testid="folder-card-drag"]')).not.toBeNull();
-    expect(all("folder-card-priority", card("Write the opening-day post"))).toHaveLength(0);
-    // P1 and P2 both show, as main draws every set priority.
-    expect(strip(one("folder-card-priority", card("Get the kitchen ready")).textContent)).toBe("P1");
-    expect(strip(one("folder-card-priority", card("Take photos")).textContent)).toBe("P2");
+    for (const name of ["Sign the lease", "Get the kitchen ready", "Take photos", "Write the opening-day post"]) {
+      expect(all("folder-card-priority", card(name))).toHaveLength(0);
+      expect(strip(card(name).textContent)).not.toMatch(/\bP[0-4]\b/);
+    }
   });
 
   test('the status words say why, never a bare "In progress" or "To do" (no lifecycle: Not started)', async () => {

@@ -246,9 +246,9 @@ describe("the board with the Projects redesign", () => {
     expect(toasts).toEqual([]);
   });
 
-  test("a project's card says its priority in a flat pill, and one with none has no priority line", async () => {
+  test("a project's card draws no priority line under the redesign", async () => {
     await redesignBoard([], []);
-    expect(strip(one("folder-card-priority", card("Sign the lease")).textContent)).toBe("P0");
+    expect(all("folder-card-priority", card("Sign the lease"))).toHaveLength(0);
     expect(all("folder-card-priority", card("Write the opening-day post"))).toHaveLength(0);
   });
 
