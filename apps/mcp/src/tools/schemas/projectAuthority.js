@@ -2,7 +2,7 @@ const word = { type: "string", minLength: 1, maxLength: 512 };
 export const authoritySchema = {
   type: "object",
   properties: {
-    action: { type: "string", enum: ["chart", "open", "read", "vote", "retry", "configure", "request", "revise"] },
+    action: { type: "string", enum: ["chart", "open", "read", "vote", "retry", "configure", "request", "revise", "simulate"] },
     id: word,
     offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
     project: word,
@@ -30,6 +30,35 @@ export const authoritySchema = {
     chart: { type: "object" },
     expectedVersion: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
     reason: { type: "string", maxLength: 4096 },
+    seed: { type: "integer", minimum: 0, maximum: 4294967295 },
+    hours: { type: "integer", minimum: 1, maximum: 336 },
+    perDay: { type: "number", minimum: 0, maximum: 200 },
+    fork: {
+      type: "object",
+      properties: {
+        policies: { type: "object", additionalProperties: { type: "string", maxLength: 8192 } },
+        seats: {
+          type: "array",
+          maxItems: 32,
+          items: {
+            type: "object",
+            properties: { position: word, actor: { type: ["string", "null"], maxLength: 512 }, kind: { type: "string", enum: ["human", "bot"] } },
+            required: ["position"],
+            additionalProperties: false,
+          },
+        },
+        options: {
+          type: "object",
+          properties: {
+            builderSlots: { type: "integer", minimum: 1, maximum: 64 },
+            dropRate: { type: "number", minimum: 0, maximum: 1 },
+            parkRate: { type: "number", minimum: 0, maximum: 1 },
+          },
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+    },
   },
   required: ["action"],
   additionalProperties: false,
@@ -38,7 +67,7 @@ export const authoritySchema = {
 export const projectAuthorityDefinition = {
   name: "project_authority",
   title: "Project authority",
-  description: "Org chart. Mail, decisions, reviews. Use chart with position and offset for mail and the reviews it owes. Configure the chart or open, read, vote on and retry a decision. Reviews: request (position, topic, revision, require), vote (id rv-…, position, revision, outcome, under, key), revise, read.",
+  description: "Org chart. Mail, decisions, reviews. Use chart with position and offset for mail and the reviews it owes. Configure the chart or open, read, vote on and retry a decision. Reviews: request (position, topic, revision, require), vote (id rv-…, position, revision, outcome, under, key), revise, read. simulate runs the org through its own policies and chart (seed, hours, perDay; fork with policies, seats or options to compare the same day twice); read-only.",
   inputSchema: authoritySchema,
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };
