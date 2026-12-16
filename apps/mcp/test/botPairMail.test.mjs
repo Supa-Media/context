@@ -277,7 +277,9 @@ test("the migration finds each pair, merges both halves, and leaves pointers", a
     write: async (_s, _sc, _r, _o, args) => {
       const held = notes.get(args.path);
       if (args.expected_etag && held?.etag !== args.expected_etag) return { isError: true, content: [{ text: "conflict" }] };
-      put(args.path, args.content, args.visibility ?? held?.visibility ?? "team");
+      // As a real save does (`notes/writeMail.js`): content that leaves the mail block out is given it back.
+      const content = (held ? mail.keepMailBlock(held.text, args.content) : null) ?? args.content;
+      put(args.path, content, args.visibility ?? held?.visibility ?? "team");
       return { content: [{ text: "saved" }] };
     },
     adopt: async (_s, path, from) => {

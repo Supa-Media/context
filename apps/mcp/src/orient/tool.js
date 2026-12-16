@@ -36,7 +36,7 @@ import { orientMailSection, readMailHealth } from "../../../../packages/shared/s
 import { phase } from "../mcp/phase.js";
 import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer, visibleEntries } from "./area.js";
-import { orgGuideForConnection } from "./orgGuide.js";
+import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
 import { projectsMissingFields } from "../projects/lifecycleOnCreate.js";
@@ -189,6 +189,8 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
     return toolText(note + (store.explicitToolContract ? store.explicitToolContract.website(WEBSITE_GUIDE) : WEBSITE_GUIDE));
   }
   if (about === "pages") return toolText(PAGE_GUIDE);
+  // The org section alone (`orgGuide.js`): what a bot runner reads first on every run, cheaper than the whole overview.
+  if (about === "org") return toolText(await orgAboutAnswer(store, { scope, entries: () => visibleEntries(store, scope, rules, overrides), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
   const found = findAction(about, scope, store);
