@@ -95,6 +95,12 @@ export interface MirrorActions {
     source?: "tree";
   }) => Promise<ManifestPage & { source?: "tree" | "bucket" | "nodes" }>;
   readNotes: (args: { workspaceId: string; paths: string[]; plain?: boolean }) => Promise<{ results: BatchRead[] }>;
+  /**
+   * A browser tab's tree page from the workspace's object, through the gateway
+   * (`gatewayTree.ts`); `null` hands the page to `syncManifest`. Absent: every
+   * tab walks the control plane.
+   */
+  gatewayTree?: (args: { workspaceId: string; cursor?: string }) => Promise<ManifestPage | null>;
   /** What changed since a cursor; absent, every sync walks the whole tree. */
   syncTreeChanges?: (args: {
     workspaceId: string;
@@ -386,9 +392,17 @@ export function useMirrorSync(options: {
         epoch,
         mine: () => epoch === currentEpoch(),
         now: () => Date.now(),
-        // The Convex tree's rows (`lib/nodes/treeReads.ts`), never the bucket;
-        // the answer says where it came from, and that sets how soon to walk again.
+        // The workspace's object first, through the gateway (`gatewayTree.ts`):
+        // one call judged there, not the control plane reading it a thousand
+        // rows at a time (@supa, 2026-12-16). Then the Convex tree's rows
+        // (`lib/nodes/treeReads.ts`), never the bucket; the answer says where
+        // it came from, and that sets how soon to walk again.
         manifest: async (workspaceId, cursor) => {
+          const fromObject = await actionsRef.current.gatewayTree?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }) }).catch(() => null);
+          if (fromObject != null) {
+            walkedFrom.current.set(workspaceId, "nodes");
+            return fromObject;
+          }
           const page = await withTimeout(
             actionsRef.current.syncManifest({
               workspaceId,
