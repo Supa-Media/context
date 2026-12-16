@@ -7,10 +7,10 @@
  * `github.com` (git, as `x-access-token` Basic) and `api.github.com` (`gh`, as `token`). The container never holds the
  * token: it is not in `run.env`, a file, an argument or a log, and nothing here keeps it after the answer.
  *
- * The token asks for `contents`, `pull_requests`, `actions` and `statuses` write and `checks` read, whatever the App
- * is later given: no administration, no workflows, so a bot can push branches, open pull requests, start or re-run an
- * Actions run and post a commit status, but can't change a ruleset, a workflow file or a secret (Actions and statuses
- * write: Seyi, 2026-12-12 4:21 PM ET). When the bot's environment lists repositories the token is narrowed to them.
+ * The token asks for `contents`, `pull_requests`, `actions`, `statuses` and `workflows` write and `checks` read,
+ * whatever the App is later given: no administration, so a bot can push branches, open pull requests, start or re-run
+ * an Actions run, post a commit status and edit a workflow file, but can't change a ruleset or a secret (Actions and
+ * statuses write: Seyi, 2026-12-12 4:21 PM ET; workflows write: Dev2, CODEOWNER of this directory, 2026-12-16 1:53 PM ET). When the bot's environment lists repositories the token is narrowed to them.
  *
  * Config (gateway env): `BOT_GITHUB_APP_ID`, `BOT_GITHUB_INSTALLATION_ID`, the secret `BOT_GITHUB_APP_KEY` (PEM; GitHub's
  * PKCS#1 `BEGIN RSA PRIVATE KEY` works as it is, and `openssl pkcs8 -topk8 -nocrypt` gives PKCS#8), and for commit
@@ -21,7 +21,7 @@
 import { GITHUB_API, appJwt, githubHeaders } from "../data/connect/githubApp.js";
 
 /** What a run's token may do. */
-export const BOT_GITHUB_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", checks: "read", actions: "write", statuses: "write" });
+export const BOT_GITHUB_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", checks: "read", actions: "write", statuses: "write", workflows: "write" });
 
 const NUMBER = /^[0-9]{1,15}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
