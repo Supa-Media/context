@@ -78,7 +78,7 @@ describe("the Archive folder on the map", () => {
     const archive = layout.folders.get("ws-a\n4-archive/")!;
     const calls = frame(data());
     // The icon is named.
-    expect(calls.some((c) => c.op === "fillText" && c.args[0] === "ARCHIVE")).toBe(true);
+    expect(calls.some((c) => c.op === "fillText" && c.args[0] === "Archive")).toBe(true);
     const dotArcs = calls.filter((c) => c.op === "arc");
     // Every note in Archive shares one spot; with 40 there, a dot drawn there
     // for each would put 40 arcs on one point.

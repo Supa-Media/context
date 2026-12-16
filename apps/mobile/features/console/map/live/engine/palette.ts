@@ -6,9 +6,9 @@ import type { AgentTintColors } from "../agentKind";
  * Every colour the map draws with. The engine takes one of these and never
  * reads a theme itself, so it works the same in a test, a worker or the app.
  *
- * Teal (`accent`) is spent on a note being written live, a selected note, a
- * new note, and the texting assistant's badge (`agent.agentContext`, which is
- * the accent in both themes). Reading is drawn in `ink`.
+ * `accent` is spent on a note being written live, a selected note and a new
+ * note. It is the board's second ink, not a blue: blue means where you are,
+ * and the pale #8A9BF2 is never a fill (UI guide 1). Reading is drawn in `ink`.
  */
 export type MapPalette = {
   /** What the map is drawn on (paper, graph paper, brown paper, chalkboard, blueprint). See `draw/board.ts`. */
@@ -54,7 +54,9 @@ export function mapPalette(colors: Colors, map: MapColors): MapPalette {
     text2: colors.text2,
     muted: colors.muted,
     dim: colors.chromeMuted,
-    accent: colors.accent,
+    // Activity on the map (someone writing, a new note, the picked note) is drawn in the board's second ink, never the
+    // pale #8A9BF2 or Tex blue: blue means where you are, and that pale blue is never a fill (UI guide 1).
+    accent: colors.text2,
     dot: map.dot,
     edge: map.edge,
     zone: map.zone,
@@ -101,7 +103,7 @@ export function withBoard(base: MapPalette, board: DrawnBoard, colors: BoardColo
     dim: colors.dim,
     chip: colors.chip,
     line: colors.line,
-    accent: colors.accent,
+    accent: colors.text2,
     shadow: darkBoard === dark ? base.shadow : darkBoard ? "rgba(0,0,0,0.35)" : "rgba(0,0,0,0.14)",
   };
 }
