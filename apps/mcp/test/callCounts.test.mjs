@@ -420,7 +420,8 @@ test("an object's cost point carries its wall time and the rows its statements r
 });
 
 // Sabotage: drop the `step(...)` calls in `workspaceStore.js` `runAlarm` → no `alarm.<step>` points.
-test("an alarm writes a cost point for each of its steps", async () => {
+// Only the steps that ran are counted: a job that is not due is skipped, and writes no point (`dueTimes.js`).
+test("an alarm writes a cost point for each step it ran, and none for a job that was not due", async () => {
   const CALL_COUNTS = dataset();
   const { sql, transact } = durableSqlite();
   const state = {
@@ -433,5 +434,7 @@ test("an alarm writes a cost point for each of its steps", async () => {
   const object = new WorkspaceStore(state, { CALL_COUNTS });
   await object.alarm();
   const steps = CALL_COUNTS.points.filter((point) => point.blobs[0] === "cost").map((point) => point.blobs[1]);
-  for (const name of ["alarm.mirror", "alarm.tex", "alarm.routines", "alarm.index", "alarm.arm", "alarm"]) assert.ok(steps.includes(name), name);
+  for (const name of ["alarm.tex", "alarm.arm", "alarm"]) assert.ok(steps.includes(name), name);
+  // An empty workspace owes no mirror copy and has no routine, stall or index build due.
+  for (const name of ["alarm.mirror", "alarm.routines", "alarm.stalls", "alarm.index"]) assert.ok(!steps.includes(name), name);
 });
