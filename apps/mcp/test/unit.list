@@ -574,6 +574,7 @@ test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
 test/positionMail.test.mjs
 test/obligations.test.mjs
+test/orgLive.test.mjs
 test/obligationFollowUps.test.mjs
 test/botHandover.test.mjs
 test/siteOn.test.mjs
