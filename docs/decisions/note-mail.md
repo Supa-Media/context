@@ -577,3 +577,19 @@ time goes back to the person, never to another bot. Ids, names and times only; n
 flag off restores today's routing and keeps every record, and receipts still land. A simplification that let anything
 but a receipt clear an obligation, or that rerouted a held subtree, fails `apps/mcp/test/obligations.test.mjs`.
 Publishing under the flag also refuses a policy whose filled bot seats are fewer than its bot approvals.
+
+### A person's own reply is the receipt, and an overdue assistant hands back (Dev2, 2026-12-16)
+
+A mail line names its writer only by a mail name, which anyone may pick, while the chart names a position's person by
+account id, and a seat is never inferred from a display name. So when a person sends a line from their own
+connection (no bound bot, no helper, no job, not Tex), the gateway stages it in the workspace object with the account
+it resolved for the session (`ws.mail.person`, `workspaceStore/personLines.js`), before the save. When the save lands,
+the line with that note, mail name and time is a receipt by that account: it clears what the person's position owes
+and answers the position's mail. A person-owed obligation takes a person's reply only this way, never by a mail name
+that happens to equal an account id; its assistant still answers by its mail name.
+
+Role mail an assistant handles is due a day after the ask (`ROLE_MAIL_DUE_MS`). Past it, the workspace object's alarm
+hands it back (`obligationsDue`): still open and owed by the person, now handled by them (`via: returned`), off the
+assistant's check-in, and cleared only by the person's own reply or a close. A newer ask in the thread goes to the
+assistant again. A simplification that let a mail name stand in for the person, or left an overdue ask with the
+assistant, fails `apps/mcp/test/obligationFollowUps.test.mjs`.

@@ -20,7 +20,7 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
-import { ownerWakeSender, stageMailWake } from "./urgentMail.js";
+import { ownerWakeSender, stageMailWake, stagePersonMail } from "./urgentMail.js";
 import { toolError, toolText } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
@@ -442,6 +442,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner });
       if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
       if (wake.warning) warnings.push(wake.warning);
+      await stagePersonMail(store, { path, at, entry, bots, helper, speakingBot });
     }
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,

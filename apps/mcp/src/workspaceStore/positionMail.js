@@ -2,7 +2,7 @@
 // and its ACL. Never move a position thread into an occupant's personal queue.
 import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { assistantWithPower } from "../projects/assistantPowers.js";
-import { obligations } from "./obligations.js";
+import { obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { orgCoreOn } from "../projects/orgCore.js";
 const { cardOwner } = folders;
 /** How far up a chain of vacant positions role mail looks for a holder. */
@@ -99,11 +99,22 @@ function visible(row, seat, bots) {
 
 // Only explicit addresses create an entry. Subsequent replies stay in that
 // thread. Repeated saves cannot reopen a later answer.
-export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now() } = {}) {
+//
+// `person`: the account id of the person who wrote this line from their own connection, as the gateway staged it
+// before the save (`personLines.js`), or null. A mail name proves nobody; only that id lets a person-held position's
+// own holder answer its role mail.
+export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null } = {}) {
   const at = Date.parse(line.at);
-  // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on.
-  if (!["ack", "topic"].includes(line.mailKind) && Number.isSafeInteger(at))
-    obligations(sql).receipt({ source: "mail", noteId, thread: line.thread, by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
+  let personCleared = [];
+  // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on: signed by its
+  // mail name, and, when a person wrote it, by their account, so their own reply clears what their position owes.
+  if (!["ack", "topic"].includes(line.mailKind) && Number.isSafeInteger(at)) {
+    const kind = line.mailKind === "close" ? "close" : "reply";
+    const owed = obligations(sql);
+    owed.receipt({ source: "mail", noteId, thread: line.thread, by: line.from, kind, at });
+    if (person !== null)
+      personCleared = owed.receipt({ source: "mail", noteId, thread: line.thread, by: person, kind, at, account: true });
+  }
   const position = line.to?.startsWith("role:") ? line.to.slice(5) : null;
   if (!position && !line.replyTo) return null;
   const entries = all(
@@ -121,11 +132,14 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
   for (const row of entries) {
     const seat = seatOf(seats, row.position);
     if (row.at >= at || !visible(row, seat, bots)) continue;
-    const handler =
-      orgCore && row.routed && routedSeat(seat) ? deliveryOf(current, seat.id, now, orgCore)?.handler : null;
+    const delivery = orgCore && row.routed && routedSeat(seat) ? deliveryOf(current, seat.id, now, orgCore) : null;
+    const handler = delivery?.handler ?? null;
     if (
       line.mailKind === "close" ||
       (!silent && seat.kind === "bot" && seat.actor === line.from) ||
+      (!silent && person !== null && seat.kind === "human" && seat.actor === person) ||
+      // The person a routed ask is owed by (a vacancy's manager among them) answered it themselves.
+      (!silent && delivery && personCleared.includes(obligationId("mail", noteId, line.thread, delivery.owedBy))) ||
       (!silent && handler && handler === line.from)
     ) {
       sql.exec(
@@ -168,6 +182,8 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
       power: delivery.power,
       via: delivery.via,
       at,
+      // An assistant's (or the manager's assistant's) mail is due in a day; past it the alarm hands it back.
+      due: delivery.power === null ? null : at + ROLE_MAIL_DUE_MS,
     });
   if (!routedSeat(addressed)) return addressed.actor;
   return routed ? delivery.handler : null;
@@ -187,11 +203,15 @@ export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Dat
     if (routedSeat(seat)) {
       // Flag off: routed entries wait in the position as they did before (rollback keeps every record).
       if (!orgCore || !seat.path || !sees(seat.path)) continue;
-      const handler = deliveryOf(current, seat.id, now, orgCore)?.handler;
+      const delivery = deliveryOf(current, seat.id, now, orgCore);
+      const handler = delivery?.handler;
       if (!handler || (name && handler !== name)) continue;
+      const owed = obligations(sql);
       for (const row of namesOf(seat).flatMap((id) =>
         all(sql.exec("SELECT * FROM ws_position_mail WHERE pending=1 AND routed=1 AND position=?", id)),
-      ))
+      )) {
+        // Handed back to the person after the assistant let it run late: no longer the assistant's to list.
+        if (owed.returned("mail", row.note_id, row.thread, delivery.owedBy)) continue;
         out.push({
           ...row,
           assigned: row.at,
@@ -202,6 +222,7 @@ export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Dat
           thread_key: row.thread,
           note_key: row.note_id,
         });
+      }
       continue;
     }
     if (

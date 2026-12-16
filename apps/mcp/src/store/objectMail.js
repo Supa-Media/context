@@ -25,6 +25,16 @@ export function objectFirstMail(options) {
         return null;
       }
     },
+    /** Stage a line a person sends from their own connection (`workspaceStore/personLines.js`); never throws. */
+    async person(path, { sender, at }) {
+      if (typeof client.mail.person !== "function") return null;
+      try {
+        return served(await client.mail.person({ sender, at, path, ...judged }));
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "person", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     async since(path, name, readThrough) {
       try {
         return served(await client.mail.since({ path, name, readThrough: readThrough ?? null, ...judged }));

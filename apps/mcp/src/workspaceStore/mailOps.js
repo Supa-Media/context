@@ -39,12 +39,13 @@ import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 import { isArchivedPath } from "../mail/archive.js";
 import { stageUrgency } from "./mailUrgency.js";
+import { stagePersonLine } from "./personLines.js";
 import { readersOf, waitingFor } from "./mailReaders.js";
 import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -187,6 +188,12 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     }
     if (fields.urgentFrom && (!text(fields.urgentFrom.note, 1024) || !visibleNote(store, judge, fields.urgentFrom.note))) return unavailable;
     return { served: true, ...stageUrgency(store.sql, fields, now()) };
+  }
+  // A line a person sends from their own connection, staged before its save with the account the gateway resolved, so
+  // their own reply can clear what their position owes (`personLines.js`). Only a member's read names an account.
+  if (op === MAIL_OPS.PERSON) {
+    if (!note || fields.audience !== "member" || typeof fields.userId !== "string") return { served: true, ok: false };
+    return { served: true, ok: stagePersonLine(store.sql, { noteId: noteIdOf(note.key), sender: fields.sender, at: fields.at, account: fields.userId }, now()) };
   }
   if (op === MAIL_OPS.FILED) {
     if (!OUTCOMES.includes(fields.outcome)) throw new MailAskRefused(`a filed line's outcome is one of ${OUTCOMES.join(", ")}`);

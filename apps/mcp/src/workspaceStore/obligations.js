@@ -25,8 +25,16 @@ const SCHEMA = [
 
 export const SOURCES = Object.freeze(["mail", "comment"]);
 export const RECEIPT_KINDS = Object.freeze(["reply", "close", "resolve"]);
-/** How a handler was reached: the position's own holder, its assistant's power, or its manager while it is vacant. */
-export const VIAS = Object.freeze(["holder", "assistant", "manager"]);
+/**
+ * How a handler was reached: the position's own holder, its assistant's power, or its manager while it is vacant; or
+ * `returned`, handed back to the person who owes it after the assistant left it past its due time (only `handBack`
+ * writes that one).
+ */
+export const VIAS = Object.freeze(["holder", "assistant", "manager", "returned"]);
+/** Role mail an assistant handles is due this long after the ask; past it, the alarm hands it back to the person. */
+export const ROLE_MAIL_DUE_MS = 24 * 60 * 60 * 1000;
+/** At most this many obligations are handed back in one alarm run; the rest wait for the next. */
+export const MAX_HANDED_BACK_PER_RUN = 50;
 /** A cleared obligation and its receipt are kept this long, so whoever asked can still see how it ended. */
 export const OBLIGATIONS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -53,7 +61,7 @@ export function obligations(sql) {
      */
     open({ source, noteId, thread, position = null, owedBy, handledBy = owedBy, power = null, via = "holder", at, due = null }) {
       if (!SOURCES.includes(source) || !name(noteId) || !name(thread) || !name(owedBy) || !name(handledBy)) return null;
-      if (!VIAS.includes(via) || !Number.isSafeInteger(at) || (due !== null && !Number.isSafeInteger(due))) return null;
+      if (!VIAS.includes(via) || via === "returned" || !Number.isSafeInteger(at) || (due !== null && !Number.isSafeInteger(due))) return null;
       // An assistant always acts under a power; a holder never does; a manager may (its assistant's `mail`).
       if ((via === "assistant" && power === null) || (via === "holder" && power !== null)) return null;
       const id = obligationId(source, noteId, thread, owedBy);
@@ -73,16 +81,21 @@ export function obligations(sql) {
      * close or a resolved comment thread does today; a doc ask that left its note is a `resolve` by `note`).
      * An answer older than the ask is no answer to it.
      *
+     * `account`: `by` is a person's account id, which only the gateway vouches for (`personLines.js`). An obligation a
+     * person owes (an assistant's, or one handed back) names that person by account id, so it takes a person's reply
+     * only by account, never by a mail name a line merely says; its assistant answers by its mail name as before.
+     *
      * @returns {string[]} the ids cleared
      */
-    receipt({ source, noteId, thread, by, kind, at }) {
+    receipt({ source, noteId, thread, by, kind, at, account = false }) {
       if (!SOURCES.includes(source) || !RECEIPT_KINDS.includes(kind) || !name(by) || !Number.isSafeInteger(at)) return [];
       const open = all(sql.exec("SELECT * FROM ws_obligations WHERE source = ? AND note_id = ? AND thread = ? AND receipt IS NULL", source, noteId, thread));
       const cleared = [];
       for (const row of open) {
         if (row.opened_at > at) continue;
-        const debtor = by === row.owed_by;
-        const handler = by === row.handled_by;
+        const personOwes = row.power !== null || row.via === "returned";
+        const debtor = by === row.owed_by && account === personOwes;
+        const handler = !account && row.via !== "returned" && by === row.handled_by;
         if (!debtor && !handler && kind === "reply") continue;
         // "assistant for person, under power": only when the handler, not the person, answered.
         const acting = handler && !debtor && row.via !== "holder";
@@ -121,6 +134,32 @@ export function obligations(sql) {
         .map((row) => ({ ...row, returnTo: row.owed_by }));
     },
 
+    /** When the next open obligation an assistant handles falls due, or null: when the alarm should run `handBack`. */
+    nextDue() {
+      const row = all(sql.exec("SELECT MIN(due_at) AS due FROM ws_obligations WHERE receipt IS NULL AND power IS NOT NULL AND due_at IS NOT NULL"))[0];
+      return Number.isSafeInteger(row?.due) ? row.due : null;
+    },
+
+    /**
+     * Hand every obligation an assistant left past its due time back to the person who owes it (brief: "an obligation
+     * the assistant leaves past its due time goes to the person, never to another bot"). It stays open and owed; only
+     * who handles it changes, so the assistant's queue stops listing it and the person's reply is still its receipt.
+     *
+     * @returns {any[]} the obligations handed back, as they were before
+     */
+    handBack(now) {
+      const due = store.overdue(now).slice(0, MAX_HANDED_BACK_PER_RUN);
+      for (const row of due)
+        sql.exec("UPDATE ws_obligations SET handled_by = owed_by, power = NULL, via = 'returned' WHERE id = ? AND receipt IS NULL", row.id);
+      return due;
+    },
+
+    /** Whether the open obligation for this ask was handed back to its person. */
+    returned(source, noteId, thread, owedBy) {
+      const row = all(sql.exec("SELECT via FROM ws_obligations WHERE id = ? AND receipt IS NULL", obligationId(source, noteId, thread, owedBy)))[0];
+      return row?.via === "returned";
+    },
+
     /** Forget cleared obligations (and their receipts) older than the keep window. Open ones stay. */
     prune(now) {
       if (!Number.isSafeInteger(now)) return;
@@ -131,4 +170,21 @@ export function obligations(sql) {
   };
   made.set(sql, store);
   return store;
+}
+
+/**
+ * The alarm's half of the hand-back: `wake()` says when the next assistant obligation falls due, `run()` hands back
+ * every one past due and logs each by its ids only (never a line's words).
+ */
+export function obligationsDue(sql, { now = Date.now } = {}) {
+  const owed = obligations(sql);
+  return {
+    wake: () => owed.nextDue(),
+    run(at = now()) {
+      const handed = owed.handBack(at);
+      for (const row of handed)
+        console.log(JSON.stringify({ event: "obligation_handed_back", position: row.position, via: row.via, due: row.due_at }));
+      return handed;
+    },
+  };
 }
