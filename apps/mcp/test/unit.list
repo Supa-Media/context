@@ -576,6 +576,7 @@ test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
 test/mailReach.test.mjs
 test/positionMail.test.mjs
+test/positionMailRoute.test.mjs
 test/obligations.test.mjs
 test/orgLive.test.mjs
 test/owedInbox.test.mjs

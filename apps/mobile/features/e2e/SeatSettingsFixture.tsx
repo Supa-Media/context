@@ -103,7 +103,7 @@ export function SeatSettingsFixture() {
   };
   const panel = open ? (
     <BotLookupsScope lookups={lookups}>
-      <OrgSidePanelView selection={selection} snapshot={OFFICE_FIXTURE} people={OFFICE_PEOPLE} host={host} onSelect={() => {}} onPick={pick} onClose={() => setOpen(false)} io={io} fill={phone} />
+      <OrgSidePanelView selection={selection} snapshot={OFFICE_FIXTURE} people={OFFICE_PEOPLE} host={host} onSelect={() => {}} mailSeat={async (to) => ({ path: `inbox/mail/direct/pos-1--${to}.md` })} onPick={pick} onClose={() => setOpen(false)} io={io} fill={phone} />
     </BotLookupsScope>
   ) : null;
   if (phone && panel) return <View style={[styles.fill, { backgroundColor: colors.ground }]}>{panel}</View>;

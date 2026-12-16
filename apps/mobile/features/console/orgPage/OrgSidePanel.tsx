@@ -14,8 +14,9 @@ import { defaultActorName, SeatSettingsView } from "../settings/organization/Sea
 import { resolveSelection } from "../settings/organization/seatSettings";
 import { useSeatSettings, type SeatReads, type SeatSettingsIO } from "../settings/organization/useSeatSettings";
 import type { ConsoleContext } from "../types";
-import { BotPanelSeatsProvider } from "../files/folderPage/areas/botPanelSeats";
+import { BotPanelOrgProvider, type SeatMailSent } from "../files/folderPage/areas/botPanelOrg";
 import { OrgBotPanel } from "./OrgBotPanel";
+import { usePositionMail } from "./positionMailClient";
 import { BotState, OrgPersonPanel } from "./OrgPersonPanel";
 import { botFolderOf, knownHolder, type KnownHolder } from "./orgPanelFacts";
 
@@ -25,7 +26,7 @@ import { botFolderOf, knownHolder, type KnownHolder } from "./orgPanelFacts";
  *
  * - **A bot** is the Bots page's own panel (`OrgBotPanel`): its card, status, spend, Activity, Mail, Seats and
  *   Setup, where its harness, model, backup and run settings are ("use the same panel as the bots page"). Its Seats tab
- *   is the seats and assistant powers editor (`SeatSettingsView`), handed in through `botPanelSeats`.
+ *   is the seats and assistant powers editor (`SeatSettingsView`), handed in through `botPanelOrg`, with mail to its seat before mail to the bot.
  * - **A person** gets a card: their figure, `@handle`, seats, what their seats owe, and who assists them, then their
  *   seats and powers.
  *
@@ -50,11 +51,14 @@ type PanelProps = {
   onChanged?: () => void;
   /** The page's last reads, so the next press draws at once. */
   kept?: SeatReads;
+  /** Mail to a seat as the reader's own seat (`positionMailClient.ts`); absent, a bot's mail goes to the bot only. */
+  mailSeat?: (to: string, text: string) => Promise<SeatMailSent>;
 };
 
 export function OrgSidePanel(props: PanelProps) {
   const io = useSeatSettings(props.context, props.selection, props.kept);
-  return <OrgSidePanelView {...props} io={io} />;
+  const mailSeat = usePositionMail(props.context);
+  return <OrgSidePanelView {...props} mailSeat={mailSeat} io={io} />;
 }
 
 /** The panel drawn from its reads and writes, so a fixture can draw it with writes kept in memory. */
@@ -68,6 +72,7 @@ export function OrgSidePanelView({
   fill = false,
   onClose,
   onChanged,
+  mailSeat,
   io,
 }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
   const styles = useThemedStyles(makeStyles);
@@ -127,9 +132,16 @@ export function OrgSidePanelView({
   return (
     <View style={fill ? styles.fill : styles.panel} testID="org-side-panel">
       {botPanel ? (
-        <BotPanelSeatsProvider value={seats}>
+        <BotPanelOrgProvider
+          value={{
+            seats,
+            // Its numbered seats, mailed before the bot (Dev2, 2026-12-16: "position first").
+            mailSeats: mailSeat === undefined ? [] : (known?.seats ?? []).filter((s) => /^pos-[1-9]\d*$/.test(s.id)).map((s) => ({ id: s.id, title: s.title ?? s.id })),
+            mailSeat: mailSeat ?? (async () => ({ error: "Mail to a seat isn't available here." })),
+          }}
+        >
           <OrgBotPanel host={host} folder={botFolder} onSelect={onSelect} onClose={onClose} />
-        </BotPanelSeatsProvider>
+        </BotPanelOrgProvider>
       ) : person ? (
         <OrgPersonPanel
           known={known}

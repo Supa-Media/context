@@ -28,7 +28,8 @@ const REF = /^r_[a-z2-7]{20}$/;
 // The conversation folder, or the old `mail/direct` name for it (bots taught it before 2026-12-16), lands in the same note.
 const DIRECT = /^(?:inbox\/mail\/direct|mail\/direct)\/?$/;
 
-const pair = (a, b) => {
+/** The one conversation between two numbered positions: `inbox/mail/direct/pos-A--pos-B.md`, the numbers sorted. */
+export const directPathOf = (a, b) => {
   const [x, y] = [Number(a.slice(4)), Number(b.slice(4))].sort((p, q) => p - q);
   return `inbox/mail/direct/pos-${x}--pos-${y}.md`;
 };
@@ -123,7 +124,7 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   if (!numbered(acts.position) || !numbered(acts.to) || acts.position === acts.to) {
     return { result: toolError("position conversations are between two different numbered positions (pos-N); have the owner republish the chart so both are numbered") };
   }
-  const path = pair(acts.position, acts.to);
+  const path = directPathOf(acts.position, acts.to);
   const made = await makeConversation(store, scope, rules, overrides, path, acts.position, acts.to, acts.titles ?? {});
   if (made) return { result: toolError(made) };
   // What this line might have meant to answer: the open asks from `to` this position works. None is settled.
