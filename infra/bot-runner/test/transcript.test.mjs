@@ -123,3 +123,10 @@ test("transcript: a run's transcript is read and sent before its grant ends and 
   assert.match(send, /"\/runner\/transcript"/);
   assert.match(send, /READER: reader/);
 });
+
+test("a screenshot command never leaves its one-time ticket in a transcript", () => {
+  const value = "example-ticket-12345";
+  const events = eventsOf(JSON.stringify([{ who: "bot", text: "curl -H 'X-Upload-Ticket: " + value + "'" }]));
+  assert.match(JSON.stringify(events), /redacted/);
+  assert.ok(!JSON.stringify(events).includes(value));
+});
