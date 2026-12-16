@@ -127,8 +127,10 @@ export function obligations(sql) {
      */
     settle(id, { by, kind = "reply", forWhom = null, power = null, at }) {
       if (!RECEIPT_KINDS.includes(kind) || !name(by) || !Number.isSafeInteger(at)) return null;
-      const row = all(sql.exec("SELECT receipt FROM ws_obligations WHERE id = ?", id))[0];
+      const row = all(sql.exec("SELECT receipt, source FROM ws_obligations WHERE id = ?", id))[0];
       if (!row) return null;
+      // A review clears only by a decision or a withdrawal, and those kinds clear nothing else (SUPA-236).
+      if ((row.source === "review") !== REVIEW_KINDS.has(kind)) return null;
       if (row.receipt !== null) return row.receipt;
       const receiptId = `${id}@${at}`;
       sql.exec(

@@ -102,3 +102,11 @@ test("a held subtree keeps today's route: its vacancy is not worked by the manag
   // Not held, the same vacancy is the manager's.
   assert.equal(positionReviews(sql).inbox({ actors: ["bot-b"], as: "pos-2", at: 3 }).count, 1);
 });
+
+test("settling a review obligation by id still takes only a decision", () => {
+  const owed = obligations(sqlite());
+  const id = owed.open({ source: "review", noteId: "rv-x", thread: "req-0", position: "pos-2", owedBy: "pos-2", at: 1 });
+  assert.equal(owed.settle(id, { by: "pos-2", kind: "reply", at: 2 }), null);
+  assert.equal(owed.get(id).receipt, null);
+  assert.ok(owed.settle(id, { by: "pos-2", kind: "decide", at: 3 }));
+});
