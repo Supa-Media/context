@@ -11,7 +11,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Button } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
-import { space } from "../../design/tokens";
+import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { makeStyles as makePageStyles } from "./mailPageStyles";
 import { owedGroups, owedHandledLine, owedStatus, owedTitle, owedWhere, spanLabel, type OwedItem } from "./owedInbox";
@@ -126,7 +126,7 @@ function OwedRow({ item, selected, now, onPress, onClaim }: { item: OwedItem; se
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { alignItems: "flex-start", paddingHorizontal: 0 },
-    open: { flex: 1, minWidth: 0, gap: 2, paddingHorizontal: 6, borderRadius: 6 },
+    open: { flex: 1, minWidth: 0, gap: 2, paddingHorizontal: 6, borderRadius: radii.sm },
     action: { paddingTop: 2, paddingRight: space.x1 },
     problem: { color: colors.critText },
   });
