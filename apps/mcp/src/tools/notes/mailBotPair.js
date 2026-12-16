@@ -20,6 +20,8 @@ import { botCards } from "./botCards.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { effectiveVisibility } from "../../privacy/engine.js";
+import { toolError, toolText } from "../results.js";
+import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import mailLib from "../../../../../packages/shared/src/mail.cjs";
 
 const { mailName } = mail;
@@ -115,4 +117,25 @@ export async function makePairNote(store, scope, rules, overrides, path, cards =
   // Two first lines at once: the other made it.
   const again = await toolReadNote(store, scope, rules, overrides, path);
   return again?.isError ? textOf(written) : null;
+}
+
+/**
+ * `write mail` for a line between two bots: written in their one note through `send` (the ordinary mail path), the
+ * mailbox joined elsewhere left behind and the bot kept as `as`. Null to leave the call as it is: not bot-to-bot, an
+ * old half that still holds its mail (its threads are there until `mail_archive { bot_pairs }` merges it), or a pair
+ * note this connection cannot make when the line named an old half, which then takes it as before.
+ */
+export async function sendBotPairMail(store, scope, rules, overrides, args, send) {
+  const box = typeof args?.mailbox === "string" && typeof store.mail?.get === "function" ? await store.mail.get(args.mailbox).catch(() => null) : null;
+  const pair = await botPairTarget(store, args, { mailboxName: box?.name ?? null });
+  if (pair === null) return null;
+  if (pair.error) return toolError(pair.error);
+  if (pair.named && (await stillHoldsMail(store, scope, rules, overrides, pair.named))) return null;
+  const made = await makePairNote(store, scope, rules, overrides, pair.path, pair.cards);
+  if (made) return pair.named ? null : toolError(made);
+  const { mailbox: _old, ...rest } = args;
+  const moved = { ...rest, path: pair.path, mail: { ...args.mail, as: pair.sender }, ...(box?.path === pair.path ? { mailbox: args.mailbox } : {}) };
+  const result = await send(moved);
+  if (result?.isError || args.path.trim() === pair.path) return result;
+  return withActivityHint(toolText(`${result.content[0].text}\nmail: kept in ${pair.path}, the one note for mail between ${pair.sender} and ${pair.other}`), activityHintOf(result));
 }
