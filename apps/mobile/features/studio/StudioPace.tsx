@@ -1,45 +1,22 @@
-import { Pressable, StyleSheet, View } from "react-native";
 import { CAST_PACES, type CastPaceName } from "@context/shared";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { PACE_LABELS } from "./studioMore";
-import { Text } from "../design/components/Text";
-import { radii, space } from "../design/tokens";
-import { useThemedStyles, type Colors } from "../design/theme";
-
 
 /**
- * How fast the scene plays, drawn like the frame switch beside it. The choice
- * is the scene's `pace:` line, so the homepage plays it at the same speed.
+ * How fast the scene plays, drawn like the frame switch beside it: the words, the current one underlined in pencil
+ * (the shared `ViewSwitch`; the grey track is under "Never" in the guide). The choice is the scene's `pace:` line, so
+ * the homepage plays it at the same speed.
  */
 export function StudioPace({ pace, onChange }: { pace: CastPaceName; onChange: (pace: CastPaceName) => void }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.group} accessibilityRole="radiogroup" aria-label="Pace">
-      {CAST_PACES.map((one) => {
-        const on = one === pace;
-        return (
-          <Pressable
-            key={one}
-            onPress={() => onChange(one)}
-            accessibilityRole="radio"
-            aria-checked={on}
-            style={[styles.button, on ? styles.on : null]}
-            testID={`studio-pace-${one}`}
-          >
-            <Text variant="rowSub" style={on ? styles.textOn : styles.muted}>
-              {PACE_LABELS[one]}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <ViewSwitch
+      options={CAST_PACES.map((one) => ({ value: one, label: PACE_LABELS[one] }))}
+      value={pace}
+      onChange={onChange}
+      label="Pace"
+      role="radiogroup"
+      optionTestID={(one) => `studio-pace-${one}`}
+      minOptionHeight={38}
+    />
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    group: { flexDirection: "row", gap: 2, padding: 3, borderRadius: radii.xl, backgroundColor: colors.chipFill },
-    button: { justifyContent: "center", height: 38, paddingHorizontal: space.x3, borderRadius: radii.lg },
-    on: { backgroundColor: colors.rowSelected },
-    muted: { color: colors.muted },
-    textOn: { color: colors.text, fontWeight: "600" },
-  });
