@@ -562,7 +562,7 @@ precede bare aliases. Explicit published position IDs precede aliases.
 
 ## Role mail reaches an assistant, and one obligation and receipt covers mail and comments (SUPA-228 Step 0, Dev2, 2026-12-16)
 
-Behind `CONTEXT_ORG_CORE` (off, `on`, or a list of workspace names; previews on). Mail to a position held by a person
+Behind `CONTEXT_ORG_CORE` (off, `on`, or a list of workspace names), on everywhere from launch at Dev2's word (2026-12-16); `off` rolls it back. Mail to a position held by a person
 goes to the one executive assistant holding that person's `mail` power on an Acts-for link in the published chart; a
 person with none reaches their manager's assistant (the nearest person above with one). A vacant position goes to its
 first held manager position, then the same way. Each is woken through the unified inbox and listed in the handler's
