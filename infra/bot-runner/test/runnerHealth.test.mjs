@@ -666,3 +666,31 @@ test("running status exposes observed helper overlap and no task data", async ()
   assert.equal(JSON.stringify(status).includes("secret"),false);
   await bot.settle();
 });
+
+test("a failed run on a card's own harness asks for its fallback on the next start; a fallback run never does", async () => {
+  for (const [run, wanted] of [[{ backup: true }, true], [{ fallback: true }, false], [{}, false]]) {
+    const bot = fake({ start: () => ({ run: { model: "test", env: { INBOX_BOT: "other", UNIFIED_INBOX: "0" }, ...run } }) });
+    bot.runner.ctx.container.exec = async () => ({ exitCode: Promise.resolve(0) });
+    await deliver(bot.runner, task("1", true));
+    await bot.runner.alarm();
+    assert.equal(bot.calls.find((c) => c.path === "/runner/start").body.fallback, undefined);
+    // The container stops before the run finished: a failure.
+    bot.container.running = false;
+    await bot.runner.alarm();
+    await bot.settle();
+    assert.equal(bot.data.get("fallbackUntil") > Date.now(), wanted);
+    bot.setAlarm(Date.now());
+    await bot.runner.alarm();
+    const starts = bot.calls.filter((c) => c.path === "/runner/start");
+    assert.equal(starts.length, 2);
+    assert.equal(starts[1].body.fallback, wanted ? true : undefined);
+    await bot.settle();
+  }
+});
+
+test("an own harness that can't launch rests, so the retry asks for the fallback", async () => {
+  const { data } = await harnessStart({ override: { backup: true }, launchExit: 1 });
+  assert.ok(data.get("fallbackUntil") > Date.now());
+  const plain = await harnessStart({ launchExit: 1 });
+  assert.equal(plain.data.has("fallbackUntil"), false);
+});
