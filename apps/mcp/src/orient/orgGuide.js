@@ -244,14 +244,14 @@ export async function orgChangedLine(store, bot, since, everything) {
 }
 
 /**
- * The overview's section for the connection itself: the bots it is bound as, or else the person signed in. "" where
- * the chart gives none of them a position and nothing else applies, so a person outside the chart sees nothing new.
+ * The overview's section for a connection bound as bots: "" where the chart seats none of them, and for a person's
+ * own connection.
  */
 export async function orgGuideForConnection(store, { scope, entries, sees }) {
+  // Bots only: a person reads the chart in the app's org page, and their overview stays one object call cheaper.
   const bots = (await boundBotsOf(store).catch(() => [])).map((each) => each.bot).filter((bot) => typeof bot === "string" && bot !== "");
-  const userId = bots.length ? null : text(store?.actor?.userId) || null;
-  if (!bots.length && !userId) return "";
+  if (!bots.length) return "";
   const chart = await readPublishedChart(store);
-  if (!Array.isArray(chart.seats) || seatsHeldBy(chart.seats, { bots, userId }).length === 0) return "";
-  return await orgGuideSection(store, { bots, userId, who: bots.length ? bots.join(", ") : "you", entries, scope, sees });
+  if (!Array.isArray(chart.seats) || seatsHeldBy(chart.seats, { bots }).length === 0) return "";
+  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees });
 }

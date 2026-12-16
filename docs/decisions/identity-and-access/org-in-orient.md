@@ -7,7 +7,7 @@ should see the new position"; "this should work for other organizations as
 well".
 
 **The rule.** `orient { for: "<bot>" }`, and the plain overview for a
-connection the chart seats, carry a section "How this organization works",
+connection bound as a bot the chart seats, carry a section "How this organization works",
 built on the call from the workspace's published org chart and its policy
 notes (`apps/mcp/src/orient/orgGuide.js`). It says:
 
