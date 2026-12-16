@@ -10,6 +10,7 @@
  */
 
 import { helperLimitOf, DEFAULT_HELPER_LIMIT } from "../../../packages/shared/src/botRunner.cjs";
+import { parseModelClasses } from "../../../packages/shared/src/modelClasses.cjs";
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
 import { RUN_SECONDS } from "./ledger.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
@@ -32,6 +33,8 @@ export function orchestrationEnv(adapter, who, run, unified) {
   return {
     INBOX_BOT: who.bot,
     INBOX_HELPER_LIMIT: String(helperLimit),
+    // The small, medium and large models a helper starts on (`modelClasses.cjs`); none, and every helper runs MODEL.
+    HELPER_MODELS: JSON.stringify(parseModelClasses(JSON.stringify(run.modelClasses ?? null)) ?? {}),
     UNIFIED_INBOX: unified ? "1" : "0",
     PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath }),
     AGENTS: helperAgentsOf(botName, unified, cardPath),
@@ -295,7 +298,6 @@ export function pollCommand(progress = false) {
     : "true";
   const report = progress ? [
     'if [ -f /tmp/run/helper-stats.json ]; then printf "\nhelpers "; head -c 2048 /tmp/run/helper-stats.json; fi',
-    'if [ -f /tmp/run/blocked.json ]; then printf "\nblocked "; head -c 24576 /tmp/run/blocked.json; fi',
   ] : [];
   return ["bash", "-c", [`cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`, ...report].join("\n")];
 }

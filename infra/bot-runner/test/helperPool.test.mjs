@@ -31,7 +31,7 @@ const work = (...args) => JSON.parse(execFileSync("flock",
 async function run() {
   const n = Number(process.env.INBOX_HELPER_LIMIT);
   if (input === "parent") {
-    work("dispatch", ...Array.from({length:n}, (_,i) => [i+":v", "+"]).flat().slice(0,-1));
+    work("dispatch", "small", ...Array.from({length:n}, (_,i) => [i+":v", "+"]).flat().slice(0,-1));
     for (let i=0;i<80;i++) {
       const helpers = work("helpers");
       if (helpers.some(h => h.status === "failed")) throw Error("helper failed");
@@ -41,6 +41,7 @@ async function run() {
     throw Error("helper deadline");
   }
   const group = Number(input.match(/assignments for group (\\d+)/)[1]);
+  fs.writeFileSync(dir+"/model-"+group, String(process.env.MODEL));
   fs.writeFileSync(dir+"/started-"+group, String(process.pid));
   for (let i=0;i<100;i++) {
     if (fs.readdirSync(dir).filter(n => n.startsWith("started-")).length === n) {
@@ -128,6 +129,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
           HOME: base,
           DIR: dir,
           MODEL: "fixture",
+          HELPER_MODELS: JSON.stringify({ small: "fixture-small", medium: "fixture-medium", large: "fixture-large" }),
           UNIFIED_INBOX: "1",
           INBOX_HELPER_LIMIT: String(limit),
           MCP_CONFIG: config,
@@ -142,6 +144,10 @@ for (const [name, adapter] of Object.entries(harnesses)) {
         await shell(adapter.command(20));
         const result = JSON.parse((await shell(resultCommand()[2])).stdout);
         assert.equal(Number(readFileSync(dir+"/overlap","utf8")), limit);
+        // The first group was dispatched small, the rest with no class (medium), each on that class's model.
+        assert.equal(readFileSync(dir+"/model-1","utf8"), "fixture-small");
+        if (limit > 1) assert.equal(readFileSync(dir+"/model-2","utf8"), "fixture-medium");
+        assert.deepEqual(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).models, limit > 1 ? { "fixture-small": 1, "fixture-medium": limit - 1 } : { "fixture-small": 1 });
         assert.equal(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).running, 0);
         assert.deepEqual(result.helpers, [limit, limit, 0]);
         assert.equal(result.usage.input_tokens, 5 * (limit + 1));

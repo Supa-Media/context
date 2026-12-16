@@ -18,7 +18,7 @@
  * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
  */
 
-import { observe, previousBlocks, sampleFor } from "./progress.js";
+import { observe, sampleFor } from "./progress.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS,
@@ -345,7 +345,6 @@ export class BotRunner extends DurableObject {
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
       ...orchestrationEnv(adapter, who, run, unified),
-      INBOX_BLOCKED: unified ? await previousBlocks(this.storage) : "[]",
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     });
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
@@ -503,7 +502,9 @@ export class BotRunner extends DurableObject {
       }
       const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + 1 : 0;
       const parked = retries > 3;
-      let failStreak = lastError === null ? 0 : (await this.read("failStreak", 0)) + 1;
+      // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
+      const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
+      let failStreak = lastError === null ? 0 : reconcileOnly ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
       let error = lastError;
       if (parked) {
         error = "The inbox still needs reconciliation after three retries. " + (lastError ?? "Check the latest session and wake the bot again.");

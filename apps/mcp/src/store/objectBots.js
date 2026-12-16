@@ -30,10 +30,10 @@ export function objectFirstBots(options) {
      * unserved. `waitMs` holds it until something new is owed; `after` is an earlier answer's cursor
      * (`workspaceStore/serveBotCheck.js`).
      */
-    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false } = {}) {
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
-        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}) });
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}) });
         if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
@@ -44,7 +44,7 @@ export function objectFirstBots(options) {
         const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
         // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
         const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...projects };
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...projects };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

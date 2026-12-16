@@ -50,7 +50,14 @@ function helperCounts(value) {
   const {limit, started, running, peak, failed} = value;
   if (![limit, started, running, peak, failed].every(n => Number.isSafeInteger(n) && n >= 0) ||
       limit < 1 || limit > 12 || running > peak || peak > limit || peak > started || failed + running > started) return;
-  return {limit, started, running, peak, failed};
+  // How many helpers each model started (`helperPool.mjs`): at most a few safe model ids, each count within started.
+  const models = {};
+  if (value.models && typeof value.models === "object") {
+    for (const [model, count] of Object.entries(value.models).slice(0, 8)) {
+      if (/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(model) && Number.isSafeInteger(count) && count > 0 && count <= started) models[model] = count;
+    }
+  }
+  return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {})};
 }
 
 function runDiagnostics(value = {}) {

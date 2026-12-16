@@ -163,7 +163,7 @@ function transcriptMarkdown(run) {
     "",
     `Ran ${minutes} min on ${oneLine(run?.model || "its model", 60)} and ${outcome}. What it was asked, what it said, and the tools it called. Its reasoning is not kept, and secrets and phone numbers are taken out.`,
     "",
-    ...(helpers ? [`Helpers peaked at ${helpers.peak} of ${helpers.limit} running together. ${helpers.started} started and ${helpers.failed} failed.`, ""] : []),
+    ...(helpers ? [`Helpers peaked at ${helpers.peak} of ${helpers.limit} running together. ${helpers.started} started and ${helpers.failed} failed.${helpers.models ? " By model: " + Object.entries(helpers.models).map(([model, count]) => `${model} ${count}`).join(", ") + "." : ""}`, ""] : []),
     ...errorLines(run),
     "## Asked",
     "",

@@ -658,12 +658,11 @@ test("running status exposes observed helper overlap and no task data", async ()
   bot.data.set("run",{startedAt, unified:true, harness:"claude-code",helperLimit:10});
   bot.container.running=true;
   bot.container.exec=async()=>({output:async()=>({stdout:new TextEncoder().encode(
-    'executing\nhelpers {"running":3,"started":14,"peak":8,"failed":1,"private":"secret"}\nblocked [["0123456789abcdef01234567",'+(Date.now()+300000)+']]'
+    'executing\nhelpers {"running":3,"started":14,"peak":8,"failed":1,"models":{"claude-haiku-5-5":9,"claude-opus-5-5":5,"bad id":1},"private":"secret"}'
   )})});
   await bot.runner.poll();
   const status=await bot.runner.status();
-  assert.deepEqual(status.helpers,{running:3,started:14,peak:8,failed:1,limit:10,startedAt,observedAt:status.helpers.observedAt});
-  assert.equal(bot.data.get("blocked").length,1);
+  assert.deepEqual(status.helpers,{running:3,started:14,peak:8,failed:1,limit:10,models:{"claude-haiku-5-5":9,"claude-opus-5-5":5},startedAt,observedAt:status.helpers.observedAt});
   assert.equal(JSON.stringify(status).includes("secret"),false);
   await bot.settle();
 });

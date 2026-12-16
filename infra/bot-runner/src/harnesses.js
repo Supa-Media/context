@@ -104,5 +104,6 @@ export function validateLaunch(adapter, { run, unified, env, secrets, log }) {
 
 export function retryMessage(skip, log) {
   if (skip === "repository unavailable") return "Check repository access for this environment. Work is waiting.";
+  if (skip === "workspace busy") return "Context was busy reading the bot's card. Work is waiting and will try again.";
   return skip && Object.values(harnesses).find(a => a.unavailable === skip)?.retry(log);
 }

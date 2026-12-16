@@ -107,7 +107,21 @@ async function decisionTask(bot, review) {
   return { ...task, version: await fingerprint(task) };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false }) {
+/**
+ * The check-in item behind the task `id` at `version`, or null: an ask from the bot's own inbox (mail, a comment, a
+ * doc ask), the only kind whose blocker is kept on the ask (`askBlockers.js`). A lifecycle step, a project or a review
+ * carries its own blocker where it lives.
+ */
+export async function taskItem(bot, items, id, version) {
+  for (const item of items) {
+    if (!item || item.lifecycle || !Array.isArray(item.workKey)) continue;
+    const task = await taskOf(bot, item);
+    if (task.id === id) return task.version === version ? item : null;
+  }
+  return null;
+}
+
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -132,7 +146,7 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
   );
   const cursor = String(answer.cursor);
   const snapshot = await fingerprint(tasks.map((task) => task.version));
-  const head = { cursor, snapshot, total: tasks.length };
+  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;
   if (workPage != null) {

@@ -9,11 +9,24 @@ import { join } from "node:path";
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+/** The model classes a dispatch may give a group (`packages/shared/src/modelClasses.cjs`). */
+export const SIZES = Object.freeze(["small", "medium", "large"]);
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
   const value = process.env.INBOX_HELPER_LIMIT;
   return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
+}
+
+// The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
+// value becomes one process's MODEL and nothing else. An unknown or missing class runs the orchestrator's own model.
+const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
+  try {
+    const model = JSON.parse(classes ?? "{}")?.[size];
+    if (["small", "medium", "large"].includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
+  } catch { /* no classes: the run's own model */ }
+  return fallback;
 }
 
 // CLI errors can come from the filesystem, network or workspace. Never print their text.
@@ -26,6 +39,7 @@ const hints = new Map([
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
   ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "Context record reference". Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
   ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
@@ -103,40 +117,6 @@ function windowOf(rows, limit) {
   }));
 }
 
-// Only opaque version hashes and review times cross the container boundary.
-// No assignment, approval, outcome text or authority survives a fresh run.
-function restoreBlocks(state, signals, initial) {
-  const now = Date.now();
-  let saved = new Map();
-  if (initial) {
-    try { saved = new Map(JSON.parse(process.env.INBOX_BLOCKED || "[]")); }
-    catch { /* unreadable checkpoint: show the work */ }
-  }
-  for (const task of state.view.tasks) {
-    const claim = key(task);
-    const job = state.jobs[claim];
-    if (job && job.status !== "blocked") continue;
-    const until = job?.until ?? saved.get(hash(claim));
-    const fresh = signals.some(s => s.note && s.note === task.note && (!s.thread || s.thread === task.thread));
-    if (fresh || (initial && isUrgent(task)) || !Number.isSafeInteger(until) || until <= now) {
-      if (job?.status === "blocked") delete state.jobs[claim];
-    } else if (!job) state.jobs[claim] = { status: "blocked", until };
-  }
-}
-
-function checkpoint(dir, state) {
-  const rows = [];
-  for (const task of state.view.tasks) {
-    const claim = key(task);
-    const job = state.jobs[claim];
-    if (job?.status === "blocked" && job.until > Date.now()) rows.push([hash(claim), job.until]);
-    if (rows.length >= 512) break;
-  }
-  const path = join(dir, "blocked.json");
-  writeFileSync(path + ".tmp", JSON.stringify(rows), {mode:0o600});
-  renameSync(path + ".tmp", path);
-}
-
 function ordered(state) {
   const build = task => task.disposition === "actionable" && (task.step === "code" || task.thread === "lifecycle:code");
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
@@ -162,7 +142,7 @@ export function dispatchedGroups(dir) {
   for (const [claim, job] of Object.entries(state.jobs)) {
     if (!job.dispatch || job.status !== "claimed") continue;
     if (!groups.has(job.group)) groups.set(job.group, []);
-    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim } : null);
+    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}) } : null);
   }
   return groups;
 }
@@ -202,7 +182,6 @@ export async function work(dir, call, [action, id, ...words]) {
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
     renameSync(file + ".tmp", file);
-    if (state.view) checkpoint(dir, state);
   };
   if (["start", "refresh", "end"].includes(action)) {
     writeFileSync(resume, "");
@@ -233,7 +212,6 @@ export async function work(dir, call, [action, id, ...words]) {
         return "pending";
       }
     }
-    restoreBlocks(state, names.map(name => read(join(inbox, name))), action === "start");
     // A verified artifact need not have reached the requester. Only an explicit
     // in-run refresh schedules a delivery check. Never wake a new run just for
     // this, and never send, close or re-execute anything from reconciliation.
@@ -310,10 +288,19 @@ export async function work(dir, call, [action, id, ...words]) {
     // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
     const groups = [[]];
+    // A dispatch may name each group's model class first (`work dispatch large K1 K2 + small K3`): the helper starts on
+    // that class's model (`modelClasses.cjs`). A group with none is medium.
+    const sizes = [null];
     for (const claim of [id, ...words]) {
       if (action === "dispatch" && claim === "+") {
         if (!groups.at(-1).length) throw Error("Stale");
         groups.push([]);
+        sizes.push(null);
+        continue;
+      }
+      if (action === "dispatch" && SIZES.includes(claim)) {
+        if (groups.at(-1).length || sizes.at(-1) !== null) throw Error("Size");
+        sizes[sizes.length - 1] = claim;
         continue;
       }
       const task = byKey.get(claim);
@@ -326,12 +313,13 @@ export async function work(dir, call, [action, id, ...words]) {
     const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
     if (busy + groups.length > state.helperLimit) throw Error("Helper limit");
     const dispatched = [];
-    for (const tasks of groups) {
+    for (const [index, tasks] of groups.entries()) {
       const group = state.lastGroup = (state.lastGroup ?? 0) + 1;
       dispatched.push(group);
+      const size = action === "dispatch" ? sizes[index] ?? "medium" : undefined;
       for (const { claim, kind, note, thread, step } of tasks) {
         state.jobs[claim] = { status: "claimed", group, route: { kind, note, thread, step },
-          dispatch: action === "dispatch" };
+          dispatch: action === "dispatch", ...(size ? { size } : {}) };
       }
     }
     save();
@@ -354,16 +342,27 @@ export async function work(dir, call, [action, id, ...words]) {
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     state.jobs[id] = { status: action, evidence: hash(evidence) };
+    let saved = "";
     if (action === "blocked") {
       const deadline = words[2].trim();
       const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);
       // Overdue holds get a short cooldown. External dependencies may change
       // without a Context revision, so recheck even long holds within a day.
       const now = Date.now();
-      state.jobs[id].until = due <= now ? now + 30*60_000 : Math.min(due, now + 86400_000);
+      const until = due <= now ? now + 30*60_000 : Math.min(due, now + 86400_000);
+      state.jobs[id].until = until;
+      // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
+      // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
+      const [taskId, version] = id.split(":");
+      try {
+        const answer = await call({ block: { id: taskId, version, on: words[0].trim().slice(0, 80), until } });
+        saved = answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
+      } catch {
+        saved = " (not saved in Context; the next run will see it again)";
+      }
     }
     save();
-    return action;
+    return action + saved;
   }
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
   return windowOf(pending.filter((t) => !claimed.has(t.id)), limit);

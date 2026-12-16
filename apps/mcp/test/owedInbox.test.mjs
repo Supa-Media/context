@@ -72,7 +72,7 @@ test("yours: owed by you, handled for you by your assistant, or owed by a positi
   const review = answer.yours.find((item) => item.source === "review");
   assert.deepEqual(review.position, { id: "pos-1", title: "Chief" });
   assert.equal(review.owedBy, "you", "a review owed by your position reads as yours");
-  assert.deepEqual(answer.counts.yours, { open: 2, working: 0, waiting: 2, overdue: 0 });
+  assert.deepEqual(answer.counts.yours, { open: 2, working: 0, waiting: 2, blocked: 0, overdue: 0 });
 });
 
 test("team: positions under yours, never theirs to claim, and nothing from outside your chain", () => {
@@ -112,7 +112,7 @@ test("a note the reader cannot open is left out and counted nowhere", () => {
   w.owed.open({ source: "mail", noteId: "n-secret", thread: "t9", position: "pos-1", owedBy: ME, at: NOW - 5 * MIN });
   const answer = list(w);
   assert.equal(answer.yours.length, 0);
-  assert.deepEqual(answer.counts.yours, { open: 0, working: 0, waiting: 0, overdue: 0 });
+  assert.deepEqual(answer.counts.yours, { open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0 });
   const id = `ob-${w.sql.exec("SELECT rowid AS ref FROM ws_obligations").toArray()[0].ref}`;
   assert.deepEqual(claimOwed(w.sql, { id, actors: [ME], sees, pathOf, now: NOW }), { ok: false, error: "not-found" });
 });
@@ -133,7 +133,7 @@ test("overdue first, then waiting, then working; a claim makes yours working and
   assert.equal(claimed.state, "working");
   assert.equal(claimed.startedBy, "you");
   assert.equal(claimed.mayClaim, false);
-  assert.deepEqual(after.counts.yours, { open: 3, working: 1, waiting: 2, overdue: 1 });
+  assert.deepEqual(after.counts.yours, { open: 3, working: 1, waiting: 2, blocked: 0, overdue: 1 });
   // Claiming again while it is live changes nothing; nothing was cleared.
   assert.deepEqual(claimOwed(w.sql, { id: target.id, actors: [ME], sees, pathOf, now: NOW + MIN }), { ok: true, claimed: false });
   assert.equal(w.sql.exec("SELECT receipt FROM ws_obligations WHERE thread = 'a'").toArray()[0].receipt, null);
