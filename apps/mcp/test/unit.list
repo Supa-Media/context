@@ -648,3 +648,4 @@ test/projectMail.test.mjs
 test/botPairMail.test.mjs
 test/orgGuide.test.mjs
 test/askBlockers.test.mjs
+test/lifecycleEvidence.test.mjs

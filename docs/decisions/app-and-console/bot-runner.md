@@ -438,3 +438,13 @@ Decided by Antigravity (CTO), 2026-12-16, under Seyi's bot-tooling authority (`t
 - **Cost and reversibility.** $0 recurring (an official Node.js binary, no new vendor). Reversible by removing the one
   Dockerfile block.
 - **Owner.** Bug Basher (DevOps and DevEx Lead).
+
+## A lifecycle step moves only with its evidence (Dev2, 2026-12-16)
+
+Every save of a `lifecycle.csv` (a whole save or a rows change) refuses a row whose `state` becomes `active` or
+`done` without evidence in its `link` cell: a pull request link for the code step, and for any other step a run,
+check, preview or pull request link, or the Context note that holds the result
+(`apps/mcp/src/projects/lifecycleEvidence.js`). A row already in that state is left alone, so approval receipts and
+sheets from before the rule still save. Bots are told the same in every prompt: a step moves by its row, never by a
+comment. Simplifying it away lets a step read as worked on with nothing behind it, which is what Grok Bot's Dec 16
+report found on a dozen projects; `test/lifecycleEvidence.test.mjs` and the sheet gateway checks fail if it goes.

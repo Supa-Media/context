@@ -262,3 +262,10 @@ test("every bot prompt says pushes work through the App, and to try a step befor
     assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
   }
 });
+
+test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
+  for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
+    assert.match(prompt, /Move a lifecycle step only by updating its own row/);
+    assert.match(prompt, /pull request link for the code step/);
+  }
+});
