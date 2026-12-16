@@ -4,6 +4,7 @@ import { holderOf, seatLabel } from "../../orgPage/orgTree";
 import { peopleNames, personWords } from "../../orgPage/people";
 import { BREAK, botCounts, bottleneckLine, castBottleneck, castOffice, DESKS, handleWords, LOUNGE, mailPairs, rateFigure, seatsWaiting, tagWords } from "../officeCast";
 import type { OrgLivePosition, OrgLiveSnapshot } from "../officeModel";
+import { spreadTags } from "../officeScene";
 import { readOrgLive } from "../orgLiveClient";
 
 /**
@@ -154,7 +155,6 @@ describe("people's handles", () => {
 
 describe("tags on the floor", () => {
   test("no two tags overlap, however crowded the floor", () => {
-    const { spreadTags } = require("../officeScene") as typeof import("../officeScene");
     const crowd = Array.from({ length: 24 }, (_, n) => ({ id: `t${n}`, x: 300 + (n % 4) * 20, y: 200 + Math.floor(n / 4) * 10, w: 90, h: n % 2 ? 37 : 18 }));
     const placed = [...spreadTags(crowd).values()];
     for (const a of placed)
