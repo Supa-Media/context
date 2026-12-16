@@ -19,7 +19,10 @@ function withPool(helper, main) {
     'status=$?',
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
     '  echo "$status" > /tmp/run/model-exit',
-    '  wait "$pool" || status=75',
+    '  if ! wait "$pool"; then',
+    '    touch /tmp/run/pool-failed /tmp/run/continue',
+    '    if [ "$status" = 0 ]; then status=75; fi',
+    '  fi',
     'fi',
     'exit "$status"',
   ].join("\n");
@@ -101,5 +104,6 @@ export function validateLaunch(adapter, { run, unified, env, secrets, log }) {
 
 export function retryMessage(skip, log) {
   if (skip === "repository unavailable") return "Check repository access for this environment. Work is waiting.";
+  if (skip === "workspace busy") return "Context was busy reading the bot's card. Work is waiting and will try again.";
   return skip && Object.values(harnesses).find(a => a.unavailable === skip)?.retry(log);
 }

@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
+    text: "orient { for, check: true, work: true, block: { id, version, on, until } } parks a work task on who it waits on (until in ms, 24 hours at most). The blocker is kept on the ask itself, shows as Blocked in the Owed tab and the office, and clears when the ask changes.",
+  },
+  {
+    date: "2026-12-16",
     text:
       'Mail between two bots is one note per pair: write { action: "mail", path: "inbox/mail/direct", args: { to: "<bot>" } } (or a line in either bot\'s folder mail for the other) lands in inbox/mail/direct/bot-<a>--bot-<b>.md, and replies go in the same note; ' +
       "prefer to: \"role:<position>\" for a role's work. manage mail_archive { bot_pairs: true } (owner) moves each existing pair's two halves into that note, dry run first.",
@@ -694,7 +698,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "e1a9412a";
+export const TOOL_SHAPE = "f52eae95";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

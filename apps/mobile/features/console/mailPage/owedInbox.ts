@@ -27,7 +27,10 @@ export interface OwedItem {
   readonly power: string | null;
   readonly openedAt: number;
   readonly dueAt: number | null;
-  readonly state: "working" | "waiting";
+  readonly state: "working" | "waiting" | "blocked";
+  /** Who a blocked obligation waits on, as its debtor said (`askBlockers.js`), and until when it holds. */
+  readonly blockedOn: string | null;
+  readonly blockedUntil: number | null;
   readonly overdue: boolean;
   readonly startedBy: string | null;
   readonly mayClaim: boolean;
@@ -37,6 +40,7 @@ export interface OwedCounts {
   readonly open: number;
   readonly working: number;
   readonly waiting: number;
+  readonly blocked: number;
   readonly overdue: number;
 }
 
@@ -69,7 +73,9 @@ function itemOf(raw: unknown): OwedItem | null {
     power: orNull(r.power),
     openedAt: r.openedAt as number,
     dueAt: Number.isSafeInteger(r.dueAt) ? (r.dueAt as number) : null,
-    state: r.state === "working" ? "working" : "waiting",
+    state: r.state === "working" ? "working" : r.state === "blocked" ? "blocked" : "waiting",
+    blockedOn: r.state === "blocked" ? orNull(r.blockedOn) : null,
+    blockedUntil: r.state === "blocked" && Number.isSafeInteger(r.blockedUntil) ? (r.blockedUntil as number) : null,
     overdue: r.overdue === true,
     startedBy: orNull(r.startedBy),
     mayClaim: r.mayClaim === true,
@@ -78,7 +84,7 @@ function itemOf(raw: unknown): OwedItem | null {
 
 const countsOf = (raw: unknown): OwedCounts => {
   const r = (raw ?? {}) as Record<string, unknown>;
-  return { open: count(r.open), working: count(r.working), waiting: count(r.waiting), overdue: count(r.overdue) };
+  return { open: count(r.open), working: count(r.working), waiting: count(r.waiting), blocked: count(r.blocked), overdue: count(r.overdue) };
 };
 
 /** The gateway's `owed` answer, or null when it is not one. */
@@ -122,11 +128,12 @@ export function owedWhere(item: Pick<OwedItem, "position" | "owedBy" | "source">
 
 /**
  * The state in words, which say why (UI guide, section 7): "Overdue 3h", "Grok Bot is on it", "You're on it",
- * "Waiting on Grok Bot", "Waiting on you". `now` for the overdue age.
+ * "Waiting on Grok Bot", "Waiting on you", "Blocked on Billy". `now` for the overdue age.
  */
 export function owedStatus(item: OwedItem, now: number = Date.now()): { words: string; tone: "ok" | "waiting" | "blocked" } {
   const handler = item.handledBy ?? item.owedBy;
   const name = (who: string | null) => (who === null ? "a teammate" : who === "you" ? "you" : who);
+  if (item.state === "blocked") return { words: `Blocked on ${item.blockedOn ?? "someone else"}`, tone: "blocked" };
   if (item.state === "working") {
     const by = item.startedBy ?? handler;
     return { words: by === "you" ? "You're on it" : `${capital(name(by))} is on it`, tone: "ok" };

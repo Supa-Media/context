@@ -113,3 +113,23 @@ test("overview carries routing evidence for the helper without exposing raw clai
   assert.deepEqual(row.via, ["Lead"]);
   assert.equal("workKey" in row, false);
 });
+
+test("a busy refresh retries only the read, preserving held claims and consuming signals once", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "busy-refresh-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  for (const folder of ["taken","inbox"]) mkdirSync(join(dir,folder));
+  const tasks=[{id:"x",version:"1",kind:"doc",disposition:"actionable"}];
+  const page=async()=>({snapshot:"a",total:1,tasks});
+  await work(dir,page,["start"]);
+  await work(dir,page,["claim","x:1"]);
+  writeFileSync(join(dir,"inbox","mail.json"),'{"type":"wake"}');
+  let calls=0;
+  const busy=async()=>{if (++calls===1) throw Object.assign(Error(),{status:503}); return page();};
+  await work(dir,busy,["refresh"]);
+  assert.equal(calls,2);
+  assert.equal((await work(dir,page,["claimed"]))[0].claim,"x:1");
+  assert.ok(existsSync(join(dir,"taken","mail.json")));
+  let denied=0;
+  await assert.rejects(work(dir,async()=>{denied++;throw Object.assign(Error(),{status:403});},["refresh"]));
+  assert.equal(denied,1);
+});

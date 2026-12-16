@@ -93,6 +93,8 @@ export function workspaceStub(env, workspaceId) {
  * - `visible({ids, scope, groups})` → booleans, the same check (for the parity checker)
  * - `rows.manifest({folder, cursor, scope, groups, audience})` → `{served: true, entries: [{path, etag, size, updatedAt, noteId}], cursor}`
  *   or `{served: false}`: the agent tools' listing, judged the same way (`workspaceStore/manifest.js`)
+ * - `rows.tree({cursor, scope, groups, audience})` → `{served: true, entries, folders, cursor, truncated, manifestUsable}`
+ *   or `{served: false}`: the app's whole-tree walk, `syncManifest`'s shape (`manifest.js` `treePage`)
  * - `rows.put(rows)`, `rows.remove(ids, at)`, `rows.get(ids)`, `rows.list({after, limit})`
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
@@ -169,6 +171,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
       manifest: async ({ folder = "", cursor = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
+      tree: async ({ cursor = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
+        await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace" }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode }),
@@ -258,8 +262,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     orgLive: async ({ scope, groups = [], audience = "member", userId = null, from = null, to = null }) => await ask("ws.org.live", { scope, groups, audience, ...(userId ? { userId } : {}), ...(from !== null && to !== null ? { from, to } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
-    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, scope, groups = [], audience = "member", userId = null }) =>
-      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,
     // answerable or settle; every path judged at that same clearance.
     botsPosition: async ({ action, by, as = null, to = null, ref = null, human = false, scope, groups = [], audience = "member", userId = null }) =>

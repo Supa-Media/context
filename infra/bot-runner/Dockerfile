@@ -34,6 +34,16 @@ RUN userdel -r node; useradd --create-home --uid 1000 --shell /bin/bash bot \
 ENV DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
+# Node 22 LTS next to the default Node 24 (on PATH for context and the bot harnesses). Used only by
+# `PATH=/opt/node22/bin:$PATH scripts/local-check.sh` in Supa-Media/tex, which requires Node 22 (CI runs Node 22).
+# Decision: Antigravity (CTO), 2026-12-16; see docs/decisions/app-and-console/bot-runner.md. Pinned release, SHA-256 checked.
+RUN curl -fsSL "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz" -o /tmp/node22.tar.gz \
+  && echo "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463  /tmp/node22.tar.gz" | sha256sum -c - \
+  && mkdir -p /opt/node22 \
+  && tar -xzf /tmp/node22.tar.gz -C /opt/node22 --strip-components=1 \
+  && rm /tmp/node22.tar.gz \
+  && /opt/node22/bin/node --version | grep -q '^v22\.'
+
 # Official Linux CLI. Pin both the release and the vendor SHA-512.
 RUN curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/linux-x64/cli_linux_x64.tar.gz" -o /tmp/agy.tar.gz \
   && echo "b9ac5518d117a83a2e785a9d8e82f923a3b90fc2babf412fce90d374d82627a1b40e3b54896420e70b2cb2ecbdd92ba83f14b1400ca543d377da1ade3437bb9b  /tmp/agy.tar.gz" | sha512sum -c - \

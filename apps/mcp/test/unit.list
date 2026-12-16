@@ -266,6 +266,7 @@ test/personTopics.test.mjs
 test/objectFacts.test.mjs
 test/objectForwarding.test.mjs
 test/objectManifest.test.mjs
+test/objectTree.test.mjs
 test/objectChildren.test.mjs
 test/objectBinding.test.mjs
 test/objectBindingSetupRead.test.mjs
@@ -364,6 +365,7 @@ test/lifecycleUnknownRoute.test.mjs
 test/projectListRoute.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
+test/treeManifestRoute.test.mjs
 test/mailNotesRoute.test.mjs
 test/metricsRoute.test.mjs
 test/mailReads.test.mjs
@@ -646,3 +648,4 @@ test/botUnbind.test.mjs
 test/projectMail.test.mjs
 test/botPairMail.test.mjs
 test/orgGuide.test.mjs
+test/askBlockers.test.mjs
