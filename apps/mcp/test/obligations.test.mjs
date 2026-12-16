@@ -117,6 +117,10 @@ test("deliveryOf: person to their assistant, else the manager's; vacant to manag
   assert.equal(deliveryOf(chart, "other-lead", now, { hold: ["other-lead"] }), null);
   assert.equal(deliveryOf(chart, "other-vacancy", now, { hold: ["other-lead"] }), null);
   assert.deepEqual(deliveryOf(chart, "chief", now, { hold: ["other-lead"] }).handler, "aide");
+  // A numbered position answers to its old slug, and a hold by the slug still holds it.
+  const numbered = { seats: SEATS.map((s) => (s.id === "other-lead" ? { ...s, id: "pos-9", aliases: ["other-lead"] } : s.parent === "other-lead" ? { ...s, parent: "pos-9" } : s)), links: [MAIL_POWER] };
+  assert.equal(deliveryOf(numbered, "other-lead", now).owedBy, "user-other");
+  assert.equal(deliveryOf(numbered, "other-vacancy", now, { hold: ["other-lead"] }), null);
   // A bot-held position answers itself: not rerouted.
   assert.equal(deliveryOf(chart, "ops-lead", now), null);
   // No grant anywhere up the chain, an expired grant, or a link without the mail power: nothing to reroute to.
