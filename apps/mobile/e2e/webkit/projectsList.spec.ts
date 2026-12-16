@@ -153,8 +153,13 @@ test("a narrow page opens a row as the panel in place of the list, and Back retu
   await expect(page.getByTestId("projects-ranked")).toBeVisible();
 });
 
-test("open= opens a project's panel at once, with its priority and percent", async ({ page }) => {
+test("open= opens a project's panel at once, with its priority as words and no percent", async ({ page }) => {
   await page.goto(`${REDESIGN}&view=board&open=ledger`);
-  await expect(page.getByTestId("task-panel-priority-p0")).toBeVisible();
-  await expect(page.getByTestId("task-panel-percent")).toContainText("40%");
+  // The priority is one row of words that opens the priority menu (`PanelProjectRows`), not a row of P0 to P4 pills.
+  const priority = page.getByTestId("task-panel-project-priority");
+  await expect(priority).toBeVisible();
+  await expect(priority).toContainText("P0");
+  await expect(page.getByTestId("task-panel-priority-button")).toHaveAttribute("aria-label", "Change priority, P0");
+  // The guide draws no percent: the step track says how far along a project is, so the old Done row is gone.
+  await expect(page.getByTestId("task-panel-percent")).toHaveCount(0);
 });

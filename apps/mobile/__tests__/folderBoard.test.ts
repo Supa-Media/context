@@ -24,7 +24,24 @@ import { act } from "react";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 import { clearBots, setBots } from "../features/console/faces/botIdentity";
-import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, strip, unmountAll, windowOf, type Toast, type Write } from "./projectPage/fixtures";
+import {
+  CAFE,
+  LISTING,
+  NOTES,
+  all,
+  drag,
+  entry,
+  host,
+  mount,
+  note,
+  one,
+  press,
+  strip,
+  unmountAll,
+  windowOf,
+  type Toast,
+  type Write,
+} from "./projectPage/fixtures";
 
 beforeEach(() => {
   windowOf(1280);
@@ -67,7 +84,9 @@ describe("the board", () => {
     expect(strip(one("folder-board-backlog-box").textContent)).toContain("1");
     expect(all("folder-board-column").map((node) => node.getAttribute("aria-label"))).toEqual(["To do, 3", "In progress, 1", "Finished, 1"]);
     // Parked cards are out of the way, and plain notes are never cards.
-    const names = all("folder-card").map((node) => strip(node.textContent)).join("|");
+    const names = all("folder-card")
+      .map((node) => strip(node.textContent))
+      .join("|");
     expect(names).not.toMatch(/Loyalty cards|Opening budget|layout sketch/);
     // No column and no sideways words for Backlog until it is asked for.
     expect(all("folder-board-backlog")).toHaveLength(0);
@@ -146,7 +165,10 @@ describe("the board", () => {
   test("a list with no Backlog word has no box", async () => {
     const own = NOTES.filter((each) => !each.path.endsWith("later.md")).map((each) =>
       each.path === `${CAFE}/overview.md`
-        ? { ...each, properties: { ...each.properties, "statuses-not-started": ["to do"], "statuses-in-progress": ["in progress"], "statuses-done": ["finished"] } }
+        ? {
+            ...each,
+            properties: { ...each.properties, "statuses-not-started": ["to do"], "statuses-in-progress": ["in progress"], "statuses-done": ["finished"] },
+          }
         : each,
     );
     await board([], own);
@@ -230,30 +252,33 @@ describe("the board with the Projects redesign", () => {
     expect(all("folder-card-priority", card("Write the opening-day post"))).toHaveLength(0);
   });
 
-  test("a project's panel offers P0 to P4: a press writes that priority, the filled one clears it, each with its Undo", async () => {
+  test("a project's priority is words that open the priority menu: a pick writes it, None clears it, each with its Undo", async () => {
     const writes: Write[] = [];
     const toasts: Toast[] = [];
     await redesignBoard(writes, toasts);
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
-    await press(one("task-panel-priority-p2"));
-    await press(one("task-panel-priority-p1"));
+    await press(one("task-panel-priority-button"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await press(one("menu-item-p1"));
+    await press(one("task-panel-priority-button"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await press(one("menu-item-none"));
     expect(priorities(writes)).toEqual([
-      [`${CAFE}/photos.md`, "priority", null],
       [`${CAFE}/photos.md`, "priority", "p1"],
+      [`${CAFE}/photos.md`, "priority", null],
     ]);
-    expect(toasts.map((toast) => toast.message)).toEqual([`Wrote priority: none to ${CAFE}/photos.md`, `Wrote priority: p1 to ${CAFE}/photos.md`]);
+    expect(toasts.map((toast) => toast.message)).toEqual([`Wrote priority: p1 to ${CAFE}/photos.md`, `Wrote priority: none to ${CAFE}/photos.md`]);
     // No rank stamp rides along any more.
     expect(writes.some(([, key]) => String(key).startsWith("ranked-"))).toBe(false);
   });
 
-  test("a percent is picked from the 0 to 100 menu in tens and written", async () => {
-    const writes: Write[] = [];
-    await redesignBoard(writes, []);
-    await press(all("folder-card").find((node) => strip(node.textContent).includes("Sign the lease"))!);
-    await press(one("task-panel-percent-button"));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    await press(one("menu-item-40"));
-    expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/lease.md`, "percent", "40"]]);
+  test("a project's panel has no P0 to P4 choice row, no percent row and no 'Status ·' line", async () => {
+    await redesignBoard([], []);
+    await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    expect(all("task-panel-priority-p3")).toHaveLength(0);
+    expect(strip(one("task-panel-project-priority").textContent)).not.toContain("P3");
+    expect(all("task-panel-percent-button")).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("Status ·");
   });
 });
 
