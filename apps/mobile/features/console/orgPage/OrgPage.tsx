@@ -17,7 +17,8 @@ import { useOrgChart, type OrgChartState } from "./useOrgChart";
  * authority door's `chart` and draws them (`OrgChartTree`); the position notes in `organization/` stay the storage.
  *
  * Pressing a seat selects it. `onSeat` is the hook for what else a press does (the seat and bot settings panel);
- * `beside` is drawn on the head's right, before Close, for a view switch (Chart | Office) when one joins the page.
+ * `beside` is drawn on the head's right, before Close, for the view switch (Chart | Office); `view`, when given, is
+ * drawn instead of the chart (the live office, `OrgSlot.tsx`), under the same head.
  */
 export function OrgPage({
   workspaceId,
@@ -26,6 +27,8 @@ export function OrgPage({
   onClose,
   onSeat,
   beside,
+  view,
+  title = "Org chart",
   state: given,
 }: {
   workspaceId: string;
@@ -34,6 +37,10 @@ export function OrgPage({
   onClose: () => void;
   onSeat?: (position: Position) => void;
   beside?: ReactNode;
+  /** Drawn in place of the chart, under the same head: another view of the org. */
+  view?: ReactNode;
+  /** The page's title: the view's name. */
+  title?: string;
   /** The chart as already read, for a fixture or a test; the page reads it itself when absent. */
   state?: OrgChartState;
 }) {
@@ -63,7 +70,7 @@ export function OrgPage({
     <View style={[styles.page, compact && styles.pagePhone]} testID="org-page">
       <View style={styles.head}>
         <View style={styles.headText}>
-          <PageTitle compact={compact}>Org chart</PageTitle>
+          <PageTitle compact={compact}>{title}</PageTitle>
           {counts !== null && counts.seats > 0 ? (
             <Text variant="paneSub" style={styles.muted} testID="org-counts">
               {counts.seats === 1 ? "1 seat" : `${counts.seats} seats`}
@@ -77,7 +84,7 @@ export function OrgPage({
         </View>
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        <Body state={state} compact={compact} selected={selected} onSeat={press} onRetry={read.reload} />
+        {view ?? <Body state={state} compact={compact} selected={selected} onSeat={press} onRetry={read.reload} />}
       </ScrollView>
     </View>
   );
