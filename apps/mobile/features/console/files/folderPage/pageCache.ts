@@ -267,7 +267,14 @@ export function ancestorsOf(folder: string): string[] {
 }
 
 /**
- * The folder's notes with subfolders, and the front notes of every folder
+ * How deep a folder page reads (Dev2, 2026-12-16: "loading a page shouldn't need to load any more data than is in that
+ * folder"): its own notes, its subfolders' notes (a row's progress counts them), and their subfolders' front notes.
+ * Never the subtree: on @supa the Projects page read every note in every project, a page at a time.
+ */
+export const PAGE_DEPTH = 2;
+
+/**
+ * The folder's notes two levels down (`PAGE_DEPTH`), and the front notes of every folder
  * above it, since a status list is inherited (`statuses.ts`). Where the source
  * reads front notes by name the folders above cost one call; elsewhere each is
  * loaded without its subfolders.
@@ -280,7 +287,7 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
       source.loadFront !== undefined
         ? source.loadFront(folders).then((notes) => [notes])
         : Promise.all(folders.map((at) => source.load(at, false).then((each) => each?.notes ?? [])));
-    const [result, aboveNotes] = await Promise.all([source.load(folder, true), above]);
+    const [result, aboveNotes] = await Promise.all([source.load(folder, true, PAGE_DEPTH), above]);
     if (result === null) return { notes: [], complete: false };
     // Only the front notes above matter, and a note is never listed twice.
     const byPath = new Map(result.notes.map((note) => [note.path, note]));

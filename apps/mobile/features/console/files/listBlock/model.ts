@@ -138,7 +138,11 @@ export interface FolderListSource {
    * (`folderPage/pageCacheTab.ts`). Absent where nothing should be kept.
    */
   readonly tabKey?: string;
-  load(folder: string, subfolders: boolean): Promise<ListSource | null>;
+  /**
+   * The folder's notes: directly in it, or beneath it with `subfolders`. With `depth` (a folder page), only that many
+   * levels and the deeper folders' front notes (`withinDepth`); a source that cannot narrow may answer more.
+   */
+  load(folder: string, subfolders: boolean, depth?: number): Promise<ListSource | null>;
   /**
    * Only the front notes (`about.md`, `overview.md`, …) of each of `folders`,
    * for a folder page's inherited status lists. Absent where `load` is cheap
