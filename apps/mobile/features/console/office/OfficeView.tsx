@@ -1,15 +1,21 @@
 import { useMemo, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Ellipse, G, Path, Polygon, Rect, Svg, Text as SvgText } from "react-native-svg";
 import { Card } from "../../design/components/Card";
+import { Icon } from "../../design/components/Icon";
+import { SideScroll } from "../../design/components/SideScroll";
 import { PressRow } from "../../design/components/PressRow";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { seedOf, sketchStrokes } from "../../design/components/sketch/sketchGeometry";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { fonts, pointerType, radii, space } from "../../design/tokens";
+import { fonts, layout, pointerType, radii, space } from "../../design/tokens";
 import { officeColors as art } from "../../design/tokens/officeColors";
-import { boxFaces, depth, floorRect, iso, mailArc, points, tagWidth, TILE_H, VIEW_H, VIEW_W, WALL, type Pt } from "./officeGeometry";
+import { boxFaces, depth, floorRect, iso, mailArc, placeTags, points, tagWidth, TILE_H, VIEW_H, VIEW_W, WALL, type Pt } from "./officeGeometry";
+
+/** A name tag's height, and the load meter's width under it. */
+const TAG_H = 20;
+const METER_W = 44;
 import {
   bottleneck,
   GRID,
@@ -19,6 +25,7 @@ import {
   pick,
   planOffice,
   rateWords,
+  recentMail,
   ZONES,
   type Desk,
   type OfficeSelection,
@@ -66,9 +73,12 @@ export function OfficeView({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
+  // Under 880 the floor keeps a readable size and scrolls sideways, with the edge fade (guide call 4 A).
+  const narrow = useWindowDimensions().width < layout.narrowBreakpoint;
   const plan = useMemo(() => planOffice(snapshot), [snapshot]);
   const loaded = useMemo(() => mostLoaded(snapshot), [snapshot]);
   const stuck = useMemo(() => bottleneck(snapshot), [snapshot]);
+  const feed = useMemo(() => recentMail(snapshot), [snapshot]);
   const isSelected = (desk: Desk) =>
     selected !== null &&
     ((selected.kind === "position" && selected.id === desk.position.id) ||
@@ -101,9 +111,47 @@ export function OfficeView({
   for (const piece of FURNITURE) things.push({ depth: piece.depth, node: piece.draw(piece.key) });
   things.sort((a, b) => a.depth - b.depth);
 
+  // Every tag on the floor, then moved apart so none covers another.
+  const wanted: {
+    key: string;
+    words: string;
+    x: number;
+    y: number;
+    tone: Desk["tone"];
+    bold: boolean;
+    obligations: OrgLivePosition["obligations"] | null;
+    onPress?: () => void;
+    testID: string;
+  }[] = [];
+  votes.slice(0, 3).forEach((vote, index) => {
+    const [x, y] = iso(9, 2.4, 40);
+    wanted.push({ key: `v-${vote.id}`, words: `Vote on ${vote.subject}: ${vote.yes} of ${vote.needed}`, x, y: y - index * 24, tone: "paused", bold: false, obligations: null, testID: "office-vote" });
+  });
+  for (const desk of plan.desks) {
+    const anchor = desk.figure ?? [desk.at[0] + 0.5, desk.at[1] + 1.35];
+    const [x, y] = iso(anchor[0], anchor[1]);
+    const owes = desk.position.obligations.working + desk.position.obligations.waiting > 0;
+    wanted.push({
+      key: `t-${desk.position.id}`,
+      words: desk.tag,
+      x,
+      y: y + 4,
+      tone: desk.tone,
+      bold: isSelected(desk),
+      obligations: desk.presence === "empty" && !owes ? null : desk.position.obligations,
+      onPress: () => onSelect({ kind: "position", id: desk.position.id }),
+      testID: `office-tag-${desk.position.id}`,
+    });
+  }
+  const tops = placeTags(wanted.map((t) => ({ key: t.key, x: t.x, y: t.y, w: Math.max(tagWidth(t.words, t.bold), METER_W), h: t.obligations === null ? TAG_H : TAG_H + 7 })));
+  const tags = wanted.map((t) => ({ ...t, top: tops.get(t.key) ?? t.y }));
+
   return (
     <View style={styles.wrap} testID={testID}>
-      <View style={styles.floor}>
+      <View style={styles.main}>
+        {narrow ? (
+          <SideScroll testID={`${testID}-scroll`}>
+      <View style={[styles.floor, narrow && styles.floorNarrow]}>
         <Svg
           width="100%"
           height="100%"
@@ -122,40 +170,89 @@ export function OfficeView({
               </G>
             );
           })}
-          {votes.slice(0, 3).map((vote, index) => {
-            const [x, y] = iso(9, 2.4, 40);
-            const words = `Vote on ${vote.subject}: ${vote.yes} of ${vote.needed}`;
-            return <Tag key={vote.id} words={words} x={x} y={y - index * 24} tone="paused" colors={colors} testID="office-vote" />;
-          })}
-          {plan.desks.map((desk) => {
-            const anchor = desk.figure ?? [desk.at[0] + 0.5, desk.at[1] + 1.1];
-            const [x, y] = iso(anchor[0], anchor[1]);
+          {tags.map((tag) => (
+            <G key={tag.key} {...(tag.onPress === undefined ? {} : { onPress: tag.onPress })} testID={tag.testID}>
+              <Tag words={tag.words} x={tag.x} y={tag.top} tone={tag.tone} bold={tag.bold} colors={colors} />
+              {tag.obligations === null ? null : <Meter x={tag.x} y={tag.top + TAG_H + 3} obligations={tag.obligations} colors={colors} />}
+            </G>
+          ))}
+        </Svg>
+      </View>
+          </SideScroll>
+        ) : (
+      <View style={[styles.floor, narrow && styles.floorNarrow]}>
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+          accessibilityLabel={`The office: ${plan.desks.length} desks, ${plan.mail.length} mails in the last hour. Press a desk to open its seat.`}
+          testID={`${testID}-floor`}
+        >
+          <Room />
+          {things.map((thing) => thing.node)}
+          {plan.mail.map((flight) => {
+            const arc = mailArc(flight.from, flight.to);
             return (
-              <G key={`t-${desk.position.id}`} onPress={() => onSelect({ kind: "position", id: desk.position.id })} testID={`office-tag-${desk.position.id}`}>
-                <Tag words={desk.tag} x={x} y={y + 4} tone={desk.tone} bold={isSelected(desk)} colors={colors} />
-                {desk.presence === "empty" && desk.position.obligations.working + desk.position.obligations.waiting === 0 ? null : (
-                  <Meter x={x} y={y + 27} obligations={desk.position.obligations} colors={colors} />
-                )}
+              <G key={flight.key} testID="office-mail">
+                <Path d={arc.d} fill="none" stroke={art.mailPath} strokeWidth={1} strokeDasharray="3 4" />
+                <Envelope at={arc.mid} />
               </G>
             );
           })}
+          {tags.map((tag) => (
+            <G key={tag.key} {...(tag.onPress === undefined ? {} : { onPress: tag.onPress })} testID={tag.testID}>
+              <Tag words={tag.words} x={tag.x} y={tag.top} tone={tag.tone} bold={tag.bold} colors={colors} />
+              {tag.obligations === null ? null : <Meter x={tag.x} y={tag.top + TAG_H + 3} obligations={tag.obligations} colors={colors} />}
+            </G>
+          ))}
         </Svg>
+      </View>
+        )}
+        <View style={styles.legend} testID={`${testID}-legend`}>
+          <View style={styles.legendItem}>
+            <Icon name="mail" size={16} color={colors.muted} />
+            <Text variant="meta" style={styles.quiet}>
+              Mail between seats, last hour
+            </Text>
+          </View>
+          <StatusWords tone="ok">Working</StatusWords>
+          <StatusWords tone="waiting">Waiting</StatusWords>
+          <StatusWords tone="blocked">Offline</StatusWords>
+          <Text variant="meta" style={styles.quiet}>
+            Break room: idle or paused
+          </Text>
+        </View>
       </View>
       <View style={styles.side}>
         {stuck === null ? null : <BottleneckCard stuck={stuck} onSelect={onSelect} />}
         <Text variant="sectionHead" style={stuck === null ? undefined : styles.gap}>
           Most loaded
         </Text>
-        <View style={styles.key}>
-          <StatusWords tone="ok">Working</StatusWords>
-          <StatusWords tone="waiting">Waiting</StatusWords>
-        </View>
         {loaded.length === 0 ? (
           <Text variant="meta" style={styles.quiet}>
             Nothing owed right now.
           </Text>
         ) : (
           loaded.map((position) => <SeatRow key={position.id} position={position} onSelect={onSelect} />)
+        )}
+        <Text variant="sectionHead" style={styles.gap}>
+          Recent mail
+        </Text>
+        {feed.length === 0 ? (
+          <Text variant="meta" style={styles.quiet}>
+            No mail today.
+          </Text>
+        ) : (
+          feed.map((line) => (
+            <View key={line.key} style={styles.feedLine} testID="office-feed-line">
+              <Text variant="meta" numberOfLines={1} style={styles.feedWords}>
+                {line.words}
+              </Text>
+              <Text variant="meta" style={styles.quiet}>
+                {line.ago}
+              </Text>
+            </View>
+          ))
         )}
         {plan.overflow.length > 0 ? (
           <>
@@ -432,7 +529,7 @@ function Tag({
   testID?: string;
 }) {
   const w = tagWidth(words, bold);
-  const h = 20;
+  const h = TAG_H;
   const left = Math.round(x - w / 2);
   const top = Math.round(y);
   const marks =
@@ -476,7 +573,7 @@ function Tag({
 
 /** A desk's load: the green part working, the amber part waiting, out of six or the busiest seat's load. */
 function Meter({ x, y, obligations, colors }: { x: number; y: number; obligations: OrgLivePosition["obligations"]; colors: Colors }) {
-  const width = 44;
+  const width = METER_W;
   const total = Math.max(6, obligations.working + obligations.waiting);
   const work = (Math.min(obligations.working, total) / total) * width;
   const wait = (Math.min(obligations.waiting, total - Math.min(obligations.working, total)) / total) * width;
@@ -571,9 +668,9 @@ const FURNITURE: { key: string; depth: number; draw: (key: string) => ReactNode 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.x8, alignItems: "flex-start" },
+    main: { flexGrow: 1, flexShrink: 1, flexBasis: 640, minWidth: 0, gap: space.x3 },
     floor: {
-      flexGrow: 1,
-      flexBasis: 640,
+      width: "100%",
       maxWidth: VIEW_W * 1.4,
       aspectRatio: VIEW_W / VIEW_H,
       backgroundColor: art.board,
@@ -586,7 +683,11 @@ const makeStyles = (colors: Colors) =>
     card: { gap: space.x3 },
     cardBody: { flexDirection: "row", gap: space.x3, alignItems: "center" },
     cardWords: { flex: 1, gap: space.x1, alignItems: "flex-start" },
-    key: { flexDirection: "row", gap: space.x4, marginBottom: space.x2 },
+    floorNarrow: { width: VIEW_W },
+    legend: { flexDirection: "row", flexWrap: "wrap", gap: space.x4, alignItems: "center" },
+    feedLine: { flexDirection: "row", gap: space.x2, paddingHorizontal: space.x2 },
+    feedWords: { flex: 1 },
+    legendItem: { flexDirection: "row", gap: space.x2, alignItems: "center" },
     row: { paddingVertical: space.x2, paddingHorizontal: space.x2 },
     quiet: { color: colors.muted },
     gap: { marginTop: space.x6 },

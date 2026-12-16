@@ -71,3 +71,39 @@ export function mailArc(from: Pt, to: Pt, lift = 46): { d: string; mid: Pt } {
 export function tagWidth(words: string, bold = false): number {
   return Math.round(words.length * (bold ? 6.7 : 6.3)) + 12;
 }
+
+/** A tag to place: where it wants to sit (its top centre), how wide and how tall it is with its meter. */
+export interface TagBox {
+  key: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Room between two tags. */
+const TAG_GAP = 2;
+
+/**
+ * Move tags apart so none overlaps another (the rubric's hard stop: no overlap). Tags are placed top to bottom;
+ * one that would cover a tag already placed slides down below it, keeping its x, until it is clear. Pure, so a
+ * test can hold the promise for any office.
+ */
+export function placeTags(tags: readonly TagBox[]): Map<string, number> {
+  const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+  const out = new Map<string, number>();
+  const ordered = [...tags].sort((a, b) => a.y - b.y || a.x - b.x || a.key.localeCompare(b.key));
+  for (const tag of ordered) {
+    const left = tag.x - tag.w / 2;
+    const right = tag.x + tag.w / 2;
+    let top = tag.y;
+    for (;;) {
+      const hit = placed.find((p) => left < p.right + TAG_GAP && right > p.left - TAG_GAP && top < p.bottom + TAG_GAP && top + tag.h > p.top - TAG_GAP);
+      if (hit === undefined) break;
+      top = hit.bottom + TAG_GAP;
+    }
+    placed.push({ left, right, top, bottom: top + tag.h });
+    out.set(tag.key, top);
+  }
+  return out;
+}

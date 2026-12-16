@@ -283,3 +283,33 @@ export function rateWords(perHour: number | null): string {
   if (perHour < 0.1) return "Under 0.1 done an hour this week";
   return `About ${perHour.toFixed(1)} done an hour this week`;
 }
+
+/** One line of the office feed: who mailed whom, and how long ago. */
+export interface FeedLine {
+  key: string;
+  words: string;
+  ago: string;
+}
+
+/** How long ago, in plain words: "Just now", "4 min ago", "2 h ago". */
+export function agoWords(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.floor(minutes / 60)} h ago`;
+}
+
+/** The office feed: the newest mail between seats, named by who holds them (or the seat when nobody does). */
+export function recentMail(snapshot: OrgLiveSnapshot, count = 5): FeedLine[] {
+  const byId = new Map(snapshot.positions.map((p) => [p.id, p] as const));
+  const nameOf = (id: string | null) => {
+    if (id === null) return "Someone outside";
+    const position = byId.get(id);
+    if (position === undefined) return id;
+    return position.holder === null ? (position.title ?? position.id) : holderName(position.holder.handle);
+  };
+  return [...snapshot.mail]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, count)
+    .map((mail) => ({ key: `${mail.from}>${mail.to}@${mail.at}`, words: `${nameOf(mail.from)} to ${nameOf(mail.to)}`, ago: agoWords(snapshot.at - mail.at) }));
+}

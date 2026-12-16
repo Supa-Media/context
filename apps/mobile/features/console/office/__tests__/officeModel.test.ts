@@ -1,6 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
-import { bottleneck, loadWords, mostLoaded, rateWords, planOffice, zoneFor, ZONES, type OrgLivePosition, type OrgLiveSnapshot } from "../officeModel";
-import { iso, mailArc, VIEW_H, VIEW_W } from "../officeGeometry";
+import { bottleneck, loadWords, mostLoaded, rateWords, recentMail, planOffice, zoneFor, ZONES, type OrgLivePosition, type OrgLiveSnapshot } from "../officeModel";
+import { iso, mailArc, placeTags, VIEW_H, VIEW_W } from "../officeGeometry";
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -186,4 +186,39 @@ describe("the bottleneck", () => {
     expect(rateWords(0.05)).toBe("Under 0.1 done an hour this week");
     expect(rateWords(1.25)).toBe("About 1.3 done an hour this week");
   });
+});
+
+describe("name tags never cover one another", () => {
+  const boxes = (tags: { key: string; x: number; w: number; h: number }[], tops: Map<string, number>) =>
+    tags.map((t) => ({ l: t.x - t.w / 2, r: t.x + t.w / 2, t: tops.get(t.key)!, b: tops.get(t.key)! + t.h }));
+  const overlaps = (list: ReturnType<typeof boxes>) =>
+    list.some((a, i) => list.some((b, j) => i < j && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t));
+
+  test("a tag that would cover another slides below it and keeps its x", () => {
+    const tags = [
+      { key: "a", x: 100, y: 100, w: 80, h: 27 },
+      { key: "b", x: 130, y: 110, w: 80, h: 27 },
+      { key: "c", x: 400, y: 105, w: 80, h: 27 },
+    ];
+    const tops = placeTags(tags);
+    expect(tops.get("a")).toBe(100);
+    expect(tops.get("b")).toBe(129);
+    expect(tops.get("c")).toBe(105);
+    expect(overlaps(boxes(tags, tops))).toBe(false);
+  });
+
+  test("a crowded floor of twelve stacked tags comes out with no overlap", () => {
+    const tags = Array.from({ length: 12 }, (_, k) => ({ key: `k${k}`, x: 200 + (k % 3) * 30, y: 100 + k * 3, w: 90, h: 27 }));
+    expect(overlaps(boxes(tags, placeTags(tags)))).toBe(false);
+  });
+});
+
+test("the office feed names who mailed whom, newest first, in plain time words", () => {
+  const positions = [seat("pos-1", { holder: { handle: "@ada", kind: "human" } }), seat("pos-2", { holder: null, title: "DevOps" })];
+  const lines = recentMail(snap(positions, [
+    { from: "pos-1", to: "pos-2", at: NOW - 30 * 1000 },
+    { from: null, to: "pos-1", at: NOW - 3 * 60 * MIN },
+    { from: "pos-2", to: "pos-1", at: NOW - 4 * MIN },
+  ]));
+  expect(lines.map((l) => `${l.words} · ${l.ago}`)).toEqual(["ada to DevOps · Just now", "DevOps to ada · 4 min ago", "Someone outside to ada · 3 h ago"]);
 });
