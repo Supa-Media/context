@@ -134,7 +134,9 @@ test("the full list stays compact", () => {
   // existing budget for the default list and bound the opt-in addition.
   const definitions = toolDefinitions();
   const baseline = liveToolListSection(definitions.filter((tool) => tool.name !== "project_authority")).length;
-  assert.ok(baseline < 20_900);
+  // Raised to 21,000 on 2026-12-16 for write mail's `escalation` (who a bot may mail, policies/company/mail.md): the
+  // list stood at 20,910.
+  assert.ok(baseline < 21_000);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
