@@ -143,7 +143,13 @@ async function mergeOne(store, scope, rules, overrides, { pair, names, halves },
   for (const half of read) {
     const title = /^# (.+)$/m.exec(half.text)?.[1]?.trim() || `Mail with ${names.find((name) => !half.path.includes(`/${name}.md`)) ?? names[0]}`;
     const pointed = await deps.write(store, scope, rules, overrides, { path: half.path, content: pointerText(title, pair, dayOf(now)), expected_etag: half.etag, summary: "this bot conversation moved to its one note" });
-    if (pointed.isError) changed.push(half.path);
+    if (pointed.isError) {
+      changed.push(half.path);
+      continue;
+    }
+    // Read back: a half that still holds mail keeps taking lines (`mailBotPair.js` `stillHoldsMail`), so say so.
+    const left = await deps.read(store, scope, rules, overrides, half.path);
+    if (left.error || left.missing || hasMail(left.text)) return { ...row, merged: true, skipped: `${half.path} still holds its mail after the move; the run stopped`, stop: true };
   }
   if (changed.length) return { ...row, merged: true, skipped: `${changed.join(" and ")} changed meanwhile and still holds its mail: run again to finish it` };
   return { ...row, merged: true };
