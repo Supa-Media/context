@@ -685,8 +685,7 @@ test("lifecycle asks never dead-letter as not_member even when isMember returns 
   assert.equal(row.escalated_to, "grok-bot", "escalates normally to the bot's principal delegate");
 });
 
-// Antigravity's CTO ruling (t_52bp, 2026-12-16): an unregistered owner's ask is sent from Hermes, the lifecycle
-// runner's operations seat, so its replies and dead letters reach an inbox. Sabotage: restore `owners[0]` → fails.
+// CTO ruling (t_52bp): an ownerless ask is sent from Hermes so replies reach an inbox. Sabotage: restore `owners[0]` → fails.
 test("an ask whose owner has no inbox is sent from Hermes when Hermes has a card", { skip }, () => {
   CARDS.set("hermes", { slug: "hermes", path: "bots/ada/hermes/about.md", ownerFolder: "ada", props: { holder: "Hermes" } });
   try {
@@ -694,8 +693,7 @@ test("an ask whose owner has no inbox is sent from Hermes when Hermes has a card
     save(sheet("mystery,Mystery,blocking,Claude Project,Urkel,,active,,,,"));
     const sender = sql.exec("SELECT sender FROM ws_ask_states WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender;
     assert.equal(sender, "hermes");
-    const queued = sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender;
-    assert.equal(queued, "hermes");
+    assert.equal(sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender, "hermes");
   } finally {
     CARDS.delete("hermes");
   }
