@@ -25,7 +25,8 @@ because nothing was handed out: there is no per-holder grant to forget.
 session. A note is reached through the session's own names and the rows, as
 before (`privacy/engine.js`, `canSee`), so leaving a position takes no note
 reach away and leaves none behind. A row cannot be shared with a position: a
-position's id is not one of anyone's names. If a later decision lets a row name
+row that says `@pos-7` names the account or group called that, if one exists,
+and never whoever holds the position. If a later decision lets a row name
 a position, that name must be derived from the live chart on each call, the
 same way, and take a form no username or group can hold.
 

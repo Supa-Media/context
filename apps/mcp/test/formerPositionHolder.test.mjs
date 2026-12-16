@@ -90,7 +90,8 @@ test("holding a position adds no note reach, so leaving it takes none away and g
   const former = new Set(["@quill"]);
   assert.equal(canSee("areas/reply-speed/handover/notes.md", "team", rules, overrides, former), false);
   assert.equal(canSee("areas/reply-speed/owners/review.md", "team", rules, overrides, former), false);
-  // A position is never one of a session's names, so a row written with a position's id opens nothing to its holder.
+  // A position is never one of a session's names, so a row written with a position's id opens nothing to its holder
+  // (it names the account or group of that name, if any).
   assert.equal(canSee("areas/reply-speed/handover/notes.md", "team", [{ prefix: "areas/reply-speed/handover", vis: "@pos-7" }], overrides, new Set(["@fennel"])), false);
   // Team notes stay readable while it is a member: membership is removed on its own, never by the chart.
   assert.equal(canSee("areas/reply-speed/metrics.md", "team", rules, overrides, former), true);
