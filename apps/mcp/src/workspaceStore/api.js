@@ -251,6 +251,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
     botsState: async ({ scope, groups = [], audience = "member", userId = null, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
+    // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's
+    // clearance; with `from` and `to`, a past window to replay.
+    orgLive: async ({ scope, groups = [], audience = "member", userId = null, from = null, to = null }) => await ask("ws.org.live", { scope, groups, audience, ...(userId ? { userId } : {}), ...(from !== null && to !== null ? { from, to } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
     botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, scope, groups = [], audience = "member", userId = null }) =>
