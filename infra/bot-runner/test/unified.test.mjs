@@ -356,3 +356,30 @@ test("managed helpers reconcile the addressed thread without self-referral or bl
     assert.match(prompt, /existing open ask.*before sending/i);
   }
 });
+
+test("a verified result still owed in the inbox gets one delivery review per version", async t => {
+  const mail = { kind: "mail", note: "inbox.md", thread: "t_one", at: 1 };
+  const items = [mail, { ...mail, thread: "t_answered" }, { ...mail, thread: "t_blocked" }];
+  const { invoke } = setup(t, items);
+  await invoke("start");
+  const rows = await invoke("list");
+  const key = thread => rows.find(row => row.thread === thread).claim;
+  for (const row of rows) {
+    await invoke("claim", row.claim);
+    if (row.thread === "t_blocked") await invoke("blocked", row.claim, "Lead", "Review", "2027-03-01", "record.md");
+    else await invoke("verified", row.claim, "existing report on file");
+  }
+  items.splice(1, 1);
+  const overview = await invoke("refresh", "--overview");
+  const pending = await invoke("list");
+  assert.deepEqual(pending.map(row => row.claim), [key("t_one")]);
+  assert.equal(overview.find(row => row.thread === "t_one").deliveryReview, true);
+  assert.equal(overview.find(row => row.thread === "t_blocked").status, "blocked");
+  assert.equal((await invoke("claim", key("t_one"))).deliveryReview, true);
+  await invoke("verified", key("t_one"), "reply already in original thread");
+  assert.deepEqual(await invoke("refresh"), []);
+  mail.at++;
+  const [newer] = await invoke("refresh");
+  assert.notEqual(newer.claim, key("t_one"));
+  assert.equal(newer.deliveryReview, undefined);
+});
