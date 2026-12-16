@@ -179,7 +179,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
   // The live office on an invented organization. See its own header.
-  if (first(params.screen) === "office") return <OfficeFixture />;
+  if (first(params.screen) === "office") return <OfficeFixture pane={first(params.view) === "pane"} />;
   // An area panel's Owner and Delegate menus over many bots and agents, so a long menu's scrolling can be shot.
   if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
   // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.
