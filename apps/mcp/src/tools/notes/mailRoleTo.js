@@ -15,30 +15,35 @@ const { holderOfArea, roleArea } = mailRoles;
  * @param {object} store
  * @param {string} role a position ID or a legacy area address
  */
+/** Why a position address was refused, logged by reason (never a note's words), so a refusal can be traced. */
+function refuse(reason, role, error = null) {
+  try {
+    console.warn(JSON.stringify({ event: "role_mail_refused", reason, role, ...(error ? { error: String(error?.message ?? error).slice(0, 120) } : {}) }));
+  } catch {
+    // Logging never breaks the answer.
+  }
+  return { error: "refused: no verified destination for this position. Check the published chart and bot card." };
+}
+
 export async function resolveRole(store, role, { explicit = true } = {}) {
   // Read under the sender's grant on every send. Never infer a position holder from
   // an area owner, an old thread, or an unpublished position edit.
   if (explicit && store.mailPositionChart) {
-    const unavailable = {
-      error:
-        "refused: no verified destination for this position. Check the published chart and bot card.",
-    };
     try {
       const view = await store.mailPositionChart(role);
       // `role:cto` and `role:pos-17` name one seat; the address kept is the permanent ID.
       const byId = view.chart?.positions.filter((p) => p.id === role) ?? [];
       const seats = byId.length ? byId : (view.chart?.positions.filter((p) => p.aliases?.includes(role)) ?? []);
       if (seats.length) {
-        if (
-          view.authorityStale !== false ||
-          !Number.isSafeInteger(view.version) ||
-          view.version < 1 ||
-          view.issues?.length
-        )
-          return unavailable;
+        // The seat itself must be as the owner published it (`publishedSeat`: id, kind, holder and note, read live);
+        // the rest of the chart need not be. A reader who can't see one private area's note, or an area reassigned
+        // since the last publish, made the whole chart stale for them, and every `role:pos-N` was refused (Dev2's
+        // `role:pos-12`, 2026-12-16), though the seat the line goes to was exactly as published.
+        if (!Number.isSafeInteger(view.version) || view.version < 1 || view.issues?.length)
+          return refuse("unpublished", role);
         const [seat] = seats;
         if (seats.length !== 1 || view.deliverySeat?.id !== seat.id)
-          return unavailable;
+          return refuse(view.authorityStale ? "seat-changed" : "seat-unpublished", role);
         const address = "role:" + seat.id;
         if (!seat.actor || seat.kind === "human")
           return {
@@ -49,12 +54,12 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
           };
         const card = await botCardOf(store, seat.actor, { byMail: true });
         if (!card || card.ambiguous || card.taken || card.mail !== seat.actor)
-          return unavailable;
+          return refuse("card", role);
         return { role: seat.id, position: true, holder: seat.actor, mail: address };
       }
-      if (view.authorityStale || view.issues?.length) return unavailable;
-    } catch {
-      return unavailable;
+      if (view.authorityStale || view.issues?.length) return refuse("stale", role);
+    } catch (error) {
+      return refuse("chart-unreadable", role, error);
     }
   }
   // Older workspaces can still address an area without a chart position.

@@ -42,6 +42,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
+    text:
+      'manage area { unbind_bot: "<bot>" | true } takes a bot binding off this connection, so it is its own person again and owner steps work from it; ' +
+      'manage area { run_routine: "<routine path>" } sends an area routine to its bot now, as the app\'s Run now. ' +
+      'An Executive assistant whose chart link carries the new admin power may publish chart changes to its own person\'s assistant links (project_authority configure) and test and switch their other bots (bot_run models, test, switch), never for itself.',
+  },
+  {
+    date: "2026-12-16",
     text: "project_authority action simulate runs your organization through its own policies, chart and bot scorecards and answers projects shipped by scope and priority, waits per seat and an event timeline. Pass seed, hours (up to 336) and perDay; pass fork with policies, seats or options to run the same asks again with one change, side by side. Read-only.",
   },
   {
@@ -681,7 +688,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "41477c87";
+export const TOOL_SHAPE = "a4bc596d";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

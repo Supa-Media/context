@@ -367,7 +367,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === COMMENT_LINK_OP) return Response.json(await serveCommentLink(store, fields));
     if (isCommentOp(op)) return Response.json(serveComments(store, op, fields, judgeFor(rows, fields, store.members ?? null)));
     if (isMailOp(op)) {
-      const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND ? null : judgeFor(rows, fields, store.members ?? null);
+      const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND ? null : judgeFor(rows, fields, store.members ?? null);
       return Response.json(await serveMail(store, op, fields, judge));
     }
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.

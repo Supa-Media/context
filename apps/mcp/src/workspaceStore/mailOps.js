@@ -16,7 +16,8 @@
  *   the note has a mail block (`mailReads.js`, read receipts).
  * - `ws.mail.reads {path}` → `{served, found, reads?}`: who has read the note's mail and when, for its receipts.
  * - `ws.mail.bind {grantId, bot, name, drop?}` → `{served, ok} | {served, error}` and `ws.mail.bound {grantId}` →
- *   `{served, bots}`: which bots a connection is here, several where an app gives its bots one connector (`mailBots.js`). The gateway binds only its own session's
+ *   `{served, bots}`: which bots a connection is here, and `ws.mail.unbind {grantId, bots?}` → `{served, ok, dropped}`,
+ *   the connection stops being some or all of them (`tools/notes/botUnbind.js`): which bots a connection is here, several where an app gives its bots one connector (`mailBots.js`). The gateway binds only its own session's
  *   connection, as an owner or editor, once it found the card (`tools/notes/botBind.js`); no note is named.
  *
  * - `ws.mail.filed {path, sender, client, outcome}` → `{served, recorded}` and `ws.mail.tally {prefixes?, since}` →
@@ -45,7 +46,7 @@ import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", UNBIND: "ws.mail.unbind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -147,13 +148,14 @@ function answersIn(textNow, { from, to, since }) {
  */
 export async function serveMail(store, op, fields, judge, { now = Date.now, wait = sleep } = {}) {
   if (store.rows.home() !== HOMES.OBJECT || !store.sql) return { served: false };
-  if (op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND) {
+  if (op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND) {
     const bots = (store.mailBots ??= mailBots(store.sql));
     // Each with the one area it holds, if it holds one: its mail with another seat is kept under that seat's name.
     if (op === MAIL_OPS.BOUND) return { served: true, bots: bots.of(fields.grantId).map((each) => {
       const seat = seatOf(store, each.bot, judge);
       return seat === null ? each : { ...each, seat };
     }) };
+    if (op === MAIL_OPS.UNBIND) return { served: true, ...bots.unbind(fields.grantId, { bots: fields.bots }) };
     return { served: true, ...bots.bind(fields.grantId, { bot: fields.bot, name: fields.name, drop: fields.drop }) };
   }
   // The open threads in some mail folders, for an area's view and the org view (`mailThreadsOp.js`).

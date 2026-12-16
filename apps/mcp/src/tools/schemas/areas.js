@@ -8,12 +8,12 @@ export function areaToolDefinitions() {
         "Manage areas, bots and their Cloudflare runs. Set the owner (@handle or bot name), delegate (the one bot or Tex acting for a " +
         "person owner in this area), modes, approval rules and its one metric (a metric note's name in the data folder's metrics/, with a " +
         "target). bot makes or changes a bot's card; webhook saves a bot's webhook sealed (never shown again), or with remove: true removes it; test_webhook sends it a signed test call; " +
-        "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; " +
+        "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; unbind_bot takes a binding off this connection, so it is its own person again; " +
         "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
         "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
         "bot_run is a bot's Run and Spend, its own person's (no area): status, wake (check the inbox now without sending mail), raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
-        "area is needed for everything but setup_bot, bind_bot, start_helper, end_helper, seat, dead_letter and bot_run.",
+        "area is needed for everything but setup_bot, bind_bot, unbind_bot, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
         type: "object",
         properties: {
@@ -92,6 +92,16 @@ export function areaToolDefinitions() {
             type: "string",
             description:
               "Your own bot name, said from your main chat: this connection is that bot here from now on, so what it writes is signed by the bot, and Context mails you a check to answer within 5 minutes. When your card moved or the old one is archived and your mail name is kept, this takes over the joins your earlier card left under that name, so you can join those notes again. Needs no area.",
+          },
+          run_routine: {
+            type: "string",
+            description:
+              "A routine note's path: send that area routine to its bot now, out of turn, as the area panel's Run now does (its bot, list and share; never past a cap). Needs write access; no area.",
+          },
+          unbind_bot: {
+            type: ["string", "boolean"],
+            description:
+              "This connection stops being a bot it bound itself as: one bot's mail name, or true for every bot. It is then its own person again, signing with their name, and owner-only steps (publishing the org chart, switching a bot's harness) work from it. Refused for a managed bot run, a helper or Tex. Needs no area; pass nothing else with it.",
           },
           setup_bot: {
             type: "string",

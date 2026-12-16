@@ -4,6 +4,8 @@ import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { assistantLinkProblems, carriesPowers } from "./assistantPowers.js";
 import { orgCoreOn } from "./orgCore.js";
+import { grantsForFiles } from "./authorityBinding.js";
+import { adminAssistantFor, assistantChartProblems, publishedBy } from "./assistantAdmin.js";
 
 /**
  * Under CONTEXT_ORG_CORE (SUPA-228 Step 0), a policy that can never reach its quorum is refused at publish: fewer
@@ -39,10 +41,21 @@ export async function saveRecord(client, decisionId, expectedVersion, record, ex
 }
 // Only a workspace owner may publish which exact policy revision governs a
 // lifecycle gate. Editing Markdown alone cannot expand a bot's authority.
+// The owner's own connection publishes anything; one bound as their Executive assistant holding `admin` on the
+// published chart publishes only changes to the owner's own assistant links, never to its own position
+// (`assistantAdmin.js`; Dev2, 2026-12-16: "anything should be able to be done through the MCP").
 export async function publishChart({ client, reader, session, store, args, principal, previous, files }) {
-  ensure(session.role === "owner" && principal.human && args.expectedVersion === (previous?.version ?? 0));
+  ensure(session.role === "owner" && !principal.observer && args.expectedVersion === (previous?.version ?? 0));
   const { links, authorizedHumans, rules } = args.chart;
   const { positions, issues } = files;
+  let acting = null;
+  if (!principal.human) {
+    ensure(previous && orgCoreOn(store?.env, session.workspaceSlug));
+    const { chart, authorityStale } = await grantsForFiles(previous, files);
+    ensure(!authorityStale);
+    acting = adminAssistantFor({ positions, links: chart.record.links, userId: session.actorUserId, bots: principal.actors, now: Date.now() });
+    ensure(acting);
+  }
   ensure(!issues.length && Array.isArray(args.chart.positions));
   ensure(await authorityBinding(args.chart.positions) === await authorityBinding(positions));
   ensure(
@@ -105,5 +118,27 @@ export async function publishChart({ client, reader, session, store, args, princ
       (seat.id === id || aliases?.includes(seat.id)) && seat.kind === kind && seat.actor === actor);
     return { id, kind, actor, path, parent: parent ?? null, areas: [...areas], since: prior?.since ?? now, ...(aliases?.length ? { aliases } : {}), ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}) };
   });
-  return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned, mailSeats });
+  if (acting) {
+    const problems = assistantChartProblems({
+      previous: previous.record,
+      next: { links, rules: pinned, authorizedHumans },
+      positions,
+      acting,
+      userId: session.actorUserId,
+      bots: principal.actors,
+    });
+    if (problems.length) throw new Error(`Assistant publish refused: ${problems.join(" ")}`);
+  }
+  const by = publishedBy({ session, acting, now });
+  log({ workspaceId: session.workspaceId, grantId: session.grantId, ...by });
+  return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned, mailSeats, publishedBy: by });
+}
+
+/** Ids only: who published the chart, and for whom. */
+function log(fields) {
+  try {
+    console.log(JSON.stringify({ event: "chart_published", ...fields }));
+  } catch {
+    // Logging never breaks the answer.
+  }
 }

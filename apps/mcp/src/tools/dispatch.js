@@ -429,7 +429,7 @@ async function runTool(name, args, store, scope, options = {}) {
       // The routed caller's session (`tools/session.js` passes it for this tool only), never a caller's own `options.session`.
       return toolDataSync(store, args, options.session);
     case "set_area":
-      // The routed caller's session too, for `bot_run` only (`botRunner/mcpAct.js`).
+      // The routed caller's session too, for `bot_run` (`botRunner/mcpAct.js`) and `run_routine` (`routineRunNow.js`).
       return toolSetArea(store, scope, rules, overrides, args, options.session);
     case "pair_device":
       return toolPairDevice(store, args);

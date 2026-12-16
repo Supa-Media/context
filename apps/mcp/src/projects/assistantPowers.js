@@ -7,6 +7,10 @@
  * - `obligations`: answer and close asks and review requests owed by the person;
  * - `routine`: one eligible vote on routine decisions under the policy file;
  * - `personal`: settle the person's personal approvals as their own ruling (opt-in).
+ * - `admin`: take the person's owner steps over MCP for them (Dev2, 2026-12-16: "anything should be able to be done
+ *   through the MCP"): publish the org chart's changes to the person's own assistant links, and test and switch how
+ *   the person's other bots run. Never for its own position or its own bot (`assistantAdmin.js`). Opt-in, never
+ *   implied by another power, and not a way into the person's position memory.
  * `positions` limits the powers to some of the person's positions; left out, all of them.
  *
  * Grant-down: `grantedBy` is a position. Held by the person, it may grant anything. Held by anyone else, it must
@@ -14,10 +18,12 @@
  * and it may never be the receiving position or held by the receiving bot: nobody widens what they can sign for a
  * human by granting to themselves. `mail`, `obligations` and `personal` have one home for each of the person's
  * positions: passing one on moves its home down to the receiver for the positions passed, and two unrelated
- * assistants holding it is refused. `routine` is a vote, so several assistants may hold it.
+ * assistants holding it is refused. `routine` is a vote and `admin` a set of owner steps, so several assistants may hold either.
  * Reserved calls never reach an assistant; that stays in the policy file.
  */
-export const POWERS = Object.freeze(["mail", "obligations", "routine", "personal"]);
+export const POWERS = Object.freeze(["mail", "obligations", "routine", "personal", "admin"]);
+/** The powers that act in the person's position (its mail, asks, votes, approvals and memory); `admin` is not one. */
+export const ACTING_POWERS = Object.freeze(["mail", "obligations", "routine", "personal"]);
 const ONE_HOME = new Set(["mail", "obligations", "personal"]);
 
 const named = (value) => typeof value === "string" && value.trim() !== "";

@@ -638,3 +638,5 @@ test/positionMemoryAcceptance.test.mjs
 test/positionMemorySave.test.mjs
 test/orgSim.test.mjs
 test/orgCoreHold.test.mjs
+test/assistantAdmin.test.mjs
+test/botUnbind.test.mjs
