@@ -29,7 +29,7 @@ function publishedSeat(stored, files, asked) {
 async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
-  const write = !["chart", "read", "simulate"].includes(action);
+  const write = !["chart", "read", "simulate", "owed"].includes(action);
   ensure(
     store.env?.CONTEXT_AUTHORITY_PREVIEW === "on" &&
       session.workspaceId &&
@@ -183,6 +183,15 @@ export async function authorityAction({ store, session, args }) {
     ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
+  // The unified inbox (SUPA-226): what this caller and the positions under theirs owe, and "On it" on one of theirs.
+  // The app's Owed tab calls this same action through `/files/project-authority`, so a person and an agent share it.
+  if (action === "owed" || action === "claim") {
+    ensure(principal.actors.length > 0 && (action === "owed" || typeof id === "string"));
+    const answer = await client.owed({ ...reader, actors: principal.actors, ...(action === "claim" ? { claim: id } : {}) });
+    ensure(answer?.served === true);
+    const { served: _served, ...rest } = answer;
+    return rest;
+  }
   if (action === "runner_reviews") {
     ensure(!principal.human && principal.actors.includes(args.bot));
     if (typeof client.hasDecisionReview === "function") {

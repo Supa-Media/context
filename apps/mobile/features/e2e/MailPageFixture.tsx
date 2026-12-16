@@ -12,6 +12,7 @@ import { openAsk, parseMail } from "@context/shared/src/mail.cjs";
 import { mailQueryOf } from "../console/mailPage/mailQuery";
 import { wantThread } from "../console/mailPage/MailRouteContext";
 import { COMMENT_NOTES, commentInboxAsk } from "./commentInboxFixture";
+import { owedInboxAsk } from "./owedInboxFixture";
 import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 
 /**
@@ -121,6 +122,7 @@ export function useMailFixture(at?: string): MailPageFixtureProps {
         },
       },
       ask: commentInboxAsk(),
+      owed: owedInboxAsk(),
     }),
     [at],
   );
