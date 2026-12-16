@@ -279,6 +279,16 @@ export const darkColors = {
 
   ink: "#100F0E",
   white: "#EDE8E0",
+  /**
+   * The one solid button: its fill, its label and its quiet disabled fill
+   * (UI guide, 3-components). Cream with ink on dark, Tex blue with paper on
+   * light; never the accent, which is for marks, not fills. Disabled is
+   * neutral in both themes, never a pale accent.
+   */
+  primaryFill: "#EDE8E0",
+  primaryLabel: "#1A1714",
+  primaryDisabledFill: "#2B2825",
+  primaryDisabledLabel: "#7E7A72",
 
   /** The near-black used for insets: code blocks, the map field, field values. */
   well: "#0A0908",
@@ -533,6 +543,16 @@ export const lightColors: Colors = {
 
   ink: "#FFFDF9",
   white: "#1A1714",
+  /**
+   * The one solid button: its fill, its label and its quiet disabled fill
+   * (UI guide, 3-components). Cream with ink on dark, Tex blue with paper on
+   * light; never the accent, which is for marks, not fills. Disabled is
+   * neutral in both themes, never a pale accent.
+   */
+  primaryFill: "#2A45CF",
+  primaryLabel: "#FFFDF9",
+  primaryDisabledFill: "#E6E1D7",
+  primaryDisabledLabel: "#8C857A",
 
   /**
    * The recessed grey used for insets: code blocks, the map field, field

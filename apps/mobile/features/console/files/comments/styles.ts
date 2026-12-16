@@ -30,6 +30,8 @@ export type CommentPalette = Pick<
   | "lineStrong"
   | "accent"
   | "accentDim"
+  | "primaryFill"
+  | "primaryLabel"
   | "chipFill"
   | "markTeam"
   | "critText"
@@ -40,8 +42,6 @@ export type CommentPalette = Pick<
    * ink on dark, because the accent is never a fill (UI guide, 3-components; the owner, 2026-12-08). Absent, the
    * accent and the surface, as before.
    */
-  primaryFill?: string;
-  primaryLabel?: string;
 };
 
 export function commentStyles(colors: CommentPalette, font: string | undefined): string {
@@ -154,7 +154,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet .cm-cmt-del { min-height: 32px; padding: 2px 6px; font-size: ${typeScale.ui}px; color: ${colors.muted}; }
 .cm-cmt-sheet .cm-cmt-confirm { font-size: ${typeScale.ui}px; }
 .cm-cmt-sheet .cm-cmt-resolve { border-color: ${colors.line}; }
-.cm-cmt-sheet .cm-cmt-primary { background: ${colors.primaryFill ?? colors.accent}; color: ${colors.primaryLabel ?? colors.surface}; font-weight: 600; }
+.cm-cmt-sheet .cm-cmt-primary { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; font-weight: 600; }
 .cm-cmt-sheet .cm-cmt-danger { background: ${colors.critText}; color: ${colors.surface}; font-weight: 600; }
 .cm-cmt-sheet .cm-cmt-close { min-height: 36px; padding: 2px 10px; font-size: ${typeScale.h2}px; line-height: 1; color: ${colors.muted}; }
 .cm-cmt-sheet .cm-cmt-input, .cm-cmt-sheet .cm-cmt-signin {
