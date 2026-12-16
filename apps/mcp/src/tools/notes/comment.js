@@ -89,7 +89,9 @@ function personHandle(name) {
 /** The short name of the bot card `asked` names among the connection's own person's bots, or null. */
 async function ownBotCard(store, asked) {
   try {
-    const cards = await botCards(store);
+    // `name` and `owners` let `botCards` read this person's card at its own path: a tool call's store has no
+    // `treeEntries` (orient's does), so without them nothing is listed and every `as` falls back to the person.
+    const cards = await botCards(store, { name: asked, owners: speakersOf(store) });
     const found = findBotCard(cards, mailName(asked), { speaker: speakersOf(store) });
     if (!found?.card) return null;
     const mine = new Set(speakersOf(store).map((handle) => handleOf(handle)));
