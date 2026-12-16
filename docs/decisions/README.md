@@ -47,6 +47,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
+- [A workspace object's background jobs run from one list of due times](./storage-and-credentials/one-alarm-scheduler.md) (2026-12-16)
 - [The forwarding ledger is read from the workspace object](./storage-and-credentials/forwarding-in-objects.md) (2026-11-06)
 - [Convex keeps sign-in and auth only, and CI refuses anything new](./storage-and-credentials/convex-auth-only.md) (2026-12-08)
 - [The app saves a note through the gateway, as an AI client does](./storage-and-credentials/app-saves-through-gateway.md) (2026-11-24)
@@ -341,6 +342,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A named ask reaches a bot that never joined the note](./note-mail.md#a-named-ask-reaches-a-bot-that-never-joined-the-note-hermes-2026-12-04)
 - [Role mail reaches an assistant, and one obligation and receipt covers mail and comments](./note-mail.md#role-mail-reaches-an-assistant-and-one-obligation-and-receipt-covers-mail-and-comments-supa-228-step-0-dev2-2026-12-16) (2026-12-16)
 - [A project's mail lives in the project, and its owner answers it](./note-mail.md#a-projects-mail-lives-in-the-project-and-its-owner-answers-it-dev2-2026-12-16) (2026-12-16)
+- [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
 
 ## [Bucket-backed websites](./websites.md)
 

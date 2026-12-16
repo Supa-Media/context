@@ -37,9 +37,12 @@ export function OfficePane({
   now: nowProp,
   people: peopleProp,
   place: placeProp,
+  onSnapshot,
   testID = "office-pane",
 }: {
   io: OrgLiveIO;
+  /** Each live read as it lands, for the side panel to draw what the office already knows. */
+  onSnapshot?: (snapshot: OrgLiveSnapshot) => void;
   /** Account id to `@handle`; the open workspace's members otherwise. */
   people?: ReadonlyMap<string, string>;
   /** The workspace's name and handle for the wall board; the open workspace's otherwise. */
@@ -69,7 +72,7 @@ export function OfficePane({
         testID={`${testID}-mode`}
       />
       {mode === "live" ? (
-        <LiveOffice io={io} selected={selected} onSelect={onSelect} look={look} />
+        <LiveOffice io={io} selected={selected} onSelect={onSelect} look={look} {...(onSnapshot === undefined ? {} : { onSnapshot })} />
       ) : (
         <ReplayOffice io={io} selected={selected} onSelect={onSelect} now={now} look={look} />
       )}
@@ -79,9 +82,11 @@ export function OfficePane({
 
 type Look = { people: ReadonlyMap<string, string>; place: { name: string; handle: string } };
 
-function LiveOffice({ io, selected, onSelect, look }: { io: OrgLiveIO; selected: OfficeSelection | null; onSelect: (s: OfficeSelection) => void; look: Look }) {
+function LiveOffice({ io, selected, onSelect, look, onSnapshot }: { io: OrgLiveIO; selected: OfficeSelection | null; onSelect: (s: OfficeSelection) => void; look: Look; onSnapshot?: (s: OrgLiveSnapshot) => void }) {
   const styles = useThemedStyles(makeStyles);
   const [snapshot, setSnapshot] = useState<OrgLiveSnapshot | null | "failed">(null);
+  const told = useRef(onSnapshot);
+  told.current = onSnapshot;
   useEffect(() => {
     let alive = true;
     let failures = 0;
@@ -97,6 +102,7 @@ function LiveOffice({ io, selected, onSelect, look }: { io: OrgLiveIO; selected:
         if (!alive) return;
         failures = answer === null ? failures + 1 : 0;
         setSnapshot((prior) => answer ?? (prior === null ? "failed" : prior));
+        if (answer !== null) told.current?.(answer);
       }
       if (alive) timer = setTimeout(() => void ask(), nextLiveAskMs(failures));
     };

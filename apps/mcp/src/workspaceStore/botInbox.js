@@ -31,7 +31,7 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
 import { logCheck } from "./botCheckLog.js";
 import { helperOfNote } from "./botMail.js";
-import { addBlockerColumns, blockAsk, blockerOf, positionBlocker, reopenSet } from "./askBlockers.js";
+import { addBlockerColumns, addTaskBlocks, blockAsk, blockTask, blockerOf, positionBlocker, reopenSet, taskBlocks } from "./askBlockers.js";
 
 const { mailJoinName } = areaBots;
 
@@ -201,6 +201,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
   const events = botEvents(sql, { now });
   addHandoverColumns(sql);
   addBlockerColumns(sql, "ws_bot_asks");
+  addTaskBlocks(sql);
   moveLegacyQueue(sql);
 
   /** The items `bot` has waiting in one note at or before `at`, before they are cleared: what the log records. */
@@ -356,9 +357,20 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
      * item; `legacy` on an ask kept before asks were per thread).
      */
     /** `bot` records a blocker on one of its asks, by the work key its check-in gave (`askBlockers.js`). */
-    block(bot, { workKey, on, until }, at = now()) {
+    block(bot, { workKey, task, version, on, until }, at = now()) {
       const name = mailJoinName(bot);
-      return name !== "" && blockAsk(sql, { bot: name, workKey, on, until, at });
+      if (name === "") return false;
+      // A project, step or decision has no ask row: its blocker is kept by task id and version.
+      if (workKey == null) return blockTask(sql, { bot: name, task, version, on, until, at });
+      if (blockAsk(sql, { bot: name, workKey, on, until, at })) return true;
+      // Role mail to a position a bot holds has no obligation of the bot's to carry a blocker: the task id and
+      // version the bot saw keep it instead, the same way as a project's (`orient/workList.js` `withTaskBlock`).
+      return task != null && blockTask(sql, { bot: name, task, version, on, until, at });
+    },
+    /** `bot`'s blockers on tasks that aren't asks (`askBlockers.js` `taskBlocks`). */
+    taskBlocks(bot, at = now()) {
+      const name = mailJoinName(bot);
+      return name === "" ? [] : taskBlocks(sql, name, at);
     },
     check(bot, sees = () => true, at = now(), work = false) {
       const name = mailJoinName(bot);

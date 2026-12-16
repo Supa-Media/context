@@ -118,3 +118,49 @@ test("the gateway finds the ask behind a task only at the version the bot saw, a
   const [stepTask] = await tasks([step]);
   assert.equal(await taskItem("builder", [step], stepTask.id, stepTask.version), null);
 });
+
+// A project, lifecycle step or decision has no ask row: its blocker is kept by task id and version (Dev2, 2026-12-16:
+// Workhorse's first run on the new code filed 26 project and step blockers, all "not saved").
+test("a blocker on a project is kept by task id and version, and reads as waiting until the project changes", async () => {
+  const w = world();
+  const project = { note: "projects/plan.md", role: "builder", status: "build", priority: "p1" };
+  const list = async (blocks = []) => JSON.parse((await workList("builder", { items: [], projects: [project], cursor: 1, ...(blocks.length ? { taskBlocks: blocks } : {}) }, { managed: true })).content[0].text);
+  const before = await list();
+  const [task] = before.tasks;
+  assert.equal(task.disposition, "review");
+  assert.equal(w.inbox.block("builder", { task: task.id, version: task.version, on: "Design lead", until: NOW + 2 * HOUR }, NOW), true);
+  const blocks = w.inbox.taskBlocks("builder", NOW + 1);
+  assert.deepEqual(blocks, [{ task: task.id, version: task.version, owner: "Design lead", due: NOW + 2 * HOUR }]);
+  const after = await list(blocks);
+  assert.equal(after.tasks[0].disposition, "waiting");
+  assert.equal(after.tasks[0].blocker.owner, "Design lead");
+  assert.equal(after.tasks[0].version, task.version, "the claim key doesn't move");
+  assert.notEqual(after.snapshot, before.snapshot, "an unchanged-snapshot reply can't hide the blocker");
+  // The project moved on: a new version opens it again.
+  project.status = "qa";
+  assert.equal((await list(blocks)).tasks[0].disposition, "review");
+  // And the blocker lapses by itself.
+  assert.deepEqual(w.inbox.taskBlocks("builder", NOW + 2 * HOUR), []);
+});
+
+test("a task blocker needs a fingerprint id and version, an owner and a future until", () => {
+  const w = world();
+  const id = "a".repeat(24);
+  assert.equal(w.inbox.block("builder", { task: "projects/plan.md", version: id, on: "Lead", until: NOW + HOUR }, NOW), false);
+  assert.equal(w.inbox.block("builder", { task: id, version: id, on: "", until: NOW + HOUR }, NOW), false);
+  assert.equal(w.inbox.block("builder", { task: id, version: id, on: "Lead", until: NOW - 1 }, NOW), false);
+  assert.equal(w.inbox.block("builder", { task: id, version: id, on: "Lead", until: NOW + 3 * MAX_BLOCK_MS }, NOW), true);
+  assert.equal(w.inbox.taskBlocks("builder", NOW)[0].due, NOW + MAX_BLOCK_MS);
+  assert.deepEqual(w.inbox.taskBlocks("someone-else", NOW), []);
+});
+
+test("role mail with no obligation of the bot's keeps its blocker by task id and version", async () => {
+  const w = world();
+  const id = "b".repeat(24);
+  const version = "c".repeat(24);
+  const workKey = ["position", "pos-9", "n-1", "t_b"];
+  // No obligation names this bot for that thread, so the ask itself can't hold it.
+  assert.equal(w.inbox.block("builder", { workKey, on: "Lead", until: NOW + HOUR }, NOW), false);
+  assert.equal(w.inbox.block("builder", { workKey, task: id, version, on: "Lead", until: NOW + HOUR }, NOW), true);
+  assert.deepEqual(w.inbox.taskBlocks("builder", NOW), [{ task: id, version, owner: "Lead", due: NOW + HOUR }]);
+});

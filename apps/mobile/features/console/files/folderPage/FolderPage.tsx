@@ -151,6 +151,7 @@ export function FolderPage({
   files,
   listings,
   onRanks,
+  bare = false,
 }: {
   folder: string;
   /** The listing as `FolderView` draws it: placeholder dropped, in the tree's order. */
@@ -184,6 +185,8 @@ export function FolderPage({
   listings?: RowNesting;
   /** With the Projects redesign on, the ranks the List sorts its rows by (`rankOrder.ts`); null when it draws the tree's order. */
   onRanks?: (ranks: ReadonlyMap<string, number> | null) => void;
+  /** A bot's folder drawn as its panel alone, with no head: the office's side panel (`orgPage/OrgBotPanel.tsx`). */
+  bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const loaded = useFolderNotes(host, folder);
@@ -628,6 +631,36 @@ export function FolderPage({
   const phonePanelOpen = listPanel !== null;
   const headBoard = wideBoard !== null && beside === null && allTasks.length > 0;
 
+  const areasNode = (
+    <AreasView
+      folder={botsHere ? areasFolderNow() : folder}
+      root={areasFolderNow()}
+      rootName={workspaceName}
+      notes={(botsHere ? botsNotes : notes) ?? NO_NOTES}
+      view={view === "chart" || view === "bots" ? view : "list"}
+      {...(botsShelf?.bot == null ? {} : { bot: botsShelf.bot })}
+      compact={compact}
+      canEdit={loaded.canEdit}
+      faceOf={(owner) => faceFor({ faceOf, owners }, owner ?? undefined)}
+      label={label}
+      isAgent={agents.isAgent}
+      people={searchOwners}
+      agents={agentList}
+      {...(agents.addAgent === null ? {} : { addAgent: agents.addAgent })}
+      {...(workspaceHandle === undefined ? {} : { workspace: workspaceHandle })}
+      chooseMany={loaded.chooseMany}
+      onSelect={onSelect}
+      {...(host?.source.readBody === undefined ? {} : { readBody: host.source.readBody })}
+      {...(host === undefined ? {} : { host })}
+      {...(listings === undefined ? {} : { listings })}
+      // In the right panel an area shows at any pointer width; drawn beside the list, only where it fits.
+      // On a phone, in place of the list.
+      {...(phoneAreas || (inAside ? !compact : panel.fits) ? { onPanel: setAreaPanel } : {})}
+    />
+  );
+  // The office's side panel draws a bot's own panel and nothing else (Dev2, Dec 16: "use the same panel as the bots page").
+  if (bare) return seats ? areasNode : <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />;
+
   return (
     <>
       {phonePanelOpen ? null : (
@@ -733,31 +766,7 @@ export function FolderPage({
           {phonePanel === null ? null : <View testID="areas-phone-panel">{phonePanel}</View>}
           {/* Kept mounted under the phone's panel: the list holds which area it shows. */}
           <View style={phonePanel !== null ? styles.hidden : wideAreas === null || beside !== null ? undefined : [styles.wide, { width: wideAreas }]}>
-          <AreasView
-            folder={botsHere ? areasFolderNow() : folder}
-            root={areasFolderNow()}
-            rootName={workspaceName}
-            notes={(botsHere ? botsNotes : notes) ?? NO_NOTES}
-            view={view === "chart" || view === "bots" ? view : "list"}
-            {...(botsShelf?.bot == null ? {} : { bot: botsShelf.bot })}
-            compact={compact}
-            canEdit={loaded.canEdit}
-            faceOf={(owner) => faceFor({ faceOf, owners }, owner ?? undefined)}
-            label={label}
-            isAgent={agents.isAgent}
-            people={searchOwners}
-            agents={agentList}
-            {...(agents.addAgent === null ? {} : { addAgent: agents.addAgent })}
-            {...(workspaceHandle === undefined ? {} : { workspace: workspaceHandle })}
-            chooseMany={loaded.chooseMany}
-            onSelect={onSelect}
-            {...(host?.source.readBody === undefined ? {} : { readBody: host.source.readBody })}
-            {...(host === undefined ? {} : { host })}
-            {...(listings === undefined ? {} : { listings })}
-            // In the right panel an area shows at any pointer width; drawn beside the list, only where it fits.
-            // On a phone, in place of the list.
-            {...(phoneAreas || (inAside ? !compact : panel.fits) ? { onPanel: setAreaPanel } : {})}
-          />
+          {areasNode}
           </View>
           </>
         ) : view === "list" ? (

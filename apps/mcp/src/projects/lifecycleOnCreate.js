@@ -345,3 +345,6 @@ export async function newProjectLines(store, path, { scope, rules, overrides, ti
   }
   return lines;
 }
+
+// The evidence a lifecycle step needs to move (`lifecycleEvidence.js`), next to where the sheet is made.
+export { lifecycleEvidenceProblem } from "./lifecycleEvidence.js";

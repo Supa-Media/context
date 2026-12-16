@@ -26,6 +26,8 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
+import { depthOf, withinDepth } from "../workspaceStore/manifest.js";
+import { isEncryptedNote } from "../encryption/format.js";
 
 export const FOLDER_NOTES_PATH = "/files/folder-notes";
 
@@ -46,9 +48,44 @@ export function propsAsking(store) {
   return store?.batchReads === true ? { perAsk: PROPS_ASK_PATHS, inFlight: 1 } : { perAsk: PROPS_PER_ASK, inFlight: PROPS_CONCURRENCY };
 }
 
+/** A lifecycle sheet a level listing carries is at most this long; a longer one is left for the app to read. */
+const SHEET_MAX_CHARS = 64 * 1024;
+/** Sheet reads in flight at once. */
+const SHEETS_IN_FLIGHT = 8;
+
+/** A project's lifecycle sheet (`lifecycle.csv`, or a single-note project's `<name>.lifecycle.csv`). */
+export function isLifecycleSheet(path) {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  return name === "lifecycle.csv" || name.endsWith(".lifecycle.csv");
+}
+
+/**
+ * The lifecycle sheets of a level listing, with their words: a sheet is kept in the workspace's files bucket, not its
+ * object, so each Projects row once read its own through the control plane, about 3.4 seconds apiece on @supa
+ * (Dev2, 2026-12-16: "I feel like should be able to just do one bulk read operation"). Read here, in the same answer
+ * as the notes. Every sheet listed is named: with its words, or `unread` where it could not be read here (too long,
+ * sealed, a read that failed), and the app reads that one as before. A sheet not named is not there.
+ */
+async function lifecycleSheets(store, entries) {
+  if (entries.length === 0) return [];
+  if (typeof store?.get !== "function") return entries.map((entry) => ({ path: entry.path, unread: true }));
+  return await inBatches(entries, SHEETS_IN_FLIGHT, async (entry) => {
+    const unread = { path: entry.path, unread: true };
+    try {
+      const found = await store.get(entry.path);
+      if (found === null || typeof found?.text !== "function") return unread;
+      const text = await found.text();
+      if (typeof text !== "string" || text.length > SHEET_MAX_CHARS || isEncryptedNote(text)) return unread;
+      return { path: entry.path, text };
+    } catch {
+      return unread;
+    }
+  });
+}
+
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
-const FIELDS = new Set(["folder", "subfolders", "cursor"]);
+const FIELDS = new Set(["folder", "subfolders", "cursor", "depth"]);
 
 const notServed = () => json({ error: "not_object" }, 409);
 
@@ -74,10 +111,11 @@ function folderOf(raw) {
   return folder;
 }
 
-function inFolder(path, prefix, subfolders) {
+function inFolder(path, prefix, subfolders, depth) {
   if (!path.startsWith(prefix) || !path.endsWith(".md")) return false;
   const rest = path.slice(prefix.length);
   if (rest.split("/").some((segment) => segment.startsWith("."))) return false;
+  if (depth !== null) return withinDepth(rest, depth);
   return subfolders || !rest.includes("/");
 }
 
@@ -100,6 +138,11 @@ export async function handleFolderNotes(request, store, session) {
   const cursor = body.cursor === undefined || body.cursor === null ? null : body.cursor;
   if (cursor !== null && (typeof cursor !== "string" || cursor.length > MAX_PATH || cursor.includes("\0"))) return json({ error: "invalid_request" }, 400);
   const subfolders = body.subfolders === true;
+  // `depth`: only the levels a folder page draws (`manifest.js` `withinDepth`), its subfolders' front notes included.
+  const depth = depthOf(body.depth);
+  if (depth === undefined) return json({ error: "invalid_request" }, 400);
+  // The object lists only what this answer keeps: one level for a folder without its subfolders, never the subtree.
+  const listDepth = depth ?? (subfolders ? null : 1);
 
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.rows?.manifest !== "function" || typeof reader.client.facts !== "function") return notServed();
@@ -107,7 +150,7 @@ export async function handleFolderNotes(request, store, session) {
 
   const [privacy, listing] = await Promise.all([
     loadPrivacyState(store),
-    client.rows.manifest({ folder, ...(cursor === null ? {} : { cursor }), ...judged }).catch(() => null),
+    client.rows.manifest({ folder, ...(cursor === null ? {} : { cursor }), ...(listDepth === null ? {} : { depth: listDepth }), ...judged }).catch(() => null),
   ]);
   if (privacy.error) return json({ error: "unavailable" }, 503);
   if (listing === null) return json({ error: "unavailable" }, 503);
@@ -122,7 +165,7 @@ export async function handleFolderNotes(request, store, session) {
   const next = !more ? null : listing.entries.length > FOLDER_PAGE_NOTES ? page[page.length - 1].path : listing.cursor;
   const visible = page.filter(
     (entry) =>
-      entry && typeof entry.path === "string" && inFolder(entry.path, prefix, subfolders) && canSee(entry.path, session.scope, rules, overrides, names),
+      entry && typeof entry.path === "string" && inFolder(entry.path, prefix, subfolders, depth) && canSee(entry.path, session.scope, rules, overrides, names),
   );
 
   const paths = visible.map((entry) => entry.path);
@@ -159,5 +202,19 @@ export async function handleFolderNotes(request, store, session) {
       props: row.props,
     });
   }
-  return json({ kind: "folderNotes", available: true, notes, cursor: next, missing, fill: false });
+  // A level listing (a folder page) also carries its lifecycle sheets' words, judged as its notes are.
+  const sheetEntries =
+    depth === null
+      ? []
+      : page.filter(
+          (entry) =>
+            entry &&
+            typeof entry.path === "string" &&
+            entry.path.startsWith(prefix) &&
+            isLifecycleSheet(entry.path) &&
+            withinDepth(entry.path.slice(prefix.length), depth) &&
+            canSee(entry.path, session.scope, rules, overrides, names),
+        );
+  const sheets = await lifecycleSheets(store, sheetEntries);
+  return json({ kind: "folderNotes", available: true, notes, cursor: next, missing, fill: false, ...(depth === null ? {} : { sheets }) });
 }

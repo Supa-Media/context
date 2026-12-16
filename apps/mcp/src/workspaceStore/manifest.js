@@ -20,9 +20,31 @@
 import { compareKeys } from "../tree/served.js";
 import { effectiveVisibility, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { folderPathOf, folderVisibleAtScope } from "./listing.js";
+import { FRONT_NOTES } from "../lists/grammar.js";
 
 /** Entries one answer carries: the tree's own page (`GATEWAY_PAGE_ENTRIES`). */
 export const MANIFEST_PAGE_ENTRIES = 10_000;
+
+/** The deepest a level listing goes (`depth`): a folder page draws its children and their children, never more. */
+export const MAX_DEPTH = 3;
+
+/**
+ * Whether `rest` (a path below the listed folder) is within `depth` levels of it: a file directly in it is level 1.
+ * One more level is kept for front notes alone (`about.md` and the rest), so a subfolder at the last level is still
+ * described by its own front matter. `null` keeps everything, the whole subtree.
+ */
+export function withinDepth(rest, depth) {
+  if (depth === null) return true;
+  const segments = rest.split("/").length;
+  if (segments <= depth) return true;
+  return segments === depth + 1 && FRONT_NOTES.includes(rest.slice(rest.lastIndexOf("/") + 1));
+}
+
+/** `fields.depth` as a whole number from 1 to `MAX_DEPTH`, `null` for none, `undefined` for one this listing refuses. */
+export function depthOf(raw) {
+  if (raw === undefined || raw === null) return null;
+  return Number.isInteger(raw) && raw >= 1 && raw <= MAX_DEPTH ? raw : undefined;
+}
 
 /** A cursor is one path the reader was given. */
 function cursorOf(raw) {
@@ -32,16 +54,18 @@ function cursorOf(raw) {
 }
 
 /**
- * One page of the keys the reader may see under `fields.folder`.
+ * One page of the keys the reader may see under `fields.folder`: the whole subtree, or with `fields.depth` only the
+ * levels a folder page draws (`withinDepth`), judged only for those, so a page of one folder never judges the rest.
  *
  * @param {ReturnType<import("./rows.js").workspaceRows>} rows
- * @param {{folder?: string, cursor?: string, limit?: number}} fields
+ * @param {{folder?: string, cursor?: string, limit?: number, depth?: number}} fields
  * @param {{clearance: {scope: "private"|"team", names: ReadonlySet<string>}|null, parsed: {rules: object[], overrides: Map<string, string>}|null, sees: (row: object|null) => boolean}} judge
  */
 export function manifestPage(rows, fields, judge) {
   const folder = folderPathOf(fields?.folder ?? "");
   const cursor = cursorOf(fields?.cursor);
-  if (folder === null || !cursor.ok || judge.clearance === null || judge.parsed === null) return { served: false };
+  const depth = depthOf(fields?.depth);
+  if (folder === null || !cursor.ok || depth === undefined || judge.clearance === null || judge.parsed === null) return { served: false };
   const { rules, overrides } = judge.parsed;
   const prefix = folder === "" ? "" : `${folder}/`;
   const limit = Math.max(1, Math.min(MANIFEST_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : MANIFEST_PAGE_ENTRIES));
@@ -49,7 +73,7 @@ export function manifestPage(rows, fields, judge) {
   const under = rows.filesUnder(prefix, cursor.value);
   if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, entries: [], cursor: null };
   const visible = under
-    .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && judge.sees(row))
+    .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && withinDepth(row.path.slice(prefix.length), depth) && judge.sees(row))
     .sort((a, b) => compareKeys(a.path, b.path));
   const page = visible.slice(0, limit);
   return {

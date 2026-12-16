@@ -363,15 +363,23 @@ function organizationData(visible: boolean) {
 }
 
 test.each<[number, string]>([[390, "browse-scroll"], [1440, "document-scroll"]])(
-  "the real Organization folder opens its chart in the page scroller at %s and can show its own files",
+  "the real Organization folder opens the office in the page scroller at %s, then its positions and its own files",
   (width, scrollerID) => {
     const container = mount(createElement(BrowsePane, { data: organizationData(true) }), width);
+    // Dev2, Dec 16, 2026: the organization folder opens the org, office first.
+    expect(container.querySelector(`[data-testid="${scrollerID}"] [data-testid="organization-browser-page"]`)).not.toBeNull();
+    expect(container.querySelector('[role="tab"][aria-label="Office"]')?.getAttribute("aria-selected")).toBe("true");
+    const positions = container.querySelector<HTMLElement>('[role="tab"][aria-label="Positions"]');
+    expect(positions).not.toBeNull();
+    act(() => positions?.click());
     expect(container.querySelector(`[data-testid="${scrollerID}"] [data-testid="last-chart-row"]`)).not.toBeNull();
     expect(container.textContent).not.toContain("file.md");
     const files = container.querySelector<HTMLElement>('[role="tab"][aria-label="Files"]');
     expect(files).not.toBeNull();
     const heading = container.querySelector('[role="heading"][aria-level="1"]');
-    expect(files!.compareDocumentPosition(heading!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The switch sits on the org page's own head, after its one title (the office's layout).
+    expect(container.querySelectorAll('[role="heading"][aria-level="1"]')).toHaveLength(1);
+    expect(files!.compareDocumentPosition(heading!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     act(() => files?.click());
     expect(container.querySelector('[data-testid="last-chart-row"]')).toBeNull();
     expect(container.querySelector('[aria-label="file"]')).not.toBeNull();
