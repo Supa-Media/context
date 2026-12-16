@@ -6,6 +6,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { radii, space } from "../../design/tokens";
 import { positionName, type Position } from "../settings/organization/projectAuthority";
 import { holderOf, orgBlocks, seatLabel, type OrgBlock } from "./orgTree";
+import { usePeopleNames } from "./peopleNames";
 
 /** How far each level under a column's head steps in, as the mockup's 16. */
 const STEP = space.x4;
@@ -97,13 +98,14 @@ function SeatBox({
   onSeat?: (position: Position) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const holder = holderOf(position);
+  const people = usePeopleNames();
+  const holder = holderOf(position, people);
   return (
     <Pressable
       onPress={onSeat === undefined ? undefined : () => onSeat(position)}
       disabled={onSeat === undefined}
       accessibilityRole="button"
-      accessibilityLabel={seatLabel(position)}
+      accessibilityLabel={seatLabel(position, people)}
       aria-selected={selected}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [
         styles.seat,

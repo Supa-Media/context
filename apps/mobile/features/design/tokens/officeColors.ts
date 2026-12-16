@@ -1,81 +1,109 @@
 /**
- * The office's own drawing (`features/console/office`): the walls, floor,
- * furniture and figures of the isometric office that shows the organization
- * live. It is a picture of a place, not interface, so it keeps one light
- * palette in both schemes, the way `appSurface` keeps a picture of the
- * application dark on a light page. Everything the reader operates or reads
- * on it (names, status marks, load meters, focus) still comes from the
- * palette through `useColors()`.
- *
- * Warmed to Paper (the mockup's saturated floors and wood, taken down to the
- * paper and ink of the UI guide, section 1): the floors are washes of the
- * paper ground, the wood is pale, and the only strong colours are the status
- * meanings, which are not drawn from here. Dark mode for the office is
- * Urkel's call; until then this is the light office in both.
+ * The pixel office's palette, as the approved mockup draws it (Dev2's Supa HQ mockup, Dec 16, 2026: "make sure it
+ * looks like the mock"). The web office paints the mockup's canvas art with these, value for value: the wall boards,
+ * the zone floors, the wood, the sprites. Everything the reader operates on it (tags, meters, focus) uses the
+ * mockup's Paper ink below, the same values the palette's light scheme names.
  */
-export const officeColors = {
-  /** The board the office sits on, behind the room. */
-  board: "#F7F4ED",
-  wallLeft: "#ECE5D7",
-  wallBack: "#E3DBCA",
-  wallTop: "#B9AE98",
-  window: "#D7E4EA",
-  windowFrame: "#E3DBCA",
-  /** The board behind the priorities on the back wall: a darker paper, not a blackboard. */
-  boardWall: "#CFC5B0",
-  plinthLeft: "#CFC4AF",
-  plinthRight: "#C2B7A1",
-  floor: {
-    exec: "#E9E2D3",
-    meet: "#E4E1D8",
-    brk: "#EDE2CE",
-    hall: "#F2EDE3",
-    eng: "#E2E5DA",
-    product: "#EEE3D8",
-    ops: "#E8E5D3",
-  },
-  /** The faint check every second floor tile carries. */
-  tileShade: "rgba(26,23,20,0.035)",
-  /** A floor's name, written on the floor. */
-  floorWords: "rgba(26,23,20,0.38)",
-  glass: "rgba(176,206,220,0.30)",
-  glassTop: "#CBD6DA",
-  divider: "#DDD4C3",
-  deskTop: "#DCC4A0",
-  deskLeft: "#C7AB80",
-  deskRight: "#B39669",
-  /** A desk whose holder is offline: the same desk, in shadow. */
-  deskDarkTop: "#6E665B",
-  deskDarkLeft: "#5A534A",
-  deskDarkRight: "#4C463F",
-  screenOn: "#A9CFE3",
-  screenOff: "#4A443C",
-  screenBody: "#3A3630",
-  chair: "#8F8779",
-  table: "#B8916C",
-  tableSide: "#9E7A57",
-  counter: "#E3DCCD",
-  counterSide: "#CFC6B4",
-  machine: "#4A443C",
-  sofa: "#8FA898",
-  sofaSide: "#7A9384",
-  pot: "#B07E5E",
-  leaf: "#7FA478",
-  leafLight: "#98BA8F",
-  shadow: "rgba(26,23,20,0.16)",
-  legs: "#4A443C",
-  eye: "#1A1714",
-  /** A bot's face plate and its eyes, lit while it is online. */
-  botFace: "#2B2825",
-  botEyeOn: "#BFE6DA",
-  botEyeOff: "#7A7264",
-  envelope: "#FFFDF9",
-  envelopeLine: "#B9AB8F",
-  envelopeEdge: "rgba(26,23,20,0.25)",
-  mailPath: "rgba(26,23,20,0.22)",
-  /** Muted clothes and bot shells; each holder gets one from its handle, so it keeps one look. */
-  shirts: ["#7C8DB5", "#A7836B", "#7E9C86", "#B08A9E", "#8C8C7A", "#6F8FA0"],
-  skins: ["#E8C4A2", "#C99A74", "#9C6B4A", "#F1D3B8", "#7A5038"],
-  hair: ["#3A2C22", "#5B4030", "#1F1A16", "#8A6A48"],
-  shells: ["#9AA7C9", "#B7A48C", "#A3BBA8", "#C2A3B3", "#A9A99A"],
+export const officeArt = {
+  page: "#F7F4ED",
+  wallLeft: "#e4ddcd",
+  wallBack: "#d3cab7",
+  wallTop: "#8a7f6a",
+  window: "#8fc6e6",
+  board: "#2B2825",
+  boardTitle: "#fff8ec",
+  boardSub: "#8A9BF2",
+  priorities: "#3E5A48",
+  prioritiesInk: "#d8f0dc",
+  coffeeInk: "#f2e6cf",
+  plinthFront: "#b8ad98",
+  plinthSide: "#a39885",
+  floor: { exec: "#9a90a8", meet: "#8796a6", brk: "#b39470", hall: "#d6cfc1", eng: "#8ea69a", pg: "#b8978a", ops: "#a3a88a" },
+  floorWords: "rgba(255,253,249,.7)",
+  glass: "rgba(170,215,235,.28)",
+  glassTop: "#c9d6dd",
+  divider: "#d8d0c0",
+  chair: "#3a4058",
+  desk: "#c9a46a",
+  deskLeft: "#a5834f",
+  deskRight: "#8d6e40",
+  screen: "#2a2d3a",
+  screenSide: "#161825",
+  glowOn: "#7fdcff",
+  glowOff: "#55606e",
+  glowDark: "#2a2e3b",
+  paperA: "#ffe08a",
+  paperB: "#ffcf4a",
+  workBar: "#5FA36F",
+  table: "#7a5236",
+  seat: "#2b3a52",
+  counter: "#d9d3c4",
+  machine: "#3a3a3a",
+  machineLeft: "#555555",
+  machineRight: "#2a2a2a",
+  steam: "rgba(255,255,255,.6)",
+  sofa: "#4a8a7a",
+  sofaBack: "#3f7a6b",
+  coffeeTable: "#b88a56",
+  pot: "#9a5b3a",
+  leaves: ["#3f9a4f", "#4fb35f", "#62c872"],
+  rack: "#2b2f3a",
+  rackOn: "#5fe08f",
+  rackOff: "#1b3a26",
+  sorter: "#6d7a8c",
+  shadow: "rgba(0,0,0,.25)",
+  legs: "#2a2f45",
+  eyes: "#1a1410",
+  botLimbs: "#3a3f52",
+  botFace: "#1a1d29",
+  botEyeOn: "#7ff5e0",
+  botEyeOff: "#556666",
+  antennaOn: "#ff5a5f",
+  paused: "#7d8190",
+  tex: "#2A45CF",
+  texDark: "#1F2E8A",
+  texScreen: "#fff8ec",
+  texDot: "#AEB8EE",
+  envelope: "#fff8ec",
+  envelopeLine: "#b9ab8f",
+  envelopeSeal: "#e05050",
+  check: "#3E7A4E",
+  /** Tags and meters: the mockup's Paper ink. */
+  tag: "rgba(255,253,249,.94)",
+  tagEdge: "rgba(26,23,20,0.12)",
+  tagHot: "rgba(178,58,43,0.45)",
+  ink: "#1A1714",
+  inkSoft: "#4A443C",
+  inkMuted: "#635C52",
+  swipe: "#F7B3A8",
+  amber: "#C27C0E",
+  green: "#3E7A4E",
+  unknown: "#B8B0A3",
+  hot: "#962E21",
+  bubble: "#FFFDF9",
+  bubbleShade: "rgba(26,23,20,.12)",
+  /** Bot shells and people's clothes, skin and hair; each holder keeps one look, picked from its handle. */
+  shells: ["#d9dde6", "#5a7cff", "#d94a4a", "#b07a44", "#f08a3c", "#f2c14e", "#3a3d48", "#e8743b", "#9b6bd6", "#4fb3e8", "#e86fa6", "#7fcf6a", "#d6b46b", "#d8c25a", "#3fae7a", "#ff7eb6", "#8fa3b8"],
+  shirts: ["#3b6fd8", "#3a9a6a", "#c0438a", "#d9822b", "#6b4fd6"],
+  skins: ["#8d5a3b", "#c68a5c", "#7a4a2e", "#e0b089", "#5c3a24"],
+  hair: ["#1b1410", "#3a2618", "#20150f", "#5a3a22"],
 } as const;
+
+/** An art colour lightened (f > 0) or darkened (f < 0), as the mockup's `shade`: its box sides and floor checks. */
+export function shadeArt(hex: string, f: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16;
+  let g = (n >> 8) & 255;
+  let b = n & 255;
+  const t = f < 0 ? 0 : 255;
+  const a = Math.abs(f);
+  r = Math.round(r + (t - r) * a);
+  g = Math.round(g + (t - g) * a);
+  b = Math.round(b + (t - b) * a);
+  return `rgb(${r},${g},${b})`;
+}
+
+/** The night over the office, at `alpha` (0 by day, 0.3 at night). */
+export function nightWash(alpha: number): string {
+  return `rgba(26,23,40,${alpha.toFixed(3)})`;
+}

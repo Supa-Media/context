@@ -32,7 +32,7 @@ import { seatOf } from "./positionMail.js";
 import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
 
-const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf } = presence;
+const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
 
 /** A bot that is online, owes nothing and did nothing of its own for this long is idle. */
@@ -55,6 +55,23 @@ const ACTIVITY_EVENTS = ["read", "answered", "closed"];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
+/**
+ * A bot Context wakes by webhook keeps no check-in cadence: it is there when mail reaches it (Dev2, 2026-12-16: Grok
+ * Bot read offline an hour after its last check-in). Like a bot Context runs (`botPresence.cjs` `presenceOf`), it is
+ * offline only when mail waited unread this many minutes plus a run's grace.
+ */
+export const WEBHOOK_BATCH_MINUTES = 30;
+const wokenByWebhook = (props) => botRuntime(props, typeof props?.reach === "string" ? props.reach : "") === "webhook" && managedBatchOf(props) === null;
+/** The batch window `presenceOf` judges a card by: its own when Context runs it, the webhook window when woken by one. */
+const batchOf = (props) => managedBatchOf(props) ?? (wokenByWebhook(props) ? WEBHOOK_BATCH_MINUTES : null);
+/** The card's display name (`holder:`, "Grok Bot"), or null. */
+const cardName = (props) => (typeof props?.holder === "string" && props.holder.trim() !== "" ? props.holder.trim() : null);
+/**
+ * The seat a handle holds: its first in chart order, so mail to a bot holding two seats still lands on its desk; the
+ * office draws one figure per holder.
+ */
+const firstSeat = (seats, handle) => (typeof handle === "string" && handle !== "" ? seats.find((seat) => seat.actor && seat.actor === handle)?.id ?? null : null);
+const seatsOf = (seats, handle) => seats.filter((seat) => seat.actor && seat.actor === handle).map((seat) => seat.id);
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
 
 function publishedChart(sql) {
@@ -67,6 +84,18 @@ function publishedChart(sql) {
     record = {};
   }
   return { version: row?.version ?? null, seats: Array.isArray(record.mailSeats) ? record.mailSeats : [] };
+}
+
+/** A seat's holder: handle, kind, a bot's status and its card's name when this reader may open the card. */
+function holderOf(seat, statusOf, nameOf) {
+  if (!seat.actor) return null;
+  const bot = seat.kind === "bot";
+  return {
+    handle: seat.actor,
+    kind: bot ? "bot" : "human",
+    ...(bot && nameOf.has(seat.actor) ? { name: nameOf.get(seat.actor) } : {}),
+    ...(bot && statusOf.has(seat.actor) ? { status: statusOf.get(seat.actor) } : {}),
+  };
 }
 
 /** `isWorking(row, now)` from `obligations.js` when it has one, else nothing is being worked on. */
@@ -90,11 +119,7 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
   };
   const { version, seats } = publishedChart(sql);
   const positionOf = (name) => (typeof name === "string" && name !== "" ? seatOf(seats, name)?.id ?? null : null);
-  // A handle holds a position when exactly one seat names it, as `fromPositionOf` reads a sender.
-  const heldBy = (handle) => {
-    const held = seats.filter((seat) => seat.actor && seat.actor === handle);
-    return held.length === 1 ? held[0].id : null;
-  };
+  const heldBy = (handle) => firstSeat(seats, handle);
 
   // Obligations, per position, in notes this reader may read.
   const owed = new Map();
@@ -140,17 +165,19 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
     seen.add(handle);
     const waiting = inboxOf.get(handle);
     const count = Number(waiting?.count ?? 0);
-    const found = presenceOf({ props: card.props ?? {}, checkedAt: checkedAt.get(handle) ?? null, now, unreadSince: waiting?.unreadSince ?? null });
+    const found = presenceOf({ props: card.props ?? {}, checkedAt: checkedAt.get(handle) ?? null, now, unreadSince: waiting?.unreadSince ?? null, managedBatch: batchOf(card.props ?? {}) });
     const lastActivityAt = activityAt.get(handle) ?? null;
     const quiet = lastActivityAt === null || now - lastActivityAt >= IDLE_AFTER_MS;
     const status = found.state === "online" && count === 0 && (handledOpen.get(handle) ?? 0) === 0 && quiet ? "idle" : found.state;
-    bots.push({ handle, position: heldBy(handle), status, lastCheckAt: found.lastAt ?? null, lastActivityAt, owed: count });
+    const name = cardName(card.props);
+    bots.push({ handle, ...(name ? { name } : {}), position: heldBy(handle), positions: seatsOf(seats, handle), status, lastCheckAt: found.lastAt ?? null, lastActivityAt, owed: count });
   }
   bots.sort((a, b) => (a.handle < b.handle ? -1 : a.handle > b.handle ? 1 : 0));
   const statusOf = new Map(bots.map((bot) => [bot.handle, bot.status]));
+  const nameOf = new Map(bots.filter((bot) => bot.name).map((bot) => [bot.handle, bot.name]));
 
   const positions = seats.map((seat) => {
-    const holder = seat.actor ? { handle: seat.actor, kind: seat.kind === "bot" ? "bot" : "human", ...(seat.kind === "bot" && statusOf.has(seat.actor) ? { status: statusOf.get(seat.actor) } : {}) } : null;
+    const holder = holderOf(seat, statusOf, nameOf);
     return {
       id: seat.id,
       title: typeof seat.title === "string" && seat.title !== "" ? seat.title : null,
@@ -216,10 +243,7 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
   };
   const { version, seats } = publishedChart(sql);
   const positionOf = (name) => (typeof name === "string" && name !== "" ? seatOf(seats, name)?.id ?? null : null);
-  const heldBy = (handle) => {
-    const held = seats.filter((seat) => seat.actor && seat.actor === handle);
-    return held.length === 1 ? held[0].id : null;
-  };
+  const heldBy = (handle) => firstSeat(seats, handle);
   const events = [];
   const owed = new Map();
   const handledOpen = new Map();
@@ -269,15 +293,18 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
     if (typeof handle !== "string" || handle === "" || shown.has(handle)) continue;
     shown.add(handle);
     const props = card.props ?? {};
-    const found = presenceOf({ props, checkedAt: lastCheck.get(handle) ?? null, now: from });
+    const batch = batchOf(props);
+    const found = presenceOf({ props, checkedAt: lastCheck.get(handle) ?? null, now: from, managedBatch: batch });
     const lastActivityAt = lastAct.get(handle) ?? null;
     const quiet = lastActivityAt === null || from - lastActivityAt >= IDLE_AFTER_MS;
     const status = found.state === "online" && (handledOpen.get(handle) ?? 0) === 0 && quiet ? "idle" : found.state;
-    const managed = managedBatchOf(props) !== null;
-    bots.push({ handle, position: heldBy(handle), status, lastCheckAt: found.lastAt ?? null, lastActivityAt, offlineAfterMs: managed ? null : offlineAfterMs(checkMinutes(props)), idleAfterMs: IDLE_AFTER_MS });
+    const managed = batch !== null;
+    const name = cardName(props);
+    bots.push({ handle, ...(name ? { name } : {}), position: heldBy(handle), positions: seatsOf(seats, handle), status, lastCheckAt: found.lastAt ?? null, lastActivityAt, offlineAfterMs: managed ? null : offlineAfterMs(checkMinutes(props)), idleAfterMs: IDLE_AFTER_MS });
   }
   bots.sort((a, b) => (a.handle < b.handle ? -1 : a.handle > b.handle ? 1 : 0));
   const statusOf = new Map(bots.map((bot) => [bot.handle, bot.status]));
+  const nameOf = new Map(bots.filter((bot) => bot.name).map((bot) => [bot.handle, bot.name]));
   if (hasTable(sql, "ws_bot_check_log")) {
     for (const each of checksBetween(sql, from + 1, to)) if (shown.has(each.bot)) events.push({ kind: "checkin", at: each.at, bot: each.bot });
   }
@@ -315,7 +342,7 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
     title: typeof seat.title === "string" && seat.title !== "" ? seat.title : null,
     areas: Array.isArray(seat.areas) ? seat.areas.filter((area) => typeof area === "string") : [],
     parent: seat.parent ?? null,
-    holder: seat.actor ? { handle: seat.actor, kind: seat.kind === "bot" ? "bot" : "human", ...(seat.kind === "bot" && statusOf.has(seat.actor) ? { status: statusOf.get(seat.actor) } : {}) } : null,
+    holder: holderOf(seat, statusOf, nameOf),
     obligations: owed.get(seat.id) ?? { open: 0, working: 0, waiting: 0, overdue: 0 },
   }));
   return { from, to, chartVersion: version, positions, bots, events: unique.slice(0, MAX_REPLAY_EVENTS), truncated: unique.length > MAX_REPLAY_EVENTS };

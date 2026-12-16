@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { OfficeView } from "../console/office/OfficeView";
+import { easternClock, OfficeView } from "../console/office/OfficeView";
 import type { OfficeSelection } from "../console/office/officeModel";
 import { SeatSettingsView } from "../console/settings/organization/SeatSettingsPanel";
 import type { PowerLink, SeatPosition, SeatSelection } from "../console/settings/organization/seatSettings";
@@ -8,7 +8,7 @@ import { withPower } from "../console/settings/organization/seatSettings";
 import type { SeatSettingsIO } from "../console/settings/organization/useSeatSettings";
 import { useColors } from "../design/theme";
 import { space } from "../design/tokens";
-import { OFFICE_FIXTURE } from "./OfficeFixture";
+import { OFFICE_FIXTURE, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
 
 /**
  * `screen=seat-settings`: the live office with the seat settings panel open beside it (340 wide), on the office
@@ -34,8 +34,8 @@ function initialPositions(): SeatPosition[] {
 }
 
 const nameOf = (actor: string) => {
-  const holder = OFFICE_FIXTURE.positions.find((p) => p.holder?.handle === `@${actor}`)?.holder;
-  return holder?.kind === "human" ? `@${actor}` : actor.charAt(0).toUpperCase() + actor.slice(1);
+  const holder = OFFICE_FIXTURE.positions.find((p) => p.holder?.handle.replace(/^@/, "") === actor)?.holder;
+  return holder?.kind === "human" ? (OFFICE_PEOPLE.get(actor) ?? `@${actor}`) : (holder?.name ?? actor.charAt(0).toUpperCase() + actor.slice(1));
 };
 
 export function SeatSettingsFixture() {
@@ -95,7 +95,14 @@ export function SeatSettingsFixture() {
   return (
     <View style={[styles.row, { backgroundColor: colors.ground }]}>
       <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
-        <OfficeView snapshot={OFFICE_FIXTURE} votes={[{ id: "v1", subject: "the launch post", yes: 1, needed: 2 }]} selected={null} onSelect={pick} />
+        <OfficeView
+          snapshot={OFFICE_FIXTURE}
+          people={OFFICE_PEOPLE}
+          place={OFFICE_PLACE}
+          heading={{ label: "The real org", clock: easternClock(OFFICE_NOW), line: "Press anyone to open their settings." }}
+          selected={null}
+          onSelect={pick}
+        />
       </ScrollView>
       {panel}
     </View>

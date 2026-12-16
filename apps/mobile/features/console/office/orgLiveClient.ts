@@ -5,7 +5,7 @@
  * file only sends, and reads the answer field by field so a malformed row is dropped rather than drawn.
  */
 import { postDataSync } from "../files/data/dataSync";
-import type { OrgLivePosition, OrgLiveSnapshot, OrgLiveStatus } from "./officeModel";
+import type { OrgLiveBot, OrgLivePosition, OrgLiveSnapshot, OrgLiveStatus } from "./officeModel";
 import type { OrgReplay, ReplayBot, ReplayEvent } from "./officeReplay";
 
 export const ORG_LIVE_PATH = "/files/org-live";
@@ -38,7 +38,8 @@ function readPosition(row: unknown): OrgLivePosition | null {
   if (isObject(held) && typeof held.handle === "string" && held.handle !== "") {
     const kind = held.kind === "bot" ? "bot" : "human";
     const status = STATUSES.find((s) => s === held.status);
-    holder = { handle: held.handle, kind, ...(kind === "bot" && status !== undefined ? { status } : {}) };
+    const name = typeof held.name === "string" && held.name.trim() !== "" ? held.name.trim() : undefined;
+    holder = { handle: held.handle, kind, ...(kind === "bot" && status !== undefined ? { status } : {}), ...(name === undefined ? {} : { name }) };
   }
   return {
     id: row.id,
@@ -71,7 +72,14 @@ export function readOrgLive(body: unknown): OrgLiveSnapshot | null {
     at,
     positions: body.positions.map(readPosition).filter((p): p is OrgLivePosition => p !== null),
     mail: Array.isArray(body.mail) ? body.mail.map(readMail).filter((m): m is NonNullable<ReturnType<typeof readMail>> => m !== null) : [],
+    bots: Array.isArray(body.bots) ? body.bots.map(readLiveBot).filter((b): b is OrgLiveBot => b !== null) : [],
   };
+}
+
+function readLiveBot(row: unknown): OrgLiveBot | null {
+  if (!isObject(row) || typeof row.handle !== "string" || row.handle === "") return null;
+  const name = typeof row.name === "string" && row.name.trim() !== "" ? row.name.trim() : undefined;
+  return { handle: row.handle, ...(name === undefined ? {} : { name }), status: STATUSES.find((s) => s === row.status) ?? "never", owed: count(row.owed) };
 }
 
 function readBot(row: unknown): ReplayBot | null {

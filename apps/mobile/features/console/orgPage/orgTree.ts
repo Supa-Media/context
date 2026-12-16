@@ -1,3 +1,4 @@
+import { personWords } from "./people";
 import { positionName, type Position } from "../settings/organization/projectAuthority";
 
 /**
@@ -70,15 +71,19 @@ export function orgBlocks(positions: readonly Position[]): OrgBlock[] {
   return blocks;
 }
 
-/** A seat's holder in words: the note's `actor`, or that nobody holds it. */
-export function holderOf(position: Position): string | null {
+/**
+ * A seat's holder in words, or null when nobody holds it: a person by their `@handle` (`people`, account id to
+ * handle; the note keeps the account id), a bot by its handle.
+ */
+export function holderOf(position: Position, people: ReadonlyMap<string, string> = new Map()): string | null {
   const actor = position.actor?.trim();
-  return actor ? actor : null;
+  if (!actor) return null;
+  return position.kind === "human" ? personWords(actor, people) : actor;
 }
 
 /** What a screen reader hears for a seat. */
-export function seatLabel(position: Position): string {
-  const holder = holderOf(position);
+export function seatLabel(position: Position, people: ReadonlyMap<string, string> = new Map()): string {
+  const holder = holderOf(position, people);
   return holder ? `${positionName(position)}, held by ${holder}` : `${positionName(position)}, vacant`;
 }
 
