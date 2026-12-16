@@ -318,7 +318,7 @@ export function ConsoleFrame({
   });
   const mailFacts = mailRouteFacts(data, visitor);
   const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailFacts); // `?mail=1`, same slot
-  const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, mailFacts); // `?org=1`, same slot
+  const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
 
   const { selectedEntry } = noteTargetsFor({ data });
   const reading = useReadMode();
