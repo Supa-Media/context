@@ -9,10 +9,10 @@ import { servedListingStore } from "../tree/served.js";
 import { organizationPermissions } from "./organizationPermission.js";
 import { orgCoreOn } from "./orgCore.js";
 import { canonicalPositionIds, positionNumber } from "./positionIds.js";
+import { isPositionNotePath, positionNotePath, positionSlugOf, preferFolders } from "./positionPaths.js";
 
 const positionsRoot = "organization/positions";
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const positionPath = /^organization\/positions\/([a-z0-9-]+)\.md$/;
 const field = (value) => typeof value === "string" && value.trim() ? value.trim() : null;
 
 async function open(store, scope, path) {
@@ -59,8 +59,9 @@ export async function organizationFiles({ store, session }) {
   const listing = { list: (options) => served.list({ ...options, prefix: options.prefix + "/" }) };
   const paths = (root, match) => listVisibleNoteKeys(listing, scope, rules, overrides, root, match);
   const permissions = await organizationPermissions({ store, session });
-  const canCreate = permissions.canCreate(positionsRoot + "/new-position.md");
-  const positionNotes = await paths(positionsRoot, (path) => positionPath.test(path));
+  const canCreate = permissions.canCreate(positionNotePath("new-position"));
+  // A position is `<slug>/about.md`; a flat `<slug>.md` is still read until it moves, and loses to its folder.
+  const positionNotes = preferFolders(await paths(positionsRoot, isPositionNotePath), (each) => each.key);
   const positions = new Map();
   const duplicates = new Set();
   const issues = new Set();
@@ -68,7 +69,7 @@ export async function organizationFiles({ store, session }) {
     const note = await open(store, scope, path);
     if (!note) return null;
     const { properties: props, etag } = note;
-    const [, filename] = positionPath.exec(path);
+    const filename = positionSlugOf(path);
     const named = Object.hasOwn(props, "id") ? field(props.id) : filename;
     // Under CONTEXT_ORG_CORE a numbered position's permanent ID is its `pos:` (pos-N); its slug stays an alias.
     const pos = numbered && Object.hasOwn(props, "pos") ? positionNumber(props.pos) : undefined;

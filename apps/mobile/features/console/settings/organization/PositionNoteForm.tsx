@@ -13,7 +13,8 @@ import { positionName, type Position } from "./projectAuthority";
 export type PositionNote = Position & { path?: string; etag?: string; noteWritable?: boolean };
 export type EditablePositionNote = PositionNote & { path: string; etag: string };
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const positionPath = /^organization\/positions\/[a-z0-9-]+\.md$/;
+// A position is a folder whose about.md is its note; a flat `<slug>.md` not yet moved still edits in place.
+const positionPath = /^organization\/positions\/[a-z0-9-]+(?:\.md|\/about\.md)$/;
 
 export function canEditPosition(position: PositionNote): position is EditablePositionNote {
   return (
@@ -130,7 +131,7 @@ export function PositionNoteForm({
     setBusy(true);
     setError("");
     try {
-      const path = position?.path ?? `organization/positions/${nextId}.md`;
+      const path = position?.path ?? `organization/positions/${nextId}/about.md`;
       const nextTitle = title.trim() || null;
       const nextActor = actor.trim() || null;
       const nextParent = parent || null;

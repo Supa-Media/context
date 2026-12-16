@@ -54,6 +54,43 @@ test("grant-down: a holder passes on no more than it has, and never to its own p
   assert.equal(assistantLinkProblems(positions, [link("assistant", "lead", ["mail"], "other-lead")]).length, 1);
 });
 
+test("a manager above the person grants and revokes their powers; nobody else does", () => {
+  // boss -> lead -> report; ada holds lead and growth (growth under boss too), cy holds report.
+  const org = [
+    p("boss", "kim"),
+    p("lead", "ada", "human", "boss"),
+    p("growth", "ada", "human", "boss"),
+    p("report", "cy", "human", "lead"),
+    p("side", "bea", "human", "boss"),
+    p("assistant", "pip", "bot", "boss"),
+    p("second", "rex", "bot", "lead"),
+    p("boss-bot", "kim-bot", "bot", "boss"),
+  ];
+  const grant = link("assistant", "lead", ["mail", "obligations", "routine"], "boss");
+  assert.deepEqual(assistantLinkProblems(org, [grant]), []);
+  assert.equal(assistantWithPower(org, [grant], "lead", "mail", 0).id, "assistant");
+  assert.equal(assistantWithPower(org, [grant], "growth", "obligations", 0).id, "assistant");
+  // Revoking is the manager's too: a revoked link grants nothing.
+  assert.equal(assistantWithPower(org, [{ ...grant, revokedAt: 5 }], "lead", "mail", 6), null);
+  // Any ancestor, not only the direct parent.
+  assert.deepEqual(assistantLinkProblems(org, [link("second", "report", ["mail"], "boss")]), []);
+  // The assistant may pass it down as before.
+  assert.deepEqual(assistantLinkProblems(org, [grant, link("second", "growth", ["routine"], "assistant", { positions: ["growth"] })]), []);
+  // A peer, a report, or a bot above grants nothing.
+  assert.equal(assistantLinkProblems(org, [link("assistant", "lead", ["mail"], "side")]).length, 1);
+  assert.equal(assistantLinkProblems(org, [link("assistant", "lead", ["mail"], "report")]).length, 1);
+  assert.equal(assistantLinkProblems(org, [link("second", "report", ["mail"], "assistant")]).length, 1);
+  // A manager above only one of the positions covered grants nothing for the other.
+  assert.equal(assistantLinkProblems(org, [link("second", "report", ["mail"], "lead", { positions: ["report"] })]).length, 0);
+  const two = [...org, p("report-2", "cy", "human", "side")];
+  assert.equal(assistantLinkProblems(two, [link("second", "report", ["mail"], "lead")]).length, 1);
+  // The receiver is never a person's position, the manager's own included.
+  assert.equal(assistantLinkProblems(org, [link("boss", "lead", ["mail"], "boss")]).length, 1);
+  // A parent loop makes nobody an ancestor (fail closed).
+  const loop = [p("x", "kim", "human", "y"), p("y", "ada", "human", "x"), p("bot", "pip", "bot")];
+  assert.equal(assistantLinkProblems(loop, [link("bot", "y", ["mail"], "x")]).length, 1);
+});
+
 test("passing mail on moves its home down, and it lapses with the grant above it", () => {
   const links = [
     link("assistant", "lead", ["mail"], "lead", { expiresAt: 10 }),

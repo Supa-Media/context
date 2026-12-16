@@ -1,5 +1,5 @@
 // Every org on the new routing (SUPA-228 Step 0; Dev2, 2026-12-16: "every org needs the change").
-// `CONTEXT_ORG_CORE_HOLD` once kept Sayo's Product & Growth subtree on today's route in staging and production. It is
+// `CONTEXT_ORG_CORE_HOLD` once kept one team's subtree on today's route in staging and production. It is
 // left out of both now; the variable stays only as a rollback switch, and an absent one holds nothing back.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
