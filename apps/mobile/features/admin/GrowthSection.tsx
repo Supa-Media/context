@@ -53,11 +53,11 @@ import {
 import { Curve, HeadlineCard, PairStrip } from "./HeadlineCard";
 import { formatCount, formatMoney, formatRatio, formatTotal, funnelRows } from "./report";
 import { RosterCard } from "./RosterCard";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 
-const AUDIENCES: readonly { key: Audience; label: string }[] = [
-  { key: "everyone", label: "Everyone" },
-  { key: "waitlist", label: "From the waitlist" },
+const AUDIENCES: readonly { value: Audience; label: string }[] = [
+  { value: "everyone", label: "Everyone" },
+  { value: "waitlist", label: "From the waitlist" },
 ];
 
 export function GrowthSection({
@@ -210,14 +210,15 @@ export function GrowthSection({
         </Panel>
       ) : (
         <>
-          <Segments
-            options={AUDIENCES}
+          <ViewSwitch
+            options={AUDIENCES.map((entry) => ({
+              ...entry,
+              count: entry.value === "waitlist" ? census.waitlist.letIn.count : accounts.total.count,
+            }))}
             value={audience}
             onChange={setAudience}
-            counts={(key) =>
-              key === "waitlist" ? census.waitlist.letIn.count : accounts.total.count
-            }
             label="Whose figures"
+            wrap
             testID="admin-audience"
           />
           <TwoUp>

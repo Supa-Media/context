@@ -143,20 +143,20 @@ describe("a phone's folder page reads like Home", () => {
   });
 });
 
-describe("a phone's folder page has Home's title", () => {
-  const titleSize = () => {
-    const heading = Array.from(document.querySelectorAll<HTMLElement>('[role="heading"]')).find(
-      (node) => node.textContent === "clients",
-    )!;
-    return parseFloat(getComputedStyle(heading).fontSize);
-  };
+describe("a folder page's title is the shared page title", () => {
+  const heading = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('[role="heading"]')).find((node) => node.textContent === "Clients")!;
+  const titleSize = () => parseFloat(getComputedStyle(heading()).fontSize);
 
-  test("big on a phone, the note's own size on a pointer layout", () => {
-    const { touchType } = require("../features/design/tokens") as typeof import("../features/design/tokens");
+  test("Libron, capitalised, 28 on a phone and 30 on a pointer layout (the approved mock)", () => {
+    const { pointerType, touchType } = require("../features/design/tokens") as typeof import("../features/design/tokens");
     mount(390);
     expect(titleSize()).toBe(touchType.title);
+    expect(getComputedStyle(heading()).fontFamily).toMatch(/Libron/);
     live.pop()?.();
     mount(1280);
-    expect(titleSize()).toBeLessThan(touchType.title);
+    expect(titleSize()).toBe(pointerType.title);
+    expect(getComputedStyle(heading()).fontFamily).toMatch(/Libron/);
+    expect(getComputedStyle(heading()).fontWeight).toBe("600");
   });
 });

@@ -126,7 +126,20 @@ test("the full list stays compact", () => {
   // changes a role, removes someone or takes an invitation back, Agent parity): the list stood at 19,617.
   // Raised to 20,300 on 2026-12-07 for `project_ids` (manage project_ids: the owner numbers every project with a stable
   // id, asked for by Dev): the list stood at 20,015.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 20_300);
+  // Raised to 20,700 on 2026-12-13 for search_notes' grep, glob, files, regex, case, cursor and limit (search with grep
+  // or glob: exact lines and note paths by pattern, asked for by Dev): the list stood at 20,389.
+  // Raised to 20,900 on 2026-12-13 for `move_folders` (a move list's folders in one object transaction, SUPA-220),
+  // unlisted and refused to clients but defined so its arguments are checked: the list stood at 20,788.
+  // SUPA-228 adds 314 characters for project_authority in preview. Keep the
+  // existing budget for the default list and bound the opt-in addition.
+  const definitions = toolDefinitions();
+  const baseline = liveToolListSection(definitions.filter((tool) => tool.name !== "project_authority")).length;
+  assert.ok(baseline < 20_900);
+  // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
+  // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
+  // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
+  // own policies and chart, with seed, hours, perDay and a what-if fork, asked for by Dev2): the addition stood at 607.
+  assert.ok(liveToolListSection(definitions).length - baseline <= 620);
 });
 
 /* -------------------------------------------------------------------------- */

@@ -89,6 +89,10 @@ const NOT_SYNCED = new Map([
     name,
     "The read-only GitHub App that workspace owners install as a data source. The owner made its private key and client secret in GitHub and set all five as repository secrets directly (2026-11-25), with the key file deleted from their computer; it is never in the vault. Only deploy-mcp.yml reads them, and the gateway answers 501 for GitHub without them.",
   ]),
+  ...["BOT_GITHUB_APP_ID", "BOT_GITHUB_INSTALLATION_ID", "BOT_GITHUB_APP_KEY", "BOT_GITHUB_APP_SLUG", "BOT_GITHUB_BOT_USER_ID"].map((name) => [
+    name,
+    "The GitHub App bots on the bot runner act as (docs/bot-github-app.md). The owner makes its private key in GitHub and sets all five as repository secrets directly, like GH_DATA_*; it is never in the vault. Only deploy-mcp.yml reads them, and without the first three no bot run gets a GitHub token.",
+  ]),
   ...["META_DATA_APP_ID", "META_DATA_APP_SECRET", "META_DATA_CONFIG_ID"].map((name) => [
     name,
     "Context's own read-only Meta app, which workspace owners sign in to as a data source (docs/decisions/data-and-metrics/meta.md). The owner makes the app on Meta's developer site and sets these as repository secrets directly; they are never in the vault. Only deploy-mcp.yml reads them, and the gateway answers 501 for Connect with Meta without them (a pasted token still works).",

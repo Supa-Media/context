@@ -21,7 +21,7 @@ import { AiNoteEditor } from "./AiNoteEditor";
 import { AttentionView, JobsTable, NotesTable, Primary, ResultsTable, SkillsTable } from "./AiViews";
 import { RUN_TESTS_URL, attention, type AiCatalog, type AiNoteRow } from "./aiCatalog";
 import { FILE_PARTS } from "./aiPlace";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useScores } from "./useAiNote";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { radii } from "../design/tokens/radii";
@@ -143,12 +143,16 @@ export function Library({
   return (
     <View style={[styles.frame, compact && styles.frameCompact]} testID="admin-ai">
       {compact ? (
-        <Segments
-          options={PARTS.map((item) => ({ key: item.key, label: item.key === "attention" ? "Attention" : item.label }))}
+        <ViewSwitch
+          options={PARTS.map((item) => ({
+            value: item.key,
+            label: item.key === "attention" ? "Attention" : item.label,
+            count: counts[item.key],
+          }))}
           value={view}
           onChange={go}
-          counts={(key) => counts[key]}
           label="AI"
+          wrap
           testID="admin-ai-view"
         />
       ) : (

@@ -28,6 +28,20 @@ test("a call goes to Tex's Worker whole, with the connection's own grant token",
   assert.deepEqual(w.calls, [{ grantToken: SESSION.accessToken, action: "list", args: { draft: "v1" } }]);
 });
 
+test("on: staging goes to staging Tex with the same grant, on taken off; elsewhere as it came", async () => {
+  const prod = worker();
+  const staging = worker({ content: [{ type: "text", text: "staging" }] });
+  const texDev = createTexDevForward({ env: { TEXTING: prod.TEXTING, TEXTING_STAGING: staging.TEXTING }, session: SESSION });
+  assert.equal(textOf(await texDev("test_chat", { on: "Staging", op: "list", grantToken: "cat_someone_else" })), "staging");
+  assert.deepEqual(staging.calls, [{ grantToken: SESSION.accessToken, action: "test_chat", args: { op: "list", grantToken: "cat_someone_else" } }]);
+  await texDev("chats", { on: "production" });
+  assert.deepEqual(prod.calls, [{ grantToken: SESSION.accessToken, action: "chats", args: { on: "production" } }]);
+  // Where staging is not bound (staging's and a preview's own gateway), the call goes to TEXTING as it came.
+  const only = worker();
+  await createTexDevForward({ env: { TEXTING: only.TEXTING }, session: SESSION })("chats", { on: "staging" });
+  assert.deepEqual(only.calls[0].args, { on: "staging" });
+});
+
 test("a caller cannot hand another grant's token", async () => {
   const w = worker();
   const texDev = createTexDevForward({ env: { TEXTING: w.TEXTING }, session: SESSION });

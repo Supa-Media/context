@@ -28,10 +28,11 @@
 
 import { MailCounts, useBotMail } from "./botHealth";
 import { useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
+import { SideScroll } from "../../../../design/components/SideScroll";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { areasType, pointerType } from "../../../../design/tokens";
@@ -142,7 +143,7 @@ function OrgChart({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string;
       ) : (
         <>
           <View style={styles.stem} testID="area-line" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.orgScroll} contentContainerStyle={styles.orgScrollInner}>
+          <SideScroll style={styles.orgScroll} contentContainerStyle={styles.orgScrollInner}>
             <View style={styles.orgRow}>
               {tree.areas.map((child, at) => (
                 <Column key={child.seat.folder} at={at} of={columns}>
@@ -163,7 +164,7 @@ function OrgChart({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string;
                 </Column>
               )}
             </View>
-          </ScrollView>
+          </SideScroll>
         </>
       )}
     </View>
@@ -598,7 +599,7 @@ const makeStyles = (colors: Colors) =>
     spineOn: { bottom: 0 },
     elbow: { position: "absolute", left: -10, top: 25, width: 10, height: LINE, backgroundColor: colors.lineStrong },
 
-    rootBox: { borderRadius: radii.card, backgroundColor: colors.rootSurface, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
+    rootBox: { borderRadius: radii.card, backgroundColor: colors.cardSurface, borderWidth: 1, borderColor: colors.line, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
     rootBoxPhone: { borderRadius: radii.tile, padding: 16 },
     rootTop: { flexDirection: "row", alignItems: "center", gap: 8 },
     rootName: { flexGrow: 1, flexShrink: 1, fontSize: areasType.value, lineHeight: 20, color: colors.text },
@@ -636,7 +637,7 @@ const makeStyles = (colors: Colors) =>
     },
     foldText: { flexShrink: 1 },
     more: { position: "absolute", top: 9, right: 9, padding: 0 },
-    addSub: { position: "absolute", bottom: 8, right: 8, padding: 4, borderRadius: radii.sm, backgroundColor: colors.chipFill },
+    addSub: { position: "absolute", bottom: 8, right: 8, padding: 4, borderRadius: radii.sm, backgroundColor: "transparent" },
 
     subBody: { paddingVertical: 8, paddingHorizontal: 10, gap: 3 },
     subNameRow: { paddingRight: 18 },

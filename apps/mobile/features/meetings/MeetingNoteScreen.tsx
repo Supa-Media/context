@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { backOrConsole, ScreenScroll } from "../app/Screen";
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { Banner } from "../design/components/Banner";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { writeClipboard } from "../design/clipboard";
@@ -592,24 +593,23 @@ function Landing({ record }: { record: MeetingRecord }) {
 
   if (landing?.kind === "empty") {
     return (
-      <View style={styles.landing} testID="meeting-landing">
-        <Icon name="folder" size={18} color={colors.muted} />
-        <View style={styles.landingText}>
-          <Text variant="mini" testID="meeting-empty-reason">
-            {landing.title}
-          </Text>
+      <Banner
+        testID="meeting-landing"
+        title={landing.title}
+        titleTestID="meeting-empty-reason"
+        icon={({ color }) => <Icon name="folder" size={16} color={color} />}
+        action={
           <Button
             kind="quiet"
-            size="lg"
+            size="sm"
             label="Record again"
             leading={<Icon name="plus" size={15} color={colors.text} />}
             onPress={() => router.push(MEETINGS_ROUTE)}
             accessibilityLabel="Record this meeting again"
-            style={styles.action}
             testID="meeting-record-again"
           />
-        </View>
-      </View>
+        }
+      />
     );
   }
 
@@ -624,14 +624,12 @@ function Landing({ record }: { record: MeetingRecord }) {
   */
   if (landing?.kind === "nothing-captured") {
     return (
-      <View style={styles.landing} testID="meeting-landing">
-        <Icon name="folder" size={18} color={colors.muted} />
-        <View style={styles.landingText}>
-          <Text variant="mini" testID="meeting-rejection">
-            {landing.title}
-          </Text>
-        </View>
-      </View>
+      <Banner
+        testID="meeting-landing"
+        title={landing.title}
+        titleTestID="meeting-rejection"
+        icon={({ color }) => <Icon name="folder" size={16} color={color} />}
+      />
     );
   }
 
@@ -661,25 +659,25 @@ function Landing({ record }: { record: MeetingRecord }) {
   */
   if (landing?.kind === "refused") {
     return (
-      <View style={[styles.landing, styles.landingCrit]} testID="meeting-landing">
-        <Icon name="close" size={18} color={colors.crit} />
-        <View style={styles.landingText}>
-          <Text variant="mini" style={styles.landingCritTitle}>
-            {landing.title}
-          </Text>
-          <Text variant="rowSub" testID="meeting-rejection">{landing.detail}</Text>
+      <Banner
+        status="blocked"
+        testID="meeting-landing"
+        title={landing.title}
+        icon={({ color }) => <Icon name="close" size={16} color={color} />}
+        action={
           <Button
             kind="quiet"
-            size="lg"
+            size="sm"
             label="Retry"
             leading={<Icon name="plus" size={15} color={colors.text} />}
             onPress={() => void meetings.retry(session.id)}
             accessibilityLabel="Try sending this meeting again"
-            style={styles.action}
             testID="meeting-retry-sync"
           />
-        </View>
-      </View>
+        }
+      >
+        <Text variant="rowSub" testID="meeting-rejection">{landing.detail}</Text>
+      </Banner>
     );
   }
 
@@ -695,36 +693,36 @@ function Landing({ record }: { record: MeetingRecord }) {
   */
   if (landing?.kind === "failed") {
     return (
-      <View style={[styles.landing, styles.landingCrit]} testID="meeting-landing">
-        <Icon name="close" size={18} color={colors.crit} />
-        <View style={styles.landingText}>
-          <Text variant="mini" style={styles.landingCritTitle} testID="meeting-failed-reason">
-            {landing.title}
-          </Text>
+      <Banner
+        status="blocked"
+        testID="meeting-landing"
+        title={landing.title}
+        titleTestID="meeting-failed-reason"
+        icon={({ color }) => <Icon name="close" size={16} color={color} />}
+        action={
           <Button
             kind="quiet"
-            size="lg"
+            size="sm"
             label="Retry"
             leading={<Icon name="plus" size={15} color={colors.text} />}
             onPress={() => void meetings.retryFinalize(session.id)}
             accessibilityLabel="Try filing this meeting again"
-            style={styles.action}
             testID="meeting-retry-finalize"
           />
-        </View>
-      </View>
+        }
+      />
     );
   }
 
   if (landing !== null) {
     return (
-      <View style={styles.landing} testID="meeting-landing">
-        <Icon name="folder" size={18} color={colors.muted} />
-        <View style={styles.landingText}>
-          <Text variant="mini">{landing.title}</Text>
-          <Text variant="rowSub">{landing.detail}</Text>
-        </View>
-      </View>
+      <Banner
+        testID="meeting-landing"
+        title={landing.title}
+        icon={({ color }) => <Icon name="folder" size={16} color={color} />}
+      >
+        {landing.detail}
+      </Banner>
     );
   }
 
@@ -752,12 +750,12 @@ function Landing({ record }: { record: MeetingRecord }) {
     record.rejection === undefined &&
     pendingSteps(record).some((step) => step.kind === "segments" || step.kind === "notes");
   return (
-    <View style={[styles.landing, styles.landingOk]} testID="meeting-landing">
-      <Icon name="check" size={18} color={colors.ok} />
-      <View style={styles.landingText}>
-        <Text variant="mini" style={styles.landingOkTitle}>
-          Saved to your bucket
-        </Text>
+    <Banner
+      status="ok"
+      testID="meeting-landing"
+      title="Saved to your bucket"
+      icon={({ color }) => <Icon name="check" size={16} color={color} />}
+    >
         <Text style={styles.path} numberOfLines={1}>
           {session.notePath}
         </Text>
@@ -819,8 +817,7 @@ function Landing({ record }: { record: MeetingRecord }) {
             {FOLDER_REJECTED_NOTICE}
           </Text>
         ) : null}
-      </View>
-    </View>
+    </Banner>
   );
 }
 
@@ -910,21 +907,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     gap: 8,
   },
   pressed: { opacity: 0.85 },
-  landing: {
-    borderRadius: radii.sheet,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface2,
-    padding: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  landingOk: { borderColor: colors.okBorder, backgroundColor: colors.okWash },
-  landingOkTitle: { color: colors.okText },
-  landingCrit: { borderColor: colors.critBorder, backgroundColor: colors.critWash },
-  landingCritTitle: { color: colors.critText },
-  landingText: { flex: 1, minWidth: 0, gap: 3 },
   path: {
     fontFamily: fonts.mono,
     fontSize: t.label,

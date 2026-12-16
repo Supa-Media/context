@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Icon } from "../../design/components/Icon";
+import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
 import { EmojiGlyph } from "../emoji/EmojiGlyph";
 import { RowOpeningBar } from "../files/RowOpening";
@@ -171,9 +172,7 @@ export function PhoneInbox({
       </View>
 
       {/* Every top-level folder, the Inbox first, in one row that scrolls sideways (Dev2, 2026-10-18). */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <SideScroll
         style={styles.folderRow}
         contentContainerStyle={styles.folders}
         testID="phone-inbox-folders"
@@ -208,7 +207,7 @@ export function PhoneInbox({
             </Pressable>
           );
         })}
-      </ScrollView>
+      </SideScroll>
 
       {inbox.pinned.length === 0 ? null : (
         <Section label="Pinned">

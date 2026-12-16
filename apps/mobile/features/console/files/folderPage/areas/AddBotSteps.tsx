@@ -45,15 +45,15 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "harness") {
     return (
       <>
-        <Ways<Harness> label="Harness" options={HARNESSES.map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={d.harness} onPick={(harness) => put({ harness })} testID="add-bot-harness" />
-        <Note>{cloudAllowed(d.harness) ? "Runs on Cloudflare or your own machine." : `${CLOUD_ONLY_WORDS}: this one runs on your own machine.`}</Note>
+        <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex" && (each !== "antigravity" || !!io.managed)).map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={d.harness} onPick={(harness) => put({ harness })} testID="add-bot-harness" />
+        <Note>{d.harness==="antigravity" ? "Create paused with direct mail only. Connect Google after creation." : cloudAllowed(d.harness) ? "Runs on Cloudflare or your own machine." : `${CLOUD_ONLY_WORDS}: this one runs on your own machine.`}</Note>
       </>
     );
   }
   if (step === "model") {
     return (
       <>
-        <OptionRows label="Model" options={MODELS.map((model) => ({ id: model.id, label: model.label, meta: priceWords(model.id) }))} value={d.model} onPick={(model) => put({ model })} testID="add-bot-model" />
+        <OptionRows label="Model" options={MODELS.filter(model => model.provider !== "openai").map((model) => ({ id: model.id, label: model.label, meta: priceWords(model.id) }))} value={d.model} onPick={(model) => put({ model })} testID="add-bot-model" />
         <Note>Price per 1M tokens, in / out</Note>
       </>
     );
@@ -99,7 +99,7 @@ export function StepBody({ step, d, put, io, mail, login, setLogin }: StepProps)
   if (step === "host") {
     return (
       <>
-        <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Cloudflare", disabled: !cloudAllowed(d.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={d.runsOn} onPick={(runsOn) => put({ runsOn })} testID="add-bot-runs-on" />
+        <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(d.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={d.runsOn} onPick={(runsOn) => put({ runsOn })} testID="add-bot-runs-on" />
         {!cloudAllowed(d.harness) ? <Note>{CLOUD_ONLY_WORDS}</Note> : null}
         <Note>{d.runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : "Runs on your own machine with the runner. You copy its setup prompt next."}</Note>
       </>

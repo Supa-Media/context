@@ -21,6 +21,11 @@ export async function chatgptCall(params, store, session) {
   const op = chatgptOperations().find(t => t.name === tool.name);
   const invoke = (name, arguments_, options = {}) => callToolForSession({ name, arguments: arguments_ }, store, session, { legacy: true, ...options });
   const address = Object.fromEntries(addressKeys.filter(k => args[k] !== undefined).map(k => [k, args[k]]));
+  if (op.target === "project_authority" && op.fixed.action === "configure") {
+    let chart;
+    try { chart = JSON.parse(args.chartJson); } catch { return toolError("Expected a JSON chart."); }
+    return invoke(op.target, { ...address, action: "configure", chart, expectedVersion: args.expectedVersion });
+  }
   if (op.custom === "profile") {
     if (!session.actorUserId) return toolError("Account identity unavailable.");
     const name = personalNameFor(session);

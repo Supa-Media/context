@@ -1,0 +1,234 @@
+/**
+ * Environments and injected secrets in the runner (`src/egressPlan.js`, `src/egress.js`, `src/runner.js` `start`;
+ * SUPA-208): the secrets become intercepts and never reach the container or the object's storage; the network setting
+ * maps to `enableInternet` and passthroughs; a secret's handler sends its header to its own host and nowhere else.
+ * Fake values throughout.
+ *
+ * Sabotage record (2026-12-12, temporary local edits, reverted): `leaksSecret` answering false makes "a secret in the
+ * container's environment stops the run before it starts" fail; `injectFetch` skipping its host check makes "the
+ * secret's handler refuses another host" fail; dropping the "not a secret's host" check in `egressPlan` makes "a
+ * passthrough never replaces a secret's handler" fail.
+ */
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+
+import { allowFetch, egressPlan, injectFetch, leaksSecret, MAX_INTERCEPTS, registerEgress, secretsOf } from "../src/egressPlan.js";
+import { prepareErrorOf, runCommand, runEnvOf } from "../src/scripts.js";
+
+register("./stubs/loader.mjs", import.meta.url);
+const { BotRunner } = await import("../src/runner.js");
+const { AllowHost, InjectSecrets } = await import("../src/egress.js");
+
+const MODEL = { host: "api.anthropic.com", header: "Authorization", value: "Bearer sk-ant-oat01-" + "m".repeat(40) };
+const GRANT = { host: "mcp.example.invalid", header: "Authorization", value: "Bearer cat_" + "g".repeat(64) };
+const NET = { host: "registry.npmjs.org", header: "Authorization", value: "Bearer net-" + "n".repeat(30) };
+const ENVIRONMENT = { network: "allowlist", hosts: ["registry.npmjs.org", "*.pypi.org", "api.anthropic.com"], repos: ["acme/site"], setup: "npm ci", variables: { NODE_ENV: "production" } };
+const run = (extra = {}) => ({ model: "claude-sonnet-5-5", mcpUrl: "https://mcp.example.invalid/mcp", env: { CLAUDE_CODE_OAUTH_TOKEN: "placeholder-injected", CONTEXT_TOKEN: "placeholder-injected" }, secrets: [MODEL, GRANT, NET], environment: ENVIRONMENT, ...extra });
+
+test("allowlist: closed, secrets' hosts first, then each listed host and github.com let through on both protocols", () => {
+  const plan = egressPlan(run());
+  assert.equal(plan.enableInternet, false);
+  assert.deepEqual(
+    plan.intercepts.map((each) => `${each.kind} ${each.protocol} ${each.host}`),
+    [
+      "inject https api.anthropic.com",
+      "inject https mcp.example.invalid",
+      "inject https registry.npmjs.org",
+      "allow https *.pypi.org",
+      "allow https github.com",
+      "allow http *.pypi.org",
+      "allow http github.com",
+    ],
+  );
+  assert.deepEqual(plan.intercepts[0].props, MODEL);
+});
+
+test("a passthrough never replaces a secret's handler", () => {
+  const plan = egressPlan(run());
+  for (const secret of [MODEL, GRANT, NET]) {
+    const forHost = plan.intercepts.filter((each) => each.host === secret.host && each.protocol === "https");
+    assert.deepEqual(forHost.map((each) => each.kind), ["inject"], secret.host);
+  }
+});
+
+test("none: closed but for the secrets' hosts; full and no environment: open, with only the secrets intercepted", () => {
+  const none = egressPlan(run({ environment: { ...ENVIRONMENT, network: "none" } }));
+  assert.equal(none.enableInternet, false);
+  assert.deepEqual(none.intercepts.map((each) => each.host), ["api.anthropic.com", "mcp.example.invalid", "registry.npmjs.org"]);
+  for (const open of [egressPlan(run({ environment: { ...ENVIRONMENT, network: "full" } })), egressPlan(run({ environment: null }))]) {
+    assert.equal(open.enableInternet, true);
+    assert.deepEqual(open.intercepts.map((each) => each.kind), ["inject", "inject", "inject"]);
+  }
+});
+
+test("malformed secrets are dropped, a host keeps its first, and the intercepts stay under Cloudflare's ceiling", () => {
+  const kept = secretsOf({ secrets: [MODEL, { ...MODEL, value: "Bearer other" }, { host: "*.example.com", header: "x", value: "v" }, { host: "a.example.com", header: "Host", value: "v" }, { host: "https://b.example.com", header: "x", value: "v" }, { host: "c.example.com", header: "x", value: "v\nInjected: 1" }] });
+  assert.deepEqual(kept, [MODEL]);
+  const many = egressPlan(run({ environment: { ...ENVIRONMENT, hosts: Array.from({ length: 64 }, (_, i) => `h${i}.example.com`) } }));
+  assert.equal(many.intercepts.length, MAX_INTERCEPTS);
+  assert.ok(many.dropped > 0);
+});
+
+test("the secret's handler sets its header on its own host and hands redirects back", async () => {
+  const sent = [];
+  const fetcher = async (request) => (sent.push(request), new Response("ok"));
+  const answer = await injectFetch(new Request("https://api.anthropic.com/v1/messages", { headers: { Authorization: "Bearer placeholder-injected", "anthropic-beta": "oauth-2025-04-20" } }), MODEL, fetcher);
+  assert.equal(answer.status, 200);
+  assert.equal(sent[0].headers.get("authorization"), MODEL.value);
+  assert.equal(sent[0].headers.get("anthropic-beta"), "oauth-2025-04-20");
+  assert.equal(sent[0].redirect, "manual");
+  // Through the entrypoint the same way, its props from the intercept.
+  const entry = new InjectSecrets({ props: MODEL }, {});
+  assert.equal((await entry.fetch(new Request("https://evil.example.com/"))).status, 403);
+});
+
+test("the secret's handler refuses another host, plain HTTP and another port", async () => {
+  let reached = 0;
+  const fetcher = async () => ((reached += 1), new Response("ok"));
+  for (const url of ["https://evil.example.com/", "https://api.anthropic.com.evil.example.com/", "http://api.anthropic.com/", "https://api.anthropic.com:8443/"]) {
+    assert.equal((await injectFetch(new Request(url), MODEL, fetcher)).status, 403, url);
+  }
+  assert.equal(reached, 0);
+});
+
+test("a passthrough lets only its own host, and its own protocol, through", async () => {
+  let reached = 0;
+  const fetcher = async () => ((reached += 1), new Response("ok"));
+  const props = { host: "*.pypi.org", protocol: "https" };
+  assert.equal((await allowFetch(new Request("https://files.pypi.org/x"), props, fetcher)).status, 200);
+  assert.equal((await allowFetch(new Request("https://evil.example.com/x"), props, fetcher)).status, 403);
+  assert.equal((await allowFetch(new Request("http://files.pypi.org/x"), props, fetcher)).status, 403);
+  assert.equal(reached, 1);
+  assert.equal(typeof new AllowHost({ props }, {}).fetch, "function");
+});
+
+test("the run's environment: variables, placeholders and the CA, with the run's own lines winning", () => {
+  const env = runEnvOf(run({ environment: { ...ENVIRONMENT, variables: { NODE_ENV: "production", PATH: "/evil", HOME: "/evil", lower: "x", LD_PRELOAD: "/tmp/x.so" } } }), { PATH: "/usr/bin", HOME: "/home/bot" });
+  assert.equal(env.LD_PRELOAD, undefined);
+  assert.equal(env.NODE_ENV, "production");
+  assert.equal(env.PATH, "/usr/bin");
+  assert.equal(env.HOME, "/home/bot");
+  assert.equal(env.lower, undefined);
+  assert.equal(env.REPOS, "acme/site");
+  assert.equal(env.SETUP, "npm ci");
+  assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, "placeholder-injected");
+  assert.match(env.NODE_EXTRA_CA_CERTS, /cloudflare-containers-ca\.crt$/);
+  assert.equal(runEnvOf(run({ environment: { ...ENVIRONMENT, repos: ["../../etc", "acme/ok"] } }), {}).REPOS, "acme/ok");
+  // The script reads them from the environment, never from its arguments.
+  const [, , script] = runCommand();
+  assert.match(script, /done <<< "\$\{REPOS:-\}"/);
+  assert.equal(script.includes("acme/site"), false);
+});
+
+test("the leak check finds a secret's value, with or without its scheme, anywhere in the environment", () => {
+  const secrets = [MODEL, NET];
+  assert.equal(leaksSecret(runEnvOf(run(), {}), secrets), false);
+  assert.equal(leaksSecret({ X: MODEL.value }, secrets), true);
+  assert.equal(leaksSecret({ CLAUDE_CODE_OAUTH_TOKEN: MODEL.value.replace(/^Bearer /, "") }, secrets), true);
+  assert.equal(leaksSecret({ MCP_CONFIG: `{"token":"${NET.value.slice(7)}"}` }, secrets), true);
+});
+
+test("a failed preparation is named for the run's last error", () => {
+  assert.equal(prepareErrorOf("ok"), null);
+  assert.equal(prepareErrorOf(""), null);
+  assert.match(prepareErrorOf("repos"), /repository/);
+  assert.match(prepareErrorOf("setup:2"), /exit 2/);
+  assert.match(prepareErrorOf("setup:124"), /out of time/);
+});
+
+// ── The Durable Object's start, with Cloudflare stubbed ──
+
+function world(answer) {
+  const order = [];
+  const stored = [];
+  const values = new Map([["who", { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" }], ["queue", [{ type: "mail", note: "a/mail/nora.md" }]]]);
+  const storage = {
+    async get(key) {
+      return values.get(key);
+    },
+    async put(key, value) {
+      const entries = typeof key === "string" ? { [key]: value } : key;
+      stored.push(JSON.stringify(entries));
+      for (const [k, v] of Object.entries(entries)) values.set(k, v);
+    },
+    async delete(key) {
+      values.delete(key);
+    },
+    async setAlarm() {},
+    async getAlarm() {
+      return null;
+    },
+  };
+  const container = {
+    running: false,
+    interceptOutboundHttps: (host, handler) => order.push(["https", host, handler]),
+    interceptOutboundHttp: (host, handler) => order.push(["http", host, handler]),
+    start(options) {
+      order.push(["start", options]);
+      this.running = true;
+    },
+    async setInactivityTimeout() {},
+    async destroy() {
+      this.running = false;
+    },
+    async exec(command, options) {
+      order.push(["exec", command, options]);
+      return { exitCode: Promise.resolve(0), output: async () => ({ stdout: new Uint8Array() }) };
+    },
+  };
+  const exports = { InjectSecrets: ({ props }) => ({ kind: "inject", props }), AllowHost: ({ props }) => ({ kind: "allow", props }) };
+  const gatewayCalls = [];
+  const env = { GATEWAY: { fetch: async (request) => (gatewayCalls.push({ path: new URL(request.url).pathname, body: await request.json() }), Response.json(request.url.endsWith("/runner/start") ? answer : { ok: true })) } };
+  const runner = new BotRunner({ storage, container, exports, waitUntil() {}, blockConcurrencyWhile: (fn) => fn() }, env);
+  return { runner, order, stored, values, gatewayCalls };
+}
+
+test("start registers every intercept before the container starts, closed for an allowlist, and asks to inject", async () => {
+  const { runner, order, gatewayCalls } = world({ run: run() });
+  await runner.start();
+  const startAt = order.findIndex(([kind]) => kind === "start");
+  assert.ok(startAt > 0);
+  assert.ok(order.slice(0, startAt).every(([kind]) => kind === "https" || kind === "http"));
+  assert.deepEqual(order[startAt][1], { enableInternet: false });
+  assert.deepEqual(order[0][2], { kind: "inject", props: MODEL });
+  assert.equal(gatewayCalls[0].body.inject, true);
+  // The CA is trusted as root, then the run starts as the bot.
+  const execs = order.filter(([kind]) => kind === "exec");
+  assert.equal(execs[0][2].user, "0:0");
+  assert.equal(execs[1][2].user, "1000:1000");
+});
+
+test("no secret value is ever in the container's exec environment or the object's storage", async () => {
+  const { runner, order, stored, values } = world({ run: run() });
+  await runner.start();
+  assert.equal(values.get("state"), "running");
+  const execs = order.filter(([kind]) => kind === "exec");
+  const everything = JSON.stringify([...execs.map(([, command, options]) => [command, options]), ...stored]);
+  for (const secret of [MODEL, GRANT, NET]) {
+    assert.equal(everything.includes(secret.value), false, secret.host);
+    assert.equal(everything.includes(secret.value.replace(/^Bearer /, "")), false, secret.host);
+  }
+  assert.equal(execs[1][2].env.NODE_ENV, "production");
+});
+
+test("a secret in the container's environment stops the run before it starts", async () => {
+  const { runner, order, values } = world({ run: run({ env: { CLAUDE_CODE_OAUTH_TOKEN: MODEL.value.replace(/^Bearer /, ""), CONTEXT_TOKEN: "placeholder-injected" } }) });
+  await runner.start();
+  assert.equal(order.some(([kind]) => kind === "start" || kind === "exec"), false);
+  assert.equal(values.get("state"), "idle");
+  assert.match(values.get("lastError"), /secret/);
+});
+
+test("a full environment starts with the internet open and only the secrets intercepted", async () => {
+  const { runner, order } = world({ run: run({ environment: { ...ENVIRONMENT, network: "full" } }) });
+  await runner.start();
+  assert.deepEqual(order.find(([kind]) => kind === "start")[1], { enableInternet: true });
+  assert.equal(order.filter(([kind]) => kind === "https" || kind === "http").length, 3);
+});
+
+test("a skipped environment tells its person why", async () => {
+  const { runner, values } = world({ skip: "bad environment" });
+  await runner.start();
+  assert.match(values.get("lastError"), /environment note has a mistake/);
+});

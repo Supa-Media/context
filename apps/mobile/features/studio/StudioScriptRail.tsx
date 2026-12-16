@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { CastActor, CastStep } from "@context/shared";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
+import { UndoLine } from "../design/components/UndoLine";
 import { radii, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { StudioCastStrip } from "./StudioCastStrip";
@@ -27,7 +28,6 @@ import type { ScriptRow } from "./studioScript";
 export function StudioScriptRail({
   rows,
   current,
-  colors: memberColors,
   problems,
   onJump,
   cast,
@@ -37,7 +37,6 @@ export function StudioScriptRail({
 }: {
   rows: readonly ScriptRow[];
   current: number;
-  colors: ReadonlyMap<string, string>;
   problems: readonly string[];
   onJump: (index: number) => void;
   cast: readonly CastActor[];
@@ -60,7 +59,7 @@ export function StudioScriptRail({
   };
   return (
     <View style={styles.rail}>
-      <StudioCastStrip cast={cast} colors={memberColors} onRename={edits?.rename} />
+      <StudioCastStrip cast={cast} onRename={edits?.rename} />
       <View style={styles.headRow}>
         <Text variant="eyebrow" style={styles.head}>
           Script
@@ -80,25 +79,15 @@ export function StudioScriptRail({
         </View>
       ) : null}
       {removed !== null && edits !== undefined ? (
-        <View style={styles.notice}>
-          <Text variant="rowSub" style={styles.noticeText}>
-            Step deleted.
-          </Text>
-          <Pressable
-            onPress={() => {
-              edits.insert(removed.index, removed.step);
-              setRemoved(null);
-            }}
-            accessibilityRole="button"
-            style={styles.undo}
-            testID="studio-undo-delete"
-          >
-            <Icon name="undo" size={13} />
-            <Text variant="rowSub" style={styles.undoText}>
-              Undo
-            </Text>
-          </Pressable>
-        </View>
+        <UndoLine
+          message="Step deleted."
+          onUndo={() => {
+            edits.insert(removed.index, removed.step);
+            setRemoved(null);
+          }}
+          undoTestID="studio-undo-delete"
+          style={styles.undoRow}
+        />
       ) : null}
       <ScrollView contentContainerStyle={styles.list}>
         {rows.map((row) => (
@@ -108,7 +97,6 @@ export function StudioScriptRail({
               now={row.index === current}
               done={row.index < current}
               open={row.index === open}
-              face={row.actor === null ? null : memberColors.get(row.actor.name) ?? null}
               changedBy={changed.has(row.index) ? change!.by : undefined}
               moved={moved.has(row.index)}
               onPlay={() => onJump(row.index)}
@@ -191,8 +179,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.accentDim,
     },
     noticeText: { flex: 1, color: colors.text },
-    undo: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 32, paddingHorizontal: space.x2 },
-    undoText: { color: colors.accentText, fontWeight: "600" },
+    undoRow: { marginHorizontal: space.x3, marginBottom: space.x2 },
     list: { paddingHorizontal: space.x2, paddingBottom: space.x5, gap: 2 },
     add: {
       flexDirection: "row",

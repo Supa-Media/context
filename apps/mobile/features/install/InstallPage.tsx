@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Linking, Pressable, StyleSheet, Text as RNText, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Link } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
+import { Banner } from "../design/components/Banner";
 import { writeClipboard } from "../design/clipboard";
 import { Button } from "../design/components/Button";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -21,6 +22,7 @@ import {
   type InstallTab,
 } from "./installGuide";
 import { radii } from "../design/tokens/radii";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 
 /** Below this the tabs use their short labels and code wraps rather than scrolls. */
 const NARROW_PX = 520;
@@ -53,23 +55,15 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
         </RNText>
         <RNText style={styles.lead}>{INSTALL_LEAD}</RNText>
 
-        <View style={styles.tabs} accessibilityRole="tablist">
-          {INSTALL_SECTIONS.map((s) => {
-            const on = s.tab === tab;
-            return (
-              <Pressable
-                key={s.tab}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                onPress={() => setTab(s.tab)}
-                style={[styles.tab, on ? styles.tabOn : null]}
-                testID={`install-tab-${s.tab}`}
-              >
-                <RNText style={[styles.tabText, on ? styles.tabTextOn : null]}>{narrow ? s.shortLabel : s.label}</RNText>
-              </Pressable>
-            );
-          })}
-        </View>
+        <ViewSwitch
+          options={INSTALL_SECTIONS.map((s) => ({ value: s.tab, label: narrow ? s.shortLabel : s.label }))}
+          value={tab}
+          onChange={setTab}
+          label="Install for"
+          wrap
+          style={styles.tabs}
+          optionTestID={(value) => `install-tab-${value}`}
+        />
 
         {section.intro ? <RNText style={[styles.body, styles.intro]}>{section.intro}</RNText> : null}
 
@@ -80,7 +74,7 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
         </View>
 
         {section.aside ? (
-          <View style={styles.aside}>
+          <Banner style={{ marginTop: 20 }}>
             <RNText style={styles.small}>
               {section.aside}
               {section.asideLinks?.map((link, i) => (
@@ -92,7 +86,7 @@ export function InstallPage({ initialTab = "mac" }: { initialTab?: InstallTab })
                 </RNText>
               ))}
             </RNText>
-          </View>
+          </Banner>
         ) : null}
 
         <View style={styles.agent} testID="install-agent">
@@ -204,11 +198,7 @@ const makeStyles = (colors: Colors) =>
     title: { fontFamily: fonts.reading, fontSize: t.page, lineHeight: leading(t.page, 1.2), fontWeight: "500", color: colors.text, marginBottom: 8 },
     titleNarrow: { fontSize: t.title, lineHeight: leading(t.title, 1.2) },
     lead: { fontFamily: fonts.body, fontSize: t.body, lineHeight: leading(t.body, 1.5), color: colors.text2, marginBottom: 24, maxWidth: 580 },
-    tabs: { flexDirection: "row", gap: 4, padding: 4, borderRadius: radii.card, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, marginBottom: 22 },
-    tab: { flex: 1, alignItems: "center", paddingVertical: 8, paddingHorizontal: 6, borderRadius: radii.sm },
-    tabOn: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong },
-    tabText: { fontFamily: fonts.body, fontSize: t.ui, color: colors.text2 },
-    tabTextOn: { color: colors.text, fontWeight: "600" },
+    tabs: { marginBottom: 22 },
     intro: { marginBottom: 18 },
     steps: { gap: 20 },
     step: { flexDirection: "row", gap: 12 },
@@ -224,7 +214,6 @@ const makeStyles = (colors: Colors) =>
     codeText: { flex: 1, minWidth: 0, fontFamily: fonts.mono, fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },
     codeWrap: { overflowWrap: "anywhere" } as object,
     codeCopy: { flexShrink: 0 },
-    aside: { marginTop: 20, padding: 12, borderRadius: radii.sm, backgroundColor: colors.warnWash },
     agent: { marginTop: 28, padding: 18, gap: 10, borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
     agentHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
     agentTitle: { fontFamily: fonts.body, fontSize: t.h3, fontWeight: "600", color: colors.text },

@@ -54,6 +54,8 @@ test("a row disabled while it holds focus stops drawing the ring", () => {
 
   render(false);
   const row = container.querySelector('[data-testid="row"]') as HTMLElement;
+  // A keyboard user's focus: a key first, since focus a page moves at load draws no ring.
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
   act(() => row.focus());
   expect(ringDrawn(container)).toBe(true);
 

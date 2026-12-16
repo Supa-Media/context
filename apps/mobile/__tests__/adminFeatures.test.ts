@@ -116,3 +116,17 @@ test("the expiry line counts down, then says what to do", () => {
   expect(expiryLine(0, "2026-11-08")).toBe("Expires today, Nov 8, 2026");
   expect(expiryLine(-3, "2026-11-05")).toBe("Expired 3 days ago, Nov 5, 2026: launch it or remove it");
 });
+
+test("the mode switch is the shared view switch and testers are plain names with a Remove link (main grade, Dec 15)", () => {
+  mockListed = LISTED;
+  act(() => root.render(createElement(FeaturesSection)));
+  // The shared ViewSwitch draws each word in its own box, the one that is on underlined in pencil, with no filled segment.
+  expect(container.querySelector('[data-testid="admin-flag-tex.sample-people-word"]')).not.toBeNull();
+  const on = container.querySelector<HTMLElement>('[data-testid="admin-flag-tex.sample-people"]')!;
+  expect(on.getAttribute("aria-checked")).toBe("true");
+  // No chip with an ×: a tester is its name and a quiet Remove link.
+  expect(container.textContent).not.toContain("×");
+  const remove = container.querySelector<HTMLElement>('[data-testid="admin-flag-tex.sample-list-remove-@ada"]')!;
+  expect(remove.getAttribute("role")).toBe("link");
+  expect(remove.textContent).toBe("Remove");
+});

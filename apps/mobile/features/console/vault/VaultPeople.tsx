@@ -23,7 +23,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import type { MenuItem } from "../files/menuItem";
 import { AgentFace } from "../map/live/ui/ActorFace";
 import { PersonFace } from "../faces/PersonFace";
-import { Segmented } from "../../vault/Segmented";
+import { ViewSwitch } from "../../design/components/ViewSwitch";
 import {
   LEVEL_OPTIONS,
   LEVEL_QUESTION,
@@ -99,7 +99,10 @@ export function VaultPeople({
       {rows.map((row, index) => (
         <View key={row.to} style={styles.person} testID={`vault-person-${row.to}`}>
           <View style={styles.personRow}>
-            <Face name={row.kind === "everyone" ? choices?.workspace.handle ?? "*" : row.isYou ? row.handle ?? row.name : row.name} square={row.kind !== "person"} />
+            <Face
+              name={row.kind === "everyone" ? (choices?.workspace.handle ?? "*") : row.isYou ? (row.handle ?? row.name) : row.name}
+              square={row.kind !== "person"}
+            />
             <View style={styles.who}>
               <Text variant="rowTitle" numberOfLines={1}>
                 {row.isYou ? "You" : row.name}
@@ -196,7 +199,7 @@ export function VaultPeople({
       ) : (
         <View style={styles.give}>
           <Text variant="rowTitle">{LEVEL_QUESTION}</Text>
-          <Segmented label={LEVEL_QUESTION} options={LEVEL_OPTIONS} value={level} onChange={setLevel} disabled={busy} testID="vault-give-level" />
+          <ViewSwitch role="radiogroup" label={LEVEL_QUESTION} options={LEVEL_OPTIONS} value={level} onChange={setLevel} disabled={busy} testID="vault-give-level" />
           <Text variant="rowSub" style={styles.levelHint} testID="vault-give-level-hint">
             {levelHint(level, entry.type)}
           </Text>

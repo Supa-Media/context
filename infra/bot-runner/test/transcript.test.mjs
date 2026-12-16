@@ -65,14 +65,30 @@ test("transcript: Claude Code's stream gives the bot's words and its tools, neve
 test("transcript: every harness a Cloudflare run can start has a reader, and its source runs on its own in node", () => {
   for (const harness of botRunner.CLOUD_HARNESSES) {
     assert.equal(typeof EVENT_READERS[harness], "function", `${harness} has no transcript reader`);
-    const out = execFileSync("node", ["-e", readerOf(harness)], { input: STREAM }).toString();
-    assert.deepEqual(JSON.parse(out), claudeCodeEventsOf(STREAM));
+    const codex = harness === "codex";
+    const google = harness === "antigravity";
+    const input = google ? JSON.stringify({event:"result",result:{status:"SUCCESS",response:"Ready"}}) : codex ? JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Ready" } }) : STREAM;
+    const out = execFileSync("node", ["-e", readerOf(harness)], { input }).toString();
+    assert.deepEqual(JSON.parse(out), google || codex ? [{ who: "bot", helper: false, text: "Ready" }] : claudeCodeEventsOf(STREAM));
   }
   assert.equal(readerOf("grok"), null);
   // The reader comes in the environment and reads the run's own output file; nothing is an argument.
   const [, , script] = transcriptCommand();
   assert.match(script, /node -e "\$READER" < \/tmp\/run\/out\.jsonl/);
   assert.equal(RUN_OUTPUT, "/tmp/run/out.jsonl");
+});
+
+test("transcript: the reader still runs when the Worker bundle keeps function names (esbuild --keep-names)", async () => {
+  // Wrangler bundles with keep_names, so a function's source can carry esbuild's `__name(...)` helper, which a bare
+  // node in the container does not have. Every run then read no events ("The run left no visible output").
+  const { build } = await import("esbuild");
+  const bundled = await build({ entryPoints: [new URL("../src/transcript.js", import.meta.url).pathname], bundle: true, format: "esm", platform: "neutral", keepNames: true, write: false, mainFields: ["module", "main"] });
+  const code = bundled.outputFiles[0].text;
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const reader = mod.readerOf("claude-code");
+  assert.match(String(mod.EVENT_READERS["claude-code"]), /__name\(/, "the bundle did not keep names, so this test proves nothing");
+  const out = execFileSync("node", ["-e", reader], { input: STREAM }).toString();
+  assert.deepEqual(JSON.parse(out), claudeCodeEventsOf(STREAM));
 });
 
 test("transcript: what the Worker sends on is scrubbed and cut to fit the gateway's limit", () => {
@@ -106,4 +122,11 @@ test("transcript: a run's transcript is read and sent before its grant ends and 
   const send = source.slice(source.indexOf("async transcript("), source.indexOf("async endRun("));
   assert.match(send, /"\/runner\/transcript"/);
   assert.match(send, /READER: reader/);
+});
+
+test("a screenshot command never leaves its one-time ticket in a transcript", () => {
+  const value = "example-ticket-12345";
+  const events = eventsOf(JSON.stringify([{ who: "bot", text: "curl -H 'X-Upload-Ticket: " + value + "'" }]));
+  assert.match(JSON.stringify(events), /redacted/);
+  assert.ok(!JSON.stringify(events).includes(value));
 });

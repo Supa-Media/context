@@ -248,7 +248,7 @@ export function noteWriteToolDefinitions() {
                 type: "string",
                 enum: ["note", "ask", "interrupt", "ack"],
                 description:
-                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread. A line to one bot by name already counts as an ask on its scorecard.",
+                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread; an ack in an ask you owe (or by its r_ reference) marks you working on it for two hours, without answering it. A line to one bot by name already counts as an ask on its scorecard.",
               },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
@@ -256,10 +256,23 @@ export function noteWriteToolDefinitions() {
                 description:
                   "send: which bot this line is from, as its mail name (e.g. \"grok-bot\"), when this connection is bound as several bots (manage area { bind_bot }). In a bot's own bots/<bot>/ folder it is that bot without this. leave: the one name to leave as.",
               },
+              urgent: { type: "boolean", description: "Direct ask only. An owner can send urgent mail to their managed bot from their own mail note with an unbound writable connection. Bound bots must give a reason (1 to 160 characters) and have a quota. Refused bot escalations retain ordinary delivery." },
+              urgentFrom: {
+                type: "object",
+                additionalProperties: false,
+                description: "For a necessary handoff of an active urgent ask you received, name its note and thread. Same-thread asks inherit automatically.",
+                properties: { note: { type: "string" }, thread: { type: "string" } },
+                required: ["note", "thread"],
+              },
               reply_to: {
                 type: "string",
                 description:
-                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one.",
+                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one. An ask to your position carries a reference (r_…) in your check-in: pass it here, with any path, and the answer goes into that ask's own note and thread and settles that ask only, returning its receipt; a retry returns the same receipt.",
+              },
+              position: {
+                type: "string",
+                description:
+                  "send, position mail: the position you write as (pos-N or its slug), needed only when your bot works several. With path \"mail/direct\" and to \"role:<position>\", the line goes to the one conversation between the two positions (mail/direct/pos-A--pos-B.md). Only kind \"ask\" is owed there; a line that names no reference settles nothing and lists the open asks you may have meant.",
               },
               read_only: {
                 type: "boolean",

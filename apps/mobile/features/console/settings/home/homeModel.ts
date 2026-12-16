@@ -108,6 +108,7 @@ const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; actio
   invitations: { title: "Invitations", line: "", action: "Open", icon: "mailOpen" },
   feedback: { title: "Crash and usage reports", line: "", action: "Change", icon: "bug" },
   spelling: { title: "Writing", line: "Markdown, spelling", action: "Open ›", icon: "pencil", link: true },
+  organization: { title: "Organization", line: "Positions, areas, and project approvals", action: "Open", icon: "folder" },
   workspace: { title: "General", line: "", action: "Change", icon: "home" },
   sharing: { title: "People & sharing", line: "", action: "Manage", icon: "people" },
   integrations: { title: "Connected apps", line: "", action: "Manage", icon: "grid" },
@@ -181,7 +182,7 @@ export function settingsHome({ data, sections, texLine = null, live, canSignOut 
     const general = pick(["workspace"]).map((row) => ({ ...row, line: current.displayName || atName(current.slug) }));
     const rows = [
       ...general,
-      ...pick(["sharing", "website", "premium", "storage", "meetings", "folders", "emoji", "plugins", "activity"]),
+      ...pick(["sharing", "organization", "website", "premium", "storage", "meetings", "folders", "emoji", "plugins", "activity"]),
     ];
     /* Leaving is never more than one press (non-negotiable #1), and it is this workspace's. */
     rows.push({

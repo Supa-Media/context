@@ -14,9 +14,12 @@
  *   declined events kept                                            1
  *   all-day events kept                                             1
  *   `nextMeeting` ignoring the lead                                 1
+ *   `meetingForCard` opening at the start instead of 2 min before   1
+ *   `meetingForCard` ignoring the 10 min tail                       1
+ *   `meetingForCard` showing a meeting after it ended               1
  */
 
-import { callKindOf, callNameOf, joinUrlOf, mergeScheduled, nextMeeting, safeJoinUrl, scheduledMeetingOf } from "../src/scheduled.js";
+import { callKindOf, callNameOf, joinUrlOf, meetingForCard, mergeScheduled, nextMeeting, safeJoinUrl, scheduledMeetingOf } from "../src/scheduled.js";
 
 const ME = { email: "tess@example.test", self: true, responseStatus: "accepted" };
 const ZAY = { email: "zay@example.test", name: "Zay" };
@@ -101,4 +104,21 @@ export function runScheduledChecks(check) {
   check("the meeting 5 minutes away is next", nextMeeting(day, at("2026-10-28T12:55:00Z"))?.id === "tess@example.test:b");
   check("the meeting under way is next", nextMeeting(day, at("2026-10-28T13:10:00Z"))?.id === "tess@example.test:b");
   check("a finished meeting is not next", nextMeeting(day, at("2026-10-28T13:40:00Z")) === null);
+
+  /* ---------------------------- next-up card ---------------------------- */
+  // One meeting starting at 13:00 and ending at 13:30, as the card reads it.
+  const card = [b];
+  const card3 = (iso) => meetingForCard(card, at(iso));
+  check("the card is not up 3 minutes before a meeting", card3("2026-10-28T12:57:00Z") === null);
+  check("the card is up 2 minutes before a meeting", card3("2026-10-28T12:58:00Z")?.id === "tess@example.test:b");
+  check("the card is up 9 minutes after a meeting starts", card3("2026-10-28T13:09:00Z")?.id === "tess@example.test:b");
+  check("the card is down 10 minutes after a meeting starts", card3("2026-10-28T13:10:00Z") === null);
+  const short = [{ ...b, startsAt: "2026-10-28T13:00:00.000Z", endsAt: "2026-10-28T13:04:00.000Z" }];
+  check("the card is down once a meeting has ended", meetingForCard(short, at("2026-10-28T13:04:00Z")) === null);
+  check("the card is up while a meeting is under way", meetingForCard(short, at("2026-10-28T13:03:00Z")) !== null);
+  const earlier = { ...b, id: "e:early", startsAt: "2026-10-28T12:59:00.000Z", endsAt: "2026-10-28T13:30:00.000Z" };
+  check("the card names the meeting whose start is closest", meetingForCard([b, earlier], at("2026-10-28T13:00:00Z"))?.id === "tess@example.test:b");
+  const tieA = { ...b, id: "t:a", startsAt: "2026-10-28T12:58:00.000Z", endsAt: "2026-10-28T13:30:00.000Z" };
+  const tieB = { ...b, id: "t:b", startsAt: "2026-10-28T13:02:00.000Z", endsAt: "2026-10-28T13:30:00.000Z" };
+  check("on a tie the later start is named", meetingForCard([tieA, tieB], at("2026-10-28T13:00:00Z"))?.id === "t:b");
 }

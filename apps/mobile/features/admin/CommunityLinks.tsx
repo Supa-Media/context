@@ -20,7 +20,7 @@ import { Button, Text, TextField, leading, space, useThemedStyles, type Colors }
 import { TextLink } from "../design/components/TextLink";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, Panel, Skeleton, useCompact, usePanelPad } from "./AdminKit";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { messageFor } from "./SecretDialogs";
 import {
   COMMUNITY_AUDIENCES,
@@ -160,12 +160,13 @@ function LinkForm({ link, onDone }: { link?: CommunityLink; onDone: () => void }
   return (
     <View style={[styles.form, { paddingHorizontal: pad.x }]} testID="admin-link-form">
       <Text variant="eyebrow">Kind</Text>
-      <Segments
-        options={COMMUNITY_KINDS}
+      <ViewSwitch
+        options={COMMUNITY_KINDS.map((entry) => ({ value: entry.key, label: entry.label }))}
         value={kind}
         onChange={pickKind}
         role="radiogroup"
         label="Kind"
+        wrap
         testID="admin-link-kind"
       />
       <TextField label="Label" value={label} onChangeText={setLabel} testID="admin-link-label" />
@@ -181,12 +182,13 @@ function LinkForm({ link, onDone }: { link?: CommunityLink; onDone: () => void }
         testID="admin-link-url"
       />
       <Text variant="eyebrow">Who can see it</Text>
-      <Segments
-        options={COMMUNITY_AUDIENCES}
+      <ViewSwitch
+        options={COMMUNITY_AUDIENCES.map((entry) => ({ value: entry.key, label: entry.label }))}
         value={audience}
         onChange={setAudience}
         role="radiogroup"
         label="Who can see it"
+        wrap
         testID="admin-link-audience"
       />
       {error ? (

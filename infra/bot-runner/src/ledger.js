@@ -1,3 +1,4 @@
+import { codexFailureWords } from "../../../packages/shared/src/botRunErrors.cjs";
 /**
  * The bot runner's bookkeeping, kept apart from the Durable Object so it can be tested without Cloudflare: today's
  * spend, the queue of items waiting for a run, and when the next run starts.
@@ -7,6 +8,7 @@
  */
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { workspaceOf } from "./workspace.js";
 
 const { costOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
 
@@ -77,13 +79,30 @@ export function raise(ledger, usd) {
   return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
 }
 
-const keyOf = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? ""]);
+const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? ""]);
+
+/** A duplicate may still promote a waiting task to urgent. Unversioned changes in a live run must always signal. */
+export function coversSignal(queue, item) {
+  return queue.some((prior) => signalKey(prior) === signalKey(item)
+    && (item.urgency !== "urgent" || prior.urgency === "urgent")
+    && (item.unified !== "1" || prior.unified === "1"));
+}
+
+// Leave headroom under both the Durable Object value limit and the Linux per-variable limit for ITEMS.
+// Context retains the actual assignments. These are bounded signals to re-read them.
+function boundSignals(signals) {
+  const list = signals.slice(-MAX_QUEUE);
+  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) list.shift();
+  return list;
+}
 
 /** The queue with `item` added once; the oldest items fall off past `MAX_QUEUE`. */
 export function enqueue(queue, item) {
   const list = Array.isArray(queue) ? queue : [];
-  if (list.some((queued) => keyOf(queued) === keyOf(item))) return list;
-  return [...list, item].slice(-MAX_QUEUE);
+  if (coversSignal(list, item)) return list;
+  const match = list.find((prior) => signalKey(prior) === signalKey(item));
+  if (match) return boundSignals(list.map((prior) => prior === match ? { ...prior, ...item } : prior));
+  return boundSignals([...list, item]);
 }
 
 /**
@@ -119,8 +138,8 @@ export function usageCost(model, usage) {
   return { tokensIn, tokensOut, costUsd: costOf(model, weightedIn, tokensOut) };
 }
 
-/** What the panel shows: never a key, never a line of mail. */
-export function statusOf({ ledger, state, lastRunAt, lastError }, at = Date.now()) {
+/** What the panel shows, its health and kept workspace included: never a key, never a line of mail. */
+export function statusOf({ ledger, state, lastRunAt, lastError, health, workspace }, at = Date.now()) {
   const today = ledgerFor(ledger, at);
   const paused = state === "paused" && ledger?.day === today.day;
   return {
@@ -132,6 +151,9 @@ export function statusOf({ ledger, state, lastRunAt, lastError }, at = Date.now(
     runsToday: today.runs,
     lastRunAt: Number.isFinite(lastRunAt) ? lastRunAt : null,
     lastError: typeof lastError === "string" ? lastError : null,
+    // `{ok: true}` or `{ok: false, why, words}` (`health.js`).
+    health: health !== null && typeof health === "object" && health.ok === false ? { ok: false, why: health.why, words: health.words } : { ok: true },
+    workspace: workspaceOf(workspace),
   };
 }
 
@@ -139,9 +161,11 @@ export function statusOf({ ledger, state, lastRunAt, lastError }, at = Date.now(
 export function errorOf(exitCode, result) {
   if (exitCode === 124 || exitCode === 137) return "The run took over 45 minutes and was stopped.";
   if (result && typeof result === "object") {
+    if (result.codexFailure) return codexFailureWords(result.codexFailure);
     if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
     if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";
   }
+  if (exitCode === 75) return "Context could not refresh the inbox at the start or end of the run.";
   if (exitCode !== 0) return `The run stopped early (exit ${exitCode}).`;
   return null;
 }

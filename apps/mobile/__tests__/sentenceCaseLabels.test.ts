@@ -5,8 +5,8 @@
  * A section label is sentence case everywhere: the shared `Text` variants
  * `eyebrow`, `listGroup` and `railHead` draw it (12, semibold, muted), and no
  * screen, stylesheet or CSS string may turn words into capitals behind it.
- * Tex's own pages (features/tex/) ship on Tex's slower release and are not
- * held here yet.
+ * Tex's own pages (features/tex/) are held too, since #682 and its follow-up
+ * drew them to the mock.
  *
  * Sabotage record (applied, suite run, named test observed failing, reverted):
  *  1. `textTransform: "uppercase"` put back on `eyebrow` → "the shared label variants are sentence case".
@@ -32,7 +32,6 @@ describe("section labels are sentence case", () => {
   test("no app code turns words into capitals", () => {
     const offenders = [...sources(join(root, "features")), ...sources(join(root, "app"))]
       .map((path) => relative(root, path))
-      .filter((path) => !path.startsWith("features/tex/"))
       // Agent Mail is being rebuilt to the mock in its own pull request, which drops this exemption.
       .filter((path) => !path.startsWith("features/console/mailPage/"))
       .filter((path) => UPPER.test(readFileSync(join(root, path), "utf8")));

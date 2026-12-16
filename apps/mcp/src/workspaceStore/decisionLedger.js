@@ -1,0 +1,132 @@
+// The gateway's decision state lives in the workspace's own SQL, outside its file keys.
+import { REVIEW_OP, serveReviewCall } from "./positionReviews.js";
+
+export const DECISION_OPS = Object.freeze({
+  REVIEW: REVIEW_OP,
+  INBOX: "ws.decisions.inbox",
+  CREATE: "ws.decisions.create",
+  HAS_REVIEW: "ws.decisions.hasReview",
+  PENDING: "ws.decisions.pending",
+  READ: "ws.decisions.read",
+  REPLACE: "ws.decisions.replace",
+});
+
+const CHART_AT_VERSION = "(? IS NULL OR EXISTS (SELECT 1 FROM ws_decisions WHERE id = 'chart' AND version = ?))";
+const DUE_AT = "json_extract(record, '$.nextAttemptAt')";
+const SCHEDULED = "id <> 'chart' AND json_type(record, '$.nextAttemptAt') IN ('real', 'integer')";
+const DUE_SCAN = `SELECT id, ${DUE_AT} AS due FROM ws_decisions WHERE ${SCHEDULED} AND ${DUE_AT} <= ?`;
+const DUE_ORDER = `ORDER BY ${DUE_AT}, id LIMIT ?`;
+const REVIEW_CHART = "json_extract(record, '$.proposal.chartRevision')";
+const REVIEW_DEADLINE = "json_extract(record, '$.deadline')";
+const PENDING_REVIEW = "id <> 'chart' AND json_extract(record, '$.route.status') = 'pending'";
+const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_decisions (id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, record TEXT NOT NULL)";
+
+const found = (row) => ({ ok: true, decision: { version: row.version, record: JSON.parse(row.record) } });
+const refused = (reason) => ({ ok: false, reason });
+
+export function workspaceDecisionLedger(sql) {
+  sql.exec(SCHEMA);
+  sql.exec(`CREATE INDEX IF NOT EXISTS ws_decisions_pending ON ws_decisions (${DUE_AT}, id) WHERE ${SCHEDULED}`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS ws_decisions_review ON ws_decisions (${REVIEW_CHART}, ${REVIEW_DEADLINE}) WHERE ${PENDING_REVIEW}`);
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_decision_scan (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), due REAL NOT NULL, id TEXT NOT NULL)");
+  const read = (id) => sql.exec("SELECT version, record FROM ws_decisions WHERE id = ?", id).toArray()[0];
+  return {
+    hasReview(actors, grantId, now) {
+      // printf returns the stored revision's string form without introducing
+      // text affinity, so SQLite can seek on both expressions in the index.
+      const [result] = sql.exec(
+        `SELECT EXISTS (
+          SELECT 1 FROM ws_decisions WHERE ${PENDING_REVIEW}
+          AND ${REVIEW_CHART} = (SELECT printf('%d', version) FROM ws_decisions WHERE id = 'chart')
+          AND ${REVIEW_DEADLINE} > ?
+          AND EXISTS (
+            SELECT 1 FROM json_each(record, '$.route.eligible') AS eligible
+            JOIN json_each(?) AS actor ON actor.value = eligible.value
+            WHERE NOT EXISTS (
+              SELECT 1 FROM json_each(record, '$.ballots') AS ballot
+              WHERE json_extract(ballot.value, '$.actor') = actor.value
+                 OR json_extract(ballot.value, '$.grantId') = ?
+            )
+          )
+        ) AS found`,
+        now, JSON.stringify(actors), grantId,
+      ).toArray();
+      return result.found === 1;
+    },
+    pending(now, limit) {
+      // A record can remain due after a denied or failed attempt. Advance the
+      // scan independently of the decision so it cannot hide later records.
+      const cursor = sql.exec("SELECT due, id FROM ws_decision_scan WHERE singleton = 1").toArray()[0];
+      const batch = cursor === undefined
+        ? sql.exec(`${DUE_SCAN} ${DUE_ORDER}`, now, limit).toArray()
+        : sql.exec(`${DUE_SCAN} AND ${DUE_AT} >= ? AND (${DUE_AT}, id) > (?, ?) ${DUE_ORDER}`, now, cursor.due, cursor.due, cursor.id, limit).toArray();
+      if (cursor !== undefined && batch.length < limit) {
+        batch.push(...sql.exec(
+          `${DUE_SCAN} AND ${DUE_AT} <= ? AND (${DUE_AT}, id) <= (?, ?) ${DUE_ORDER}`,
+          now, cursor.due, cursor.due, cursor.id, limit - batch.length,
+        ).toArray());
+      }
+      const last = batch.at(-1);
+      if (last !== undefined) {
+        sql.exec(
+          "INSERT INTO ws_decision_scan (singleton, due, id) VALUES (1, ?, ?) ON CONFLICT(singleton) DO UPDATE SET due = excluded.due, id = excluded.id",
+          last.due, last.id,
+        );
+      }
+      return batch.map(({ id }) => ({ decisionId: id }));
+    },
+    read(id) {
+      const row = read(id);
+      return row === undefined ? refused("missing") : found(row);
+    },
+    create(id, record, chartVersion = null) {
+      const rows = sql.exec(
+        `INSERT INTO ws_decisions (id, version, record) SELECT ?, 1, ? WHERE ${CHART_AT_VERSION} ON CONFLICT(id) DO NOTHING RETURNING version, record`,
+        id, JSON.stringify(record), chartVersion, chartVersion,
+      ).toArray();
+      return rows.length === 0 ? refused("conflict") : found(rows[0]);
+    },
+    replace(id, expectedVersion, record, chartVersion = null) {
+      // The version and every part of the transition are committed by the same statement.
+      const rows = sql.exec(
+        `UPDATE ws_decisions SET version = version + 1, record = ? WHERE id = ? AND version = ? AND ${CHART_AT_VERSION} RETURNING version, record`,
+        JSON.stringify(record), id, expectedVersion, chartVersion, chartVersion,
+      ).toArray();
+      if (rows.length > 0) return found(rows[0]);
+      return refused(read(id) === undefined ? "missing" : "conflict");
+    },
+  };
+}
+
+export function serveDecisionCall(ledger, op, fields, store = null) {
+  // Position reviews (SUPA-236): read against the published chart in the same object turn as the write.
+  if (op === DECISION_OPS.REVIEW) {
+    if (!store?.sql) return Response.json({ error: "unavailable" }, { status: 503 });
+    return Response.json(serveReviewCall(store.sql, fields, { hold: store.orgHold?.() ?? [] }));
+  }
+  const { decisionId, expectedVersion, record, expectedChartVersion = null, limit = 20, actors, grantId, now } = fields;
+  if (ledger === undefined) return Response.json({ error: "unavailable" }, { status: 503 });
+  if (op === DECISION_OPS.HAS_REVIEW) {
+    if (!Array.isArray(actors) || !actors.length || actors.some((actor) => typeof actor !== "string" || !actor.trim()) ||
+        typeof grantId !== "string" || !grantId || !Number.isSafeInteger(now) || now < 0) {
+      return Response.json({ error: "bad_call" }, { status: 400 });
+    }
+    return Response.json(ledger.hasReview(actors, grantId, now));
+  }
+  if (op === DECISION_OPS.PENDING) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      return Response.json({ error: "bad_call" }, { status: 400 });
+    }
+    return Response.json(ledger.pending(Date.now(), limit));
+  }
+  const validId = typeof decisionId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(decisionId);
+  const validRecord = record !== null && typeof record === "object" && !Array.isArray(record);
+  const validVersion = Number.isSafeInteger(expectedVersion) && expectedVersion > 0 && expectedVersion < Number.MAX_SAFE_INTEGER;
+  const validChart = expectedChartVersion === null || (decisionId !== "chart" && Number.isSafeInteger(expectedChartVersion) && expectedChartVersion > 0);
+  if (!validChart || !validId || (op !== DECISION_OPS.READ && !validRecord) || (op === DECISION_OPS.REPLACE && !validVersion)) {
+    return Response.json({ error: "bad_call" }, { status: 400 });
+  }
+  if (op === DECISION_OPS.READ) return Response.json(ledger.read(decisionId));
+  if (op === DECISION_OPS.CREATE) return Response.json(ledger.create(decisionId, record, expectedChartVersion));
+  return Response.json(ledger.replace(decisionId, expectedVersion, record, expectedChartVersion));
+}

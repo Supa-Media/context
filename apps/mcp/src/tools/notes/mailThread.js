@@ -52,7 +52,8 @@ export function byThread(lines, events, now = Date.now()) {
 export const THREADS_ENFORCED = true;
 
 /** A note in a bot's or an area's mail folder: agent mail, where threads are required. */
-export const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$/;
+// A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is agent mail too.
+export const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
 
 /** Whether `args.mail` is a thread close (`close: "t_8f2"`), as against a bot's won't-reply (`close: true`). */
 export const isThreadClose = (request) => request !== null && typeof request === "object" && typeof request.close === "string";

@@ -4,7 +4,8 @@
 // (`workspaceStore/treeFilesCache.js`); any write moves SQLite's change count and the next page is built afresh.
 // Sabotage: make `listing` return a kept entry without comparing its change count → "a renamed row is listed at
 // its new path at once", "a new rule ..." and "a stamped body ..." fail. Drop the `batchReadsCover` check → "off
-// unless the flag covers this workspace" fails.
+// unless the flag covers this workspace" fails. Evict a kept page to admit overflow → the repeated walk rebuilds
+// every page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
@@ -12,7 +13,7 @@ import { texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
-import { treeFilesCache, TREE_PAGES_KEPT } from "../src/workspaceStore/treeFilesCache.js";
+import { treeFilesCache, TREE_PAGES_KEPT, TREE_ROWS_KEPT } from "../src/workspaceStore/treeFilesCache.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const NOTE_ID = "0199a000-0000-7000-8000-000000000001";
@@ -110,4 +111,68 @@ test("it keeps a bounded number of pages", async () => {
   const { store, ask } = await treeObject();
   for (let index = 0; index < TREE_PAGES_KEPT + 5; index += 1) await ask("ws.rows.files", { audience: "member", after: `a${index}` });
   assert.equal(store.treeFiles.stats().pages, TREE_PAGES_KEPT);
+});
+
+test("repeated walks larger than the row budget reuse the pages that fit", async () => {
+  const { store, ask, builds } = await treeObject();
+  const total = 9_001;
+  store.transact(() => {
+    for (let index = 1; index < total; index += 1) {
+      store.rows.put([{
+        id: `walk-${index}`,
+        path: `walk/${String(index).padStart(5, "0")}.md`,
+        kind: "file",
+        at: 1,
+      }]);
+    }
+  });
+
+  const walk = async () => {
+    const paths = [];
+    let after = null;
+    do {
+      const { rows, cursor } = await ask("ws.rows.files", { after, audience: "member" });
+      paths.push(...rows.map((row) => row.path));
+      after = cursor;
+    } while (after !== null);
+    return paths;
+  };
+
+  const root = await ask("ws.rows.level", { prefix: "", after: null, limit: 1000 });
+  assert.deepEqual(root.rows.map((row) => row.path.split("/")[0]), ["plans", "walk"]);
+  assert.equal(root.cursor, null);
+  assert.equal(builds(), 0);
+  const first = await walk();
+  assert.equal(first.length, total);
+  assert.equal(new Set(first).size, total);
+  const fullWalkBuilds = builds();
+  assert.equal(fullWalkBuilds, 10);
+  assert.deepEqual(await walk(), first);
+  assert.equal(builds() - fullWalkBuilds, 2);
+  assert.equal(store.treeFiles.stats().rows, TREE_ROWS_KEPT);
+
+  store.rows.put([{
+    id: "row-1", noteId: NOTE_ID, path: "plans/b.md", kind: "file", at: Date.now() + 60_000, storageKey: KEY,
+  }]);
+  const before = builds();
+  const current = await walk();
+  assert.deepEqual(current, ["plans/b.md", ...first.slice(1)]);
+  assert.equal(builds() - before, fullWalkBuilds);
+});
+
+test("the rules probe skips file pages and compact reads preserve the full cached rows", async () => {
+  const { ask, builds } = await treeObject();
+  const probe = await ask("ws.rows.files", { rulesOnly: true });
+  assert.equal(probe.supportsLevel, true);
+  assert.deepEqual(probe.rows, []);
+  assert.equal(builds(), 0);
+  const level = await ask("ws.rows.level", { prefix: "plans/", after: null, limit: 1000 });
+  const compact = await ask("ws.rows.files", { compact: true });
+  const full = await ask("ws.rows.files");
+  assert.equal(builds(), 1);
+  assert.equal(full.rows[0].storageKey, KEY);
+  assert.equal(compact.rows[0].storageKey, undefined);
+  assert.deepEqual(compact.rows, level.rows);
+  assert.equal(level.rows[0].etag, (await ask("ws.rows.get", { ids: ["row-1"] })).rows[0].etag);
+  assert.ok(level.rows[0].etag);
 });

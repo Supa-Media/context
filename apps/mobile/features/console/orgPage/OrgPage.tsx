@@ -1,0 +1,156 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Button } from "../../design/components/Button";
+import { EmptyState } from "../../design/components/EmptyState";
+import { PageTitle } from "../../design/components/PageTitle";
+import { Text } from "../../design/components/Text";
+import { useThemedStyles, type Colors } from "../../design/theme";
+import { radii, space } from "../../design/tokens";
+import type { Position } from "../settings/organization/projectAuthority";
+import { OrgChartTree } from "./OrgChartTree";
+import { seatCounts } from "./orgTree";
+import { useOrgChart, type OrgChartState } from "./useOrgChart";
+
+/**
+ * The Org chart page (`?org=1`, Supa HQ part 1, Dev2 2026-12-16): drawn where a note would be, filling the slot as
+ * Agent Mail does, the tree beside it. Read-only for now: it reads the workspace's positions through the project
+ * authority door's `chart` and draws them (`OrgChartTree`); the position notes in `organization/` stay the storage.
+ *
+ * Pressing a seat selects it. `onSeat` is the hook for what else a press does (the seat and bot settings panel);
+ * `beside` is drawn on the head's right, before Close, for the view switch (Chart | Office); `view`, when given, is
+ * drawn instead of the chart (the live office, `OrgSlot.tsx`), under the same head.
+ */
+export function OrgPage({
+  workspaceId,
+  slug,
+  compact,
+  onClose,
+  onSeat,
+  beside,
+  view,
+  title = "Org chart",
+  state: given,
+}: {
+  workspaceId: string;
+  slug?: string;
+  compact: boolean;
+  onClose: () => void;
+  onSeat?: (position: Position) => void;
+  beside?: ReactNode;
+  /** Drawn in place of the chart, under the same head: another view of the org. */
+  view?: ReactNode;
+  /** The page's title: the view's name. */
+  title?: string;
+  /** The chart as already read, for a fixture or a test; the page reads it itself when absent. */
+  state?: OrgChartState;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const read = useOrgChart(workspaceId, given === undefined ? slug : undefined);
+  const state = given ?? read.state;
+  const [selected, setSelected] = useState<string | null>(null);
+  const press = (position: Position) => {
+    setSelected(position.id);
+    onSeat?.(position);
+  };
+  const close = (
+    <Pressable
+      onPress={onClose}
+      accessibilityRole="button"
+      accessibilityLabel="Close the org chart"
+      style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.closeHover]}
+      testID="org-close"
+    >
+      <Text variant="treeMeta" style={styles.muted}>
+        Close
+      </Text>
+    </Pressable>
+  );
+  const counts = state.kind === "ready" ? seatCounts(state.positions) : null;
+  return (
+    <View style={[styles.page, compact && styles.pagePhone]} testID="org-page">
+      <View style={styles.head}>
+        <View style={styles.headText}>
+          <PageTitle compact={compact}>{title}</PageTitle>
+          {counts !== null && counts.seats > 0 ? (
+            <Text variant="paneSub" style={styles.muted} testID="org-counts">
+              {counts.seats === 1 ? "1 seat" : `${counts.seats} seats`}
+              {counts.vacant > 0 ? `, ${counts.vacant} vacant` : ""}. From the position notes in organization/.
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.headSide}>
+          {beside}
+          {close}
+        </View>
+      </View>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+        {view ?? <Body state={state} compact={compact} selected={selected} onSeat={press} onRetry={read.reload} />}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Body({
+  state,
+  compact,
+  selected,
+  onSeat,
+  onRetry,
+}: {
+  state: OrgChartState;
+  compact: boolean;
+  selected: string | null;
+  onSeat: (position: Position) => void;
+  onRetry: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  // Loading stays quiet, then says what is happening after about a second (guide section 7).
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (state.kind !== "loading") return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), 1000);
+    return () => clearTimeout(timer);
+  }, [state.kind]);
+  if (state.kind === "loading")
+    return slow ? (
+      <Text variant="paneSub" style={styles.muted} testID="org-loading">
+        Reading the chart…
+      </Text>
+    ) : null;
+  if (state.kind === "failed")
+    return (
+      <View style={styles.failed} testID="org-failed">
+        <Text variant="paneSub" style={styles.failure}>
+          {state.said}
+        </Text>
+        <View>
+          <Button label="Try again" onPress={onRetry} testID="org-retry" />
+        </View>
+      </View>
+    );
+  if (state.positions.length === 0)
+    return (
+      <EmptyState
+        headline="No positions yet"
+        detail="A position is a note in organization/positions/ with a title, who holds it and whom it reports to."
+        testID="org-empty"
+      />
+    );
+  return <OrgChartTree positions={state.positions} compact={compact} selected={selected} onSeat={onSeat} />;
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    page: { flex: 1, minHeight: 0, paddingTop: space.x8, paddingHorizontal: space.x8, gap: space.x8 },
+    pagePhone: { paddingTop: space.x2, paddingHorizontal: space.x4, gap: space.x4 },
+    head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.x4 },
+    headText: { flex: 1, minWidth: 0, gap: space.x2 },
+    headSide: { flexDirection: "row", alignItems: "center", gap: space.x4 },
+    close: { paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
+    closeHover: { backgroundColor: colors.chrome },
+    muted: { color: colors.muted },
+    scroll: { flex: 1, minHeight: 0 },
+    body: { paddingBottom: space.x8 },
+    failed: { gap: space.x3, alignItems: "flex-start" },
+    failure: { color: colors.critText },
+  });

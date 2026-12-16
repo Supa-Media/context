@@ -115,8 +115,14 @@ import { useTaskPanel } from "./panel/useTaskPanel";
 import type { RowNesting } from "../NestedRows";
 import { usePendingNotes } from "./tasks/usePendingNotes";
 import { backlogFolderOf } from "./tasks/backlogFolder";
+import { countLabel } from "../../home/homeModel";
 import { parkedOnBoard } from "./boardLayout";
 import { useFolderTasks } from "./tasks/useFolderTasks";
+import { planNewTask } from "./tasks/taskWrites";
+import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type BoardLoop } from "./projects/boardHead";
+import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
+import { SideScroll } from "../../../design/components/SideScroll";
+import { Button } from "../../../design/components/Button";
 
 export type { FolderPageHost } from "./useFolderPage";
 
@@ -125,6 +131,8 @@ const AREA_SIDE_WIDTH = 300;
 
 const NO_WORDS: readonly string[] = [];
 const NO_NOTES: readonly ListNote[] = [];
+/** A redesign lane's width at rest, as the approved mock draws it. */
+const LANE_WANT = 300;
 
 export function FolderPage({
   folder,
@@ -200,6 +208,11 @@ export function FolderPage({
   }
   // The Projects List's grouping and filter, remembered per folder (`projects/useProjectsPage.ts`).
   const projectLook = useProjectsPage(host?.workspaceId ?? null, folder);
+  // The Projects Board's and Lanes' loop, per folder: "Everything" until the viewer picks another (`projects/boardHead.ts`).
+  const [loopHeld, setLoopHeld] = useState<{ folder: string; loop: BoardLoop } | null>(null);
+  const boardLoop: BoardLoop = loopHeld !== null && loopHeld.folder === folder ? loopHeld.loop : "everything";
+  const pickLoop = (loop: BoardLoop) => setLoopHeld({ folder, loop });
+  const viewerNames = host?.me ?? NO_WORDS;
 
   const now = Date.now();
   // The folder's own front note says what the title and description are, and is read ahead of the rest.
@@ -250,10 +263,21 @@ export function FolderPage({
   const parkedIn = useMemo(() => backlogFolderOf(items, folder), [items, folder]);
   // The Board draws tasks only: a child with no status is a note, not a card; the Backlog folder is its rail.
   const groups = useMemo(
-    () => groupFolderItems(items.filter((item) => item.status !== "" && item.path !== parkedIn?.path), "status", list),
+    () =>
+      groupFolderItems(
+        items.filter(
+          (item) =>
+            item.status !== "" &&
+            item.path !== parkedIn?.path &&
+            // The Projects loop (`projects/boardHead.ts`): "Waiting on me" is judged on each card, from its lifecycle.
+            (!drawsRedesign || inBoardLoop(boardLoop, item, viewerNames, groupOfStatus(item.status, list) === "done")),
+        ),
+        "status",
+        list,
+      ),
     // The redesign sorts ranked projects first (`compareTasks`), so a change of the flag sorts again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, list, parkedIn, drawsRedesign],
+    [items, list, parkedIn, drawsRedesign, boardLoop, viewerNames],
   );
   const people = host?.people;
   const choices = useMemo(() => {
@@ -389,7 +413,14 @@ export function FolderPage({
   if (host === undefined) {
     return (
       <>
-        <FolderHead title={fallbackTitle} icon={icon} switcher={null} large={compact} actions={titleActions}>
+        <FolderHead
+          title={fallbackTitle}
+          icon={icon}
+          switcher={null}
+          large={compact}
+          actions={titleActions}
+          plain={!isProjectsFolder(folder) && folder !== areasFolderNow()}
+        >
           {rule}
         </FolderHead>
         <View style={styles.contents}>{files}</View>
@@ -423,6 +454,19 @@ export function FolderPage({
   // Until the notes can say which group each item is in, a Board holds its place, empty, rather
   // than drawing every card under No status first. The List is the listing, drawn at once.
   const waiting = boardLike && !loaded.settled;
+  // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
+  // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
+  const projectControls = tasks.controls;
+  const addProject =
+    writer && projectControls !== null && drawsRedesign && boardLike
+      ? () => {
+          const planned = planNewTask(
+            { title: NEW_PROJECT_NAME, status: projectControls.firstToDo, folder, project: true },
+            [...(notes ?? NO_NOTES).map((note) => note.path), ...pending.rows.map((row) => row.path)],
+          );
+          void projectControls.perform(planned, { after: (path) => (panel.fits ? panel.show(path) : onSelect(path)) });
+        }
+      : null;
   const choose = (view: FolderPageView) => {
     setPicked(view);
     rememberView(host.workspaceId, folder, view);
@@ -501,7 +545,7 @@ export function FolderPage({
   const problem = loaded.problem ?? tidyProblem ?? tasks.controls?.problem ?? null;
   const peeking = panel.path;
   // The Board's width on a wide page, centred on the column; the panel keeps it when it lies over the Board.
-  const wideBoard = compact || pageWidth <= 0 || !boardLike ? null : boardWidth(columnCount, bands.length, pageWidth);
+  const wideBoard = compact || pageWidth <= 0 || !boardLike ? null : boardWidth(columnCount, bands.length, pageWidth, drawsRedesign ? LANE_WANT : undefined);
   // The ranked List on a wide page keeps its own width, and an open panel takes the rest.
   const rankedWide = ranked && !compact && pageWidth >= NARROW_BELOW ? RANKED_WIDTH : null;
   // The ranked List's drawn width (it stops at its widest row), so an open panel starts right after it.
@@ -546,6 +590,13 @@ export function FolderPage({
           />
         );
 
+  /*
+    A plain folder's head is the note's own head (ui-guide 4): the Projects and Areas pages keep theirs. The count line
+    is the one muted line under a plain folder's title on a pointer, when the folder has no description of its own (a
+    phone's count is `PhoneFolderHead`'s, under the title).
+  */
+  const plainHead = !tracks && !areasHere && !botsHere;
+  const folderCount = rows.length === 0 ? null : countLabel(rows.filter((row) => row.kind !== "folder").length, rows.filter((row) => row.kind === "folder").length);
   // A narrow page's project List, with its row open: the panel in place of the list (the List is kept mounted under it).
   const listPanel = phoneList && taskPanel !== null && !waiting ? taskPanel(pageWidth > 0 ? pageWidth : screen.width - 32) : null;
   // Drawn at the width the peek gives it (`PanelBeside`).
@@ -575,14 +626,16 @@ export function FolderPage({
   const headShift = rankedPeek === null ? 0 : rankedPeek.marginLeft;
   // A phone's ranked List with a row open is the row's page alone: the head and the switch give way to it (the mock's "full screen with back").
   const phonePanelOpen = listPanel !== null;
+  const headBoard = wideBoard !== null && beside === null && allTasks.length > 0;
 
   return (
     <>
       {phonePanelOpen ? null : (
-      <View style={headShift === 0 ? undefined : { marginLeft: headShift }}>
+      <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : undefined}>
       <FolderHead
         large={compact}
-        pageTitle={ranked || (drawsRedesign && tracks)}
+        plain={plainHead}
+        countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
         title={summary?.title ?? fallbackTitle}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
@@ -596,6 +649,7 @@ export function FolderPage({
         actions={
           <>
             {host !== undefined && isWebsiteFolder(folder) ? <PublishWebsite workspaceId={host.workspaceId} /> : null}
+            {addProject === null || compact ? null : <Button kind="primary" size="md" label="New project" onPress={addProject} testID="projects-new-project" />}
             {titleActions}
           </>
         }
@@ -627,6 +681,21 @@ export function FolderPage({
           hint={summary !== null && summary.target === about ? summary.lede : null}
           />
         )}
+        {drawsRedesign && boardLike ? (
+          // One row that scrolls sideways on a phone instead of wrapping "Done" onto a line of its own (the UI/UX guide, call 4 A).
+          <SideScroll style={styles.loopsScroll} contentContainerStyle={styles.loops} room={0} testID="projects-loops">
+            {BOARD_LOOPS.map(({ loop: each, label }) => (
+              <LoopChoice
+                key={each}
+                label={label}
+                on={each === boardLoop}
+                onPress={() => pickLoop(each)}
+                accessibilityLabel={label}
+                testID={`projects-loop-${each}`}
+              />
+            ))}
+          </SideScroll>
+        ) : null}
         {isProject || ranked ? null : rule}
       </FolderHead>
       </View>
@@ -656,7 +725,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} flush={rankedWide !== null || (boardLike && drawsRedesign)} style={styles.contents}>
+      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} flush={seats || rankedWide !== null || (boardLike && drawsRedesign)} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
         ) : seats ? (
@@ -749,6 +818,9 @@ export function FolderPage({
                 parked={parked}
                 onSpotDrop={boardSpotDrop}
                 {...(laneLead === null ? {} : { laneLead })}
+                {...(host.lifecycle === undefined || host.source === undefined ? {} : { lifecycleSource: host.source })}
+                showFace={view !== "lanes"}
+                hideUnless={drawsRedesign && boardLoop === "waiting" ? waitingOnMeCard(viewerNames) : undefined}
               />
             </View>
           )
@@ -769,6 +841,8 @@ export function FolderPage({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     contents: { marginTop: space.x3 },
+    loopsScroll: { flexGrow: 0, marginTop: space.x2 },
+    loops: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     addBar: { flexDirection: "row", justifyContent: "flex-end", marginBottom: space.x2 },
     // Wider than the column it sits in, and centred on it, so it overflows both sides alike.
     wide: { alignSelf: "center" },

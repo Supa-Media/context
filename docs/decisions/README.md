@@ -112,6 +112,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - One connection reaches every context its person belongs to
 - One context is pinned for everybody, and the pin is reach rather than membership
 - [A routing suggestion is a dry-run, never permission](./identity-and-access/routing-suggestions.md)
+- [An Executive assistant acts for a person only under a named power](./identity-and-access/assistant-powers.md)
 - A grant is one person's tooling, and the refusal follows the listing
 - An invitation is addressed to a string, and its token is stored in the clear
 - An invitation is delivered, and the delivery is scheduled rather than sent
@@ -131,6 +132,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Signing out ends a token at once: the session is checked on every call](./identity-and-access/session-checked-every-call.md)
 - [Who may reach what lives in the objects, one copy](./identity-and-access/access-in-objects.md)
 - [A workspace has one owner, plus co-owners](./identity-and-access/co-owners.md)
+- [A former position holder keeps nothing the position gave](./identity-and-access/former-position-holders.md)
+- [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md)
+- [A position's working knowledge stays with the position](./identity-and-access/position-memory.md)
 - [The staff console takes a second factor: an authenticator code per session](./identity-and-access/staff-second-factor.md)
 - [Dev sign-in on previews and staging: Cloudflare Access, then a persona code](./identity-and-access/dev-sign-in.md)
 
@@ -216,6 +220,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A drawing merges by element, and by Excalidraw's own rules
 - A new argument reaches a client that a new tool cannot
 - [Six tools that never change, and new capabilities are actions](./gateway-protocol/six-tools.md)
+- [One move for notes and folders, one or many](./gateway-protocol/one-move.md)
 - [No proposals](./gateway-protocol/no-proposals.md)
 - [Agent proposals on projects: removed](./gateway-protocol/agent-proposals.md) (held agents' project changes 2026-12-05 to 2026-12-08)
 - [An agent sets a workspace up, and only a third party's sign-in needs a browser](./gateway-protocol/workspace-setup.md)
@@ -331,6 +336,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Mailboxes are per connection, in the control plane
 - The lead sets the rhythm
 - [A named ask reaches a bot that never joined the note](./note-mail.md#a-named-ask-reaches-a-bot-that-never-joined-the-note-hermes-2026-12-04)
+- [Role mail reaches an assistant, and one obligation and receipt covers mail and comments](./note-mail.md#role-mail-reaches-an-assistant-and-one-obligation-and-receipt-covers-mail-and-comments-supa-228-step-0-dev2-2026-12-16) (2026-12-16)
 
 ## [Bucket-backed websites](./websites.md)
 

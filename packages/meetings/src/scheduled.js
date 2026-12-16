@@ -30,8 +30,14 @@ export const JOIN_HOSTS = Object.freeze([
   "facetime.apple.com",
 ]);
 
-/** The console's next-up pill names a meeting from this long before it. */
+/** `nextMeeting`'s default lead: a meeting is "next" from this long before it starts. */
 export const NEXT_MEETING_LEAD_MS = 10 * 60 * 1000;
+
+/** The next-up card names a meeting from this long before it starts (owner's pick A, Dec 9 2026). */
+export const MEETING_CARD_LEAD_MS = 2 * 60 * 1000;
+
+/** The next-up card stays up this long after a meeting starts, while it has not ended. */
+export const MEETING_CARD_TAIL_MS = 10 * 60 * 1000;
 
 /** The most guests one meeting carries into the app. */
 const MAX_ATTENDEES = 50;
@@ -215,4 +221,33 @@ export function nextMeeting(meetings, now, leadMs = NEXT_MEETING_LEAD_MS) {
     }
   }
   return live ?? soon;
+}
+
+/**
+ * The meeting the next-up card names at `now`, or null: one whose window is
+ * open, from `MEETING_CARD_LEAD_MS` before its start until
+ * `MEETING_CARD_TAIL_MS` after it, and never after it has ended. Of those, the
+ * one whose start is closest to now (ties: the later start). `nextMeeting` is
+ * unchanged; the menu bar and the lists keep their own windows.
+ *
+ * @param {readonly CalendarEvent[]} meetings
+ * @param {number} now
+ * @returns {CalendarEvent|null}
+ */
+export function meetingForCard(meetings, now) {
+  let best = null;
+  let bestStart = 0;
+  let bestGap = Number.POSITIVE_INFINITY;
+  for (const meeting of meetings) {
+    const start = Date.parse(meeting.startsAt);
+    const end = Date.parse(meeting.endsAt);
+    if (!(start - MEETING_CARD_LEAD_MS <= now && now < Math.min(start + MEETING_CARD_TAIL_MS, end))) continue;
+    const gap = Math.abs(start - now);
+    if (best === null || gap < bestGap || (gap === bestGap && start > bestStart)) {
+      best = meeting;
+      bestStart = start;
+      bestGap = gap;
+    }
+  }
+  return best;
 }

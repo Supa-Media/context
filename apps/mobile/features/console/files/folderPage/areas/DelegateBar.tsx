@@ -142,7 +142,8 @@ function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact:
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    bar: { gap: space.x1, paddingVertical: 10, paddingHorizontal: space.x3, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.surface2 },
+    // A plain line on the paper, as the approved mock draws it: no box, no tint, a hairline under it (main grade, Dec 15).
+    bar: { gap: space.x1, paddingVertical: space.x2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     pairs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, rowGap: space.x1 },
     pair: { flexDirection: "row", alignItems: "center", gap: 6 },
     // Baseline with the value beside it (UI/UX audit, Dec 9); on a phone the two lines line up under each other.
@@ -151,7 +152,7 @@ const makeStyles = (colors: Colors) =>
     drop: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingHorizontal: 6 },
     // A thumb's target (UI guide §5).
     dropPhone: { minHeight: 44 },
-    dropOn: { backgroundColor: colors.chipFill },
+    dropOn: { backgroundColor: colors.surface3 },
     none: { color: colors.muted },
     problem: { color: colors.warnText },
   });

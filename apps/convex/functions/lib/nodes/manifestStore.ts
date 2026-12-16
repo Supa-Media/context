@@ -66,16 +66,37 @@ export function nodesPagedStore(
   page: NodePage,
   mirror: PrivacyMirror | null,
   moves: readonly PendingMove[] = [],
+  level?: NodePage,
 ): FileStore {
   const store = Object.create(base) as FileStore;
   // Non-enumerable, as the meaning index is attached: readers that list
   // differently from the tree ask these, and nothing walking the store carries them out.
   Object.defineProperty(store, SERVED, { value: true, enumerable: false });
   Object.defineProperty(store, MOVES, { value: moves, enumerable: false });
+  if (level) {
+    store.listLevel = async (options) => {
+      const prefix = options?.prefix ?? "";
+      const after = options?.cursor ?? options?.startAfter;
+      const limit = Math.min(1000, options?.limit ?? 1000);
+      const result = await level(after, limit, prefix);
+      const listing = oneLevel(result.rows, prefix, undefined);
+      if (result.cursor === null) return listing;
+      const slash = result.cursor.indexOf("/", prefix.length);
+      const cursor = slash < 0 ? result.cursor : result.cursor.slice(0, slash + 1);
+      return { ...listing, truncated: true, cursor };
+    };
+  }
   let whole: Promise<NodeRow[]> | null = null;
   store.list = async (options) => {
     const prefix = options?.prefix ?? "";
     if (options?.delimiter === "/") {
+      if (store.listLevel && !options.walkFolders && (prefix === "" || prefix.endsWith("/"))) {
+        return store.listLevel(options);
+      }
+      const root = rootOfPrefix(prefix);
+      if (root && !options.walkFolders && !whole) {
+        return oneLevel(await everyRow(page, root), prefix, options.cursor ?? options.startAfter);
+      }
       // One level, the whole of it in one answer, from one read of the tree
       // kept for the life of this store: a picker that lists folder after
       // folder reads the rows once, not once per folder.
@@ -142,11 +163,11 @@ export async function servedKeys(store: FileStore): Promise<string[]> {
 /** Rows one whole-tree read takes before it stops: past the largest workspace. */
 const WHOLE_TREE_ROWS = 250_000;
 
-async function everyRow(page: NodePage): Promise<NodeRow[]> {
+async function everyRow(page: NodePage, root?: string): Promise<NodeRow[]> {
   const rows: NodeRow[] = [];
   let after: string | undefined;
   while (rows.length < WHOLE_TREE_ROWS) {
-    const next = await page(after, FOLD_PAGE);
+    const next = await page(after, FOLD_PAGE, root);
     rows.push(...next.rows);
     if (next.cursor === null || next.cursor === after || next.rows.length === 0) return rows;
     after = next.cursor;

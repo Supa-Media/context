@@ -21,6 +21,9 @@ import { botFeedback } from "../src/workspaceStore/botFeedback.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
+/** The counts without `unreadSince`, which carries clock times; its own test checks it. */
+const withoutSince = (rows) => rows.map(({ unreadSince, ...rest }) => rest);
+
 let DatabaseSync = null;
 try {
   ({ DatabaseSync } = await import("node:sqlite"));
@@ -280,7 +283,7 @@ test("through the object: a bound bot's read marks its mail read, and a close le
     const events = () => w.store.areaRoutines.inbox.events.of("grok-bot").map((each) => each.event);
     assert.deepEqual(events(), ["asked"]);
     const inbox = async (who) => (await w.call("ws.bots.state", who)).inbox;
-    assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
+    assert.deepEqual(withoutSince(await inbox(TEAM)), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
     // A read whose client only calls itself Grok Bot marks nothing.
     await w.call("ws.mail.read", { ...TEAM, path: "areas/ops/mail/ada.md", reader: "ai:u1:c1", by: "ai", clientName: "Grok Bot" });
     assert.deepEqual(events(), ["asked"]);

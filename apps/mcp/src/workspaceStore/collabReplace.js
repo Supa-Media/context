@@ -197,7 +197,7 @@ function liveNoteAt(sql, path) {
  * The engine's store over this object's objects: the note's path is its key, the history keys are themselves, and
  * nothing else is reachable. Each write is recorded for the bucket.
  */
-export function engineStore(objects, { path, key, noteId, legacyEtag = null, rowEtag = null }) {
+export function engineStore(objects, { path, key, noteId, legacyEtag = null, rowEtag = null, markdown = null }) {
   const writes = [];
   const deletes = [];
   const keyOf = (asked) => {
@@ -211,6 +211,15 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
     capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: false },
     noteIdAt: async (asked) => (asked === path ? noteId : null),
     async get(asked) {
+      if (asked === path && markdown !== null) {
+        // The read handler already decoded this body. Each engine read still checks the live,
+        // content-derived etag at the same point it would otherwise fetch the bytes.
+        const live = objects.head(key);
+        if (live === null) return null;
+        if (live.etag === markdown.etag && live.size === markdown.size) {
+          return { key: asked, etag: live.etag, size: live.size, text: async () => markdown.text, arrayBuffer: async () => markdown.body.slice().buffer };
+        }
+      }
       const stored = objects.get(keyOf(asked));
       if (stored === null) {
         // Older saved versions live in the bucket alone once pruned here (`workspaceRouting.js`): the gateway asks it.

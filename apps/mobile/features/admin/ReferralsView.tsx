@@ -22,7 +22,7 @@ import { pointerType } from "../design/tokens";
 import { EmptyNote, NoticeLine, Panel, Skeleton, useCompact, usePanelPad } from "./AdminKit";
 import { TableRow, type Column } from "./AdminTable";
 import { ReferralTrace } from "./ReferralTrace";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { messageFor } from "./SecretDialogs";
 import {
   REFERRAL_FILTERS,
@@ -126,12 +126,16 @@ export function ReferralsView({ list }: { list: ReferralList | undefined }) {
       ) : null}
 
       {list === undefined ? null : (
-        <Segments
-          options={REFERRAL_FILTERS}
+        <ViewSwitch
+          options={REFERRAL_FILTERS.map((entry) => ({
+            value: entry.key,
+            label: entry.label,
+            count: filterCount(list.counts, entry.key),
+          }))}
           value={filter}
           onChange={setFilter}
-          counts={(key) => filterCount(list.counts, key)}
           label="Referrals"
+          wrap
           testID="admin-referrals-filter"
         />
       )}

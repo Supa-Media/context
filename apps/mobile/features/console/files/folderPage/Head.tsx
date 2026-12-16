@@ -45,14 +45,16 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { TEX_FIGURE_ICON } from "@context/shared/src/folderIcons.cjs";
 import { Settle } from "../../../design/components/Settle";
+import { PageTitle, pageTitleText } from "../../../design/components/PageTitle";
 import { Text } from "../../../design/components/Text";
 import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { JobIcon } from "../jobIcons/JobIcon";
 import { TEX_HOME_LINE, builtInLine } from "../jobIcons/folderJobs";
+import { JOB_LABEL, ROLE_DESCRIPTION } from "@context/shared/src/folderRoles.cjs";
 import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "../jobIcons/marker";
-import { leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { leading, space, touchType } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
+import { ViewSwitch as SharedViewSwitch } from "../../../design/components/ViewSwitch";
 import { shortWhen } from "../listBlock/words";
 import { NEW_FRONT_NOTE, type FolderPageView, type FolderSummary } from "./model";
 import type { StatusMenuSection } from "./statuses";
@@ -80,49 +82,27 @@ export const AREA_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> 
 /** Shown after status and owner when set, as `priority high`. */
 const QUIET_KEYS = ["priority", "due"];
 
+/** The folder's List · Board (· Lanes) switch: the shared `ViewSwitch`, with the folder's test ids. */
 export function ViewSwitch({
   view,
   onChange,
-  compact,
   views = VIEWS,
 }: {
   view: FolderPageView;
   onChange: (view: FolderPageView) => void;
-  compact: boolean;
+  /** Kept for callers; the shared switch is the same on a phone and a desktop. */
+  compact?: boolean;
   views?: ReadonlyArray<{ view: FolderPageView; label: string }>;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={[styles.switch, compact && styles.switchCompact]} role="tablist" accessibilityLabel="Show this folder as" testID="folder-view-switch">
-      {views.map(({ view: each, label }) => (
-        <SwitchWord key={each} label={label} on={view === each} compact={compact} onPress={() => onChange(each)} testID={`folder-view-${each}`} />
-      ))}
-    </View>
-  );
-}
-
-function SwitchWord({ label, on, compact, onPress, testID }: { label: string; on: boolean; compact: boolean; onPress: () => void; testID: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const [hovered, setHovered] = useState(false);
-  return (
-    <Pressable
-      role="tab"
-      aria-selected={on}
-      accessibilityLabel={label}
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      hitSlop={compact ? 6 : 2}
-      testID={testID}
-    >
-      {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `LoopChoice` does). */}
-      <SketchBox look={on ? "underline" : null} color={colors.text} seed={label} style={styles.wordBox} testID={`${testID}-word`}>
-        <Text variant="tree" style={[styles.word, hovered && styles.wordHover, on && styles.wordOn]}>
-          {label}
-        </Text>
-      </SketchBox>
-    </Pressable>
+    <SharedViewSwitch
+      options={views.map(({ view: each, label }) => ({ value: each, label }))}
+      value={view}
+      onChange={onChange}
+      label="Show this folder as"
+      testID="folder-view-switch"
+      optionTestID={(each) => `folder-view-${each}`}
+    />
   );
 }
 
@@ -134,15 +114,22 @@ export function FolderHead({
   actions,
   children,
   large = false,
-  pageTitle = false,
+  plain = false,
+  countLine = null,
 }: {
   title: string;
+  /**
+   * A plain folder's page (ui-guide 4, Dec 9): the same head as a note's. The serif note title with no tile beside
+   * it, a built-in folder named by its display name, and one muted line under it. The projects and areas pages keep
+   * their own head, so they pass `false`.
+   */
+  plain?: boolean;
+  /** Plain folders only: the muted count line ("1 note · 2 folders"), when the folder has no description and no built-in line. */
+  countLine?: string | null;
   /** The emoji somebody gave this folder, drawn before its title as it is beside its name in every listing. */
   icon?: string | null;
   /** A phone's page: Home's big title, so a folder reads as a place (board 07). */
   large?: boolean;
-  /** On a desktop, a page's heading rather than a note's: the Projects List's "Projects" at the `h2` size (the approved mock). */
-  pageTitle?: boolean;
   /** Opens the front note; absent when there is none to open. */
   onOpenTitle?: () => void;
   switcher: ReactNode;
@@ -157,11 +144,27 @@ export function FolderHead({
   const twin = twinJobOfIcon(icon);
   // Tex's folder draws Tex's marker, which `jobOfIcon` does not read as a built-in job.
   const texHome = icon === TEX_FIGURE_ICON;
-  const jobLine = texHome ? TEX_HOME_LINE : job === null ? null : builtInLine(job, title);
+  // A plain folder's built-in job is drawn as a word, its display name (`JOB_LABEL`), and its line is the job's description.
+  const drawnJob = job ?? twin;
+  const shownTitle = plain && drawnJob !== null ? JOB_LABEL[drawnJob] : title;
+  // The icon tile is not drawn beside a plain folder's title: the drawing is the folder's icon in its listing, not a heading.
+  const tileShown = icon !== null && !(plain && drawnJob !== null);
+  const jobLine = plain
+    ? texHome
+      ? TEX_HOME_LINE
+      : job === null
+        ? null
+        : (ROLE_DESCRIPTION as Readonly<Record<string, string>>)[job] ?? `Built-in ${JOB_LABEL[job]}.`
+    : texHome
+      ? TEX_HOME_LINE
+      : job === null
+        ? null
+        : builtInLine(job, title);
+  const line = plain ? jobLine ?? countLine : jobLine;
   const heading = (
-    <Text variant="noteTitle" role="heading" aria-level={2} style={[styles.title, pageTitle && !large && styles.titlePage, large && styles.titleLarge, hovered && styles.titleHover]}>
-      {title}
-    </Text>
+    <PageTitle compact={large} level={2} style={[styles.title, hovered && styles.titleHover]}>
+      {pageTitleText(shownTitle)}
+    </PageTitle>
   );
   return (
     /*
@@ -174,8 +177,8 @@ export function FolderHead({
     */
     <Settle testID="folder-head-settle" contentStyle={styles.stack}>
       <View style={[styles.head, large && styles.headLarge]} testID="folder-head-row">
-        <View style={[styles.titleBox, icon !== null && styles.titleRow]}>
-          {icon === null ? null : job !== null ? (
+        <View style={[styles.titleBox, tileShown && styles.titleRow]}>
+          {!tileShown ? null : job !== null ? (
             <JobIcon job={job} size={large ? TILE_LARGE : TILE} tile nested={isNestedJobIcon(icon)} testID="folder-head-job" />
           ) : twin !== null ? (
             <JobIcon job={twin} size={large ? TILE_LARGE : TILE} tile archived testID="folder-head-twin" />
@@ -188,7 +191,7 @@ export function FolderHead({
             />
           )}
           {/* Beside an icon, the title shrinks and ellipsises rather than pushing the row. */}
-          <View style={icon === null ? undefined : styles.titleText}>
+          <View style={tileShown ? styles.titleText : undefined}>
           {onOpenTitle === undefined ? (
             heading
           ) : (
@@ -210,9 +213,9 @@ export function FolderHead({
       </View>
       {/* On a phone the switch gets its own line: beside a large title it broke the name mid-word. */}
       {large && switcher !== null && switcher !== undefined ? <View style={styles.switchRow}>{switcher}</View> : null}
-      {jobLine === null ? null : (
-        <Text variant="meta" style={styles.jobLine} testID="folder-head-built-in">
-          {jobLine}
+      {line === null ? null : (
+        <Text variant="meta" style={plain ? styles.lineMuted : styles.jobLine} testID={jobLine === null ? "folder-head-count" : "folder-head-built-in"}>
+          {line}
         </Text>
       )}
       {children}
@@ -299,6 +302,19 @@ export function PropertyLine({
   }
   for (const key of QUIET_KEYS) {
     const value = text(key);
+    // A priority reads as the cards do (the approved mock): "P0" or "P1" only; P2 to P4 say nothing here.
+    if (key === "priority") {
+      const rank = /^p?([0-4])$/i.exec(value.trim());
+      if (rank !== null) {
+        if (Number(rank[1]) > 1) continue;
+        parts.push(
+          <Text key={key} variant={variant} style={styles.value}>
+            {`P${rank[1]}`}
+          </Text>,
+        );
+        continue;
+      }
+    }
     if (value !== "") {
       parts.push(
         <Text key={key} variant={variant} style={styles.value}>
@@ -352,28 +368,18 @@ const makeStyles = (colors: Colors) =>
     icon: { fontSize: ICON, lineHeight: leading(ICON, 1.25) },
     iconLarge: { fontSize: ICON_LARGE, lineHeight: leading(ICON_LARGE, 1.15) },
     title: { flexShrink: 1 },
-    /* `PhoneHome`'s own title, so Home and a folder page have one heading size. */
-    titleLarge: {
-      fontSize: touchType.title,
-      lineHeight: leading(touchType.title, 1.15),
-      fontWeight: "700",
-      letterSpacing: tracking(touchType.title, -0.02),
-    },
-    titlePage: { fontSize: pointerType.h2, lineHeight: leading(pointerType.h2, 1.25), letterSpacing: tracking(pointerType.h2, -0.01) },
     titleHover: { textDecorationLine: "underline" },
-    // Plain words in a row, 16 apart: no track, no raised segment (the owner, 2026-12-08: "the words, the current one underlined in pencil").
-    switch: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 16 },
-    switchCompact: { gap: 16 },
-    // The words are the `tree` text (the `ui` size); the chosen one is ink and the rest `text2` from the variant.
-    word: { color: colors.text2 },
-    wordHover: { color: colors.text },
-    wordOn: { color: colors.text },
-    // The underline is drawn 6 in from each side and 3 up from the bottom, so the box carries that room and gives it back, keeping the words where they were.
-    wordBox: { paddingHorizontal: 6, marginHorizontal: -6, paddingBottom: 5, marginBottom: -5 },
     dot: { color: colors.chromeMuted, paddingHorizontal: 6 },
     line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 2 },
     part: { flexDirection: "row", alignItems: "center" },
     areaPart: { flexDirection: "row", alignItems: "center" },
     value: { color: colors.text2 },
     jobLine: { color: colors.text2 },
+    /*
+      A plain folder's title is the note's own head: Libron at the note title's size and weight (`noteEditor/styles.ts`
+      `inlineTitlePointer` and `inlineTitle` on a phone), in ink, left on the content's edge. Set over `noteTitle`,
+      which is the sans interface face, so the family is named here.
+    */
+    // One muted line under a plain folder's title: its description, or its count (ui-guide 4).
+    lineMuted: { color: colors.muted },
   });

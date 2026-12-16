@@ -11,9 +11,8 @@
  * handed in), the panel draws nothing new.
  */
 
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { describe, expect, jest, test } from "@jest/globals";
+import { createElement } from "react";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,84 +30,13 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { BotPanel } from "../features/console/files/folderPage/areas/BotPanel";
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
-import { BotLookupsScope, botLookups } from "../features/console/files/folderPage/areas/botHealth";
-import { botsOf } from "../features/console/files/folderPage/areas/bots";
-import { runEdit, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
-import { botRunIOOver, runStatusOf, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
-import type { ListNote } from "../features/console/files/listBlock/model";
+import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
+import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
 import { all, one, press, strip, type } from "./projectPage/fixtures";
-
-const unmounts: Array<() => void> = [];
-afterEach(() => {
-  while (unmounts.length > 0) unmounts.pop()!();
-});
-
-const CARD = { holder: "Steve Jobs", kind: "agent", bot: "claude", belongs_to: "@nora", runs_on: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10" };
-const notesWith = (props: Record<string, string>): ListNote[] => [
-  { path: "areas/about.md", properties: { agents: ["Steve Jobs"] } },
-  { path: "bots/steve-jobs/about.md", properties: props },
-];
-
-const status = (state: "idle" | "paused", spentUsd: number): RunStatus => ({
-  on: true,
-  run: { state, spentUsd, raisedUsd: 0, tokensIn: 1_200_000, tokensOut: 80_000, runsToday: 3, lastRunAt: null, lastError: null },
-  key: { saved: true, billing: "subscription", ends: "x7Qa" },
-});
-
-function fakeIO(answer: RunStatus): BotRunIO & { calls: unknown[][] } {
-  const calls: unknown[][] = [];
-  return {
-    calls,
-    status: async (bot) => (calls.push(["status", bot]), answer),
-    raise: async (bot) => (calls.push(["raise", bot]), { raisedUsd: 5 }),
-    key: async (bot, billing, secret) => (calls.push(["key", bot, billing, secret]), { ends: secret.slice(-4) }),
-    loginStart: async (bot) => (calls.push(["login-start", bot]), { loginId: "l1", url: "about:blank" }),
-    loginFinish: async (bot, loginId, code) => (calls.push(["login-finish", bot, loginId, code]), { ends: "abcd" }),
-  };
-}
-
-async function render(element: ReturnType<typeof createElement>) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  unmounts.push(() => {
-    act(() => root.unmount());
-    container.remove();
-  });
-  const lookups = botLookups([], { week: "2026-12-07", routines: [], usage: [], checks: [] }, Date.now());
-  await act(async () => root.render(createElement(BotLookupsScope, { lookups, children: element })));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  return container;
-}
-
-async function panel(options: { run?: BotRunIO; props?: Record<string, string>; me?: string } = {}) {
-  const writes: Array<[string, PropertyChanges]> = [];
-  const notes = notesWith(options.props ?? CARD);
-  const bot = botsOf("areas", notes, options.me ?? "@nora")[0]!;
-  const container = await render(
-    createElement(BotPanel, {
-      bot,
-      root: "areas",
-      notes,
-      conversations: [],
-      threads: new Map(),
-      width: 360,
-      canEdit: true,
-      me: options.me ?? "@nora",
-      faceOf: () => ({ kind: "person" as const, name: "Nora" }),
-      label: (owner: string) => owner,
-      chooseMany: async (target: string, changes: PropertyChanges) => (writes.push([target, changes]), null),
-      open: () => undefined,
-      onClose: () => undefined,
-      ...(options.run === undefined ? {} : { run: options.run }),
-    }),
-  );
-  return { container, writes };
-}
 
 describe("the gateway's answers", () => {
   test("a status is read as the page draws it, and on: false draws nothing new", () => {
@@ -116,6 +44,10 @@ describe("the gateway's answers", () => {
     expect(runStatusOf({ nope: true })).toBeNull();
     const read = runStatusOf({ on: true, run: { state: "paused", spentUsd: 10, raisedUsd: 0, tokensIn: 5, tokensOut: 1, runsToday: 2, lastRunAt: null, lastError: null }, key: { saved: true, billing: "anthropic-key", ends: "k2Lm" } });
     expect(read).toMatchObject({ on: true, run: { state: "paused", spentUsd: 10 }, key: { saved: true, ends: "k2Lm" } });
+    // A runner from before health reads ok; one that says it is not keeps its why and its words.
+    expect(read?.on === true && read.run.health).toEqual({ ok: true });
+    const sick = runStatusOf({ on: true, run: { state: "idle", health: { ok: false, why: "failing", words: "Its last 3 runs failed." } }, key: {} });
+    expect(sick?.on === true && sick.run.health).toEqual({ ok: false, why: "failing", words: "Its last 3 runs failed." });
   });
 
   test("each op posts its body, and a refusal says the gateway's words", async () => {
@@ -128,6 +60,81 @@ describe("the gateway's answers", () => {
     expect(await io.key("steve-jobs", "anthropic-key", "sk-test")).toEqual({ error: "That key was refused by Anthropic." });
     expect(bodies).toEqual([{ op: "raise", bot: "steve-jobs" }, { op: "key", bot: "steve-jobs", billing: "anthropic-key", secret: "sk-test" }]);
   });
+
+  test("an environment's network secrets are listed by host, saved and removed through the gateway", async () => {
+    const bodies: unknown[] = [];
+    const io = botRunIOOver(async (body) => {
+      bodies.push(body);
+      if (body.op === "secrets") return { status: 200, body: { secrets: [{ environment: "web", host: "api.example.com", header: "x-api-key", scheme: "", value: "never-read" }] } };
+      if (body.op === "secret") return { status: 200, body: { ok: true, host: "api.example.com", header: "Authorization", scheme: "Bearer" } };
+      return { status: 200, body: { ok: true, removed: true } };
+    });
+    expect(await io.secrets("steve-jobs", "web")).toEqual({ secrets: [{ environment: "web", host: "api.example.com", header: "x-api-key", scheme: "" }] });
+    expect(await io.saveSecret("steve-jobs", { environment: "web", host: "api.example.com", secret: "net-value" })).toEqual({ host: "api.example.com" });
+    expect(await io.removeSecret("steve-jobs", "web", "api.example.com")).toEqual({ removed: true });
+    expect(bodies).toEqual([
+      { op: "secrets", bot: "steve-jobs", environment: "web" },
+      { op: "secret", bot: "steve-jobs", environment: "web", host: "api.example.com", secret: "net-value" },
+      { op: "secret-remove", bot: "steve-jobs", environment: "web", host: "api.example.com" },
+    ]);
+  });
+});
+
+test("Setup shows an unfamiliar saved Codex model without substituting the local default", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-9.9-example" };
+  const { container } = await panel({ props, run: fakeIO(status("idle", 0)) });
+  expect(one("bot-run-value-model", container).textContent).toBe(props.model);
+  const card = runOfCard(props, "codex");
+  expect(runEdit(card, { batchMinutes: 30 })).toEqual({ changes: [["batch_minutes", "30"]] });
+  expect(runEdit(card, { model: "gpt-9.9-other" })).toHaveProperty("error");
+});
+
+test("Setup uses the saved server model for the heading and test while Claude finishes", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-5.4" };
+  const current = runSettings({ ...props, model: "gpt-6.3-astra" });
+  const tested: unknown[] = [];
+  const { container, writes } = await panel({ props, run: {
+    ...fakeIO(status("idle", 0)),
+    managed: async data => {
+      if (data.op === "status") return { revision: "r", connected: true, current, active: { harness: "claude-code", model: "claude-haiku-5-5" } };
+      if (data.op === "models") return { models: ["gpt-5.4", current.model] };
+      tested.push(data.model);
+      return { testId: "demo", revision: "r" };
+    },
+  } });
+  await press(one("bot-run-row-model", container));
+  expect(one("bot-run-value-model", container).textContent).toBe("GPT-6.3 Astra");
+  expect(container.textContent).toContain("Running now · Claude Haiku 5.5");
+  await press(one("managed-apply", container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
+});
+
+test("Setup keeps Claude active until a successful Codex test is applied", async () => {
+  const io = fakeIO(status("idle",0));
+  const operations:string[] = [];
+  const saved = runSettings({...CARD,harness:"codex",model:"gpt-5.4-mini",billing:"subscription"});
+  const {container,writes} = await panel({run:{...io,managed:async data=>{
+    operations.push(String(data.op));
+    if(data.op==="status") return {revision:"r1",connected:true};
+    if(data.op==="models") return {models:["gpt-5.4","gpt-5.4-mini"]};
+    if(data.op==="test") {
+      expect(data.model).toBe("gpt-5.4-mini");
+      return {testId:"demo",revision:"r1"};
+    }
+    expect(data.testId).toBe("demo");
+    return {current:saved};
+  }}});
+  await press(one("bot-run-row-harness",container));
+  await press(one("managed-model-gpt-5.4-mini",container));
+  await press(one("managed-apply",container));
+  expect(one("bot-run-value-harness",container).textContent).toBe("Claude Code");
+  await press(one("managed-apply",container));
+  expect(one("bot-run-value-harness",container).textContent).toBe("Codex");
+  expect(one("bot-run-value-model",container).textContent).toBe("GPT-5.4 mini");
+  expect(one("bot-run-value-billing",container).textContent).toBe("ChatGPT subscription");
+  expect(operations).toEqual(["status","models","test","switch"]);
+  expect(writes).toEqual([]);
 });
 
 describe("spend, in dollars only", () => {
@@ -141,7 +148,7 @@ describe("spend, in dollars only", () => {
     expect(spendOf({ ...run, billing: "anthropic-key" }, now!).of).toBe("of $10 today");
   });
 
-  test("Runs on refuses Cloudflare for any harness but Claude Code", () => {
+  test("Runs on refuses unsupported Cloudflare harnesses", () => {
     const run = runSettings({ ...CARD, runs_on: "self-hosted" });
     expect(runEdit(run, { harness: "hermes", runsOn: "cloudflare" })).toHaveProperty("error");
     expect(runEdit(run, { runsOn: "cloudflare" })).toEqual({ changes: [["runs_on", "cloudflare"]] });
@@ -151,6 +158,20 @@ describe("spend, in dollars only", () => {
 });
 
 describe("the panel", () => {
+  test("an owner with manual controls sees Wake now, and the request goes once", async () => {
+    const live = status("idle", 1);
+    if (!live.on) throw new Error();
+    const io = fakeIO({ ...live, manual: true });
+    const { container } = await panel({ run: io });
+    await press(one("bot-panel-wake", container));
+    expect(io.calls).toContainEqual(["wake", "steve-jobs"]);
+    expect(one("bot-panel-wake", container).textContent).toContain("Wake requested");
+    const other = await panel({ run: io, me: "@jo" });
+    expect(all("bot-panel-wake", other.container)).toHaveLength(0);
+    const legacy = await panel({ run: fakeIO(live) });
+    expect(all("bot-panel-wake", legacy.container)).toHaveLength(0);
+  });
+
   test("with the flag off it draws nothing new", async () => {
     const { container } = await panel();
     expect(all("bot-spend", container)).toHaveLength(0);
@@ -169,8 +190,12 @@ describe("the panel", () => {
     const io = fakeIO(status("idle", 4.2));
     const { container } = await panel({ run: io });
     expect(strip(one("bot-spend-amount", container).textContent)).toBe("$4.20");
-    expect(strip(one("bot-spend-of", container).textContent)).toBe("of $10 today, estimated");
-    expect(strip(one("bot-spend-tokens", container).textContent)).toBe("1.2M in · 80K out · read-only, input + output");
+    expect(strip(one("bot-spend-of", container).textContent)).toBe("of $10 today");
+    // The tokens behind it, and that a subscription's dollars are estimated, show while the limit is being changed.
+    expect(all("bot-spend-tokens", container)).toHaveLength(0);
+    await press(one("bot-spend-limit-edit", container));
+    expect(strip(one("bot-spend-tokens", container).textContent)).toBe("Today: 1.2M in · 80K out · read-only, input + output · estimated");
+    await press(one("bot-spend-limit-cancel", container));
     await press(one("bot-spend-raise", container));
     expect(io.calls).toContainEqual(["raise", "steve-jobs"]);
     expect(strip(one("bot-spend-raised", container).textContent)).toBe("Raised for today");
@@ -179,11 +204,15 @@ describe("the panel", () => {
 
   test("paused at its limit, it says so; someone else's bot reads its spend without Raise or Setup rows", async () => {
     const { container } = await panel({ run: fakeIO(status("paused", 10)) });
-    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused at limit, owner mailed");
+    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused");
+    expect(strip(one("bot-panel-health", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     const theirs = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(all("bot-spend", theirs.container)).toHaveLength(1);
     expect(all("bot-spend-raise", theirs.container)).toHaveLength(0);
-    expect(all("bot-run-rows", theirs.container)).toHaveLength(0);
+    // Its rows read their values for someone else, and open nothing (UI guide: shown, never hidden without a reason).
+    expect(all("bot-run-row-harness", theirs.container)).toHaveLength(1);
+    expect(all("bot-run-row-keys", theirs.container)).toHaveLength(0);
+    expect(theirs.container.querySelectorAll('[data-testid="bot-run-rows"] [role="button"]')).toHaveLength(0);
   });
 
   test("the daily limit is edited in place and written to the card", async () => {
@@ -192,6 +221,29 @@ describe("the panel", () => {
     await type(one("bot-spend-limit-field", container), "25");
     await press(one("bot-spend-limit-save", container));
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["daily_limit", "25"]]]]);
+  });
+
+  test("Helper limit validates whole numbers, edits just the cap and clears the override", async () => {
+    const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
+    expect(strip(one("bot-run-value-helpers", container).textContent)).toBe("6");
+    await press(one("bot-run-row-helpers", container));
+    for (const invalid of ["0", "13", "1.5", "1e1"]) {
+      await type(one("bot-run-helpers-field", container), invalid);
+      await press(one("bot-run-helpers-save", container));
+      expect(one("bot-run-helpers-field", container).getAttribute("aria-invalid")).toBe("true");
+    }
+    expect(writes).toEqual([]);
+    await type(one("bot-run-helpers-field", container), "12");
+    await press(one("bot-run-helpers-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", "12"]]]]);
+    const set = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, helper_limit: "1" } });
+    expect(strip(one("bot-run-value-helpers", set.container).textContent)).toBe("1");
+    await press(one("bot-run-row-helpers", set.container));
+    await type(one("bot-run-helpers-field", set.container), "");
+    await press(one("bot-run-helpers-save", set.container));
+    expect(set.writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", null]]]]);
+    const local = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    expect(all("bot-run-row-helpers", local.container)).toHaveLength(0);
   });
 
   test("Mail batch shows the card's window (15 min when it has none) and writes batch_minutes; out of range is refused", async () => {
@@ -231,7 +283,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted", harness: "hermes" } });
     await press(one("bot-run-row-runs_on", container));
     expect(one("bot-run-runs-on-cloudflare", container).getAttribute("aria-disabled")).toBe("true");
-    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Cloudflare runs Claude Code only for now");
+    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context runs Claude Code, Codex and Google Antigravity");
   });
 
   test("a new key goes to the gateway, never to the card", async () => {
@@ -245,11 +297,68 @@ describe("the panel", () => {
     expect(strip(one("bot-run-value-keys", container).textContent)).toBe("••••9Zz1");
   });
 
+  test("a bot that needs its person says Needs you, why, and one fix for its cause; a healthy one says nothing new", async () => {
+    const words = "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.";
+    const { container } = await panel({ run: fakeIO(status("idle", 0, { ok: false, why: "no sign-in", words })) });
+    // Inside the health block, as one line: the red swipe's words, the reason, the fix.
+    expect(one("bot-panel-health", container).contains(one("bot-run-health", container))).toBe(true);
+    expect(strip(one("bot-run-health-word", container).textContent)).toBe("Needs you");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you no model sign-in Reconnect");
+    const fine = await panel({ run: fakeIO(status("idle", 0)) });
+    expect(all("bot-run-health", fine.container)).toHaveLength(0);
+  });
+
+  test("Environment lists No environment and its person's environments, and picking one writes the card's line", async () => {
+    const io = fakeIO(status("idle", 0));
+    const envs = [{ path: "bots/environments/web-app.md", properties: { network: "allowlist", repos: ["example-org/web", "example-org/shared"] } }];
+    const { container, writes } = await panel({ run: io, notes: envs });
+    expect(strip(one("bot-run-value-environment", container).textContent)).toBe("No environment");
+    await press(one("bot-run-row-environment", container));
+    const editor = strip(one("bot-run-editor-environment", container).textContent);
+    expect(editor).toContain("No environmentFull network, no repositories");
+    expect(editor).toContain("Web appOnly these hosts · 2 repos");
+    expect(editor).toContain("Applies on next run");
+    await press(one("bot-run-environment-web-app", container));
+    await press(one("bot-run-environment-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["environment", "web-app"]]]]);
+
+    // A card that names one reads its name as words; No environment clears the line. Secrets never pass the card.
+    const set = await panel({ run: io, props: { ...CARD, environment: "web-app" }, notes: envs });
+    expect(strip(one("bot-run-value-environment", set.container).textContent)).toBe("Web app");
+    await press(one("bot-run-row-environment", set.container));
+    await press(one("bot-run-environment--none", set.container));
+    await press(one("bot-run-environment-save", set.container));
+    expect(set.writes).toEqual([["bots/steve-jobs/about.md", [["environment", null]]]]);
+    expect(io.calls.filter(([op]) => op === "secret")).toEqual([]);
+
+    // A self-hosted bot has no such row.
+    const self = await panel({ run: io, props: { ...CARD, runs_on: "self-hosted" } });
+    expect(all("bot-run-row-environment", self.container)).toHaveLength(0);
+    expect(all("bot-run-row-workspace", self.container)).toHaveLength(0);
+  });
+
   test("on Cloudflare its webhook and setup prompt are left out", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)) });
-    expect(all("bot-setup-way-webhook", container)).toHaveLength(0);
+    expect(all("bot-setup-reach", container)).toHaveLength(0);
     const self = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    // How it is reached is one row, opened to pick (mock v3).
+    await press(one("bot-setup-reach", self.container));
     expect(all("bot-setup-way-webhook", self.container)).toHaveLength(1);
+  });
+});
+
+describe("the Bots page list", () => {
+  test("its own Cloudflare bot that needs it says Needs you and why under its name", async () => {
+    const container = await page(fakeIO(status("idle", 0, { ok: false, why: "stuck", words: "Its mail has waited 40 minutes and no run has started." })));
+    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you · Mail waiting 40 min");
+    expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
+  });
+
+  test("a healthy bot, or someone else's, has no such line and asks the runner nothing", async () => {
+    expect(all("areas-bot-needs-Steve Jobs", await page(fakeIO(status("idle", 0))))).toHaveLength(0);
+    const io = fakeIO(status("idle", 0, { ok: false, why: "failing", words: "x" }));
+    expect(all("areas-bot-needs-Steve Jobs", await page(io, { me: "@tess" }))).toHaveLength(0);
+    expect(io.calls).toEqual([]);
   });
 });
 
@@ -326,4 +435,40 @@ describe("Add a bot keeps its created step across a reload", () => {
     expect(addMemoryOf("bots").open).toBe(false);
     expect(addMemoryOf("bots").done).toBeNull();
   });
+});
+
+test("Google setup keeps an unfamiliar server ID across the heading, test, and unrelated edits while another run finishes", async () => {
+  const props={...CARD,harness:"antigravity",model:"other-unknown",billing:"subscription"};
+  const current=runSettings({...props,model:"future-ID.9"});
+  const tested:unknown[]=[];
+  const active={harness:"codex",model:"old-model"};
+  const {container,writes}=await panel({props,run:{
+    ...fakeIO(status("idle",0)),
+    managed:async data=>{
+      if(data.op==="status")return {revision:"r",current,active,accountRef:"example",configuredAccount:"example",models:[{id:current.model,label:"Example"}]} as unknown as import("../features/console/files/folderPage/areas/useBotRunIO").SetupAnswer;
+      tested.push(data.model);
+      return {testId:"demo",revision:"r"};
+    },
+  }});
+  await press(one("bot-run-row-model",container));
+  expect(one("bot-run-value-model",container).textContent).toBe(current.model);
+  expect(container.textContent).toContain("Running · codex · old-model");
+  expect(container.textContent).toContain("Next run · antigravity · future-ID.9");
+  await press(one("google-action",container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
+  expect(runEdit(current,{batchMinutes:30})).toEqual({changes:[["batch_minutes","30"]]});
+  expect(runEdit(current,{model:"something-else"})).toHaveProperty("error");
+});
+
+test("Google callback waits for discovery and identifies submission failures without exposing codes", async () => {
+  const body={bot:"demo",op:"login-finish",harness:"antigravity",loginId:"a".repeat(32)};
+  expect(setupTimeout(body)).toBeGreaterThan(140000);
+  expect(setupTimeout({...body,harness:"codex"})).toBe(20000);
+  for (const [status, hint] of [[0,"No response"],[400,"accept"],[403,"owner"],[503,"HTTP 503"]] as const) {
+    const io=botRunIOOver(async () => status ? {status,body:{error:"secret-fixture"}} : null);
+    const result=await io.managed!({...body,code:"secret-fixture"});
+    expect(result.error).toContain(hint);
+    expect(result.error).not.toContain("secret-fixture");
+  }
 });

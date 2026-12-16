@@ -33,10 +33,10 @@ import { areaPulse } from "./areaPulse.js";
 import { makeMailNote } from "./mailNoteMade.js";
 import { isSpeaker, lookUpBot, speakerOf } from "./botCards.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
-import { delegateRefusal, toolSetSeat } from "./personSeat.js";
+import { cutOverSeatOf, delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { toolBotRun } from "../../botRunner/mcpAct.js";
-import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
+import { asksRunLines, runLines } from "../../botRunner/cardLines.js";
 
 const { BOT_KINDS, MODE_ORDER, botLabel, knownModes, mailJoinName } = areaBots;
 const { botShortName, botsHome, parseWorksInEntry, worksInLine } = areaRoutines;
@@ -206,6 +206,12 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   const owner = !ownerLine.skip ? ownerLine.value : (await factProps(store, [`${area}/about.md`]))?.get(`${area}/about.md`)?.props?.properties?.owner;
   const seated = delegateRefusal(store, delegateLine.skip ? undefined : delegateLine.value, owner);
   if (seated) return seated;
+  // After cutover the owner's mail assistant in the chart answers for every area they own (`projects/assistantSeat.js`).
+  if (!delegateLine.skip && delegateLine.value && isPerson(owner)) {
+    const assistant = await cutOverSeatOf(store, owner.trim());
+    if (assistant !== null)
+      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name} holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
+  }
   if (!delegateLine.skip) {
     const to = delegateLine.value;
     if (isPerson(to)) {
@@ -314,12 +320,10 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
       works = worksIn.lines;
       card.push(["works_in", works.length === 0 ? null : works]);
     }
-    // How long its mail waits on the Cloudflare runner so a burst is one run (`botRunner.cjs`); null goes back to 15.
-    if (bot.batch_minutes !== undefined) {
-      const minutes = bot.batch_minutes === null ? null : botRunner.batchMinutesOf(bot.batch_minutes);
-      if (bot.batch_minutes !== null && minutes === null) return toolError("invalid: bot.batch_minutes is a whole number of minutes from 1 to 30, or null for the default of 15. Pass one, then try again.");
-      card.push(["batch_minutes", minutes === null ? null : String(minutes)]);
-    }
+    // Its Cloudflare run lines: mail batch window and environment (`botRunner/cardLines.js`).
+    const run = runLines(bot);
+    if (run.error) return toolError(run.error);
+    card.push(...run.lines);
     // A bot's card is `bots/<owner>/<bot>/about.md` beside the Areas folder (Dev2, 2026-11-28: bots grouped by owner),
     // found for this connection's person first, or for `whose` when it is passed; one still in an older home (`bots/<bot>/`,
     // or the Areas folder's `bots/` or `people/`) is changed where it is.
@@ -365,7 +369,7 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
       }
     }
     // Its run settings are its own person's to set ("Only you", `projects/bot-runner`), never another editor's.
-    if (bot.batch_minutes !== undefined && already !== null && !isSpeaker(store, typeof already.belongs_to === "string" ? already.belongs_to : "")) {
+    if (asksRunLines(bot) && already !== null && !isSpeaker(store, typeof already.belongs_to === "string" ? already.belongs_to : "")) {
       return toolError(`refused: ${name}'s run settings are its own person's to change. Ask ${typeof already.belongs_to === "string" && already.belongs_to.trim() !== "" ? already.belongs_to.trim() : "its person"}, then try again.`);
     }
     if (whose !== undefined) card.push(["belongs_to", whose === "" ? null : whose]);
@@ -388,7 +392,7 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
       const added = await change(store, scope, rules, overrides, `${root}/about.md`, [["agents", [...have, listed]]], { create: true });
       if (added.error) problems.push(added.error);
     }
-    done.push(`${typeof said === "string" && said.trim() !== "" ? said.trim() : name}: ${botLabel(bot.kind === undefined && typeof saidKind === "string" && saidKind.trim() !== "" ? saidKind.trim() : kind)}${whose ? ` of ${whose}` : ""}${bot.reach ? `, reached by ${bot.reach === "webhook" ? "its webhook" : "checking its mail"}` : ""}${images ? ", with its logo" : ""}${bot.batch_minutes === undefined ? "" : `, mail batched every ${bot.batch_minutes ?? botRunner.DEFAULT_BATCH_MINUTES} min`}${works === undefined ? "" : works.length === 0 ? ", working wherever an area names it" : `, working in ${works.join(", ")}`} (card ${cardAt})`);
+    done.push(`${typeof said === "string" && said.trim() !== "" ? said.trim() : name}: ${botLabel(bot.kind === undefined && typeof saidKind === "string" && saidKind.trim() !== "" ? saidKind.trim() : kind)}${whose ? ` of ${whose}` : ""}${bot.reach ? `, reached by ${bot.reach === "webhook" ? "its webhook" : "checking its mail"}` : ""}${images ? ", with its logo" : ""}${run.words.map((each) => `, ${each}`).join("")}${works === undefined ? "" : works.length === 0 ? ", working wherever an area names it" : `, working in ${works.join(", ")}`} (card ${cardAt})`);
   }
 
   // A webhook, sealed by the control plane; never echoed.

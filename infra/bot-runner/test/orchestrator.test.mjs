@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -49,7 +49,9 @@ test("two asks run in parallel through helpers, and a mid-run ask reaches a help
     ITEMS: [JSON.stringify({ type: "mail", note: "a.md" }), JSON.stringify({ type: "mail", note: "b.md" })].join("\n"),
   };
 
-  shell(runCommand(), env);
+  env.HOME = mkdtempSync(join(tmpdir(), "bot-runner-home-"));
+  mkdirSync(join(env.HOME, "work"));
+  shell(runCommand().map(arg => arg.replaceAll("/home/bot/work", join(env.HOME, "work"))), env);
   await sleep(1000);
   // Mail that arrives while the orchestrator runs goes to its inbox.
   shell(inboxCommand(), { ...env, ITEM: JSON.stringify({ type: "comment", note: "c.md", from: "@ada" }) });

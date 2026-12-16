@@ -7,16 +7,20 @@
  * areas, adjust usage caps"); everyone else sees them. Refresh asks the bot, by mail, to send its name and logo again
  * (the owner's comment on the prototype: "should be a button to refresh the bot or something, have it update its
  * image and name if its changed"); Context never fetches a picture itself.
+ *
+ * Its layout is the compact panel Dev approved on 2026-12-12 (projects/bot-runner panel mock v3): its name and what it
+ * is, one status line, its spend when Context runs it, then three tabs: Activity, Mail and Setup.
  */
 
+import { appendMail } from "@context/shared/src/mail.cjs";
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
-import { botLabel } from "@context/shared/src/areaBots.cjs";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
+import { ViewSwitch } from "../../../../design/components/ViewSwitch";
 import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel, timeLabel } from "../../mail/model";
@@ -26,16 +30,25 @@ import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
 import { firstMailNote, type Thread } from "./areaMail";
 import { botMailNote, cardFacts, mailOfBot, routinesOfBot, type Bot, type Conversation } from "./bots";
-import { BotSetup } from "./BotSetup";
-import { HealthWord, MailCounts, cardPresence, useBotHealth, useBotFeedback, useBotMail, useBotScorecard } from "./botHealth";
+import { BotSetup, setupPromptOf } from "./BotSetup";
+import { BotPanelStatus } from "./BotPanelStatus";
+import { BotWorksRows } from "./BotWorksRows";
+import { botKindLine } from "./botKindLine";
+import { headline } from "./botScorecard";
+import { GoogleApproval } from "./GoogleSetup";
+import { useGoogleLogin, useLinkedCodex } from "./linkedEnvironment";
+import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
+import { TextLink } from "../../../../design/components/TextLink";
+import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";
 import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName";
-import { StatusWords } from "../../../../design/components/StatusWords";
 import { runOfCard } from "./runSetup";
-import { BotSpend } from "./BotSpend";
-import { BotRunRows } from "./BotRunRows";
+import { BotLimit, BotSpend } from "./BotSpend";
+import { BotRunRows, type RowAsk, type RowId } from "./BotRunRows";
+import { lastRunNote, type HealthFix } from "./runHealth";
+import { environmentFolderOf, environmentsIn } from "./environments";
 import { useBotRun } from "./useBotRun";
 import type { BotRunIO } from "./useBotRunIO";
 import { noteStarted, refreshBot, refreshedThisSession, refreshesVersion, startedMail, subscribeRefreshes } from "./refreshBot";
@@ -63,22 +76,23 @@ export interface BotPanelProps {
   onClose: () => void;
   /** The bot runner's IO, only while its flag is on for the reader: its spend and how it runs (`BotSpend.tsx`). */
   run?: BotRunIO;
+  /** Drawn as the page on a phone: a Back to the list in place of Close (the bot runner mocks, fix 6). */
+  back?: string;
+  /** Opens one of its person's environments in the Bots page's editor (null for a new one). */
+  editEnvironment?: (name: string | null) => void;
 }
 
-type Tab = "activity" | "works" | "routines" | "mail";
-const TABS: readonly { id: Tab; label: string }[] = [
-  { id: "activity", label: "Activity" },
-  { id: "works", label: "Works in" },
-  { id: "routines", label: "Routines" },
-  { id: "mail", label: "Mail" },
-];
+type Tab = "activity" | "mail" | "setup";
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const [tab, setTab] = useState<Tab>("activity");
+  const linkedCodex = useLinkedCodex();
+  const loginId = useGoogleLogin();
+  const [tab, setTab] = useState<Tab>(linkedCodex ? "setup" : "activity");
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const [numbers, setNumbers] = useState(false);
   const mail = mailOfBot(bot, conversations);
   // Its health, from its webhook's last call or its last check-in, and its routines' answers (`botHealth.tsx`).
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
@@ -86,7 +100,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const scorecard = useBotScorecard(bot.slug);
   const feedback = useBotFeedback(bot.slug);
   const routines = routinesOfBot(bot, root, notes);
-  // What its card states: how it runs and wakes, and its same-owner backup (agent mail v2, change 7).
+  // What its card states: its same-owner backup (agent mail v2, change 7).
   const facts = cardFacts(bot, root, notes);
   // Its helpers: the sessions it started for deep work, each named "<helper> via <bot>" (`botHelpers.ts`).
   const helpers = helpersOf(bot, notes);
@@ -96,11 +110,39 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const hasMine = mine !== null && (notes.some((note) => note.path === mine) || sent === mine || startedMail(mine));
   const canWrite = canEdit && create !== undefined && me !== undefined && mine !== null;
   const editsCaps = canEdit && bot.mine;
+  const hookRow = useBotHookRow(bot.slug);
+  const mayChange = canEdit && (bot.mine || hookRow?.canReplace === true);
   // The runner's status; nothing new is drawn until it answers `on` (`useBotRun.ts`).
   const runner = useBotRun(run, bot.slug);
   const live = run !== undefined && runner.status?.on === true ? runner.status : null;
-  const settings = bot.run ?? runOfCard({}, bot.card.bot);
+  const [saved, setSaved] = useState<{slug:string; run:RunSettings} | null>(null);
+  const settings = saved?.slug === bot.slug ? saved.run : bot.run ?? runOfCard({}, bot.card.bot);
+  useEffect(() => {
+    if (saved && (saved.slug !== bot.slug || (saved.run.harness === bot.run?.harness && saved.run.model === bot.run.model))) setSaved(null);
+  },[bot.run,bot.slug,saved]);
+  const managed = live !== null && settings.runsOn === "cloudflare";
+  // What its card says, before and whatever the runner answers: a Context managed bot is never drawn as a webhook bot
+  // while the runner is asked or can't be reached (Dev, 2026-12-13, of Urkel's panel showing its old Cursor webhook).
+  const managedCard = settings.runsOn === "cloudflare";
+  // The numbered steps show on Setup only once the status line's fix asks for them (Set it up again, Show it).
+  const [stepsShown, setStepsShown] = useState(false);
+  // Once it is working again, the next problem asks for them again.
+  useEffect(() => {
+    if (health?.bad !== true) setStepsShown(false);
+  }, [health?.bad]);
+  const showSteps = () => {
+    setStepsShown(true);
+    setTab("setup");
+  };
   const writeRun = (changes: PropertyChanges) => chooseMany(bot.card.path, changes, false);
+  // The status line's fix for its cause: a Setup row opened, the newest run's transcript, or a fresh workspace.
+  const [ask, setAsk] = useState<RowAsk | null>(linkedCodex ? {row:"harness",n:1} : null);
+  const fix = (how: HealthFix) => {
+    if (how === "fresh") return runner.startFresh();
+    if (how === "last-run") return open(lastRunNote(bot.card.path, notes.map((note) => note.path)) ?? bot.card.path);
+    setTab("setup");
+    setAsk({ row: how === "reconnect" ? "billing" : "keys", reconnect: how === "reconnect", n: (ask?.n ?? 0) + 1 });
+  };
   // A conversation opens in Agent Mail where the console has it, else as its note (Dev2, 2026-11-26).
   const mailRoute = useMailRoute();
   const openMail = (path: string) => (mailRoute === undefined ? open(path) : mailRoute.openThread(path));
@@ -110,6 +152,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     .map((each) => ({ each, last: threads.get(each.path)?.last ?? null }))
     .filter(({ last }) => last !== null)
     .sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? ""));
+  const lastRun = managed ? lastRunNote(bot.card.path, notes.map((note) => note.path)) : null;
 
   const send = async (text: string) => {
     if (!canWrite || mine === null || me === undefined || create === undefined) return;
@@ -122,6 +165,64 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       setSent(mine);
     } catch {
       setProblem("That didn't send. Try again.");
+    }
+  };
+
+  const manual = managed && editsCaps && live?.manual && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
+  const [waking, setWaking] = useState(false);
+  const [wakeSent, setWakeSent] = useState(false);
+  const wake = async () => {
+    if (manual === undefined || waking) return;
+    setWaking(true);
+    setProblem(null);
+    try {
+      const answer = await manual.wake(bot.slug);
+      if ("error" in answer) return setProblem(answer.error);
+      setWakeSent(true);
+    } finally {
+      setWaking(false);
+    }
+  };
+  useEffect(() => {
+    if (!wakeSent) return;
+    const timer = setTimeout(() => setWakeSent(false), 8_000);
+    return () => clearTimeout(timer);
+  }, [wakeSent]);
+
+  const mailIO = io ?? manual?.mail;
+  const sendUrgent = async (text: string) => {
+    if (!manual || !mine || !create || !me || !mailIO) return false;
+    try {
+      if (!hasMine && !startedMail(mine)) {
+        await create(mine, `# Mail with ${bot.name}\n`);
+        noteStarted(mine);
+      }
+      const current = await mailIO.read(mine);
+      if (!current.etag) throw new Error();
+      const ticket = await manual.urgent(bot.slug);
+      if ("error" in ticket) {
+        setProblem(ticket.error);
+        return false;
+      }
+      if (ticket.path !== mine || ticket.sender !== me.toLowerCase()) throw new Error();
+      const note = appendMail(current.text, {
+        kind: "mail", from: ticket.sender, to: bot.slug, at: ticket.at, mailKind: "interrupt", text,
+      });
+      if (note.error !== undefined) {
+        setProblem(note.error);
+        return false;
+      }
+      let next = current.text;
+      for (const change of [...note.changes].sort((a, b) => b.from - a.from)) {
+        next = next.slice(0, change.from) + change.insert + next.slice(change.to);
+      }
+      await mailIO.write(mine, next, current.etag);
+      setProblem(null);
+      setSent(mine);
+      return true;
+    } catch {
+      setProblem("Couldn't confirm delivery. Check your mail before trying again.");
+      return false;
     }
   };
 
@@ -159,156 +260,109 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     setProblem(await chooseMany(bot.card.path, [["works_in", lines]], false));
   };
 
+  // How it runs, split across Setup's three groups as the approved mock has them; someone else's bot reads them.
+  const runRows = (only: readonly RowId[]) =>
+    live === null || run === undefined ? null : (
+      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
+    );
+  const howRows =
+    live === null || run === undefined ? null : (
+      <>
+        {runRows(["harness", "model", "billing", "runs_on"])}
+        {managed ? <BotLimit run={settings} now={live.run} editable={editsCaps} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} /> : null}
+      </>
+    );
+  const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
+  const prompt = setupPromptOf(bot, hookRow !== null && hookRow !== undefined ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
+  const week = scorecard === undefined ? null : headline(scorecard, "week");
+  const unreplied = waiting?.unreplied ?? 0;
+  const tabs: readonly { value: Tab; label: string }[] = [
+    { value: "activity", label: "Activity" },
+    { value: "mail", label: unreplied > 0 ? `Mail · ${unreplied}` : "Mail" },
+    { value: "setup", label: "Setup" },
+  ];
+
   return (
-    <View style={[styles.panel, { width }]} testID="bot-panel">
+    <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
+      {back === undefined ? null : (
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={`Back to ${back}`} style={styles.back} testID="bot-panel-back">
+          <Icon name="chevronLeft" size={20} color={colors.text} />
+          <Text variant="tree" style={styles.strong}>{back}</Text>
+        </Pressable>
+      )}
+      {loginId && editsCaps && run?.managed?<GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed}/>:null}
       <View style={styles.head}>
-        <OwnerFace face={faceOf(bot.name)} size={36} />
+        <OwnerFace face={faceOf(bot.name)} size={32} />
         <View style={styles.headText}>
           <Text variant="tree" style={styles.title} numberOfLines={1}>
             {bot.name}
           </Text>
-          <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-            {`${(botLabel(bot.card.bot) || "Bot")}${bot.whose ? ` · ${bot.whose}'s` : ""}`}
+          <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-kind">
+            {kind}
           </Text>
+          {managed && (settings.harness==="antigravity" || live?.active?.harness==="antigravity") ? <>
+            {live?.active?<Text variant="treeMeta" style={styles.muted}>Running · {live.active.model}</Text>:null}
+            <Text variant="treeMeta" style={styles.muted}>Next run · {settings.model||"Choose a model"}</Text>
+          </>:null}
         </View>
-        <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
-          <Icon name="close" size={14} color={colors.muted} />
-        </Pressable>
-      </View>
-      {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27: "see the health of each bot at a glance,
-          even if I dont own the bot"). */}
-      {/* Its card's facts sit under its health, and show while its health is still being read. */}
-      <View style={styles.health} testID="bot-panel-health">
-        {/* At its daily limit the runner paused it and mailed its person (`projects/bot-runner`). */}
-        {live?.run.state === "paused" ? (
-          <StatusWords tone="waiting" variant="tree" testID="bot-run-paused">
-            Paused at limit, owner mailed
-          </StatusWords>
-        ) : null}
-        {health === undefined ? null : (
-          <>
-            {live?.run.state === "paused" ? null : <HealthWord health={health} strong />}
-            <Text variant="treeMeta" style={styles.healthWhy}>{health.why}</Text>
-            {health.routines === null ? null : <Text variant="treeMeta" style={styles.healthWhy}>{health.routines}</Text>}
-            <View style={styles.indent}>
-              <MailCounts mail={waiting} testID="bot-panel-mail" />
-            </View>
-          </>
-        )}
-        <Text variant="treeMeta" style={[styles.healthWhy, health === undefined && styles.noIndent]} testID="bot-panel-card">
-          {live !== null && settings.runsOn === "cloudflare" ? "Runs on Cloudflare" : facts.runs}
-          {facts.backup === null ? " · No backup" : facts.backupRefused === null ? ` · Backup ${facts.backup}` : null}
-          {facts.backupRefused === null ? null : <Text variant="treeMeta" style={styles.warn}>{` · Backup ${facts.backup} ignored: ${facts.backupRefused}`}</Text>}
-        </Text>
-        {live === null ? null : <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} />}
-      </View>
-
-      {/* How much it is asked and how it answers, under its health (projects/bot-scorecard, Seyi, 2026-12-01). */}
-      <BotScorecardView card={scorecard} feedback={feedback} now={Date.now()} open={open} />
-
-      {/* What it has working for it now, under how it is doing; absent for a bot that has never had a helper. */}
-      <BotHelpers helpers={helpers} botFace={faceOf(bot.name)} now={Date.now()} open={open} />
-
-      <View style={styles.lockRow}>
-        <Text variant="treeMeta" style={styles.lock} testID="bot-panel-whose">
-          {bot.mine ? "Yours: only you change its setup, where it works and its caps." : `Only ${bot.whose || "its person"} changes its setup, where it works and its caps.`}
-        </Text>
-        {/* Refresh is mail to the bot: with no webhook and no check-ins nothing would reach it. */}
-        {canWrite && health?.state !== "not set up" ? (
-          <View style={styles.refreshBox}>
-            <Button label={refreshing ? "Sending…" : "Refresh"} kind="quiet" size="sm" onPress={() => void refresh()} disabled={refreshing} accessibilityLabel={`Ask ${bot.name} to refresh its setup, name and logo`} testID="bot-panel-refresh" />
-            {lastRefreshed !== undefined ? (
-              <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-refreshed">
-                {`Refreshed ${timeLabel(lastRefreshed)}`}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-
-      {/* Setup is the bot's, so it lives here and not on each area it holds (Dev, 2026-11-27). */}
-      <BotSetup
-        bot={bot}
-        health={health}
-        canEdit={canEdit}
-        cardPath={bot.card.path}
-        chooseMany={chooseMany}
-        cloud={live !== null && settings.runsOn === "cloudflare"}
-        {...(live === null || run === undefined || !editsCaps ? {} : { runRows: <BotRunRows slug={bot.slug} run={settings} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} /> })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
-
-      <View style={styles.tabs} role="tablist">
-        {TABS.map((each) => (
-          <Pressable key={each.id} role="tab" aria-selected={tab === each.id} onPress={() => setTab(each.id)} style={[styles.tab, tab === each.id && styles.tabOn]} testID={`bot-panel-tab-${each.id}`}>
-            <Text variant="treeMeta" style={tab === each.id ? styles.tabWordOn : styles.muted}>
-              {each.label}
-            </Text>
+        {back !== undefined ? null : (
+          <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
+            <Icon name="close" size={16} color={colors.muted} />
           </Pressable>
-        ))}
+        )}
       </View>
 
-      <View style={styles.body}>
-        {tab === "activity" ? (
-          activity.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>Nothing yet. What it writes in Context mail shows here.</Text>
+      {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27): one word, why, and its one fix. */}
+      <View style={styles.top}>
+        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
+        {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
+        {manual ? <Button size="lg" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
+      </View>
+
+      <View style={styles.tabs}>
+        <ViewSwitch options={tabs} value={tab} onChange={setTab} label="Bot details" optionTestID={(value) => `bot-panel-tab-${value}`} />
+      </View>
+
+      {tab === "activity" ? (
+        <View style={styles.body}>
+          {/* How much it is asked and how it answers, in one line; pressed, the full scorecard (projects/bot-scorecard). */}
+          {week === null ? null : (
+            <Pressable onPress={() => setNumbers(!numbers)} accessibilityRole="button" aria-expanded={numbers} style={styles.week} testID="bot-panel-week">
+              <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
+                {week.typical === "–" ? week.line : `${week.line} · ${week.typical} typical reply`}
+              </Text>
+            </Pressable>
+          )}
+          {numbers ? <BotScorecardView card={scorecard} feedback={feedback} now={Date.now()} open={open} /> : null}
+          {/* What it has working for it now; absent for a bot that has never had a helper. */}
+          <BotHelpers helpers={helpers} botFace={faceOf(bot.name)} now={Date.now()} open={open} />
+          {activity.length === 0 ? (
+            <Text variant="treeMeta" style={styles.muted}>Nothing yet.</Text>
           ) : (
-            activity.map(({ each, last }) => (
-              <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line}>
-                <Text variant="treeMeta" style={styles.when}>
-                  {last ? agoLabel(last.at) : ""}
-                </Text>
-                <View style={styles.lineText}>
-                  <Text variant="tree" numberOfLines={1}>{`${last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail"} in ${each.placeTitle}`}</Text>
-                  <Text variant="treeMeta" style={styles.muted} numberOfLines={2}>
-                    {last?.text ?? ""}
+            activity.map(({ each, last }) => {
+              const who = last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail";
+              return (
+                <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
+                  <Text variant="treeMeta" style={styles.when}>{last ? agoLabel(last.at) : ""}</Text>
+                  <Text variant="tree" style={styles.lineText} numberOfLines={1}>
+                    {`${who} in ${each.placeTitle}`}
+                    <Text variant="tree" style={styles.muted}>{last?.text ? ` · ${last.text}` : ""}</Text>
                   </Text>
-                </View>
-              </Pressable>
-            ))
-          )
-        ) : null}
+                </Pressable>
+              );
+            })
+          )}
+          {lastRun === null ? null : <TextLink label="Last run" onPress={() => open(lastRun)} testID="bot-panel-last-run" />}
+        </View>
+      ) : null}
 
-        {tab === "works" ? (
-          <>
-            {bot.areas.length === 0 ? <Text variant="treeMeta" style={styles.muted}>Holds no area yet. Make it an area's owner or delegate from the area's panel.</Text> : null}
-            {bot.areas.map((area) => (
-              <View key={area.folder} style={styles.line} testID={`bot-panel-area-${area.folder}`}>
-                <View style={styles.lineText}>
-                  <Text variant="tree" numberOfLines={1}>{area.title}</Text>
-                  <Text variant="treeMeta" style={styles.muted}>
-                    {area.role === "owner" ? "Owns it" : "Delegate for its person owner"}
-                  </Text>
-                </View>
-                {editsCaps ? (
-                  <CapField value={area.cap} label={`Weekly cap for ${area.title}`} onCommit={(raw) => void setCap(area.folder, raw)} />
-                ) : (
-                  <Text variant="treeMeta" style={styles.muted}>{area.cap === null ? "no cap" : `${area.cap}%`}</Text>
-                )}
-              </View>
-            ))}
-            <Text variant="treeMeta" style={styles.muted}>
-              A cap is the share of the bot's week an area may spend. The bot says what each answer used; once an area's share is spent, its routines and mail wait until Monday.
-            </Text>
-          </>
-        ) : null}
-
-        {tab === "routines" ? (
-          routines.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>No routines. A routine is a note in an area's routines/ folder; Context runs it on time and sends it here.</Text>
-          ) : (
-            routines.map((routine) => (
-              <Pressable key={routine.path} onPress={() => open(routine.path)} style={styles.line}>
-                <View style={styles.lineText}>
-                  <Text variant="tree" numberOfLines={1}>{routine.name}</Text>
-                  <Text variant="treeMeta" style={styles.muted}>{`${routine.how} · ${routine.area}`}</Text>
-                </View>
-              </Pressable>
-            ))
-          )
-        ) : null}
-
-        {tab === "mail" ? (
-          mail.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text>
+      {tab === "mail" ? (
+        <View style={styles.body}>
+          {canWrite && mine !== null ? <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} /> : null}
+          {manual && canWrite && mailIO ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
+          {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent. Its answer comes back in the same note.</Text>}
+          {mail.length === 0 ? (
+            sent === null ? <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text> : null
           ) : (
             mail.map((each) => {
               const last = threads.get(each.path)?.last;
@@ -317,7 +371,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
                 <Pressable key={each.path} onPress={() => openMail(each.path)} style={styles.line} testID={`bot-panel-mail-${each.path}`}>
                   <OwnerFace face={each.mine ? { kind: "person", name: "You" } : helper !== null ? { kind: "helper", helper: helper.split(" ")[0]!, via: faceOf(bot.name) } : faceOf(each.sender)} size={18} />
                   <View style={styles.lineText}>
-                    <Text variant="tree" numberOfLines={1}>{`${each.mine ? "You" : (helper ?? each.sender)} ↔ ${each.with === null ? "nobody" : label(each.with)}`}</Text>
+                    <Text variant="tree" style={styles.strong} numberOfLines={1}>{`${each.mine ? "You" : (helper ?? each.sender)} ↔ ${each.with === null ? "nobody" : label(each.with)}`}</Text>
                     <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
                       {last ? `${helperName(last.from) ?? last.from}: ${last.text}` : each.placeTitle}
                     </Text>
@@ -325,25 +379,76 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
                 </Pressable>
               );
             })
-          )
-        ) : null}
-      </View>
+          )}
+        </View>
+      ) : null}
 
-      {canWrite && mine !== null ? <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} /> : null}
+      {tab === "setup" ? (
+        <View>
+          {/* Setup is the bot's, so it lives here and not on each area it holds (Dev, 2026-11-27). */}
+          <BotSetup
+            bot={bot}
+            health={health}
+            canEdit={canEdit}
+            cardPath={bot.card.path}
+            chooseMany={chooseMany}
+            cloud={managedCard}
+            compact
+            steps={stepsShown}
+            {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
+          <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
+          <Text variant="treeMeta" style={styles.group}>Mail</Text>
+          {runRows(bot.mine ? ["batch", "helpers", "keys"] : ["batch", "helpers"])}
+          <View style={styles.fact} testID="bot-panel-card">
+            <Text variant="tree" style={styles.factLabel}>Backup</Text>
+            <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
+              {facts.backup === null ? "None" : facts.backupRefused === null ? facts.backup : `${facts.backup}, ignored: ${facts.backupRefused}`}
+            </Text>
+          </View>
+          <View style={styles.foot}>
+            <Text variant="treeMeta" style={styles.lock} testID="bot-panel-whose">
+              {bot.mine ? (managed ? "Changes apply on its next run." : "") : `Only ${bot.whose || "its person"} changes its setup.`}
+            </Text>
+            {/* Refresh is mail to the bot: with no webhook and no check-ins nothing would reach it. */}
+            {canWrite && health?.state !== "not set up" ? (
+              <View style={styles.refreshBox}>
+                <Button label={refreshing ? "Sending…" : "Refresh name and logo"} kind="quiet" size="sm" onPress={() => void refresh()} disabled={refreshing} accessibilityLabel={`Ask ${bot.name} to refresh its setup, name and logo`} testID="bot-panel-refresh" />
+                {lastRefreshed !== undefined ? (
+                  <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-refreshed">
+                    {`Refreshed ${timeLabel(lastRefreshed)}`}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
-      {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent as mail. Open the conversation later to read its answer.</Text>}
     </View>
   );
 }
 
-function CapField({ value, label, onCommit }: { value: number | null; label: string; onCommit: (raw: string) => void }) {
-  const styles = useThemedStyles(makeStyles);
-  const [text, setText] = useState(value === null ? "" : String(value));
+function UrgentMail({ send }: { send: (text: string) => Promise<boolean> }) {
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    if (await send(text)) {
+      setText("");
+      setOpen(false);
+    }
+    setBusy(false);
+  };
+  if (!open) return <Button size="lg" label="Urgent mail" onPress={() => setOpen(true)} testID="bot-panel-urgent" />;
   return (
-    <View style={styles.cap}>
-      <TextField label={label} labelHidden size="sm" containerStyle={styles.capInput} style={styles.capText} value={text} onChangeText={setText} onBlur={() => onCommit(text)} onSubmitEditing={() => onCommit(text)} accessibilityLabel={label} placeholder="none" inputMode="numeric" testID={`bot-panel-cap-${label}`} />
-      <Text variant="treeMeta" style={styles.muted}>%</Text>
-    </View>
+    <>
+      <TextField label="What needs immediate attention?" value={text} onChangeText={setText} editable={!busy} testID="bot-urgent-input" />
+      <Button size="lg" label={busy ? "Sending…" : "Send urgent mail"} kind="quiet" disabled={busy || !text.trim()} onPress={() => void submit()} testID="bot-urgent-send" />
+      <TextLink label="Cancel" disabled={busy} onPress={() => setOpen(false)} />
+    </>
   );
 }
 
@@ -362,11 +467,11 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
       ) : (
         <View style={styles.write}>
           <TextField label={`Mail ${bot.name}`} labelHidden size="sm" containerStyle={styles.flexField} value={text} onChangeText={setText} onSubmitEditing={go} accessibilityLabel={`Mail ${bot.name}`} placeholder={`Mail ${bot.name}…`} testID="bot-panel-input" />
-          <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={go} testID="bot-panel-send" />
+          <Button label="Send" kind="primary" size="lg" style={{ alignSelf: "center" }} onPress={go} testID="bot-panel-send" />
         </View>
       )}
       <Text variant="treeMeta" style={styles.muted} testID="bot-panel-mail-note">
-        {`Mail, not a chat. ${reach === "webhook" ? "Its webhook is told now" : reach === "check" ? "It sees this when it next checks in" : "It gets this once it is set up"}, and it answers in the same note when it answers. Its thinking stays in its own app.`}
+        {`Mail, not a chat. ${reach === "webhook" ? "Its webhook is told now" : reach === "check" ? "It sees this at its next check-in" : "It gets this once it is set up"}.`}
       </Text>
     </View>
   );
@@ -377,30 +482,28 @@ const makeStyles = (colors: Colors) =>
     panel: { gap: space.x3 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     headText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    title: { fontSize: pointerType.lede, fontWeight: "600" },
+    title: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
+    strong: { color: colors.text },
     muted: { color: colors.muted },
     warn: { color: colors.warnText },
     problem: { color: colors.critText },
-    iconButton: { padding: space.x1, borderRadius: radii.sm },
-    health: { gap: 2, padding: space.x3, borderRadius: radii.card, backgroundColor: colors.chipFill },
-    healthWhy: { color: colors.text2, marginLeft: 14 },
-    noIndent: { marginLeft: 0 },
-    indent: { marginLeft: 14 },
-    lockRow: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingBottom: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
+    iconButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
+    back: { flexDirection: "row", alignItems: "center", gap: space.x1, minHeight: 44, alignSelf: "flex-start" },
+    body: { gap: space.x1 },
+    top: { gap: space.x2 },
+    tabs: { borderBottomWidth: 1, borderBottomColor: colors.line },
+    week: { alignSelf: "flex-start", paddingBottom: space.x1 },
+    line: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 32 },
+    lineText: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
+    when: { color: colors.muted, width: 56 },
+    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
+    fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
+    factLabel: { flexGrow: 1, flexShrink: 0 },
+    trail: { width: 12 },
+    foot: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingTop: space.x4 },
     lock: { flexGrow: 1, flexShrink: 1, color: colors.muted },
     refreshBox: { alignItems: "flex-end", gap: 2, flexShrink: 0 },
-    tabs: { flexDirection: "row", gap: space.x1 },
-    tab: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.pill },
-    tabOn: { backgroundColor: colors.chipFill },
-    tabWordOn: { color: colors.text, fontWeight: "600" },
-    body: { gap: space.x2 },
-    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 34 },
-    lineText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    when: { color: colors.muted, width: 56 },
-    cap: { flexDirection: "row", alignItems: "center", gap: 2 },
-    capInput: { width: 48 },
-    capText: { textAlign: "right" },
-    composer: { gap: space.x1, paddingTop: space.x3, borderTopWidth: 1, borderTopColor: colors.line },
+    composer: { gap: space.x1, paddingBottom: space.x2 },
     write: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     flexField: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   });

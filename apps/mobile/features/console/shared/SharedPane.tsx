@@ -6,10 +6,10 @@ import { api } from "@context/convex/_generated/api";
 import { ScreenScroll } from "../../app/Screen";
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
-import { Pill } from "../../design/components/Pill";
+import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
 import { pointerType as t, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { PersonFace } from "../faces/PersonFace";
 import { atName } from "../format";
 import { ReportLink } from "../../report/ReportLink";
@@ -30,7 +30,7 @@ import {
   shortWhen,
   type SharedItem,
 } from "./sharedInbox";
-import { SketchBox } from "../../design/components/sketch/SketchBox";
+import { LoopChoice } from "../../design/components/sketch/LoopChoice";
 
 /** The list's column, the width of a note's own: board A2 centres it in the page. */
 export const SHARED_MEASURE = 760;
@@ -74,9 +74,9 @@ export function SharedPane({
   const count = items?.length;
 
   /*
-    The dots are for what you have not seen. They stay drawn while you are
+    New rows are the ones you have not seen. They stay bold while you are
     here, against the time you arrived, and clear on your next visit; the
-    account menu's dot clears at once.
+    account menu's mark clears at once.
   */
   const [arrivedSeenAt, setArrivedSeenAt] = useState<number | null | undefined>(undefined);
   useEffect(() => {
@@ -137,7 +137,6 @@ export function SharedList({
   onBack: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [filter, setFilter] = useState<Filter>("all");
   /*
     Every share reads today: editing somebody else's note is not built yet, so
@@ -171,9 +170,7 @@ export function SharedList({
           </PressRow>
         ) : null}
         {items?.length === 0 && !phone ? null : <View style={styles.head}>
-          <Text variant={phone ? "paneTitle" : "rowTitle"} style={!phone && styles.title}>
-            Shared with me
-          </Text>
+          <PageTitle compact={phone}>Shared with me</PageTitle>
           <Text variant="rowSub">
             {phone
               ? "From people, across their workspaces"
@@ -194,23 +191,15 @@ export function SharedList({
         ) : (
           <>
             {phone ? null : (
-              <View style={styles.filters} role="tablist">
+              <View style={styles.filters}>
                 {(["all", "edit"] as const).map((key) => (
-                  <PressRow
+                  <LoopChoice
                     key={key}
-                    role="tab"
-                    accessibilityLabel={key === "all" ? "All" : "Can edit"}
-                    selected={filter === key}
+                    label={key === "all" ? "All" : "Can edit"}
+                    on={filter === key}
                     onPress={() => setFilter(key)}
-                    radius={radii.pill}
                     testID={`shared-filter-${key}`}
-                  >
-                    <SketchBox look={filter === key ? "loop" : null} color={colors.text} seed={`shared-filter:${key}`} style={styles.chip}>
-                      <Text variant="mini" style={filter === key ? styles.chipOnText : styles.chipText}>
-                        {key === "all" ? "All" : "Can edit"}
-                      </Text>
-                    </SketchBox>
-                  </PressRow>
+                  />
                 ))}
               </View>
             )}
@@ -232,7 +221,7 @@ export function SharedList({
                     // it is its own control and never a press on the row. A share
                     // is reported by its token, a grant by its note id.
                     return (
-                      <View key={key} style={styles.rowLine}>
+                      <View key={key} style={[styles.rowLine, !phone && styles.rowLineDesktop]}>
                         <View style={styles.grow}>
                           <SharedRow item={item} now={now} fresh={isNew(item)} phone={phone} onOpen={onOpen} />
                         </View>
@@ -243,6 +232,7 @@ export function SharedList({
                             person={reportPersonOf(item)}
                             label={phone || reportPersonOf(item) === null ? "Report" : "Report or block"}
                             testID={`shared-report-${key}`}
+                            tone="quiet"
                           />
                         </View>
                       </View>
@@ -291,17 +281,16 @@ function SharedRow({
       hoverStyle={styles.rowHover}
       testID={`shared-row-${key}`}
     >
-      {phone ? null : (
-        <View style={styles.dotSlot}>{fresh ? <View style={styles.dot} testID={`shared-new-${key}`} /> : null}</View>
-      )}
       <Icon name="file" size={14} />
       <View style={styles.rowText}>
-        <View style={styles.titleLine}>
-          <Text variant="tree" numberOfLines={1} style={styles.rowTitle}>
-            {title}
-          </Text>
-          {phone && fresh ? <View style={styles.dot} testID={`shared-new-${key}`} /> : null}
-        </View>
+        <Text
+          variant="tree"
+          numberOfLines={1}
+          style={[styles.rowTitle, fresh && styles.rowTitleNew]}
+          testID={fresh ? `shared-new-${key}` : undefined}
+        >
+          {title}
+        </Text>
         <View style={styles.byline}>
           <PersonFace name={sharerFace(item)} size={14} />
           <Text variant="treeMeta" numberOfLines={1} style={styles.grow}>
@@ -309,7 +298,7 @@ function SharedRow({
           </Text>
         </View>
       </View>
-      <Pill>Can read</Pill>
+      <Text variant="treeMeta">Can read</Text>
       {phone ? null : (
         <Text variant="treeMeta" style={styles.when}>
           {when}
@@ -343,12 +332,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.surface2,
     },
     head: { gap: space.x1 },
-    title: { fontSize: t.h3, fontWeight: "600" },
     filters: { flexDirection: "row", gap: space.x2 },
-    // The filter in force is circled in pencil (owner, 2026-11-04, `sketch/`).
-    chip: { paddingHorizontal: space.x3, paddingVertical: 5 },
-    chipText: { color: colors.text2 },
-    chipOnText: { color: colors.text, fontWeight: "600" },
     nothingToEdit: { paddingVertical: space.x4 },
     group: { gap: 2 },
     heading: { paddingBottom: space.x1 },
@@ -361,14 +345,13 @@ const makeStyles = (colors: Colors) =>
     },
     rowPhone: { paddingHorizontal: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     rowHover: { backgroundColor: colors.surface3 },
-    dotSlot: { width: 6, alignItems: "center", marginLeft: -space.x2 - 6, marginRight: 0 },
-    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
     rowText: { flex: 1, minWidth: 0, gap: 2 },
-    titleLine: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
     rowTitle: { flexShrink: 1, color: colors.text },
+    rowTitleNew: { fontWeight: "600" },
     byline: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
     grow: { flex: 1, minWidth: 0 },
     rowLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    rowLineDesktop: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     reportSlot: { width: 104, alignItems: "flex-end" },
     reportSlotPhone: { width: 52, alignItems: "flex-end" },
     when: { minWidth: 64, textAlign: "right" },

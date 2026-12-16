@@ -89,7 +89,7 @@ import { Text } from "../../design/components/Text";
 import { EmptyState } from "../../design/components/EmptyState";
 import { useArrivals } from "../../design/useArrivals";
 import { useDepartures } from "../../design/useDepartures";
-import { radii, space } from "../../design/tokens";
+import { leading, pointerType, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { densityFor } from "../../app/frame";
 import { documentMargin } from "../panes/browsePane/DocumentPage";
@@ -474,6 +474,10 @@ export function FolderView({
                   Pointer layouts keep the tree's own drawing, because there the
                   tree is on screen beside this and the two really are one thing
                   shown twice.
+
+                  Ui-guide 4 (Dec 9) takes the card away: a phone's rows are flat,
+                  hairlines between them, no fill behind the list. The grouping and
+                  the inset rules stay.
                 */
                 <>
                 {canSelect ? (
@@ -489,11 +493,11 @@ export function FolderView({
                 {groupsOf(shown.items, compact ? phoneRows : undefined).map((group) => (
                 <View key={group.label ?? "all"} style={group.label === null ? undefined : styles.group}>
                 {group.label === null ? null : (
-                  <Text variant="eyebrow" style={styles.groupLabel} accessibilityRole="header">
+                  <Text variant="treeMeta" style={styles.groupLabel} accessibilityRole="header">
                     {group.label}
                   </Text>
                 )}
-                <View style={compact ? styles.card : undefined}>
+                <View>
                   {group.rows.map((row, index) => (
                     <Reveal key={row.path} open={!shown.leaving.has(row.path)} appear={arrived.has(row.path)}>
                       {/*
@@ -506,7 +510,7 @@ export function FolderView({
                         inset has to be a view that is inset. It also keeps a row's
                         hover fill full-bleed, which a margin would have notched.
                       */}
-                      {compact && index > 0 ? <View style={styles.rowRule} /> : null}
+                      {index > 0 ? <View style={compact ? styles.rowRule : styles.rowRuleFull} /> : null}
                       <FolderRow
                         row={row}
                         onSelect={selecting ? selection.toggle : onSelect}
@@ -622,63 +626,23 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    */
   column: { ...documentMargin.column, gap: space.x2 },
 
-  /**
-   * The phone's grouped card. See the listing for why it is one card.
-   *
-   * `overflow: "hidden"` so a row's own hover or press fill is clipped by the
-   * card's corners rather than squaring them off — the first and last rows are
-   * the ones that show it, and they are the ones a thumb lands on most.
-   */
-  card: {
-    /*
-      `surface2`, not `surface`.
-
-      The canvas draws a near-white card on a warm grey page. This page is not
-      warm grey — a phone's note ground is `ground`, which in the paper palette
-      IS `surface` (`#FFFDF9` both), so a `surface` card was a card the exact
-      colour of the page behind it: separators and chevrons appeared, the card
-      did not. Measured in the browser, which is the only way that shows.
-
-      `surface2` was the next try and was not enough either: on graphite the
-      page and `surface2` are neighbours, so the card read as a slightly
-      different dark rather than as a card.
-
-      The canvas's answer is not a different card, it is a different *page*.
-      `Phone-Browse.dc.html` grounds the browse screen in `#F4F1EA` — chrome —
-      and draws the card in `#FFFDF9` — page. `Phone-Note.dc.html` keeps the
-      note on the page surface, because a note IS the page. So the two screens
-      have different grounds on purpose, and the pair this codebase already
-      names for exactly that relationship is `chromeSurface` / `pageSurface`:
-      the page is lighter than the chrome around it, in both worlds.
-
-      So the card was `pageSurface` and `BrowsePane`'s listing scroller
-      grounded the screen in `chromeSurface`. Since 2026-10-16 those two are
-      one shade on a phone (the owner wanted no two-toned backgrounds there), so
-      the card is `cardSurface`: `pageSurface` on a pointer layout, and on a
-      phone the gray Apple Notes raises its cards in.
-    */
-    backgroundColor: colors.cardSurface,
-    borderRadius: radii.sheet,
-    overflow: "hidden",
-  },
   /*
-    The separator, inset past the card's gutter so the rules start where the
-    row's glyph does rather than cutting the whole card into bands — which is
-    what `Phone-Browse.dc.html` draws, and the one thing that makes a card read
-    as a grouped list.
-
-    **The inset was written down here for a while and never applied**: the
-    comment described it while the style had only a `borderTopWidth`, so every
-    rule ran the card's full width. Applying it as `marginLeft` on the row was
-    worse and visibly so — a margin moves the row, so every ruled row sat 16pt
-    right of the first. It is a view between the rows now. Drawn between rather
-    than on the last row, which is the one whose rule would sit on the card's
-    rounded edge.
+    Flat rows (ui-guide 4, Dec 9): no fill and no corners behind the list. The
+    rows keep their own press and hover fills; the rules between them are below.
+  */
+  /*
+    The hairline between two rows, drawn as a view between them (a margin on
+    a row would move the row). On a phone it is inset past the glyph's gutter;
+    on a pointer layout it runs the full row (ui-guide 4: hairline dividers).
   */
   rowRule: { height: 1, marginLeft: space.x4, backgroundColor: colors.line },
-  /** A phone's Folders and Notes, each its own card under Home's eyebrow. */
+  rowRuleFull: { height: 1, backgroundColor: colors.line },
+  /** A phone's Folders and Notes, each under a muted sentence-case label (ui-guide 4). */
   group: { gap: space.x2, marginBottom: space.x4 },
-  groupLabel: { paddingHorizontal: space.x1 },
+  groupLabel: { paddingHorizontal: space.x1, fontWeight: "600" },
+  /** The empty folder: the # mark in the accent blue, then at most three words (ui-guide 7, call 7). */
+  empty: { alignItems: "center", paddingVertical: space.x4, gap: space.x1 },
+  emptyMark: { color: colors.accent, fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1.2) },
 
   aside: { paddingVertical: space.x2 },
   /** The caption at the foot of the context's own page. See the file header. */

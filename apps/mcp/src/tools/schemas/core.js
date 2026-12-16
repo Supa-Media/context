@@ -54,6 +54,9 @@ export function coreToolDefinitions() {
             description:
               "Optional, with for naming a bot. true is a bot's cheap check-in: one line when nothing is new, or what is new and its path.",
           },
+          work: { type: "boolean", description: "With for and check, return this bot's work as JSON. Follow nextPage with workPage. Fetch each note before acting." },
+          workPage: { type: "string", description: "With work, pass nextPage to continue the same snapshot." },
+          workSnapshot: { type: "string", description: "With work, pass the last complete snapshot and cursor for a short unchanged reply." },
           wait: {
             type: "number",
             description:
@@ -91,14 +94,16 @@ export function coreToolDefinitions() {
         "their Gmail live, with Gmail search syntax in query; no mail is automatically copied into their notes. " +
         "For a stretch of days (this week, the last week of October, before the trip), pass args { from, to } as " +
         "YYYY-MM-DD, at most 14 days, instead of listing dates in query: it answers every note line naming each day, " +
-        "across their workspaces; words in query narrow it.",
+        "across their workspaces; words in query narrow it. For exact text, like grep, pass args { grep: true }: query is the " +
+        "text (or a regex, with regex: true) and every matching line in one workspace comes back with its line number, " +
+        "nothing ranked or left out. For note paths by pattern, like glob, pass args { glob: true } with query like projects/**/status.md.",
       inputSchema: {
         type: "object",
         properties: {
           query: { type: "string" },
           args: {
             type: "object",
-            description: "Optional. prefix: a folder to search within; the archive is left out of every other search, so prefix archive/ searches it. from, to: a range of days, YYYY-MM-DD. email: true searches their email. orient lists the rest.",
+            description: "Optional. prefix: a folder to search within; the archive is left out of every other search, so prefix archive/ searches it. from, to: a range of days, YYYY-MM-DD. email: true searches their email. grep: true finds every line holding query exactly (with regex, case, files: a glob, cursor, limit); glob: true lists note paths matching query (with cursor, limit). orient lists the rest.",
           },
         },
         required: ["query"],

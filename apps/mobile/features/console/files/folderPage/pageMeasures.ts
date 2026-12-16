@@ -20,8 +20,8 @@ const BOARD_MARGIN = 48;
  * two-column board lines up under the title) and never wider than the page
  * less a margin each side, where its columns narrow and then scroll.
  */
-export function boardWidth(columns: number, bands: number, pageWidth: number): number {
-  const wanted = columns * BOARD_COLUMN + Math.max(0, columns - bands) * space.x4 + Math.max(0, bands - 1) * space.x6;
+export function boardWidth(columns: number, bands: number, pageWidth: number, column: number = BOARD_COLUMN): number {
+  const wanted = columns * column + Math.max(0, columns - bands) * space.x4 + Math.max(0, bands - 1) * space.x6;
   const room = Math.max(0, pageWidth - 2 * BOARD_MARGIN);
   return Math.min(room, Math.max(wanted, Math.min(noteColumnWidth, room)));
 }

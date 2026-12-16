@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { leading, pointerType as t, radii } from "../tokens";
-import { useScheme, useThemedStyles, type Colors } from "../theme";
+import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
 import { Text, type TextVariant } from "./Text";
 
@@ -133,6 +133,8 @@ export interface ButtonProps {
   accessibilityLabel?: string;
   /** "menu" when the button opens a menu, so a screen reader says so. */
   hasPopup?: "menu" | "dialog";
+  /** Whether the menu or dialog this button opens is open right now. */
+  expanded?: boolean;
   testID?: string;
 }
 
@@ -157,6 +159,7 @@ function SizedButton({
   style,
   accessibilityLabel,
   hasPopup,
+  expanded,
   testID,
 }: ButtonProps & { shape: Shape }) {
   const styles = useThemedStyles(makeSizedStyles);
@@ -168,8 +171,6 @@ function SizedButton({
     size ?? group?.size ?? (shape.dialog === true ? dialogSize : null) ?? shape.size ?? "md";
   const { kind } = shape;
   const danger = shape.tone === "danger";
-  // The main action is Tex blue on paper, and cream on the dark board (the owner, 2026-12-08). No one token is both.
-  const light = useScheme() !== "dark";
   const glyphColor = hovered ? styles.iconHover.color : styles.iconRest.color;
 
   return (
@@ -180,6 +181,7 @@ function SizedButton({
       {...(hasPopup === undefined
         ? {}
         : ({ "aria-haspopup": hasPopup } as unknown as { "aria-haspopup": string }))}
+      {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       disabled={disabled}
       onPress={onPress}
       // Every press target is 44 on touch; the drawing may be smaller (UI guide, 3-components).
@@ -194,7 +196,6 @@ function SizedButton({
         styles[drawn],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
         styles[kind],
-        kind === "primary" && light && styles.primaryLight,
         danger && styles.danger,
         hovered && kind === "quiet" && styles.quietHover,
         hovered && kind === "primary" && styles.primaryHover,
@@ -203,6 +204,7 @@ function SizedButton({
         group?.fill === "column" && styles.fillColumn,
         pressed && styles.pressed,
         disabled && styles.disabled,
+        disabled && kind === "primary" && !danger && styles.primaryDisabled,
         style,
       ]}
     >
@@ -214,7 +216,11 @@ function SizedButton({
           <Text
             variant="mini"
             numberOfLines={1}
-            style={[styles[`${drawn}Label`], kind === "primary" && styles.primaryLabel]}
+            style={[
+              styles[`${drawn}Label`],
+              kind === "primary" && styles.primaryLabel,
+              disabled && kind === "primary" && !danger && styles.primaryDisabledLabel,
+            ]}
           >
             {label}
           </Text>
@@ -234,7 +240,13 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
     alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: "transparent",
-  },
+    /*
+      FocusRing is the focus mark, drawn only for the keyboard. The browser's own
+      outline would be a second, dark frame, and it shows for focus a sheet moves
+      at load too (the main grade, 2026-12-15).
+    */
+    outlineStyle: "none",
+  } as never,
   sm: { height: HEIGHT.sm, gap: 6, paddingHorizontal: 10, borderRadius: radiusOf("sm") },
   md: { height: HEIGHT.md, gap: 7, paddingHorizontal: 14, borderRadius: radiusOf("md") },
   lg: { height: HEIGHT.lg, gap: 8, paddingHorizontal: 18, borderRadius: radiusOf("lg") },
@@ -242,10 +254,12 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   mdLabel: { fontSize: t.ui, lineHeight: leading(t.ui, 1.4) },
   lgLabel: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4) },
 
-  primary: { borderColor: colors.white, backgroundColor: colors.white },
-  primaryLight: { borderColor: colors.accent, backgroundColor: colors.accent },
+  primary: { borderColor: colors.primaryFill, backgroundColor: colors.primaryFill },
+  /** A disabled primary is neutral in both themes, never a faded accent. */
+  primaryDisabled: { borderColor: colors.primaryDisabledFill, backgroundColor: colors.primaryDisabledFill, opacity: 1 },
+  primaryDisabledLabel: { color: colors.primaryDisabledLabel },
   danger: { borderColor: colors.crit, backgroundColor: colors.crit },
-  primaryLabel: { color: colors.ink },
+  primaryLabel: { color: colors.primaryLabel },
   primaryHover: { opacity: 0.9 },
 
   // Every other action: the same button as a 1px outline, no fill (the owner, 2026-12-08).
@@ -293,7 +307,6 @@ function HeroButton({
   // was the pale #8A9BF2 on dark, which the UI guide never allows as a fill,
   // and `white` alone was a black slab on paper.
   const filled = variant === "accent" || variant === "white" || variant === "decisionPrimary";
-  const light = useScheme() !== "dark";
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -312,10 +325,11 @@ function HeroButton({
       style={({ pressed }) => [
         styles.base,
         styles[variant],
-        filled && (light ? styles.fillLight : styles.fillDark),
+        filled && styles.fill,
         hovered && hoverStyles[variant],
         pressed && styles.pressed,
         disabled && styles.disabled,
+        disabled && filled && styles.fillDisabled,
         style,
       ]}
     >
@@ -325,6 +339,7 @@ function HeroButton({
         style={[
           variant === "decision" && styles.decisionLabel,
           variant === "decisionPrimary" && styles.primaryLabel,
+          disabled && filled && styles.fillDisabledLabel,
           variant === "ghost" && hovered && styles.ghostLabelHover,
         ]}
       >
@@ -341,7 +356,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-  },
+    outlineStyle: "none",
+  } as never,
 
   /** `.btn-white` */
   white: {
@@ -399,10 +415,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     backgroundColor: colors.white,
   },
 
-  fillLight: { backgroundColor: colors.accent, borderColor: colors.accent },
-  fillDark: { backgroundColor: colors.white, borderColor: colors.white },
+  fill: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
+  fillDisabled: { backgroundColor: colors.primaryDisabledFill, borderColor: colors.primaryDisabledFill, opacity: 1 },
+  fillDisabledLabel: { color: colors.primaryDisabledLabel },
 
-  primaryLabel: { color: colors.ink },
+  primaryLabel: { color: colors.primaryLabel },
   decisionLabel: { color: colors.text },
   ghostLabelHover: { color: colors.text },
 

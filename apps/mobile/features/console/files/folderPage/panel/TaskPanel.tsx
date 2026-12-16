@@ -230,13 +230,14 @@ export function TaskPanel(props: TaskPanelProps) {
             <Text variant="paneTitle" testID="task-panel-title">
               {projectName(item)}
             </Text>
-            <ProjectHealthLine item={item} now={now} done={done} />
+            <ProjectHealthLine item={item} now={now} done={done} source={props.source} />
           </View>
           <ProjectLifecycle
             host={props.lifecycle}
             source={props.source}
             project={item.path}
             kind={item.kind}
+            status={item.status}
             onOpen={(file) => (nav === null ? onNavigate(file) : nav.follow(file, "background"))}
             onEdit={onNavigate}
             phone={props.onBack !== undefined}

@@ -13,6 +13,7 @@ import { json, RETRY_AFTER } from "../http/responses.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
 import { workspaceStub } from "./api.js";
 import { mcpEntry } from "../mcp/mcpEntryPoint.js";
+import { DECISION_OPS } from "./decisionLedger.js";
 import { BINDING_OPS } from "./bindingRows.js";
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
@@ -27,7 +28,7 @@ const CALL = "x-tex-call";
  * opens a text's session: the control plane writes the texting record, never a session (`personTexting.js`).
  */
 // An old share link's index (`shareIndex.js`) is written by the workspace object itself, never through the door.
-const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET]);
+const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ...Object.values(DECISION_OPS)]);
 
 function opOf(call) {
   try {

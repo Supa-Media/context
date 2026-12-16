@@ -162,7 +162,10 @@ describe("folding the panel (Dev2, 2026-11-05: 'collapsable')", () => {
     await act(async () => (byTest("aside-tab-activity")[0] as HTMLElement).click());
     await act(async () => (byTest("aside-fold")[0] as HTMLElement).click());
     const strip = byTest("aside-strip")[0] as HTMLElement;
-    const children = Array.from(strip.children).map((child) => child.getAttribute("data-testid"));
+    // The calendar button sits in its own anchor box (for the next-up card), so its test id is one level down there.
+    const children = Array.from(strip.children).map(
+      (child) => child.getAttribute("data-testid") ?? child.querySelector(":scope > [data-testid]")?.getAttribute("data-testid") ?? null,
+    );
     expect(children).toEqual(["aside-unfold", "aside-strip-activity", "aside-strip-note", "aside-strip-meetings"]);
     await act(async () => (byTest("aside-unfold")[0] as HTMLElement).click());
     expect(byTest("aside-panel")).toHaveLength(1);

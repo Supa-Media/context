@@ -618,7 +618,7 @@ describe("the link is drawn as one", () => {
         return [];
       }
     });
-    const rule = sheets.find((text) => text.includes(".cm-note-link") && text.includes("underline"));
+    const rule = sheets.find((text) => text.includes(".cm-note-link:hover") && text.includes("underline"));
     expect(rule).toBeDefined();
     expect(rule).not.toMatch(/@media/);
   });

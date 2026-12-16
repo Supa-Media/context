@@ -21,6 +21,7 @@ import { Menu } from "../../../../design/components/Menu";
 import { anchorFromEvent } from "../../../../design/components/menuAnchor";
 import type { Anchor as Rect } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
+import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -35,7 +36,7 @@ import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFiel
 import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "./panelFields";
-import { MODES, MODE_TIPS, fileKind, ownersBotsFirst, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, fileKind, ownersBotsFirst, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -181,24 +182,14 @@ export function PanelOwnerRows({
       )}
       <Row label="Modes">
         <View style={styles.modes} role="group" aria-label="Modes">
-          {MODES.map((mode) => {
-            const on = seat.modes.includes(mode);
-            return (
-              <Pressable
-                key={mode}
-                onPress={canEdit ? () => toggleMode(mode) : undefined}
-                disabled={!canEdit}
-                aria-pressed={on}
-                role="button"
-                accessibilityLabel={`${mode} mode`}
-                accessibilityHint={MODE_TIPS[mode]}
-                style={[styles.mode, on && styles.modeOn]}
-                testID={`area-panel-mode-${mode}`}
-              >
-                <Text variant="treeMeta" style={on ? styles.modeWordOn : styles.modeWord}>{mode}</Text>
-              </Pressable>
-            );
-          })}
+          {/* A holder picks each mode as a loop; a reader sees only the modes that are on, as plain words. */}
+          {canEdit
+            ? MODES.map((mode) => (
+                <LoopChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
+              ))
+            : MODES.filter((mode) => seat.modes.includes(mode)).map((mode) => (
+                <Text key={mode} variant="tree" testID={`area-panel-mode-${mode}`}>{mode}</Text>
+              ))}
         </View>
       </Row>
       {card === null || owner === null || (ownerIsAgent && card.bot !== "") ? null : ownerIsAgent ? (
@@ -451,11 +442,8 @@ const makeStyles = (colors: Colors) =>
     drop: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     dropPress: { paddingHorizontal: 6, marginLeft: -6, borderRadius: radii.sm, justifyContent: "flex-start" },
     hover: { backgroundColor: colors.chipFill },
-    modes: { flexDirection: "row", flexWrap: "wrap", gap: space.x1 },
-    mode: { paddingVertical: 2, paddingHorizontal: space.x3, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.muted },
-    modeOn: { backgroundColor: colors.text, borderColor: colors.text },
-    modeWord: { color: colors.text2 },
-    modeWordOn: { color: colors.surface },
+    // One line at every width (Mock Verifier, #665): the loop pads each word, so no gap is needed between them.
+    modes: { flexDirection: "row", flexWrap: "nowrap", gap: 0, marginLeft: -space.x1 },
     field: { fontSize: pointerType.ui },
     input: {
       fontFamily: fonts.body,

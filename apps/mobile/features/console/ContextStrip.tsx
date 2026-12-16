@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { ContextRowMenu } from "./ContextRowMenu";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
@@ -7,8 +7,8 @@ import { Icon } from "../design/components/Icon";
 import { HereMark } from "../design/components/HereMark";
 import { useMenuAnchor } from "../design/components/menuAnchor";
 import type { Anchor } from "../design/components/popoverPlacement";
+import { SideScroll } from "../design/components/SideScroll";
 import { Text } from "../design/components/Text";
-import { gradient } from "../design/css";
 import { layout, pointerType as t, space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { offerOwnContext } from "../onboarding/route";
@@ -63,8 +63,8 @@ import type { ConsoleContext } from "./types";
  *
  * **It scrolls and never wraps.** A second row of pills is a second band of
  * chrome, on the surface with the least room for one, appearing and
- * disappearing as somebody joins a workspace. `ScrollView horizontal` with
- * `flexShrink: 0` pills is the whole of it, and the fade at the trailing edge
+ * disappearing as somebody joins a workspace. `SideScroll` with
+ * `flexShrink: 0` pills is the whole of it, and the shared fade at the edge
  * is what says there is more — a pill cut in half by a hard edge reads as a
  * rendering bug, and the same pill under a falloff reads as a list.
  *
@@ -178,13 +178,11 @@ export function ContextStrip({
       aria-label="Contexts"
       testID="context-strip"
     >
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <SideScroll
         contentContainerStyle={styles.row}
         /*
           The row is what scrolls; the strip is what is 34pt tall. Without this
-          the ScrollView takes its own height from the tallest thing in it and
+          the scroller takes its own height from the tallest thing in it and
           the pills float in a band of their own making.
         */
         style={styles.scroll}
@@ -255,18 +253,7 @@ export function ContextStrip({
             testID="context-strip-create"
           />
         ) : null}
-      </ScrollView>
-
-      {/*
-        The falloff at the trailing edge, over the scroller rather than in it.
-
-        `pointerEvents="none"` because it lies across the pills at that end and
-        a gradient that ate a press would make the last reachable context
-        unpressable — which is the failure a decoration is allowed least of all.
-        Native gets nothing from `gradient()` on some platforms and simply has
-        no fade; the row still scrolls, which is the part that matters.
-      */}
-      <View style={styles.fade} pointerEvents="none" aria-hidden testID="context-strip-fade" />
+      </SideScroll>
 
       {menuContext === null || menu === null ? null : (
         <ContextRowMenu
@@ -748,23 +735,5 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     marginVertical: space.x1,
     marginHorizontal: space.x1,
     backgroundColor: colors.lineStrong,
-  },
-
-  /**
-   * The trailing falloff.
-   *
-   * To the editor's surface rather than to the chrome, because the compact top
-   * row draws no surface of its own and what is behind the strip at that edge
-   * is the document. 24pt is about a pill's leading padding plus its dot —
-   * enough that a half-visible pill reads as continuing rather than as clipped,
-   * and narrow enough not to dim a whole name.
-   */
-  fade: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: 24,
-    ...gradient(`linear-gradient(to right, ${colors.surfaceClear}, ${colors.surface})`),
   },
 });
