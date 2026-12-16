@@ -96,6 +96,8 @@
     "request_position_review",
     "vote_position_review",
     "revise_position_review",
+    "read_owed",
+    "claim_owed",
     "set_folder_job",
     "get_website_status",
     "check_website",
@@ -231,7 +233,9 @@
         "publish_organization",
         "request_position_review",
         "vote_position_review",
-        "revise_position_review"
+        "revise_position_review",
+        "read_owed",
+        "claim_owed"
       ]
     },
     {

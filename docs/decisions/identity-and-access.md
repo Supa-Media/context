@@ -54,6 +54,10 @@ See [An Executive assistant acts for a person only under a named power](./identi
 
 See [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md).
 
+### One inbox lists every obligation, and a person and an agent read it the same way
+
+See [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md).
+
 ### A position's working knowledge stays with the position
 
 See [A position's working knowledge stays with the position](./identity-and-access/position-memory.md).

@@ -45,10 +45,12 @@ for (const [action, name, required, optional, description] of [
   ["request", "request_position_review", ["position", "topic", "revision", "require"], ["holds", "reserved"], "Ask positions to review a revision, as the holder of the requesting position. Each requirement names a position (pos-N or its alias), a person's position for a personal sign-off, or a pool (any)."],
   ["vote", "vote_position_review", ["id", "position", "revision", "outcome"], ["under", "key"], "Approve, request changes on or decline a position review (id rv-…) as the position's current holder, or as its assistant under the routine or personal power. Pass key so a retry returns the same receipt."],
   ["revise", "revise_position_review", ["id", "revision"], [], "Post a new revision of your review request. Approvals reopen; earlier signatures stay attributed."],
+  ["owed", "read_owed", [], [], "List what you owe and what the positions under yours owe (role mail, tags in docs and comments, position reviews), each working or waiting, with overdue ones first."],
+  ["claim", "claim_owed", ["id"], [], "Mark one of your open obligations (an id from read_owed) as being worked on. Nothing is answered or closed, and nobody is woken."],
 ]) {
   add(name, "project_authority", "manage.project_authority", {
     fixed: { action }, fields: [...required, ...optional], required, description,
-    readOnly: action === "chart" || action === "read", destructive: action === "configure" || action === "vote" || action === "revise",
+    readOnly: action === "chart" || action === "read" || action === "owed", destructive: action === "configure" || action === "vote" || action === "revise",
   });
 }
 add("set_folder_job", "apply_layout", "manage.folder_job", { fields: ["job", "path", "remove"], destructive: true, description: "Assign an existing folder to a built-in workspace job, create its folder, or remove an optional job assignment. Existing owner permissions apply." });
