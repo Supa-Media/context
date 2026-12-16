@@ -38,6 +38,7 @@ import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.j
 import { botPictureClash } from "../../notes/botPictureClash.js";
 import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
+import { positionMemorySave } from "./positionMemorySave.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
 import { mailInSave } from "./writeMail.js";
@@ -181,6 +182,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (!writesOneRule(path)) return toolError(UNWRITABLE_PATH_REFUSAL);
   const strayRoot = expectedEtag === undefined && path.includes("bots/") ? await botsRootRefusal(store, scope, rules, overrides, path, { content }) : null;
   if (strayRoot) return toolError(strayRoot);
+  // A position's records are written by whoever acts for it in the chart now, and signed (`positionMemorySave.js`).
+  const memory = await positionMemorySave(store, path, content);
+  if (memory?.refusal) return toolError(memory.refusal);
+  if (memory) content = memory.content;
 
   // From here the note's row is looked up once for the whole save (`oneWrite`, `store/idLayout.js`): the find, the
   // load, the engine's note id and the save itself each asked it again before. A refusal above touches no store.
