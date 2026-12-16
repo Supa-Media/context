@@ -183,10 +183,11 @@ const OPS = {
   vote(w, s, bug) {
     const d = w.decisions.get(s.decision);
     if (!d) return { ok: false, error: "stale" };
-    if (s.revision !== d.revision) return { ok: false, error: "stale" };
-    if (d.reserved && s.under) return { ok: false, error: "reserved" };
+    // Access before anything about the decision, so a caller without it learns nothing (not even a new revision).
     const link = s.under ? assistantLink(w, s.actor, s.as, s.under) : null;
     if (s.under ? !link : !bug.has("skipHolderCheck") && !holds(w, s.actor, s.as)) return { ok: false, error: "access" };
+    if (d.reserved && s.under) return { ok: false, error: "reserved" };
+    if (s.revision !== d.revision) return { ok: false, error: "stale" };
     // A personal ruling is the person's own; any other vote is its holder's, and a helper votes as its principal.
     const voter = s.under === "personal" ? link.person : principal(w, s.actor);
     // `routine` makes the assistant position one eligible vote of its own; it never stands in for a named position.
@@ -233,6 +234,7 @@ const OPS = {
     d.status = "pending";
     return { ok: true, reopened };
   },
+  // A read for the fixtures' checks only: the real record is read through project_authority, which checks access.
   decision(w, s) {
     const d = w.decisions.get(s.decision);
     return {
