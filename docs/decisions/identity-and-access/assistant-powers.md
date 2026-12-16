@@ -31,6 +31,21 @@ assistants holding it is refused at publish and fails closed at read.
 
 Every act is recorded as "assistant for person, under power".
 
+## Delegate lines retire at each person's cutover
+
+A person is cut over once the published chart names an assistant, a bot of
+their own, holding their `mail` power. That assistant is then their seat: it
+replaces their person card's `delegate:` line and, because a seat comes before
+an area's own line, every area `delegate:` line on areas they own, for area
+mail, role mail and orient alike. New seat and area delegate lines are refused
+for them; `null` still removes an old one. A person who is not cut over keeps
+today's lines. Positions under `CONTEXT_ORG_CORE_HOLD` cut nobody over.
+
+Human positions carry account ids, not handles, so the person is matched
+through the assistant's bot card owner, never a position's text: an edit to a
+position note cannot send one person's mail to another person's bot. Tests:
+`apps/mcp/test/assistantSeat.test.mjs`.
+
 ## Flag and rollback
 
 Behind `CONTEXT_ORG_CORE` (`on`, or a list of workspace names; anything else is

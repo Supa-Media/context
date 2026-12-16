@@ -33,7 +33,7 @@ import { areaPulse } from "./areaPulse.js";
 import { makeMailNote } from "./mailNoteMade.js";
 import { isSpeaker, lookUpBot, speakerOf } from "./botCards.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
-import { delegateRefusal, toolSetSeat } from "./personSeat.js";
+import { cutOverSeatOf, delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { toolBotRun } from "../../botRunner/mcpAct.js";
 import { asksRunLines, runLines } from "../../botRunner/cardLines.js";
@@ -206,6 +206,12 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   const owner = !ownerLine.skip ? ownerLine.value : (await factProps(store, [`${area}/about.md`]))?.get(`${area}/about.md`)?.props?.properties?.owner;
   const seated = delegateRefusal(store, delegateLine.skip ? undefined : delegateLine.value, owner);
   if (seated) return seated;
+  // After cutover the owner's mail assistant in the chart answers for every area they own (`projects/assistantSeat.js`).
+  if (!delegateLine.skip && delegateLine.value && isPerson(owner)) {
+    const assistant = await cutOverSeatOf(store, owner.trim());
+    if (assistant !== null)
+      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name} holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
+  }
   if (!delegateLine.skip) {
     const to = delegateLine.value;
     if (isPerson(to)) {
