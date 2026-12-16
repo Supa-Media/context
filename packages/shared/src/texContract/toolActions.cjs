@@ -63,6 +63,12 @@ function nested(key) {
   return (call) => {
     const out = { [key]: (key === "mail" ? filledMail(call.args) : call.args) || {} };
     if (call.path !== undefined) out.path = call.path;
+    // Mail to a project (`to: "project:SUPA-12"`) needs no path: the project's id stands in for it, and the gateway
+    // writes in that project's own mail.md (`apps/mcp/src/tools/notes/mailProject.js`).
+    else if (key === "mail" && typeof out.mail.to === "string") {
+      const project = /^\s*project\s*:\s*(\S+)\s*$/i.exec(out.mail.to);
+      if (project !== null) out.path = project[1];
+    }
     return out;
   };
 }

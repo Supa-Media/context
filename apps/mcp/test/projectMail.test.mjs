@@ -111,6 +111,16 @@ test("project:SUPA-7 with no path lands in the project's mail.md, made on the fi
   assert.match(said(sent), /projects\/launch\/mail\.md is SUPA-7's mail; its owner is position pos-3 \(Product lead\), so this went to role:pos-3/);
 });
 
+test("the project's id as the path (what the six tools' write mail sends for a path left out) is the project's mail", async () => {
+  const { store, text } = await world();
+  const sent = await send(store, { path: "SUPA-7", mail: { to: "project:SUPA-7", text: "Ready?", topic: "Ready", kind: "ask", used: 1 } });
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.equal((await lastMail(text, MAIL)).to, "role:pos-3");
+  const { ACTIONS } = (await import("../../../packages/shared/src/texContract/toolActions.cjs")).default;
+  assert.equal(ACTIONS.write.mail.take({ args: { to: "project:SUPA-7", text: "x" } }).path, "SUPA-7", "write mail fills the id in as the path");
+  assert.equal(ACTIONS.write.mail.take({ args: { to: "quill", text: "x" } }).path, undefined, "any other mail still needs its path");
+});
+
 test("a nested project's owner_position wins, and a person-held position is addressed as the position", async () => {
   const { store, text } = await world();
   const sent = await send(store, { mail: { to: "project:SUPA-9", text: "Price change ready for a look", topic: "Prices", kind: "ask", used: 1 } });
