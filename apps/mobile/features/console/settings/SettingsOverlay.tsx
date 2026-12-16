@@ -244,7 +244,8 @@ export function SettingsOverlay({
           {atName(current?.slug ?? "this workspace")}
         </Text>
       )}
-      {body}
+      {/* One 600 column on a wide window too, as the settings home (R10); a phone is already one column. */}
+      {compact ? body : <View style={[styles.column, active === "organization" && styles.organizationColumn]}>{body}</View>}
     </ScrollView>
   );
 
