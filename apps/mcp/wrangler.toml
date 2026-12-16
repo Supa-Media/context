@@ -144,6 +144,9 @@ CONTEXT_LIFECYCLE_WAITING_ON = "on"
 # areas reach their person card's delegate. "on" for everyone, or a list of
 # handles for those people only. Seyi's only until Sayo's yes; left out, off.
 CONTEXT_DELEGATE_SEAT = "@seyi"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
+# links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
+CONTEXT_ORG_CORE = "on"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): while CONTEXT_ORG_CORE is on, role mail to
 # these positions, and to any under them, keeps today's route. Sayo's (Product & Growth) until his own yes via Billy.
@@ -642,6 +645,9 @@ CONTEXT_LIFECYCLE_WAITING_ON = "on"
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
 CONTEXT_DELEGATE_SEAT = "@seyi"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
+# links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
+CONTEXT_ORG_CORE = "on"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): while CONTEXT_ORG_CORE is on, role mail to
 # these positions, and to any under them, keeps today's route. Sayo's (Product & Growth) until his own yes via Billy.
@@ -815,8 +821,7 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # One delegate seat per person (SUPA-194): on for everyone in previews, where the people are stand-ins.
 CONTEXT_DELEGATE_SEAT = "on"
-# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): Executive assistant powers on
-# Acts-for links. On in previews; left out in staging and production, which is off.
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): on, as in production.
 CONTEXT_ORG_CORE = "on"
 
 [[env.preview.durable_objects.bindings]]
