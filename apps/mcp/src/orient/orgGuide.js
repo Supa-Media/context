@@ -23,6 +23,7 @@ import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.
 import { folderOfSeat, POSITIONS_ROOT } from "../projects/positionPaths.js";
 import { readPublishedChart } from "../projects/publishedChart.js";
 import { factProps } from "../tree/facts.js";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const { mailJoinName } = areaBots;
 
@@ -182,7 +183,7 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
 
 /** The visible notes under `policies/`, each `{path, uploaded, mail, enforced}`, mail policy first. */
 async function policiesOf(store, entries) {
-  const found = (entries ?? []).filter(({ key }) => key.startsWith(`${POLICIES_ROOT}/`) && key.endsWith(".md")).sort((a, b) => a.key.localeCompare(b.key));
+  const found = (entries ?? []).filter(({ key }) => key.startsWith(`${POLICIES_ROOT}/`) && isNotePath(key)).sort((a, b) => a.key.localeCompare(b.key));
   if (found.length === 0) return [];
   found.length = Math.min(found.length, POLICIES_READ);
   const facts = await factProps(store, found.map(({ key }) => key)).catch(() => null);
