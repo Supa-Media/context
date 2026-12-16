@@ -637,3 +637,4 @@ test/positionReviews.test.mjs
 test/positionMemoryAcceptance.test.mjs
 test/positionMemorySave.test.mjs
 test/orgSim.test.mjs
+test/orgCoreHold.test.mjs
