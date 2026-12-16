@@ -32,6 +32,8 @@ export type CommentPalette = Pick<
   | "accentDim"
   | "primaryFill"
   | "primaryLabel"
+  | "primaryDisabledFill"
+  | "primaryDisabledLabel"
   | "chipFill"
   | "markTeam"
   | "critText"

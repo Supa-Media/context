@@ -240,7 +240,13 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
     alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: "transparent",
-  },
+    /*
+      FocusRing is the focus mark, drawn only for the keyboard. The browser's own
+      outline would be a second, dark frame, and it shows for focus a sheet moves
+      at load too (the main grade, 2026-12-15).
+    */
+    outlineStyle: "none",
+  } as never,
   sm: { height: HEIGHT.sm, gap: 6, paddingHorizontal: 10, borderRadius: radiusOf("sm") },
   md: { height: HEIGHT.md, gap: 7, paddingHorizontal: 14, borderRadius: radiusOf("md") },
   lg: { height: HEIGHT.lg, gap: 8, paddingHorizontal: 18, borderRadius: radiusOf("lg") },
@@ -350,7 +356,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-  },
+    outlineStyle: "none",
+  } as never,
 
   /** `.btn-white` */
   white: {
