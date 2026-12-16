@@ -33,8 +33,9 @@ export function InboxTabs({ tab, unread, comments, onTab }: { tab: InboxTab; unr
 }
 
 /**
- * "Email me unread comments": a quiet text toggle at the end of the line under the search, the list's own controls,
- * drawn once the comments door says where the reader stands. A setting beside the list, quieter than the tabs.
+ * "Email me unread comments": the shared ink switch with its words beside it, at the end of the line under the search,
+ * the list's own controls, drawn once the comments door says where the reader stands. A setting beside the list,
+ * quieter than the tabs.
  */
 export function EmailToggle({ email }: { email: CommentEmail }) {
   const styles = useThemedStyles(makeStyles);
@@ -80,10 +81,9 @@ export function MailPills({ view, owed, onView }: { view: MailView; owed: number
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    count: { color: colors.text2, fontWeight: "600" },
     emailRow: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2, paddingHorizontal: space.x3 },
     emailWord: { fontSize: pointerType.label, color: colors.muted },
-    // One row under the tabs, as the artboard draws it: 6px apart, 10px inside, so all five fit a 360px list.
+    // One row under the tabs, as the artboard draws it: words with the chosen one circled in pencil.
     pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: space.x4, paddingTop: space.x3 },
-    waitCount: { color: colors.warnText },
+    waitCount: { color: colors.muted },
   });

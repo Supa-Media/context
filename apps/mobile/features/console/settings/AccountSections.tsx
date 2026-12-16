@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Row, Grow } from "../../design/components/Card";
+import { PageTitle } from "../../design/components/PageTitle";
 import { TextLink } from "../../design/components/TextLink";
 import { useCopy } from "../../design/useCopy";
 import { Text } from "../../design/components/Text";
@@ -96,9 +97,9 @@ export function AccountSection({
   if (section === "texApps") {
     return (
       <View>
-        <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+        <PageTitle level={2} style={styles.head}>
           {settingsSectionLabel("texApps")}
-        </Text>
+        </PageTitle>
         <Text variant="paneSub" style={styles.sub}>
           Tex reads and acts in these as you. Anything it posts or changes waits for your yes.
         </Text>
@@ -117,9 +118,9 @@ export function AccountSection({
     const invitations = data.invitations ?? [];
     return (
       <View>
-        <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+        <PageTitle level={2} style={styles.head}>
           {settingsSectionLabel("invitations")}
-        </Text>
+        </PageTitle>
         <Text variant="paneSub" style={styles.sub}>
           Places you have been asked to join. Accepting one adds it to everything this
           address reaches — the same connection, with the access you were granted there.
@@ -169,9 +170,9 @@ export function AccountSection({
   */
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("profile")}
-      </Text>
+      </PageTitle>
       <Text variant="paneSub" style={styles.sub}>
         You, across every workspace.
       </Text>

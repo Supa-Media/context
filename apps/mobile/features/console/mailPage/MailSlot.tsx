@@ -23,6 +23,7 @@ export function useMailSlot(
         select(path);
       }}
       onClose={route.closeMail}
+      {...(route.fixture === undefined ? {} : { fixture: route.fixture })}
     />
   );
 }

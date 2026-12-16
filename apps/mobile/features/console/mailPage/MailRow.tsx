@@ -3,13 +3,14 @@
 import { Pressable, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
+import { StatusWords } from "../../design/components/StatusWords";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { agoLabel } from "../files/mail/model";
 import { isMe, sideName, waitedFor, type Conversation } from "./model";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { cardSlug } from "../files/folderPage/areas/seat";
 import type { FaceOf } from "./useBotFaces";
-import { ROW_FACE, ROW_FACE_SECOND, makeStyles } from "./mailPageStyles";
+import { ROW_FACE, makeStyles } from "./mailPageStyles";
 
 export function MailRow({
   conversation,
@@ -27,8 +28,9 @@ export function MailRow({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const { last } = conversation;
-  // Who the mail is with, on the left as a messages list draws it (Dev2, 2026-11-26): the bot, else the others in it.
-  const [first, second] = rowFaces(conversation, me);
+  const threads = conversation.threads ?? 0;
+  // The one face a row leads with: the bot, else the first other person in the mail.
+  const [first] = rowFaces(conversation, me);
   return (
     <Pressable
       onPress={onPress}
@@ -39,11 +41,6 @@ export function MailRow({
     >
       <View style={styles.rowFaces} aria-hidden testID={`mail-row-face-${conversation.path}`}>
         {first !== undefined ? <OwnerFace face={faceOf(first, conversation.apps?.[first])} size={ROW_FACE} /> : null}
-        {second !== undefined ? (
-          <View style={styles.rowFaceSecond}>
-            <OwnerFace face={faceOf(second, conversation.apps?.[second])} size={ROW_FACE_SECOND} />
-          </View>
-        ) : null}
       </View>
       <View style={[styles.rowText, styles.grow]}>
         <View style={styles.rowTop}>
@@ -52,37 +49,27 @@ export function MailRow({
               <Icon name="pin" size={13} color={colors.muted} />
             </View>
           ) : null}
-          <Text variant="tree" numberOfLines={1} style={[styles.name, styles.grow]}>
+          <Text variant="tree" numberOfLines={1} style={[styles.name, conversation.fresh && styles.bold, styles.grow]} testID={conversation.fresh ? `mail-new-${conversation.path}` : undefined}>
             {conversation.title}
           </Text>
           <Text variant="treeMeta" style={styles.muted}>
             {last === null ? "" : agoLabel(last.at)}
           </Text>
-          {conversation.fresh ? <View style={[styles.newDot, { backgroundColor: colors.ok }]} testID={`mail-new-${conversation.path}`} /> : null}
         </View>
         {conversation.waitingOn !== null && conversation.waiting ? (
           // An ask owed an answer says who owes it and for how long, in place of the newest line (the artboards, 2026-11-28).
-          <View style={styles.waitLine} testID={`mail-waiting-${conversation.path}`}>
-            <View style={[styles.waitDot, { backgroundColor: colors.warn }]} />
-            {/* The name gives way before the age does: how long it has waited is what to chase. */}
-            <Text variant="treeMeta" numberOfLines={1} style={[styles.waitWord, styles.shrink]}>
-              {`Waiting on ${conversation.waitingOn}`}
-            </Text>
-            <Text variant="treeMeta" numberOfLines={1} style={[styles.waitWord, styles.keep]}>
-              {`· ${waitedFor(agoLabel(conversation.waiting.at))}`}
-            </Text>
-          </View>
+          <StatusWords tone="waiting" testID={`mail-waiting-${conversation.path}`} numberOfLines={1}>
+            {`Waiting on ${conversation.waitingOn} · ${waitedFor(agoLabel(conversation.waiting.at))}`}
+          </StatusWords>
         ) : (
           <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
             {last === null ? conversation.where : `${sideName(last.from, me)}: ${last.text.replace(/^\[topic: [^\]\n]*\] ?/, "")}`}
           </Text>
         )}
-        {(conversation.threads ?? 0) > 0 ? (
-          <View style={styles.chip} testID={`mail-threads-${conversation.path}`}>
-            <Text variant="treeMeta" style={styles.chipWord}>
-              {`${conversation.threads} ${conversation.threads === 1 ? "thread" : "threads"}`}
-            </Text>
-          </View>
+        {threads > 0 ? (
+          <Text variant="treeMeta" style={styles.count} numberOfLines={1} testID={`mail-threads-${conversation.path}`}>
+            {`${threads} ${threads === 1 ? "thread" : "threads"}`}
+          </Text>
         ) : null}
       </View>
     </Pressable>

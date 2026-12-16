@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import type { ConsoleRouter } from "../layout/types";
+import type { MailPageFixtureProps } from "./MailPage";
 
 /**
  * Whether the URL has the Mail page open: `?mail=1`, beside `?note=` the way
@@ -24,6 +25,8 @@ export interface MailRoute {
   slug?: string;
   /** The reader's own `@handle`, whose own messages are never new to them; absent until it is known. */
   me?: string;
+  /** The e2e fixture's notes and comments door, passed on to the page (`MailPageFixture.tsx`); absent everywhere else. */
+  fixture?: MailPageFixtureProps;
   openMail(): void;
   /** Open Agent Mail on one conversation, the note at `path` (a bot panel's "Open your mail with …"). */
   openThread(path: string): void;
