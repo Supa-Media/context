@@ -83,7 +83,7 @@ async function world(bots, { actor = {} } = {}) {
 
 const said = (result) => result.content.map((part) => part.text).join("\n");
 const linesIn = async (text, key) => mail.parseMail((await text(key)) ?? "").events.filter((event) => event.kind === "mail");
-const PAIR = "inbox/agentmail/direct/bot-grok-bot--bot-muse.md";
+const PAIR = "inbox/mail/direct/bot-grok-bot--bot-muse.md";
 
 test("a pair note is named by the two bots, sorted, and nothing else is one", () => {
   assert.equal(botPairPath("muse", "grok-bot"), PAIR);
@@ -91,7 +91,7 @@ test("a pair note is named by the two bots, sorted, and nothing else is one", ()
   assert.equal(botPairPath("muse", "muse"), null);
   assert.equal(botPairPath("Muse", "grok-bot"), null);
   assert.deepEqual(botPairNames(PAIR), ["grok-bot", "muse"]);
-  assert.equal(botPairNames("inbox/agentmail/direct/bot-muse--bot-grok-bot.md"), null, "an unsorted name is no pair note");
+  assert.equal(botPairNames("inbox/mail/direct/bot-muse--bot-grok-bot.md"), null, "an unsorted name is no pair note");
   assert.equal(isBotPair("mail/direct/pos-1--pos-2.md"), false);
   assert.deepEqual(botFolderMail("bots/nora/muse/mail/grok-bot.md"), { folder: "bots/nora/muse", name: "grok-bot" });
   assert.deepEqual(botFolderMail("bots/muse/mail/grok-bot.md"), { folder: "bots/muse", name: "grok-bot" });
@@ -131,7 +131,7 @@ test("a bot's line in the other bot's folder lands in their pair note", async ()
   assert.equal(lines[0].from, "grok-bot");
   assert.equal(lines[0].to, "muse");
   assert.equal(await text("bots/nora/muse/mail/grok-bot.md"), null, "nothing lands in the old half");
-  assert.match(said(result), /kept in inbox\/agentmail\/direct\/bot-grok-bot--bot-muse\.md/);
+  assert.match(said(result), /kept in inbox\/mail\/direct\/bot-grok-bot--bot-muse\.md/);
 });
 
 test("the answer in the asker's folder lands in the same note, in the same thread", async () => {
@@ -155,7 +155,7 @@ test("mail/direct with a bot's name goes to the pair; a name that is no bot is r
   const ok = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "mail/direct", mail: { topic: "Hi", text: "Hello", to: "muse", used: 0 } });
   assert.equal(ok.isError, undefined, said(ok));
   assert.equal((await linesIn(text, PAIR)).length, 1);
-  const own = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "inbox/agentmail/direct", mail: { topic: "Again", text: "Hello again", to: "muse", used: 0 } });
+  const own = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "inbox/mail/direct", mail: { topic: "Again", text: "Hello again", to: "muse", used: 0 } });
   assert.equal(own.isError, undefined, said(own));
   assert.equal((await linesIn(text, PAIR)).length, 2, "the folder itself is a path too");
   const refused = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "mail/direct", mail: { topic: "Hi", text: "Hello", to: "nobody-here", used: 0 } });
@@ -306,7 +306,7 @@ test("the migration finds each pair, merges both halves, and leaves pointers", a
   assert.equal(notes.get(PAIR).visibility, "team");
   for (const half of ["bots/nora/grok-bot/mail/muse.md", "bots/nora/muse/mail/grok-bot.md"]) {
     assert.equal(mail.parseMail(notes.get(half).text).events.length, 0, "a half keeps no mail");
-    assert.match(notes.get(half).text, /moved to \[\[inbox\/agentmail\/direct\/bot-grok-bot--bot-muse\.md\]\]/);
+    assert.match(notes.get(half).text, /moved to \[\[inbox\/mail\/direct\/bot-grok-bot--bot-muse\.md\]\]/);
   }
   assert.equal(mail.parseMail(notes.get("bots/nora/grok-bot/mail/lee.md").text).events.length, 1, "a person's note stays");
   // A second run has nothing left to move.
@@ -342,8 +342,8 @@ test("every-mail reads list the direct conversations' folder beside the mail fol
   const { mailFoldersOf } = await import("../src/workspaceStore/mailThreadsOp.js");
   const sql = durableSql();
   sql.exec("CREATE TABLE ws_rows (id TEXT, path TEXT, kind TEXT, storage_key TEXT, gone INTEGER DEFAULT 0)");
-  for (const path of ["areas/finance/mail/nora.md", PAIR, "mail/direct/notes.md", "archive/mail-2026-12/inbox/agentmail/direct/bot-a--bot-b.md"]) sql.exec("INSERT INTO ws_rows (id, path, kind, gone) VALUES (?, ?, 'file', 0)", path, path);
-  assert.deepEqual(mailFoldersOf({ sql }).sort(), ["areas/finance/mail/", "inbox/agentmail/direct/"]);
+  for (const path of ["areas/finance/mail/nora.md", PAIR, "mail/direct/notes.md", "archive/mail-2026-12/inbox/mail/direct/bot-a--bot-b.md"]) sql.exec("INSERT INTO ws_rows (id, path, kind, gone) VALUES (?, ?, 'file', 0)", path, path);
+  assert.deepEqual(mailFoldersOf({ sql }).sort(), ["areas/finance/mail/", "inbox/mail/direct/"]);
 });
 
 test("an old half that still holds its mail keeps taking lines until it is moved", async () => {
@@ -355,7 +355,7 @@ test("an old half that still holds its mail keeps taking lines until it is moved
   assert.equal((await linesIn(text, half)).length, 2);
   assert.equal(await text(PAIR), null);
   // Moved: the half is a pointer now, and the next line lands in the pair note.
-  await store.put(half, "# Mail with Muse\n\nThis conversation moved to [[inbox/agentmail/direct/bot-grok-bot--bot-muse.md]].\n");
+  await store.put(half, "# Mail with Muse\n\nThis conversation moved to [[inbox/mail/direct/bot-grok-bot--bot-muse.md]].\n");
   const moved = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: half, mail: { topic: "New", text: "after the move", to: "muse", used: 0 } });
   assert.equal(moved.isError, undefined, said(moved));
   assert.equal((await linesIn(text, PAIR)).length, 1);

@@ -5,7 +5,7 @@
  * Before, a bot wrote to another in the other's folder, under its own name (`bots/<owner>/<b>/mail/<a>.md`), and the
  * other answered in the first one's folder (`bots/<owner>/<a>/mail/<b>.md`), so one conversation was two notes and a
  * reply often sat in the half the asker was not reading. Now a conversation between two bots is one note beside the
- * position conversations (SUPA-234): `inbox/agentmail/direct/bot-<a>--bot-<b>.md`, the two mail names sorted, so either side
+ * position conversations (SUPA-234): `inbox/mail/direct/bot-<a>--bot-<b>.md`, the two mail names sorted, so either side
  * writes to the same note whichever path it names.
  *
  * Pure: paths, names and the merge of two halves. Nothing here reads or writes a note.
@@ -15,8 +15,8 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 
 const { parseMail } = mail;
 
-/** The folder a bot pair's conversation lives in (Dev2, 2026-12-16: "inbox/agentmail/direct"). */
-export const DIRECT_FOLDER = "inbox/agentmail/direct";
+/** The folder a bot pair's conversation lives in (Dev2, 2026-12-16: "inbox/mail/direct"). */
+export const DIRECT_FOLDER = "inbox/mail/direct";
 /** Where position conversations were first kept (SUPA-234), still read as direct mail. */
 const POSITION_FOLDER = "mail/direct";
 const esc = (text) => text.replace(/[/.]/g, (c) => `\\${c}`);

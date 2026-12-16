@@ -2,7 +2,7 @@
  * `mail_archive { bot_pairs: true }`: every bot-to-bot conversation moved into its one note (`mail/botPairs.js`; Dev2,
  * 2026-12-16: "right now bot to bot lives in 2 places, causing issues, i'd like to migrate it so that it lives in one
  * place"). Before, bot A's mail to bot B sat in `bots/<owner>/<b>/mail/<a>.md` and B's answers in
- * `bots/<owner>/<a>/mail/<b>.md`; both now go to `inbox/agentmail/direct/bot-<a>--<b>.md`, and new lines land there on their own
+ * `bots/<owner>/<a>/mail/<b>.md`; both now go to `inbox/mail/direct/bot-<a>--<b>.md`, and new lines land there on their own
  * (`notes/mailBotPair.js`).
  *
  * For each pair of bots with mail in either one's folder, run as `mail_archive` runs (owner only, dry run by default,
@@ -186,8 +186,8 @@ export async function toolMailBotPairs(store, scope, rules, overrides, args = {}
   }
   const answer = { served: true, dryRun, botPairs: true, pairs: rows.map(({ bytes: _bytes, ...row }) => row), totals, ...(left ? { left, stopped } : stopped ? { stopped } : {}) };
   const head = dryRun
-    ? `Dry run, nothing written: ${totals.pairs} bot conversation${totals.pairs === 1 ? "" : "s"} (${totals.halves} notes, ${totals.lines} lines) would move into inbox/agentmail/direct/bot-<a>--bot-<b>.md. Run it with args { bot_pairs: true, dry_run: false } to move them.`
-    : `Moved ${totals.pairs} bot conversation${totals.pairs === 1 ? "" : "s"} (${totals.halves} notes, ${totals.lines} lines) into inbox/agentmail/direct; each old note now points to its pair note.`;
+    ? `Dry run, nothing written: ${totals.pairs} bot conversation${totals.pairs === 1 ? "" : "s"} (${totals.halves} notes, ${totals.lines} lines) would move into inbox/mail/direct/bot-<a>--bot-<b>.md. Run it with args { bot_pairs: true, dry_run: false } to move them.`
+    : `Moved ${totals.pairs} bot conversation${totals.pairs === 1 ? "" : "s"} (${totals.halves} notes, ${totals.lines} lines) into inbox/mail/direct; each old note now points to its pair note.`;
   const more = [
     ...(totals.skipped ? [`${totals.skipped} skipped or not finished (each says why below).`] : []),
     ...(left ? [`${left} pairs are left for the next run: call it again with the same args to go on.`] : []),
