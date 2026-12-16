@@ -1,0 +1,52 @@
+/**
+ * A lifecycle step moves only with its evidence (Dev2, 2026-12-16: "before you can say something's worked on, you have
+ * to attach a PR or something to it"; Grok Bot's report found steps sitting at 75-99% with nothing behind them, and
+ * bots "working" steps with only a comment).
+ *
+ * Every save of a `lifecycle.csv`, a whole save or a rows change (`tools/notes/write.js`), is checked here: a row whose
+ * `state` becomes `active` or `done` needs evidence in its `link` cell. The code step needs a pull request link; any
+ * other step needs a link to what shows it (a run, a check, a preview, a pull request) or the Context note that holds it (the brief, the project record). A row already in that
+ * state is left alone (an approval receipt added to its link, a sheet from before this rule).
+ */
+import { parseSheet } from "../sheets/csv.js";
+
+const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i;
+const LINK = /https:\/\/[^\s]+/i;
+const NOTE = /(^|\s)[\w@./-]+\.(md|csv)(\s|$|#)/i;
+const MOVING = new Set(["active", "done"]);
+
+/** Whether `path` is a lifecycle sheet. */
+export const isLifecyclePath = (path) => typeof path === "string" && /(^|\/)lifecycle\.csv$/i.test(path);
+
+const cell = (row, name) => String(row?.[name] ?? "").trim();
+const stateOf = (row) => cell(row, "state").toLowerCase();
+
+function evidenceProblem(row) {
+  const step = cell(row, "id").toLowerCase();
+  const link = cell(row, "link");
+  if (step === "code") return PULL_REQUEST.test(link) ? null : "a pull request link (https://github.com/<owner>/<repo>/pull/<n>)";
+  return LINK.test(link) || NOTE.test(` ${link} `) ? null : "a link to its evidence (a run, check, preview or pull request) or the Context note that holds it";
+}
+
+/**
+ * The refusal for saving `next` over `previous` (either may be null), or null when every step that moves carries its
+ * evidence.
+ */
+export function lifecycleEvidenceProblem(path, previous, next) {
+  if (!isLifecyclePath(path) || typeof next !== "string") return null;
+  const after = parseSheet(next);
+  if (after.tooLarge || after.errors.length || !after.columns.some((column) => column.name === "state")) return null;
+  const before = typeof previous === "string" ? parseSheet(previous) : null;
+  const old = new Map((before?.rows ?? []).map((row) => [cell(row, "id"), row]));
+  const missing = [];
+  for (const row of after.rows) {
+    const state = stateOf(row);
+    if (!MOVING.has(state)) continue;
+    const was = old.get(cell(row, "id"));
+    if (was && stateOf(was) === state) continue;
+    const needs = evidenceProblem(row);
+    if (needs) missing.push(`step ${cell(row, "id") || "(no id)"} can't be ${state} without ${needs} in its link column`);
+  }
+  if (missing.length === 0) return null;
+  return `nothing was written: ${missing.slice(0, 5).join("; ")}. Do the step, put what shows it in link, then save the row (write action rows, update { match: { id }, set: { state, link, by, at } }). A comment doesn't move a step.`;
+}

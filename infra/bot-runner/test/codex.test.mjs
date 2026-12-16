@@ -116,3 +116,19 @@ test("bad Context configuration stops Codex before inference", () => {
   ].join("\n")], { env: { PATH: process.env.PATH, MCP_CONFIG: "{}" }, encoding: "utf8" });
   assert.equal(result.trim(), "failed");
 });
+
+test("a subscription usage limit is read as limited, never as its text, and waits instead of counting a crash", async () => {
+  const { LIMITED_ERROR, LIMITED_RETRY_MS } = await import("../src/ledger.js");
+  const run = (result) => {
+    const script = resultCommand()[2].replace('"/tmp/run/out.jsonl"', "0");
+    const raw = execFileSync("bash", ["-c", script], { input: JSON.stringify({ type: "result", is_error: true, result }), encoding: "utf8" });
+    assert.doesNotMatch(raw, /Dec 18|resets/);
+    return JSON.parse(raw);
+  };
+  const limited = run("You've hit your weekly limit · resets Dec 18, 9am (UTC)");
+  assert.equal(limited.limited, true);
+  assert.equal(errorOf(1, limited), LIMITED_ERROR);
+  assert.equal(run("You've reached your usage limit").limited, true);
+  assert.equal(run("The tests hit a limit of 10 retries").limited, undefined);
+  assert.ok(LIMITED_RETRY_MS >= 60 * 60 * 1000);
+});

@@ -21,7 +21,7 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
-import { workList } from "./workList.js";
+import { taskItem, workList, workTasks } from "./workList.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
@@ -322,10 +322,16 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
       const { id, version, on, until } = hold.block ?? {};
       const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await taskItem(boundMail, answer.items, id, version) : null;
-      if (found === null || !Array.isArray(found.workKey)) return toolError("Stale: that task isn't in your work list at that version, or it carries its own blocker. Run overview again.");
+      let target = found !== null && Array.isArray(found.workKey) ? { workKey: found.workKey } : null;
+      if (target === null && typeof id === "string" && typeof version === "string") {
+        // A project, a lifecycle step or a decision: kept by task id and version, if it's in this work list as it was.
+        const task = (await workTasks(boundMail, answer, reviews)).find((each) => each.id === id);
+        if (task && task.version === version && task.disposition !== "info") target = { task: id, version };
+      }
+      if (target === null) return toolError("Stale: that task isn't in your work list at that version. Run overview again.");
       let after = null;
       try {
-        after = await store.objectBots.check(boundMail, { work, block: { workKey: found.workKey, on, until: Number(until) } });
+        after = await store.objectBots.check(boundMail, { work, block: { ...target, on, until: Number(until) } });
       } catch {
         after = null;
       }
