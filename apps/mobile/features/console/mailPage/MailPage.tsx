@@ -39,11 +39,10 @@ import { ROW_FACE, makeStyles } from "./mailPageStyles";
 import { MailRow } from "./MailRow";
 import { CommentRow } from "./CommentRow";
 import { CommentItem } from "./CommentItem";
-import { EmailToggle, InboxTabs, MailPills } from "./InboxTabs";
+import { InboxTabs, MailPills } from "./InboxTabs";
 import { commentKey, matchesQuery, unreadCount, type InboxTab } from "./commentInbox";
 import { allGroups, commentGroups, fromMailGroups } from "./inboxList";
 import { useCommentInbox } from "./useCommentInbox";
-import { useCommentEmail } from "./useCommentEmail";
 import { useCommentsAsk } from "../files/comments/useCommentsAsk";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import type { CommentsAsk } from "../files/comments/commentsRoute";
@@ -82,7 +81,6 @@ export function MailPage({
   const appAsk = useCommentsAsk(fixture === undefined ? route.workspaceId : null, route.slug);
   const ask = fixture === undefined ? appAsk : (fixture.ask ?? null);
   const inbox = useCommentInbox(ask);
-  const email = useCommentEmail(ask);
   const [tab, setTab] = useState<InboxTab>("all");
   // The Owed tab (SUPA-226, the unified inbox): the same `project_authority` owed and claim an agent calls over MCP.
   const appOwed = useOwedAsk(fixture === undefined ? route.workspaceId : null, route.slug);
@@ -387,8 +385,6 @@ export function MailPage({
       ) : null}
     </View>
   );
-  // The comment email's toggle, under the search with the list's other controls (`InboxTabs.tsx` `EmailToggle`).
-  const emailToggle = email !== null && inbox.served && tab !== "owed" ? <EmailToggle email={email} /> : null;
   const views = (
     <InboxTabs
       tab={tab}
@@ -443,7 +439,6 @@ export function MailPage({
         <View style={styles.viewsPhone}>{views}</View>
         {pills}
         {search}
-        {emailToggle}
         {faceRow}
         <ScrollView onScroll={onListScroll} scrollEventThrottle={200} contentContainerStyle={styles.phoneListEnd}>
           {list}
@@ -465,7 +460,6 @@ export function MailPage({
         </View>
         {pills}
         {search}
-        {emailToggle}
         {faceRow}
         <ScrollView style={styles.listScroll} onScroll={onListScroll} scrollEventThrottle={200}>
           {list}

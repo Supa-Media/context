@@ -75,7 +75,6 @@ import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
-import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
@@ -136,7 +135,7 @@ export class WorkspaceStore {
       // An owed member write waits its retry, whatever Tex arms the one alarm for.
       // So does an index build with changes still waiting (`workspaceStore/indexBuild.js`): the earlier of the two.
       const otherWake = () => {
-        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.obligationsDue?.wake() ?? null, store.projectStalls?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
+        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.obligationsDue?.wake() ?? null, store.projectStalls?.wake() ?? null, store.formRows?.wake() ?? null];
         const set = times.filter((at) => typeof at === "number");
         return set.length === 0 ? null : Math.min(...set);
       };
@@ -360,10 +359,8 @@ export class WorkspaceStore {
     store.formRows = formRows;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
     // waited in their mail queue before comments had their own are moved here once.
-    // A new item re-arms the alarm for the email digest of whoever turned it on (`workspaceStore/commentEmailRun.js`).
-    const pings = commentPings(sql, { onPing: () => store.commentEmail?.arm() });
+    const pings = commentPings(sql);
     store.commentPings = pings;
-    store.commentEmail = commentEmailFor(store, this.env, { arm: () => this.tex().arm(), waitUntil: (promise) => this.state.waitUntil?.(promise) });
     moveBotCommentItems(sql, pings);
     // Who made each mock, recorded by the gateway from a save's signer (`workspaceStore/mockMakers.js`).
     store.mockMakers = mockMakers(sql);
@@ -567,9 +564,6 @@ export class WorkspaceStore {
       }
     }
     step("stalls");
-    // The comment email digest that is owed now (`workspaceStore/commentEmailRun.js`); a failure waits its retry.
-    await store.commentEmail.runDue();
-    step("comments");
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`); a failure is a code, never a row.
     try {
       await store.formRows.runDue();

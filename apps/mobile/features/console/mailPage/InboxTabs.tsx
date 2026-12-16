@@ -10,8 +10,6 @@ import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { LoopChoice } from "../../design/components/sketch/LoopChoice";
 import { pointerType, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { Switch } from "../../design/components/Switch";
-import type { CommentEmail } from "./useCommentEmail";
 import { INBOX_TABS, type InboxTab } from "./commentInbox";
 import { MAIL_VIEWS, type MailView } from "./model";
 import { makeStyles as makePageStyles } from "./mailPageStyles";
@@ -35,23 +33,6 @@ export function InboxTabs({ tab, unread, comments, owed = null, onTab }: { tab: 
     };
   });
   return <ViewSwitch options={options} value={tab} onChange={onTab} label="Mail view" style={styles.views} optionTestID={(value) => `mail-tab-${value}`} />;
-}
-
-/**
- * "Email me unread comments": the shared ink switch with its words beside it, at the end of the line under the search,
- * the list's own controls, drawn once the comments door says where the reader stands. A setting beside the list,
- * quieter than the tabs.
- */
-export function EmailToggle({ email }: { email: CommentEmail }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.emailRow}>
-      <Text variant="treeMeta" style={styles.emailWord}>
-        Email me unread comments
-      </Text>
-      <Switch style={{ alignSelf: "center" }} value={email.on} onValueChange={() => email.toggle()} label="Email me unread comments" testID="mail-comment-email" />
-    </View>
-  );
 }
 
 /** Today's views, under Mail: Everything is today's All. */
@@ -86,8 +67,6 @@ export function MailPills({ view, owed, onView }: { view: MailView; owed: number
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    emailRow: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: space.x2, paddingHorizontal: space.x3 },
-    emailWord: { fontSize: pointerType.label, color: colors.muted },
     // One row under the tabs, as the artboard draws it: words with the chosen one circled in pencil.
     pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: space.x4, paddingTop: space.x3 },
     waitCount: { color: colors.muted },
