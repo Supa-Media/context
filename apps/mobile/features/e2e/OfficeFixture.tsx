@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
+import { OfficePane } from "../console/office/OfficePane";
 import { OfficeView } from "../console/office/OfficeView";
+import type { OrgReplay, ReplayEvent } from "../console/office/officeReplay";
+import type { OrgLiveIO } from "../console/office/useOrgLiveIO";
 import type { OfficeSelection, OrgLiveSnapshot } from "../console/office/officeModel";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
@@ -42,17 +45,55 @@ export const OFFICE_FIXTURE: OrgLiveSnapshot = {
   ],
 };
 
-export function OfficeFixture() {
+/** A past day: everyone's start-of-day load, then a steady trickle of asks, pickups, clears and mail between seats. */
+function fixtureReplay(from: number, to: number): OrgReplay {
+  const ids = OFFICE_FIXTURE.positions.map((p) => p.id);
+  const events: ReplayEvent[] = [];
+  let k = 0;
+  for (let at = from + 7 * 60 * MIN; at < Math.min(to, from + 22 * 60 * MIN); at += 13 * MIN) {
+    const a = ids[k % ids.length];
+    const b = ids[(k * 5 + 3) % ids.length];
+    events.push({ kind: "mail", at, from: a, to: b });
+    events.push({ kind: "opened", at, key: `o${k}`, position: b });
+    if (k % 2 === 0) events.push({ kind: "started", at: at + 20 * MIN, key: `o${k}`, position: b });
+    if (k % 3 !== 2) events.push({ kind: "cleared", at: at + 50 * MIN, key: `o${k}`, position: b });
+    k += 1;
+  }
+  events.sort((x, y) => x.at - y.at);
+  return {
+    from,
+    to,
+    positions: OFFICE_FIXTURE.positions.map((p) => ({ ...p, obligations: { open: 0, working: 0, waiting: 0, overdue: 0 } })),
+    bots: OFFICE_FIXTURE.positions.flatMap((p) =>
+      p.holder?.kind === "bot"
+        ? [{ handle: p.holder.handle, position: p.id, status: p.holder.status ?? "online", lastCheckAt: p.holder.status === "never" ? null : from, lastActivityAt: from, offlineAfterMs: null, idleAfterMs: 30 * MIN }]
+        : [],
+    ),
+    events,
+    truncated: false,
+  };
+}
+
+const FIXTURE_IO: OrgLiveIO = {
+  live: async () => OFFICE_FIXTURE,
+  replay: async (from, to) => fixtureReplay(from, to),
+};
+
+export function OfficeFixture({ pane = false }: { pane?: boolean }) {
   const colors = useColors();
   const [selected, setSelected] = useState<OfficeSelection | null>(null);
   return (
     <ScrollView style={{ backgroundColor: colors.ground }} contentContainerStyle={styles.page}>
-      <OfficeView
-        snapshot={OFFICE_FIXTURE}
-        votes={[{ id: "v1", subject: "the launch post", yes: 1, needed: 2 }]}
-        selected={selected}
-        onSelect={setSelected}
-      />
+      {pane ? (
+        <OfficePane io={FIXTURE_IO} selected={selected} onSelect={setSelected} now={() => NOW} />
+      ) : (
+        <OfficeView
+          snapshot={OFFICE_FIXTURE}
+          votes={[{ id: "v1", subject: "the launch post", yes: 1, needed: 2 }]}
+          selected={selected}
+          onSelect={setSelected}
+        />
+      )}
       <Text variant="meta" testID="office-selected">
         {selected === null ? "Nothing selected" : `Selected ${selected.kind} ${selected.id}`}
       </Text>

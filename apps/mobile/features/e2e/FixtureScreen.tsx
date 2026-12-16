@@ -10,6 +10,7 @@ import { DomainFixture } from "./DomainFixture";
 import { MailFixture } from "./MailFixture";
 import { CommentCardFixture } from "./CommentCardFixture";
 import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
+import { OrgPageFixture } from "./OrgPageFixture";
 import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
@@ -176,11 +177,13 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "mail") return <MailFixture />;
   // The Mail page beside the rail's Mail button, on long, real-shaped mail. See its own header.
   if (first(params.screen) === "mail-page") return first(params.frame) === "1" ? <MailFrameFixture at={first(params.at)} /> : <MailPageFixture at={first(params.at)} />;
+  // The Org chart page beside the rail's org chart button, on a made-up company. See its own header.
+  if (first(params.screen) === "org-page") return <OrgPageFixture at={first(params.at)} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
   // The live office on an invented organization. See its own header.
-  if (first(params.screen) === "office") return <OfficeFixture />;
+  if (first(params.screen) === "office") return <OfficeFixture pane={first(params.view) === "pane"} />;
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate menus over many bots and agents, so a long menu's scrolling can be shot.

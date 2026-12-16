@@ -137,9 +137,11 @@ test("the full list stays compact", () => {
   assert.ok(baseline < 20_900);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
-  // Raised to 540 on 2026-12-16 for chart's `seats` (the seat settings panel's held seats and bot card paths, asked for
-  // by Dev2): the addition stood at 528.
-  assert.ok(liveToolListSection(definitions).length - baseline <= 540);
+  // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
+  // own policies and chart, with seed, hours, perDay and a what-if fork, asked for by Dev2): the addition stood at 607.
+  // Raised to 640 the same day for chart's `seats` (the seat settings panel's held seats and bot card paths, asked for
+  // by Dev2).
+  assert.ok(liveToolListSection(definitions).length - baseline <= 640);
 });
 
 /* -------------------------------------------------------------------------- */

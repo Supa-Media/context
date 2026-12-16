@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
+    text: "project_authority action simulate runs your organization through its own policies, chart and bot scorecards and answers projects shipped by scope and priority, waits per seat and an event timeline. Pass seed, hours (up to 336) and perDay; pass fork with policies, seats or options to run the same asks again with one change, side by side. Read-only.",
+  },
+  {
+    date: "2026-12-16",
     text: "project_authority action chart takes seats: true to also return held (positions kept on today's route, not to be changed) and cards (each bot position's card path, to pause it or change how it runs).",
   },
   {
@@ -677,7 +681,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "3bbe7c4c";
+export const TOOL_SHAPE = "41477c87";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

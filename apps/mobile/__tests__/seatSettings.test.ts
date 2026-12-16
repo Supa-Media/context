@@ -9,6 +9,7 @@ import {
   heldBack,
   linksAfterSeats,
   pauseChange,
+  resolveSelection,
   runModeChange,
   runModeOf,
   seatChange,
@@ -66,6 +67,11 @@ test("the seat picker lists seats of the bot's kind, vacant first, says who lose
   expect(heldBack(positions, "cto", ["partner"])).toBe(false);
   expect(seatChange(positions[2], "pip")).toMatchObject({ fields: { actor: "pip" }, loses: "atlas" });
   expect(seatChange(positions[2], null)).toMatchObject({ fields: { actor: null }, loses: "atlas" });
+});
+
+test("an office handle (@pip) selects the bare actor a position note names", () => {
+  expect(resolveSelection(positions, { kind: "actor", id: "@pip" })).toMatchObject({ actor: "pip", kind: "bot" });
+  expect(resolveSelection(positions, { kind: "position", id: "qa" })).toMatchObject({ actor: null, kind: null });
 });
 
 test("powers turn on and off one at a time, the person grants, and a link left with no power carries none", () => {

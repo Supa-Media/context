@@ -48,8 +48,11 @@ export function resolveSelection(positions: readonly SeatPosition[], selection: 
     const seat = findPosition(positions, selection.id);
     return { seat, actor: seat?.actor ?? null, kind: seat?.actor ? (seat.kind as "bot" | "human") : null };
   }
-  const held = positions.find((p) => p.actor === selection.id);
-  return { seat: null, actor: selection.id, kind: (held?.kind as "bot" | "human" | undefined) ?? null };
+  // The office names a holder by handle (`@quill`); a position note names it bare (`quill`).
+  const bare = selection.id.replace(/^@/, "");
+  const actor = positions.some((p) => p.actor === selection.id) ? selection.id : bare;
+  const held = positions.find((p) => p.actor === actor);
+  return { seat: null, actor, kind: (held?.kind as "bot" | "human" | undefined) ?? null };
 }
 
 export function seatsOf(positions: readonly SeatPosition[], actor: string | null): SeatPosition[] {

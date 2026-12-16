@@ -383,3 +383,36 @@ test("a verified result still owed in the inbox gets one delivery review per ver
   assert.notEqual(newer.claim, key("t_one"));
   assert.equal(newer.deliveryReview, undefined);
 });
+
+test("all managed adapters share dispatch policy and configured capacity", async () => {
+  const { harnesses } = await import("../src/harnesses.js");
+  for (const helperLimit of [1, 4, 6, 12]) {
+    const args = { unified: true, bot: "worker", botName: "Worker", cardPath: "card.md", helperLimit };
+    for (const adapter of Object.values(harnesses)) {
+      const prompt = adapter.prompt(args);
+      assert.ok(prompt.includes(promptOf(args)));
+      assert.match(prompt, new RegExp("up to " + helperLimit + " helper groups"));
+      assert.match(prompt, /work dispatch/);
+    }
+  }
+});
+
+test("dispatch reserves a wave atomically and holds each slot until its helper exits", async t => {
+  setHelperLimit(t, "2");
+  const { dir, invoke } = setup(t, Array.from({ length: 4 }, (_, i) => ({
+    kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i,
+  })));
+  await invoke("start");
+  const [a,b,c,d] = (await invoke("list")).map(row => row.claim);
+  await assert.rejects(invoke("dispatch", a, "+", b, "+", c), /Helper limit/);
+  await assert.rejects(invoke("dispatch", a, "+", a));
+  assert.deepEqual(await invoke("claimed"), []);
+  await invoke("dispatch", a, b, "+", c);
+  await assert.rejects(invoke("verified", a, "too early to verify"), /running/);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  await invoke("verified", a, "test report passed");
+  await assert.rejects(invoke("dispatch", d), /Helper limit/);
+  await invoke("verified", b, "test report passed");
+  await invoke("dispatch", d);
+  assert.deepEqual((await invoke("helpers")).map(h => h.group), [2,3]);
+});
