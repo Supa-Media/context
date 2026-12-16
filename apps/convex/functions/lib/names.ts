@@ -337,6 +337,8 @@ const PRODUCT_RESERVED_NAMES: readonly string[] = [
   "privacy",
   "register",
   "settings",
+  "sign-in",
+  "sign-up",
   "signin",
   "signup",
   "support",
@@ -378,6 +380,15 @@ const PRODUCT_RESERVED_NAMES: readonly string[] = [
   // and a character this namespace does not allow.
   "ingest",
   "og",
+  // Worker-served guides, public pages, drawing runtime, and staging simulator
+  // (SUPA-233 clean-urls appendix.md): must never be claimable as workspace
+  // handles so `/<workspace>` site lookup can never displace them.
+  "agents",
+  "grokbot",
+  "claude",
+  "shared-ai-memory",
+  "drawing-assets",
+  "texts-simulator",
   // Every static route the app itself serves, which `names.test.ts` now holds
   // against `ROUTE_SEGMENTS` rather than restating. Same two reasons the
   // gateway's first segments are reserved: each is a product surface at

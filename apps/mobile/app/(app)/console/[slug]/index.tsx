@@ -8,8 +8,10 @@ import { useConsoleData } from "../../../../features/console/ConsoleDataContext"
 import {
   anchorFromQuery,
   contextIdForSlug,
+  noteFromPathSegments,
   noteFromQuery,
 } from "../../../../features/console/nav";
+import { useCleanUrls } from "../../../../features/urls/cleanUrls";
 import {
   SETTINGS_HOME,
   type SettingsSectionKey,
@@ -74,11 +76,16 @@ import { useMeetingSummary } from "../../../../features/meetings/useMeetingSumma
  * address is. `contextSwitchRecord.test.ts` is what holds that end of it.
  */
 export default function ContextBrowseRoute() {
+  return <ContextBrowseScreen fromPath={false} />;
+}
+
+export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }) {
   const data = useConsoleData();
   const router = useRouter();
+  const cleanUrls = useCleanUrls();
   const slug = useContextSlug(data);
   const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[] }>();
-  const note = noteFromQuery(params.note);
+  const note = fromPath ? noteFromPathSegments(params.note) : noteFromQuery(params.note);
   /*
     A link to a comment thread, `?note=<path>&comment=<thread>`: the note opens at that thread's highlight with the
     thread open (`files/comments/wantedThread.ts`). Taken once, then dropped from the address, so a later note
@@ -124,7 +131,11 @@ export default function ContextBrowseRoute() {
       had never heard of it. `comment` is the one exception: it is taken
       once, above, and a push that drops it is what should happen.
     */
-    useNoteUrl(slug, Object.keys(params).every((key) => key === "note" || key === "slug" || key === "comment")),
+    useNoteUrl(
+      slug,
+      Object.keys(params).every((key) => key === "note" || key === "slug" || key === "comment"),
+      cleanUrls,
+    ),
   );
   useRememberPlace(placeFor(data.contexts, slug, note));
 

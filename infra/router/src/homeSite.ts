@@ -105,8 +105,8 @@ function parseImages(value: unknown): Record<string, string> {
  * draws the homepage at one of these anyway.
  */
 const NOT_PAGES = new Set([
-  "add-gmail", "admin", "authorize", "connect", "console", "data", "dev-sign-in", "download", "e2e-fixture", "ingest", "invite", "join", "lab", "login", "meetings",
-  "not-me", "note", "preview", "privacy", "render", "s", "signin", "stop-new-email", "support", "terms", "tex", "text", "texts", "vault", "waitlist", "welcome", "workspace", "_expo", "api", "og",
+  "add-gmail", "admin", "agents", "authorize", "claude", "connect", "console", "data", "dev-sign-in", "download", "drawing-assets", "e2e-fixture", "grokbot", "ingest", "invite", "join", "lab", "login", "meetings",
+  "not-me", "note", "preview", "privacy", "render", "s", "shared-ai-memory", "signin", "stop-new-email", "support", "terms", "tex", "text", "texts", "texts-simulator", "vault", "waitlist", "welcome", "workspace", "_expo", "api", "og",
 ]);
 
 /**

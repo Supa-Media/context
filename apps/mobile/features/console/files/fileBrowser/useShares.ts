@@ -21,6 +21,7 @@ import { type NoteShare, shareUrl } from "../shares";
 import { copyDeferred } from "../../../design/clipboard";
 import { consoleOrigin } from "../shareOrigin";
 import { noteHref } from "../../nav";
+import { useCleanUrls } from "../../../urls/cleanUrls";
 import { mergeLinkPaths } from "../paths";
 import { canShare } from "../../capabilities";
 import type { FileBrowserOptions } from "./types";
@@ -36,6 +37,7 @@ type SharesDeps =
 
 export function useShares(deps: SharesDeps) {
   const { options, indexedPaths, listings, setNotice, slug, workspaceId } = deps;
+  const cleanUrls = useCleanUrls();
 
   /* ------------------------------- sharing ------------------------------- */
 
@@ -223,7 +225,7 @@ export function useShares(deps: SharesDeps) {
          * Access is unchanged either way: the console decides by membership.
          * The token is a locator for the card, never a grant.
          */
-        return `${consoleOrigin()}${noteHref(slug, target.path)}`;
+        return `${consoleOrigin()}${noteHref(slug, target.path, undefined, { cleanUrls })}`;
       };
 
       const { ok, text } = await copyDeferred(produce);

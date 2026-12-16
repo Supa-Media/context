@@ -105,6 +105,8 @@ export function useNoteUrl(
    * underneath it is exactly the defect that overlay exists to avoid.
    */
   pushable: boolean,
+  /** Enable Clean URLs (`/console/<workspace>/<note-path>`, no `?note=`). Off by default. */
+  cleanUrls = false,
 ): (note: string | null, mode: "push" | "replace") => void {
   /*
     Typed to the one method used. `useNavigation`'s default is React
@@ -117,12 +119,24 @@ export function useNoteUrl(
   const router = useRouter();
   return useCallback(
     (note: string | null, mode: "push" | "replace") => {
+      if (cleanUrls && Platform.OS === "web" && pushable && slug !== null) {
+        const href =
+          note === null
+            ? browseHref(slug, { cleanUrls: true })
+            : noteHref(slug, note, undefined, { cleanUrls: true });
+        if (mode === "push") {
+          router.push(href);
+        } else {
+          router.replace(href);
+        }
+        return;
+      }
       if (mode === "push" && Platform.OS === "web" && pushable && slug !== null) {
         router.push(note === null ? browseHref(slug) : noteHref(slug, note));
         return;
       }
       navigation.setParams({ note: note ?? undefined });
     },
-    [navigation, pushable, router, slug],
+    [cleanUrls, navigation, pushable, router, slug],
   );
 }

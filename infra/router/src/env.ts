@@ -10,4 +10,5 @@ export interface Env {
   TEXTS_SIMULATOR?: Fetcher; // staging only (`textsSimulator.ts`)
   DEV_SIGN_IN?: string; // "on" on staging and previews only (`devSignIn.ts`)
   TEXTS?: Fetcher; // the texting Worker, for a chat's live view of its jobs (`messagesThreads.ts`)
+  CLEAN_URLS?: string; // "on" to enable Clean URLs (SUPA-233 Option A); off by default
 }
