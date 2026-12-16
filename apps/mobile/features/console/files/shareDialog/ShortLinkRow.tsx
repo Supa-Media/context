@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import type { NoteShare } from "../shares";
 import { makeStyles } from "./styles";
@@ -87,10 +88,7 @@ export function ShortLinkRow({
   const metaStyle = [styles.meta, compact && styles.metaCompact];
 
   return (
-    <View
-      style={[styles.subRow, styles.subRowLast, { alignItems: "flex-start" }]}
-      testID="share-short-link"
-    >
+    <View style={[styles.subRow, styles.subRowLast, { alignItems: "flex-start" }]} testID="share-short-link">
       <Icon name="link" size={16} color={colors.muted} style={{ marginTop: 3 }} />
       <View style={styles.rowMain}>
         <Text style={nameStyle}>Short link</Text>
@@ -135,31 +133,17 @@ export function ShortLinkRow({
         )}
       </View>
       {claimed !== null ? (
-        <Pressable
-          accessibilityLabel="Remove short link"
-          disabled={busy}
-          testID="share-short-link-release"
-          onPress={release}
-          style={{ marginTop: 2 }}
-        >
-          <Text variant="meta" style={styles.link}>
-            Remove
-          </Text>
-        </Pressable>
+        <TextLink label="Remove" accessibilityLabel="Remove short link" disabled={busy} testID="share-short-link-release" onPress={release} />
       ) : (
-        <Pressable
+        <TextLink
+          label={editing ? "Cancel" : "Add"}
           accessibilityLabel={editing ? "Cancel short link" : "Add a short link"}
           testID="share-short-link-add"
           onPress={() => {
             setTyped("");
             setEditing((open) => !open);
           }}
-          style={{ marginTop: 2 }}
-        >
-          <Text variant="meta" style={styles.link}>
-            {editing ? "Cancel" : "Add"}
-          </Text>
-        </Pressable>
+        />
       )}
     </View>
   );

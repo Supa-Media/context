@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { SideScroll } from "../../design/components/SideScroll";
 import { Circle, G, Path, Rect, Svg } from "react-native-svg";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
@@ -74,7 +73,7 @@ export function TexHome({
           </G>
         </Svg>
       </View>
-      <T size={14} weight="500" numberOfLines={1}>
+      <T size={14} weight="500" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
         {title}
       </T>
       <View style={styles.tileLine}>
@@ -115,17 +114,10 @@ export function TexHome({
         <MachineAskCard key={ask.job} ask={ask} page={page} />
       ))}
 
-      {wide ? (
-        <View style={styles.stripWide}>{strip}</View>
-      ) : (
-        <SideScroll
-          style={styles.stripPhone}
-          contentContainerStyle={styles.stripPhoneContent}
-          testID="tex-strip"
-        >
-          {strip}
-        </SideScroll>
-      )}
+      {/* Quiet rows, one per place (the mock): no cards, nothing that runs off a phone's edge. */}
+      <View style={styles.strip} testID="tex-strip">
+        {strip}
+      </View>
 
       <ConversationsPeek source={source} chat={chat} go={go} />
 
@@ -354,34 +346,22 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     top: { flexDirection: "row", alignItems: "center", gap: 14 },
     heading: { flex: 1, minWidth: 0 },
-    stripWide: { flexDirection: "row", gap: 8, marginTop: -8 },
-    stripPhone: { marginHorizontal: -18, marginTop: -6, flexGrow: 0 },
-    stripPhoneContent: { flexDirection: "row", gap: 8, paddingHorizontal: 18, paddingBottom: 2 },
+    strip: { marginTop: -8, borderTopWidth: 1, borderTopColor: colors.line },
     tile: {
-      flexDirection: "column",
-      gap: 2,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      minHeight: 44,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
     },
-    // Wide enough for most lines, so a line landing after the page rarely widens its tile.
-    tilePhone: { minWidth: 128, flexShrink: 0 },
-    // One 12px line's height whether it holds the line, the bar or nothing: nothing below moves when it lands.
+    tilePhone: {},
     tileLine: { height: 18, justifyContent: "center" },
     tileWait: { width: 56, height: 8, borderRadius: 4, backgroundColor: colors.surface3 },
-    tileWide: { flex: 1, minWidth: 0 },
-    icon: {
-      width: 26,
-      height: 26,
-      borderRadius: radii.sm,
-      backgroundColor: colors.accentDim,
-      alignItems: "center",
-      justifyContent: "center",
-      marginBottom: 4,
-    },
+    tileWide: {},
+    // The plain icon, no tinted tile behind it (the mock draws icons bare).
+    icon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
     column: { gap: 10 },
     busy: { marginBottom: -4 },
     columnGap: { gap: 10 },

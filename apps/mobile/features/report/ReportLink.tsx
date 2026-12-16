@@ -14,16 +14,19 @@ export function ReportLink({
   person,
   label = person === null ? "Report" : "Report or block",
   testID,
+  tone,
 }: {
   target: ReportTarget;
   person: ReportPerson | null;
   label?: string;
   testID?: string;
+  /** `quiet` for a report beside every row of a list, where a column of blue would shout (UI guide 3). */
+  tone?: "accent" | "quiet";
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <TextLink label={label} onPress={() => setOpen(true)} testID={testID} />
+      <TextLink label={label} onPress={() => setOpen(true)} testID={testID} {...(tone === undefined ? {} : { tone })} />
       {open ? <ReportDialog target={target} person={person} onClose={() => setOpen(false)} /> : null}
     </>
   );

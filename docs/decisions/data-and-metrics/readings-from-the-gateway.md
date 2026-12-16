@@ -29,10 +29,10 @@ large workspace, one synced GitHub sheet alone 2.3 MB.
 
 ## The rollback
 
-The flag `areas.metrics-in-browser` turns the gateway off and the page works
-every metric out in the browser as before. It is temporary: it expires
-2026-12-15, and the pull request that deletes it deletes that path of the
-Areas page with it.
+The flag `areas.metrics-in-browser` turned the gateway off and had the page work
+every metric out in the browser, as it did before. It expired on 2026-12-15 and
+was deleted. The browser path stays only as the fallback for an answer that
+never arrives, and for a workspace that isn't in its object yet.
 
 **What replacing it costs.** Moving readings back into the browser puts the
 megabytes back on every reload. A route that judged the metric note but not

@@ -57,7 +57,17 @@ export function createFaceImages(onReady: () => void, lookup: FaceLookup, size =
     if (who.kind !== "person") {
       const bot = botIdentityFor(who.bot) ?? botIdentityFor(who.name);
       // Only a picture already read into a data URI (`useBotDirectory`): the map never fetches a bot's logo itself.
-      if (bot === undefined || bot.src === null || !bot.src.startsWith("data:image/")) return null;
+      if (bot === undefined) return null;
+      // No logo read yet: the Supa mark on the ground its name hashes to, the shared face's fallback (UI guide 3),
+      // never a grey tile or a letter.
+      if (bot.src === null || !bot.src.startsWith("data:image/")) {
+        const stand = `bot-mark:${bot.name}`;
+        if (cache.has(stand)) return cache.get(stand) ?? null;
+        cache.set(stand, null);
+        const mark = defaultFace(bot.name);
+        load(stand, mark.logo, mark.ground);
+        return null;
+      }
       const key = `bot:${bot.src}`;
       if (cache.has(key)) return cache.get(key) ?? null;
       cache.set(key, null);
