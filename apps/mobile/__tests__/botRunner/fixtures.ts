@@ -6,6 +6,7 @@
 import { afterEach } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { BotPanelOrgProvider, type BotPanelOrg } from "../../features/console/files/folderPage/areas/botPanelOrg";
 import { BotPanel } from "../../features/console/files/folderPage/areas/BotPanel";
 import { BotsPage } from "../../features/console/files/folderPage/areas/BotsPage";
 import { BotLookupsScope, botLookups } from "../../features/console/files/folderPage/areas/botHealth";
@@ -65,29 +66,28 @@ export async function render(element: ReturnType<typeof createElement>) {
   return container;
 }
 
-export async function panel(options: { run?: BotRunIO; props?: Record<string, string>; me?: string; notes?: ListNote[]; open?: (path: string) => void; editEnvironment?: (name: string | null) => void } = {}) {
+export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?: Record<string, string>; me?: string; notes?: ListNote[]; open?: (path: string) => void; editEnvironment?: (name: string | null) => void } = {}) {
   const writes: Array<[string, PropertyChanges]> = [];
   const notes = [...notesWith(options.props ?? CARD), ...(options.notes ?? [])];
   const bot = botsOf("areas", notes, options.me ?? "@nora")[0]!;
-  const container = await render(
-    createElement(BotPanel, {
-      bot,
-      root: "areas",
-      notes,
-      conversations: [],
-      threads: new Map(),
-      width: 360,
-      canEdit: true,
-      me: options.me ?? "@nora",
-      faceOf: () => ({ kind: "person" as const, name: "Nora" }),
-      label: (owner: string) => owner,
-      chooseMany: async (target: string, changes: PropertyChanges) => (writes.push([target, changes]), null),
-      open: options.open ?? (() => undefined),
-      onClose: () => undefined,
-      ...(options.editEnvironment === undefined ? {} : { editEnvironment: options.editEnvironment }),
-      ...(options.run === undefined ? {} : { run: options.run }),
-    }),
-  );
+  const element = createElement(BotPanel, {
+    bot,
+    root: "areas",
+    notes,
+    conversations: [],
+    threads: new Map(),
+    width: 360,
+    canEdit: true,
+    me: options.me ?? "@nora",
+    faceOf: () => ({ kind: "person" as const, name: "Nora" }),
+    label: (owner: string) => owner,
+    chooseMany: async (target: string, changes: PropertyChanges) => (writes.push([target, changes]), null),
+    open: options.open ?? (() => undefined),
+    onClose: () => undefined,
+    ...(options.editEnvironment === undefined ? {} : { editEnvironment: options.editEnvironment }),
+    ...(options.run === undefined ? {} : { run: options.run }),
+  });
+  const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));
   // How it runs is on the Setup tab (the compact panel, Dev 2026-12-12); the status line and spend are above the tabs.
   await press(one("bot-panel-tab-setup", container));
   return { container, writes };

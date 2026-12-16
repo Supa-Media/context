@@ -34,6 +34,7 @@ import { keepsBody, loadDownloadChoices, onDownloadChoiceChange } from "./downlo
 import { useReachability } from "./reachability";
 import { openStore } from "./store";
 import { readForMirror } from "./mirrorReads";
+import { manifestGatewayFirst } from "./gatewayTree";
 import { visibilityTierForRole, type VisibilityTier } from "../console/visibility";
 
 /**
@@ -140,6 +141,8 @@ export function useMirrorSync(options: {
   if (kvRef.current === null) kvRef.current = openStore();
 
   const actionsRef = useRef(options.actions);
+  /** Which road the device walk of each context is on (`engine` `manifest`): its cursors are that road's alone. */
+  const deviceWalkVia = useRef(new Map<string, "gateway" | "convex">());
   actionsRef.current = options.actions;
   const onSyncedRef = useRef(options.onSynced);
   onSyncedRef.current = options.onSynced;
@@ -191,18 +194,26 @@ export function useMirrorSync(options: {
         now: () => Date.now(),
         needed: (workspaceId) => neededEtags(kv, workspaceId),
         keepsBody,
-        // The Convex tree's rows, as a tab's walk asks: the same `canSee` over
-        // the same keys. The bucket is never walked; a workspace the tree does
-        // not serve is refused instead (decided by the owner, 2026-10-13).
+        // The workspace's object first, through the gateway, as a tab's walk
+        // asks (`gatewayTree.ts`): one call judged there, instead of the control
+        // plane reading the same object a thousand rows a call (@supa,
+        // 2026-12-16: device walks were most of its tree reads). Then the
+        // Convex tree's rows; the bucket is never walked, and a workspace the
+        // tree does not serve is refused instead (decided by the owner,
+        // 2026-10-13). A gateway walk carries no change-log cursor, so the next
+        // sync walks again rather than asking what changed.
         manifest: (workspaceId, cursor) =>
-          withTimeout(
-            actionsRef.current.syncManifest({
-              workspaceId,
-              source: "tree",
-              ...(cursor === undefined ? {} : { cursor }),
-            }),
-            MANIFEST_TIMEOUT_MS,
-          ),
+          manifestGatewayFirst({
+            workspaceId,
+            cursor,
+            via: deviceWalkVia.current,
+            gateway: actionsRef.current.gatewayTree,
+            control: (asked) =>
+              withTimeout(
+                actionsRef.current.syncManifest({ workspaceId, source: "tree", ...(asked === undefined ? {} : { cursor: asked }) }),
+                MANIFEST_TIMEOUT_MS,
+              ),
+          }),
         // Only what changed since the last walk, while that walk is fresh
         // (`mirrorListing.ts`): a sync that costs one page, not the tree.
         ...(actionsRef.current.syncTreeChanges === undefined

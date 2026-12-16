@@ -577,6 +577,7 @@ test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
 test/mailReach.test.mjs
 test/positionMail.test.mjs
+test/positionMailRoute.test.mjs
 test/obligations.test.mjs
 test/orgLive.test.mjs
 test/owedInbox.test.mjs
@@ -622,6 +623,7 @@ test/decisionPatch.test.mjs
 test/decisionRoute.test.mjs
 test/decisionSigner.test.mjs
 test/decisionPolicy.test.mjs
+test/policyPaths.test.mjs
 test/authorityAction.test.mjs
 test/authorityIntegration.test.mjs
 test/decisionLedger.test.mjs
@@ -652,3 +654,5 @@ test/botGroupMail.test.mjs
 test/orgGuide.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
+test/lifecycleSweepCost.test.mjs
+test/objectIndexPlans.test.mjs

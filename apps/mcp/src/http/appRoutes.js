@@ -26,6 +26,7 @@ import { LIFECYCLE_UNKNOWN_PATH, handleLifecycleUnknown } from "./lifecycleUnkno
 import { ORG_LIVE_PATH, handleOrgLive } from "./orgLiveRoute.js";
 import { BOT_RUN_PATH, handleBotRun } from "../botRunner/appRoute.js";
 import { PROJECT_AUTHORITY_PATH, handleProjectAuthority } from "./projectAuthorityRoute.js";
+import { POSITION_MAIL_PATH, handlePositionMail } from "./positionMailRoute.js";
 import { actorFor } from "../context/identity.js";
 
 /** Each takes `(request, store, session, path, env)`. */
@@ -50,6 +51,8 @@ export const APP_ROUTES = new Map([
   // The live office: positions, what each owes, bot status and recent mail, the console's client (`orgLiveRoute.js`): POST.
   [ORG_LIVE_PATH, handleOrgLive],
   [PROJECT_AUTHORITY_PATH, handleProjectAuthority],
+  // Mail to a bot's seat from its panel in the office, as the reader's own seat (`positionMailRoute.js`): POST.
+  [POSITION_MAIL_PATH, handlePositionMail],
   // A bot's Run and Spend in its panel, the bot's own person (`botRunner/appRoute.js`): POST.
   [
     BOT_RUN_PATH,

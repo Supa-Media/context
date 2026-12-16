@@ -88,3 +88,30 @@ export async function treeThroughGateway(options: {
   });
   return answer?.status === 200 ? treeAnswer(answer.body) : null;
 }
+
+/**
+ * One page of a device's walk, from the workspace's object through the gateway first and the control plane's
+ * `syncManifest` when the gateway does not answer. A walk stays on the road its first page took (`via`, per
+ * workspace): the two roads' cursors are not each other's, so a gateway page that fails mid-walk fails the walk, an
+ * interrupted and unpruned run, rather than handing its cursor to the control plane.
+ */
+export async function manifestGatewayFirst<Page>(options: {
+  workspaceId: string;
+  cursor: string | undefined;
+  via: Map<string, "gateway" | "convex">;
+  gateway: ((args: { workspaceId: string; cursor?: string }) => Promise<ManifestPage | null>) | undefined;
+  control: (cursor: string | undefined) => Promise<Page>;
+}): Promise<ManifestPage | Page> {
+  const { workspaceId, cursor, via, gateway } = options;
+  const tryGateway = gateway !== undefined && (cursor === undefined || via.get(workspaceId) === "gateway");
+  if (tryGateway) {
+    const page = await gateway({ workspaceId, ...(cursor === undefined ? {} : { cursor }) }).catch(() => null);
+    if (page != null) {
+      via.set(workspaceId, "gateway");
+      return page;
+    }
+    if (cursor !== undefined) throw new Error("the gateway's tree page failed mid-walk");
+  }
+  via.set(workspaceId, "convex");
+  return await options.control(cursor);
+}

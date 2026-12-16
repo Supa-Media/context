@@ -1,6 +1,7 @@
 import { guidanceQuote } from "./decisionGuidance.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { HOMES } from "../workspaceStore/api.js";
+import { policyPaths, policyRelOf } from "./policyPaths.js";
 
 const SLUG = /^[a-z][a-z0-9_-]*$/;
 const NOTE_KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
@@ -47,21 +48,22 @@ export async function loadDecisionPolicy({ client, reader, area, decision, polic
     ...(groups !== undefined ? { groups } : {}),
     ...(workspaceKind !== undefined ? { workspaceKind } : {}),
   };
-  let path = `policies/${area}/${decision}.md`;
-  let body;
+  // `organization/policies/<area>/<decision>.md`, then the old top-level `policies/`, then the workspace default.
+  let path;
+  let body = null;
   try {
     if ((await client.state())?.home !== HOMES.OBJECT) throw new Error("Policy unavailable");
-    body = await readRule(client, member, path);
-    if (body === null) {
-      path = "policies.md";
+    for (path of [...policyPaths(`${area}/${decision}.md`), "policies.md"]) {
       body = await readRule(client, member, path);
+      if (body !== null) break;
     }
   } catch {
     throw new Error("Policy unavailable");
   }
   if (body === null) throw new Error("Policy unavailable");
   const revision = JSON.stringify([path, body.meta.etag]);
-  if (policyRevision !== undefined && policyRevision !== revision) throw new Error("Policy revision is stale");
+  if (policyRevision !== undefined && policyRevision !== revision && !samePolicyMoved(policyRevision, path, body.meta.etag))
+    throw new Error("Policy revision is stale");
   try {
     const policy = parsePolicy(body.text);
     if (policy.area !== area || policy.decision !== decision) throw new Error("Policy scope mismatch");
@@ -70,6 +72,20 @@ export async function loadDecisionPolicy({ client, reader, area, decision, polic
   }
   const guidance = policyGuidance(body.text, path);
   return { path, policyRevision: revision, policyMarkdown: body.text, ...(guidance && { guidance }) };
+}
+
+// A decision opened before its policy moved from `policies/` to `organization/policies/` recorded the old path. The
+// same note at its new path, unchanged, is the same revision; any edit still makes it stale.
+function samePolicyMoved(recorded, path, etag) {
+  let was;
+  try {
+    was = JSON.parse(recorded);
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(was) || was.length !== 2 || was[1] !== etag || was[0] === path) return false;
+  const rel = policyRelOf(path);
+  return rel !== null && policyRelOf(was[0]) === rel;
 }
 
 // Project only the explicit guidance section after the caller's access and

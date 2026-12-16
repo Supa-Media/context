@@ -24,6 +24,7 @@ import { isDirty } from "./editor";
 import type { FileBrowserOptions } from "./fileBrowser/types";
 import { useFileActions } from "./fileBrowser/useFileActions";
 import { useFolderIcons } from "./fileBrowser/useFolderIcons";
+import { useRootIcons } from "./fileBrowser/useRootIcons";
 import { useBuiltInFolders } from "./fileBrowser/useBuiltInFolders";
 import { useBrowserState } from "./fileBrowser/useBrowserState";
 import { useWritesAndImages } from "./fileBrowser/useWritesAndImages";
@@ -109,6 +110,8 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withLinkedTitle = { ...withPendingOps, ...useLinkedTitle(withPendingOps) };
   // Built-in folders draw their job's icon, and folders move among their siblings.
   const withFolderJobs = { ...withLinkedTitle, ...useFolderJobs(withLinkedTitle) };
+  // A top-level folder that still draws nothing is given an icon from its name, once.
+  useRootIcons(withFolderJobs);
   return useFileBrowserValue(withFolderJobs);
 }
 

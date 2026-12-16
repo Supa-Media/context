@@ -147,3 +147,31 @@ test("switching a fleet bot never changes the repository grant", async () => {
     assert.deepEqual(denied.scoped, [["org/site"]]);
   }
 });
+
+test("Antigravity falls back to Codex on GPT-6.1 Terra when it can't run, and only with a ChatGPT sign-in", async () => {
+  const codex = { body: { codex: true } };
+  // Ready: the card's own harness runs, and the runner learns it has a fallback.
+  const own = await gate(codex);
+  assert.equal(own.run.harness, "antigravity");
+  assert.equal(own.run.backup, true);
+  assert.equal(own.run.fallback, undefined);
+  for (const change of [{ noProfile: true }, { body: { antigravity: false } }, { session: { workspaceSlug: "other" } }, { body: { fallback: true } }]) {
+    const answer = await gate({ ...change, body: { codex: true, ...change.body } });
+    assert.equal(answer.run?.harness, "codex", answer.skip);
+    assert.equal(answer.run.model, "gpt-6.1-terra");
+    assert.equal(answer.run.fallback, true);
+    assert.equal(answer.run.profile, undefined);
+    assert.ok(answer.run.secrets.some((s) => s.value.includes("synthetic-codex")));
+    assert.equal(answer.ended, 0);
+  }
+  // The card names the model, or turns the fallback off.
+  assert.equal((await gate({ ...codex, noProfile: true, props: { fallback_model: "gpt-5.5" } })).run.model, "gpt-5.5");
+  for (const change of [{ props: { fallback: "none" } }, { noChatGPT: true }, { body: {} }, { session: { workspaceSlug: "other" }, noChatGPT: true }]) {
+    const answer = await gate({ noProfile: true, ...change, body: { ...codex.body, ...change.body, ...(change.body ? { codex: undefined } : {}) } });
+    assert.equal(answer.run, undefined);
+    assert.equal(answer.skip, "antigravity unavailable");
+    assert.equal(answer.ended, 1);
+  }
+  // Resting, but the fallback can't open: the card's own harness still runs.
+  assert.equal((await gate({ body: { codex: true, fallback: true }, noChatGPT: true })).run.harness, "antigravity");
+});

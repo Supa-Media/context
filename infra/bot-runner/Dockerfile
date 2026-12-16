@@ -1,5 +1,7 @@
 # One bot run: Claude Code or Codex, as a user without root, in a container that lives only for that run.
-FROM node:24-trixie-slim
+# The official node image from AWS's public mirror of Docker Hub's library: the deploy runner's Docker Hub sign-in
+# began failing on 2026-12-16 (401, then a 429 lockout), and this mirror needs no sign-in.
+FROM public.ecr.aws/docker/library/node:24-trixie-slim
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl git coreutils util-linux \

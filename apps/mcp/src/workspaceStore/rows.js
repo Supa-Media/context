@@ -40,6 +40,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS ws_rows_top ON ws_rows (path) WHERE gone = 0 AND instr(path, '/') = 0`,
   `CREATE INDEX IF NOT EXISTS ws_rows_jobs ON ws_rows (path) WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_rows_live_folders ON ws_rows (path) WHERE gone = 0 AND kind = 'folder'`,
+  // Live notes newest first, so a read of the latest few (`dateFacts.js` `styleFor`, on every save) stops at its
+  // limit instead of sorting every row (@supa, 2026-12-16: ~30,000 rows a save).
+  `CREATE INDEX IF NOT EXISTS ws_rows_live_files_at ON ws_rows (at) WHERE gone = 0 AND kind = 'file'`,
   `CREATE TABLE IF NOT EXISTS ws_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_stage (epoch TEXT NOT NULL, id TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (epoch, id))`,
 ];

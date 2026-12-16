@@ -74,7 +74,7 @@ test("status: a pause from yesterday is not shown today", () => {
 });
 
 test("errors are categories, never log text", () => {
-  assert.match(errorOf(124, {}), /45 minutes/);
+  assert.match(errorOf(124, {}), /2 hours/);
   assert.match(errorOf(0, { subtype: "error_max_turns" }), /turn limit/);
   assert.equal(errorOf(0, { subtype: "success" }), null);
   assert.match(errorOf(1, {}), /exit 1/);
@@ -84,7 +84,7 @@ test("scripts: no secret is ever an argument", () => {
   const command = runCommand().join(" ");
   assert.doesNotMatch(command, /sk-ant|CONTEXT_TOKEN|ANTHROPIC/);
   assert.match(mcpConfigOf("https://example.test/mcp"), /\$\{CONTEXT_TOKEN\}/);
-  assert.match(command, /timeout --kill-after=30 2700 claude/);
+  assert.match(command, /timeout --kill-after=30 7200 claude/);
 });
 
 test("the orchestrator hands every ask to a helper and does no leg work itself (decision 5, option A)", () => {

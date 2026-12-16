@@ -126,7 +126,10 @@ test("orient { for } carries the section, flagged against the bot's previous che
   const base = createMemoryStore();
   const notes = {
     "organization/positions/ops-lead/about.md": "---\npos: pos-3\n---\n# Ops lead\n",
-    "policies/team/mail.md": "---\npolicy: mail_reach\nenforced: true\n---\n# Mail\n",
+    "organization/policies/team/mail.md": "---\npolicy: mail_reach\nenforced: true\n---\n# Mail\n",
+    // The old top-level copy of the same policy is ignored once the new home holds it.
+    "policies/team/mail.md": "---\npolicy: mail_reach\nenforced: false\n---\n# Mail\n",
+    "policies/team/spending.md": "---\narea: team\n---\n# Spending\n",
   };
   for (const [key, text] of Object.entries(notes)) await base.put(key, text);
   const folders = [{ prefix: "organization", visibility: "team" }, { prefix: "policies", visibility: "team" }];
@@ -152,7 +155,9 @@ test("orient { for } carries the section, flagged against the bot's previous che
   assert.match(out, /No area this connection can see names Kite/);
   assert.match(out, /## How this organization works/);
   assert.match(out, /- You now hold pos-3 Ops lead \(since 2026-12-16T10:00:00Z\)\./);
-  assert.match(out, /This organization's mail policy: `policies\/team\/mail\.md` \(enforced/);
+  assert.match(out, /This organization's mail policy: `organization\/policies\/team\/mail\.md` \(enforced/);
+  assert.doesNotMatch(out, /[^/]policies\/team\/mail\.md/);
+  assert.match(out, /`policies\/team\/spending\.md`/);
   assert.match(out, /its folder: `organization\/positions\/ops-lead\/`/);
 });
 
