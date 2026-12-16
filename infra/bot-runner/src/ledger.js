@@ -23,8 +23,8 @@ export function batchMsOf(minutes) {
   const valid = batchMinutesOf(minutes);
   return valid === null ? BATCH_MS : valid * 60 * 1000;
 }
-/** A run is stopped after 45 minutes; the poll checks on it this often. */
-export const RUN_SECONDS = 45 * 60;
+/** A run is stopped after 2 hours (Dev2, 2026-12-16: 45 minutes was too short); the poll checks on it this often. */
+export const RUN_SECONDS = 120 * 60;
 export const POLL_MS = 30 * 1000;
 /** How long a Claude sign-in waits for the person's code. */
 export const LOGIN_MS = 15 * 60 * 1000;
@@ -167,7 +167,7 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health, workspac
 
 /** A short reason a run ended badly, from its exit code and result: categories only, never a log line. */
 export function errorOf(exitCode, result) {
-  if (exitCode === 124 || exitCode === 137) return "The run took over 45 minutes and was stopped.";
+  if (exitCode === 124 || exitCode === 137) return "The run took over 2 hours and was stopped.";
   if (result && typeof result === "object") {
     if (result.poolFailed && !result.modelExit) return "The helper supervisor stopped. Unfinished work will be checked again.";
     if (exitCode !== 0 && result.inboxStage && !result.modelExit) return result.inboxStage === "start"

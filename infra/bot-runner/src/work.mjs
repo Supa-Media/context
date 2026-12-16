@@ -12,10 +12,10 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 /** The model classes a dispatch may give a group (`packages/shared/src/modelClasses.cjs`). */
 export const SIZES = Object.freeze(["small", "medium", "large"]);
 /**
- * No new helper group after this long into a run: the run is stopped at 45 minutes (`ledger.js` `RUN_SECONDS`), and a
+ * No new helper group after this long into a run: the run is stopped at 2 hours (`ledger.js` `RUN_SECONDS`), and a
  * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
  */
-export const LAST_DISPATCH_MS = 30 * 60_000;
+export const LAST_DISPATCH_MS = 100 * 60_000;
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
