@@ -341,10 +341,11 @@ function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: B
         <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
           {`${(botLabel(bot.card.bot) || "Bot")} · ${where}`}
         </Text>
-        {/* "Needs you · Mail waiting 40 min": the runner's check in a few words; its fix is in the bot's panel. */}
+        {/* "Needs you · Mail waiting 40 min": the runner's check in a few words; its fix is in the bot's panel. It waits on
+            its person, so it is the amber underline, as in the bot's panel (RunHealthLine), never the red box (guide 2). */}
         {needs === null ? null : (
           <Text variant="treeMeta" numberOfLines={1} style={styles.needs} testID={`areas-bot-needs-${bot.name}`}>
-            <StatusWords tone="blocked" variant="treeMeta">Needs you</StatusWords>
+            <StatusWords tone="waiting" variant="treeMeta">Needs you</StatusWords>
             {` · ${needs.reason}`}
           </Text>
         )}
