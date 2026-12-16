@@ -97,6 +97,22 @@ export function objectFirstBots(options) {
         return null;
       }
     },
+    /**
+     * Position mail (SUPA-234, `workspaceStore/positionConversations.js`): the object's answer to one action (`acts`,
+     * `inbox`, `candidates`, `answerable`, `settle`) for `by`, or null where unserved.
+     */
+    async position(action, { by, as = null, to = null, ref = null }) {
+      if (typeof client.botsPosition !== "function") return null;
+      try {
+        const answer = await client.botsPosition({ ...judged, action, by, as, to, ref });
+        if (answer?.served !== true) return null;
+        const { served: _served, ...rest } = answer;
+        return rest;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     /** A bot's kudos or critique: `{given, why?}`, or null where unserved. */
     async feedback({ giver, to, kind, reason, path, link = null }) {
       if (typeof client.botsFeedback !== "function") return null;

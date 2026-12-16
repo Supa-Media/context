@@ -155,6 +155,7 @@ export function cardFolderBot(area, propsJson) {
  */
 import {preparePositions, indexPositionLine} from "./positionMail.js";
 import { takePersonLine } from "./personLines.js";
+import { DIRECT_FOLDER, isConversation } from "./positionConversations.js";
 export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => false, routines = null, seats = () => undefined, orgCore = () => false, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
   preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -182,7 +183,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
 
   function check(noteId, onlyFresh) {
     const row = rows.byNoteId(noteId);
-    const area = areaOfMailNote(row?.path);
+    // A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is read as mail with no area of its own.
+    const area = areaOfMailNote(row?.path) ?? (isConversation(row?.path) ? DIRECT_FOLDER : null);
     if (area === null) {
       if (typeof row?.path === "string" && row.path.includes("/routines/")) checkRoutine(noteId, row.path);
       if (typeof row?.path === "string") until.changed(row.path);
@@ -258,7 +260,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake }) {
-    const recipient = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), person: takePersonLine(sql, noteId, line) });
+    const recipient = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person: takePersonLine(sql, noteId, line) });
     const writer = line.from.toLowerCase();
     const at = Date.parse(line.at);
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
@@ -352,7 +354,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     treeChanged(change) {
       if (!Array.isArray(change?.paths)) return;
       for (const path of change.paths) {
-        if (areaOfMailNote(path) === null) continue;
+        if (areaOfMailNote(path) === null && !isConversation(path)) continue;
         const noteId = rows.byPath?.(path)?.noteId;
         if (typeof noteId === "string" && noteId !== "") queue(noteId, true);
       }

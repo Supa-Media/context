@@ -113,7 +113,7 @@ test("deliveryOf: person to their assistant, else the manager's; vacant to manag
   // A person with no mail assistant of their own goes to their manager's assistant, still owed by them.
   assert.deepEqual(deliveryOf(chart, "other-lead", now), { handler: "aide", owedBy: "user-other", via: "manager", power: "mail" });
   assert.deepEqual(deliveryOf(chart, "other-vacancy", now), { handler: "aide", owedBy: "user-other", via: "manager", power: "mail" });
-  // A held position, and everything under it, keeps today's route (Sayo's positions until his yes).
+  // A held position, and everything under it, keeps today's route (an owner's positions until their own yes).
   assert.equal(deliveryOf(chart, "other-lead", now, { hold: ["other-lead"] }), null);
   assert.equal(deliveryOf(chart, "other-vacancy", now, { hold: ["other-lead"] }), null);
   assert.deepEqual(deliveryOf(chart, "chief", now, { hold: ["other-lead"] }).handler, "aide");

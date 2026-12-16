@@ -253,6 +253,10 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
     botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, scope, groups = [], audience = "member", userId = null }) =>
       await ask("ws.bots.check", { bot, ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,
+    // answerable or settle; every path judged at that same clearance.
+    botsPosition: async ({ action, by, as = null, to = null, ref = null, scope, groups = [], audience = "member", userId = null }) =>
+      await ask("ws.bots.position", { action, by, ...(as ? { as } : {}), ...(to ? { to } : {}), ...(ref ? { ref } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // A bot's won't-reply close of what waits for it in one note, at that same clearance.
     botsFeedback: async ({ giver, to, kind, reason, path, link = null, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.feedback", { giver, to, kind, reason, path, ...(link ? { link } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     botsClose: async ({ bot, path, where = null, reason = null, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.close", { bot, path, ...(where ? { where } : {}), ...(reason ? { reason } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),

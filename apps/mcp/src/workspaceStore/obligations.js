@@ -110,6 +110,33 @@ export function obligations(sql) {
       return cleared;
     },
 
+    /**
+     * Write the receipt for exactly one obligation, whoever owes it on its row: the caller has already checked, against
+     * the live chart, that `by` works its position now (a reply by reference, `positionConversations.js`, SUPA-234), so a
+     * new holder can answer what the former one left open. `forWhom` and `power` say "assistant for person, under power".
+     * An obligation already cleared keeps its first receipt.
+     *
+     * @returns {string | null} the receipt's id (the first one, when it was already cleared), or null for no such row
+     */
+    settle(id, { by, kind = "reply", forWhom = null, power = null, at }) {
+      if (!RECEIPT_KINDS.includes(kind) || !name(by) || !Number.isSafeInteger(at)) return null;
+      const row = all(sql.exec("SELECT receipt FROM ws_obligations WHERE id = ?", id))[0];
+      if (!row) return null;
+      if (row.receipt !== null) return row.receipt;
+      const receiptId = `${id}@${at}`;
+      sql.exec(
+        "INSERT INTO ws_obligation_receipts (id, obligation, kind, by, for_whom, power, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(obligation) DO NOTHING",
+        receiptId, id, kind, by, forWhom, power, at,
+      );
+      sql.exec("UPDATE ws_obligations SET receipt = ? WHERE id = ? AND receipt IS NULL", receiptId, id);
+      return all(sql.exec("SELECT receipt FROM ws_obligations WHERE id = ?", id))[0]?.receipt ?? null;
+    },
+
+    /** The obligations (open or cleared) one ask opened for a position in a thread, newest first. */
+    forPosition({ source, noteId, thread, position }) {
+      return all(sql.exec("SELECT * FROM ws_obligations WHERE source = ? AND note_id = ? AND thread = ? AND position = ? ORDER BY opened_at DESC, id", source, noteId, thread, position));
+    },
+
     /** The open obligations a name handles or owes, oldest first. */
     openFor(who) {
       if (!name(who)) return [];

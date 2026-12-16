@@ -593,3 +593,28 @@ hands it back (`obligationsDue`): still open and owed by the person, now handled
 assistant's check-in, and cleared only by the person's own reply or a close. A newer ask in the thread goes to the
 assistant again. A simplification that let a mail name stand in for the person, or left an overdue ask with the
 assistant, fails `apps/mcp/test/obligationFollowUps.test.mjs`.
+
+## Position conversations, and an ask answered by its reference (SUPA-234, Dev2, 2026-12-16)
+
+Mail between two positions lives in one note, `mail/direct/pos-A--pos-B.md`, the numbers sorted numerically, so
+either side writes to the same place and a rename or a new holder moves nothing. A bot writes there with `write mail`,
+`path: "mail/direct"` and `to: "role:<position>"` (`position` names the one it writes as when it works several); the
+note is made on its first line. Only an `ask` is owed in a conversation; any other line there is an FYI that owes
+nothing (an answer in a thread still wakes the position it is addressed to).
+
+Every ask held by a position carries an opaque **reference** (`r_` and 20 characters), bound in the workspace object
+(`workspaceStore/positionConversations.js`, table `ws_mail_refs`) to the note, the thread and the position that owes
+it; check-ins list it as the ask's `reply_to`. A reply that passes it lands in that ask's own note and thread, legacy
+notes included, settles that ask alone and returns its Step 0 receipt; a retry returns the same receipt and writes
+nothing. A reply that names no reference settles nothing: it is a new topic, and the sender is shown the open asks it
+may have meant, by reference. Nothing is ever settled by subject (SUPA-225). Who may answer is read from the live chart
+on every call: the holder, or the Executive assistant with its person's `mail` power (or the manager's assistant mail
+was routed to); a vacancy's asks are worked by its first held manager position; a former holder can do nothing at once.
+A reference that is unknown, or not the acting position's, is a bare "stale", so it never names a hidden thread. Every
+bot-held position's ask now also opens an obligation, and the row clearing in its thread is its receipt, so a new
+holder's answer settles what the former one left open.
+
+Not yet: a person answering by reference through MCP (people answer in the thread, in the app), a helper answering for
+its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
+a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and
+`apps/mcp/test/positionMessaging.test.mjs`.

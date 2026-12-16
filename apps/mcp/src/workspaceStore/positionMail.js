@@ -4,6 +4,7 @@ import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { assistantWithPower } from "../projects/assistantPowers.js";
 import { obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { orgCoreOn } from "../projects/orgCore.js";
+import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
 /** How far up a chain of vacant positions role mail looks for a holder. */
 const MAX_MANAGER_HOPS = 16;
@@ -23,7 +24,8 @@ export function preparePositions(sql) {
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_position_mail')")).map((c) => c.name);
   if (!columns.includes("routed")) sql.exec("ALTER TABLE ws_position_mail ADD COLUMN routed INTEGER NOT NULL DEFAULT 0");
 }
-function chart(sql) {
+/** The published chart's mail seats and links, as role mail reads them. */
+export function chart(sql) {
   const row = all(
     sql.exec("SELECT version,record FROM ws_decisions WHERE id='chart'"),
   )[0];
@@ -35,8 +37,8 @@ function chart(sql) {
   };
 }
 // A seat answers to its permanent ID and to the slug it had before numbering.
-const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
-const namesOf = (seat) => [seat.id, ...(seat.aliases ?? [])];
+export const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
+export const namesOf = (seat) => [seat.id, ...(seat.aliases ?? [])];
 
 /**
  * The routing settings for this workspace: false while CONTEXT_ORG_CORE is off, else `{hold}`, the positions in
@@ -88,12 +90,12 @@ export function deliveryOf({ seats, links }, id, now, { hold = [] } = {}) {
 
 /** A seat whose mail is routed under the flag: held by a person, or held by nobody. */
 const routedSeat = (seat) => seat.kind !== "bot" || !seat.actor;
-function owner(bots, seat) {
+export function owner(bots, seat) {
   if (seat?.kind !== "bot" || !seat.actor) return null;
   const card = bots?.cardOfMail(seat.actor);
   return (card && cardOwner(card)) || null;
 }
-function visible(row, seat, bots) {
+export function visible(row, seat, bots) {
   return seat && (!row.principal || owner(bots, seat) === row.principal);
 }
 
@@ -102,8 +104,8 @@ function visible(row, seat, bots) {
 //
 // `person`: the account id of the person who wrote this line from their own connection, as the gateway staged it
 // before the save (`personLines.js`), or null. A mail name proves nobody; only that id lets a person-held position's
-// own holder answer its role mail.
-export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null } = {}) {
+// own holder answer its role mail. `path`: the note's path, so a position conversation's FYI lines owe nothing.
+export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, now = Date.now(), person = null, path = null } = {}) {
   const at = Date.parse(line.at);
   let personCleared = [];
   // Every line may be the receipt for an obligation in its thread, whether or not the flag is still on: signed by its
@@ -149,9 +151,23 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
         noteId,
         line.thread,
       );
+      // A bot-held position's own obligation in this thread clears with it, so a new holder's answer is its receipt too.
+      // A person's or a vacancy's is cleared by `receipt` above, by its own rules (a handed-back one only by the person).
+      const store = obligations(sql);
+      for (const owed of store.forPosition({ source: "mail", noteId, thread: line.thread, position: seat.id }))
+        if (owed.receipt === null && owed.via === "holder" && owed.opened_at <= at)
+          store.settle(owed.id, { by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
     }
   }
   if (!addressed || silent) return null;
+  // In a position conversation (SUPA-234) only an ask is owed: a note or a reply with no ask is an FYI, and opens nothing.
+  const conversation = isConversation(path);
+  if (conversation && !["ask", "interrupt"].includes(line.mailKind)) {
+    // An answer in a thread still reaches whoever works the position it is addressed to; a fresh FYI wakes nobody.
+    if (!line.replyTo) return null;
+    if (!routedSeat(addressed)) return addressed.actor;
+    return orgCore ? (deliveryOf(current, addressed.id, now, orgCore)?.handler ?? null) : null;
+  }
   const principal = owner(bots, addressed);
   if (addressed.kind === "bot" && addressed.actor && !principal) return null;
   const existing = entries.find((r) => namesOf(addressed).includes(r.position));
@@ -160,7 +176,8 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
   // Under the flag a person-held or vacant position is routed; a bot-held one is as before.
   const delivery =
     orgCore && routedSeat(addressed) ? deliveryOf(current, position, now, orgCore) : null;
-  const routed = delivery !== null && delivery.handler !== line.from;
+  // An ask a sender routes to itself (to a vacancy it manages) waits in a conversation, owed by its position.
+  const routed = delivery !== null && (delivery.handler !== line.from || conversation);
   sql.exec(
     "INSERT INTO ws_position_mail(position,note_id,thread,principal,sender,at,pending,routed) VALUES (?,?,?,?,?,?,1,?) ON CONFLICT(position,note_id,thread) DO UPDATE SET sender=excluded.sender,at=excluded.at,pending=1,principal=COALESCE(ws_position_mail.principal,excluded.principal),routed=MAX(ws_position_mail.routed,excluded.routed)",
     existing?.position ?? addressed.id,
@@ -185,7 +202,16 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
       // An assistant's (or the manager's assistant's) mail is due in a day; past it the alarm hands it back.
       due: delivery.power === null ? null : at + ROLE_MAIL_DUE_MS,
     });
-  if (!routedSeat(addressed)) return addressed.actor;
+  // Every ask held by a position has one reference (`positionConversations.js`) and, for a bot-held one, one
+  // obligation owed by its holder: a person's or a vacancy's was opened above, when it was routed.
+  if (!routedSeat(addressed) || routed) {
+    const kept = existing?.position ?? addressed.id;
+    issueRef(sql, { noteId, thread: line.thread, position: kept, fromPosition: fromPositionOf(current, { path, sender: line.from, position: kept }), at });
+  }
+  if (!routedSeat(addressed)) {
+    obligations(sql).open({ source: "mail", noteId, thread: line.thread, position: addressed.id, owedBy: addressed.actor, at });
+    return addressed.actor;
+  }
   return routed ? delivery.handler : null;
 }
 

@@ -92,7 +92,8 @@ function heldText(store, key) {
 }
 
 /** A note directly in a mail folder: agent mail (`tools/notes/mailThread.js` `AGENT_MAIL_NOTE`). */
-const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$/;
+// A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is agent mail too.
+const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
 
 /**
  * The ledger's tally, kept to live notes this reader may see directly in one of `prefixes` (any mail folder when

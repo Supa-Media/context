@@ -71,7 +71,8 @@ function baseItemLine(item, now = Date.now()) {
   const dueAt = typeof item.due === "number" && Number.isFinite(item.due) ? item.due : item.dueAt;
   const due = typeof dueAt === "number" && Number.isFinite(dueAt) ? `, due ${easternLabel(dueAt)}` : "";
   // Only a reply in an ask's own thread clears it (agent mail v2 change 2), so the line names the thread to answer in.
-  const thread = typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
+  // A position's ask carries its reference (SUPA-234): answering by it settles that ask, wherever its thread is.
+  const thread = typeof item.ref === "string" && item.ref !== "" ? `, reply_to ${item.ref}` : typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
   const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
   return `- ${label}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
