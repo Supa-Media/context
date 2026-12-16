@@ -154,6 +154,26 @@ export function countObjectCost(env, objectId, op, caller, ms, rowsRead, rowsWri
   }
 }
 
+/**
+ * The statements that read most during one object call (`sqlMeter.js` `heavy`): one point each, the op that took them
+ * and the statement's code shape, so a scan is named by its SQL even where it ran inside another call's await.
+ */
+export function countHeavyStatements(env, objectId, op, heavy) {
+  try {
+    const dataset = env?.CALL_COUNTS;
+    if (!dataset || typeof dataset.writeDataPoint !== "function" || !Array.isArray(heavy)) return;
+    for (const { shape, rows } of heavy.slice(0, 3)) {
+      dataset.writeDataPoint({
+        indexes: [typeof objectId === "string" ? objectId.slice(0, 96) : "unknown"],
+        blobs: ["stmt", typeof op === "string" && OP.test(op) ? op : "other", typeof shape === "string" ? shape.slice(0, 160) : "unknown"],
+        doubles: [1, byteCount(rows)],
+      });
+    }
+  } catch {
+    // Counting never fails a call.
+  }
+}
+
 const LABEL = /^[a-z][a-zA-Z0-9:._-]{0,47}$/;
 
 /** A byte count as a non-negative whole number: anything else is 0, and a size past what a double holds exactly is capped. */

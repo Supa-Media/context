@@ -411,12 +411,39 @@ test("an object's cost point carries its wall time and the rows its statements r
   assert.equal(meter.sql.databaseSize, 7);
   const { read, written } = meter.take();
   assert.deepEqual({ read, written }, { read: 42, written: 3 });
-  assert.deepEqual(meter.take(), { read: 0, written: 0 });
+  assert.deepEqual(meter.take(), { read: 0, written: 0, heavy: [] });
   countObjectCost(env, "obj", "ws.rows.files", "convex", 12.7, read, written);
   countObjectCost(env, "obj", "not an op!", "gateway", -1, NaN, 0);
   assert.deepEqual(points[0], { indexes: ["obj"], blobs: ["cost", "ws.rows.files", "convex"], doubles: [1, 12, 42, 3] });
   assert.deepEqual(points[1].blobs, ["cost", "other", "gateway"]);
   assert.deepEqual(points[1].doubles, [1, 0, 0, 0]);
+});
+
+// Sabotage: drop `heavy` from `sqlMeter.js` `take()`, or the loop in `countHeavyStatements` → no `stmt` points.
+test("a take names the statements that read most, by code shape and never a value, and each is a stmt point", async () => {
+  const { meteredSql, statementShape, HEAVY_ROWS } = await import("../src/observability/sqlMeter.js");
+  const { countHeavyStatements } = await import("../src/observability/callCounts.js");
+  const reads = [HEAVY_ROWS, HEAVY_ROWS, 10, HEAVY_ROWS * 3, HEAVY_ROWS - 1];
+  const meter = meteredSql({ exec: () => ({ rowsRead: reads.shift(), rowsWritten: 0 }) });
+  meter.sql.exec("SELECT id FROM ws_rows WHERE path LIKE '%secret-name%'", 1);
+  meter.sql.exec("SELECT  id FROM ws_rows\n WHERE path LIKE 'other'");
+  meter.sql.exec("SELECT 1");
+  meter.sql.exec("SELECT * FROM ws_meaning_held WHERE n > 42");
+  meter.sql.exec("SELECT small FROM t");
+  const { read, heavy } = meter.take();
+  assert.equal(read, HEAVY_ROWS * 6 + 9);
+  assert.deepEqual(heavy, [
+    { shape: "SELECT * FROM ws_meaning_held WHERE n > ?", rows: HEAVY_ROWS * 3 },
+    { shape: "SELECT id FROM ws_rows WHERE path LIKE ?", rows: HEAVY_ROWS * 2 },
+  ]);
+  assert.equal(statementShape(undefined), "unknown");
+  const points = [];
+  countHeavyStatements({ CALL_COUNTS: { writeDataPoint: (point) => points.push(point) } }, "obj", "ws.meaning.build", heavy);
+  assert.deepEqual(points, [
+    { indexes: ["obj"], blobs: ["stmt", "ws.meaning.build", "SELECT * FROM ws_meaning_held WHERE n > ?"], doubles: [1, HEAVY_ROWS * 3] },
+    { indexes: ["obj"], blobs: ["stmt", "ws.meaning.build", "SELECT id FROM ws_rows WHERE path LIKE ?"], doubles: [1, HEAVY_ROWS * 2] },
+  ]);
+  assert.ok(!JSON.stringify(points).includes("secret-name"));
 });
 
 // Sabotage: drop the `step(...)` calls in `workspaceStore.js` `runAlarm` → no `alarm.<step>` points.
