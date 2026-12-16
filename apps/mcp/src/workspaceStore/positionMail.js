@@ -117,6 +117,13 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     if (person !== null)
       personCleared = owed.receipt({ source: "mail", noteId, thread: line.thread, by: person, kind, at, account: true });
   }
+  // An ack ("on it", "PR opened: <link>") from whoever owes or handles an open obligation in this thread is its pickup:
+  // it marks the obligation as being worked on, never answered (`obligations.js` `start`).
+  if (line.mailKind === "ack" && line.replyTo && Number.isSafeInteger(at)) {
+    const owed = obligations(sql);
+    owed.start({ source: "mail", noteId, thread: line.thread, by: line.from, at });
+    if (person !== null) owed.start({ source: "mail", noteId, thread: line.thread, by: person, at, account: true });
+  }
   const position = line.to?.startsWith("role:") ? line.to.slice(5) : null;
   if (!position && !line.replyTo) return null;
   const entries = all(
