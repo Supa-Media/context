@@ -46,11 +46,9 @@ import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
+import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { toolLeaveMail } from "./mailLeave.js";
 import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.js";
-/** A note in a bot's or an area's mail folder, or a position conversation (SUPA-234): every agent line says what it used. */
-const MAIL_FOLDER_NOTE = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
-
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, newFor, pairCount, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
@@ -155,6 +153,8 @@ export function mailGuard({ events, from, to, mailKind, role, now }) {
 export async function toolMailNote(store, scope, rules, overrides, args, session = null) {
   // Position mail (SUPA-234, `mailPosition.js`): a line to `mail/direct`, or a reply by an ask's reference.
   if (isPositionMail(args)) return await sendPositionMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
+  // Project mail (`mailProject.js`): to `project:<id>`, or unaddressed in a project's `mail.md`: to its owner position.
+  if (isProjectMail(args)) return await sendProjectMail(store, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   const seatNote = store.actor?.helper || typeof args?.path !== "string" ? null : seatNoteOf(await boundBotsOf(store), args.path);
   if (seatNote === null) return mailNoteAt(store, scope, rules, overrides, args, session);
   // A mailbox joined on the note named for the bot stays there; one on the seat's note goes on.
@@ -372,7 +372,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (request.to !== undefined && request.to !== EVERYONE) {
         to = mailName(request.to);
         const names = addressable(events);
-        const resolved = await roleRecipient(store, request.to, to, names, MAIL_FOLDER_NOTE.test(path));
+        const resolved = await roleRecipient(store, request.to, to, names, AGENT_MAIL_NOTE.test(path));
         if (resolved?.error) return toolError(resolved.error);
         if (resolved) {
           to = resolved.mail;
@@ -382,7 +382,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         // line to "bug-basher" in its own folder was refused). A name that left this note is still refused.
         let accepted = false;
         if (resolved?.position || (to && names.includes(to))) accepted = true;
-        else if (to && MAIL_FOLDER_NOTE.test(path) && !hasLeft(events, to)) {
+        else if (to && AGENT_MAIL_NOTE.test(path) && !hasLeft(events, to)) {
           const card = await botCardOf(store, to, { byMail: true }).catch(() => null);
           accepted = card !== null && !card.ambiguous;
           // Not a member: joined for the sender in its own inbox, refused anywhere else (`mailMember.js`). A role's holder
@@ -409,7 +409,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       // In a bot's or an area's mail (`<folder>/mail/<sender>.md`) an agent says what each answer used, every time, so
       // the week is logged and shown on every line (Dev2, 2026-11-26: "make sure you log how much usage its used and
       // showing it for sure, this is crucial"). A person's own lines carry none.
-      if (used === null && !from.startsWith("@") && MAIL_FOLDER_NOTE.test(path)) {
+      if (used === null && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) {
         return toolError(`mail.used is required in this mail: say the share of your weekly usage this work took, a whole percent from 0 to ${MAX_USED} (0 when it took next to none), then send again`);
       }
       const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now() });

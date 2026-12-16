@@ -599,7 +599,9 @@ assistant, fails `apps/mcp/test/obligationFollowUps.test.mjs`.
 Mail between two positions lives in one note, `mail/direct/pos-A--pos-B.md`, the numbers sorted numerically, so
 either side writes to the same place and a rename or a new holder moves nothing. A bot writes there with `write mail`,
 `path: "mail/direct"` and `to: "role:<position>"` (`position` names the one it writes as when it works several); the
-note is made on its first line. Only an `ask` is owed in a conversation; any other line there is an FYI that owes
+note is made on its first line. A person's own connection, bound as no bot, writes there the same way as the position
+it holds (Dev2, 2026-12-16): the workspace object takes the account only from the reader, never from the tool's
+arguments, and a person never answers through the assistant or manager path a bot uses for a vacant seat. Only an `ask` is owed in a conversation; any other line there is an FYI that owes
 nothing (an answer in a thread still wakes the position it is addressed to).
 
 Every ask held by a position carries an opaque **reference** (`r_` and 20 characters), bound in the workspace object
@@ -618,3 +620,36 @@ Not yet: a person answering by reference through MCP (people answer in the threa
 its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
 a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and
 `apps/mcp/test/positionMessaging.test.mjs`.
+
+## A project's mail lives in the project, and its owner answers it (Dev2, 2026-12-16)
+
+Asked by Dev2 (2026-12-16): "should mail about a project just live with the project folder?" and then "it makes sense
+to colocate mail with the project". Until now mail about a project sat in whichever mail folder the sender picked (an
+area's, a bot's, sometimes `projects/<slug>/mail/<name>.md`), so nobody could read a project's conversation in one place,
+and nothing tied an ask about a project to the person who answers for it.
+
+Each project keeps **one mail note, `mail.md` in its own folder**: `projects/<slug>/mail.md`, the same in a nested
+project folder (`areas/<area>/projects/<slug>/mail.md`) or a sub-project's folder. The shape alone makes it agent mail
+(`packages/shared/src/projectMail.cjs`): a note named `mail.md` directly in a folder under `projects/` or `1-projects/`,
+outside `archive/`. Every reader of agent mail reads it like `<folder>/mail/<name>.md`: threads and `used` are required,
+the watcher reads it as its project folder's (`botMail.js` `areaOfMailNote`), the Mail page lists it, and the mail
+archive may archive it. It is made on its first line beside the project's `about.md`, with the folder's visibility.
+
+- `write mail { to: "project:SUPA-12", text, topic }`, path left out, finds the project by its id wherever it sits now
+  and writes in its `mail.md`, addressed to the project's **owner position**.
+- A fresh line written straight into a project's `mail.md` that names no reader goes to that owner too: the owner
+  answers anything nobody else picks up. A line that names its reader (a bot that joined, `role:<position>`, or
+  `everyone` for an FYI) goes where it says; a reply follows its thread.
+- The owner position is read from the project's front note on every send: `owner_position:` (a `pos-N` or a position's
+  slug), else the first name in `owner:` that is a position or the one position a bot named there holds; else that
+  bot, by its card. Addressed as `role:<pos-N>`, the line is ordinary role mail (SUPA-228 Step 0): the chart decides
+  who handles it, and an ask opens one obligation that shows in the unified inbox's Owed list. An unaddressed line in a
+  project whose owner holds no position and is no bot is kept as an FYI to everyone; an explicit `project:` address to
+  it is refused with the fix (set `owner_position:`).
+- The owner's bots (the names in `owner:` with a card) count the project's mail as their own inbox: a line to one of
+  them there joins it for the sender, as an area's holder is joined in its area's mail. Any other bot joins first.
+
+The two `projects/*/mail/` notes in `@supa` were folded into their projects' `mail.md` by hand, with their lines kept,
+and archived. Not built: the Mail page draws project mail as an ordinary note (no project face yet), and orient's
+"threads moved" lines read only `mail/` folders. A simplification that dropped the shape from any reader, or sent an
+unaddressed line to everyone while the owner holds a position, fails `apps/mcp/test/projectMail.test.mjs`.

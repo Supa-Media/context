@@ -13,6 +13,8 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
+import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
+import { namesIn } from "../../workspaceStore/ownedProjects.js";
 import { factProps } from "../../tree/facts.js";
 import { botCardOf } from "./botBind.js";
 import { seatOfPerson } from "./personSeat.js";
@@ -45,8 +47,24 @@ async function holderOf(store, area) {
   return card && !card.ambiguous ? (card.mail ?? mailName(holder)) : null;
 }
 
+/** The mail names of the bots with a card that a project's `owner:` names. */
+async function projectOwnerBots(store, folder) {
+  const about = `${folder}/about.md`;
+  const properties = (await factProps(store, [about]).catch(() => null))?.get(about)?.props?.properties ?? null;
+  const out = [];
+  for (const name of namesIn(properties?.owner)) {
+    if (name.startsWith("@") || /^role\s*:/i.test(name) || name.toLowerCase() === "tex") continue;
+    const card = await botCardOf(store, name).catch(() => null);
+    if (card && !card.ambiguous && typeof card.mail === "string") out.push(card.mail);
+  }
+  return out;
+}
+
 /** Whether `path` is `to`'s own inbox: its bot folder's mail, or the mail of an area it holds. */
 export async function isOwnInbox(store, path, to) {
+  // A project's own `mail.md` is the inbox of the bots its `owner:` names (`mailProject.js`).
+  const project = projectMail.projectOfMailNote(path);
+  if (project !== null && typeof to === "string" && to !== "") return (await projectOwnerBots(store, project)).includes(to);
   const folder = mailFolderOf(path);
   if (folder === null || typeof to !== "string" || to === "") return false;
   if (botOfFolder(folder) === to) return true;

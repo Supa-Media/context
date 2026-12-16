@@ -19,7 +19,7 @@ import { withServedTree } from "./servedTree.mjs";
 const RULES = [{ prefix: "mail", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (id, actor, kind = "bot", aliases = [], parent = null) => ({ id, kind, actor, aliases, parent, areas: [], path: `organization/positions/${id}.md` });
-const START = [seat("pos-1", "beacon", "bot", ["ops-lead"]), seat("pos-2", "atlas", "bot", ["cto"]), seat("pos-10", "wren", "bot", ["design-lead"])];
+const START = [seat("pos-1", "beacon", "bot", ["ops-lead"]), seat("pos-2", "atlas", "bot", ["cto"]), seat("pos-10", "wren", "bot", ["design-lead"]), seat("pos-5", "u1", "human", ["founder"])];
 
 function sqlite() {
   const db = new DatabaseSync(":memory:");
@@ -74,9 +74,10 @@ async function world() {
     }
     watch.drain();
   }
-  store.objectBots = { position: async (action, fields) => servePositionMail(sql, bots, { action, ...fields }, { sees: () => true, pathOf, routing: { hold: [] } }) };
+  // As the gateway asks it: the reader's audience and account ride with every call (`store/objectBots.js`).
+  store.objectBots = { position: async (action, fields) => servePositionMail(sql, bots, { action, audience: "member", userId: "u1", ...fields }, { sees: () => true, pathOf, routing: { hold: [] } }) };
   let bound = "beacon";
-  store.objectReading = { client: { mail: { bound: async () => ({ served: true, bots: [{ bot: bound, name: bound }] }) } }, home: "object", behind: false, scope: "team", names: [], workspaceId: "ws-test", userId: "u1" };
+  store.objectReading = { client: { mail: { bound: async () => ({ served: true, bots: bound ? [{ bot: bound, name: bound }] : [] }) } }, home: "object", behind: false, scope: "team", names: [], workspaceId: "ws-test", userId: "u1" };
   store.mailPositionChart = async (role) => {
     const positions = SEATS.map((s) => ({ ...s }));
     const deliverySeat = positions.find((p) => p.id === role || p.aliases.includes(role)) ?? null;
@@ -85,7 +86,7 @@ async function world() {
   const as = async (bot) => {
     bound = bot;
     // A store keeps the bound bots it asked for once per actor: a new actor is a new connection.
-    store.actor = { ...store.actor };
+    store.actor = { ...store.actor, ...(bot === null ? { userId: "u1" } : {}) };
   };
   const text = async (key) => (await (await base.get(key))?.text()) ?? null;
   const reassign = (id, actor) => {
@@ -241,4 +242,32 @@ test("an ack by reference marks the ask as being worked on and settles nothing; 
   await sync();
   assert.equal(inbox().items.length, 0);
   assert.equal(owed.workload(Date.now()).positions.find((p) => p.position === "pos-2"), undefined);
+});
+
+// Dev2, 2026-12-16 ("anything should be doable over MCP"): a person's own connection, bound as no bot, writes position
+// mail as the position they hold, and only that one; a bot whose name reads like their account id is not them.
+test("a person's own connection writes position mail as the position they hold", async () => {
+  const { store, as, sync, text } = await world();
+  await as(null);
+  const sent = await write(store, "mail/direct", { to: "role:cto", kind: "ask", topic: "From the founder", text: "Can you look?" });
+  assert.equal(sent.isError, undefined, said(sent));
+  const path = "mail/direct/pos-2--pos-5.md";
+  assert.equal((await lines(text, path)).at(-1).to, "role:pos-2");
+  await sync();
+  // Not as a position they don't hold.
+  assert.match(said(await write(store, "mail/direct", { to: "role:cto", position: "pos-1", kind: "ask", topic: "x", text: "x" })), /cannot act as/);
+});
+
+test("the object takes a person's account only from the reader, and never lets a bot act as a person's position", () => {
+  const sql = sqlite();
+  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: START, links: [] }).ok, true);
+  const bots = { cardOfMail: () => null, mailOf: (v) => v };
+  const ask = (fields) => servePositionMail(sql, bots, { action: "acts", as: "pos-5", audience: "member", ...fields }, { sees: () => true, pathOf: () => null, routing: { hold: [] } });
+  assert.equal(ask({ by: "u1", userId: "u1", human: true }).position, "pos-5");
+  // Naming someone else's account is refused, and so is a bot whose mail name is that account id.
+  assert.equal(ask({ by: "u1", userId: "u2", human: true }).ok, false);
+  assert.equal(ask({ by: "u1", userId: "u1", human: true, audience: "chat" }).ok, false);
+  assert.equal(ask({ by: "u1", userId: "u1" }).ok, false);
+  // And a person can't act as a bot's position by naming its bot.
+  assert.equal(servePositionMail(sql, bots, { action: "acts", as: "pos-2", by: "atlas", userId: "atlas", human: true, audience: "member" }, { sees: () => true, pathOf: () => null, routing: { hold: [] } }).ok, false);
 });

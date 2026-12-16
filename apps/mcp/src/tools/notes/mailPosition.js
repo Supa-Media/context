@@ -14,8 +14,8 @@
  *   open asks, they are listed with their references, so the answer can be sent again where it belongs.
  *
  * Who may act as a position is read from the live chart in the workspace object on every call (its holder, or the
- * Executive assistant with its person's `mail` power); a stale or foreign reference is refused with no detail. Only a
- * bound bot or a bot's helper sends position mail here: a person answers in the app, in the thread.
+ * Executive assistant with its person's `mail` power); a stale or foreign reference is refused with no detail. A bound
+ * bot, a bot's helper, or a person's own connection bound as no bot (as the position they hold) sends it here.
  */
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { toolError, toolText } from "../results.js";
@@ -47,10 +47,14 @@ async function senderOf(store, request) {
   const named = request.as === undefined ? null : mailName(request.as);
   if (named && bots.some((each) => each.bot === named)) return { by: named, as: named };
   if (request.as === undefined && bots.length === 1) return { by: bots[0].bot, as: bots[0].bot };
+  // A person's own connection, bound as no bot, writes as a position they hold (Dev2, 2026-12-16: "anything should be
+  // able to be done through the MCP"). The object checks the account against the reader it was asked for.
+  const userId = typeof store.actor?.userId === "string" ? store.actor.userId : "";
+  if (!bots.length && request.as === undefined && userId !== "") return { by: userId, as: undefined, human: true };
   return {
     error: bots.length
       ? `position mail needs the bot you write as: pass as (${bots.map((each) => `"${each.bot}"`).join(" or ")})`
-      : "position mail is sent by a bot: bind this connection as one with manage area { bind_bot }, or answer in the app",
+      : "position mail needs a person's account or a bot: bind this connection as one with manage area { bind_bot }, or answer in the app",
   };
 }
 
@@ -71,13 +75,14 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   const sender = await senderOf(store, request);
   if (sender.error) return { result: toolError(sender.error) };
   const { by } = sender;
+  const human = sender.human === true;
   const as = typeof requested === "string" && requested.trim() !== "" ? requested.trim().replace(/^role:/, "") : null;
   if (typeof request.reply_to === "string" && REF.test(request.reply_to)) {
     const ref = request.reply_to;
-    const acts = await bots.position("acts", { by, as });
+    const acts = await bots.position("acts", { by, as, human });
     if (!acts) return { result: toolError("position mail could not be read right now; try again") };
     if (!acts.ok) return { result: toolError(acts.error === "which" ? REFUSED.which(acts.positions) : REFUSED.access(as)) };
-    const check = await bots.position("answerable", { by, as: acts.position, ref });
+    const check = await bots.position("answerable", { by, as: acts.position, ref, human });
     if (!check) return { result: toolError("position mail could not be read right now; try again") };
     if (!check.ok) return { result: toolError(check.error === "access" ? REFUSED.access(acts.position) : REFUSED.stale()) };
     const answered = (receipt) =>
@@ -95,11 +100,11 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
       },
       after: async (result) => {
         if (picking) {
-          const started = await bots.position("start", { by, as: acts.position, ref });
+          const started = await bots.position("start", { by, as: acts.position, ref, human });
           if (!started?.ok) return withLine(result, `mail: the ack was written, but ${ref} was not marked as being worked on; send it again with the same reply_to`);
           return withLine(result, `mail: ${ref} in ${check.path} (thread ${check.thread}) is marked as being worked on by ${check.signer} for two hours from this ack; it is still owed until you answer it`);
         }
-        const done = await bots.position("settle", { by, as: acts.position, ref });
+        const done = await bots.position("settle", { by, as: acts.position, ref, human });
         if (!done?.ok || !done.receipt) return withLine(result, `mail: the line was written, but ${ref} was not settled; send it again with the same reply_to to settle it`);
         return withLine(result, answered(done.receipt));
       },
@@ -108,7 +113,7 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   // A line to the conversation between this position and the one named in `to`.
   const to = typeof request.to === "string" && request.to.startsWith("role:") ? request.to.slice(5) : null;
   if (to === null) return { result: toolError('mail to "mail/direct" goes to a position: pass to: "role:<position id or slug>"') };
-  const acts = await bots.position("acts", { by, as, to });
+  const acts = await bots.position("acts", { by, as, to, human });
   if (!acts) return { result: toolError("position mail could not be read right now; try again") };
   if (!acts.ok) return { result: toolError(acts.error === "which" ? REFUSED.which(acts.positions) : REFUSED.access(as)) };
   if (!acts.to) return { result: toolError(`refused: "${to}" is no position in the published chart`) };
@@ -119,7 +124,7 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   const made = await makeConversation(store, scope, rules, overrides, path, acts.position, acts.to);
   if (made) return { result: toolError(made) };
   // What this line might have meant to answer: the open asks from `to` this position works. None is settled.
-  const candidates = request.reply_to === undefined ? await bots.position("candidates", { by, as: acts.position, to: acts.to }) : null;
+  const candidates = request.reply_to === undefined ? await bots.position("candidates", { by, as: acts.position, to: acts.to, human }) : null;
   return {
     args: { ...args, path, mail: { ...request, to: `role:${acts.to}`, ...(sender.as ? { as: sender.as } : {}) } },
     after: async (result) => {

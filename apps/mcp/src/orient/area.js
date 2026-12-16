@@ -28,6 +28,7 @@ import { areaContextSections } from "./areaContext.js";
 import { authorityPreview } from "./authorityPreview.js";
 import { botMailRulesText } from "./botMailRules.js";
 import { seatNames } from "../tools/notes/personSeat.js";
+import { botsNamed, orgGuideSection } from "./orgGuide.js";
 
 const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
 
@@ -276,11 +277,15 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
  * `orient { for: "@seyi" }`: every area the person (or bot) owns or is the
  * delegate of, with its modes, metric and rules.
  */
-export async function holderAnswer(store, scope, rules, overrides, rawHolder) {
+export async function holderAnswer(store, scope, rules, overrides, rawHolder, { since = null } = {}) {
   const holder = String(rawHolder ?? "").trim();
   if (!holder || holder.length > 80) return toolError('invalid: for must be the person or bot an area names as its owner, e.g. "@seyi"');
   const entries = await visibleEntries(store, scope, rules, overrides);
   if (entries === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
+  // A bot's place in the published org chart and the house rules, read now (`orgGuide.js`); "" with no chart.
+  const org = isPerson(holder)
+    ? ""
+    : await orgGuideSection(store, { bots: await botsNamed(store, holder), who: holder, entries, since, scope, sees: (path) => isVisibleTextFile(path, scope, rules, overrides) });
   const jobs = await factJobs(store);
   const areasRoot = jobs?.jobs?.areas ?? "areas";
   const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md"));
@@ -304,8 +309,11 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder) {
   const parts = [`# Areas ${holder} holds`];
   if (held.length === 0) {
     parts.push(`No area this connection can see names ${holder} as its owner or delegate. An area's owner and delegate are the \`owner:\` and \`delegate:\` lines of its about.md in \`${areasRoot}/\`.`);
+    if (org) parts.push(org);
     return toolText(parts.join("\n\n"));
   }
+  // Its place in the organization first: what changed and the positions it holds outrank any one area.
+  if (org) parts.push(org);
   // Each area's open asks and longest wait, from its mail threads (`mailThreads.js`): the org view.
   const mailByArea = await areaMailSummaries(store, held.slice(0, HOLDER_AREAS_SHOWN).map(({ area }) => area));
   for (const { area, seat, role } of held.slice(0, HOLDER_AREAS_SHOWN)) {

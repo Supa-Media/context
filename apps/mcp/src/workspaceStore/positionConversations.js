@@ -117,11 +117,13 @@ function held(current, seat, hold) {
  *   assistant role mail was routed to while the person has none: "quill for @lee, under mail".
  * A position held back on today's route (`hold`) is answered only by its holder.
  */
-export function actsAs(current, by, as, { now = Date.now(), hold = [] } = {}) {
+export function actsAs(current, by, as, { now = Date.now(), hold = [], human = false } = {}) {
   const seat = seatOf(current.seats, as);
   if (!seat || typeof by !== "string" || by === "") return null;
-  if (seat.actor && seat.actor === by) return { seat, via: "holder", signer: `${by} for ${seat.id}` };
-  if (seat.kind === "bot" || !seat.actor || held(current, seat, hold)) return null;
+  // `by` is a bot's mail name, or with `human` the person's account id: a person acts only as a position they hold, and
+  // a bot never as a person's, even one whose account id reads like its name.
+  if (seat.actor && seat.actor === by && (seat.kind === "human") === human) return { seat, via: "holder", signer: `${by} for ${seat.id}` };
+  if (human || seat.kind === "bot" || !seat.actor || held(current, seat, hold)) return null;
   const positions = current.seats.map((s) => ({ ...s, parent: s.parent ?? null, areas: s.areas ?? [] }));
   const own = assistantWithPower(positions, current.links, seat.id, "mail", now);
   const handler = own ? own.actor : deliveryOf(current, seat.id, now, { hold })?.handler;
@@ -158,9 +160,9 @@ function openRows(sql, bots, current, seat, routing) {
  * The open asks position `as` works now, oldest first, for `by` acting as it: `{ok: true, items}`, or `{ok: false,
  * error: "access"}` when `by` cannot act as `as`. `routing` is `orgRouting(env, slug)`: false, or `{hold}`.
  */
-export function positionInbox(sql, bots, { as, by, now = Date.now(), routing = false }) {
+export function positionInbox(sql, bots, { as, by, now = Date.now(), routing = false, human = false }) {
   const current = chart(sql);
-  const acting = actsAs(current, by, as, { now, hold: routing ? routing.hold : [] });
+  const acting = actsAs(current, by, as, { now, hold: routing ? routing.hold : [], human });
   if (!acting) return { ok: false, error: "access" };
   return { ok: true, position: acting.seat.id, items: openRows(sql, bots, current, acting.seat, routing) };
 }
@@ -169,8 +171,8 @@ export function positionInbox(sql, bots, { as, by, now = Date.now(), routing = f
  * The open asks from position `to` that `as` works: what a reply with no reference may have meant to answer. The
  * caller is shown them and picks one by reference; none is settled.
  */
-export function candidatesFrom(sql, bots, { as, by, to, now = Date.now(), routing = false }) {
-  const inbox = positionInbox(sql, bots, { as, by, now, routing });
+export function candidatesFrom(sql, bots, { as, by, to, now = Date.now(), routing = false, human = false }) {
+  const inbox = positionInbox(sql, bots, { as, by, now, routing, human });
   if (!inbox.ok) return inbox;
   const current = chart(sql);
   const other = seatOf(current.seats, to)?.id ?? null;
@@ -182,10 +184,10 @@ export function candidatesFrom(sql, bots, { as, by, to, now = Date.now(), routin
  * thread, position, signer}`; `{ok: true, repeat: true, receipt, …}` when `by` already answered it (a retry); or
  * `{ok: false, error}` with "access" (cannot act as `as`) or "stale" (no such ask, not one `as` works, or answered).
  */
-export function answerable(sql, bots, { ref, as, by, now = Date.now(), routing = false }) {
+export function answerable(sql, bots, { ref, as, by, now = Date.now(), routing = false, human = false }) {
   prepare(sql);
   const current = chart(sql);
-  const acting = actsAs(current, by, as, { now, hold: routing ? routing.hold : [] });
+  const acting = actsAs(current, by, as, { now, hold: routing ? routing.hold : [], human });
   if (!acting) return { ok: false, error: "access" };
   const stale = { ok: false, error: "stale" };
   if (typeof ref !== "string" || !REF.test(ref)) return stale;
@@ -257,9 +259,12 @@ export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates
  * any other. `pathOf(noteId)` is the note's live path. Names, ids and paths only.
  */
 export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = false, now = Date.now() }) {
+  // A person sends as their own account only: the reader's account, which the gateway resolved, never a name it passed.
+  const human = fields.human === true;
+  if (human && (fields.audience !== "member" || typeof fields.userId !== "string" || fields.userId === "" || fields.by !== fields.userId)) return { ok: false, error: "access" };
   const by = typeof fields.by === "string" ? fields.by : "";
   const action = fields.action;
-  const opts = { now, routing };
+  const opts = { now, routing, human };
   const withPath = (item) => {
     const path = pathOf(item.noteId);
     return path && sees(path) ? { ref: item.ref, path, thread: item.thread, position: item.position, from: item.from, fromPosition: item.fromPosition ?? null, at: item.at } : null;
@@ -269,11 +274,11 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     const hold = routing ? routing.hold : [];
     let as = typeof fields.as === "string" && fields.as !== "" ? fields.as : null;
     if (as === null) {
-      const mine = current.seats.filter((s) => actsAs(current, by, s.id, { now, hold }));
+      const mine = current.seats.filter((s) => actsAs(current, by, s.id, { now, hold, human }));
       if (mine.length !== 1) return { ok: false, error: mine.length ? "which" : "access", positions: mine.map((s) => s.id) };
       as = mine[0].id;
     }
-    const acting = actsAs(current, by, as, { now, hold });
+    const acting = actsAs(current, by, as, { now, hold, human });
     if (!acting) return { ok: false, error: "access" };
     const to = typeof fields.to === "string" ? (seatOf(current.seats, fields.to)?.id ?? null) : null;
     return { ok: true, position: acting.seat.id, to, signer: acting.signer };
@@ -300,7 +305,7 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     if (action === "answerable") return found;
     // An ack by reference: the ask is picked up, not answered (`startRef`).
     if (action === "start") return startRef(sql, { ref: fields.ref, by, at: now }) ? { ...found, working: true } : { ok: false, error: "stale" };
-    const acting = actsAs(chart(sql), by, fields.as, { now, hold: routing ? routing.hold : [] });
+    const acting = actsAs(chart(sql), by, fields.as, { now, hold: routing ? routing.hold : [], human });
     const done = settleRef(sql, { ref: fields.ref, by, at: now, signer: check.signer, acting });
     return done?.receipt ? { ...found, receipt: done.receipt } : { ok: false, error: "stale" };
   }
