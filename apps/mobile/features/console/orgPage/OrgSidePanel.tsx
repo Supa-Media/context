@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { layout, radii, space } from "../../design/tokens";
 import { officeArt } from "../../design/tokens/officeColors";
@@ -15,19 +14,18 @@ import { defaultActorName, SeatSettingsView } from "../settings/organization/Sea
 import { resolveSelection } from "../settings/organization/seatSettings";
 import { useSeatSettings, type SeatReads, type SeatSettingsIO } from "../settings/organization/useSeatSettings";
 import type { ConsoleContext } from "../types";
+import { BotPanelSeatsProvider } from "../files/folderPage/areas/botPanelSeats";
 import { OrgBotPanel } from "./OrgBotPanel";
 import { BotState, OrgPersonPanel } from "./OrgPersonPanel";
 import { botFolderOf, knownHolder, type KnownHolder } from "./orgPanelFacts";
-
-type Tab = "bot" | "seats";
 
 /**
  * The office's side panel (Dev2's side panel mock, Dec 16, 2026): press a bot or a person in the office, or a seat on
  * the chart, and this opens beside the page without leaving it.
  *
- * - **A bot** is the Bots page's own panel (`OrgBotPanel`): its logo, status, spend, Activity, Mail and Setup, where its
- *   harness, model, backup and run settings are ("use the same panel as the bots page"). A Seats tab beside it holds its
- *   seats and assistant powers (`SeatSettingsView`).
+ * - **A bot** is the Bots page's own panel (`OrgBotPanel`): its card, status, spend, Activity, Mail, Seats and
+ *   Setup, where its harness, model, backup and run settings are ("use the same panel as the bots page"). Its Seats tab
+ *   is the seats and assistant powers editor (`SeatSettingsView`), handed in through `botPanelSeats`.
  * - **A person** gets a card: their figure, `@handle`, seats, what their seats owe, and who assists them, then their
  *   seats and powers.
  *
@@ -73,7 +71,6 @@ export function OrgSidePanelView({
   io,
 }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
   const styles = useThemedStyles(makeStyles);
-  const [tab, setTab] = useState<Tab>("bot");
   const positions = io.data?.chart.positions ?? [];
   const known = useMemo(() => knownHolder(snapshot, people, selection), [snapshot, people, selection]);
   const resolved = resolveSelection(positions, selection);
@@ -130,28 +127,9 @@ export function OrgSidePanelView({
   return (
     <View style={fill ? styles.fill : styles.panel} testID="org-side-panel">
       {botPanel ? (
-        <>
-          <View style={styles.tabs}>
-            <ViewSwitch<Tab>
-              options={[
-                { value: "bot", label: "Bot" },
-                { value: "seats", label: "Seats and powers" },
-              ]}
-              value={tab}
-              onChange={setTab}
-              label="Show"
-              testID="org-panel-tab"
-            />
-          </View>
-          {tab === "bot" ? (
-            <OrgBotPanel host={host} folder={botFolder} onSelect={onSelect} onClose={onClose} />
-          ) : (
-            <>
-              {head}
-              {seats}
-            </>
-          )}
-        </>
+        <BotPanelSeatsProvider value={seats}>
+          <OrgBotPanel host={host} folder={botFolder} onSelect={onSelect} onClose={onClose} />
+        </BotPanelSeatsProvider>
       ) : person ? (
         <OrgPersonPanel
           known={known}
@@ -199,7 +177,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { width: layout.asideWidth + space.x8, alignSelf: "stretch", borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
     fill: { flex: 1, alignSelf: "stretch" },
-    tabs: { paddingHorizontal: space.x4, paddingTop: space.x3 },
     head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, padding: space.x4 },
     // A person's head scrolls with their panel, inside its padding.
     headInBody: { padding: 0 },

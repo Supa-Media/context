@@ -8,7 +8,6 @@ import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { layout, radii, space } from "../../design/tokens";
 import { botCounts, bottleneckLine, castBottleneck, castOffice, mailPairs, rateFigure, seatsWaiting, type CastMember } from "./officeCast";
-import { officeArt } from "../../design/tokens/officeColors";
 import { OfficeFloor } from "./OfficeFloor";
 import type { OfficeSelection, OrgLiveSnapshot } from "./officeModel";
 
@@ -312,10 +311,10 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.surface2,
     },
     floorNarrow: { maxWidth: undefined },
-    // Over the floor's empty corners, on the art's own paper so they read as part of the room.
+    // Over the floor's empty corners, on the page's own surface so their words read in both schemes.
     over: {
       position: "absolute",
-      backgroundColor: officeArt.bubble,
+      backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.line,
       borderRadius: radii.card,

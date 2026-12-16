@@ -1,3 +1,4 @@
+import { space } from "../../design/tokens";
 import { View } from "react-native";
 import { FolderPage } from "../files/folderPage/FolderPage";
 import { botsFolder } from "../files/folderPage/areas/seat";
@@ -18,7 +19,7 @@ const NO_ROWS: readonly FileEntry[] = [];
 export function OrgBotPanel({ host, folder, onSelect, onClose }: { host: FolderPageHost; folder: string; onSelect: (path: string) => void; onClose: () => void }) {
   const home = botsFolder(areasFolderNow());
   return (
-    <View style={{ flex: 1, minHeight: 0 }} testID="org-bot-panel">
+    <View style={{ flex: 1, minHeight: 0, padding: space.x4 }} testID="org-bot-panel">
       <FolderPage
         folder={folder}
         rows={NO_ROWS}
