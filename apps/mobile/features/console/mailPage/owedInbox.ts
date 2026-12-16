@@ -8,6 +8,7 @@
  * names, times and counts (`apps/mcp/src/workspaceStore/owedList.js`). Never a message's words, never an account id.
  */
 
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { docTitle } from "./commentInbox";
 
 export type OwedSource = "mail" | "comment" | "review";
@@ -94,7 +95,7 @@ export function owedFrom(body: unknown): Owed | null {
 export const owedCount = (owed: Owed | null): number => owed?.counts.yours.open ?? 0;
 
 const words = (slug: string) => {
-  const said = slug.replace(/\.md$/i, "").replace(/[-_]+/g, " ").trim();
+  const said = withoutTextExtension(slug).replace(/[-_]+/g, " ").trim();
   return said.charAt(0).toUpperCase() + said.slice(1);
 };
 

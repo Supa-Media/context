@@ -33,7 +33,7 @@ export function owedInboxAsk(): OwedAsk {
     }
     const { yours, team } = items(now);
     const mine = yours.map((item) => (claimed.has(item.id) ? { ...item, state: "working", startedBy: "you", startedAt: now, mayClaim: false } : item));
-    const tally = (list: typeof mine) => ({
+    const tally = (list: readonly { state: string; overdue: boolean }[]) => ({
       open: list.length,
       working: list.filter((item) => item.state === "working").length,
       waiting: list.filter((item) => item.state !== "working").length,
