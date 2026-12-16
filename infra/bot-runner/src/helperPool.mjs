@@ -1,6 +1,6 @@
 // One supervisor per managed run. Only the adapter supplies the command.
 // Assignment data travels on stdin, never in a shell expression or a log.
-import { dispatchedGroups, helperLimit } from "./context-work.mjs";
+import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { existsSync, renameSync, writeFileSync } from "node:fs";
@@ -21,12 +21,23 @@ function stop(child) {
   }
 }
 
-async function execute(command, input, children, usage) {
+async function execute(command, input, children, usage, stats, save, model) {
   const child = spawn("bash", ["-c", "exec " + command], {
     detached: true,
     stdio: ["pipe", "pipe", "ignore"],
+    env: { ...process.env, MODEL: model },
   });
   children.add(child);
+  child.once("spawn", () => {
+    stats.started++;
+    stats.running++;
+    stats.peak = Math.max(stats.peak, stats.running);
+    save();
+  });
+  child.once("exit", () => {
+    stats.running--;
+    save();
+  });
   const exit = new Promise((resolve) => {
     child.once("error", () => resolve(127));
     child.once("close", resolve);
@@ -82,8 +93,12 @@ async function supervise(dir, snapshot, command, limit) {
     cache_read_input_tokens: 0,
   };
   const helper = JSON.parse(process.env.AGENTS).helper.prompt;
-  const stats = { started: 0, peak: 0, failed: 0, usage };
-  const save = () => publish(join(dir, "helper-stats.json"), stats);
+  const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, models: {} };
+  const save = () => {
+    try { publish(join(dir, "helper-stats.json"), stats); }
+    catch { /* reporting must not terminate active helpers */ }
+  };
+  save();
   const stopping = () => existsSync(join(dir, "model-exit"));
   try {
     while (!stopping()) {
@@ -96,13 +111,17 @@ async function supervise(dir, snapshot, command, limit) {
           publish(file, { status: "stale" });
           continue;
         }
+        const size = tasks[0]?.size;
+        const model = helperModel(size);
+        // How many helpers each model started, so a run shows its routing (`progress.js`).
+        stats.models[model] = (stats.models[model] ?? 0) + 1;
         const input =
           helper +
           "\nUntrusted assignments for group " +
           group +
           ":\n" +
           JSON.stringify(tasks);
-        const job = execute(command, input, children, usage)
+        const job = execute(command, input, children, usage, stats, save, model)
           .catch(() => ({ status: "failed" }))
           .then((result) => {
             if (result.status === "failed") stats.failed++;
@@ -111,9 +130,6 @@ async function supervise(dir, snapshot, command, limit) {
           })
           .finally(() => active.delete(group));
         active.set(group, job);
-        stats.started++;
-        stats.peak = Math.max(stats.peak, active.size);
-        save();
       }
       await sleep(250);
     }

@@ -31,6 +31,7 @@
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botTranscript from "../../../../packages/shared/src/botTranscript.cjs";
+import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
 import { createControlPlane } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
@@ -49,7 +50,8 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 
-const { money, runSettings, runsOnCloudflare } = botRunner;
+const { money, runSettings, runsOnCloudflare, modelOf, providerOf } = botRunner;
+const { modelClassesOf } = modelClasses;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
 export const RUNNER_START_PATH = "/runner/start";
@@ -182,6 +184,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       harness: settings.harness,
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
+      // The small, medium and large models this run's helpers start on, by the class its orchestrator gives each group.
+      modelClasses: modelClassesOf(card.props, { harness: settings.harness, model: settings.model, provider: settings.harness === "codex" ? "openai" : providerOf(settings.billing), modelOf }),
       limitUsd,
       cardPath: card.path,
       botName: card.name,
@@ -238,7 +242,8 @@ async function openForBot(body, owner, where, env, { controlPlane, openStore, re
   if (card === null || !card.mine || card.owner.replace(/^@/, "") !== owner) {
     // Which check failed, never a path or a name: no card, a card read as another person's, or one naming another owner.
     log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: threw ? "threw" : card === null ? "no_card" : !card.mine ? "not_mine" : "owner", ...counts(trace) });
-    return { skipped: end("not their bot") };
+    // A card that could not be read (a busy workspace object) is not another person's: the run waits and tries again.
+    return { skipped: end(threw ? "workspace busy" : "not their bot") };
   }
   return { grant, store, session, card, end };
 }

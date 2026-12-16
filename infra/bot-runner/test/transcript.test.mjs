@@ -130,3 +130,12 @@ test("a screenshot command never leaves its one-time ticket in a transcript", ()
   assert.match(JSON.stringify(events), /redacted/);
   assert.ok(!JSON.stringify(events).includes(value));
 });
+
+test("a quiet transcript reports measured overlap and distinguishes a pool failure from model or inbox failure", async () => {
+  const {transcriptMarkdown}=await import("../../../packages/shared/src/botTranscript.cjs");
+  const text=transcriptMarkdown({startedAt:1,endedAt:2,exit:75,diagnostics:{modelExit:0,poolFailed:true,
+    helpers:{limit:10,running:0,peak:7,started:13,failed:1,details:"private details"}}});
+  assert.match(text,/7 of 10 running together/);
+  assert.match(text,/helper supervisor/);
+  assert.doesNotMatch(text,/private details|model run failed|Inbox check/);
+});

@@ -29,6 +29,7 @@ import presence from "../../../../packages/shared/src/botPresence.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import * as obligationRows from "./obligations.js";
 import { seatOf } from "./positionMail.js";
+import { blockerOf } from "./askBlockers.js";
 import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
 
@@ -49,7 +50,7 @@ export const MAX_REPLAY_EVENTS = 5000;
 export const ORG_LIVE_OP = "ws.org.live";
 /** The live office counts obligations cleared this far back (`closed7d`). */
 export const CLOSED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const empty = () => ({ open: 0, working: 0, waiting: 0, overdue: 0, closed7d: 0 });
+const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0, closed7d: 0 });
 /** A bot's own acts that count as activity (`botEvents.js`); its check-ins do not. */
 const ACTIVITY_EVENTS = ["read", "answered", "closed"];
 
@@ -132,7 +133,9 @@ export function orgLive(sql, { sees, pathOf, cards, inbox = null, now }) {
       if (position === null) continue;
       const counts = owed.get(position) ?? empty();
       counts.open += 1;
-      if (workingOf(row, now)) counts.working += 1;
+      // Blocked on someone else (`askBlockers.js`), newer than any claim: neither worked on nor waiting on this seat.
+      if (blockerOf(row, now) !== null && Number(row.blocked_at) >= Number(row.worked_at ?? 0)) counts.blocked += 1;
+      else if (workingOf(row, now)) counts.working += 1;
       else counts.waiting += 1;
       if (finite(row.due_at) !== null && Number(row.due_at) < now) counts.overdue += 1;
       owed.set(position, counts);

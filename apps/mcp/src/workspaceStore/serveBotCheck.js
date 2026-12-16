@@ -48,6 +48,9 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   } catch {
     // A sweep never fails a check-in.
   }
+  // The bot records a blocker on one of its asks, named by the work key the gateway resolved (`askBlockers.js`).
+  const block = fields.work === true && fields.block && typeof fields.block === "object" ? fields.block : null;
+  const blocked = block === null ? null : inbox.block(bot, { workKey: block.workKey, on: block.on, until: Number(block.until) }, now()) === true;
   const queued = inbox.check(bot, sees, undefined, fields.work === true);
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   const items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
@@ -69,5 +72,5 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
     // A project list never fails a check-in; the failure is a code, never a path.
     console.log(JSON.stringify({ event: "owned_projects_failed", reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
   }
-  return { served: true, previousAt, items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  return { served: true, previousAt, ...(blocked !== null ? { blocked } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }

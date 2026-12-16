@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { resultCommand, runCommand, mcpConfigOf, leftoverCommand, itemsOf } from "../src/scripts.js";
 
-for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"]) {
+for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined", "poolFailed"]) {
   test("managed bot launch with " + scenario + " work", { skip: process.platform !== "linux" }, async (t) => {
     const base = mkdtempSync(join(tmpdir(), "check-fleet-"));
     const dir = join(base, "run");
@@ -50,7 +50,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
         .replaceAll("/home/bot/work", base)
         .replaceAll("/usr/local/lib/helperPool.mjs", base + "/helperPool.mjs")
         .replaceAll("/usr/local/lib/context-work.mjs", base + "/context-work.mjs");
-    writeFileSync(join(base, "helperPool.mjs"), local(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
+    writeFileSync(join(base, "helperPool.mjs"), scenario === "poolFailed" ? "process.exit(1)" : local(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
     writeFileSync(join(base, "context-work.mjs"), local(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
     writeFileSync(
       join(base, "claude"),
@@ -69,9 +69,13 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
     const shell = (command) => execFileSync("bash", ["-c", local(command[2])], { env, stdio: ["ignore", "pipe", "ignore"] }).toString();
     shell(runCommand());
     for (let i = 0; i < 300 && !existsSync(dir + "/exit"); i++) await wait(50);
-    assert.equal(readFileSync(dir + "/exit", "utf8").trim(), scenario === "failed" ? "75" : scenario === "combined" ? "1" : "0");
+    assert.equal(readFileSync(dir + "/exit", "utf8").trim(), ["failed","poolFailed"].includes(scenario) ? "75" : scenario === "combined" ? "1" : "0");
     const details = JSON.parse(shell(resultCommand()));
-    if (scenario === "combined") {
+    if (scenario === "poolFailed") {
+      assert.equal(details.modelExit, 0);
+      assert.equal(details.poolFailed, true);
+      assert.equal(details.inboxStage, undefined);
+    } else if (scenario === "combined") {
       assert.equal(details.modelExit, 1);
       assert.equal(details.inboxStage, "end");
       assert.equal(details.inboxCode, "http-503");
@@ -81,10 +85,10 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
     } else {
       assert.equal(details.inboxStage, undefined);
     }
-    assert.equal(existsSync(dir + "/model-started"), ["complete", "skipped", "combined"].includes(scenario));
+    assert.equal(existsSync(dir + "/model-started"), ["complete", "skipped", "combined", "poolFailed"].includes(scenario));
     assert.equal(
       itemsOf(shell(leftoverCommand())).some((item) => item.type === "continuation"),
-      ["failed", "skipped", "combined"].includes(scenario),
+      ["failed", "skipped", "combined", "poolFailed"].includes(scenario),
     );
   });
 }

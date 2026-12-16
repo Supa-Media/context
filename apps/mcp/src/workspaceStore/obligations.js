@@ -22,6 +22,8 @@
  * position ids, names, note ids, thread keys and times. Never a message's words.
  */
 
+import { addBlockerColumns, reopenSet } from "./askBlockers.js";
+
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_obligations (id TEXT PRIMARY KEY, source TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, position TEXT, owed_by TEXT NOT NULL, handled_by TEXT NOT NULL, power TEXT, via TEXT, opened_at INTEGER NOT NULL, due_at INTEGER, receipt TEXT)",
   "CREATE INDEX IF NOT EXISTS ws_obligations_thread ON ws_obligations (source, note_id, thread)",
@@ -75,6 +77,8 @@ export function obligations(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((c) => c.name);
   for (const [column, type] of CLAIM_COLUMNS) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_obligations ADD COLUMN ${column} ${type}`);
+  // A blocker its debtor recorded (`askBlockers.js`): a newer ask reopens it, as it does a cleared obligation.
+  addBlockerColumns(sql, "ws_obligations");
   /** Set or refresh the claim on one open row: a lapsed claim starts again, a live one keeps its start. */
   const claim = (id, by, at) =>
     sql.exec(
@@ -98,7 +102,7 @@ export function obligations(sql) {
       if (held && (held.opened_at >= at || (held.receipt !== null && held.cleared_at >= at))) return id;
       if (held?.receipt) sql.exec("DELETE FROM ws_obligation_receipts WHERE id = ?", held.receipt);
       sql.exec(
-        "INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET position = excluded.position, handled_by = excluded.handled_by, power = excluded.power, via = excluded.via, opened_at = excluded.opened_at, due_at = excluded.due_at, started_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_at ELSE NULL END, started_by = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_by ELSE NULL END, worked_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.worked_at ELSE NULL END, receipt = NULL",
+        `INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET position = excluded.position, handled_by = excluded.handled_by, power = excluded.power, via = excluded.via, opened_at = excluded.opened_at, due_at = excluded.due_at, started_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_at ELSE NULL END, started_by = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_by ELSE NULL END, worked_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.worked_at ELSE NULL END, receipt = NULL, ${reopenSet("ws_obligations", "opened_at")}`,
         id, source, noteId, thread, position, owedBy, handledBy, power, via, at, due,
       );
       return id;

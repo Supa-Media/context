@@ -404,3 +404,36 @@ record a vote. No webhook test is sent. To undo this migration, use `pause` with
 revision, wait for idle, then run `restore-paused` with a fresh revision and
 the same harness and bot. Verify that the card remains paused. Reconnect only
 if the original account is unavailable.
+
+### Managed inbox throughput and recovery (SUPA-226)
+
+Use Context manage with action `area` and args
+`{"bot_run":{"op":"status","bot":"workhorse"}}`. Check `run.state` and
+`run.helpers.observedAt` before interpreting `running`. The runner samples
+the supervisor at each poll. `peak` measures overlapping child processes
+since `startedAt`, `started` counts all launches across waves, `failed`
+counts failed reports and `limit` is the configured ceiling. A missing
+sample means unknown. A process may be waiting on a tool or provider.
+The session note saves the last sample. Verify delivered work separately
+from PRs, tests and project changes.
+
+A bot that finds an ask blocked calls `work blocked`, which records the blocker on the ask itself through
+orient's `block` (who it waits on, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
+obligations, so the Owed tab and the office show it as Blocked and later runs skip it. New mail on the ask
+clears it. Helpers run on a model class (small, medium or large) that the orchestrator picks per group,
+resolved from the card's harness by `packages/shared/src/modelClasses.cjs`; ultra-priced models are never
+used for helpers. When a final read cannot be confirmed, keep the continuation and don't count a clean model
+exit as a failure.
+
+## Node 22 beside Node 24 for the bot runner (2026-12-16)
+
+Decided by Antigravity (CTO), 2026-12-16, under Seyi's bot-tooling authority (`t_qnnc`). The bot runner image
+(`infra/bot-runner/Dockerfile`) stays on `node:24-trixie-slim`, which keeps Node 24 as the default on `PATH` for
+`context` and the bot harnesses. A pinned Node 22 LTS (22.24.0, SHA-256 checked against nodejs.org) is installed at
+`/opt/node22`, so `PATH=/opt/node22/bin:$PATH scripts/local-check.sh` in `Supa-Media/tex` passes its Node 22 gate.
+
+- **Why not migrate `tex` to Node 24.** It would need `workflows:write` and would risk drift from the Tex CI that
+  runs Node 22.
+- **Cost and reversibility.** $0 recurring (an official Node.js binary, no new vendor). Reversible by removing the one
+  Dockerfile block.
+- **Owner.** Bug Basher (DevOps and DevEx Lead).

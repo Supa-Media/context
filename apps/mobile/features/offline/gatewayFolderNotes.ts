@@ -52,7 +52,7 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
 }
 
 /** A POST to the gateway with the console grant: refused once, re-minted once, never a loop. `null` for no answer. */
-async function postWithGrant(options: {
+export async function postWithGrant(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   body: string;

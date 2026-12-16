@@ -682,3 +682,13 @@ test("migration holds old mail, checks webhooks without waking and restores the 
   await ask({op:"restore-paused",revision:status.revision});
   assert.equal(await (await store.get(path)).text(),original);
 });
+
+test("status carries observed parallel helper counts without container text", async () => {
+  const counts = {limit:10,running:5,peak:9,started:18,failed:1,startedAt:100,observedAt:130};
+  const read = async helpers => {
+    const {call} = await world({runner:{"/status":{state:"running",helpers}}});
+    return answer(await call({op:"status",bot:"ledger"})).run;
+  };
+  assert.deepEqual((await read({...counts, report:"private"})).helpers,counts);
+  assert.equal((await read({...counts, peak:11})).helpers,undefined);
+});

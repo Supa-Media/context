@@ -58,6 +58,8 @@ test("a run starts with placeholders in its environment and the credential and p
   assert.equal(answer.run.model, "claude-sonnet-5-5");
   assert.equal(answer.run.limitUsd, 10);
   assert.equal(answer.run.helperLimit, 6);
+  // Helpers start on the harness's small, medium and large models, by the class the orchestrator gives each group.
+  assert.deepEqual(answer.run.modelClasses, { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
   assert.deepEqual(answer.run.env, { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER, CONTEXT_TOKEN: INJECTED_PLACEHOLDER });
   assert.deepEqual(answer.run.secrets, [
@@ -149,6 +151,22 @@ for (const [name, setup, reason] of [
     assert.equal(calls.ended, 1);
   });
 }
+
+test("a card that could not be read (a busy workspace) waits and tries again, never reads as another person's", async () => {
+  const { calls, deps } = harness();
+  deps.findCard = async () => {
+    throw Error("workspace busy");
+  };
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, "workspace busy");
+  assert.equal(calls.ended, 1);
+});
+
+test("a card naming an ultra model for a class never starts a helper on it", async () => {
+  const { deps } = harness({ card: { path: "bots/nora/ledger/about.md", props: { ...CLOUD, model_large: "claude-fable-5-2", model_small: "claude-sonnet-5-5" }, name: "Ledger", owner: "@nora", mine: true } });
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.deepEqual(answer.run.modelClasses, { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+});
 
 test("no grant from the control plane starts nothing", async () => {
   const { deps } = harness({ grant: null });

@@ -161,6 +161,9 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health, workspac
 export function errorOf(exitCode, result) {
   if (exitCode === 124 || exitCode === 137) return "The run took over 45 minutes and was stopped.";
   if (result && typeof result === "object") {
+    if (result.poolFailed && !result.modelExit) return "The helper supervisor stopped. Unfinished work will be checked again.";
+    if (exitCode !== 0 && result.inboxStage && !result.modelExit) return result.inboxStage === "start"
+      ? "Context could not read the initial inbox." : "The final inbox check failed. Unconfirmed work is queued for recovery.";
     if (result.codexFailure) return codexFailureWords(result.codexFailure);
     if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
     if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";

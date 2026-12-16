@@ -18,6 +18,7 @@
  */
 
 import { compareKeys } from "../tree/served.js";
+import { effectiveVisibility, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { folderPathOf, folderVisibleAtScope } from "./listing.js";
 
 /** Entries one answer carries: the tree's own page (`GATEWAY_PAGE_ENTRIES`). */
@@ -106,3 +107,80 @@ export function childrenPage(rows, fields, judge) {
   }
   return { served: true, folders };
 }
+
+/** Entries one tree page carries: the gateway's own page, so most workspaces walk in one call. */
+export const TREE_PAGE_ENTRIES = 10_000;
+
+const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+
+/**
+ * `ws.rows.tree`: one page of the whole tree for the app's file panel, the shape the control plane's `syncManifest`
+ * answers from these same rows (`apps/convex/functions/lib/fileOps/syncManifest.ts`), without the control plane on
+ * the way (@supa, 2026-12-16: every browser tab walked the tree through Convex, a thousand rows a call).
+ *
+ * Each entry carries what the tree draws (`visibility`, `inherited`, `exception`, `readOnly`, as `listing.js`
+ * describes a file), and `folders` names every folder the walk passed that `folderVisibleAtScope` would draw for this
+ * reader, the root first: derived from **every** key in the page's range, hidden ones included, exactly as
+ * `syncManifest` derives it, so a folder whose visible notes are deeper is still drawn and no folder a listing would
+ * hide is named. Only the folder test's answer leaves here, never a hidden key.
+ *
+ * `privacy.md` is the rules the tree holds, never an entry (non-negotiable 3), as the control plane drops it.
+ * `apps/convex/__tests__/workspaceObjectManifest.test.ts` runs this and `syncManifest` over one fixture.
+ *
+ * @param {ReturnType<import("./rows.js").workspaceRows>} rows
+ * @param {{cursor?: string, limit?: number}} fields
+ * @param {Parameters<typeof manifestPage>[2]} judge
+ */
+export function treePage(rows, fields, judge) {
+  const cursor = cursorOf(fields?.cursor);
+  if (!cursor.ok || judge.clearance === null || judge.parsed === null) return { served: false };
+  const { rules, overrides } = judge.parsed;
+  const limit = Math.max(1, Math.min(TREE_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : TREE_PAGE_ENTRIES));
+  const under = rows
+    .filesUnder("", cursor.value)
+    .filter((row) => cursor.value === null || compareKeys(row.path, cursor.value) > 0)
+    .sort((a, b) => compareKeys(a.path, b.path));
+
+  const entries = [];
+  let end = null;
+  for (const row of under) {
+    if (row.path === PRIVACY_KEY || !judge.sees(row)) continue;
+    if (entries.length >= limit) {
+      end = entries[entries.length - 1].path;
+      break;
+    }
+    const inherited = visibilityOf(row.path, rules);
+    const visibility = effectiveVisibility(row.path, rules, overrides);
+    entries.push({
+      path: row.path,
+      ...(typeof row.etag === "string" && row.etag !== "" ? { etag: row.etag } : {}),
+      ...(Number.isFinite(row.size) ? { size: row.size } : {}),
+      ...(Number.isFinite(row.uploaded) ? { updatedAt: row.uploaded } : {}),
+      ...(typeof row.noteId === "string" && row.noteId !== "" ? { noteId: row.noteId } : {}),
+      visibility,
+      inherited,
+      exception: visibility !== inherited,
+      readOnly: false,
+    });
+  }
+
+  // The folders of every key this page covers, up to its cursor (to the end on the last page), hidden keys included.
+  const folders = [{ path: "", visibility: visibilityOf("", rules) }];
+  const asked = new Set([""]);
+  for (const row of under) {
+    if (end !== null && compareKeys(row.path, end) > 0) break;
+    let at = parentOf(row.path);
+    while (at !== "" && !asked.has(at)) {
+      asked.add(at);
+      if (folderVisibleAtScope(at, judge.clearance, rules, overrides)) folders.push({ path: at, visibility: visibilityOf(at, rules) });
+      at = parentOf(at);
+    }
+  }
+  return { served: true, entries, folders, cursor: end, truncated: false, manifestUsable: true };
+}
+
+/**
+ * The object's listings by op, each judged as a read is (`serve.js`): the agent tools' listing, the name guards'
+ * one-level question (`tree/twins.js`), and the app's whole tree, served only once the notes live in the object.
+ */
+export const ROW_PAGES = { "ws.rows.manifest": manifestPage, "ws.rows.children": childrenPage, "ws.rows.tree": treePage };

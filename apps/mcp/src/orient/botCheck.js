@@ -317,6 +317,21 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     }
     // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
     const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    if (hold.block != null) {
+      // A blocker on one of its asks (`askBlockers.js`): the task it names, at the version it saw, is found in this
+      // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
+      const { id, version, on, until } = hold.block ?? {};
+      const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await taskItem(boundMail, answer.items, id, version) : null;
+      if (found === null || !Array.isArray(found.workKey)) return toolError("Stale: that task isn't in your work list at that version, or it carries its own blocker. Run overview again.");
+      let after = null;
+      try {
+        after = await store.objectBots.check(boundMail, { work, block: { workKey: found.workKey, on, until: Number(until) } });
+      } catch {
+        after = null;
+      }
+      if (after === null) return toolError("Work list unavailable. The blocker wasn't saved; try again.");
+      return workList(boundMail, after, { reviews, managed, blocked: after.blocked === true });
+    }
     return workList(boundMail, answer, { ...hold, reviews, managed });
   }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);

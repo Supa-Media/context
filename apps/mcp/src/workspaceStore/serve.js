@@ -20,7 +20,7 @@ import { isPersonCall, servePersonCall } from "./personServe.js";
 import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
-import { childrenPage, manifestPage } from "./manifest.js";
+import { ROW_PAGES } from "./manifest.js";
 import { trashListPage } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
 import { grepHere } from "./grepHere.js";
@@ -611,14 +611,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ROW_ASKS.has(fields.ask)) return Response.json({ served: false });
         return Response.json(store.facts.rows(fields));
       case "ws.rows.manifest":
-        return Response.json(await settledAnswer(store, () => manifestPage(rows, fields, judgeFor(rows, fields, store.members ?? null))));
+      case "ws.rows.children":
+      case "ws.rows.tree":
+        if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
       case "ws.trash.list":
         // The Trash page's list, from this object's own rows and movers (`trashList.js`): members only, as `listTrash` is.
         if (rows.home() !== HOMES.OBJECT || !store.sql || fields.audience !== "member") return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => trashListPage(store.sql, judgeFor(rows, fields, store.members ?? null))));
-      case "ws.rows.children":
-        // The name guards' one-level question (`tree/twins.js`), judged as the manifest is.
-        return Response.json(await settledAnswer(store, () => childrenPage(rows, fields, judgeFor(rows, fields, store.members ?? null))));
       case "ws.mark.open":
         if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
         return Response.json(store.marks.open(fields.token, fields.ttlMs));

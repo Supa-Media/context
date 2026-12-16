@@ -26,6 +26,8 @@ const item = (over: Partial<OwedItem> = {}): OwedItem => ({
   openedAt: NOW - 2 * H,
   dueAt: null,
   state: "waiting",
+  blockedOn: null,
+  blockedUntil: null,
   overdue: false,
   startedBy: null,
   mayClaim: true,
@@ -61,6 +63,7 @@ describe("the Owed tab", () => {
   test("your own claim reads You're on it; a bot's names the bot", () => {
     expect(owedStatus(item({ state: "working", startedBy: "you" }), NOW)).toEqual({ words: "You're on it", tone: "ok" });
     expect(owedStatus(item({ state: "working", startedBy: "muse" }), NOW).words).toBe("Muse is on it");
+    expect(owedStatus(item({ state: "blocked", blockedOn: "Release lead", blockedUntil: NOW + H }), NOW)).toEqual({ words: "Blocked on Release lead", tone: "blocked" });
   });
 
   test("an assistant acting for you says so, with its power", () => {
