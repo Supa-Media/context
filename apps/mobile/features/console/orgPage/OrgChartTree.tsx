@@ -137,7 +137,8 @@ const makeStyles = (colors: Colors) =>
     top: { alignItems: "center" },
     topPhone: { alignItems: "stretch" },
     topBox: { width: TOP },
-    columns: { flexDirection: "row", alignItems: "flex-start", gap: space.x4 },
+    // Centred under the top seat while they fit; past the edge the row scrolls from its start.
+    columns: { flexGrow: 1, flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: space.x4 },
     columnsPhone: { gap: space.x4 },
     column: { width: COLUMN, gap: space.x2 },
     columnPhone: { gap: space.x2 },

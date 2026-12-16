@@ -38,12 +38,12 @@ const seat = (id: string, title: string, parent: string | null, actor: string | 
 });
 
 const ORG: Position[] = [
-  seat("pos-1", "CEO", null, "@seyi"),
-  seat("pos-2", "Head of product", "pos-1", "@sayo"),
-  seat("pos-3", "Devops lead", "pos-1", "Antigravity", "bot"),
+  seat("pos-1", "CEO", null, "@nora"),
+  seat("pos-2", "Head of product", "pos-1", "@tess"),
+  seat("pos-3", "Devops lead", "pos-1", "Ledger", "bot"),
   seat("pos-4", "Design lead", "pos-2", null, "bot"),
-  seat("pos-5", "Designer", "pos-4", "Urkel", "bot"),
-  seat("pos-6", "Product lead", "pos-2", "Steve", "bot"),
+  seat("pos-5", "Designer", "pos-4", "Quill", "bot"),
+  seat("pos-6", "Product lead", "pos-2", "Scout", "bot"),
 ];
 
 describe("the address", () => {
@@ -113,7 +113,7 @@ describe("the tree", () => {
   test("an empty seat says so", () => {
     expect(holderOf(ORG[3])).toBeNull();
     expect(seatLabel(ORG[3])).toBe("Design lead, vacant");
-    expect(seatLabel(ORG[0])).toBe("CEO, held by @seyi");
+    expect(seatLabel(ORG[0])).toBe("CEO, held by @nora");
     expect(seatCounts(ORG)).toEqual({ seats: 6, vacant: 1 });
   });
 });
@@ -129,11 +129,11 @@ describe("the gateway's answer", () => {
   test("positions keep their ID, title, holder and manager, and junk rows are dropped", () => {
     const read = positionsFrom({
       version: 3,
-      chart: { positions: [{ id: "pos-1", title: "CEO", actor: "@seyi", parent: null, kind: "human", areas: ["company"] }, { title: "no id" }, 7] },
+      chart: { positions: [{ id: "pos-1", title: "CEO", actor: "@nora", parent: null, kind: "human", areas: ["company"] }, { title: "no id" }, 7] },
     });
     expect(read).toEqual({
       version: 3,
-      positions: [{ id: "pos-1", title: "CEO", actor: "@seyi", parent: null, kind: "human", areas: ["company"] }],
+      positions: [{ id: "pos-1", title: "CEO", actor: "@nora", parent: null, kind: "human", areas: ["company"] }],
     });
   });
 });
@@ -163,7 +163,7 @@ describe("the page", () => {
   test("draws every seat, says who holds it, and an empty seat says Vacant", () => {
     const p = page({ kind: "ready", positions: ORG, version: 1 });
     for (const position of ORG) expect(p.find(`org-seat-${position.id}`)).not.toBeNull();
-    expect(p.find("org-seat-pos-1")!.textContent).toContain("@seyi");
+    expect(p.find("org-seat-pos-1")!.textContent).toContain("@nora");
     expect(p.find("org-seat-pos-4-vacant")!.textContent).toBe("Vacant");
     expect(p.find("org-counts")!.textContent).toContain("6 seats, 1 vacant");
   });
