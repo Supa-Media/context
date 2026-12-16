@@ -10,6 +10,7 @@ export const authoritySchema = {
     area: word,
     decision: word,
     position: word,
+    seats: { type: "boolean" },
     outcome: { type: "string", enum: ["approve", "decline", "changes"] },
     topic: word,
     revision: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
