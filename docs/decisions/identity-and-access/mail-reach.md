@@ -12,7 +12,7 @@ the published chart in the workspace object and the policy note's front matter:
   any other position in the chart, except a position above its manager.
 - Skip-level up goes only with `mail.escalation: "<reason>"`. It is sent, and
   the sender's manager gets a copy in their position conversation
-  (`mail/direct`, standing thread "Escalation copies").
+  (`inbox/mail/direct`, standing thread "Escalation copies").
 - An assistant holding a person's `mail` power has that person's reach as well
   as its own ([assistant powers](./assistant-powers.md)).
 - People are never judged as senders. A recipient not in the chart, a line to

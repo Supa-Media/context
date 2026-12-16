@@ -5,7 +5,7 @@
  * Why: in SUPA-225 a bot answered an ask by opening a new thread in a second note, so the ask kept waiting while the
  * answer sat somewhere else. Two rules stop that here:
  *
- * - **One conversation per pair of positions.** Mail between two positions lives in `mail/direct/pos-A--pos-B.md`,
+ * - **One conversation per pair of positions.** Mail between two positions lives in `inbox/mail/direct/pos-A--pos-B.md`,
  *   the two numbers sorted numerically, so either side writes to the same note and a rename or a new holder changes
  *   nothing about where it is.
  * - **An ask is answered by its reference.** Every ask to a position gets an opaque reference (`r_…`), bound to the
@@ -21,13 +21,18 @@
  * position leaks. Kept here: references, ids, names and times; never a message's words.
  */
 import { actingLabel, assistantWithPower } from "../projects/assistantPowers.js";
+import { DIRECT_FOLDER } from "../mail/botPairs.js";
 import { obligations } from "./obligations.js";
 import { chart, deliveryOf, seatOf, visible } from "./positionMail.js";
 
-/** `mail/direct/pos-2--pos-10.md`: a conversation between two numbered positions. */
-const DIRECT = /^mail\/direct\/pos-([1-9]\d*)--pos-([1-9]\d*)\.md$/;
-/** The folder a position conversation lives in. */
-export const DIRECT_FOLDER = "mail/direct";
+/**
+ * The folder a position conversation lives in (Dev2, 2026-12-16: agent mail lives under the inbox, which is a team
+ * folder, so a person's own connection can write there; `mail/direct` was not). `mail/direct` is still accepted as the
+ * `path` of a `write mail` call (`tools/notes/mailPosition.js`), and lands here.
+ */
+export { DIRECT_FOLDER };
+/** `inbox/mail/direct/pos-2--pos-10.md`: a conversation between two numbered positions. */
+const DIRECT = /^inbox\/mail\/direct\/pos-([1-9]\d*)--pos-([1-9]\d*)\.md$/;
 /** A reference: `r_` and 20 lowercase letters or digits (100 bits). */
 export const REF = /^r_[a-z2-7]{20}$/;
 const MAX_HOPS = 16;

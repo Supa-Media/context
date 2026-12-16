@@ -97,7 +97,7 @@ test("assistants carry their person's reach; exceptions always allow; a reply to
 });
 
 // Through write mail: the policy note read live, the chart from the workspace object.
-const RULES = [{ prefix: "mail", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "policies", vis: "team" }];
+const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "policies", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@lee"\nreach: webhook\n---\n\n# ${holder}\n`;
 const policyNote = (enforced) =>
   `---\npolicy: mail_reach\ndefault: allow\nrefuse: [skip_level_up]\nescalation_requires: [reason]\nescalation_copies: own_manager\nassistants_inherit_reach: true\nhumans_unrestricted: true\nexceptions: []\nenforced: ${enforced}\n---\n\n# Who can mail whom\n`;
@@ -112,7 +112,7 @@ async function world(enforced = "true") {
   for (const [name, handle] of [["Atlas", "atlas"], ["Beacon", "beacon"], ["Wren", "wren"], ["Quill", "quill"]]) await base.put(`bots/lee/${handle}/about.md`, card(name, handle));
   await base.put("policies/company/mail.md", policyNote(enforced));
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "mail", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "policies", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "inbox", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "policies", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -147,25 +147,25 @@ const lines = async (text, path) => mail.parseMail((await text(path)) ?? "").eve
 test("write mail: a bot's skip-level line is refused before it is written, and names its manager", async () => {
   const { store, as, text } = await world();
   as("wren");
-  const refused = await send(store, "mail/direct", { text: "Can you approve the deploy?", to: "role:pos-2", kind: "ask", topic: "Deploy" });
+  const refused = await send(store, "inbox/mail/direct", { text: "Can you approve the deploy?", to: "role:pos-2", kind: "ask", topic: "Deploy" });
   assert.equal(refused.isError, true, said(refused));
   assert.match(said(refused), /refused: .*pos-2 is above your manager \(pos-3\).*role:pos-3/);
   // The conversation note may be made for the pair, but no line is written in it.
-  assert.equal((await lines(text, "mail/direct/pos-2--pos-4.md")).length, 0);
+  assert.equal((await lines(text, "inbox/mail/direct/pos-2--pos-4.md")).length, 0);
   // To its own manager it goes.
-  const ok = await send(store, "mail/direct", { text: "Can you approve the deploy?", to: "role:pos-3", kind: "ask", topic: "Deploy" });
+  const ok = await send(store, "inbox/mail/direct", { text: "Can you approve the deploy?", to: "role:pos-3", kind: "ask", topic: "Deploy" });
   assert.equal(ok.isError, undefined, said(ok));
-  assert.equal((await lines(text, "mail/direct/pos-3--pos-4.md")).length, 1);
+  assert.equal((await lines(text, "inbox/mail/direct/pos-3--pos-4.md")).length, 1);
 });
 
 test("write mail: an escalation with a reason goes, and the manager gets a copy in their conversation", async () => {
   const { store, as, text } = await world();
   as("wren");
-  const sent = await send(store, "mail/direct", { text: "Prod is down", to: "role:pos-2", kind: "ask", topic: "Prod down", escalation: "pos-3 has not answered in 2 hours" });
+  const sent = await send(store, "inbox/mail/direct", { text: "Prod is down", to: "role:pos-2", kind: "ask", topic: "Prod down", escalation: "pos-3 has not answered in 2 hours" });
   assert.equal(sent.isError, undefined, said(sent));
   assert.match(said(sent), /pos-3 \(your manager\) got a copy/);
-  assert.equal((await lines(text, "mail/direct/pos-2--pos-4.md")).length, 1);
-  const copy = await lines(text, "mail/direct/pos-3--pos-4.md");
+  assert.equal((await lines(text, "inbox/mail/direct/pos-2--pos-4.md")).length, 1);
+  const copy = await lines(text, "inbox/mail/direct/pos-3--pos-4.md");
   assert.equal(copy.length, 1);
   assert.match(copy[0].text, /escalated to pos-2 .*pos-3 has not answered/);
   assert.equal(copy[0].to, "role:pos-3");
@@ -174,10 +174,10 @@ test("write mail: an escalation with a reason goes, and the manager gets a copy 
 test("write mail: until enforced, a skip-level line is sent with a warning", async () => {
   const { store, as, text } = await world('"advisory until the gateway reads this note"');
   as("wren");
-  const sent = await send(store, "mail/direct", { text: "FYI", to: "role:pos-2", topic: "FYI" });
+  const sent = await send(store, "inbox/mail/direct", { text: "FYI", to: "role:pos-2", topic: "FYI" });
   assert.equal(sent.isError, undefined, said(sent));
   assert.match(said(sent), /would be refused once the mail policy is enforced/);
-  assert.equal((await lines(text, "mail/direct/pos-2--pos-4.md")).length, 1);
+  assert.equal((await lines(text, "inbox/mail/direct/pos-2--pos-4.md")).length, 1);
 });
 
 test("write mail: a named bot in a mail folder note is judged by its position too", async () => {

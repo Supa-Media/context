@@ -596,9 +596,9 @@ assistant, fails `apps/mcp/test/obligationFollowUps.test.mjs`.
 
 ## Position conversations, and an ask answered by its reference (SUPA-234, Dev2, 2026-12-16)
 
-Mail between two positions lives in one note, `mail/direct/pos-A--pos-B.md`, the numbers sorted numerically, so
+Mail between two positions lives in one note, `inbox/mail/direct/pos-A--pos-B.md`, the numbers sorted numerically, so
 either side writes to the same place and a rename or a new holder moves nothing. A bot writes there with `write mail`,
-`path: "mail/direct"` and `to: "role:<position>"` (`position` names the one it writes as when it works several); the
+`path: "inbox/mail/direct"` and `to: "role:<position>"` (`position` names the one it writes as when it works several); the
 note is made on its first line. A person's own connection, bound as no bot, writes there the same way as the position
 it holds (Dev2, 2026-12-16): the workspace object takes the account only from the reader, never from the tool's
 arguments, and a person never answers through the assistant or manager path a bot uses for a vacant seat. Only an `ask` is owed in a conversation; any other line there is an FYI that owes
