@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
+    text: "orient { for, check: true, work: true, block: { id, version, on, until } } parks a work task on who it waits on (until in ms, 24 hours at most). The blocker is kept on the ask itself, shows as Blocked in the Owed tab and the office, and clears when the ask changes.",
+  },
+  {
+    date: "2026-12-16",
     text:
       'manage area { unbind_bot: "<bot>" | true } takes a bot binding off this connection, so it is its own person again and owner steps work from it; ' +
       'manage area { run_routine: "<routine path>" } sends an area routine to its bot now, as the app\'s Run now. ' +
@@ -688,7 +692,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "a4bc596d";
+export const TOOL_SHAPE = "111504ae";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
