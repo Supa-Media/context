@@ -73,7 +73,7 @@ const made = new WeakMap();
 export function obligations(sql) {
   if (made.has(sql)) return made.get(sql);
   for (const statement of SCHEMA) sql.exec(statement);
-  const columns = all(sql.exec("PRAGMA table_info(ws_obligations)")).map((c) => c.name);
+  const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((c) => c.name);
   for (const [column, type] of CLAIM_COLUMNS) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_obligations ADD COLUMN ${column} ${type}`);
   /** Set or refresh the claim on one open row: a lapsed claim starts again, a live one keeps its start. */
   const claim = (id, by, at) =>
