@@ -181,6 +181,18 @@ test("a seat verified against its published pin is reached even when the rest of
   assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-12");
 });
 
+// Dev2's role:pos-12 again (2026-12-16, logged reason "card"): a tool call's store has no treeEntries, so the seat's
+// card was looked for only in the sender's own bots folder; Billy's is another person's (bots/<them>/billy).
+test("a seat held by another person's bot is found by its card wherever it is", async () => {
+  const { store, text } = await world({ "bots/bea/pip/about.md": "---\nholder: Pip\nkind: agent\nbot: grok\nmail_name: pip\nbelongs_to: \"@bea\"\n---\n\n# Pip\n" });
+  delete store.treeEntries;
+  store.mailPositionChart = async () => ({ version: 11, authorityStale: false, issues: [], deliverySeat: { id: "pos-12" },
+    chart: { positions: [{ id: "pos-12", aliases: ["growth-assistant"], kind: "bot", actor: "pip" }] } });
+  const sent = await send(store, PRODUCT_MAIL, "role:pos-12");
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-12");
+});
+
 test("new positions work without a code change and exact position IDs precede area aliases", async () => {
   for (const id of ["brand-new-seat", "product"]) {
     const { store, text } = await world();
