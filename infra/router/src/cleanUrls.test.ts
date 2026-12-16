@@ -40,11 +40,11 @@ describe("Clean URLs (SUPA-233 Option A) — flag OFF by default", () => {
       path: "/%40kingdomcity-nyc",
     });
 
-    const bareWorkspace = route(makeUrl("/seyi"));
+    const bareWorkspace = route(makeUrl("/ada"));
     expect(bareWorkspace).toEqual({
       kind: "proxy",
       upstream: "expo",
-      path: "/seyi",
+      path: "/ada",
     });
 
     const legacyNote = route(makeUrl("/note/@supa/1-projects/overview.md"));
@@ -122,7 +122,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
 
   describe("legacy 301 redirects with zero percent-encoding", () => {
     it.each([
-      // Seyi's exact examples
+      // Brief exact examples
       ["/console/%40supa?note=organization", `${ORIGIN}/console/supa/organization`],
       ["/console/@supa?slug=%40supa", `${ORIGIN}/console/supa`],
       ["/%40kingdomcity-nyc", `${ORIGIN}/kingdomcity-nyc`],
@@ -281,7 +281,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       vi.restoreAllMocks();
     });
 
-    it("returns 404 for unpublished workspace /seyi when CLEAN_URLS=on without falling through to editor", async () => {
+    it("returns 404 for unpublished workspace /ada when CLEAN_URLS=on without falling through to editor", async () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (reqUrl === "https://convex.example/site/preview") {
@@ -296,7 +296,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
         CLEAN_URLS: "on",
       };
 
-      const res = await worker.fetch(new Request(`${ORIGIN}/seyi`), env, ctx);
+      const res = await worker.fetch(new Request(`${ORIGIN}/ada`), env, ctx);
       expect(res.status).toBe(404);
       expect(res.headers.get("Cache-Control")).toBe("no-store");
       expect(await res.text()).toContain("Nothing here");

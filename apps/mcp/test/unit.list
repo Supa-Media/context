@@ -11,6 +11,7 @@ test/conversationsView.test.mjs
 test/historyRead.test.mjs
 test/groupSetupReach.test.mjs
 test/pathAddressLinks.test.mjs
+test/cleanUrls.test.mjs
 test/appOriginMetadata.test.mjs
 test/chaosLive.test.mjs
 test/chaosReport.test.mjs
