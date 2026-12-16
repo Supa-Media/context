@@ -1,0 +1,269 @@
+import { effectivePolicy } from "./decisionDelegation.js";
+import { organizationFiles } from "./organizationFiles.js";
+import { grantsForFiles } from "./authorityBinding.js";
+import { chartView, decisionId } from "./authorityReviews.js";
+import { sandboxGateOf } from "../labSandbox/policy.js";
+import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
+import { objectReader } from "../store/objectLookup.js";
+import { ensure, publishChart, readRecord, saveRecord } from "./authorityChart.js";
+import { readDecisionStep, requireDecisionAccess, decisionWriteback } from "./decisionWriteback.js";
+import { loadDecisionPolicy } from "./decisionPolicy.js";
+import { parsePolicy } from "./approvalPolicy.js";
+import { decisionRoute } from "./decisionRoute.js";
+import { prepareDecision } from "./prepareDecision.js";
+import { deliverResume } from "./deliverResume.js";
+
+function publishedSeat(stored, files, id) {
+  const pinned = stored?.record.mailSeats?.find(p => p.id === id);
+  return pinned && files.positions.some(p => p.id === id && p.kind === pinned.kind &&
+    p.actor === pinned.actor && p.path === pinned.path) ? pinned : null;
+}
+
+async function identify(session, store, action) {
+  const a = store.actor,
+    source = store.objectReading;
+  const write = action !== "chart" && action !== "read";
+  ensure(
+    store.env?.CONTEXT_AUTHORITY_PREVIEW === "on" &&
+      session.workspaceId &&
+      session.actorUserId &&
+      session.grantId &&
+      session.actorClientId &&
+      !session.labSandbox &&
+      !sandboxGateOf(store.env) &&
+      !session.setupRead &&
+      !session.texChatId &&
+      !session.helper &&
+      hasScope(session, SCOPE_READ) &&
+      (!write || hasScope(session, SCOPE_WRITE)) &&
+      source?.workspaceId === session.workspaceId &&
+      source.userId === session.actorUserId &&
+      a?.workspaceId === session.workspaceId &&
+      a.userId === session.actorUserId &&
+      a.clientId === session.actorClientId &&
+      a.grantId === session.grantId,
+  );
+  const reading = objectReader(source);
+  ensure(reading?.judged.audience === "member" && !reading.judged.setupRead);
+  const { client, judged: reader } = reading;
+  const auth = await client.mail.bound({ ...reader, grantId: session.grantId });
+  ensure(auth?.served === true && !auth.behind && Array.isArray(auth.bots));
+  // An ordinary connector acts for the signed-in account. A served
+  // binding takes precedence even if that account is a workspace owner.
+  const observer =
+    action === "chart" && !hasScope(session, SCOPE_WRITE) && !auth.bots.length && session.actorClientId !== "context_console";
+  const human = !observer && !auth.bots.length;
+  const actors = human ? [session.actorUserId] : auth.bots.map((b) => b.bot);
+  ensure(observer || (actors.length && actors.every((x) => typeof x === "string" && x.trim())));
+  return { client, reader, principal: { human, actors, observer } };
+}
+function present(id, { version, record }, guidance) {
+  const { proposal, route, delivery, ballots } = record;
+  const { project, step, area, decision } = proposal;
+  const { status, reason, nextHuman, eligible, approved } = route;
+  return {
+    id,
+    version,
+    owner: proposal.owner,
+    subject: proposal.subject,
+    evidence: proposal.evidence,
+    project,
+    step,
+    area,
+    decision,
+    status,
+    reason,
+    nextHuman,
+    eligible: eligible ?? [],
+    approved: approved ?? [],
+    delivery,
+    deadline: record.deadline,
+    ...(guidance && { guidance }),
+    feedback: ballots.filter((v) => v.reason).map(({ position, outcome, reason }) => ({ position, outcome, reason })),
+  };
+}
+async function openDecision(ctx, chart, stored) {
+  const { session, store, client, reader, args, principal, now } = ctx;
+  const { project, step, area, decision } = args;
+  const rule = chart.record.rules.find(
+    (r) => r.project === project && r.step === step && r.area === area && r.decision === decision,
+  );
+  ensure(rule && principal.actors.length === 1);
+  const { revision, owner, subject, evidence } = await readDecisionStep({ session, store, project, step, decision });
+  const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
+  const proposal = {
+    ...rule,
+    workspace: session.workspaceId,
+    revision,
+    owner,
+    subject,
+    evidence,
+    chartRevision: String(chart.version),
+    proposer: principal.actors[0],
+    openedAt: now,
+  };
+  const id = await decisionId(proposal);
+  const existing = await readRecord(client, id);
+  if (existing) return present(id, existing, guidance);
+  const route = decisionRoute({ ...withChart(proposal, chart), policyMarkdown, votes: [], now });
+  const deadline = now + parsePolicy(policyMarkdown).escalateAfterMs;
+  const record = {
+    proposal,
+    route,
+    deadline,
+    ballots: [],
+    delivery: "none",
+    evidence: "decision-" + crypto.randomUUID(),
+    nextAttemptAt: route.status === "pending" ? deadline : null,
+  };
+  await recheckGrant(ctx, stored, proposal);
+  return present(id, await saveRecord(client, id, 0, record, chart.version), guidance);
+}
+function withChart(proposal, chart) {
+  const { positions, links, authorizedHumans } = chart.record;
+  return { ...proposal, positions, links, authorizedHumans: authorizedHumans[proposal.area] };
+}
+async function recheckGrant(ctx, stored, proposal) {
+  ensure(!(await grantsForFiles(stored, await organizationFiles(ctx))).authorityStale);
+  await loadDecisionPolicy({ client: ctx.client, reader: ctx.reader, ...proposal });
+}
+
+async function checkDeliveryVersions(ctx, id, current, chart) {
+  const { client } = ctx;
+  const [latest, latestChart] = await Promise.all([readRecord(client, id), readRecord(client, "chart")]);
+  ensure(latest?.version === current.version && latestChart?.version === chart.version);
+  await recheckGrant(ctx, latestChart, current.record.proposal);
+}
+
+async function flush(ctx, id, current, chart, guidance) {
+  const { client, session, store, now } = ctx;
+  const { proposal, evidence } = current.record;
+  if (["pending", "queued"].includes(current.record.delivery)) {
+    await checkDeliveryVersions(ctx, id, current, chart);
+    const { resume } = await decisionWriteback({ store, session, proposal, evidence, id });
+    if (current.record.delivery === "pending" || !resume)
+      current = await saveRecord(
+        client,
+        id,
+        current.version,
+        { ...current.record, resume, delivery: resume ? "queued" : "held", nextAttemptAt: resume ? now + 60000 : null },
+        chart.version,
+      );
+  }
+  if (current.record.delivery === "queued") {
+    // A retry can outlive the chart read while it checks the lifecycle receipt.
+    await checkDeliveryVersions(ctx, id, current, chart);
+    const resume = { ...current.record.resume, project: proposal.project, step: proposal.step };
+    const receipt = await deliverResume({ store, session, resume, env: store.env });
+    current = await saveRecord(
+      client,
+      id,
+      current.version,
+      { ...current.record, receipt, delivery: "acknowledged", nextAttemptAt: null },
+      chart.version,
+    );
+  }
+  return present(id, current, guidance);
+}
+
+export async function authorityAction({ store, session, args }) {
+  const { action, id } = args;
+  const ctx = {
+    store,
+    session,
+    args,
+    now: Date.now(),
+    ...(await identify(session, store, action)),
+  };
+  const { client, principal, reader, now } = ctx;
+  if (action === "runner_reviews") {
+    ensure(!principal.human && principal.actors.includes(args.bot));
+    if (typeof client.hasDecisionReview === "function") {
+      // The ledger can rule out work. Visible organization, lifecycle, and
+      // policy files still decide which candidate reviews the runner can see.
+      const candidate = await client.hasDecisionReview({ actors: principal.actors, grantId: session.grantId, now })
+        .catch(() => undefined);
+      if (candidate === false) return { reviews: [] };
+    }
+  }
+  const files = await organizationFiles(ctx);
+  let stored = await readRecord(client, "chart");
+  if (action === "configure") stored = await publishChart({ ...ctx, previous: stored, files });
+  const { chart, authorityStale } = await grantsForFiles(stored, files);
+  if (action === "chart" || action === "configure" || action === "runner_reviews") {
+    const view = await chartView(ctx, chart, present);
+    if (action === "runner_reviews") return { reviews: view.reviews };
+    if (!files.positions.length) view.chart = null;
+    if (action === "chart" && args.position) {
+      const seat = publishedSeat(stored, files, args.position);
+      ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || (principal.human && session.role === "owner")));
+      view.inbox = await client.positionInbox({ ...reader, position: seat.id, chartVersion: stored.version, offset: args.offset ?? 0 });
+      ensure(view.inbox?.served);
+    }
+    if (action === "chart" && args.forDelivery) view.deliverySeat = publishedSeat(stored, files, args.forDelivery);
+    return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
+  }
+  ensure(stored && !authorityStale);
+  if (action === "open") return openDecision(ctx, chart, stored);
+  ensure(["read", "vote", "retry"].includes(action) && typeof id === "string" && /^d-[a-f0-9]{64}$/.test(id));
+  let current = await readRecord(client, id);
+  ensure(current);
+  const { proposal, ballots, route, deadline } = current.record;
+  ensure(proposal.workspace === session.workspaceId);
+  await requireDecisionAccess({ store, session, project: proposal.project });
+
+  ensure(proposal.chartRevision === String(chart.version));
+  const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...proposal });
+  if (action === "read") return present(id, current, guidance);
+  if (action === "retry" && args.expectedVersion !== undefined) ensure(args.expectedVersion === current.version);
+  if (action === "retry" && route.status === "approved") return flush(ctx, id, current, chart, guidance);
+  if (action === "retry" && (route.status !== "pending" || now < deadline)) return present(id, current, guidance);
+  ensure(!["approved", "declined"].includes(route.status));
+  const step = await readDecisionStep({ session, store, ...proposal });
+  ensure(step.revision === proposal.revision);
+  const bound = withChart(proposal, chart);
+  let next;
+  if (action === "vote") {
+    ensure(args.expectedVersion === current.version);
+    const { position, outcome, reason } = args;
+    const { ballot, route: result } = await prepareDecision({
+      session,
+      store,
+      proposal: bound,
+      prior: ballots,
+      vote: { position, outcome },
+      now,
+    });
+    const seat = bound.positions.find((p) => p.id === position);
+    ensure((seat.kind === "human") === principal.human && principal.actors.includes(ballot.actor));
+    const policy = effectivePolicy(parsePolicy(policyMarkdown), bound.positions, bound.links, now);
+    ensure(
+      seat.kind === "human"
+        ? bound.authorizedHumans.includes(position)
+        : route.status === "pending" &&
+            now < deadline &&
+            policy.eligiblePositions.includes(position) &&
+            (policy.allowProposerVote || ballot.actor !== proposal.proposer),
+    );
+    ensure(!ballots.some((b) => b.actor === ballot.actor));
+    ensure(reason === undefined || (typeof reason === "string" && reason.length <= 4096));
+    ballots.push({ ...ballot, reason, at: now });
+    next = result;
+  } else next = decisionRoute({ ...bound, policyMarkdown, now, votes: ballots });
+  await recheckGrant(ctx, stored, proposal);
+  const approved = next.status === "approved";
+  current = await saveRecord(
+    client,
+    id,
+    current.version,
+    {
+      ...current.record,
+      ballots,
+      route: next,
+      delivery: approved ? "pending" : "none",
+      nextAttemptAt: approved ? now + 60000 : next.status === "pending" ? deadline : null,
+    },
+    chart.version,
+  );
+  return approved ? flush(ctx, id, current, chart, guidance) : present(id, current, guidance);
+}

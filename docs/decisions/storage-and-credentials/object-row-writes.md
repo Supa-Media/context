@@ -312,6 +312,18 @@ by cutting the trip to the object instead. Every write the object makes for a mo
 lands before that one wait (`serveWrites.js`), so the output gate never holds the answer for a second flush that
 `commit` does not see (`moveWrites.test.mjs`, "a move sets its flush alarm before waiting for durable writes").
 
+## A list of moves in one transaction (Dev, 2026-12-13, SUPA-220)
+
+`ws.write.moveMany` (`apps/mcp/src/workspaceStore/moveManyWrites.js`) makes up to 100 moves and archives in one object
+transaction, all or nothing: each item is exactly `ws.write.move`, judged by the same caller, in order. An item the
+object refuses, or leaves to the control plane (`DEFER`), rolls every earlier item back and answers that item's code
+with its `index`; the gateway words the refusal ("nothing was moved") or, for `DEFER`, sends the list the old way, one
+move at a time. Dev picked all or nothing over partial moves so a refused item never leaves a half-moved tree for the
+caller to work out. The gateway (`startObjectMoveBatch`, `tools/moves/objectMove.js`) does the bookkeeping beside the
+rows once for the list: one activity record, one editor announce, one forwarding write. Before it, thirty folders cost
+thirty trips and thirty records, about a second each. A simplification that loops `ws.write.move` per item loses both
+the rollback and the speed; `apps/mcp/test/moveManyWrites.test.mjs` fails on it.
+
 ## Copies in the object (2026-11-03)
 
 The app's Copy and Duplicate of one Markdown note go to the gateway (`POST /files/copy`, `/files/duplicate`,

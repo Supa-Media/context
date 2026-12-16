@@ -192,3 +192,26 @@ test("door: a transcript over the size limit is refused before anything is minte
   const padded = new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", pad: "x".repeat(5000) }) });
   assert.equal((await serveRunnerGate(padded, env, start.deps)).status, 400);
 });
+
+test("session note keeps model failure and final check failure above a long transcript", async () => {
+  const { calls, deps } = gate();
+  const diagnostics = { modelExit: 1, codexFailure: "compact-429", inboxStage: "end", inboxCode: "http-503", raw: "private details" };
+  await serveRunnerGate(send({ harness: "codex", exit: 75, diagnostics }), env, deps);
+  const note = calls.writes[0].arguments.args.content;
+  assert.match(note, /## Errors\n\n- Codex \(exit 1\).*compaction.*HTTP 429/);
+  assert.match(note, /Final inbox refresh.*HTTP 503/);
+  assert.ok(note.indexOf("## Errors") < note.indexOf("## Asked"));
+  assert.doesNotMatch(note, /private details/);
+});
+
+test("session errors never echo untrusted diagnostics or invent a model failure", () => {
+  const diagnostics = { modelExit: 0, inboxStage: "start", inboxCode: "private details" };
+  const note = transcriptMarkdown({ ...RUN, exit: 75, diagnostics });
+  assert.match(note, /Initial inbox check/);
+  assert.doesNotMatch(note, /private details|model run failed/);
+  const bad = transcriptMarkdown({ ...RUN, exit: 1, diagnostics: { codexFailure: "private details", modelExit: "user@example.org" } });
+  assert.doesNotMatch(bad, /private details|user@example/);
+  assert.doesNotMatch(transcriptMarkdown({ ...RUN, exit: 0 }), /## Errors/);
+  assert.match(transcriptMarkdown({ ...RUN, exit: null }), /before it could record an exit code/);
+  assert.match(transcriptMarkdown({ ...RUN, exit: 124 }), /timed out/);
+});

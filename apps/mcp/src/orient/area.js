@@ -25,6 +25,7 @@ import { isVisibleTextFile } from "./survey.js";
 import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
 import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
+import { authorityPreview } from "./authorityPreview.js";
 import { botMailRulesText } from "./botMailRules.js";
 import { seatNames } from "../tools/notes/personSeat.js";
 
@@ -221,6 +222,8 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
   const parts = [`# Area: ${titleOf(area)} (\`${area}/\`)`];
   if (lede) parts.push(lede);
   parts.push(`## The seat\n${seatLines(seat, inheritedFrom).join("\n")}`);
+  const preview = await authorityPreview(store, entries, area, areasRoot);
+  if (preview) parts.push(preview);
   // "leave it to @seyi": only a person is named; the reader may be the bot that owns it.
   const modes = modeLines(seat.modes, seat.owner?.startsWith("@") ? seat.owner : "");
   if (modes.length) parts.push(`## What the modes here ask\n${modes.join("\n")}`);

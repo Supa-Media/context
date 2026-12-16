@@ -24,7 +24,7 @@ import { CONVEX_STRUCTURE_TESTS, changedFiles, convexStructureTests, gatewayGrap
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
-const RUNNER_FILES = ["run.mjs", "tsRegister.mjs", "tsHook.mjs"];
+const RUNNER_FILES = ["run.mjs", "tsRegister.mjs", "tsHook.mjs", "wasmHook.mjs"];
 
 // Git inside the fixture must not inherit the hook or worktree the outer run was started in.
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));

@@ -56,3 +56,10 @@ jobs:
           DATASET: ${{ inputs.environment == 'staging' && 'mcp_entry_staging' || 'mcp_entry' }}
           MINUTES: ${{ github.event_name == 'workflow_run' && '20' || inputs.minutes || '1440' }}
         run: node scripts/mcp-speed-budgets.mjs
+      - name: Warn about increased workspace-object calls
+        if: ${{ !cancelled() && inputs.environment != 'staging' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MINUTES: ${{ github.event_name == 'workflow_run' && '20' || inputs.minutes || '1440' }}
+        run: node scripts/mcp-object-calls.mjs

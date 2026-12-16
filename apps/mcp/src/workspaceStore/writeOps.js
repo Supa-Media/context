@@ -12,6 +12,7 @@ import { narrowMoves } from "./accessMove.js";
 import { writeNoteVisibility } from "./noteVisibility.js";
 import { TREE_WRITE_OPS } from "./treeWrites.js";
 import { MOVE_WRITE_OPS } from "./moveWrites.js";
+import { MOVE_MANY_WRITE_OPS } from "./moveManyWrites.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 import { treeOps } from "./treeOps.js";
 import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
@@ -154,4 +155,5 @@ export const WRITE_OPS = Object.freeze({
   "ws.write.noteVisibility": writeNoteVisibility,
   ...TREE_WRITE_OPS,
   ...MOVE_WRITE_OPS,
+  ...MOVE_MANY_WRITE_OPS,
 });

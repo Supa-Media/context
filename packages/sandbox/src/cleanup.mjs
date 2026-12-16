@@ -36,9 +36,6 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { deleteConvexPreview, emptyAndDeleteBucket, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
 
-/** The most previews the account is sized for at once (about 45). */
-export const PREVIEW_CEILING = 45;
-
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
 const PREVIEW_WORKER = /^context-(mcp|agent|router|emulators)-pr([1-9][0-9]{0,6})(?:-preview)?$/;
 const RESOURCE_PREFIX = /^pr([1-9][0-9]{0,6})-/;
@@ -279,7 +276,7 @@ export async function deletePreview(env, n, { log = console.log, runWrangler = w
 
 /**
  * Find every preview left behind, ask GitHub which pull requests are open, and
- * delete the previews of the rest. Live previews are counted against the ceiling.
+ * delete the previews of the rest. Live previews are counted.
  * A closed pull request that `deployingPullRequests` names (a Set or an array
  * of numbers, given the closed ones) is skipped: its deploy run deletes it.
  */
@@ -330,8 +327,8 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
     leftovers.push(...(await deletePreview(env, n, { log, runWrangler, api, tokenApi, fetchImpl })).map((line) => `#${n}: ${line}`));
   }
   const live = [...previews].filter((n) => open.has(n)).length;
-  log(`${live} live preview(s) of about ${PREVIEW_CEILING}; ${closed.size - skipped.length} closed preview(s) cleaned up.`);
-  if (live >= PREVIEW_CEILING) log(`::warning::Live previews are at the ceiling of ${PREVIEW_CEILING}.`);
+  // The account's real limit is its Durable Object namespaces, counted by namespaces.mjs after the sweep.
+  log(`${live} live preview(s); ${closed.size - skipped.length} closed preview(s) cleaned up.`);
   return { live, closed: [...closed], leftovers, skipped };
 }
 

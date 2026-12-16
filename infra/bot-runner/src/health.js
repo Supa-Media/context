@@ -23,7 +23,7 @@ const RETRY_MAX_MS = 60 * 60 * 1000;
 /** A gateway skip that is a sign-in problem the person fixes, and the `why` it reads as. */
 export const SIGN_IN_SKIPS = { "no key": "no sign-in", "no grant": "no access", "not bound": "no access" };
 /** Skips that are no fault of the bot: they neither count as a failure nor clear one. */
-export const NEUTRAL_SKIPS = new Set(["off", "flag off", "self-hosted"]);
+export const NEUTRAL_SKIPS = new Set(["off", "flag off", "self-hosted", "paused"]);
 
 const WORDS = {
   "no sign-in": "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.",
@@ -76,3 +76,16 @@ export function retryMs(failStreak) {
   const n = Math.max(1, Number.isInteger(failStreak) ? failStreak : 1);
   return Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** Math.min(n - 1, 10));
 }
+
+export const SKIPS = {
+  off: "The bot runner is off here.",
+  "no grant": "Context couldn't open a session for the bot. Check that its person can still edit this workspace.",
+  "flag off": "The bot runner is off for the bot's person.",
+  "not their bot": "The bot's card names somebody else.",
+  "self-hosted": "The bot runs on its own computer, not here.",
+  "no key": "The bot has no model sign-in for its billing. Open its panel and connect one.",
+  "not bound": "Context couldn't sign the run in as the bot.",
+  "no environment": "The bot's environment note isn't there. Check the environment line on its card.",
+  "bad environment": "The bot's environment note has a mistake. Open it and fix it.",
+  "old runner": "The runner is being updated. It will try again on the next mail.",
+};

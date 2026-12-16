@@ -134,9 +134,15 @@ const ACTIONS = {
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
   },
   manage: {
-    move: { tool: "move_note", summary: "Move or rename one note, also into another workspace.", take: plain },
-    move_many: { tool: "move_notes", summary: "Move up to 100 notes at once, all or none.", take: plain },
-    move_folder: { tool: "move_folder", summary: "Move or rename a folder and everything in it.", take: plain },
+    project_authority: {
+      tool: "project_authority",
+      summary: "Read the chart, use chart with position and offset for its inbox, and route project decisions. Address position mail to role:<position-id>.",
+      take: plain,
+      preview: "CONTEXT_AUTHORITY_PREVIEW",
+    },
+    move: { tool: "move_note", summary: "Move or rename notes and folders, one or up to 100 in one call (moves: a list); also one note into another workspace.", take: plain },
+    move_many: { tool: "move_notes", summary: "Move up to 100 notes at once, all or none (move takes notes and folders together).", take: plain },
+    move_folder: { tool: "move_folder", summary: "Move or rename one folder and everything in it (move takes many folders in one call).", take: plain },
     archive: { tool: "archive_note", summary: "Move a note into the archive (there is no delete).", take: plain },
     visibility: { tool: "set_visibility", summary: "Make one note private or team, or name people who may open it.", take: plain },
     folder_visibility: { tool: "set_folder_visibility", summary: "Make a folder private, team or inherited.", take: plain },
@@ -189,7 +195,7 @@ const ACTIONS = {
     },
     area: {
       tool: "set_area",
-      summary: "Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
+      summary: "Managed bot_run with harness antigravity supports create (name and bot, paused direct mail), status, login-start, login-finish (poll loginId, no codes in chat), login-cancel, models, select or test (exact model), refresh, disconnect or restore-account (accountRef, revision), pause, resume and restore-paused (revision). Use switch with testId and revision for the next run. Managed bot_run {bot, op, harness:'codex'}: status, login-start (owner enters code at returned OpenAI URL), login-finish (loginId only), models, test (model), disconnect (revision). Switch with bot, testId and revision. Test claude-code to return. Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },

@@ -31,6 +31,7 @@ import { toolDreamNow } from "./dreamNow.js";
 import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
 import { toolFillDates } from "./fillDates.js";
+import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
 import { toolDataSync } from "./dataSync.js";
@@ -69,6 +70,7 @@ import { withRoutineBrief } from "../orient/routineBrief.js";
 import { toolListPlugins } from "../plugins/listPluginsTool.js";
 import { toolMigrateStorageLayout } from "../notes/storage.js";
 import { toolMoveFolder } from "./moves/folder.js";
+import { toolMoveFolderBatch } from "./moves/keyedFolder.js";
 import { toolMoveNote } from "./moves/note.js";
 import { toolMoveNotes } from "./moves/notes.js";
 import { botsRootRefusal } from "./notes/botsRoot.js";
@@ -76,6 +78,7 @@ import { normalizePath } from "../notes/paths.js";
 import { toolOpenAiSearch, toolSearchNotes } from "./search.js";
 import { toolOpenAiFetch } from "./notes/openAiFetch.js";
 import { toolSearchDated } from "./searchDates.js";
+import { toolGlobNotes, toolGrepNotes } from "./grepNotes.js";
 import { toolRelatedNotes } from "./related.js";
 import { toolOrient, toolScopeInfo } from "../orient/tool.js";
 import { toolReadActivity } from "../activity/readActivity.js";
@@ -195,7 +198,7 @@ async function runTool(name, args, store, scope, options = {}) {
   const { rules, overrides } = privacy;
   switch (name) {
     case "orient":
-      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor });
+      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot });
     case "scope_info":
       return toolScopeInfo(store, scope, rules, overrides, args.path, args.workspaces === true);
     case "list_notes":
@@ -258,7 +261,7 @@ async function runTool(name, args, store, scope, options = {}) {
       // A sheet's rows, changed in its text and saved as a note's save is (`sheetRows.js`).
       if (args.rows !== undefined) return toolWriteSheetRows(store, scope, rules, overrides, args, options.noteWrite);
       if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
-      if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args);
+      if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args, options.session);
       // One of the note's recent versions put back, as a new save (`notes/versions.js`).
       if (args.restore !== undefined) return toolRestoreNoteVersion(store, scope, rules, overrides, args, options.noteWrite);
       // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).
@@ -288,6 +291,9 @@ async function runTool(name, args, store, scope, options = {}) {
     case "fetch":
       return toolOpenAiFetch(store, scope, rules, overrides, args.id);
     case "search_notes":
+      // Exact lines, or note paths by pattern, in this one workspace (`grepNotes.js`).
+      if (typeof args.grep === "string") return toolGrepNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
+      if (typeof args.glob === "string") return toolGlobNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
       // A range of days: what the notes say is on each, across workspaces (`searchDates.js`).
       if (args.from !== undefined || args.to !== undefined) return toolSearchDated(store, scope, rules, overrides, args);
       // `boost` ranks a named workspace's hits up and never filters (`search.js`).
@@ -311,6 +317,13 @@ async function runTool(name, args, store, scope, options = {}) {
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
         toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, args.dry_run === true)
+      );
+    // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
+    case "move_folders":
+      if (options.folderBatch !== true) return toolError(`unknown tool: ${name}`);
+      return (
+        (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [], true)) ??
+        toolMoveFolderBatch(store, scope, rules, overrides, args.moves)
       );
     // `archive_chat` is the name this tool shipped under, and a client holding
     // a cached tool list is still calling it. It is no longer *listed* — the
@@ -396,6 +409,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolTexDev(store, args);
     case "fill_dates":
       return toolFillDates(store, scope, args);
+    case "project_authority":
+      return toolProjectAuthority(options.session, store, args);
     case "project_ids":
       return toolProjectIds(store, scope, args, rules, overrides);
     case "mail_archive":

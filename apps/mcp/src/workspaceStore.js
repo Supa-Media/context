@@ -21,6 +21,10 @@
  * in tables of their own, answered to a call that names the person.
  */
 
+import { bootstrapDocs } from "./workspaceStore/bootstrapDocs.js";
+import { runnerBound } from "./botRunner/runnerClient.js";
+import { unifiedInbox } from "./botRunner/unified.js";
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { viaRunner } from "./botRunner/deliver.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
@@ -60,12 +64,13 @@ import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
-import { docAsksWatch } from "./workspaceStore/docAsks.js";
+import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
+import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
@@ -151,13 +156,20 @@ export class WorkspaceStore {
         board?.noted(key, change);
         stalls?.noted(key, change);
         formRows?.noted(key, change);
+        if (change?.changed === true) {
+          const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1];
+          const path = noteId && this.store?.rows.byNoteId(noteId)?.path;
+          if (path?.endsWith("/about.md")) this.store.lifecycleAsks.treeChanged({ paths: [path] });
+        }
       },
     });
     const rows = workspaceRows(sql);
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
+    let decisions;
     const store = {
       objects,
       rows,
+      get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
       // What its notes say about themselves: links and props, read from the text held here (`workspaceStore/facts.js`).
       facts: workspaceFacts(sql, objects),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
@@ -236,10 +248,16 @@ export class WorkspaceStore {
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
     // A bot whose card says `runs_on: cloudflare` is handed its mail by the bot runner Worker instead (`botRunner/deliver.js`).
     const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
+    const unified = (bot) => unifiedInbox(this.env, rows.runnerWorkspace()) && botRunner.runsOnCloudflare(runnerCards(bot)?.props ?? {});
+    store.unifiedInbox = unified;
+    store.bootstrapDocs = (slug) => {
+      if (!unifiedInbox(this.env, slug) || slug !== rows.runnerWorkspace() || !runnerBound(this.env)) return;
+      if (bootstrapDocs(store)) this.tex().arm();
+    };
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
-      const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+      const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
       if (ran !== null) {
         this.state.waitUntil?.(ran);
         return ran;
@@ -263,6 +281,12 @@ export class WorkspaceStore {
       objects,
       facts: store.facts,
       tell: tellBot,
+      managed: unified,
+      signal: (message) => {
+        const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace());
+        if (sent) this.state.waitUntil?.(sent);
+        return sent;
+      },
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
@@ -275,6 +299,7 @@ export class WorkspaceStore {
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.tex().arm() });
     botMail = botMailWatch(sql, {
+      unified,
       rows,
       objects,
       facts: store.facts,
@@ -285,7 +310,7 @@ export class WorkspaceStore {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
-        const ran = viaRunner(this.env, workspaceId, message, runnerCards);
+        const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
         if (ran !== null) {
           this.state.waitUntil?.(ran);
           return ran;
@@ -346,6 +371,12 @@ export class WorkspaceStore {
     store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots });
     store.docAsks = docAsks;
+    try {
+      retireTranscriptLines(store);
+    } catch {
+      // Never block workspace startup. The marker rolls back with the change.
+      console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
+    }
     // Lifecycle steps in the inboxes of whoever they wait on (`workspaceStore/lifecycleAsks.js`), read from each sheet
     // the gateway hands over; `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off. `CONTEXT_LIFECYCLE_PINNED = "on"` pins them:
     // no won't-reply close, an unblock note on each, and a blocked step asks only its owner (off by default).
@@ -373,6 +404,7 @@ export class WorkspaceStore {
       board.treeChanged(change);
       stalls.treeChanged(change);
       docAsks.treeChanged(change);
+      store.lifecycleAsks.treeChanged(change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);

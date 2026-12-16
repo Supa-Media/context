@@ -31,8 +31,8 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
-import { runEdit, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
-import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
@@ -80,6 +80,63 @@ describe("the gateway's answers", () => {
   });
 });
 
+test("Setup shows an unfamiliar saved Codex model without substituting the local default", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-9.9-example" };
+  const { container } = await panel({ props, run: fakeIO(status("idle", 0)) });
+  expect(one("bot-run-value-model", container).textContent).toBe(props.model);
+  const card = runOfCard(props, "codex");
+  expect(runEdit(card, { batchMinutes: 30 })).toEqual({ changes: [["batch_minutes", "30"]] });
+  expect(runEdit(card, { model: "gpt-9.9-other" })).toHaveProperty("error");
+});
+
+test("Setup uses the saved server model for the heading and test while Claude finishes", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-5.4" };
+  const current = runSettings({ ...props, model: "gpt-6.3-astra" });
+  const tested: unknown[] = [];
+  const { container, writes } = await panel({ props, run: {
+    ...fakeIO(status("idle", 0)),
+    managed: async data => {
+      if (data.op === "status") return { revision: "r", connected: true, current, active: { harness: "claude-code", model: "claude-haiku-5-5" } };
+      if (data.op === "models") return { models: ["gpt-5.4", current.model] };
+      tested.push(data.model);
+      return { testId: "demo", revision: "r" };
+    },
+  } });
+  await press(one("bot-run-row-model", container));
+  expect(one("bot-run-value-model", container).textContent).toBe("GPT-6.3 Astra");
+  expect(container.textContent).toContain("Running now · Claude Haiku 5.5");
+  await press(one("managed-apply", container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
+});
+
+test("Setup keeps Claude active until a successful Codex test is applied", async () => {
+  const io = fakeIO(status("idle",0));
+  const operations:string[] = [];
+  const saved = runSettings({...CARD,harness:"codex",model:"gpt-5.4-mini",billing:"subscription"});
+  const {container,writes} = await panel({run:{...io,managed:async data=>{
+    operations.push(String(data.op));
+    if(data.op==="status") return {revision:"r1",connected:true};
+    if(data.op==="models") return {models:["gpt-5.4","gpt-5.4-mini"]};
+    if(data.op==="test") {
+      expect(data.model).toBe("gpt-5.4-mini");
+      return {testId:"demo",revision:"r1"};
+    }
+    expect(data.testId).toBe("demo");
+    return {current:saved};
+  }}});
+  await press(one("bot-run-row-harness",container));
+  await press(one("managed-model-gpt-5.4-mini",container));
+  await press(one("managed-apply",container));
+  expect(one("bot-run-value-harness",container).textContent).toBe("Claude Code");
+  await press(one("managed-apply",container));
+  expect(one("bot-run-value-harness",container).textContent).toBe("Codex");
+  expect(one("bot-run-value-model",container).textContent).toBe("GPT-5.4 mini");
+  expect(one("bot-run-value-billing",container).textContent).toBe("ChatGPT subscription");
+  expect(operations).toEqual(["status","models","test","switch"]);
+  expect(writes).toEqual([]);
+});
+
 describe("spend, in dollars only", () => {
   test("a subscription's spend is estimated; a raise is today's only", () => {
     const run = runSettings(CARD);
@@ -91,7 +148,7 @@ describe("spend, in dollars only", () => {
     expect(spendOf({ ...run, billing: "anthropic-key" }, now!).of).toBe("of $10 today");
   });
 
-  test("Runs on refuses Cloudflare for any harness but Claude Code", () => {
+  test("Runs on refuses unsupported Cloudflare harnesses", () => {
     const run = runSettings({ ...CARD, runs_on: "self-hosted" });
     expect(runEdit(run, { harness: "hermes", runsOn: "cloudflare" })).toHaveProperty("error");
     expect(runEdit(run, { runsOn: "cloudflare" })).toEqual({ changes: [["runs_on", "cloudflare"]] });
@@ -101,6 +158,20 @@ describe("spend, in dollars only", () => {
 });
 
 describe("the panel", () => {
+  test("an owner with manual controls sees Wake now, and the request goes once", async () => {
+    const live = status("idle", 1);
+    if (!live.on) throw new Error();
+    const io = fakeIO({ ...live, manual: true });
+    const { container } = await panel({ run: io });
+    await press(one("bot-panel-wake", container));
+    expect(io.calls).toContainEqual(["wake", "steve-jobs"]);
+    expect(one("bot-panel-wake", container).textContent).toContain("Wake requested");
+    const other = await panel({ run: io, me: "@jo" });
+    expect(all("bot-panel-wake", other.container)).toHaveLength(0);
+    const legacy = await panel({ run: fakeIO(live) });
+    expect(all("bot-panel-wake", legacy.container)).toHaveLength(0);
+  });
+
   test("with the flag off it draws nothing new", async () => {
     const { container } = await panel();
     expect(all("bot-spend", container)).toHaveLength(0);
@@ -152,6 +223,29 @@ describe("the panel", () => {
     expect(writes).toEqual([["bots/steve-jobs/about.md", [["daily_limit", "25"]]]]);
   });
 
+  test("Helper limit validates whole numbers, edits just the cap and clears the override", async () => {
+    const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
+    expect(strip(one("bot-run-value-helpers", container).textContent)).toBe("6");
+    await press(one("bot-run-row-helpers", container));
+    for (const invalid of ["0", "13", "1.5", "1e1"]) {
+      await type(one("bot-run-helpers-field", container), invalid);
+      await press(one("bot-run-helpers-save", container));
+      expect(one("bot-run-helpers-field", container).getAttribute("aria-invalid")).toBe("true");
+    }
+    expect(writes).toEqual([]);
+    await type(one("bot-run-helpers-field", container), "12");
+    await press(one("bot-run-helpers-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", "12"]]]]);
+    const set = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, helper_limit: "1" } });
+    expect(strip(one("bot-run-value-helpers", set.container).textContent)).toBe("1");
+    await press(one("bot-run-row-helpers", set.container));
+    await type(one("bot-run-helpers-field", set.container), "");
+    await press(one("bot-run-helpers-save", set.container));
+    expect(set.writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", null]]]]);
+    const local = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    expect(all("bot-run-row-helpers", local.container)).toHaveLength(0);
+  });
+
   test("Mail batch shows the card's window (15 min when it has none) and writes batch_minutes; out of range is refused", async () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
     expect(strip(one("bot-run-value-batch", container).textContent)).toBe("15 min");
@@ -189,7 +283,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted", harness: "hermes" } });
     await press(one("bot-run-row-runs_on", container));
     expect(one("bot-run-runs-on-cloudflare", container).getAttribute("aria-disabled")).toBe("true");
-    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context managed runs Claude Code only for now");
+    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context runs Claude Code, Codex and Google Antigravity");
   });
 
   test("a new key goes to the gateway, never to the card", async () => {
@@ -245,8 +339,10 @@ describe("the panel", () => {
 
   test("on Cloudflare its webhook and setup prompt are left out", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)) });
-    expect(all("bot-setup-way-webhook", container)).toHaveLength(0);
+    expect(all("bot-setup-reach", container)).toHaveLength(0);
     const self = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
+    // How it is reached is one row, opened to pick (mock v3).
+    await press(one("bot-setup-reach", self.container));
     expect(all("bot-setup-way-webhook", self.container)).toHaveLength(1);
   });
 });
@@ -339,4 +435,40 @@ describe("Add a bot keeps its created step across a reload", () => {
     expect(addMemoryOf("bots").open).toBe(false);
     expect(addMemoryOf("bots").done).toBeNull();
   });
+});
+
+test("Google setup keeps an unfamiliar server ID across the heading, test, and unrelated edits while another run finishes", async () => {
+  const props={...CARD,harness:"antigravity",model:"other-unknown",billing:"subscription"};
+  const current=runSettings({...props,model:"future-ID.9"});
+  const tested:unknown[]=[];
+  const active={harness:"codex",model:"old-model"};
+  const {container,writes}=await panel({props,run:{
+    ...fakeIO(status("idle",0)),
+    managed:async data=>{
+      if(data.op==="status")return {revision:"r",current,active,accountRef:"example",configuredAccount:"example",models:[{id:current.model,label:"Example"}]} as unknown as import("../features/console/files/folderPage/areas/useBotRunIO").SetupAnswer;
+      tested.push(data.model);
+      return {testId:"demo",revision:"r"};
+    },
+  }});
+  await press(one("bot-run-row-model",container));
+  expect(one("bot-run-value-model",container).textContent).toBe(current.model);
+  expect(container.textContent).toContain("Running · codex · old-model");
+  expect(container.textContent).toContain("Next run · antigravity · future-ID.9");
+  await press(one("google-action",container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
+  expect(runEdit(current,{batchMinutes:30})).toEqual({changes:[["batch_minutes","30"]]});
+  expect(runEdit(current,{model:"something-else"})).toHaveProperty("error");
+});
+
+test("Google callback waits for discovery and identifies submission failures without exposing codes", async () => {
+  const body={bot:"demo",op:"login-finish",harness:"antigravity",loginId:"a".repeat(32)};
+  expect(setupTimeout(body)).toBeGreaterThan(140000);
+  expect(setupTimeout({...body,harness:"codex"})).toBe(20000);
+  for (const [status, hint] of [[0,"No response"],[400,"accept"],[403,"owner"],[503,"HTTP 503"]] as const) {
+    const io=botRunIOOver(async () => status ? {status,body:{error:"secret-fixture"}} : null);
+    const result=await io.managed!({...body,code:"secret-fixture"});
+    expect(result.error).toContain(hint);
+    expect(result.error).not.toContain("secret-fixture");
+  }
 });

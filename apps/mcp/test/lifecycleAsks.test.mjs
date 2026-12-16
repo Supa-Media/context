@@ -51,8 +51,8 @@ const PEOPLE = new Map([
   ["areas/people/kim.md", { kind: "person", delegate: "Billy", aka: "Kimberly" }],
 ]);
 
-function world({ pinned = false, waitingOn = false } = {}) {
-  const { sql } = durableSqlite();
+function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
+  const { sql, transact } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
   const files = new Map();
@@ -67,11 +67,12 @@ function world({ pinned = false, waitingOn = false } = {}) {
     },
     filesUnder: (prefix) => [...PEOPLE.keys()].filter((path) => path.startsWith(prefix)).map((path) => ({ path })),
   };
+  const properties = new Map(PEOPLE);
   const facts = {
-    props: ({ paths }) => ({ props: paths.filter((path) => PEOPLE.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: PEOPLE.get(path) }) })) }),
+    props: ({ paths }) => ({ props: paths.filter((path) => properties.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: properties.get(path) }) })) }),
   };
   const now = () => clock;
-  const states = askStates(sql, { bots: () => bots, facts, areasRoot: () => "areas", rows, now });
+  const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
   const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
@@ -84,7 +85,7 @@ function world({ pinned = false, waitingOn = false } = {}) {
     files.set(path, text);
     return watch.saved({ path, text });
   };
-  return { sql, inbox, watch, save, files, rows, flag, tick: (ms) => (clock += ms) };
+  return { sql, transact, inbox, watch, save, files, rows, flag, properties, tick: (ms) => (clock += ms) };
 }
 
 const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
@@ -356,4 +357,265 @@ test("turning the waiting_on flag on re-reads every sheet without waiting for a 
   watch.saved({ path: SHEET, text: files.get(SHEET) });
   assert.equal(inbox.check("steve-jobs").length, 0);
   assert.deepEqual(watch.stale(), []);
+});
+
+test("new managed lifecycle steps wake once by version and retry through the durable alarm", { skip }, async () => {
+  const calls = [];
+  const runner = {
+    managed: (name) => name === "workhorse",
+    signal: async (message) => {
+      calls.push(message);
+      return { ok: calls.length > 1 };
+    },
+  };
+  const { save, inbox, tick } = world({ runner });
+  const active = sheet("code,Code complete,blocking,Workhorse,Urkel,,active,,,,");
+  save(active);
+  save(active);
+  const states = inbox.states;
+  assert.equal(states.wake(), NOW);
+  states.run();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(Object.keys(calls[0]).sort(), ["bot", "type", "version"]);
+  assert.equal(calls[0].bot, "workhorse");
+  assert.equal(calls[0].type, "wake");
+  assert.ok(calls[0].version);
+  tick(60000);
+  states.run();
+  await new Promise((resolve) => setImmediate(resolve));
+  tick(120000);
+  states.run();
+  assert.deepEqual(calls, [calls[0], calls[0]]);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
+});
+
+test("doc signal uses row key even when thread differs and drops withdrawn work", { skip }, () => {
+  const calls = [];
+  const { inbox } = world({ runner: { managed: () => true, signal: (message) => calls.push(message) } });
+  const doc = { bot: "worker", kind: "doc", note: "brief.md", thread: null, threadKey: "line:123" };
+  inbox.add(doc);
+  assert.equal(inbox.states.wake(), NOW);
+  inbox.dropDoc("worker", doc, doc.threadKey);
+  inbox.states.run();
+  assert.equal(calls.length, 0);
+  inbox.add(doc);
+  inbox.states.run();
+  assert.equal(calls.length, 1);
+});
+
+test("a late response cannot erase a newer version, and rollback cancels retries", { skip }, async () => {
+  let resolve;
+  let enabled = true;
+  const calls = [];
+  const runner = {
+    managed: () => enabled,
+    signal: (message) => {
+      calls.push(message);
+      return new Promise((done) => { resolve = done; });
+    },
+  };
+  const { save, inbox, tick } = world({ runner });
+  const code = (hour) => sheet(`code,Code complete,blocking,Workhorse,,2026-12-10 ${hour}:00 AM ET,active,,,,`);
+  save(code(9));
+  inbox.states.run();
+  save(code(10));
+  resolve({ ok: true });
+  await new Promise((done) => setImmediate(done));
+  inbox.states.run();
+  assert.equal(calls.length, 2);
+  assert.notEqual(calls[0].version, calls[1].version);
+  resolve({ ok: false });
+  enabled = false;
+  tick(60000);
+  inbox.states.run();
+  enabled = true;
+  tick(120000);
+  inbox.states.run();
+  assert.equal(calls.length, 2);
+});
+
+test("exhausted doc wakes report one anonymous event and preserve the assignment", { skip }, async (t) => {
+  const events = [];
+  let calls = 0;
+  const runner = {
+    managed: () => true,
+    signal: async () => {
+      calls++;
+      throw Error("sensitive transport detail");
+    },
+  };
+  const { save, inbox, tick } = world({ runner });
+  save(sheet("code,Code complete,blocking,Workhorse,,,active,,,,"));
+  t.mock.method(console, "log", (line) => events.push(JSON.parse(line)));
+  for (let i = 0; i < 9; i++) {
+    inbox.states.run();
+    await new Promise((done) => setImmediate(done));
+    tick(32 * 60 * 1000);
+  }
+  assert.equal(calls, 7);
+  assert.deepEqual(events, [{ event: "doc_wake_exhausted", attempts: 7 }]);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
+});
+
+test("an enabled workspace bootstraps live documents once per managed bot without replaying mail", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: (name) => enabled && name !== "urkel",
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox } = world({ runner });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  save(sheet("code,Build,blocking,Workhorse,Urkel,,active,,,,"));
+  save(sheet("qa,Test,blocking,Workhorse,,,active,,,,"), "projects/second/lifecycle.csv");
+  save(sheet("qa,Test,blocking,Billy,,,blocked,,,,"), "projects/blocked/lifecycle.csv");
+  save(sheet("qa,Test,blocking,Billy,,,waiting,,,,"), "projects/waiting/lifecycle.csv");
+  save(sheet("qa,Test,blocking,Billy,,,done,,,,"), "projects/done/lifecycle.csv");
+  inbox.read("workhorse", { noteId: "n-1", note: SHEET }, NOW);
+  inbox.read("workhorse", { noteId: "n-2", note: "projects/second/lifecycle.csv" }, NOW);
+  inbox.add({ bot: "billy", note: "x.md", kind: "mail", addressed: "one" });
+  sql.exec("INSERT INTO ws_rows (note_id, path, kind) VALUES ('doc', 'open.md', 'file')");
+  sql.exec("INSERT INTO ws_doc_asks VALUES ('doc', 'alpha', 'line1'), ('doc', 'beta', 'line2')");
+  for (const [bot, threadKey] of [["alpha", "line1"], ["beta", "line2"], ["gamma", "removed"]]) {
+    inbox.add({ bot, kind: "doc", noteId: "doc", note: "open.md", threadKey });
+  }
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  const store = { sql, transact, areaRoutines: { inbox } };
+  enabled = true;
+  assert.equal(bootstrapDocs(store, NOW), 3);
+  assert.equal(bootstrapDocs(store, NOW), 0);
+  sql.exec("DELETE FROM ws_doc_asks WHERE bot = 'beta'");
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(m => m.bot).sort(), ["alpha", "workhorse"]);
+  for (const call of calls) assert.deepEqual(Object.keys(call).sort(), ["bot", "type", "version"]);
+  assert.equal(bootstrapDocs(store, NOW), 0);
+  inbox.states.run();
+  assert.equal(calls.length, 2);
+  assert.equal(inbox.check("workhorse").length, 2);
+});
+
+test("a managed step becoming active after bootstrap wakes once even if owner and due are unchanged", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: (bot) => enabled && bot === "workhorse",
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox, tick } = world({ runner });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  const step = (state) => sheet(`code,Build,blocking,Workhorse; Urkel,,,${state},,,,`);
+  save(step("blocked"));
+  for (const bot of ["workhorse", "urkel"]) inbox.read(bot, { noteId: "n-1", note: SHEET }, NOW);
+  enabled = true;
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 0);
+  tick(100);
+  save(step("active"));
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(call => call.bot), ["workhorse"]);
+  assert.equal(inbox.check("urkel")[0].at, NOW, "self-hosted queue unchanged");
+  tick(100);
+  save(step("active"));
+  inbox.states.run();
+  assert.equal(calls.length, 1);
+});
+
+test("bootstrap includes the blocker named by waiting_on and rechecks it before delivery", { skip }, async () => {
+  const calls = [];
+  let enabled = false;
+  const runner = {
+    managed: () => enabled,
+    signal: async (message) => (calls.push(message), { ok: true }),
+  };
+  const { sql, transact, save, inbox } = world({ runner, waitingOn: true });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  save(wsheet(LIVE("Ada").replace("active", "blocked")));
+  save(wsheet(LIVE("Kim").replace("active", "waiting")), "projects/other/lifecycle.csv");
+  enabled = true;
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  assert.equal(bootstrapDocs({ sql, transact, areaRoutines: { inbox } }, NOW), 2);
+  save(wsheet(LIVE("Kim").replace("active", "done")), "projects/other/lifecycle.csv");
+  inbox.states.run();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(call => call.bot), ["grok-bot"]);
+});
+
+test("retiring indexed runner quotes prevents bootstrap and outstanding retries without losing genuine work", { skip }, async () => {
+  const { retireTranscriptLines } = await import("../src/workspaceStore/docAsks.js");
+  const { bootstrapDocs } = await import("../src/workspaceStore/bootstrapDocs.js");
+  const calls = [];
+  const runner = { managed: () => true, signal: async (message) => (calls.push(message.bot), { ok: true }) };
+  const { sql, transact, save, inbox } = world({ runner });
+  sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT)");
+  sql.exec("CREATE TABLE ws_doc_asks (note_id TEXT, bot TEXT, key TEXT)");
+  save(sheet("code,Build,blocking,Workhorse,,,active,,,,"));
+  const path = "bots/owner/worker/sessions/2026-12-06T00-50-00Z.md";
+  sql.exec("INSERT INTO ws_rows (note_id, path, kind) VALUES ('s', ?, 'file')", path);
+  for (const [bot, threadKey] of [["alpha", "l1234abcd"], ["beta", "c1234abcd"]]) {
+    sql.exec("INSERT INTO ws_doc_asks VALUES ('s', ?, ?)", bot, threadKey);
+    inbox.add({ bot, kind: "doc", note: path, noteId: "s", threadKey });
+  }
+  const objects = { get: () => ({ body: new TextEncoder().encode("---\nkind: bot-session\n---\n") }) };
+  const store = { sql, transact, areaRoutines: { inbox }, objects };
+  retireTranscriptLines(store);
+  retireTranscriptLines(store);
+  assert.deepEqual(inbox.check("alpha"), []);
+  assert.equal(inbox.check("beta").length, 1);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:code"]);
+  assert.equal(bootstrapDocs(store, NOW), 2);
+  inbox.states.run();
+  assert.deepEqual([...new Set(calls)].sort(), ["beta", "workhorse"]);
+});
+
+test("parked project suspends existing and stale lifecycle asks; resume reads the current sheet", { skip }, () => {
+  const { inbox, watch, save, files, properties, rows } = world({ pinned: true });
+  const about = "projects/inbox-steps/about.md";
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Unrouted,,active,,,,"));
+  const noteId = rows.byPath(SHEET).noteId;
+  inbox.add({ bot: "urkel", noteId, note: SHEET, kind: "doc", thread: "lifecycle:brief", threadKey: "lifecycle:brief", ask: true });
+  assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1);
+  properties.set(about, { status: " Deferred " });
+  watch.treeChanged({ paths: [about] });
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+  assert.deepEqual(keys(inbox.check("urkel")), []);
+  assert.deepEqual(watch.pinnedIn("steve-jobs", noteId), []);
+  assert.deepEqual(watch.unknown(), []);
+  save(sheet("review,Review,blocking,Workhorse,,,active,,,,"));
+  assert.deepEqual(keys(inbox.check("workhorse")), []);
+  assert.deepEqual(watch.stale(), []);
+  properties.set(about, { status: "active" });
+  assert.deepEqual(watch.stale((path) => path === about), [], "seeing the project note does not grant access to the sheet");
+  assert.deepEqual(watch.stale((path) => path === SHEET), [SHEET], "sheet access controls discovery after resume");
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:review"]);
+});
+
+test("the stale sweep retires already-indexed lifecycle asks when the project park was missed", { skip }, () => {
+  const { inbox, watch, save, properties } = world();
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,,,active,,,,"));
+  properties.set("projects/inbox-steps/about.md", { status: "parked" });
+  assert.deepEqual(watch.stale(), []);
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+});
+
+test("park wording outside an explicit folder-project status leaves the lifecycle open", { skip }, () => {
+  const { inbox, watch, save, properties } = world();
+  const active = sheet("work,Do the work,blocking,Steve Jobs,,,active,,,,");
+  const about = "projects/inbox-steps/about.md";
+  const solo = "projects/solo.lifecycle.csv";
+  properties.set(about, { status: "parked pending review" });
+  properties.set("projects/solo.md", { status: "parked" });
+  save(active);
+  save(active, solo);
+  assert.equal(inbox.check("steve-jobs").length, 2);
+  properties.set(about, { status: "parked" });
+  watch.treeChanged({ paths: [about] });
+  assert.deepEqual(inbox.check("steve-jobs").map((ask) => ask.note), [solo]);
 });

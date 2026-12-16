@@ -10,7 +10,7 @@ import { StatusWords } from "../../../../design/components/StatusWords";
 import { Text, type TextVariant } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { trackLabel, type LifecycleStep } from "./lifecycle";
+import { isClosedStep, trackLabel, type LifecycleStep } from "./lifecycle";
 
 export function StepTrack({
   steps,
@@ -54,7 +54,17 @@ export function StepTrack({
             </StatusWords>
           );
         }
-        const closedStep = step.state === "done" || step.state === "skipped";
+        if (step.state === "historical") {
+          return (
+            <Text key={step.id} variant={variant} style={[styles.trackWord, styles.trackMuted]} testID={`${testIDPrefix}-${step.id}`}>
+              <Text variant={variant} style={[styles.trackWord, styles.trackDone]}>
+                {step.step}
+              </Text>
+              {" · historical exception"}
+            </Text>
+          );
+        }
+        const closedStep = isClosedStep(step);
         return (
           <Text
             key={step.id}
@@ -79,5 +89,6 @@ const makeStyles = (colors: Colors) =>
     mark: { marginHorizontal: -4 },
     trackDone: { color: colors.chromeMuted, textDecorationLine: "line-through", textDecorationColor: colors.lineStrong },
     trackLater: { color: colors.text2 },
+    trackMuted: { color: colors.chromeMuted },
     trackCurrent: { color: colors.text, fontWeight: "500" },
   });
