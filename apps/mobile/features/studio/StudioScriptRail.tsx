@@ -28,7 +28,6 @@ import type { ScriptRow } from "./studioScript";
 export function StudioScriptRail({
   rows,
   current,
-  colors: memberColors,
   problems,
   onJump,
   cast,
@@ -38,7 +37,6 @@ export function StudioScriptRail({
 }: {
   rows: readonly ScriptRow[];
   current: number;
-  colors: ReadonlyMap<string, string>;
   problems: readonly string[];
   onJump: (index: number) => void;
   cast: readonly CastActor[];
@@ -61,7 +59,7 @@ export function StudioScriptRail({
   };
   return (
     <View style={styles.rail}>
-      <StudioCastStrip cast={cast} colors={memberColors} onRename={edits?.rename} />
+      <StudioCastStrip cast={cast} onRename={edits?.rename} />
       <View style={styles.headRow}>
         <Text variant="eyebrow" style={styles.head}>
           Script

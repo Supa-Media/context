@@ -26,11 +26,9 @@ export function asOtherKind(actor: CastActor): string {
  */
 export function StudioCastStrip({
   cast,
-  colors: memberColors,
   onRename,
 }: {
   cast: readonly CastActor[];
-  colors: ReadonlyMap<string, string>;
   /** Absent where the script cannot be changed; `false` when the name cannot be used. */
   onRename?: (from: string, to: string) => boolean;
 }) {
