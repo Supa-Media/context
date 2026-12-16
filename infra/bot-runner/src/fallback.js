@@ -20,3 +20,20 @@ export function restAfter(run, { exit, result }, now = Date.now()) {
   const failed = result?.limited === true || result?.is_error === true || (exit !== 0 && result?.modelExit !== 0);
   return failed ? now + FALLBACK_MS : 0;
 }
+
+/** What the next start adds to its ask while the card's own harness rests: the gateway starts its fallback if it has one. */
+export function fallbackAsk(until, now = Date.now()) {
+  return restingAt(until, now) ? { fallback: true } : {};
+}
+
+/** A card's own harness that can't even start rests, so the retry goes to its fallback. */
+export async function rest(storage, run, now = Date.now()) {
+  if (run?.backup === true && run?.fallback !== true) await storage.put("fallbackUntil", now + FALLBACK_MS);
+}
+
+/** Saves what a finished run means for the rest; true when the next runs are handed to the fallback. */
+export async function restAfterRun(storage, run, ended, now = Date.now()) {
+  const until = restAfter(run, ended, now);
+  if (until !== null) await storage.put("fallbackUntil", until);
+  return until !== null && until > 0;
+}

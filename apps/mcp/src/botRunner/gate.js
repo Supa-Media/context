@@ -152,6 +152,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   let credential = null;
   let refused = null;
   const refuse = (reason, extra = {}) => { refused ??= { reason, extra }; };
+  // Nothing could start: the card's own harness's reason is the one its person sees.
+  if (!primaryReady) refuse(primaryAdapter.unavailable);
   for (const each of order) {
     const tried = harnessOf(each.harness);
     if (each !== primary && !ready(tried)) { refuse(tried.unavailable); continue; }

@@ -21,25 +21,8 @@
 import { observe, sampleFor } from "./progress.js";
 import { DurableObject } from "cloudflare:workers";
 import {
-  BATCH_MS,
-  batchMsOf,
-  POLL_MS,
-  RUN_SECONDS,
-  keepAliveMs,
-  loginRefusal,
-  LOGIN_FINISH_MS,
-  LOGIN_MS,
-  LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
-  charge,
-  coversSignal,
-  enqueue,
-  errorOf,
-  deliveryRoute,
-  ledgerFor,
-  nextAlarm,
-  raise,
-  statusOf,
-  usageCost,
+  BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, loginRefusal, LOGIN_FINISH_MS, LOGIN_MS, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
+  charge, coversSignal, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, statusOf, usageCost,
 } from "./ledger.js";
 import { agyAction } from "./agy-box.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
@@ -81,7 +64,7 @@ import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
-import { FALLBACK_MS, restAfter, restingAt } from "./fallback.js";
+import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -305,8 +288,7 @@ export class BotRunner extends DurableObject {
       pausedMailed: ledger.pausedMailed,
       // This runner adds secrets outside the container; the gateway hands none to one that doesn't say so.
       inject: true, ...capabilities,
-      // The card's own harness is resting after a failed or limited run: the gateway starts its fallback if it has one.
-      ...(restingAt(await this.read("fallbackUntil", 0)) ? { fallback: true } : {}),
+      ...fallbackAsk(await this.read("fallbackUntil", 0)),
     });
     // A bot moved back to its own computer keeps nothing here.
     if (answer?.skip === "self-hosted") await dropWorkspace(this.storage);
@@ -392,8 +374,7 @@ export class BotRunner extends DurableObject {
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
       if (adapter.authenticate && this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
       await this.endRun(who);
-      // A harness that can't even start rests, so the retry goes to the card's fallback.
-      if (run.backup === true && stage !== "openWorkspace") await this.storage.put("fallbackUntil", Date.now() + FALLBACK_MS);
+      if (stage !== "openWorkspace") await rest(this.storage, run);
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
     log({ event: "run_start", network: plan.network, intercepts: plan.intercepts.length, dropped: plan.dropped });
@@ -487,10 +468,7 @@ export class BotRunner extends DurableObject {
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
     await this.endRun(await this.read("who"));
-    // A failed, timed-out or limited run on the card's own harness hands the next runs to its fallback for a while.
-    const rest = restAfter(run, { exit, result });
-    if (rest !== null) await this.storage.put("fallbackUntil", rest);
-    const handedOff = rest !== null && rest > 0;
+    const handedOff = await restAfterRun(this.storage, run, { exit, result });
     await this.#handoff(async () => {
       const pending = await this.read("queue", []);
       const now = Date.now();

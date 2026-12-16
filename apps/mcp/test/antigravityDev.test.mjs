@@ -166,7 +166,7 @@ test("Antigravity falls back to Codex on GPT-6.1 Terra when it can't run, and on
   }
   // The card names the model, or turns the fallback off.
   assert.equal((await gate({ ...codex, noProfile: true, props: { fallback_model: "gpt-5.5" } })).run.model, "gpt-5.5");
-  for (const change of [{ props: { fallback: "none" } }, { noChatGPT: true }, { body: {} }]) {
+  for (const change of [{ props: { fallback: "none" } }, { noChatGPT: true }, { body: {} }, { session: { workspaceSlug: "other" }, noChatGPT: true }]) {
     const answer = await gate({ noProfile: true, ...change, body: { ...codex.body, ...change.body, ...(change.body ? { codex: undefined } : {}) } });
     assert.equal(answer.run, undefined);
     assert.equal(answer.skip, "antigravity unavailable");
