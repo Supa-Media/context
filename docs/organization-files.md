@@ -4,7 +4,9 @@ Open the ordinary `organization` folder. Chart shows the visible reporting lines
 
 ## A position note
 
-For example, `organization/positions/service-lead.md` can contain the following.
+A position is a folder, `organization/positions/<slug>/`, and its `about.md` is the position note. The same folder keeps the position's working knowledge (`MEMORY.md`, `lessons/`, `playbooks/`, `handovers/`; see [position memory](./decisions/identity-and-access/position-memory.md)). A flat `organization/positions/<slug>.md` from before is still read; when both exist, the folder wins.
+
+For example, `organization/positions/service-lead/about.md` can contain the following.
 
 ```markdown
 ---
@@ -17,7 +19,7 @@ reports_to: director
 Responsible for service quality.
 ```
 
-Use a stable lowercase identifier with digits and hyphens. If omitted, the filename stem is the identifier. Use `human` or `bot` for kind. Omit `actor` for a vacancy. For an occupied position use the workspace user ID or bound bot name. Omit `reports_to` at the root. Duplicate identifiers and reporting cycles are excluded from the chart. A parent outside the reader's access is omitted.
+Use a stable lowercase identifier with digits and hyphens. If omitted, the folder name is the identifier. A `pos:` number, once set, is the permanent ID and the folder name stays an alias. Use `human` or `bot` for kind. Omit `actor` for a vacancy. For an occupied position use the workspace user ID or bound bot name. Omit `reports_to` at the root. Duplicate identifiers and reporting cycles are excluded from the chart. A parent outside the reader's access is omitted.
 
 For an area, add `position: service-lead` to the existing area’s `about.md` alongside its existing metrics. Retain the established area path, history and operational ownership during migration. Policies stay at `policies/<area>/<decision>.md` with the existing workspace fallback. The chart does not copy their contents.
 
