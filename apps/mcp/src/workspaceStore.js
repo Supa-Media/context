@@ -58,7 +58,7 @@ import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
-import { countNoteWrite, countObjectCall, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
@@ -116,8 +116,9 @@ export class WorkspaceStore {
   /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
   costed(op, caller, started) {
     try {
-      const { read, written } = this.meter?.take() ?? { read: 0, written: 0 };
+      const { read, written, heavy } = this.meter?.take() ?? { read: 0, written: 0, heavy: [] };
       countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
+      if (heavy.length > 0) countHeavyStatements(this.env, this.state.id?.toString?.(), op, heavy);
     } catch {
       // Counting never fails a call.
     }
