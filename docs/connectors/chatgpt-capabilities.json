@@ -68,7 +68,6 @@
     "suggest_destination",
     "create_link",
     "revoke_link",
-    "vault_add_link",
     "vault_share_link",
     "vault_view_link",
     "create_workspace",
@@ -312,9 +311,8 @@
     },
     {
       "capability": "manage.vault_add",
-      "tools": [
-        "vault_add_link"
-      ]
+      "tools": [],
+      "exclusion": "Collecting logins, API keys and payment cards through a vault form is excluded: the ChatGPT build never asks for credentials or card details."
     },
     {
       "capability": "manage.vault_share",
