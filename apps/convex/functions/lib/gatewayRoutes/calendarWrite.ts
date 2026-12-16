@@ -128,8 +128,18 @@ export async function createdEventId(connectionId: string, change: CalendarChang
   return id;
 }
 
+/** The calendar's own IANA time zone, read from the events listing (under the event scope already granted), or null. */
+async function calendarZoneOf(accessToken: string): Promise<string | null> {
+  const response = await fetch(`${EVENTS_ENDPOINT}?maxResults=1`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!response.ok) return null;
+  const listed = (await response.json().catch(() => null)) as { timeZone?: unknown } | null;
+  return typeof listed?.timeZone === "string" && listed.timeZone !== "" ? listed.timeZone : null;
+}
+
 /** The one request that adds a new event, under `id` when given. */
-function createRequest(change: CalendarChange, id: string | null): { url: string; method: string; body: string } {
+function createRequest(change: CalendarChange, id: string | null, zone?: string): { url: string; method: string; body: string } {
+  // Google repeats a timed event only in a named time zone: an offset alone is refused ("missing time zone definition").
+  const named = (at: CalendarTime) => (zone !== undefined && change.recurrence !== null && "dateTime" in at ? { ...googleTime(at), timeZone: zone } : googleTime(at));
   const quiet = change.notifyGuests ? "?sendUpdates=all" : "?sendUpdates=none";
   return {
     url: `${EVENTS_ENDPOINT}${quiet}${change.meet ? "&conferenceDataVersion=1" : ""}`,
@@ -137,8 +147,8 @@ function createRequest(change: CalendarChange, id: string | null): { url: string
     body: JSON.stringify({
       ...(id !== null ? { id } : {}),
       summary: change.title,
-      start: googleTime(change.start),
-      end: googleTime(change.end!),
+      start: named(change.start),
+      end: named(change.end!),
       ...(change.location !== null ? { location: change.location } : {}),
       ...(change.notes !== null ? { description: change.notes } : {}),
       ...(change.guests.length > 0 ? { attendees: change.guests.map((email) => ({ email })) } : {}),
@@ -255,7 +265,10 @@ export async function gatewayCalendarWriteHandler(ctx: ActionCtx, body: Record<s
     // A change to an existing event checked: whether it would tell anybody, so the gateway knows to ask first.
     if (check) return json({ ok: true, calendar: writer.address, guests: found.guests, ...newEnd });
     const eventId = change.action === "create" ? await createdEventId(writer.connectionId, change) : null;
-    const request = change.action === "create" ? createRequest(change, eventId) : await existingEventRequest(ready, found.event, { accessToken: googleToken, calendarZone: found.zone });
+    // A repeating timed event needs the calendar's time zone named; with none to name, nothing is sent.
+    const repeatsTimed = change.action === "create" && change.recurrence !== null && "dateTime" in change.start;
+    const createZone = repeatsTimed ? await calendarZoneOf(googleToken) : null;
+    const request = repeatsTimed && createZone === null ? null : change.action === "create" ? createRequest(change, eventId, createZone ?? undefined) : await existingEventRequest(ready, found.event, { accessToken: googleToken, calendarZone: found.zone });
     if (request === null) {
       log({ outcome: "http_error", stage: "prepare", action: change.action });
       return json({ ok: false, refused: "unavailable" });

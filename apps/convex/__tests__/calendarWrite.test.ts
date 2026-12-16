@@ -46,14 +46,14 @@ afterEach(() => {
 type Listed = { id: string; summary: string; start: { dateTime?: string; date?: string }; attendees?: Array<{ email: string; self?: boolean; displayName?: string }> };
 
 /** Google Calendar, answered here: `events` is what a listing returns. Each request, recorded. */
-function calendar(events: Listed[] = [], status = 200) {
+function calendar(events: Listed[] = [], status = 200, timeZone?: string) {
   const calls: Array<{ method: string; url: string; auth: string | null; body: unknown }> = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (!url.startsWith("https://www.googleapis.com/calendar/")) return await realFetch(input, init);
     const method = init?.method ?? "GET";
     calls.push({ method, url, auth: new Headers(init?.headers).get("Authorization"), body: init?.body ? JSON.parse(String(init.body)) : null });
-    if (method === "GET") return new Response(JSON.stringify({ items: events }), { status: 200 });
+    if (method === "GET") return new Response(JSON.stringify({ ...(timeZone !== undefined ? { timeZone } : {}), items: events }), { status: 200 });
     return new Response(method === "DELETE" ? null : JSON.stringify({ id: "evt_fake", hangoutLink: "https://meet.google.com/abc-defg-hij" }), { status: method === "DELETE" && status === 200 ? 204 : status });
   });
   return calls;
@@ -243,6 +243,24 @@ describe("changing the person's own calendar", () => {
     const { t, aliceWs } = await twoConnectedTenants();
     expect(await change(t, ACCESS_A, aliceWs, CREATE, { check: true })).toEqual({ ok: false, refused: "no_calendar" });
     expect(calls).toHaveLength(0);
+  });
+
+  test("a repeating timed event names the calendar's IANA time zone on its start and end, as Google needs", async () => {
+    const calls = calendar([], 200, "America/New_York");
+    const { t, aliceWs } = await connected();
+    const weekly = { ...CREATE, title: "Standup", recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=WE"] };
+    expect(await change(t, ACCESS_A, aliceWs, weekly)).toEqual({ ok: true, calendar: "alice@gmail.example" });
+    const post = calls.find((call) => call.method === "POST")!.body as Record<string, any>;
+    expect(post.start).toEqual({ dateTime: CREATE.start, timeZone: "America/New_York" });
+    expect(post.end).toEqual({ dateTime: CREATE.end, timeZone: "America/New_York" });
+    expect(post.recurrence).toEqual(weekly.recurrence);
+  });
+
+  test("a repeating timed event with no zone to name is not sent", async () => {
+    const calls = calendar();
+    const { t, aliceWs } = await connected();
+    expect(await change(t, ACCESS_A, aliceWs, { ...CREATE, recurrence: ["RRULE:FREQ=WEEKLY"] })).toEqual({ ok: false, refused: "unavailable" });
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 
   test("a new event invites its guests with a Google Meet only as the change the person said yes to", async () => {
