@@ -12,6 +12,12 @@
  * when an assistant answered, for whom and under which power, so every act reads "assistant for person, under power".
  * There is no other path that marks an obligation done: no expiry, no holder change, no edit.
  *
+ * A **claim** says someone is working on an open obligation now (Dev2, 2026-12-16, for the office view's working vs
+ * waiting): `started_by` and `started_at` are set when the one who owes or handles it picks it up (an `ack` line in its
+ * thread, such as "on it" or "PR opened: <link>", or an ack by its reference through `write mail`), and `worked_at` is
+ * moved on by each later pickup. A claim untouched for `WORKING_IDLE_MS` lapses on its own, read at query time, so a
+ * stalled run drops back to waiting with no alarm. A claim never clears an obligation; only a receipt does.
+ *
  * Lives in the workspace's own object, beside the chart (`ws_decisions`), never in the control plane. What it keeps:
  * position ids, names, note ids, thread keys and times. Never a message's words.
  */
@@ -44,6 +50,10 @@ export const MAX_HANDED_BACK_PER_RUN = 50;
 /** A cleared obligation and its receipt are kept this long, so whoever asked can still see how it ended. */
 export const OBLIGATIONS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** A claim untouched this long lapses: the obligation reads as waiting again until someone picks it up anew. */
+export const WORKING_IDLE_MS = 2 * 60 * 60 * 1000;
+const CLAIM_COLUMNS = [["started_at", "INTEGER"], ["started_by", "TEXT"], ["worked_at", "INTEGER"]];
+
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const name = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
 
@@ -52,12 +62,25 @@ export function obligationId(source, noteId, thread, owedBy) {
   return [source, noteId, thread, owedBy].map((part) => encodeURIComponent(part)).join(":");
 }
 
+/** Whether a row read from `ws_obligations` is being worked on at `now`. */
+export function isWorking(row, now) {
+  return row?.receipt === null && row.started_at != null && Number.isSafeInteger(row.worked_at) && row.worked_at >= now - WORKING_IDLE_MS;
+}
+
 const made = new WeakMap();
 
 /** @param {any} sql the workspace object's SQL (or `node:sqlite` in tests); one store per `sql`, its tables made once. */
 export function obligations(sql) {
   if (made.has(sql)) return made.get(sql);
   for (const statement of SCHEMA) sql.exec(statement);
+  const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((c) => c.name);
+  for (const [column, type] of CLAIM_COLUMNS) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_obligations ADD COLUMN ${column} ${type}`);
+  /** Set or refresh the claim on one open row: a lapsed claim starts again, a live one keeps its start. */
+  const claim = (id, by, at) =>
+    sql.exec(
+      "UPDATE ws_obligations SET started_at = CASE WHEN started_at IS NULL OR started_by IS NOT ? OR worked_at IS NULL OR worked_at < ? THEN ? ELSE started_at END, started_by = ?, worked_at = MAX(COALESCE(worked_at, 0), ?) WHERE id = ? AND receipt IS NULL AND opened_at <= ?",
+      by, at - WORKING_IDLE_MS, at, by, at, id, at,
+    );
   const store = {
     /**
      * Open (or reopen with a newer ask) the obligation for one ask. An obligation already cleared by a receipt is
@@ -75,7 +98,7 @@ export function obligations(sql) {
       if (held && (held.opened_at >= at || (held.receipt !== null && held.cleared_at >= at))) return id;
       if (held?.receipt) sql.exec("DELETE FROM ws_obligation_receipts WHERE id = ?", held.receipt);
       sql.exec(
-        "INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET position = excluded.position, handled_by = excluded.handled_by, power = excluded.power, via = excluded.via, opened_at = excluded.opened_at, due_at = excluded.due_at, receipt = NULL",
+        "INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET position = excluded.position, handled_by = excluded.handled_by, power = excluded.power, via = excluded.via, opened_at = excluded.opened_at, due_at = excluded.due_at, started_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_at ELSE NULL END, started_by = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_by ELSE NULL END, worked_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.worked_at ELSE NULL END, receipt = NULL",
         id, source, noteId, thread, position, owedBy, handledBy, power, via, at, due,
       );
       return id;
@@ -141,6 +164,57 @@ export function obligations(sql) {
       return all(sql.exec("SELECT receipt FROM ws_obligations WHERE id = ?", id))[0]?.receipt ?? null;
     },
 
+    /**
+     * Pick up the open obligations of one thread: `by` claims each one it owes or handles, by the same rules as a
+     * reply's receipt (a person by account where a person owes it). Nobody else can claim one, and nothing is cleared.
+     *
+     * @returns {string[]} the ids claimed
+     */
+    start({ source, noteId, thread, by, at, account = false }) {
+      if (!SOURCES.includes(source) || !name(noteId) || !name(thread) || !name(by) || !Number.isSafeInteger(at)) return [];
+      const open = all(sql.exec("SELECT * FROM ws_obligations WHERE source = ? AND note_id = ? AND thread = ? AND receipt IS NULL", source, noteId, thread));
+      const claimed = [];
+      for (const row of open) {
+        if (row.opened_at > at) continue;
+        const personOwes = row.power !== null || row.via === "returned";
+        const debtor = by === row.owed_by && account === personOwes;
+        const handler = !account && row.via !== "returned" && by === row.handled_by;
+        if (!debtor && !handler) continue;
+        claim(row.id, by, at);
+        claimed.push(row.id);
+      }
+      return claimed;
+    },
+
+    /**
+     * Claim exactly one open obligation for `by`: the caller has already checked, against the live chart, that `by`
+     * works its position now (an ack by reference, `positionConversations.js`).
+     *
+     * @returns {boolean} whether an open obligation was claimed
+     */
+    startOne(id, { by, at }) {
+      if (!name(by) || !Number.isSafeInteger(at)) return false;
+      const row = all(sql.exec("SELECT receipt, opened_at FROM ws_obligations WHERE id = ?", id))[0];
+      if (!row || row.receipt !== null || row.opened_at > at) return false;
+      claim(id, by, at);
+      return true;
+    },
+
+    /**
+     * Open obligations per position, split into working (a live claim) and waiting (none, or a lapsed one). Those with
+     * no position (a doc ask to a bot) are counted per name that owes them. Counts and ids only, never a line's words.
+     */
+    workload(now) {
+      if (!Number.isSafeInteger(now)) return { positions: [], names: [] };
+      const live = now - WORKING_IDLE_MS;
+      const tally = (rows) => rows.map((r) => ({ ...r, open: Number(r.open), working: Number(r.working), waiting: Number(r.open) - Number(r.working) }));
+      const working = "SUM(CASE WHEN started_at IS NOT NULL AND worked_at IS NOT NULL AND worked_at >= ? THEN 1 ELSE 0 END)";
+      return {
+        positions: tally(all(sql.exec(`SELECT position, COUNT(*) AS open, ${working} AS working FROM ws_obligations WHERE receipt IS NULL AND position IS NOT NULL GROUP BY position ORDER BY position`, live))),
+        names: tally(all(sql.exec(`SELECT owed_by AS owedBy, COUNT(*) AS open, ${working} AS working FROM ws_obligations WHERE receipt IS NULL AND position IS NULL GROUP BY owed_by ORDER BY owed_by`, live))),
+      };
+    },
+
     /** The obligations (open or cleared) one ask opened for a position in a thread, newest first. */
     forPosition({ source, noteId, thread, position }) {
       return all(sql.exec("SELECT * FROM ws_obligations WHERE source = ? AND note_id = ? AND thread = ? AND position = ? ORDER BY opened_at DESC, id", source, noteId, thread, position));
@@ -186,7 +260,7 @@ export function obligations(sql) {
     handBack(now) {
       const due = store.overdue(now).slice(0, MAX_HANDED_BACK_PER_RUN);
       for (const row of due)
-        sql.exec("UPDATE ws_obligations SET handled_by = owed_by, power = NULL, via = 'returned' WHERE id = ? AND receipt IS NULL", row.id);
+        sql.exec("UPDATE ws_obligations SET handled_by = owed_by, power = NULL, via = 'returned', started_at = NULL, started_by = NULL, worked_at = NULL WHERE id = ? AND receipt IS NULL", row.id);
       return due;
     },
 

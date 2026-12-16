@@ -12,6 +12,7 @@ import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { conversationPath, conversationPositions, servePositionMail } from "../src/workspaceStore/positionConversations.js";
+import { isWorking, obligations } from "../src/workspaceStore/obligations.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
@@ -209,4 +210,35 @@ test("position mail needs a bound bot and a position it acts as", async () => {
   assert.match(said(await write(store, "mail/direct", { kind: "ask", topic: "x", text: "x" })), /pass to: "role:/);
   assert.match(said(await write(store, "mail/direct", { to: "role:nobody", kind: "ask", topic: "x", text: "x" })), /no position in the published chart/);
   assert.match(said(await write(store, "mail/direct", { to: "role:ops-lead", kind: "ask", topic: "x", text: "x" })), /two different numbered positions/);
+});
+
+test("an ack by reference marks the ask as being worked on and settles nothing; only its position can", async () => {
+  const { store, sync, as, text, sql, bots, pathOf } = await world();
+  const PAIR = "mail/direct/pos-1--pos-2.md";
+  await as("beacon");
+  assert.equal((await write(store, "mail/direct", { to: "role:pos-2", kind: "ask", topic: "Ship the pilot", text: "Can you ship it?" })).isError, undefined);
+  await sync();
+  const inbox = () => servePositionMail(sql, bots, { action: "inbox", by: "atlas", as: "pos-2" }, { sees: () => true, pathOf, routing: { hold: [] } });
+  const [ask] = inbox().items;
+  const owed = obligations(sql);
+  const row = () => sql.exec("SELECT * FROM ws_obligations WHERE position = 'pos-2' AND thread = ?", ask.thread).toArray()[0];
+  // Another position cannot claim it.
+  await as("wren");
+  assert.match(said(await write(store, "x.md", { reply_to: ask.ref, kind: "ack", text: "On it" })), /stale or not yours/);
+  await as("atlas");
+  const picked = await write(store, "x.md", { reply_to: ask.ref, kind: "ack", text: "On it. PR opened: https://example.invalid/pr/1" });
+  assert.equal(picked.isError, undefined, said(picked));
+  assert.match(said(picked), new RegExp(`${ask.ref} in ${PAIR} \\(thread ${ask.thread}\\) is marked as being worked on by atlas for pos-2`));
+  await sync();
+  const last = (await lines(text, PAIR)).at(-1);
+  assert.equal(last.thread, ask.thread);
+  assert.equal(row().started_by, "atlas");
+  assert.equal(isWorking(row(), Date.now()), true);
+  assert.equal(inbox().items.length, 1, "the ack answers nothing");
+  assert.deepEqual(owed.workload(Date.now()).positions.find((p) => p.position === "pos-2"), { position: "pos-2", open: 1, working: 1, waiting: 0 });
+  // The answer by reference still settles it.
+  assert.equal((await write(store, "x.md", { reply_to: ask.ref, text: "Shipped." })).isError, undefined);
+  await sync();
+  assert.equal(inbox().items.length, 0);
+  assert.equal(owed.workload(Date.now()).positions.find((p) => p.position === "pos-2"), undefined);
 });

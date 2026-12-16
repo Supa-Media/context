@@ -8,6 +8,8 @@
  * - `reply_to: "r_…"`, the reference an ask in your check-in carries: the reply goes into that ask's own note and
  *   thread, wherever it is (a legacy thread is answered where it was asked), and settles that ask and nothing else; its
  *   receipt is returned, and a retry returns the same receipt without writing again.
+ * - `reply_to: "r_…"` with `kind: "ack"` ("on it", "PR opened: <link>"): the line goes into that ask's thread and marks
+ *   the ask as being worked on by you, for two hours from your latest ack; it settles nothing.
  * - A line to a position that names no reference settles nothing. When the position you act as owes the other one
  *   open asks, they are listed with their references, so the answer can be sent again where it belongs.
  *
@@ -82,15 +84,21 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
       `mail: answered ${ref} in ${check.path} (thread ${check.thread}) as ${check.signer}; it settles that ask only. Receipt ${receipt}`;
     if (check.repeat) return { result: toolText(`${answered(check.receipt)} (already sent; nothing new was written)`) };
     const { topic: _topic, ...reply } = request;
+    const picking = request.kind === "ack";
     return {
       args: {
         ...args,
         path: check.path,
         // In a conversation the answer goes to the asking position, which it wakes; in a legacy note it stays in its
         // thread as before, addressed to nobody new.
-        mail: { ...reply, reply_to: check.thread, ...(check.fromPosition && request.to === undefined && /^mail\/direct\//.test(check.path) ? { to: `role:${check.fromPosition}` } : {}), ...(sender.as ? { as: sender.as } : {}) },
+        mail: { ...reply, reply_to: check.thread, ...(check.fromPosition && request.to === undefined && !picking && /^mail\/direct\//.test(check.path) ? { to: `role:${check.fromPosition}` } : {}), ...(sender.as ? { as: sender.as } : {}) },
       },
       after: async (result) => {
+        if (picking) {
+          const started = await bots.position("start", { by, as: acts.position, ref });
+          if (!started?.ok) return withLine(result, `mail: the ack was written, but ${ref} was not marked as being worked on; send it again with the same reply_to`);
+          return withLine(result, `mail: ${ref} in ${check.path} (thread ${check.thread}) is marked as being worked on by ${check.signer} for two hours from this ack; it is still owed until you answer it`);
+        }
         const done = await bots.position("settle", { by, as: acts.position, ref });
         if (!done?.ok || !done.receipt) return withLine(result, `mail: the line was written, but ${ref} was not settled; send it again with the same reply_to to settle it`);
         return withLine(result, answered(done.receipt));

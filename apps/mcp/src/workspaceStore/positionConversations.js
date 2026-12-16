@@ -236,7 +236,20 @@ export function settleRef(sql, { ref, by, at, signer = null, acting = null }) {
   };
 }
 
-export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle"]);
+/**
+ * After an ack by reference is written: mark exactly the ask `ref` names as being worked on by `by` (its Step 0
+ * obligation's claim, `obligations.js`), and clear nothing. False when it has no open obligation to claim.
+ */
+export function startRef(sql, { ref, by, at }) {
+  prepare(sql);
+  const bound = all(sql.exec("SELECT * FROM ws_mail_refs WHERE ref = ?", ref))[0];
+  if (!bound || !Number.isSafeInteger(at)) return false;
+  const store = obligations(sql);
+  const target = store.forPosition({ source: "mail", noteId: bound.note_id, thread: bound.thread, position: bound.position }).find((o) => o.receipt === null);
+  return target ? store.startOne(target.id, { by, at }) : false;
+}
+
+export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start"]);
 
 /**
  * The object's answer to the gateway's `write mail` and check-in (`ws.bots.position`): one call per action, every
@@ -269,7 +282,7 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     const found = action === "inbox" ? positionInbox(sql, bots, { as: fields.as, by, ...opts }) : candidatesFrom(sql, bots, { as: fields.as, by, to: fields.to, ...opts });
     return found.ok ? { ok: true, items: found.items.map(withPath).filter(Boolean) } : found;
   }
-  if (action === "answerable" || action === "settle") {
+  if (action === "answerable" || action === "settle" || action === "start") {
     const check = answerable(sql, bots, { ref: fields.ref, as: fields.as, by, ...opts });
     if (!check.ok) return check;
     const path = pathOf(check.noteId);
@@ -278,6 +291,8 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     const found = { ok: true, path, thread: check.thread, position: check.position, fromPosition: bound?.from_position ?? null, signer: check.signer };
     if (check.repeat) return { ...found, repeat: true, receipt: check.receipt };
     if (action === "answerable") return found;
+    // An ack by reference: the ask is picked up, not answered (`startRef`).
+    if (action === "start") return startRef(sql, { ref: fields.ref, by, at: now }) ? { ...found, working: true } : { ok: false, error: "stale" };
     const acting = actsAs(chart(sql), by, fields.as, { now, hold: routing ? routing.hold : [] });
     const done = settleRef(sql, { ref: fields.ref, by, at: now, signer: check.signer, acting });
     return done?.receipt ? { ...found, receipt: done.receipt } : { ok: false, error: "stale" };
