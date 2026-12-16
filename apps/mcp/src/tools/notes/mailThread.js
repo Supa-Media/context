@@ -52,14 +52,14 @@ export function byThread(lines, events, now = Date.now()) {
  */
 export const THREADS_ENFORCED = true;
 
-/** A note in a bot's or an area's mail folder: agent mail, where threads are required. */
-// A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is agent mail too.
+const { isProjectMailNote } = projectMail;
+/** A note directly in a `mail/` folder, or a position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234). */
 const FOLDER_OR_DIRECT = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
 /**
- * Agent mail: a note directly in a `mail/` folder, a position conversation, or a project's own `mail.md`
- * (`packages/shared/src/projectMail.cjs`). Kept as `{test}` so every reader that tested the old pattern reads the same.
+ * Agent mail, where threads are required and every agent line says what it used: a note directly in a `mail/` folder,
+ * a position conversation, or a project's own `mail.md` (`packages/shared/src/projectMail.cjs`). Kept as `{test}` so
+ * every reader of the old pattern reads the same.
  */
-const { isProjectMailNote } = projectMail;
 export const AGENT_MAIL_NOTE = Object.freeze({ test: (path) => typeof path === "string" && (FOLDER_OR_DIRECT.test(path) || isProjectMailNote(path)) });
 
 /** Whether `args.mail` is a thread close (`close: "t_8f2"`), as against a bot's won't-reply (`close: true`). */
