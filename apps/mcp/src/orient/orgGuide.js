@@ -234,15 +234,57 @@ export async function orgChangedLine(store, bot, since, everything) {
   try {
     const chart = await readPublishedChart(store);
     if (!Array.isArray(chart.seats)) return null;
-    const mine = seatsHeldBy(chart.seats, { bots: [bot] });
-    const took = mine.filter((seat) => Number(seat.since) > since);
-    const republished = chart.publishedAt !== null && chart.publishedAt > since;
-    if (!took.length && !republished) return null;
-    const what = took.length ? `you now hold ${took.map(label).join(", ")}` : "the org chart was republished";
-    return `Your place in the organization changed since your last check-in: ${what}. ${everything} says your positions, powers and the mail rules as they are now.`;
+    return changedLine(chart, seatsHeldBy(chart.seats, { bots: [bot] }), since, everything);
   } catch {
     return null;
   }
+}
+
+/** The one line for a seat taken or a republished chart since `since`, else null. Pure. */
+function changedLine(chart, mine, since, everything) {
+  const took = mine.filter((seat) => Number(seat.since) > since);
+  const republished = chart.publishedAt !== null && chart.publishedAt > since;
+  if (!took.length && !republished) return null;
+  const what = took.length ? `you now hold ${took.map(label).join(", ")}` : "the org chart was republished";
+  return `Your place in the organization changed since your last check-in: ${what}. ${everything} says your positions, powers and the mail rules as they are now.`;
+}
+
+/**
+ * When the org guide's own rules last changed (Dev2, 2026-12-16: "can we just force a full refresh, a full orient?").
+ * A seated bot whose previous check-in is older than this, or older than the chart's last publish, gets the full orient
+ * on its next check-in instead of one line, so a change to the rules reaches every bot without anyone re-prompting it.
+ * Bump it to the merge time whenever the guide's rules change (mail lines, where lessons go, the bot mail rules).
+ */
+export const ORG_GUIDE_REVISION = Date.parse("2026-12-16T19:05:00Z");
+
+/**
+ * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and the chart or the
+ * guide's rules changed since `since` (its previous check-in, ms), so it gets the full orient; else `line`, the one
+ * line `orgChangedLine` would give. Never throws; a bot with no seat, or no chart, is never refreshed.
+ */
+export async function orgCheckIn(store, bot, since, everything, revision = ORG_GUIDE_REVISION) {
+  const none = { refresh: false, line: null };
+  if (typeof since !== "number" || !Number.isFinite(since)) return none;
+  try {
+    const chart = await readPublishedChart(store);
+    if (!Array.isArray(chart.seats)) return none;
+    const mine = seatsHeldBy(chart.seats, { bots: [bot] });
+    if (mine.length > 0 && (revision > since || (chart.publishedAt !== null && chart.publishedAt > since))) return { refresh: true, line: null };
+    return { refresh: false, line: changedLine(chart, mine, since, everything) };
+  } catch {
+    return none;
+  }
+}
+
+/** True when `orgCheckIn` would refresh. */
+export async function orgRefreshDue(store, bot, since, revision = ORG_GUIDE_REVISION) {
+  return (await orgCheckIn(store, bot, since, "", revision)).refresh;
+}
+
+/** `orient { about: "org" }`: the org section alone for this connection's bots, or a line saying why there is none. */
+export async function orgAboutAnswer(store, { scope, entries, sees }) {
+  const section = await orgGuideForConnection(store, { scope, entries, sees }).catch(() => "");
+  return section || "No published org chart seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
 }
 
 /**
