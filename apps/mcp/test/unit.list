@@ -652,3 +652,4 @@ test/orgGuide.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleSweepCost.test.mjs
+test/objectIndexPlans.test.mjs
