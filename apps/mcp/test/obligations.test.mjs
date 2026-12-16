@@ -7,7 +7,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
-import { obligations } from "../src/workspaceStore/obligations.js";
+import { WORKING_IDLE_MS, isWorking, obligations } from "../src/workspaceStore/obligations.js";
 import { deliveryOf } from "../src/workspaceStore/positionMail.js";
 
 function sqlite() {
@@ -209,4 +209,74 @@ test("a policy whose eligible filled bot seats are fewer than its bot approvals 
   const twice = [...positions, seat("e", "bot", "bot-a")];
   assert.equal(quorumReachable({ eligiblePositions: ["a", "e"], botApprovals: 2 }, twice), false);
   assert.equal(quorumReachable({ eligiblePositions: ["a", "e", "d"], botApprovals: 2 }, twice), true);
+});
+
+// Dev2, 2026-12-16: a claim says who is working on an open obligation now, for the office view's working vs waiting.
+test("a claim: only the debtor or handler picks up; it lapses after WORKING_IDLE_MS idle; a receipt or a reopen ends it", () => {
+  const store = obligations(sqlite());
+  const id = store.open({ source: "mail", noteId: "n", thread: "t", position: "chief", owedBy: "user-chief", handledBy: "aide", power: "mail", via: "assistant", at: 100, due: 10_000_000 });
+  store.open({ source: "mail", noteId: "n", thread: "t2", position: "chief", owedBy: "user-chief", handledBy: "aide", power: "mail", via: "assistant", at: 100 });
+  store.open({ source: "comment", noteId: "d", thread: "k", owedBy: "opsbot", at: 100 });
+  // A stranger, an older line, or a person's name typed in a line claims nothing.
+  assert.deepEqual(store.start({ source: "mail", noteId: "n", thread: "t", by: "stranger", at: 200 }), []);
+  assert.deepEqual(store.start({ source: "mail", noteId: "n", thread: "t", by: "aide", at: 50 }), []);
+  assert.deepEqual(store.start({ source: "mail", noteId: "n", thread: "t", by: "user-chief", at: 200 }), []);
+  assert.deepEqual(store.workload(300), { positions: [{ position: "chief", open: 2, working: 0, waiting: 2 }], names: [{ owedBy: "opsbot", open: 1, working: 0, waiting: 1 }] });
+  // The handler picks it up; the person, by account, may too.
+  assert.deepEqual(store.start({ source: "mail", noteId: "n", thread: "t", by: "aide", at: 200 }), [id]);
+  let row = store.get(id);
+  assert.deepEqual([row.started_by, row.started_at, row.worked_at], ["aide", 200, 200]);
+  assert.equal(isWorking(row, 300), true);
+  assert.deepEqual(store.workload(300).positions, [{ position: "chief", open: 2, working: 1, waiting: 1 }]);
+  // A later pickup keeps the start and moves the last touch on.
+  store.start({ source: "mail", noteId: "n", thread: "t", by: "aide", at: 1000 });
+  row = store.get(id);
+  assert.deepEqual([row.started_at, row.worked_at], [200, 1000]);
+  // Idle past the window: back to waiting, with no write.
+  const lapsed = 1000 + WORKING_IDLE_MS + 1;
+  assert.equal(isWorking(store.get(id), lapsed), false);
+  assert.deepEqual(store.workload(lapsed).positions, [{ position: "chief", open: 2, working: 0, waiting: 2 }]);
+  // A pickup after the lapse starts a new claim.
+  assert.deepEqual(store.start({ source: "mail", noteId: "n", thread: "t", by: "user-chief", at: lapsed, account: true }), [id]);
+  row = store.get(id);
+  assert.deepEqual([row.started_by, row.started_at], ["user-chief", lapsed]);
+  // A claim never clears: the obligation is still open and still owed.
+  assert.equal(row.receipt, null);
+  assert.equal(store.openFor("aide").length, 2);
+  // The comment ask's bot claims its own.
+  assert.equal(store.start({ source: "comment", noteId: "d", thread: "k", by: "opsbot", at: lapsed }).length, 1);
+  assert.deepEqual(store.workload(lapsed).names, [{ owedBy: "opsbot", open: 1, working: 1, waiting: 0 }]);
+  // The receipt ends it: no longer counted at all.
+  store.receipt({ source: "mail", noteId: "n", thread: "t", by: "aide", kind: "reply", at: lapsed + 1 });
+  assert.equal(isWorking(store.get(id), lapsed + 2), false);
+  assert.deepEqual(store.workload(lapsed + 2).positions, [{ position: "chief", open: 1, working: 0, waiting: 1 }]);
+  assert.equal(store.startOne(id, { by: "aide", at: lapsed + 3 }), false, "an answered obligation cannot be claimed");
+  // A newer ask reopens it unclaimed.
+  store.open({ source: "mail", noteId: "n", thread: "t", position: "chief", owedBy: "user-chief", handledBy: "aide", power: "mail", via: "assistant", at: lapsed + 10 });
+  row = store.get(id);
+  assert.deepEqual([row.receipt, row.started_at, row.started_by, row.worked_at], [null, null, null, null]);
+  // Handed back to the person: the assistant's claim goes with it.
+  assert.equal(store.startOne(id, { by: "aide", at: lapsed + 11 }), true);
+  store.open({ source: "mail", noteId: "n", thread: "t3", position: "chief", owedBy: "user-chief", handledBy: "aide", power: "mail", via: "assistant", at: lapsed + 10, due: lapsed + 20 });
+  store.startOne(obligationIdOf("mail", "n", "t3", "user-chief"), { by: "aide", at: lapsed + 12 });
+  store.handBack(lapsed + 30);
+  assert.equal(store.get(obligationIdOf("mail", "n", "t3", "user-chief")).started_by, null);
+});
+
+test("an ack in the thread is the pickup: the handler's marks it working, a stranger's does nothing, and it stays owed", () => {
+  const { send, inbox, store } = world();
+  const root = send("@sender", "role:chief");
+  const [open] = store.openFor("aide");
+  send("stranger", "everyone", root, "ack");
+  assert.equal(store.get(open.id).started_by, null);
+  send("aide", "everyone", root, "ack");
+  const row = store.get(open.id);
+  assert.equal(row.started_by, "aide");
+  assert.equal(isWorking(row, Date.now()), true);
+  assert.equal(row.receipt, null, "an ack answers nothing");
+  assert.equal(inbox().check("aide").length, 1);
+  assert.deepEqual(store.workload(Date.now()).positions, [{ position: "chief", open: 1, working: 1, waiting: 0 }]);
+  // The reply clears it, claim and all.
+  send("aide", "everyone", root, "note");
+  assert.deepEqual(store.workload(Date.now()).positions, []);
 });

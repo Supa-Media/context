@@ -99,10 +99,11 @@ export async function publishChart({ client, reader, session, store, args, princ
   const now = Date.now();
   // A numbered seat keeps its slug as an alias, so mail indexed under the slug before numbering stays its own.
   // `parent` and `areas` let role mail find a vacant position's manager and a person's assistant (SUPA-228 Step 0).
-  const mailSeats = positions.map(({ id, kind, actor, path, aliases, parent, areas }) => {
+  // `title` is the office's label for a position (`workspaceStore/orgLive.js`).
+  const mailSeats = positions.map(({ id, kind, actor, path, aliases, parent, areas, title }) => {
     const prior = previous?.record.mailSeats?.find(seat =>
       (seat.id === id || aliases?.includes(seat.id)) && seat.kind === kind && seat.actor === actor);
-    return { id, kind, actor, path, parent: parent ?? null, areas: [...areas], since: prior?.since ?? now, ...(aliases?.length ? { aliases } : {}) };
+    return { id, kind, actor, path, parent: parent ?? null, areas: [...areas], since: prior?.since ?? now, ...(aliases?.length ? { aliases } : {}), ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}) };
   });
   return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned, mailSeats });
 }

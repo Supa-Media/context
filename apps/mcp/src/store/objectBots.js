@@ -61,6 +61,22 @@ export function objectFirstBots(options) {
         return [];
       }
     },
+    /**
+     * The live office (`workspaceStore/orgLive.js`) at this reader's clearance, or null where unserved; with `from` and
+     * `to`, `{replay}` or `{error: "bad_window"}`.
+     */
+    async orgLive({ from = null, to = null } = {}) {
+      if (typeof client.orgLive !== "function") return null;
+      try {
+        const answer = await client.orgLive({ ...judged, from, to });
+        if (answer?.served !== true) return null;
+        const { served: _served, ...rest } = answer;
+        return rest;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`. */
     async lifecycleUnknown() {
       if (typeof client.lifecycle?.unknown !== "function") return [];

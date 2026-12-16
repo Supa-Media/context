@@ -29,6 +29,7 @@ import {preparePositions, positionAsks} from "./positionMail.js";
 import { refOfAsk } from "./positionConversations.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
+import { logCheck } from "./botCheckLog.js";
 import { helperOfNote } from "./botMail.js";
 
 const { mailJoinName } = areaBots;
@@ -356,6 +357,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const name = mailJoinName(bot);
       if (name === "") return [];
       sql.exec("INSERT INTO ws_bot_checks (bot, at) VALUES (?, ?) ON CONFLICT(bot) DO UPDATE SET at = excluded.at", name, at);
+      logCheck(sql, name, at);
       sql.exec("DELETE FROM ws_bot_checks WHERE bot NOT IN (SELECT bot FROM ws_bot_checks ORDER BY at DESC LIMIT ?)", MAX_CHECKS);
       prune(name, at);
       const items = [];
@@ -390,6 +392,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       if (name === "" || !Number.isFinite(at)) return;
       const when = Math.min(at, now());
       sql.exec("INSERT INTO ws_bot_checks (bot, at) VALUES (?, ?) ON CONFLICT(bot) DO UPDATE SET at = MAX(at, excluded.at)", name, when);
+      logCheck(sql, name, when);
     },
     /** When `bot` last checked in, or null for never. */
     lastCheck(bot) {

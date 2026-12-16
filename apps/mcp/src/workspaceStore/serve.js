@@ -50,20 +50,13 @@ import { COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from ".
 
 import { positionHistory } from "./positionMail.js";
 import { servePositionMail } from "./positionConversations.js";
+import { ORG_LIVE_OP, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
+import { changed } from "./treeChanged.js";
 
 const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
-/** Tell a tree watcher what changed (`paths: null` is everything); a watcher's failure is never the call's. */
-function changed(store, change) {
-  if (typeof store.onTreeChange !== "function") return;
-  try {
-    store.onTreeChange(change);
-  } catch {
-    // The watcher catches up on its next change; the write has landed.
-  }
-}
 const SCOPES = new Set(["private", "team"]);
 function opOf(request) {
   try {
@@ -383,6 +376,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = judgeFor(rows, fields, store.members ?? null);
       return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true }) });
     }
+    if (op === ORG_LIVE_OP) return Response.json(serveOrgLive(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
     if (op === "ws.bots.check") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
