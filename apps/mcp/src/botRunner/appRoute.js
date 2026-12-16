@@ -31,6 +31,7 @@ import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
 import { isGoogle as isGoogleAsk } from "./antigravity.js";
 import { adminAssistantOf } from "../projects/assistantAdmin.js";
+import { helperCounts } from "../../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
@@ -111,6 +112,7 @@ function workspaceOf(value) {
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
   const number = (value) => (Number.isFinite(value) ? value : 0);
+  const helpers = helperCounts(answer.helpers);
   return {
     state: ["idle", "waiting", "running", "paused"].includes(answer.state) ? answer.state : "off",
     spentUsd: number(answer.spentUsd),
@@ -122,6 +124,7 @@ function runOf(answer) {
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
     health: healthOf(answer.health),
     workspace: workspaceOf(answer.workspace),
+    ...(helpers ? {helpers:{...helpers, startedAt:number(answer.helpers.startedAt), observedAt:number(answer.helpers.observedAt)}} : {}),
   };
 }
 

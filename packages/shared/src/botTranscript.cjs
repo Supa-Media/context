@@ -1,6 +1,6 @@
 "use strict";
 
-const { errorLines } = require("./botRunErrors.cjs");
+const { errorLines, helperCounts } = require("./botRunErrors.cjs");
 
 /**
  * A bot run's visible transcript (`projects/bot-runner`, SUPA-208; Seyi, Dec 12 2026): after every run on the bot
@@ -146,6 +146,7 @@ function transcriptMarkdown(run) {
   const ended = Number(run?.endedAt) || started;
   const minutes = Math.max(0, Math.round((ended - started) / 60000));
   const exit = Number.isInteger(run?.exit) ? run.exit : null;
+  const helpers = helperCounts(run.diagnostics?.helpers);
   const outcome = exit === null ? "stopped before it finished" : exit === 0 ? "finished" : `ended with code ${exit}`;
   const name = oneLine(run?.botName || "Bot", 64);
   const lines = [
@@ -162,6 +163,7 @@ function transcriptMarkdown(run) {
     "",
     `Ran ${minutes} min on ${oneLine(run?.model || "its model", 60)} and ${outcome}. What it was asked, what it said, and the tools it called. Its reasoning is not kept, and secrets and phone numbers are taken out.`,
     "",
+    ...(helpers ? [`Helpers peaked at ${helpers.peak} of ${helpers.limit} running together. ${helpers.started} started and ${helpers.failed} failed.${helpers.models ? " By model: " + Object.entries(helpers.models).map(([model, count]) => `${model} ${count}`).join(", ") + "." : ""}`, ""] : []),
     ...errorLines(run),
     "## Asked",
     "",

@@ -31,6 +31,7 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
 import { logCheck } from "./botCheckLog.js";
 import { helperOfNote } from "./botMail.js";
+import { addBlockerColumns, blockAsk, blockerOf, positionBlocker, reopenSet } from "./askBlockers.js";
 
 const { mailJoinName } = areaBots;
 
@@ -199,6 +200,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
   addDueColumn(sql);
   const events = botEvents(sql, { now });
   addHandoverColumns(sql);
+  addBlockerColumns(sql, "ws_bot_asks");
   moveLegacyQueue(sql);
 
   /** The items `bot` has waiting in one note at or before `at`, before they are cleared: what the log records. */
@@ -236,7 +238,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const dueAt = Number.isFinite(due) ? Number(due) : null;
       if (isListed({ kind, note, addressed: mailAddressed, ask: askFlag })) {
         sql.exec(
-          "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due), seat = COALESCE(excluded.seat, ws_bot_asks.seat)",
+          `INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due), seat = COALESCE(excluded.seat, ws_bot_asks.seat), ${reopenSet("ws_bot_asks", "at")}`,
           name,
           key,
           rowThreadKey,
@@ -353,6 +355,11 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
      * newest first. `[{kind, note, area, from, at, ask, thread?, legacy?}]`; paths and names only (`thread` on a mail or comment
      * item; `legacy` on an ask kept before asks were per thread).
      */
+    /** `bot` records a blocker on one of its asks, by the work key its check-in gave (`askBlockers.js`). */
+    block(bot, { workKey, on, until }, at = now()) {
+      const name = mailJoinName(bot);
+      return name !== "" && blockAsk(sql, { bot: name, workKey, on, until, at });
+    },
     check(bot, sees = () => true, at = now(), work = false) {
       const name = mailJoinName(bot);
       if (name === "") return [];
@@ -363,8 +370,10 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const items = [];
       for (const row of positionAsks(sql,directory(),sees,name,{orgCore:orgCore()})) {
         const note=pathOf(row);
-        if (note && sees(note)) items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),
-          ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {})});
+        if (!note || !sees(note)) continue;
+        const blocker = work ? positionBlocker(sql, { noteId: row.note_id, thread: row.thread, position: row.position }, at) : null;
+        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),
+          ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}), ...(blocker ? { state: "blocked", blocker } : {})});
       }
       for (const row of all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC", name))) {
         const path = pathOf(row);
@@ -378,7 +387,9 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         const due = row.due === null || row.due === undefined ? null : Number(row.due);
         // An ask handed over from another bot says so, and why (`botHandover.js`): names only.
         const handed = typeof row.handed_from === "string" && row.handed_from !== "" ? { handedFrom: row.handed_from, handedWhy: row.handed_why ?? null } : {};
-        items.push({ ...(work ? { workKey: [row.note_key, row.thread_key] } : {}), kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
+        // A blocker its bot recorded (`askBlockers.js`): the work list reads the ask as waiting until it lapses.
+        const blocker = work ? blockerOf(row, at) : null;
+        items.push({ ...(work ? { workKey: [row.note_key, row.thread_key] } : {}), ...(blocker ? { state: "blocked", blocker } : {}), kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
       }
       return items;
     },

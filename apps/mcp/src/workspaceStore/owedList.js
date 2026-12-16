@@ -10,7 +10,8 @@
  *   as), or owed by a position one of them holds in the published chart. An obligation an executive assistant handles
  *   for the reader is theirs too, and says who handles it and under which power.
  * - **Team**: owed by a position under one the reader holds (its parent chain in the chart), and not theirs.
- * - **State**: `working` while someone's claim is live (`isWorking`, lapsing after two idle hours), else `waiting`;
+ * - **State**: `blocked` while a blocker its debtor recorded holds (`askBlockers.js`, newer than any claim), `working`
+ *   while someone's claim is live (`isWorking`, lapsing after two idle hours), else `waiting`;
  *   `overdue` once past `due_at`.
  *
  * **Claim** ("On it"): the reader marks one of their own open obligations as being worked on (`obligations.js`
@@ -23,6 +24,7 @@
  */
 
 import { isWorking, obligations } from "./obligations.js";
+import { blockerOf } from "./askBlockers.js";
 import { chart as publishedChart, seatOf } from "./positionMail.js";
 
 /** The object's op; gateway only (`door.js`, with the other `DECISION_OPS`). */
@@ -80,7 +82,7 @@ export function reach(seats, actors) {
 const refOf = (rowid) => `ob-${rowid}`;
 const REF = /^ob-([1-9][0-9]{0,15})$/;
 
-const empty = () => ({ open: 0, working: 0, waiting: 0, overdue: 0 });
+const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0 });
 
 /**
  * @param {any} sql the workspace object's SQL
@@ -112,11 +114,14 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
     const yours = actors.includes(row.owed_by) || actors.includes(row.handled_by) || (seat !== null && mine.has(seat.id));
     const section = yours ? "yours" : seat !== null && team.has(seat.id) ? "team" : null;
     if (section === null) continue;
-    const working = isWorking(row, now);
+    const blocker = blockerOf(row, now);
+    const blocked = blocker !== null && Number(row.blocked_at) >= Number(row.worked_at ?? 0);
+    const working = !blocked && isWorking(row, now);
     const overdue = Number.isSafeInteger(row.due_at) && row.due_at < now;
     const tally = counts[section];
     tally.open += 1;
-    if (working) tally.working += 1;
+    if (blocked) tally.blocked += 1;
+    else if (working) tally.working += 1;
     else tally.waiting += 1;
     if (overdue) tally.overdue += 1;
     sections[section].push({
@@ -131,15 +136,16 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
       power: row.power ?? null,
       openedAt: row.opened_at,
       dueAt: Number.isSafeInteger(row.due_at) ? row.due_at : null,
-      state: working ? "working" : "waiting",
+      state: blocked ? "blocked" : working ? "working" : "waiting",
+      ...(blocked ? { blockedOn: blocker.owner, blockedUntil: blocker.due } : {}),
       overdue,
       startedAt: working ? row.started_at : null,
       startedBy: working ? nameOf(row, row.started_by) : null,
       mayClaim: yours && !working,
     });
   }
-  // Most urgent first: overdue, then waiting, then working; oldest first within each.
-  const rank = (item) => (item.overdue ? 0 : item.state === "waiting" ? 1 : 2);
+  // Most urgent first: overdue, then waiting, then working, then blocked; oldest first within each.
+  const rank = (item) => (item.overdue ? 0 : item.state === "waiting" ? 1 : item.state === "working" ? 2 : 3);
   const ordered = (items) => [...items].sort((a, b) => rank(a) - rank(b) || a.openedAt - b.openedAt || (a.id < b.id ? -1 : 1));
   return {
     at: now,

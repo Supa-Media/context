@@ -18,6 +18,7 @@
  * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
  */
 
+import { observe, sampleFor } from "./progress.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS,
@@ -195,10 +196,10 @@ export class BotRunner extends DurableObject {
       health,
       workspace: await this.read("workspace"),
     });
+    const helpers = await sampleFor(this.storage, summary.lastRunAt);
+    if (helpers) summary.helpers = helpers;
     return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
   }
-
-  // ── Health ──
 
   /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
   async heal() {
@@ -396,7 +397,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs, note: opened.note };
+    const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs, note: opened.note };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
@@ -415,7 +416,7 @@ export class BotRunner extends DurableObject {
     if (container.running) {
       try {
         const out = await (await container.exec(pollCommand(true), { stderr: "ignore" })).output();
-        const status = decode(out.stdout).trim();
+        const status = await observe(this.storage, run, decode(out.stdout));
         exit = parseExit(status);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
           this.#phase = status;
@@ -463,7 +464,7 @@ export class BotRunner extends DurableObject {
       }
     }
     const prepared = prepareErrorOf(preparation);
-    const diagnostics = runDiagnostics(result);
+    const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     await this.transcript(await this.read("who"), run, exit, diagnostics);
@@ -476,10 +477,7 @@ export class BotRunner extends DurableObject {
       report("cleanCredentials", "skipped", reason);
       report("keepWorkspace", "skipped", reason);
     }
-    if (Array.isArray(result.helpers) && result.helpers.length === 3 && result.helpers.every(Number.isSafeInteger)) {
-      const [started, peak, failed] = result.helpers;
-      log({ event: "helper_pool", harness: run.harness, limit: run.helperLimit ?? 6, started, peak, failed });
-    }
+    if (diagnostics.helpers) log({ event: "helper_pool", harness: run.harness, ...diagnostics.helpers });
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
@@ -504,7 +502,9 @@ export class BotRunner extends DurableObject {
       }
       const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + 1 : 0;
       const parked = retries > 3;
-      let failStreak = lastError === null ? 0 : (await this.read("failStreak", 0)) + 1;
+      // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
+      const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
+      let failStreak = lastError === null ? 0 : reconcileOnly ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
       let error = lastError;
       if (parked) {
         error = "The inbox still needs reconciliation after three retries. " + (lastError ?? "Check the latest session and wake the bot again.");

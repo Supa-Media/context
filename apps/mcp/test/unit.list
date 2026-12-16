@@ -647,3 +647,4 @@ test/assistantAdmin.test.mjs
 test/botUnbind.test.mjs
 test/projectMail.test.mjs
 test/orgGuide.test.mjs
+test/askBlockers.test.mjs
