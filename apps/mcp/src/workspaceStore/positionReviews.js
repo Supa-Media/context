@@ -47,7 +47,7 @@ const seatOf = (chart, id) =>
 
 /**
  * The position that works what `id` owes: itself while held, else its first held manager. A position that is, or
- * sits under, one in `hold` (CONTEXT_ORG_CORE_HOLD: Sayo's Product & Growth) keeps today's route: nobody else works
+ * sits under, one in `hold` (CONTEXT_ORG_CORE_HOLD, empty since 2026-12-16) keeps today's route: nobody else works
  * its vacancy.
  */
 export function workerOf(chart, id, hold = []) {

@@ -566,8 +566,8 @@ Behind `CONTEXT_ORG_CORE` (off, `on`, or a list of workspace names), on everywhe
 goes to the one executive assistant holding that person's `mail` power on an Acts-for link in the published chart; a
 person with none reaches their manager's assistant (the nearest person above with one). A vacant position goes to its
 first held manager position, then the same way. Each is woken through the unified inbox and listed in the handler's
-check-in under the position's id. A position in `CONTEXT_ORG_CORE_HOLD`, or under one, keeps today's route: Sayo's
-Product & Growth until his own yes via Billy. A bot-held position is unchanged.
+check-in under the position's id. A position in `CONTEXT_ORG_CORE_HOLD`, or under one, keeps today's route; the
+hold held Sayo's Product & Growth until Dev2 lifted it for every org (2026-12-16) and is now left out, kept only as a rollback. A bot-held position is unchanged.
 
 Every routed ask, and every doc or comment ask, opens one **obligation** in the workspace object
 (`workspaceStore/obligations.js`): who owes it, who handles it, under which power, and when it is due. Only a

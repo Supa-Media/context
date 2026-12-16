@@ -132,7 +132,7 @@ function Body({
     return (
       <EmptyState
         headline="No positions yet"
-        detail="A position is a note in organization/positions/ with a title, who holds it and whom it reports to."
+        detail="A position is a folder in organization/positions/ whose about.md gives its title, who holds it and whom it reports to."
         testID="org-empty"
       />
     );

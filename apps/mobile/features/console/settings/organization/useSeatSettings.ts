@@ -1,0 +1,210 @@
+/**
+ * The seat settings panel's reads and writes. Every write is one an agent can make the same way: the position note
+ * and the bot card through the note writer (with the etag it read, so a concurrent edit is caught), and the chart
+ * through `project_authority` configure (with the version it read).
+ *
+ * Seats change in two steps. The note says who holds the seat; the published chart is the authority. The chart's
+ * grants are read before the note changes, because once a bound seat's holder changes the gateway serves the chart
+ * stale (no links) until an owner republishes it. An owner's save then republishes the same grants over the new
+ * positions, dropping powers left with a vacant end; anyone else's save leaves the chart for an owner, and says so.
+ */
+
+import type { Id } from "@context/convex/_generated/dataModel";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useConsoleGrant } from "../../../agent/useConsoleGrant";
+import { properties, splitNote } from "../../files/frontmatter";
+import { useReadNote } from "../../files/useReadNote";
+import { useWriteNote } from "../../files/useWriteNote";
+import { MCP_ENDPOINT } from "../../placeholderData";
+import type { ConsoleContext } from "../../types";
+import { writePositionFields } from "./PositionNoteForm";
+import { requestAuthority, type Request } from "./projectAuthority";
+import {
+  chartForConfigure,
+  findPosition,
+  linksAfterSeats,
+  resolveSelection,
+  withPower,
+  type Power,
+  type PowerLink,
+  type SeatChart,
+  type SeatSelection,
+} from "./seatSettings";
+
+export type SeatData = {
+  chart: SeatChart;
+  version: number;
+  stale: boolean;
+  held: string[];
+  cards: Record<string, string>;
+};
+export type BotCardState = { path: string; etag: string; props: Record<string, string> };
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+export function readSeatData(body: Record<string, unknown>): SeatData {
+  const chart = body.chart as SeatChart | null;
+  const version = body.version;
+  if (
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    (chart !== null && (!Array.isArray(chart?.positions) || !Array.isArray(chart.links) || !chart.authorizedHumans))
+  )
+    throw new Error("The workspace returned an unreadable chart.");
+  const cards: Record<string, string> = {};
+  if (body.cards && typeof body.cards === "object")
+    for (const [actor, path] of Object.entries(body.cards as Record<string, unknown>))
+      if (typeof path === "string") cards[actor] = path;
+  return {
+    chart: chart ?? { positions: [], links: [], rules: [], authorizedHumans: {} },
+    version,
+    stale: body.authorityStale === true,
+    held: strings(body.held),
+    cards,
+  };
+}
+
+export function cardProps(text: string): Record<string, string> {
+  return Object.fromEntries(properties(splitNote(text).frontmatter).map(({ key, value }) => [key, value]));
+}
+
+export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "role">, selection: SeatSelection) {
+  const selectionKey = `${selection.kind}:${selection.id}`;
+  const mint = useConsoleGrant();
+  // Kept in refs so a reader that is a new function each render never reloads the chart in a loop.
+  const readNow = useReadNote({ peek: true });
+  const writeNow = useWriteNote();
+  const io = useRef({ read: readNow, write: writeNow });
+  io.current = { read: readNow, write: writeNow };
+  const read: typeof readNow = useCallback(((args: Parameters<typeof readNow>[0]) => io.current.read(args)) as typeof readNow, []);
+  const write: typeof writeNow = useCallback(((args: Parameters<typeof writeNow>[0]) => io.current.write(args)) as typeof writeNow, []);
+  const [data, setData] = useState<SeatData | null>(null);
+  const [card, setCard] = useState<BotCardState | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const workspaceId = context.id as Id<"workspaces">;
+
+  const send = useCallback(
+    (request: Request) =>
+      requestAuthority({
+        url: `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(context.slug)}/files/project-authority`,
+        workspaceId: context.id,
+        request,
+        token: async (refresh) => (await mint({ workspaceId }, refresh)).accessToken,
+      }),
+    [context.id, context.slug, mint, workspaceId],
+  );
+  const fetchData = useCallback(async () => readSeatData(await send({ action: "chart", seats: true })), [send]);
+
+  const loadCard = useCallback(
+    async (next: SeatData) => {
+      const { actor } = resolveSelection(next.chart.positions, selection);
+      const path = actor ? next.cards[actor] : undefined;
+      if (!path) return null;
+      const note = await read({ workspaceId, path });
+      if (note.encrypted || typeof note.text !== "string" || typeof note.etag !== "string") return null;
+      return { path, etag: note.etag, props: cardProps(note.text) };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection is compared by its key
+    [selectionKey, read, workspaceId],
+  );
+
+  /** Runs one change at a time, then reloads the chart and the card so the panel shows what was saved. */
+  const run = useCallback(
+    async (change: ((now: SeatData) => Promise<string | void>) | null) => {
+      if (pending.current) return;
+      pending.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        const now = await fetchData();
+        const said = change ? await change(now) : undefined;
+        const next = change ? await fetchData() : now;
+        const nextCard = await loadCard(next);
+        if (!live.current) return;
+        setData(next);
+        setCard(nextCard);
+        if (said) setError(said);
+      } catch (issue) {
+        if (live.current) setError(issue instanceof Error ? issue.message : "The workspace couldn’t complete this change.");
+      } finally {
+        pending.current = false;
+        if (live.current) setBusy(false);
+      }
+    },
+    [fetchData, loadCard],
+  );
+
+  useEffect(() => {
+    void run(null);
+  }, [run]);
+
+  async function writeFields(path: string, etag: string, fields: Record<string, string | null>) {
+    const note = await read({ workspaceId, path });
+    if (note.encrypted || note.etag !== etag) throw new Error("That note changed. The panel reloaded it; try again.");
+    const text = writePositionFields(note.text, fields);
+    if (text !== note.text) await write({ workspaceId, path, text, expectedEtag: etag });
+  }
+
+  const owner = context.role === "owner";
+
+  /** Gives `seatId` to `holder`, or leaves it vacant with null. */
+  const moveSeat = (seatId: string, holder: string | null) =>
+    run(async (now) => {
+      const seat = findPosition(now.chart.positions, seatId);
+      if (!seat?.path || !seat.etag || seat.noteWritable !== true) throw new Error("You can’t change this seat’s note.");
+      // The grants as published, before the holder changes and the chart reads stale.
+      const grants = now.stale ? null : now.chart;
+      await writeFields(seat.path, seat.etag, { actor: holder });
+      if (!grants || now.version === 0) return now.stale ? "Saved. The chart needs an owner to republish it." : undefined;
+      if (!owner) return "Saved. An owner republishes the chart for the change to count.";
+      const after = await fetchData();
+      const { links, dropped } = linksAfterSeats(grants.links, after.chart.positions);
+      await send({
+        action: "configure",
+        chart: chartForConfigure({ ...grants, positions: after.chart.positions }, links),
+        expectedVersion: now.version,
+      });
+      return dropped.length ? `Saved. Assistant powers on ${dropped.map((d) => `${d.from} for ${d.to}`).join(", ")} ended with the seat.` : undefined;
+    });
+
+  /** Turns one assistant power on or off on chart link `index`. Owners only: it republishes the chart. */
+  const setPower = (index: number, power: Power, on: boolean) =>
+    run(async (now) => {
+      if (!owner) throw new Error("Only a workspace owner can change assistant powers.");
+      if (now.stale) throw new Error("The chart is out of date. Republish it in Organization settings first.");
+      const links: PowerLink[] = withPower(now.chart.links, index, power, on);
+      await send({ action: "configure", chart: chartForConfigure(now.chart, links), expectedVersion: now.version });
+    });
+
+  /** Writes lines on the bot's card (pause, how it runs). */
+  const writeCard = (fields: Record<string, string | null>) =>
+    run(async (now) => {
+      const fresh = await loadCard(now);
+      if (!fresh || (card && fresh.etag !== card.etag)) throw new Error("The bot’s card changed. The panel reloaded it; try again.");
+      await writeFields(fresh.path, fresh.etag, fields);
+    });
+
+  return { data, card, error, busy, owner, reload: () => run(null), moveSeat, setPower, setCardFields: writeCard };
+}
+
+export type SeatSettingsIO = {
+  data: SeatData | null;
+  card: BotCardState | null;
+  error: string;
+  busy: boolean;
+  owner: boolean;
+  reload: () => Promise<void>;
+  moveSeat: (seatId: string, holder: string | null) => Promise<void>;
+  setPower: (index: number, power: Power, on: boolean) => Promise<void>;
+  setCardFields: (fields: Record<string, string | null>) => Promise<void>;
+};

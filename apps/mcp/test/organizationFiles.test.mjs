@@ -95,3 +95,24 @@ test("omits invalid positions, duplicate IDs and reporting cycles", async () => 
   assert.equal(canCreate, true);
   assert.equal(positions[0].noteWritable, true);
 });
+
+test("a position is a folder whose about.md is its note; a flat note still reads, and loses to its folder", async () => {
+  const { session, store, opened } = fixture({
+    // Moved: the folder wins and the flat copy left behind is not opened, nor counted as a duplicate.
+    [root + "/reviewer/about.md"]: position("bot", "review-bot", "reports_to: lead\ntitle: Reviewer\n"),
+    // Its memory is not a position.
+    [root + "/reviewer/lessons/rollback.md"]: position("bot", "someone-else"),
+    [root + "/reviewer/MEMORY.md"]: "# index\n",
+    [root + "/planner/about.md"]: position("bot", "plan-bot", "reports_to: reviewer\n"),
+  });
+  const result = await organizationFiles({ store, session });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.positions.map(({ id, path, parent }) => [id, path, parent]), [
+    ["lead", root + "/lead.md", null],
+    ["planner", root + "/planner/about.md", "reviewer"],
+    ["reviewer", root + "/reviewer/about.md", "lead"],
+  ]);
+  assert.equal(result.positions.find((p) => p.id === "reviewer").title, "Reviewer");
+  assert.ok(!opened.includes(root + "/reviewer.md"));
+  assert.ok(!opened.some((path) => path.includes("lessons") || path.endsWith("MEMORY.md")));
+});

@@ -1,0 +1,173 @@
+/**
+ * The unified inbox (SUPA-226, Dev2 2026-12-16: "I don't see a unified mailbox"): every open obligation the reader owes,
+ * whatever it came from (role mail, a tag in a doc or comment, a review), in one list, and the open obligations of the
+ * positions under theirs, so a manager sees what their team owes beside their own.
+ *
+ * Read from this object's own tables in one turn (`obligations.js`, the published chart's `mailSeats`) and judged at
+ * the reader's clearance: a row whose note the reader cannot open is left out and counted nowhere.
+ *
+ * - **Yours**: owed by, or handled by, one of `actors` (the person's account id, or the bots a bound connection acts
+ *   as), or owed by a position one of them holds in the published chart. An obligation an executive assistant handles
+ *   for the reader is theirs too, and says who handles it and under which power.
+ * - **Team**: owed by a position under one the reader holds (its parent chain in the chart), and not theirs.
+ * - **State**: `working` while someone's claim is live (`isWorking`, lapsing after two idle hours), else `waiting`;
+ *   `overdue` once past `due_at`.
+ *
+ * **Claim** ("On it"): the reader marks one of their own open obligations as being worked on (`obligations.js`
+ * `startOne`). Nothing is cleared and nobody is woken; only a receipt (a reply, a close, a resolve, a decision) ends it.
+ * A team row, or one the reader cannot open, is not theirs to claim.
+ *
+ * What it hands back: `ob-` handles (never an obligation's own id, which names its debtor), note paths the reader may open, thread keys, position ids and titles, bot names,
+ * times and counts. Never a message's words. A person is never named by account id: the reader's own id reads `you`,
+ * another person's is left out (their position's title says who).
+ */
+
+import { isWorking, obligations } from "./obligations.js";
+import { chart as publishedChart, seatOf } from "./positionMail.js";
+
+/** The object's op; gateway only (`door.js`, with the other `DECISION_OPS`). */
+export const OWED_OP = "ws.decisions.owed";
+/** The most rows one answer carries per section, most urgent first; `more` says when there were others. */
+export const MAX_OWED = 200;
+/** How deep a team is followed down the chart. */
+const MAX_DEPTH = 16;
+const MAX_ACTORS = 16;
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+const named = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
+
+function seatsOf(sql) {
+  try {
+    return publishedChart(sql).seats.filter((seat) => seat && typeof seat.id === "string");
+  } catch {
+    return [];
+  }
+}
+
+/** The positions `actors` hold, and every position under them (not theirs), from the published chart. */
+export function reach(seats, actors) {
+  const mine = new Set(seats.filter((seat) => named(seat.actor) && actors.includes(seat.actor)).map((seat) => seat.id));
+  const team = new Set();
+  let frontier = [...mine];
+  for (let depth = 0; depth < MAX_DEPTH && frontier.length > 0; depth += 1) {
+    const next = [];
+    for (const seat of seats) {
+      if (seat.parent && frontier.includes(seat.parent) && !mine.has(seat.id) && !team.has(seat.id)) {
+        team.add(seat.id);
+        next.push(seat.id);
+      }
+    }
+    frontier = next;
+  }
+  return { mine, team };
+}
+
+/**
+ * An obligation's handle here: `ob-<rowid>`. Its own id joins the debtor's name (`obligationId`), which for a person is
+ * their account id, so it never leaves the object.
+ */
+const refOf = (rowid) => `ob-${rowid}`;
+const REF = /^ob-([1-9][0-9]{0,15})$/;
+
+const empty = () => ({ open: 0, working: 0, waiting: 0, overdue: 0 });
+
+/**
+ * @param {any} sql the workspace object's SQL
+ * @param {{ actors: string[], sees: (path: string) => boolean, pathOf: (noteId: string) => string | null, now: number }} deps
+ */
+export function owedList(sql, { actors, sees, pathOf, now }) {
+  obligations(sql);
+  const seats = seatsOf(sql);
+  const { mine, team } = reach(seats, actors);
+  // A row's position: the one it names, else the position its debtor is (a review owes by position id) or holds.
+  const positionOf = (row) => seatOf(seats, row.position ?? "") ?? seatOf(seats, row.owed_by) ?? null;
+  const humanIds = new Set(seats.filter((seat) => seat.kind === "human" && named(seat.actor)).map((seat) => seat.actor));
+  // Never an account id: the reader's own reads "you", another person's is left out. A person owes a row an assistant
+  // handles (`power`) or one handed back to them (`returned`), and a person holds a human seat.
+  const personOf = (row) => (who) => humanIds.has(who) || (who === row.owed_by && (row.power !== null || row.via === "returned"));
+  // A review owes by position id: yours reads "you", another's is named by its position on the row.
+  const nameOf = (row, who) => {
+    if (actors.includes(who)) return "you";
+    const held = named(who) ? seatOf(seats, who) : null;
+    if (held) return mine.has(held.id) ? "you" : null;
+    return !named(who) || personOf(row)(who) ? null : who;
+  };
+  const sections = { yours: [], team: [] };
+  const counts = { yours: empty(), team: empty() };
+  for (const row of all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE receipt IS NULL ORDER BY opened_at, id"))) {
+    const path = pathOf(row.note_id);
+    if (typeof path !== "string" || !sees(path)) continue;
+    const seat = positionOf(row);
+    const yours = actors.includes(row.owed_by) || actors.includes(row.handled_by) || (seat !== null && mine.has(seat.id));
+    const section = yours ? "yours" : seat !== null && team.has(seat.id) ? "team" : null;
+    if (section === null) continue;
+    const working = isWorking(row, now);
+    const overdue = Number.isSafeInteger(row.due_at) && row.due_at < now;
+    const tally = counts[section];
+    tally.open += 1;
+    if (working) tally.working += 1;
+    else tally.waiting += 1;
+    if (overdue) tally.overdue += 1;
+    sections[section].push({
+      id: refOf(row.ref),
+      source: row.source,
+      path,
+      thread: row.thread,
+      position: seat === null ? null : { id: seat.id, title: typeof seat.title === "string" && seat.title !== "" ? seat.title : null },
+      owedBy: nameOf(row, row.owed_by),
+      handledBy: row.handled_by === row.owed_by ? null : nameOf(row, row.handled_by),
+      via: row.via ?? "holder",
+      power: row.power ?? null,
+      openedAt: row.opened_at,
+      dueAt: Number.isSafeInteger(row.due_at) ? row.due_at : null,
+      state: working ? "working" : "waiting",
+      overdue,
+      startedAt: working ? row.started_at : null,
+      startedBy: working ? nameOf(row, row.started_by) : null,
+      mayClaim: yours && !working,
+    });
+  }
+  // Most urgent first: overdue, then waiting, then working; oldest first within each.
+  const rank = (item) => (item.overdue ? 0 : item.state === "waiting" ? 1 : 2);
+  const ordered = (items) => [...items].sort((a, b) => rank(a) - rank(b) || a.openedAt - b.openedAt || (a.id < b.id ? -1 : 1));
+  return {
+    at: now,
+    positions: [...mine],
+    yours: ordered(sections.yours).slice(0, MAX_OWED),
+    team: ordered(sections.team).slice(0, MAX_OWED),
+    counts,
+    more: sections.yours.length > MAX_OWED || sections.team.length > MAX_OWED,
+  };
+}
+
+/**
+ * Claim one of the reader's own open obligations: it reads as working until two idle hours pass or a receipt ends it.
+ *
+ * @returns {{ ok: true, claimed: boolean } | { ok: false, error: string }}
+ */
+export function claimOwed(sql, { id, actors, sees, pathOf, now }) {
+  const ref = typeof id === "string" ? REF.exec(id) : null;
+  if (ref === null) return { ok: false, error: "bad-call" };
+  const store = obligations(sql);
+  const row = all(sql.exec("SELECT * FROM ws_obligations WHERE rowid = ?", Number(ref[1])))[0];
+  const path = row ? pathOf(row.note_id) : null;
+  // Missing, cleared and unreadable all answer the same, so a claim never says a hidden obligation exists.
+  if (!row || row.receipt !== null || typeof path !== "string" || !sees(path)) return { ok: false, error: "not-found" };
+  const seats = seatsOf(sql);
+  const { mine } = reach(seats, actors);
+  const seat = seatOf(seats, row.position ?? "") ?? seatOf(seats, row.owed_by) ?? null;
+  const by = [row.handled_by, row.owed_by].find((who) => actors.includes(who)) ?? (seat !== null && mine.has(seat.id) ? actors.find((a) => seat.actor === a) : undefined);
+  if (by === undefined) return { ok: false, error: "not-yours" };
+  if (isWorking(row, now)) return { ok: true, claimed: false };
+  return { ok: true, claimed: store.startOne(row.id, { by, at: now }) };
+}
+
+/** `ws.decisions.owed`: `{actors, claim?}` from the gateway, which decided who the actors are. */
+export function serveOwed(store, fields, sees) {
+  const { actors, claim = null } = fields ?? {};
+  if (!Array.isArray(actors) || actors.length === 0 || actors.length > MAX_ACTORS || !actors.every(named)) return { served: true, ok: false, error: "bad-call" };
+  if (!store?.sql || !store.rows?.byNoteId) return { served: false };
+  const deps = { actors, sees, pathOf: (noteId) => store.rows.byNoteId(noteId)?.path ?? null, now: Date.now() };
+  if (claim !== null) return { served: true, ...claimOwed(store.sql, { ...deps, id: claim }) };
+  return { served: true, ok: true, ...owedList(store.sql, deps) };
+}

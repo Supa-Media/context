@@ -1,5 +1,5 @@
 /**
- * Agent Mail's one row of tabs, All · Mail · Comments N · Subscribed, drawn as today's underlined tabs, and under Mail
+ * Agent Mail's one row of tabs, All · Owed N · Mail · Comments N · Subscribed, drawn as today's underlined tabs, and under Mail
  * only, today's views as a row of pills: Everything, Waiting N, Bots, Areas, Notes (projects/doc-collaboration,
  * part 1). Never two rows of tabs.
  */
@@ -16,17 +16,22 @@ import { INBOX_TABS, type InboxTab } from "./commentInbox";
 import { MAIL_VIEWS, type MailView } from "./model";
 import { makeStyles as makePageStyles } from "./mailPageStyles";
 
-/** `comments` false where the workspace's comments are not served yet: then only All and Mail are drawn. */
-export function InboxTabs({ tab, unread, comments, onTab }: { tab: InboxTab; unread: number; comments: boolean; onTab: (tab: InboxTab) => void }) {
+/**
+ * `comments` false where the workspace's comments are not served yet, and `owed` null where its unified inbox is not:
+ * those tabs are then left out. `owed` is how many open obligations are yours.
+ */
+export function InboxTabs({ tab, unread, comments, owed = null, onTab }: { tab: InboxTab; unread: number; comments: boolean; owed?: number | null; onTab: (tab: InboxTab) => void }) {
   const styles = useThemedStyles(makePageStyles);
   // An unread comment isn't late: the count sits after the word in the same ink, never the warn colour.
-  const options = INBOX_TABS.filter((each) => comments || each.id === "all" || each.id === "mail").map((each) => {
-    const count = each.id === "comments" && unread > 0 ? unread : null;
+  const shown = (id: InboxTab) => (id === "owed" ? owed !== null : comments || id === "all" || id === "mail");
+  const options = INBOX_TABS.filter((each) => shown(each.id)).map((each) => {
+    const count = each.id === "comments" && unread > 0 ? unread : each.id === "owed" && owed !== null && owed > 0 ? owed : null;
+    const said = each.id === "owed" ? "open" : "unread";
     return {
       value: each.id,
       label: each.label,
       count,
-      ...(count === null ? {} : { accessibilityLabel: `${each.label}, ${count} unread` }),
+      ...(count === null ? {} : { accessibilityLabel: `${each.label}, ${count} ${said}` }),
     };
   });
   return <ViewSwitch options={options} value={tab} onChange={onTab} label="Mail view" style={styles.views} optionTestID={(value) => `mail-tab-${value}`} />;

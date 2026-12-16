@@ -42,8 +42,8 @@ export const namesOf = (seat) => [seat.id, ...(seat.aliases ?? [])];
 
 /**
  * The routing settings for this workspace: false while CONTEXT_ORG_CORE is off, else `{hold}`, the positions in
- * `CONTEXT_ORG_CORE_HOLD` (comma or space separated ids) whose subtree keeps today's route. Sayo's positions are held
- * this way until his own yes via Billy (SUPA-228 Step 0).
+ * `CONTEXT_ORG_CORE_HOLD` (comma or space separated ids) whose subtree keeps today's route. Left out
+ * everywhere since 2026-12-16 (every org on the new route); kept as a rollback switch (SUPA-228 Step 0).
  */
 export function orgRouting(env, slug) {
   if (!orgCoreOn(env, slug)) return false;

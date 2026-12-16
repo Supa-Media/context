@@ -575,6 +575,7 @@ test/mailRoleTo.test.mjs
 test/positionMail.test.mjs
 test/obligations.test.mjs
 test/orgLive.test.mjs
+test/owedInbox.test.mjs
 test/obligationFollowUps.test.mjs
 test/botHandover.test.mjs
 test/siteOn.test.mjs
@@ -624,10 +625,12 @@ test/decisionSweep.test.mjs
 test/decisionWriteback.test.mjs
 test/deliverResume.test.mjs
 test/projectAuthoritySurface.test.mjs
+test/positionCards.test.mjs
 test/authorityParity.test.mjs
 test/decisionDelegation.test.mjs
 test/authorityBinding.test.mjs
 test/organizationFiles.test.mjs
+test/positionPaths.test.mjs
 test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs
 test/formerPositionHolder.test.mjs
@@ -636,3 +639,4 @@ test/positionReviews.test.mjs
 test/positionMemoryAcceptance.test.mjs
 test/positionMemorySave.test.mjs
 test/orgSim.test.mjs
+test/orgCoreHold.test.mjs

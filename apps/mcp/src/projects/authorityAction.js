@@ -13,21 +13,25 @@ import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 import { positionByIdOrAlias } from "./positionIds.js";
+import { samePositionNote } from "./positionPaths.js";
 import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
+import { positionCards } from "./positionCards.js";
+import { orgRouting } from "../workspaceStore/positionMail.js";
 import { simulateOrganization } from "./orgSim/action.js";
 
 function publishedSeat(stored, files, asked) {
-  // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat.
+  // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat. A note moved from `cto.md`
+  // into `cto/about.md` is still the published one: the move changes no holder or line, so needs no republish.
   const id = positionByIdOrAlias(files.positions, asked)?.id ?? asked;
   const pinned = stored?.record.mailSeats?.find(p => p.id === id);
   return pinned && files.positions.some(p => p.id === id && p.kind === pinned.kind &&
-    p.actor === pinned.actor && p.path === pinned.path) ? pinned : null;
+    p.actor === pinned.actor && samePositionNote(p.path, pinned.path)) ? pinned : null;
 }
 
 async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
-  const write = !["chart", "read", "simulate"].includes(action);
+  const write = !["chart", "read", "simulate", "owed"].includes(action);
   ensure(
     store.env?.CONTEXT_AUTHORITY_PREVIEW === "on" &&
       session.workspaceId &&
@@ -181,6 +185,15 @@ export async function authorityAction({ store, session, args }) {
     ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
+  // The unified inbox (SUPA-226): what this caller and the positions under theirs owe, and "On it" on one of theirs.
+  // The app's Owed tab calls this same action through `/files/project-authority`, so a person and an agent share it.
+  if (action === "owed" || action === "claim") {
+    ensure(principal.actors.length > 0 && (action === "owed" || typeof id === "string"));
+    const answer = await client.owed({ ...reader, actors: principal.actors, ...(action === "claim" ? { claim: id } : {}) });
+    ensure(answer?.served === true);
+    const { served: _served, ...rest } = answer;
+    return rest;
+  }
   if (action === "runner_reviews") {
     ensure(!principal.human && principal.actors.includes(args.bot));
     if (typeof client.hasDecisionReview === "function") {
@@ -211,6 +224,12 @@ export async function authorityAction({ store, session, args }) {
       if (reviews) view.positionReviews = reviews;
     }
     if (action === "chart" && args.forDelivery) view.deliverySeat = publishedSeat(stored, files, args.forDelivery);
+    if (action === "chart" && args.seats === true && !principal.observer) {
+      // The seat settings panel (Supa HQ): the positions held on today's route, which it shows but never edits, and
+      // where each bot position's card is, so it can pause a bot or change how it runs.
+      view.held = orgRouting(store?.env, session.workspaceSlug)?.hold ?? [];
+      view.cards = await positionCards({ store, session, positions: files.positions });
+    }
     return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
   }
   ensure(stored && !authorityStale);

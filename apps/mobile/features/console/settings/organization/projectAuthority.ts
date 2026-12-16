@@ -61,7 +61,10 @@ export type Vote = {
   reason: string;
 };
 export type Request =
-  | { action: "chart"; position?: string; offset?: number }
+  | { action: "chart"; position?: string; offset?: number; seats?: boolean }
+  // The unified inbox (Agent Mail's Owed tab): what you and your team owe, and "On it" on one of yours.
+  | { action: "owed" }
+  | { action: "claim"; id: string }
   | { action: "read"; id: string }
   | { action: "retry"; id: string; expectedVersion: number }
   | ({ action: "vote" } & Vote)

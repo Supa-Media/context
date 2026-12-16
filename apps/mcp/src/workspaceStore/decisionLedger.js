@@ -1,9 +1,12 @@
 // The gateway's decision state lives in the workspace's own SQL, outside its file keys.
 import { REVIEW_OP, serveReviewCall } from "./positionReviews.js";
+import { OWED_OP } from "./owedList.js";
 
 export const DECISION_OPS = Object.freeze({
   REVIEW: REVIEW_OP,
   INBOX: "ws.decisions.inbox",
+  // The unified inbox (`owedList.js`): what the reader and the positions under theirs owe, and "On it".
+  OWED: OWED_OP,
   CREATE: "ws.decisions.create",
   HAS_REVIEW: "ws.decisions.hasReview",
   PENDING: "ws.decisions.pending",

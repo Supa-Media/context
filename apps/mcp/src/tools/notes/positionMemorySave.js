@@ -11,7 +11,7 @@
  */
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { orgCoreOn } from "../../projects/orgCore.js";
-import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, SIGNED_PARTS, signRecord, wrongPlace } from "../../projects/positionMemory.js";
+import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../projects/positionMemory.js";
 import { objectReader } from "../../store/objectLookup.js";
 
 export const MEMORY_ACCESS_REFUSAL =
@@ -57,14 +57,15 @@ export async function positionMemorySave(store, path, content, { now = Date.now(
   if (!on(store)) return null;
   if (wrongPlace(path, content)) return { refusal: WRONG_PLACE_REFUSAL };
   const found = memoryPathOf(path);
-  if (!found) return null;
+  // The position's own note is written like any note (`projects/positionPaths.js`).
+  if (!found || found.part === NOTE_PART) return null;
   const [chart, caller] = await Promise.all([publishedChart(store), callerOf(store)]);
   const access = memoryAccess({ ...chart, ...caller, folder: found.folder, mode: "write", part: found.part, under: underOf(content), now });
   if (!access.ok) return { refusal: access.error === "wrong-place" ? WRONG_PLACE_REFUSAL : MEMORY_ACCESS_REFUSAL };
-  // One folder per position: its permanent ID's, so a rename or renumbering never splits its records. Told only to a
-  // caller who acts for it, so the ID discloses nothing.
-  if (access.position !== found.folder)
-    return { refusal: `nothing was written: this position's records live under ${memoryPrefixOf(access.position)}/. Save it there instead.` };
+  // One folder per position: the slug folder that holds its about.md, so its knowledge sits with its charter. A save
+  // aimed at its pos-N or an old alias is pointed there. Told only to a caller who acts for it, so it discloses nothing.
+  if (access.folder !== found.folder)
+    return { refusal: `nothing was written: this position's records live under ${memoryPrefixOf(access.folder)}/. Save it there instead.` };
   return { content: SIGNED_PARTS.has(found.part) ? signRecord(content, access) : content };
 }
 
@@ -82,7 +83,7 @@ export async function positionMemorySearch(store, prefix, { now = Date.now() } =
   const access = memoryAccess({ ...chart, ...caller, folder, mode: "read", now });
   if (!access.ok) return { refusal: MEMORY_ACCESS_REFUSAL };
   const rest = prefix.replace(/\/+$/, "").slice(memoryPrefixOf(folder).length);
-  return { prefix: memoryPrefixOf(access.position) + rest, keep: () => true };
+  return { prefix: memoryPrefixOf(access.folder) + rest, keep: () => true };
 }
 
 /**
@@ -96,12 +97,14 @@ export async function positionMemoryMove(store, paths, { now = Date.now() } = {}
     .filter((path) => typeof path === "string")
     .map((path) => {
       const whole = /^organization\/positions\/([a-z0-9][a-z0-9-]{0,62})\/*$/.exec(path);
-      if (whole) return { folder: whole[1], part: "about.md" };
+      if (whole) return { folder: whole[1], part: "AGENTS.md" };
       // A folder moved whole (`.../lessons`) is read as what it holds.
       const found = memoryPathOf(path);
       return found?.part === "other" ? memoryPathOf(`${path.replace(/\/+$/, "")}/_`) : found;
     })
-    .filter((found) => found && found.part !== "other");
+    // The position's note moves like any note (a flat `x.md` into `x/about.md` included); its folder moved whole
+    // still takes an owner, above.
+    .filter((found) => found && found.part !== "other" && found.part !== NOTE_PART);
   if (!touched.length) return null;
   const [chart, caller] = await Promise.all([publishedChart(store), callerOf(store)]);
   for (const found of touched) {

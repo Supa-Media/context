@@ -139,7 +139,9 @@ test("the full list stays compact", () => {
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
   // own policies and chart, with seed, hours, perDay and a what-if fork, asked for by Dev2): the addition stood at 607.
-  assert.ok(liveToolListSection(definitions).length - baseline <= 620);
+  // Raised to 640 the same day for chart's `seats` (the seat settings panel's held seats and bot card paths, asked for
+  // by Dev2).
+  assert.ok(liveToolListSection(definitions).length - baseline <= 640);
 });
 
 /* -------------------------------------------------------------------------- */
