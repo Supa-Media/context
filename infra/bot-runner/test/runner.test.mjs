@@ -247,3 +247,25 @@ test("github: the image has gh, in a block of its own", async () => {
   // Root installs it, before the bot's user takes over.
   assert.ok(dockerfile.indexOf("install -y --no-install-recommends gh") < dockerfile.indexOf("USER bot"));
 });
+
+test("every bot prompt says pushes work through the App, and to try a step before calling it blocked", async () => {
+  const { GITHUB_ACCESS, TRY_FIRST } = await import("../src/prompts.js");
+  const prompts = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
+    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+    JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
+  ];
+  for (const prompt of prompts) {
+    assert.ok(prompt.includes(GITHUB_ACCESS));
+    assert.match(prompt, /permissions all false/);
+    assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
+  }
+});
+
+test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
+  for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
+    assert.match(prompt, /Move a lifecycle step only by updating its own row/);
+    assert.match(prompt, /pull request link for the code step/);
+  }
+});

@@ -3,8 +3,9 @@ import type { RouteEntryPoint } from "./reachability";
 /**
  * The pages that open in the console's document slot over Browse as a query
  * parameter on `/console/[slug]` — the live map (`?map=1`), Mail (`?mail=1`),
- * the Org chart (`?org=1`) and Trash (`?trash=1`) — and what reaches each, split out of
- * `reachability.ts` to keep that file under the size limit. Spread back into
+ * and Trash (`?trash=1`) — and what reaches each, split out of
+ * `reachability.ts` to keep that file under the size limit. (The org page is no longer here: it opens from the organization folder, Dev2
+ * 2026-12-16, and `?org=1` is kept only for old links.) Spread back into
  * that route's `from` list, so the guard (`__tests__/routeReachability.test.ts`)
  * reads one list as before.
  *
@@ -83,28 +84,6 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
     ],
     region: "account",
     densities: PHONE,
-  },
-  /*
-    The Org chart page is `?org=1` on this page, in the document slot, as
-    Agent Mail is (`orgPage/OrgRouteContext.tsx`): its button under Mail on
-    the right rail (Supa HQ, Dev2 2026-12-16).
-  */
-  {
-    surface: "the Org chart page, from the Org chart button under Mail on the right rail",
-    control: {
-      file: "features/console/aside/AsideStrip.tsx",
-      contains: ['testID="aside-strip-org"', "onPress={orgRoute.toggle}"],
-    },
-    navigation: [
-      {
-        file: "features/console/orgPage/OrgRouteContext.tsx",
-        contains: [
-          'router.setParams({ org: "1", map: undefined, mail: undefined, trash: undefined, settings: undefined, vault: undefined })',
-        ],
-      },
-    ],
-    region: "screen",
-    densities: POINTER,
   },
   /*
     The Trash page is `?trash=1` on this page, in the document slot, as

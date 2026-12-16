@@ -12,6 +12,7 @@
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
+import { GROUP_FOLDER } from "./botGroups.js";
 
 const { parseMail } = mail;
 
@@ -30,7 +31,7 @@ export const DIRECT_NOTE = new RegExp(`^(?:(?:${esc(POSITION_FOLDER)}|${esc(DIRE
  * A note an agent's line in says what it used, and every reader of agent mail reads: directly in a `mail/` folder, or a
  * direct conversation.
  */
-export const AGENT_MAIL_NOTE = new RegExp(`(^|/)mail/[^/]+$|${DIRECT_NOTE.source}`);
+export const AGENT_MAIL_NOTE = new RegExp(`(^|/)mail/[^/]+$|${DIRECT_NOTE.source}|^${esc(GROUP_FOLDER)}/[a-z0-9]+(?:-[a-z0-9]+)*\\.md$`);
 
 /** Whether `name` can be one side of a pair: a mail name, with no double dash to blur where one side ends. */
 export const isPairName = (name) => typeof name === "string" && name.length <= 40 && NAME_RE.test(name);
@@ -63,7 +64,7 @@ export function botFolderMail(path) {
 }
 
 /** The mail lines of a note as written, each its own text (continuations included), with its parsed entry. */
-function entriesOf(text) {
+export function entriesOf(text) {
   const source = typeof text === "string" ? text : "";
   const { events } = parseMail(source);
   return events.map((event) => ({ event, raw: source.slice(event.start, event.end).replace(/\n+$/, "") }));
@@ -109,6 +110,9 @@ export function pairNoteText([a, b], merged, { from = [], on = null } = {}) {
 }
 
 /** What an old half says once its mail moved: where it went, so a reader or a link still finds it. */
-export function pointerText(title, pairPath, on) {
-  return `# ${title}\n\nThis conversation moved to [[${pairPath}]] on ${on}: mail between two bots is one note now. Write there, or write here and it lands there.\n`;
+export function pointerText(title, pairPath, on, others = []) {
+  const also = others.length ? ` Threads with more bots moved to their groups: ${others.map((path) => `[[${path}]]`).join(", ")}.` : "";
+  // The empty block is what empties the half: a save that leaves a note's mail block out is given it back
+  // (`mail.cjs` `keepMailBlock`), so a pointer with no block kept every line (the first live run, 2026-12-16).
+  return `# ${title}\n\nThis conversation moved to [[${pairPath}]] on ${on}: mail between two bots is one note now. Write there, or write here and it lands there.${also}\n\n\`\`\`mail\n\`\`\`\n`;
 }

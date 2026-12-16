@@ -199,3 +199,40 @@ test("a person's line is never judged, and a broken chart read sends rather than
   store.objectBots = { position: async () => null };
   assert.deepEqual(await reachCheck(store, { bot: "wren", to: "role:pos-1", events: [], root: null, escalation: null }), {});
 });
+
+// Mail the position, not the bot (`src/tools/notes/mailSeatHint.js`, Dev2 2026-12-16): a new line to a seated bot by
+// name is still sent, with the position and the call that mails it; a reply, a role line and a person's line are not.
+test("write mail: a new line to a seated bot by name says its position; replies and role lines do not", async () => {
+  const { store, as, text } = await world();
+  as("beacon");
+  const named = await send(store, "bots/lee/atlas/mail/beacon.md", { text: "Status", to: "atlas", topic: "Status" });
+  assert.equal(named.isError, undefined, said(named));
+  assert.match(said(named), /hint: atlas holds pos-2 \(cto\)\. Mail the position, not the bot.*to: "role:pos-2"/);
+  // Bot-to-bot mail is kept in the pair's one note (`mailBotPair.js`).
+  const pair = "inbox/mail/direct/bot-atlas--bot-beacon.md";
+  assert.equal((await lines(text, pair)).length, 1);
+  const thread = (await lines(text, pair))[0].at;
+  as("atlas");
+  const reply = await send(store, pair, { text: "Fine", reply_to: thread });
+  assert.equal(reply.isError, undefined, said(reply));
+  assert.doesNotMatch(said(reply), /hint:/);
+  as("beacon");
+  const role = await send(store, "inbox/mail/direct", { text: "Status", to: "role:pos-2", kind: "ask", topic: "Status two" });
+  assert.equal(role.isError, undefined, said(role));
+  assert.doesNotMatch(said(role), /hint:/);
+});
+
+test("seat hint: pure parts, and no chart or no seat gives no hint", async () => {
+  const { seatsOfBot, seatHintText, seatedBotHint } = await import("../src/tools/notes/mailSeatHint.js");
+  assert.deepEqual(seatsOfBot(SEATS, "Atlas").map((s) => s.id), ["pos-2"]);
+  assert.deepEqual(seatsOfBot(SEATS, "lee"), []); // a person's seat is not a bot's
+  assert.match(seatHintText("x", [SEATS[1], SEATS[2]]), /holds pos-2 \(cto\), pos-3 \(eng-lead\).*role:<the position this work is for>/);
+  const chart = { objectBots: { position: async () => ({ ok: true, seats: SEATS }) } };
+  assert.equal(await seatedBotHint(chart, { bot: null, to: "atlas", root: null }), null); // a person
+  assert.equal(await seatedBotHint(chart, { bot: "wren", to: "atlas", root: "2026-12-16T00:00:00.000Z" }), null); // a reply
+  for (const to of ["role:pos-2", "project:SUPA-1", "everyone", "@lee", "stranger", "wren"]) assert.equal(await seatedBotHint(chart, { bot: "wren", to, root: null }), null, to);
+  assert.match(await seatedBotHint(chart, { bot: "wren", to: "atlas", root: null }), /role:pos-2/);
+  assert.equal(await seatedBotHint({ objectBots: { position: async () => ({ ok: false }) } }, { bot: "wren", to: "atlas", root: null }), null);
+  assert.equal(await seatedBotHint({ objectBots: { position: async () => { throw new Error("down"); } } }, { bot: "wren", to: "atlas", root: null }), null);
+  assert.equal(await seatedBotHint({}, { bot: "wren", to: "atlas", root: null }), null);
+});

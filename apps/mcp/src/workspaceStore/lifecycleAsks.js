@@ -477,9 +477,17 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return true;
   }
 
+  // Whether a sweep has anything to look at (`stale`): set when a sheet's row or a project's about.md changes, when the
+  // routing rules change, and on every start of this object; cleared by a sweep that finds nothing waiting. A check-in
+  // with nothing flagged then costs nothing (2026-12-16: the sweep read every lifecycle sheet's row on every check-in).
+  let sweepDue = true;
+  let sweptMode = null;
+  const touchesLifecycle = (path) => typeof path === "string" && (path.endsWith("/about.md") || path.endsWith(LIFECYCLE_FILE) || path.endsWith(`.${LIFECYCLE_FILE}`));
+
   return {
     saved,
     treeChanged({ paths } = {}) {
+      if (paths === null || (Array.isArray(paths) && paths.some(touchesLifecycle))) sweepDue = true;
       if (!enabled() || !Array.isArray(paths)) return;
       for (const path of paths) {
         if (!path.endsWith("/about.md")) continue;
@@ -493,10 +501,13 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     /**
      * Lifecycle sheets whose newest save this object has not read (never read, the row's etag moved since, or read under
      * the other pinned rules), that
-     * `sees` lets the reader open: paths, at most `limit`. A sheet whose row is gone takes its rows with it.
+     * `sees` lets the reader open: paths, at most `limit`. A sheet whose row is gone takes its rows with it. Nothing is
+     * read unless something flagged a sweep (`sweepDue`) or the routing rules changed since the last clean one.
      */
     stale(sees = () => true, limit = STALE_PER_SWEEP) {
       if (!enabled()) return [];
+      const modeAtStart = modeNow();
+      if (!sweepDue && sweptMode === modeAtStart) return [];
       let files = [];
       try {
         files = all(sql.exec("SELECT path, note_id, etag FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path LIMIT 2000"));
@@ -505,13 +516,23 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       }
       const seen = new Map(all(sql.exec("SELECT note_id, etag, mode FROM ws_lifecycle_files")).map((each) => [each.note_id, each]));
       const mode = modeNow();
+      // Once a sweep: finding the projects root lists every folder (`facts.jobs`), so once a sheet read every folder
+      // once per sheet (2026-12-16: about 110k rows a sweep on @supa).
+      const projectRoots = roots();
       const out = [];
+      // Waiting for any reader, not only this one: the flag stays set until no sheet waits at all.
+      let waiting = 0;
       for (const file of files) {
         const held = typeof file.note_id === "string" ? seen.get(file.note_id) : undefined;
-        if (typeof file.note_id !== "string" || !sees(file.path) || projectOfLifecycle(file.path, roots()) === null) continue;
+        if (typeof file.note_id !== "string" || projectOfLifecycle(file.path, projectRoots) === null) continue;
         if (pauseIfParked(file.path, held)) continue;
         if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode) continue;
-        if (out.length < limit) out.push(file.path);
+        waiting += 1;
+        if (sees(file.path) && out.length < limit) out.push(file.path);
+      }
+      if (waiting === 0 && files.length < 2000) {
+        sweepDue = false;
+        sweptMode = modeAtStart;
       }
       return out;
     },

@@ -18,6 +18,7 @@ import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import { isWorkspaceObjectKey } from "./api.js";
 import { isArchivedPath, threadCounts } from "../mail/archive.js";
 import { DIRECT_NOTE } from "../mail/botPairs.js";
+import { isGroupNote } from "../mail/botGroups.js";
 
 const { parseMail } = mail;
 const { threadsOf } = mailThreads;
@@ -48,7 +49,7 @@ export function mailFoldersOf(store) {
     const match = typeof row.path === "string" ? /^((?:[^/]+\/)*mail\/)[^/]+$/.exec(row.path) : null;
     if (match !== null && isNotePath(row.path) && !isArchivedPath(row.path)) folders.add(match[1]);
     // The direct conversations, two positions' or two bots' (`mail/botPairs.js`), are agent mail in one folder of their own.
-    else if (typeof row.path === "string" && DIRECT_NOTE.test(row.path)) folders.add(row.path.slice(0, row.path.lastIndexOf("/") + 1));
+    else if (typeof row.path === "string" && (DIRECT_NOTE.test(row.path) || isGroupNote(row.path))) folders.add(row.path.slice(0, row.path.lastIndexOf("/") + 1));
     if (folders.size >= MAX_PREFIXES) break;
   }
   return [...folders];

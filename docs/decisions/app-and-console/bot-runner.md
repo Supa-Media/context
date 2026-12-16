@@ -420,7 +420,8 @@ from PRs, tests and project changes.
 A bot that finds an ask blocked calls `work blocked`, which records the blocker on the ask itself through
 orient's `block` (who it waits on, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
 obligations, so the Owed tab and the office show it as Blocked and later runs skip it. New mail on the ask
-clears it. Helpers run on a model class (small, medium or large) that the orchestrator picks per group,
+clears it. A project, lifecycle step or decision has no ask row: its blocker is kept by the work
+list's task id and version (`ws_bot_task_blocks`), so it holds until the task changes or `until` passes. Helpers run on a model class (small, medium or large) that the orchestrator picks per group,
 resolved from the card's harness by `packages/shared/src/modelClasses.cjs`; ultra-priced models are never
 used for helpers. When a final read cannot be confirmed, keep the continuation and don't count a clean model
 exit as a failure.
@@ -437,3 +438,24 @@ Decided by Antigravity (CTO), 2026-12-16, under Seyi's bot-tooling authority (`t
 - **Cost and reversibility.** $0 recurring (an official Node.js binary, no new vendor). Reversible by removing the one
   Dockerfile block.
 - **Owner.** Bug Basher (DevOps and DevEx Lead).
+
+## A lifecycle step moves only with its evidence (Dev2, 2026-12-16)
+
+Every save of a `lifecycle.csv` (a whole save or a rows change) refuses a row whose `state` becomes `active` or
+`done` without evidence in its `link` cell: a pull request link for the code step, and for any other step a run,
+check, preview or pull request link, or the Context note that holds the result
+(`apps/mcp/src/projects/lifecycleEvidence.js`). A row already in that state is left alone, so approval receipts and
+sheets from before the rule still save. Bots are told the same in every prompt: a step moves by its row, never by a
+comment. Simplifying it away lets a step read as worked on with nothing behind it, which is what Grok Bot's Dec 16
+report found on a dozen projects; `test/lifecycleEvidence.test.mjs` and the sheet gateway checks fail if it goes.
+
+## Antigravity falls back to Codex (Dev2, 2026-12-16)
+
+A Cloudflare bot on Antigravity runs on Codex when Antigravity can't: its fleet or Google profile is unavailable, its
+launch fails, or a run fails, times out or hits a limit. After such a run the runner rests Antigravity for three hours
+(`infra/bot-runner/src/fallback.js`) and asks the gateway for the fallback; the gateway starts Codex if the bot has a
+ChatGPT sign-in, and otherwise the card's own harness as before (`fallbackOf`, `apps/mcp/src/botRunner/gate.js`).
+The model is `fallback_model:`, GPT-6.1 Terra when the card names none; `fallback: none` turns it off, and another
+harness falls back only when its card says `fallback: codex`. No new credential: it is the bot's own ChatGPT sign-in,
+spent against the same daily limit. This is narrower than the ordered fallbacks of draft PR #845, which can replace it.
+Reversing it: `apps/mcp/test/antigravityDev.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.

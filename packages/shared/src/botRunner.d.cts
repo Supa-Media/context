@@ -53,6 +53,9 @@ export declare function providerOf(billing: Billing): Provider;
 export declare function dollars(value: unknown): number | null;
 export declare function batchMinutesOf(value: unknown): number | null;
 export declare function runSettings(props: Record<string, unknown> | null | undefined): RunSettings;
+export declare const DEFAULT_FALLBACK_MODEL: string;
+/** The Codex settings a Cloudflare run falls back to when its own harness can't run, or null. */
+export declare function fallbackOf(props: Record<string, unknown> | null | undefined): RunSettings | null;
 export declare function runsOnCloudflare(props: Record<string, unknown> | null | undefined): boolean;
 export declare function costOf(model: string, tokensIn: number, tokensOut: number): number;
 export declare function tokenWords(count: number): string;

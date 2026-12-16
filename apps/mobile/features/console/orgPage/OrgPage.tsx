@@ -34,7 +34,8 @@ export function OrgPage({
   workspaceId: string;
   slug?: string;
   compact: boolean;
-  onClose: () => void;
+  /** Absent where the page can't be closed: the organization folder's own page. */
+  onClose?: () => void;
   onSeat?: (position: Position) => void;
   beside?: ReactNode;
   /** Drawn in place of the chart, under the same head: another view of the org. */
@@ -52,7 +53,7 @@ export function OrgPage({
     setSelected(position.id);
     onSeat?.(position);
   };
-  const close = (
+  const close = onClose === undefined ? null : (
     <Pressable
       onPress={onClose}
       accessibilityRole="button"

@@ -42,7 +42,17 @@ export function mailStyles(colors: CommentPalette, font: string | undefined): st
 .cm-lp-root .cm-mail-joined .cm-mail-from { font-weight: 400; }
 .cm-lp-root .cm-mail-app { color: ${colors.muted}; white-space: pre; }
 .cm-lp-root .cm-mail-time { margin-left: auto; padding-left: 8px; font-size: ${typeScale.label}px; color: ${colors.muted}; font-variant-numeric: tabular-nums; }
-.cm-lp-root .cm-mail-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.cm-lp-root .cm-mail-text { overflow-wrap: anywhere; margin-top: 2px; }
+.cm-lp-root .cm-mail-subject { font-weight: 600; margin-bottom: 4px; }
+.cm-lp-root .cm-mail-p { margin: 0 0 6px; white-space: pre-wrap; }
+.cm-lp-root .cm-mail-p:last-child, .cm-lp-root .cm-mail-list:last-child { margin-bottom: 0; }
+.cm-lp-root .cm-mail-list { margin: 0 0 6px; padding-left: 20px; }
+.cm-lp-root .cm-mail-list li { margin: 2px 0; }
+.cm-lp-root .cm-mail-code {
+  font-family: var(--lp-mono, ui-monospace, Menlo, monospace); font-size: ${typeScale.meta}px;
+  padding: 0 4px; border-radius: ${radii.sm}px; background: ${colors.chipFill}; overflow-wrap: anywhere;
+}
+.cm-lp-root .cm-mail-link { color: ${colors.accent}; text-decoration: underline; text-underline-offset: 2px; }
 .cm-lp-root .cm-mail-row {
   display: flex; align-items: center; gap: 6px;
   padding: 5px 5px 5px 10px;

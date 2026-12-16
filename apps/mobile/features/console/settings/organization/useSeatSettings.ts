@@ -69,7 +69,17 @@ export function cardProps(text: string): Record<string, string> {
   return Object.fromEntries(properties(splitNote(text).frontmatter).map(({ key, value }) => [key, value]));
 }
 
-export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "role">, selection: SeatSelection) {
+/**
+ * The last chart and card the panels on one page read: pressing the next person or bot draws their panel at once from
+ * what is already in hand, then the fresh read replaces it (Dev2, Dec 16: "it loads and looks less crazy"). The page
+ * owns it (`orgPage/OrgSlot.tsx`), so it lives as long as the page and is never shared between readers.
+ */
+export type SeatReads = { data: Map<string, SeatData>; cards: Map<string, BotCardState | null> };
+export function seatReads(): SeatReads {
+  return { data: new Map(), cards: new Map() };
+}
+
+export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "role">, selection: SeatSelection, kept?: SeatReads) {
   const selectionKey = `${selection.kind}:${selection.id}`;
   const mint = useConsoleGrant();
   // Kept in refs so a reader that is a new function each render never reloads the chart in a loop.
@@ -79,8 +89,10 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
   io.current = { read: readNow, write: writeNow };
   const read: typeof readNow = useCallback(((args: Parameters<typeof readNow>[0]) => io.current.read(args)) as typeof readNow, []);
   const write: typeof writeNow = useCallback(((args: Parameters<typeof writeNow>[0]) => io.current.write(args)) as typeof writeNow, []);
-  const [data, setData] = useState<SeatData | null>(null);
-  const [card, setCard] = useState<BotCardState | null>(null);
+  const cardKey = `${context.id}|${selectionKey}`;
+  const seen = useRef(kept ?? seatReads()).current;
+  const [data, setData] = useState<SeatData | null>(() => seen.data.get(context.id) ?? null);
+  const [card, setCard] = useState<BotCardState | null>(() => seen.cards.get(cardKey) ?? null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -130,6 +142,8 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
         const said = change ? await change(now) : undefined;
         const next = change ? await fetchData() : now;
         const nextCard = await loadCard(next);
+        seen.data.set(context.id, next);
+        seen.cards.set(cardKey, nextCard);
         if (!live.current) return;
         setData(next);
         setCard(nextCard);
@@ -141,6 +155,7 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
         if (live.current) setBusy(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `cardKey` is the workspace and selection, which `loadCard` already keys
     [fetchData, loadCard],
   );
 

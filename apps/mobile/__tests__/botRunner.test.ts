@@ -215,6 +215,18 @@ describe("the panel", () => {
     expect(theirs.container.querySelectorAll('[data-testid="bot-run-rows"] [role="button"]')).toHaveLength(0);
   });
 
+  test("its owner can pause it from the head, which writes the card's paused; Mail opens its mail", async () => {
+    // Sabotage: write paused anywhere but the bot's own card, or drop the button, and this fails.
+    const { container, writes } = await panel({ run: fakeIO(status("idle", 1)) });
+    expect(one("bot-panel-pause", container).textContent).toContain("Pause");
+    await press(one("bot-panel-pause", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["paused", "true"]]]]);
+    await press(one("bot-panel-mail", container));
+    expect(one("bot-panel-tab-mail", container).getAttribute("aria-selected")).toBe("true");
+    const other = await panel({ run: fakeIO(status("idle", 1)), me: "@jo" });
+    expect(all("bot-panel-pause", other.container)).toHaveLength(0);
+  });
+
   test("the daily limit is edited in place and written to the card", async () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 4.2)) });
     await press(one("bot-spend-limit-edit", container));

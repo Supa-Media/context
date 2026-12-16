@@ -21,12 +21,12 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
-import { workList } from "./workList.js";
+import { taskItem, workList, workTasks } from "./workList.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
-import { orgChangedLine } from "./orgGuide.js";
+import { orgCheckIn } from "./orgGuide.js";
 
 const { mailJoinName } = areaBots;
 const { answersTo, cardMailName, cardOwner } = botFolders;
@@ -322,10 +322,16 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
       const { id, version, on, until } = hold.block ?? {};
       const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await taskItem(boundMail, answer.items, id, version) : null;
-      if (found === null || !Array.isArray(found.workKey)) return toolError("Stale: that task isn't in your work list at that version, or it carries its own blocker. Run overview again.");
+      let target = found !== null && Array.isArray(found.workKey) ? { workKey: found.workKey, task: id, version } : null;
+      if (target === null && typeof id === "string" && typeof version === "string") {
+        // A project, a lifecycle step or a decision: kept by task id and version, if it's in this work list as it was.
+        const task = (await workTasks(boundMail, answer, reviews)).find((each) => each.id === id);
+        if (task && task.version === version && task.disposition !== "info") target = { task: id, version };
+      }
+      if (target === null) return toolError("Stale: that task isn't in your work list at that version. Run overview again.");
       let after = null;
       try {
-        after = await store.objectBots.check(boundMail, { work, block: { workKey: found.workKey, on, until: Number(until) } });
+        after = await store.objectBots.check(boundMail, { work, block: { ...target, on, until: Number(until) } });
       } catch {
         after = null;
       }
@@ -339,6 +345,9 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
   const owned = ownedLines(answer, now);
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
+  const org = await orgCheckIn(store, boundMail, answer.previousAt ?? null, everything);
+  if (full !== null && org.refresh) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
   // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
@@ -346,8 +355,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // Asks held for others and this bot's own asks needing a look (`askStates.js`).
   const states = askStateLines(answer);
   // A seat taken or a chart republished since the last check-in, in one line pointing at the full orient (`orgGuide.js`).
-  const org = await orgChangedLine(store, boundMail, answer.previousAt ?? null, everything);
-  if (org !== null) owned.unshift(org);
+  if (org.line !== null) owned.unshift(org.line);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));

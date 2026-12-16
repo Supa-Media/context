@@ -252,3 +252,24 @@ test("a served page's listing is a plain copy of the object's answer, with no co
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(cp.asked, []);
 });
+
+// Dev2, 2026-12-16: a folder page lists one folder's levels, not its subtree (`manifest.js` `withinDepth`).
+// Sabotage: drop `withinDepth` from `manifestPage`'s filter → this case fails (the subfolder's note comes back).
+test("with a depth, the object lists only that many levels and a deeper folder's front note, and refuses a bad depth", { skip }, async () => {
+  const ws = await seeded();
+  await ws.rows.put([
+    { id: "d1", noteId: ID(21), path: "1-projects/alpha/about.md", kind: "file", etag: "d1", at: 12 },
+    { id: "d2", noteId: ID(22), path: "1-projects/alpha/task.md", kind: "file", etag: "d2", at: 12 },
+  ]);
+  const owner = { scope: "private", folder: "1-projects" };
+  assert.deepEqual(paths(await ws.rows.manifest({ ...owner, depth: 1 })), [
+    "1-projects/alpha/about.md",
+    "1-projects/group.md",
+    "1-projects/held.md",
+    "1-projects/open.md",
+    "1-projects/picture.png",
+  ]);
+  assert.ok(paths(await ws.rows.manifest({ ...owner, depth: 2 })).includes("1-projects/alpha/task.md"));
+  assert.ok(paths(await ws.rows.manifest(owner)).includes("1-projects/secret/plan.md"));
+  assert.deepEqual(await ws.rows.manifest({ ...owner, depth: 9 }), { served: false });
+});

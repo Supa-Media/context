@@ -344,6 +344,7 @@ test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
+test/dueTimes.test.mjs
 test/rowVersions.test.mjs
 test/treeFilesCache.test.mjs
 test/noteMailObject.test.mjs
@@ -646,5 +647,8 @@ test/assistantAdmin.test.mjs
 test/botUnbind.test.mjs
 test/projectMail.test.mjs
 test/botPairMail.test.mjs
+test/botGroupMail.test.mjs
 test/orgGuide.test.mjs
 test/askBlockers.test.mjs
+test/lifecycleEvidence.test.mjs
+test/lifecycleSweepCost.test.mjs

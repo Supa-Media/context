@@ -38,7 +38,7 @@ const hints = new Map([
   ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
-  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "Context record reference". Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
   ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
   ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],

@@ -48,8 +48,10 @@ import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
+import { sendBotGroupMail } from "./mailBotGroup.js";
 import { toolLeaveMail } from "./mailLeave.js";
 import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.js";
+import { seatedBotHint } from "./mailSeatHint.js";
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, newFor, pairCount, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
@@ -157,6 +159,9 @@ export async function toolMailNote(store, scope, rules, overrides, args, session
   // Project mail (`mailProject.js`): to `project:<id>`, or unaddressed in a project's `mail.md`: to its owner position.
   if (isProjectMail(args)) return await sendProjectMail(store, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   // Bot-to-bot mail (`mailBotPair.js`): one note per pair of bots, whichever half's path the sender names.
+  // Three or more bots (`mailBotGroup.js`): one named group note, started with its name and members.
+  const groupSent = await sendBotGroupMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
+  if (groupSent !== null) return groupSent;
   const pairSent = await sendBotPairMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   if (pairSent !== null) return pairSent;
   const seatNote = store.actor?.helper || typeof args?.path !== "string" ? null : seatNoteOf(await boundBotsOf(store), args.path);
@@ -391,7 +396,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
           accepted = card !== null && !card.ambiguous;
           // Not a member: joined for the sender in its own inbox, refused anywhere else (`mailMember.js`). A role's holder
           // is reached as the role (`mailRoleTo.js`), so only a line to a name is held to membership.
-          const own = accepted && (await isOwnInbox(store, path, to));
+          const own = accepted && (await isOwnInbox(store, path, to, { text }));
           if (accepted && !own && !resolved) {
             logNamedAsk(store, "mail_named_ask_not_member", from, to);
             return toolError(notMemberRefusal(to, card, from));
@@ -443,6 +448,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (reach.error) return toolError(reach.error);
       if (reach.warn) warnings.push(reach.warn);
       escalationCopy = reach.copy ?? null;
+      // A new line to a bot by name when the chart seats it: say its position and the call (`mailSeatHint.js`).
+      const seatHint = await seatedBotHint(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, root });
+      if (seatHint) warnings.push(seatHint);
       entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 

@@ -19,7 +19,7 @@ import { withServedTree } from "./servedTree.mjs";
 const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (id, actor, kind = "bot", aliases = [], parent = null) => ({ id, kind, actor, aliases, parent, areas: [], path: `organization/positions/${id}.md` });
-const START = [seat("pos-1", "beacon", "bot", ["ops-lead"]), seat("pos-2", "atlas", "bot", ["cto"]), seat("pos-10", "wren", "bot", ["design-lead"]), seat("pos-5", "u1", "human", ["founder"])];
+const START = [{ ...seat("pos-1", "beacon", "bot", ["ops-lead"]), title: "Ops lead" }, { ...seat("pos-2", "atlas", "bot", ["cto"]), title: "CTO" }, seat("pos-10", "wren", "bot", ["design-lead"]), seat("pos-5", "u1", "human", ["founder"])];
 
 function sqlite() {
   const db = new DatabaseSync(":memory:");
@@ -126,6 +126,9 @@ test("SUPA-225 through write mail: an ask by role, a reply with no reference set
   await sync();
   assert.equal((await lines(text, PAIR)).length, 2);
   assert.equal((await lines(text, PAIR))[0].to, "role:pos-2");
+  // The new conversation names both positions by title, in front matter for the app and in its heading (Dev2, 2026-12-16).
+  const made = await text(PAIR);
+  assert.match(made, /^---\npositions:\n  pos-1: "Ops lead"\n  pos-2: "CTO"\n---\n# Mail between Ops lead and CTO\n/);
   const inbox = () => servePositionMail(sql, bots, { action: "inbox", by: "atlas", as: "pos-2" }, { sees: () => true, pathOf, routing: { hold: [] } });
   const [pilot, wording] = inbox().items;
   assert.match(pilot.ref, /^r_[a-z2-7]{20}$/);
@@ -188,6 +191,8 @@ test("a conversation FYI owes nothing, and a legacy ask is answered in its origi
   const fyi = await write(store, "mail/direct", { to: "role:cto", topic: "Hello", text: "Hi" });
   assert.equal(fyi.isError, undefined, said(fyi));
   assert.ok(await text("inbox/mail/direct/pos-2--pos-10.md"));
+  // A position with no title keeps its id.
+  assert.match(await text("inbox/mail/direct/pos-2--pos-10.md"), /positions:\n  pos-2: "CTO"\n---\n# Mail between CTO and pos-10\n/);
   assert.equal(await text("mail/direct/pos-2--pos-10.md").catch(() => null), null);
   await sync();
   const inbox = () => servePositionMail(sql, bots, { action: "inbox", by: "atlas", as: "pos-2" }, { sees: () => true, pathOf, routing: { hold: [] } });

@@ -1,93 +1,140 @@
-/** The Org chart page in the document slot (`?org=1`), or null when it is closed, for `BrowseDocument`. */
+/** The org's Office and Chart, with the side panel beside them: in the organization folder, or at `?org=1`. */
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
 import { useColors } from "../../design/theme";
+import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import { OfficePane } from "../office/OfficePane";
-import type { OfficeSelection } from "../office/officeModel";
+import type { OfficeSelection, OrgLiveSnapshot } from "../office/officeModel";
 import { useOrgLiveIO } from "../office/useOrgLiveIO";
-import { SeatSettingsPanel, type SeatSelection } from "../settings/organization/SeatSettingsPanel";
 import { OrgPage } from "./OrgPage";
 import { useOrgRoute } from "./OrgRouteContext";
+import { seatReads } from "../settings/organization/useSeatSettings";
+import { OrgSidePanel } from "./OrgSidePanel";
+import { usePeopleNames } from "./peopleNames";
 
-type OrgView = "chart" | "office";
+export type OrgView = "office" | "chart";
 
 /**
- * Drawn where a note would be, filling the slot as Agent Mail does: the tree stays beside it. Two views of the org
- * under one head (Dev2's Supa HQ, Dec 16, 2026): the chart, and the live office with its replay of past days.
- * Pressing a seat on the chart, or a seat or figure in the office, opens the seat settings panel beside the page
- * (on a phone, in its place); a save redraws the chart.
+ * Drawn where a note would be, the tree beside it. Two views of the org under one head (Dev2's Supa HQ, Dec 16, 2026):
+ * the live office with its replay of past days, and the chart. Pressing anyone in the office, or a seat on the chart,
+ * opens their side panel beside the page (on a phone, in its place), with no reload: the page stays mounted and only
+ * the panel changes (`OrgSidePanel`).
+ *
+ * `extra` adds views of the folder's own (its positions editor, its files) to the same switch; when one of those is
+ * picked it is drawn in place of the office and the chart.
  */
-export function useOrgSlot(compact: boolean): ReactNode | null {
-  const route = useOrgRoute();
-  const [view, setView] = useState<OrgView>("chart");
+export function OrgViews({
+  workspaceId,
+  slug,
+  role,
+  compact,
+  host,
+  onSelect,
+  onClose,
+  view,
+  onView,
+  extra = [],
+  content,
+}: {
+  workspaceId: string;
+  slug?: string;
+  role?: string;
+  compact: boolean;
+  /** The folder page's host, so a bot's panel is the Bots page's own; absent at `?org=1` outside a folder. */
+  host?: FolderPageHost;
+  onSelect?: (path: string) => void;
+  /** Close, where the page can be closed (`?org=1`); in the folder there is nothing to close. */
+  onClose?: () => void;
+  view: string;
+  onView: (view: string) => void;
+  extra?: readonly { value: string; label: string }[];
+  /** What an `extra` view draws, when one is picked. */
+  content?: ReactNode;
+}) {
   const [selected, setSelected] = useState<OfficeSelection | null>(null);
-  const [panel, setPanel] = useState<SeatSelection | null>(null);
+  const [snapshot, setSnapshot] = useState<OrgLiveSnapshot | null>(null);
   const [revision, setRevision] = useState(0);
-  const io = useOrgLiveIO(route?.open ? route.workspaceId : null);
+  const kept = useRef(seatReads()).current;
+  const io = useOrgLiveIO(workspaceId);
+  const people = usePeopleNames();
   const colors = useColors();
-  if (!route?.open) return null;
-  const office =
-    view !== "office" ? undefined : io === undefined ? (
+  const ours = view === "office" || view === "chart";
+  const office = !ours
+    ? content
+    : view !== "office" ? undefined : io === undefined ? (
       <Text variant="paneSub" style={{ color: colors.muted }} testID="org-office-unavailable">
         The live office is drawn for the workspace you are signed in to.
       </Text>
     ) : (
-      <OfficePane
-        io={io}
-        selected={selected}
-        onSelect={(next) => {
-          setSelected(next);
-          setPanel(next);
-        }}
-      />
+      <OfficePane io={io} selected={selected} onSelect={setSelected} onSnapshot={setSnapshot} />
     );
-  const settings =
-    panel === null || route.slug === undefined ? null : (
-      <SeatSettingsPanel
-        key={`${panel.kind}:${panel.id}`}
-        context={{ id: route.workspaceId, slug: route.slug, role: route.role ?? "member" }}
-        selection={panel}
+  const panel =
+    selected === null || slug === undefined || !ours ? null : (
+      <OrgSidePanel
+        key={`${selected.kind}:${selected.id}`}
+        context={{ id: workspaceId, slug, role: role ?? "member" }}
+        selection={selected}
+        snapshot={view === "office" ? snapshot : null}
+        people={people}
+        {...(host === undefined ? {} : { host })}
+        {...(onSelect === undefined ? {} : { onSelect })}
+        onPick={setSelected}
+        kept={kept}
         fill={compact}
-        onClose={() => {
-          setPanel(null);
-          setSelected(null);
-        }}
+        onClose={() => setSelected(null)}
         onChanged={() => setRevision((n) => n + 1)}
       />
     );
-  if (settings && compact) return settings;
+  if (panel && compact) return panel;
   const page = (
     <OrgPage
-      key={`${route.workspaceId}:${revision}`}
-      workspaceId={route.workspaceId}
-      {...(route.slug === undefined ? {} : { slug: route.slug })}
+      key={`${workspaceId}:${revision}`}
+      workspaceId={workspaceId}
+      {...(slug === undefined ? {} : { slug })}
       compact={compact}
-      onClose={route.closeOrg}
-      onSeat={(position) => setPanel({ kind: "position", id: position.id })}
-      title={view === "office" ? "Office" : "Org chart"}
+      {...(onClose === undefined ? {} : { onClose })}
+      onSeat={(position) => setSelected({ kind: "position", id: position.id })}
+      title={view === "office" ? "Office" : view === "chart" ? "Org chart" : "Organization"}
       beside={
-        <ViewSwitch<OrgView>
-          options={[
-            { value: "chart", label: "Chart" },
-            { value: "office", label: "Office" },
-          ]}
+        <ViewSwitch<string>
+          options={[{ value: "office", label: "Office" }, { value: "chart", label: "Chart" }, ...extra]}
           value={view}
-          onChange={setView}
+          onChange={onView}
           label="Show the org as"
           testID="org-view"
+          optionTestID={(value) => `org-view-${value}`}
         />
       }
       {...(office === undefined ? {} : { view: office })}
     />
   );
-  if (!settings) return page;
+  // One tree whether or not the panel is open: opening it beside the page must not remount the page, or the office
+  // reloads on every press (Dev2, Dec 16).
   return (
-    <View style={{ flex: 1, flexDirection: "row" }} testID="org-with-seat-settings">
+    <View style={{ flex: 1, flexDirection: "row" }} testID={panel ? "org-with-seat-settings" : "org-slot"}>
       <View style={{ flex: 1, minWidth: 0 }}>{page}</View>
-      {settings}
+      {panel}
     </View>
+  );
+}
+
+/** The Org page at `?org=1`, or null when it is closed, for `BrowseDocument`. */
+export function useOrgSlot(compact: boolean): ReactNode | null {
+  const route = useOrgRoute();
+  const [view, setView] = useState("office");
+  if (!route?.open) return null;
+  return (
+    <OrgViews
+      workspaceId={route.workspaceId}
+      {...(route.slug === undefined ? {} : { slug: route.slug })}
+      {...(route.role === undefined ? {} : { role: route.role })}
+      compact={compact}
+      onClose={route.closeOrg}
+      view={view}
+      onView={setView}
+    />
   );
 }

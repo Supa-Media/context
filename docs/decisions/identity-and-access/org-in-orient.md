@@ -45,3 +45,41 @@ bot lost is said as "the chart was republished", not by name: the chart keeps no
 history of former seats. Project mail (`projects/<slug>/mail.md`, `to:
 "project:<id>"`) is in the mail lines; bot-to-bot mail in `inbox/mail/direct` is
 added to `ORG_MAIL_LINES` when it ships.
+
+## Every rule a bot reads says "mail the position" (Dev2, 2026-12-16)
+
+After positions shipped, most bot asks in @supa still named a bot (about 4 of
+296 lines on Dec 16 used `role:`). The org section was right, but bots run on
+cheap check-ins and the bot runner, which never show it, and every other rule
+they read said "name the one bot": the bot mail rules, the check-in's answer
+line, the write tool's `mail.to`, the bots and areas folder lines, and the
+runner's brief. Each now says that where a chart is published, work that is a
+position's job goes to `role:<pos-N>` in `inbox/mail/direct`, and a bot is
+named only for what is nobody's job.
+
+The gateway also answers a bot's new line to a seated bot by name with the
+position and the call that mails it (`tools/notes/mailSeatHint.js`), and logs
+`mail_named_seated_bot` so the habit can be counted. It still sends: refusing
+or rerouting is a separate call for the owner. A reply in a thread, a person's
+line and a line to a role, a project or everyone are never touched.
+
+**What a simplification would cost.** Dropping the hint, or putting "name the
+one bot" back in a rule, brings the old habit back with no signal.
+`apps/mcp/test/mailReach.test.mjs` and `apps/mcp/test/botMailRules.test.mjs`
+fail on both.
+
+## A changed chart or guide refreshes every seated bot (Dev2, 2026-12-16)
+
+Dev2: "can we just force a full refresh, a full orient?" Bots run on cheap
+check-ins, so a new rule (mail the position, keep lessons in the position's
+folder) never reached them. Now a seated bot whose previous check-in is older
+than the chart's last publish, or older than `ORG_GUIDE_REVISION` in
+`orient/orgGuide.js`, gets the full orient on its next check-in, once, as a
+first check-in does. Republishing the chart is the owner's refresh button;
+bumping the revision at merge is the code's. The bot runner now starts every
+run with `orient { about: "org" }`, the org section alone, because its work
+list never shows the full orient.
+
+**What a simplification would cost.** Back to one line on a change, and bots
+keep working from memory written before the rule. `apps/mcp/test/orgGuide.test.mjs`
+fails.

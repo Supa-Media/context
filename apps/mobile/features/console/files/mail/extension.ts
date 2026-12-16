@@ -21,7 +21,7 @@ import { appendMail, parseMail, type MailEvent } from "@context/shared/src/mail.
 import type { CommentsBlock } from "@context/shared/src/comments.cjs";
 import { commentHost } from "../comments/extension";
 import { avatar, button, el } from "../comments/dom";
-import { foldedSummary, recipients, timeLabel } from "./model";
+import { foldedSummary, mailBody, positionTitles, recipientLabel, recipients, senderLabel, timeLabel, type MailInline } from "./model";
 import { PHONE_READER_MAX } from "../mockFrame/device";
 
 export interface ParsedMail {
@@ -102,6 +102,7 @@ class MailWidget extends WidgetType {
     readonly events: MailEvent[],
     readonly open: boolean,
     readonly writable: boolean,
+    readonly titles: Map<string, string>,
   ) {
     super();
   }
@@ -110,6 +111,7 @@ class MailWidget extends WidgetType {
     return (
       other.open === this.open &&
       other.writable === this.writable &&
+      [...other.titles].join("|") === [...this.titles].join("|") &&
       other.events.length === this.events.length &&
       other.events.every((event, i) => event.at === this.events[i].at && event.text === this.events[i].text && event.from === this.events[i].from)
     );
@@ -126,7 +128,7 @@ class MailWidget extends WidgetType {
     if (!this.open) return root;
 
     const log = el("div", "cm-mail-log");
-    for (const event of this.events) log.append(entry(event));
+    for (const event of this.events) log.append(entry(event, this.titles));
     root.append(log);
     if (this.writable) root.append(this.writeBox(view));
     root.append(el("div", "cm-mail-note", "Mail is kept in the note. Nothing here can be changed or removed."));
@@ -142,7 +144,7 @@ class MailWidget extends WidgetType {
     const select = el("select", "cm-mail-to");
     select.setAttribute("aria-label", "Send to");
     for (const name of recipients(this.events)) {
-      const option = el("option", undefined, `to ${name}`);
+      const option = el("option", undefined, `to ${recipientLabel(name, this.titles)}`);
       option.value = name;
       select.append(option);
     }
@@ -193,24 +195,68 @@ class MailWidget extends WidgetType {
   }
 }
 
-function entry(event: MailEvent): HTMLElement {
+function entry(event: MailEvent, titles: Map<string, string>): HTMLElement {
   const row = el("div", `cm-mail-entry${event.kind !== "mail" ? " cm-mail-joined" : ""}`);
   const face = avatar(event.from);
   face.setAttribute("aria-hidden", "true");
   const main = el("div", "cm-mail-main");
   const who = el("div", "cm-mail-who");
-  who.append(el("span", "cm-mail-from", event.from));
-  if (event.app) who.append(el("span", "cm-mail-app", ` · ${event.app}`));
+  const sender = senderLabel(event.from, event.app);
+  who.append(el("span", "cm-mail-from", sender.name));
+  if (sender.detail) who.append(el("span", "cm-mail-app", ` · ${sender.detail}`));
   if (event.kind === "joined" || event.kind === "left") {
     who.append(el("span", "cm-mail-app", ` ${event.kind}`));
   } else {
-    who.append(el("span", "cm-mail-app", " to "), el("span", "cm-mail-target", event.to ?? ""));
+    const target = el("span", "cm-mail-target", recipientLabel(event.to ?? "", titles));
+    if (event.to && event.to.startsWith("role:")) target.title = event.to.slice(5);
+    who.append(el("span", "cm-mail-app", " to "), target);
   }
   who.append(el("span", "cm-mail-time", timeLabel(event.at)));
   main.append(who);
-  if (event.kind === "mail") main.append(el("div", "cm-mail-text", event.text));
+  if (event.kind === "mail") main.append(bodyNode(event.text));
   row.append(face, main);
   return row;
+}
+
+function inlineNodes(parent: HTMLElement, words: MailInline[]): void {
+  for (const word of words) {
+    if (word.kind === "text") parent.append(document.createTextNode(word.text));
+    else if (word.kind === "strong") parent.append(el("strong", undefined, word.text));
+    else if (word.kind === "code") parent.append(el("code", "cm-mail-code", word.text));
+    else if (word.kind === "link") {
+      const link = el("a", "cm-mail-link", word.text);
+      link.href = word.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      parent.append(link);
+    }
+  }
+}
+
+/** A line's text: its topic as a subject, then paragraphs and lists (`mailBody`), built as nodes, never as HTML. */
+function bodyNode(text: string): HTMLElement {
+  const { topic, blocks } = mailBody(text);
+  const body = el("div", "cm-mail-text");
+  if (topic) body.append(el("div", "cm-mail-subject", topic));
+  for (const block of blocks) {
+    if (block.kind === "p") {
+      const paragraph = el("p", "cm-mail-p");
+      block.lines.forEach((line, i) => {
+        if (i > 0) paragraph.append(el("br"));
+        inlineNodes(paragraph, line);
+      });
+      body.append(paragraph);
+    } else {
+      const list = el(block.kind, "cm-mail-list");
+      for (const item of block.items) {
+        const li = el("li");
+        inlineNodes(li, item);
+        list.append(li);
+      }
+      body.append(list);
+    }
+  }
+  return body;
 }
 
 function build(state: EditorState): { set: DecorationSet; writable: boolean } {
@@ -218,7 +264,7 @@ function build(state: EditorState): { set: DecorationSet; writable: boolean } {
   const writable = canSendMail(state);
   if (block === null) return { set: Decoration.none, writable };
   const range = hiddenRange(state, block);
-  const widget = new MailWidget(events, state.field(mailOpen), writable);
+  const widget = new MailWidget(events, state.field(mailOpen), writable, positionTitles(state.doc.toString()));
   const ranges: Range<Decoration>[] = [Decoration.replace({ block: true, widget }).range(range.from, range.to)];
   return { set: Decoration.set(ranges), writable };
 }

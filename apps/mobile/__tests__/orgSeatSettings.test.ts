@@ -5,7 +5,8 @@
  * The org page opens the seat settings panel (Supa HQ, Dev2 2026-12-16): pressing a seat on the chart opens it
  * beside the page, for that seat; Close shuts it. Fake names only.
  *
- * SABOTAGE: drop the chart's `onSeat` in `OrgSlot.tsx` and "a seat press opens the panel" fails.
+ * SABOTAGE: drop the chart's `onSeat` in `OrgSlot.tsx` and "a seat press opens the panel" fails; wrap the page in a
+ * new parent only when the panel opens and "the page is not redrawn" fails (Dev2, Dec 16: every press reloaded it).
  */
 import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
@@ -44,14 +45,18 @@ test("a seat press opens the panel beside the chart, and Close shuts it", async 
   const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   try {
     await act(async () => root.render(createElement(OrgRouteProvider, { value: route }, createElement(Slot))));
+    // The office is the first view; the chart is one press away.
+    await act(async () => find("org-view-chart")?.click());
     expect(find("seat-settings-panel")).toBeNull();
     const seat = find("org-seat-pos-2");
     if (!seat) throw new Error("no seat");
     await act(async () => seat.click());
     expect(find("seat-settings-panel")).not.toBeNull();
+    // The page is not redrawn: the same seat element is still there, so nothing reloaded.
+    expect(find("org-seat-pos-2")).toBe(seat);
     expect(host.textContent).toContain("Forge");
     expect(bodies).toContainEqual(expect.objectContaining({ action: "chart", seats: true }));
-    await act(async () => find("seat-settings-close")?.click());
+    await act(async () => find("org-panel-close")?.click());
     expect(find("seat-settings-panel")).toBeNull();
   } finally {
     act(() => root.unmount());

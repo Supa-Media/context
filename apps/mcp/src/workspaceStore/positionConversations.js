@@ -285,8 +285,11 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     }
     const acting = actsAs(current, by, as, { now, hold, human });
     if (!acting) return { ok: false, error: "access" };
-    const to = typeof fields.to === "string" ? (seatOf(current.seats, fields.to)?.id ?? null) : null;
-    return { ok: true, position: acting.seat.id, to, signer: acting.signer };
+    const toSeat = typeof fields.to === "string" ? seatOf(current.seats, fields.to) : null;
+    const to = toSeat?.id ?? null;
+    // Each position's title, so a new conversation names them as people read them (Dev2, 2026-12-16).
+    const titled = (seat) => (seat && typeof seat.title === "string" && seat.title.trim() !== "" ? { [seat.id]: seat.title.trim() } : {});
+    return { ok: true, position: acting.seat.id, to, signer: acting.signer, titles: { ...titled(acting.seat), ...titled(toSeat) } };
   }
   // The published chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
   // kinds, holders' names and parents only.
