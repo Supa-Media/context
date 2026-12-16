@@ -18,7 +18,7 @@ import { test } from "node:test";
 import { toolMailNote } from "../src/tools/notes/mail.js";
 import { botFolderMail, botPairNames, botPairPath, isBotPair, mergeMail, pairNoteText } from "../src/mail/botPairs.js";
 import { botPairTarget } from "../src/tools/notes/mailBotPair.js";
-import { pairsOf, toolMailBotPairs } from "../src/tools/mailBotPairs.js";
+import { pairsOf, toolMailBotPairs, treeKeys } from "../src/tools/mailBotPairs.js";
 import { adoptMail } from "../src/workspaceStore/mailAdopt.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
@@ -359,4 +359,19 @@ test("an old half that still holds its mail keeps taking lines until it is moved
   const moved = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: half, mail: { topic: "New", text: "after the move", to: "muse", used: 0 } });
   assert.equal(moved.isError, undefined, said(moved));
   assert.equal((await linesIn(text, PAIR)).length, 1);
+});
+
+test("the migration lists the whole tree from a tool call's store, and refuses rather than report nothing", async () => {
+  // A tool call's store has no treeEntries of its own: the first live run found 0 pairs (2026-12-16).
+  const { store } = await world([]);
+  await store.put("bots/nora/grok-bot/mail/muse.md", "# Mail\n");
+  delete store.treeEntries;
+  const keys = await treeKeys(store);
+  assert.ok(keys.includes("bots/nora/grok-bot/mail/muse.md") && keys.includes("bots/nora/muse/about.md"), JSON.stringify(keys));
+  const owner = { role: "owner" };
+  store.actor = { ...store.actor, ...owner };
+  store.objectMail = { adopt: async () => null };
+  const empty = await toolMailBotPairs(store, "private", [], undefined, { bot_pairs: true }, { entries: async () => [], cards: async () => [], now: () => 0, clock: () => 0 });
+  assert.equal(empty.isError, true);
+  assert.match(said(empty), /could not be listed/);
 });

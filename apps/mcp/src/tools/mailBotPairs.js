@@ -27,6 +27,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { recordChange } from "../activity/record.js";
 import { botFolderMail, botPairPath, mergeMail, pairNoteText, pointerText } from "../mail/botPairs.js";
 import { botCards } from "./notes/botCards.js";
+import { servedListingStore } from "../tree/served.js";
 import { readNote, refusalOf } from "./mailArchive.js";
 import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
@@ -45,12 +46,29 @@ const ownerOf = (store, scope) => scope === "private" && store?.actor?.role === 
 const folderOf = (path) => path.slice(0, path.lastIndexOf("/"));
 const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 
+/**
+ * `store`, able to list the whole tree. A tool call's store has no `treeEntries` of its own (orient's does), so without
+ * this the run found no halves and no cards and moved nothing (the first run on a live workspace, 2026-12-16).
+ */
+function listed(store) {
+  if (typeof store?.treeEntries === "function" || typeof store?.treeManifest !== "function") return store;
+  const listing = servedListingStore(store);
+  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries() });
+}
+
+/** Every path in the workspace this reader may list, from the tree; null when it cannot be listed. */
+export async function treeKeys(store) {
+  const whole = listed(store);
+  if (typeof whole?.treeEntries !== "function") return null;
+  return (await whole.treeEntries()).map(({ key }) => key);
+}
+
 const DEFAULTS = {
   read: readNote,
   write: (store, scope, rules, overrides, args) => toolWriteNote(store, scope, rules, overrides, args, { mailOwn: true }),
   adopt: (store, path, from) => store?.objectMail?.adopt?.(path, from) ?? null,
-  cards: (store) => botCards(store),
-  entries: async (store) => (typeof store?.treeEntries === "function" ? (await store.treeEntries()).map(({ key }) => key) : []),
+  cards: (store) => botCards(listed(store)),
+  entries: (store) => treeKeys(store),
   record: recordChange,
   now: () => Date.now(),
   clock: () => Date.now(),
@@ -144,7 +162,9 @@ export async function toolMailBotPairs(store, scope, rules, overrides, args = {}
   const now = deps.now();
   const started = deps.clock();
   const cards = await deps.cards(store);
-  const pairs = pairsOf(await deps.entries(store), cards);
+  const entries = await Promise.resolve().then(() => deps.entries(store)).catch(() => null);
+  if (!Array.isArray(entries) || entries.length === 0) return toolError("Not run: this workspace's notes could not be listed just now. Nothing was changed.");
+  const pairs = pairsOf(entries, cards);
 
   const rows = [];
   let mergedCount = 0;
