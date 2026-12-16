@@ -5,6 +5,18 @@ import { parsePolicy } from "./approvalPolicy.js";
 import { assistantLinkProblems, carriesPowers } from "./assistantPowers.js";
 import { orgCoreOn } from "./orgCore.js";
 
+/**
+ * Under CONTEXT_ORG_CORE (SUPA-228 Step 0), a policy that can never reach its quorum is refused at publish: fewer
+ * filled bot positions among its eligible ones than the bot approvals it asks for. Without this, every decision under
+ * it escalates as impossible and lands on the area's person (found by the org simulation on main 4abefa8).
+ */
+export function quorumReachable(policy, positions) {
+  const filled = policy.eligiblePositions.filter((id) =>
+    positions.some((p) => p.id === id && p.kind === "bot" && p.actor),
+  ).length;
+  return filled >= policy.botApprovals;
+}
+
 export function ensure(value) {
   if (!value) throw new Error("Decision unavailable or stale");
 }
@@ -71,7 +83,9 @@ export async function publishChart({ client, reader, session, store, args, princ
     gates.add(gate);
     ensure(Object.hasOwn(authorizedHumans, area) && graph.humanFor(area, (p) => authorizedHumans[area].includes(p.id)));
     const { policyMarkdown, policyRevision } = await loadDecisionPolicy({ client, reader, area, decision });
-    for (const id of parsePolicy(policyMarkdown).eligiblePositions) {
+    const policy = parsePolicy(policyMarkdown);
+    ensure(!orgCoreOn(store?.env, session.workspaceSlug) || quorumReachable(policy, positions));
+    for (const id of policy.eligiblePositions) {
       ensure(positions.some((p) => p.id === id));
       eligible.add(id);
     }
@@ -82,10 +96,11 @@ export async function publishChart({ client, reader, session, store, args, princ
   // A position is a stable address even if its title, holder or areas change.
   const now = Date.now();
   // A numbered seat keeps its slug as an alias, so mail indexed under the slug before numbering stays its own.
-  const mailSeats = positions.map(({ id, kind, actor, path, aliases }) => {
+  // `parent` and `areas` let role mail find a vacant position's manager and a person's assistant (SUPA-228 Step 0).
+  const mailSeats = positions.map(({ id, kind, actor, path, aliases, parent, areas }) => {
     const prior = previous?.record.mailSeats?.find(seat =>
       (seat.id === id || aliases?.includes(seat.id)) && seat.kind === kind && seat.actor === actor);
-    return { id, kind, actor, path, since: prior?.since ?? now, ...(aliases?.length ? { aliases } : {}) };
+    return { id, kind, actor, path, parent: parent ?? null, areas: [...areas], since: prior?.since ?? now, ...(aliases?.length ? { aliases } : {}) };
   });
   return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned, mailSeats });
 }

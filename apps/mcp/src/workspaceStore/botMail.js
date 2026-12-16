@@ -154,7 +154,7 @@ export function cardFolderBot(area, propsJson) {
  * @param {{rows: any, objects: any, facts: any, tell: (message: {bot: string, area: string, note: string, from: string}) => void, defer?: (work: () => void) => void}} deps
  */
 import {preparePositions, indexPositionLine} from "./positionMail.js";
-export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => false, routines = null, seats = () => undefined, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => false, routines = null, seats = () => undefined, orgCore = () => false, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
   preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
   // The seat each sender writes from, so a reply reaches whoever holds the asking seat now (`mailRoute.js`).
@@ -257,7 +257,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake }) {
-    const recipient = indexPositionLine(sql, bots, noteId, line);
+    const recipient = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now() });
     const writer = line.from.toLowerCase();
     const at = Date.parse(line.at);
     // An interrupt is an ask that must be read now (`mail/kinds.js`).

@@ -148,6 +148,10 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
 
+# SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): while CONTEXT_ORG_CORE is on, role mail to
+# these positions, and to any under them, keeps today's route. Sayo's (Product & Growth) until his own yes via Billy.
+CONTEXT_ORG_CORE_HOLD = "product-and-growth"
+
 # Batched object reads (projects/gateway-do-overload, SUPA-203; src/http/batchReads.js): a /files/read-many batch
 # is one lookup and one read in its workspace object. "on" for every workspace, or a list of workspace names; left
 # out, off. @supa first, its object the one that overloads at the bots' peak.
@@ -641,6 +645,10 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
+
+# SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): while CONTEXT_ORG_CORE is on, role mail to
+# these positions, and to any under them, keeps today's route. Sayo's (Product & Growth) until his own yes via Billy.
+CONTEXT_ORG_CORE_HOLD = "product-and-growth"
 
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"

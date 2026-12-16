@@ -191,7 +191,7 @@ export const isLifecycleRow = (row) => row?.kind === "doc" && typeof row.thread_
  * @param {any} sql
  * @param {{rows?: any, now?: () => number}} deps
  */
-export function botInbox(sql, { rows = null, now = Date.now, directory = () => null } = {}) {
+export function botInbox(sql, { rows = null, now = Date.now, directory = () => null, orgCore = () => false } = {}) {
   preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
   addDueColumn(sql);
@@ -358,7 +358,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       sql.exec("DELETE FROM ws_bot_checks WHERE bot NOT IN (SELECT bot FROM ws_bot_checks ORDER BY at DESC LIMIT ?)", MAX_CHECKS);
       prune(name, at);
       const items = [];
-      for (const row of positionAsks(sql,directory(),sees,name)) {
+      for (const row of positionAsks(sql,directory(),sees,name,{orgCore:orgCore()})) {
         const note=pathOf(row);
         if (note && sees(note)) items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,
           ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {})});
@@ -410,7 +410,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
     counts(sees = () => true) {
       const counted = new Map();
       const checkedAt = new Map(all(sql.exec("SELECT bot, at FROM ws_bot_checks")).map((row) => [row.bot, Number(row.at)]));
-      for (const row of [...all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot")), ...positionAsks(sql,directory(),sees)]) {
+      for (const row of [...all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot")), ...positionAsks(sql,directory(),sees,undefined,{orgCore:orgCore()})]) {
         const path = pathOf(row);
         if (path === null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
         const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0, unreadSince: null };
@@ -432,7 +432,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       return all(sql.exec("SELECT * FROM ws_bot_asks WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
         .filter((row) => isOwedAsk(row))
         .map((row) => ({ bot: row.bot, at: Number(row.at) }))
-        .concat(positionAsks(sql, directory(), () => true)
+        .concat(positionAsks(sql, directory(), () => true, undefined, { orgCore: orgCore() })
           .filter(row => row.assigned >= since && pathOf(row) != null)
           .map(row => ({ bot: row.bot, at: row.assigned })));
     },

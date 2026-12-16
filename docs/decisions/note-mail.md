@@ -559,3 +559,21 @@ recipient for personal work. Role mail never creates a second bot.
 Legacy area shortcuts can be configured on the Areas root about.md with
 `mail_aliases: [short-name=folder/subfolder]`. Joined names and bots
 precede bare aliases. Explicit published position IDs precede aliases.
+
+## Role mail reaches an assistant, and one obligation and receipt covers mail and comments (SUPA-228 Step 0, Dev2, 2026-12-16)
+
+Behind `CONTEXT_ORG_CORE` (off, `on`, or a list of workspace names), on everywhere from launch at Dev2's word (2026-12-16); `off` rolls it back. Mail to a position held by a person
+goes to the one executive assistant holding that person's `mail` power on an Acts-for link in the published chart; a
+person with none reaches their manager's assistant (the nearest person above with one). A vacant position goes to its
+first held manager position, then the same way. Each is woken through the unified inbox and listed in the handler's
+check-in under the position's id. A position in `CONTEXT_ORG_CORE_HOLD`, or under one, keeps today's route: Sayo's
+Product & Growth until his own yes via Billy. A bot-held position is unchanged.
+
+Every routed ask, and every doc or comment ask, opens one **obligation** in the workspace object
+(`workspaceStore/obligations.js`): who owes it, who handles it, under which power, and when it is due. Only a
+**receipt** clears it: a reply by the debtor or handler, a close in the thread, or the ask leaving its note. A
+receipt by an assistant records "assistant for person, under power". An obligation an assistant leaves past its due
+time goes back to the person, never to another bot. Ids, names and times only; never a message's words. Turning the
+flag off restores today's routing and keeps every record, and receipts still land. A simplification that let anything
+but a receipt clear an obligation, or that rerouted a held subtree, fails `apps/mcp/test/obligations.test.mjs`.
+Publishing under the flag also refuses a policy whose filled bot seats are fewer than its bot approvals.

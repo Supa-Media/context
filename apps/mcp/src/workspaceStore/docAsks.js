@@ -23,6 +23,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { areaOfMailNote } from "./botMail.js";
 import { authorKey } from "./commentRecipients.js";
 import { docAsks } from "./docAskLines.js";
+import { obligations } from "./obligations.js";
 
 const { parseComments } = comments;
 const { cardMailName } = botFolders;
@@ -53,8 +54,11 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * @param {any} sql
  * @param {{rows: any, objects: any, inbox: () => any, bots: () => any, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function docAsksWatch(sql, { rows, objects, inbox, bots, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
+  // The same obligation and receipt as role mail (SUPA-228 Step 0): a doc ask opens one under the flag, and its
+  // leaving the note (ticked, resolved, answered, removed) is its receipt, flag or not.
+  const owed = obligations(sql);
   const pending = new Map();
   // New notes whose bytes landed before their row (`createNote.js`): read as new once the row lands.
   const born = new Set();
@@ -96,6 +100,7 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
       if (live.has(key)) continue;
       sql.exec("DELETE FROM ws_doc_asks WHERE note_id = ? AND key = ?", noteId, key);
       queue?.dropDoc?.(bot, where, key);
+      owed.receipt({ source: "comment", noteId, thread: key, by: "note", kind: "resolve", at });
     }
     // A note seen for the first time that was already here starts clean: its asks are remembered, told to nobody.
     const quiet = firstSeen && created !== true;
@@ -105,12 +110,14 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
       if (!quiet && added >= MAX_ADDED_PER_SAVE) break;
       sql.exec("INSERT OR IGNORE INTO ws_doc_asks (note_id, key, bot, due, thread, at) VALUES (?, ?, ?, ?, ?, ?)", noteId, ask.key, ask.bot, ask.due, ask.thread, at);
       if (quiet || ask.due < at - STALE_DUE_MS) continue;
+      if (orgCore()) owed.open({ source: "comment", noteId, thread: ask.key, owedBy: ask.bot, at, due: Number.isSafeInteger(ask.due) ? ask.due : null });
       queue?.add?.({ bot: ask.bot, noteId, note: row.path, kind: "doc", at, ask: true, addressed: "one", thread: ask.thread, threadKey: ask.key, due: ask.due });
       added += 1;
     }
     sql.exec("INSERT INTO ws_doc_ask_notes (note_id, at) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET at = excluded.at", noteId, at);
     sql.exec("DELETE FROM ws_doc_asks WHERE note_id IN (SELECT note_id FROM ws_doc_ask_notes WHERE at < ?)", at - DOC_ASKS_KEPT_MS);
     sql.exec("DELETE FROM ws_doc_ask_notes WHERE at < ?", at - DOC_ASKS_KEPT_MS);
+    owed.prune(at);
   }
 
   function drain() {
