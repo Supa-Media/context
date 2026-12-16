@@ -10,10 +10,14 @@ import { usePeopleNames, usePlace } from "../orgPage/peopleNames";
 import { easternClock, OfficeView } from "./OfficeView";
 import type { OfficeSelection, OrgLiveSnapshot } from "./officeModel";
 import { clockWords, dayStart, dayWindow, dayWords, eventsPerHour, firstDay, replayAt, stepDay, type OrgReplay } from "./officeReplay";
+import { nextLiveAskMs } from "./orgLiveClient";
 import type { OrgLiveIO } from "./useOrgLiveIO";
 
 /** How often the live office asks again. */
-export const LIVE_EVERY_MS = 60_000;
+/** A hidden browser tab asks nothing; the next tick after it shows again catches up. */
+function pageHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
 /** One step of play: ten minutes of the day for each tick. */
 const PLAY_STEP_MS = 10 * 60_000;
 const PLAY_TICK_MS = 250;
@@ -80,20 +84,30 @@ function LiveOffice({ io, selected, onSelect, look }: { io: OrgLiveIO; selected:
   const [snapshot, setSnapshot] = useState<OrgLiveSnapshot | null | "failed">(null);
   useEffect(() => {
     let alive = true;
-    const ask = () =>
-      io.live().then(
-        (answer) => alive && setSnapshot((prior) => answer ?? (prior === null ? "failed" : prior)),
-        () => alive && setSnapshot((prior) => (prior === null ? "failed" : prior)),
-      );
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      if (!pageHidden()) {
+        let answer: OrgLiveSnapshot | null = null;
+        try {
+          answer = await io.live();
+        } catch {
+          answer = null;
+        }
+        if (!alive) return;
+        failures = answer === null ? failures + 1 : 0;
+        setSnapshot((prior) => answer ?? (prior === null ? "failed" : prior));
+      }
+      if (alive) timer = setTimeout(() => void ask(), nextLiveAskMs(failures));
+    };
     void ask();
-    const every = setInterval(() => void ask(), LIVE_EVERY_MS);
     return () => {
       alive = false;
-      clearInterval(every);
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [io]);
   if (snapshot === null) return <Text variant="meta" style={styles.quiet}>Loading the office…</Text>;
-  if (snapshot === "failed") return <Text variant="meta" style={styles.quiet}>The office could not be loaded. It will try again in a minute.</Text>;
+  if (snapshot === "failed") return <Text variant="meta" style={styles.quiet}>The office could not be loaded. Trying again shortly.</Text>;
   return (
     <OfficeView
       snapshot={snapshot}
