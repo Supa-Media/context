@@ -513,11 +513,20 @@ export class WorkspaceStore {
 
   async runAlarm() {
     const store = this.ready();
+    // What each step read, as its own cost point (`alarm.<step>`): one alarm read ~900k rows on @supa (2026-12-16).
+    let stepStarted = Date.now();
+    const step = (name) => {
+      this.costed(`alarm.${name}`, "alarm", stepStarted);
+      stepStarted = Date.now();
+    };
     // Changes owed to Convex's mirror go first; a flush that could not finish is tried again in 30 s.
     if (!(await store.flushMirror()).done) await store.retryLater();
+    step("mirror");
     await flushReach(store);
+    step("reach");
     const tex = this.tex();
     await tex.alarm();
+    step("tex");
     // An area's routines that are due, sent to its bot (`workspaceStore/areaRoutines.js`).
     const areaWake = store.areaRoutines.wake();
     if (areaWake !== null && areaWake <= Date.now()) {
@@ -527,6 +536,7 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "area_routines_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("routines");
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     const botWakeAt = store.botWake.wake();
     if (botWakeAt !== null && botWakeAt <= Date.now()) {
@@ -536,6 +546,7 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "bot_wake_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("botwake");
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     const owedAt = store.obligationsDue.wake();
     if (owedAt !== null && owedAt <= Date.now()) {
@@ -545,6 +556,7 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "obligations_hand_back_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("obligations");
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`); a failure is a code, never a path.
     const stallWake = store.projectStalls.wake();
     if (stallWake !== null && stallWake <= Date.now()) {
@@ -554,17 +566,22 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "project_stalls_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("stalls");
     // The comment email digest that is owed now (`workspaceStore/commentEmailRun.js`); a failure waits its retry.
     await store.commentEmail.runDue();
+    step("comments");
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`); a failure is a code, never a row.
     try {
       await store.formRows.runDue();
     } catch (error) {
       console.log(JSON.stringify({ event: "form_rows_failed", reason: String(error?.name ?? "Error") }));
     }
+    step("forms");
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     if (store.indexBuild.wake() !== null && store.indexBuild.wake() <= Date.now()) await store.indexBuild.run();
+    step("index");
     tex.arm();
+    step("arm");
   }
 
   async webSocketMessage(ws, raw) {

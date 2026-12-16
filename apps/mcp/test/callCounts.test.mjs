@@ -418,3 +418,20 @@ test("an object's cost point carries its wall time and the rows its statements r
   assert.deepEqual(points[1].blobs, ["cost", "other", "gateway"]);
   assert.deepEqual(points[1].doubles, [1, 0, 0, 0]);
 });
+
+// Sabotage: drop the `step(...)` calls in `workspaceStore.js` `runAlarm` → no `alarm.<step>` points.
+test("an alarm writes a cost point for each of its steps", async () => {
+  const CALL_COUNTS = dataset();
+  const { sql, transact } = durableSqlite();
+  const state = {
+    id: { toString: () => "object-id-2" },
+    storage: { sql, transactionSync: transact, getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} },
+    getWebSockets: () => [],
+    acceptWebSocket() {},
+    setWebSocketAutoResponse() {},
+  };
+  const object = new WorkspaceStore(state, { CALL_COUNTS });
+  await object.alarm();
+  const steps = CALL_COUNTS.points.filter((point) => point.blobs[0] === "cost").map((point) => point.blobs[1]);
+  for (const name of ["alarm.mirror", "alarm.tex", "alarm.routines", "alarm.index", "alarm.arm", "alarm"]) assert.ok(steps.includes(name), name);
+});

@@ -514,7 +514,7 @@ export function useListings(deps: ListingsDeps) {
     // Where the live tree answers, Convex has already sent every folder on
     // screen, and the walk is of the same tree (`servedNodesStore`): it keeps
     // what the folders do not show current, Home, pins and recents.
-    if (offlineRef.current.reachability !== "offline") requestMirrorRefresh(workspaceId);
+    if (offlineRef.current.reachability !== "offline") requestMirrorRefresh(workspaceId, { background: true });
   }, [treeSignal, workspaceId]);
 
   /**

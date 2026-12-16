@@ -164,7 +164,7 @@ test("only a bound bot's line moves, and only to another bot", async () => {
   const { store } = await world([]);
   assert.equal(await botPairTarget(store, { path: "bots/nora/muse/mail/grok-bot.md", mail: { text: "hi" } }), null, "a person writes where they choose");
   const bound = await world([{ bot: "grok-bot", name: "Grok" }]);
-  assert.equal(await botPairTarget(bound.store, { path: "bots/nora/muse/mail/seyi.md", mail: { text: "hi" } }), null, "a note for someone else in another folder stays");
+  assert.equal(await botPairTarget(bound.store, { path: "bots/nora/muse/mail/lee.md", mail: { text: "hi" } }), null, "a note for someone else in another folder stays");
   assert.equal(await botPairTarget(bound.store, { path: "bots/nora/grok-bot/mail/context.md", mail: { text: "hi" } }), null, "its own note with an app stays");
   assert.equal(await botPairTarget(bound.store, { path: "bots/nora/muse/mail/grok-bot.md", mail: { join: "grok-bot" } }), null, "a join is not a line");
   const target = await botPairTarget(bound.store, { path: PAIR, mail: { text: "hi" } });
@@ -266,7 +266,7 @@ test("the migration finds each pair, merges both halves, and leaves pointers", a
   const b = withMail("# Mail with Grok\n", { from: "muse", to: "grok-bot", text: "40%", replyTo: "2026-12-10T10:00:00.000Z", at: "2026-12-10T11:00:00.000Z" });
   put("bots/nora/muse/mail/grok-bot.md", a);
   put("bots/nora/grok-bot/mail/muse.md", b);
-  put("bots/nora/grok-bot/mail/seyi.md", withMail("# x\n", { from: "@seyi", to: "grok-bot", text: "hi", at: "2026-12-10T09:00:00.000Z" }));
+  put("bots/nora/grok-bot/mail/lee.md", withMail("# x\n", { from: "@lee", to: "grok-bot", text: "hi", at: "2026-12-10T09:00:00.000Z" }));
   const cards = [{ path: "bots/nora/grok-bot/about.md", slug: "grok-bot", props: {} }, { path: "bots/nora/muse/about.md", slug: "muse", props: {} }];
   const adopted = [];
   const deps = {
@@ -305,7 +305,7 @@ test("the migration finds each pair, merges both halves, and leaves pointers", a
     assert.equal(mail.parseMail(notes.get(half).text).events.length, 0, "a half keeps no mail");
     assert.match(notes.get(half).text, /moved to \[\[mail\/direct\/bot-grok-bot--bot-muse\.md\]\]/);
   }
-  assert.equal(mail.parseMail(notes.get("bots/nora/grok-bot/mail/seyi.md").text).events.length, 1, "a person's note stays");
+  assert.equal(mail.parseMail(notes.get("bots/nora/grok-bot/mail/lee.md").text).events.length, 1, "a person's note stays");
   // A second run has nothing left to move.
   const again = await toolMailBotPairs(owner, "private", [], null, { bot_pairs: true, dry_run: false }, deps);
   assert.match(said(again), /Moved 0 bot conversations/);
@@ -314,9 +314,9 @@ test("the migration finds each pair, merges both halves, and leaves pointers", a
 test("a half holding a third bot's mail is left where it is, and a private half makes the pair private", async () => {
   const notes = new Map();
   const put = (path, text, visibility = "team") => notes.set(path, { text, etag: `e${notes.size}`, visibility });
-  put("bots/nora/muse/mail/grok-bot.md", withMail("# m\n", { from: "billy", to: "muse", text: "seat mail", at: "2026-12-10T10:00:00.000Z" }));
+  put("bots/nora/muse/mail/grok-bot.md", withMail("# m\n", { from: "quill", to: "muse", text: "seat mail", at: "2026-12-10T10:00:00.000Z" }));
   put("bots/nora/grok-bot/mail/muse.md", withMail("# m\n", { from: "muse", to: "grok-bot", text: "hi", at: "2026-12-10T10:00:00.000Z" }), "private");
-  const cards = ["grok-bot", "muse", "billy"].map((slug) => ({ path: `bots/nora/${slug}/about.md`, slug, props: {} }));
+  const cards = ["grok-bot", "muse", "quill"].map((slug) => ({ path: `bots/nora/${slug}/about.md`, slug, props: {} }));
   const deps = {
     read: async (_s, _sc, _r, _o, path) => (notes.has(path) ? { ...notes.get(path) } : { missing: true }),
     write: async (_s, _sc, _r, _o, args) => (put(args.path, args.content, args.visibility ?? notes.get(args.path)?.visibility), { content: [{ text: "ok" }] }),
@@ -328,7 +328,7 @@ test("a half holding a third bot's mail is left where it is, and a private half 
     clock: () => 0,
   };
   const run = await toolMailBotPairs({ actor: { role: "owner" } }, "private", [], null, { bot_pairs: true, dry_run: false }, deps);
-  assert.match(said(run), /also holds mail from billy/);
+  assert.match(said(run), /also holds mail from quill/);
   assert.equal(notes.has(PAIR), false, "nothing moved while one half is not the pair's alone");
   notes.delete("bots/nora/muse/mail/grok-bot.md");
   await toolMailBotPairs({ actor: { role: "owner" } }, "private", [], null, { bot_pairs: true, dry_run: false }, deps);
