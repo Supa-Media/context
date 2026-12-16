@@ -50,6 +50,7 @@ import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
 import { toolLeaveMail } from "./mailLeave.js";
 import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.js";
+import { seatedBotHint } from "./mailSeatHint.js";
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, newFor, pairCount, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
@@ -443,6 +444,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (reach.error) return toolError(reach.error);
       if (reach.warn) warnings.push(reach.warn);
       escalationCopy = reach.copy ?? null;
+      // A new line to a bot by name when the chart seats it: say its position and the call (`mailSeatHint.js`).
+      const seatHint = await seatedBotHint(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, root });
+      if (seatHint) warnings.push(seatHint);
       entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 
