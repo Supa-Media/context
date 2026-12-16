@@ -262,8 +262,9 @@ function handlerStore(entries, { home = "object", rules = [{ prefix: "areas", vi
   const asked = { manifest: 0, facts: [] };
   const client = {
     rows: {
-      manifest: async () => {
+      manifest: async (fields) => {
         asked.manifest += 1;
+        asked.depths = [...(asked.depths ?? []), fields?.depth ?? null];
         return { served: true, entries, cursor: null };
       },
     },
@@ -362,4 +363,36 @@ test("with batched reads on, a page's props are asked a thousand notes at a time
     assert.equal(body.notes.length, 1_200, String(batchReads));
     assert.deepEqual([calls, peak], [asks, most], String(batchReads));
   }
+});
+
+// Dev2, 2026-12-16: "loading a page shouldn't need to load any more data than is in that folder". A folder page asks
+// for its levels (`depth`), and the object lists, judges and reads front matter for those alone.
+// Sabotage: drop the `depth` branch of `inFolder` in the route → "a level listing…" fails (the deep notes come back).
+test("a level listing answers the folder's levels and its subfolders' front notes, never the subtree", { skip }, async () => {
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
+  const notes = {
+    "areas/b.md": "---\nstatus: active\n---\n# B\n",
+    "areas/a/about.md": "---\nstatus: doing\n---\n# A\n",
+    "areas/a/tasks/t1.md": "---\nstatus: todo\n---\n# T1\n",
+    "areas/a/tasks/x/about.md": "# X\n",
+    "areas/a/tasks/x/deep.md": "# Deep\n",
+  };
+  const w = { env, alice: await workspace(ns, env, { pwid: "pLevel", user: "uLevel", slug: "level", notes }) };
+  const two = await ask(w, w.alice, { folder: "areas", depth: 2 });
+  assert.equal(two.status, 200, JSON.stringify(two.body));
+  assert.deepEqual(paths(two.body), ["areas/a/about.md", "areas/b.md"]);
+  const three = await ask(w, w.alice, { folder: "areas", depth: 3 });
+  assert.deepEqual(paths(three.body), ["areas/a/about.md", "areas/a/tasks/t1.md", "areas/a/tasks/x/about.md", "areas/b.md"]);
+  const whole = await ask(w, w.alice, { folder: "areas", subfolders: true });
+  assert.ok(paths(whole.body).includes("areas/a/tasks/x/deep.md"), "without depth the subtree is still answered");
+  for (const depth of [0, 4, 1.5, "2"]) assert.equal((await ask(w, w.alice, { folder: "areas", depth })).status, 400, String(depth));
+});
+
+test("a folder without its subfolders asks the object for one level, never the subtree", async () => {
+  const { store, asked } = handlerStore([{ path: "areas/a.md" }]);
+  await handleFolderNotes(request({ folder: "areas", subfolders: false }), store, TEAM);
+  await handleFolderNotes(request({ folder: "areas", subfolders: true }), store, TEAM);
+  await handleFolderNotes(request({ folder: "areas", depth: 2 }), store, TEAM);
+  assert.deepEqual(asked.depths, [1, null, 2]);
 });
