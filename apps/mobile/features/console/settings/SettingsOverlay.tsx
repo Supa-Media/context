@@ -340,7 +340,8 @@ const inlineStyles = StyleSheet.create({ page: { flex: 1, minHeight: 0 } });
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     scope: { marginBottom: space.x2, color: colors.muted },
-    body: { padding: space.x6, paddingBottom: space.x8 },
+    // One centred column on every settings path, as the mock draws it: the 600 page plus its padding.
+    body: { padding: space.x6, paddingBottom: space.x8, width: "100%", maxWidth: 600 + space.x6 * 2, alignSelf: "center" },
     inlineBody: { flexGrow: 1, paddingHorizontal: space.x6, paddingTop: space.x6, paddingBottom: space.x8 },
     column: { width: "100%", maxWidth: 600, alignSelf: "center" },
     organizationColumn: { maxWidth: 1280 },

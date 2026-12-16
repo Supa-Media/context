@@ -202,10 +202,15 @@ describe("the card", () => {
     expect(text).toContain("Markdown forms");
     expect(text).toContain("Meetings");
     expect(text).toContain("2 on · 1 off");
-    // Not colour alone: the word is in the pill beside the dot.
-    expect(text).toContain("On");
-    expect(text).toContain("Off");
-    expect(container.querySelector("[data-testid='context-plugin-context-forms']")).not.toBeNull();
+    // Not colour alone: the switch carries the state (aria-checked), and the
+    // consequence under it says it in words ("Off." when it is off).
+    const forms = container.querySelector("[data-testid='context-plugin-toggle-context-forms']");
+    expect(forms?.getAttribute("aria-checked")).toBe("true");
+    expect(container.querySelector("[data-testid='context-plugin-context-meetings']")?.textContent).toContain("Off.");
+    // A reader with no switch is told the state in words.
+    const member = card(ready({ canManage: false, actions: undefined })).textContent ?? "";
+    expect(member).toContain("On");
+    expect(member).toContain("Off");
   });
 
   test("the consequence is on screen before anything is pressed", () => {
@@ -365,13 +370,15 @@ describe("one box and one filter over both halves", () => {
     expect(container.textContent).toContain("Only an owner can read this");
   });
 
-  test("the current filter is marked by a glyph as well as a tint", () => {
-    // The accent is the same hue links use, which is not a safe distinguisher
-    // on its own — the rule `AppearancePanel`'s own chips follow.
+  test("the current filter is marked by the ink loop and its state, not a tint", () => {
+    // The mock's choice: plain words, a hand loop round the picked one, and
+    // the pick said to a screen reader too. No chip, no accent fill.
     const container = panel({ state: "withheld" });
     const all = container.querySelector("[data-testid='plugins-filter-all']");
-    expect(all?.textContent).toContain("✓");
+    expect(all?.getAttribute("aria-pressed")).toBe("true");
     expect(all?.getAttribute("aria-label")).toContain("showing");
+    expect(all?.textContent).not.toContain("✓");
+    expect(container.querySelector("[data-testid='plugins-filter-obsidian']")?.getAttribute("aria-pressed")).toBe("false");
   });
 });
 
@@ -429,6 +436,12 @@ describe("the pane is shaped like the design, except where the design is wrong a
     const text = card(ready()).textContent ?? "";
     expect(text).toContain(switchConsequence(FORMS));
     expect(text).toContain(switchConsequence(MEETINGS));
+  });
+
+  test("a reader with no switch gets the two-line row, without the consequence", () => {
+    const text = card(ready({ canManage: false, actions: undefined })).textContent ?? "";
+    expect(text).toContain("Markdown forms");
+    expect(text).not.toContain(switchConsequence(FORMS));
   });
 
   test("a reader who cannot manage is shown no switch at all", () => {

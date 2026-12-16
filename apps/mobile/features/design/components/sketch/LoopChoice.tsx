@@ -40,7 +40,7 @@ export function LoopChoice({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      {...(radio ? { role: "radio" as const, "aria-checked": on } : { accessibilityRole: "button" as const, accessibilityState: { selected: on } })}
+      {...(radio ? { role: "radio" as const, "aria-checked": on } : { accessibilityRole: "button" as const, accessibilityState: { selected: on }, "aria-pressed": on })}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
       {...(testID === undefined ? {} : { testID })}
