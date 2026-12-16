@@ -47,7 +47,7 @@ import {
  *
  * ## The consequence is above the button, always
  *
- * `switchConsequence` prints for both states. A switch whose cost only appears
+ * `switchConsequence` prints for both states wherever there is a switch. A switch whose cost only appears
  * after it has been pressed is a switch somebody presses to find out, and this
  * one changes what every connected client of every member can do.
  */
@@ -181,9 +181,16 @@ function ContextPluginRow({
             </Grow>
             {control}
           </Row>
-          <Text variant="hint" style={styles.close}>
-            {switchConsequence(plugin)}
-          </Text>
+          {canManage ? (
+            /*
+              The consequence sits above the switch it warns about (property 2).
+              A reader with no switch has nothing to press, so the row stays the
+              mock's two lines: the state is the word beside the name.
+            */
+            <Text variant="hint" style={styles.close}>
+              {switchConsequence(plugin)}
+            </Text>
+          ) : null}
         </Grow>
       </Row>
     </View>

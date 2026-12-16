@@ -43,7 +43,6 @@ import {
   verdictBlurb,
   verdictCounts,
   verdictHeading,
-  verdictPill,
   VERDICT_ORDER,
   type ConsolePlugin,
   type PluginsView,
@@ -598,9 +597,10 @@ function VaultInventory({
         </Row>
         <View style={styles.counts}>
           {VERDICT_ORDER.map((verdict) => {
-            const { tone } = verdictPill(verdict);
+            // A tally, not a state: every count reads in quiet words, and the
+            // groups below carry each verdict's own status.
             return (
-              <StatusWords key={verdict} tone={statusToneOf(tone)}>
+              <StatusWords key={verdict} tone="quiet">
                 {`${verdictHeading(verdict)} · ${counts[verdict]}`}
               </StatusWords>
             );

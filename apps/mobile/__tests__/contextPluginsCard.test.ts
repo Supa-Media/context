@@ -438,6 +438,12 @@ describe("the pane is shaped like the design, except where the design is wrong a
     expect(text).toContain(switchConsequence(MEETINGS));
   });
 
+  test("a reader with no switch gets the two-line row, without the consequence", () => {
+    const text = card(ready({ canManage: false, actions: undefined })).textContent ?? "";
+    expect(text).toContain("Markdown forms");
+    expect(text).not.toContain(switchConsequence(FORMS));
+  });
+
   test("a reader who cannot manage is shown no switch at all", () => {
     const container = card(ready({ canManage: false, actions: undefined }));
     expect(container.querySelectorAll("[role='switch']").length).toBe(0);
