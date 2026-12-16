@@ -2,7 +2,7 @@ import { View, StyleSheet } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { radii, space } from "../../design/tokens";
+import { pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import {
   markFor,
@@ -88,27 +88,25 @@ export function ActivityList({
     );
   }
 
+  // The first label sits at the top with no room above it; a day straight under "Earlier" reads as its sub-head.
+  const labelGap = (index: number) => (index === 0 ? styles.firstLabel : drawn[index - 1]?.kind === "unread" ? styles.underLabel : null);
   return (
     <View style={styles.list}>
       {drawn.map((row, index) => {
         if (row.kind === "day") {
+          // A day already named above "Earlier" isn't named twice: its older rows sit straight under "Earlier".
+          if (drawn[index - 1]?.kind === "unread" && drawn.slice(0, index).some((before) => before.kind === "day" && before.label === row.label)) return null;
           return (
-            <View key={`day-${row.label}-${index}`} style={styles.divider}>
-              <Text variant="eyebrow" style={styles.dayLabel}>
-                {row.label}
-              </Text>
-              <View style={styles.rule} />
-            </View>
+            <Text key={`day-${row.label}-${index}`} variant="eyebrow" style={[styles.dayLabel, labelGap(index)]}>
+              {row.label}
+            </Text>
           );
         }
         if (row.kind === "unread") {
           return (
-            <View key={`unread-${index}`} style={styles.divider}>
-              <Text variant="eyebrow" style={styles.unreadLabel}>
-                {row.label}
-              </Text>
-              <View style={styles.unreadRule} />
-            </View>
+            <Text key={`unread-${index}`} variant="eyebrow" style={[styles.dayLabel, labelGap(index)]} testID="activity-earlier">
+              {row.label}
+            </Text>
           );
         }
         const entry = row.entry;
@@ -137,15 +135,11 @@ export function ActivityList({
               <Text variant="tree" numberOfLines={2} style={styles.title}>
                 {title}
               </Text>
-              <Text
-                variant="treeMeta"
-                numberOfLines={1}
-                style={styles.meta}
-              >
+              <Text variant="meta" numberOfLines={1} style={styles.meta}>
                 {meta}
               </Text>
             </View>
-            <Text variant="treeMeta" numberOfLines={1} style={styles.when}>
+            <Text variant="meta" numberOfLines={1} style={styles.when}>
               {when}
             </Text>
           </PressRow>
@@ -157,40 +151,49 @@ export function ActivityList({
 
 const sheet = (colors: Colors) =>
   StyleSheet.create({
+    /** The rows are flat: a hairline between them, no card and no shadow. */
     list: { paddingVertical: space.x1 },
     row: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: space.x3,
-      paddingVertical: space.x2,
+      paddingVertical: 9,
       paddingHorizontal: space.x3,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.line,
     },
-    rowHover: { backgroundColor: colors.chipFill },
+    rowHover: { backgroundColor: colors.rowSelected },
     mark: { width: 16, paddingTop: 2 },
-    markInk: { color: colors.chromeMuted },
+    markInk: { color: colors.muted },
     body: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    title: { color: colors.text2 },
-    meta: { color: colors.chromeMuted },
+    title: { color: colors.text },
+    meta: { color: colors.muted },
     /*
       `flexShrink: 0` because it is four characters that must not wrap: at 240pt
       the column gave "4 min" two lines and the row grew to fit them. Seen in a
       browser, invisible to jsdom, which lays nothing out.
     */
-    when: { color: colors.chromeMuted, paddingTop: 2, flexShrink: 0 },
-    divider: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x2,
+    when: { color: colors.muted, paddingTop: 2, flexShrink: 0, textAlign: "right" },
+    /*
+      A group label is the words, sentence case, with room above and a little
+      below — no rule beside it and no colour (rules.md, the mock's `.grp`).
+      `textTransform` and `letterSpacing` are overridden because the eyebrow
+      variant is uppercase on this base.
+    */
+    dayLabel: {
+      color: colors.muted,
+      fontSize: pointerType.meta,
+      fontWeight: "600",
+      textTransform: "none",
+      letterSpacing: 0,
       paddingHorizontal: space.x3,
-      paddingTop: space.x3,
-      paddingBottom: space.x1,
+      paddingTop: 32,
+      paddingBottom: 6,
     },
-    dayLabel: { color: colors.chromeMuted },
-    unreadLabel: { color: colors.accentText },
-    rule: { flexGrow: 1, height: 1, backgroundColor: colors.line },
-    unreadRule: { flexGrow: 1, height: 1, backgroundColor: colors.accentDim },
+    firstLabel: { paddingTop: space.x2 },
+    underLabel: { paddingTop: space.x1 },
     empty: { padding: space.x4 },
-    emptyText: { color: colors.chromeMuted },
+    emptyText: { color: colors.muted },
   });
 
 /** How many of the newest lines the list draws. */
