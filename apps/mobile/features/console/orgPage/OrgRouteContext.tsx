@@ -20,6 +20,8 @@ export interface OrgRoute {
   workspaceId: string;
   /** Its name, which the gateway's `/@<slug>/files/project-authority` is addressed by; absent until it is known. */
   slug?: string;
+  /** The signed-in person's role there; an owner's seat changes republish the chart (`SeatSettingsPanel`). */
+  role?: string;
   openOrg(): void;
   closeOrg(): void;
   /** The rail's button: open when closed, closed when open. */
@@ -32,6 +34,7 @@ export function routeOrg(
   open: boolean,
   workspaceId: string,
   slug?: string,
+  role?: string,
 ): OrgRoute {
   const openOrg = () =>
     router.setParams({ org: "1", map: undefined, mail: undefined, trash: undefined, settings: undefined, vault: undefined });
@@ -40,6 +43,7 @@ export function routeOrg(
     open,
     workspaceId,
     ...(slug === undefined ? {} : { slug }),
+    ...(role === undefined ? {} : { role }),
     openOrg,
     closeOrg,
     toggle: () => (open ? closeOrg() : openOrg()),
@@ -68,11 +72,12 @@ export function useConsoleOrgRoute(
     workspaceId,
     selectedPath,
     slug,
-  }: { available: boolean; workspaceId: string | null; selectedPath: string | null; slug?: string },
+    role,
+  }: { available: boolean; workspaceId: string | null; selectedPath: string | null; slug?: string; role?: string },
 ): OrgRoute | undefined {
   const route = useMemo(
-    () => (available && workspaceId !== null ? routeOrg(router, open, workspaceId, slug) : undefined),
-    [available, router, open, workspaceId, slug],
+    () => (available && workspaceId !== null ? routeOrg(router, open, workspaceId, slug, role) : undefined),
+    [available, router, open, workspaceId, slug, role],
   );
   const last = useRef(selectedPath);
   const close = route?.closeOrg;

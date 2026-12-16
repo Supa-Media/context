@@ -72,8 +72,13 @@ export function cardProps(text: string): Record<string, string> {
 export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "role">, selection: SeatSelection) {
   const selectionKey = `${selection.kind}:${selection.id}`;
   const mint = useConsoleGrant();
-  const read = useReadNote({ peek: true });
-  const write = useWriteNote();
+  // Kept in refs so a reader that is a new function each render never reloads the chart in a loop.
+  const readNow = useReadNote({ peek: true });
+  const writeNow = useWriteNote();
+  const io = useRef({ read: readNow, write: writeNow });
+  io.current = { read: readNow, write: writeNow };
+  const read: typeof readNow = useCallback(((args: Parameters<typeof readNow>[0]) => io.current.read(args)) as typeof readNow, []);
+  const write: typeof writeNow = useCallback(((args: Parameters<typeof writeNow>[0]) => io.current.write(args)) as typeof writeNow, []);
   const [data, setData] = useState<SeatData | null>(null);
   const [card, setCard] = useState<BotCardState | null>(null);
   const [error, setError] = useState("");
