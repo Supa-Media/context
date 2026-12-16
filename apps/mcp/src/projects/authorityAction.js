@@ -14,6 +14,8 @@ import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 import { positionByIdOrAlias } from "./positionIds.js";
 import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
+import { positionCards } from "./positionCards.js";
+import { orgRouting } from "../workspaceStore/positionMail.js";
 
 function publishedSeat(stored, files, asked) {
   // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat.
@@ -208,6 +210,12 @@ export async function authorityAction({ store, session, args }) {
       if (reviews) view.positionReviews = reviews;
     }
     if (action === "chart" && args.forDelivery) view.deliverySeat = publishedSeat(stored, files, args.forDelivery);
+    if (action === "chart" && args.seats === true && !principal.observer) {
+      // The seat settings panel (Supa HQ): the positions held on today's route, which it shows but never edits, and
+      // where each bot position's card is, so it can pause a bot or change how it runs.
+      view.held = orgRouting(store?.env, session.workspaceSlug)?.hold ?? [];
+      view.cards = await positionCards({ store, session, positions: files.positions });
+    }
     return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
   }
   ensure(stored && !authorityStale);
