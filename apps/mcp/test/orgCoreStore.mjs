@@ -140,12 +140,14 @@ function create(seed) {
 
 const shown = (w, text) => text.replace(/@?[a-z0-9][a-z0-9-]*/g, (word) => w.display.get(word) ?? word);
 const routing = (w) => ({ routing: ROUTING, now: w.now() });
+// A person acts as their own account (`human`), a bot by its mail name (`positionConversations.js` `actsAs`).
+const human = (by) => typeof by === "string" && by.startsWith("@");
 
 const OPS = {
   send(w, s) {
     const by = w.mailOf(s.actor);
     const current = chart(w.sql);
-    const acting = actsAs(current, by, s.as, { now: w.now() });
+    const acting = actsAs(current, by, s.as, { now: w.now(), human: human(by) });
     const target = seatOf(current.seats, String(s.to).replace(/^role:/, ""));
     if (!acting || !target) return { ok: false, error: "access" };
     const path = conversationPath(acting.seat.id, target.id);
@@ -162,14 +164,14 @@ const OPS = {
   reply(w, s) {
     const by = w.mailOf(s.actor);
     if (!s.ref) {
-      const found = candidatesFrom(w.sql, w.bots, { as: s.as, by, to: String(s.to ?? "").replace(/^role:/, ""), ...routing(w) });
+      const found = candidatesFrom(w.sql, w.bots, { as: s.as, by, to: String(s.to ?? "").replace(/^role:/, ""), ...routing(w), human: human(by) });
       if (!found.ok) return found;
       const candidates = found.items.map((i) => w.topicOf(i.noteId, i.thread));
       const sent = OPS.send(w, { ...s, ask: false });
       return { ...sent, settled: [], candidates };
     }
     const ref = w.aliases.get(s.ref) ?? s.ref;
-    const check = answerable(w.sql, w.bots, { ref, as: s.as, by, ...routing(w) });
+    const check = answerable(w.sql, w.bots, { ref, as: s.as, by, ...routing(w), human: human(by) });
     if (!check.ok) return check;
     const path = w.pathById(check.noteId);
     const thread = w.threadNames.get(check.thread) ?? check.thread;
@@ -178,12 +180,12 @@ const OPS = {
     const opener = w.openerAt(check.noteId, check.thread);
     w.write(path, { from: by, to: "everyone", mailKind: "note", replyTo: opener, text: s.text });
     const current = chart(w.sql);
-    const acting = actsAs(current, by, s.as, { now: w.now() });
+    const acting = actsAs(current, by, s.as, { now: w.now(), human: human(by) });
     const done = settleRef(w.sql, { ref, by, at: w.now(), signer: check.signer, acting });
     return { ok: true, note: path, thread, settled, receipt: done.receipt, signer: shown(w, check.signer) };
   },
   inbox(w, s) {
-    const found = positionInbox(w.sql, w.bots, { as: s.as, by: w.mailOf(s.actor), ...routing(w) });
+    const found = positionInbox(w.sql, w.bots, { as: s.as, by: w.mailOf(s.actor), ...routing(w), human: human(w.mailOf(s.actor)) });
     if (!found.ok) return found;
     return { ok: true, count: found.items.length, topics: found.items.map((i) => w.topicOf(i.noteId, i.thread)), refs: found.items.map((i) => i.ref) };
   },

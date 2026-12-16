@@ -117,10 +117,10 @@ export function objectFirstBots(options) {
      * Position mail (SUPA-234, `workspaceStore/positionConversations.js`): the object's answer to one action (`acts`,
      * `inbox`, `candidates`, `answerable`, `settle`) for `by`, or null where unserved.
      */
-    async position(action, { by, as = null, to = null, ref = null }) {
+    async position(action, { by, as = null, to = null, ref = null, human = false }) {
       if (typeof client.botsPosition !== "function") return null;
       try {
-        const answer = await client.botsPosition({ ...judged, action, by, as, to, ref });
+        const answer = await client.botsPosition({ ...judged, action, by, as, to, ref, human });
         if (answer?.served !== true) return null;
         const { served: _served, ...rest } = answer;
         return rest;
