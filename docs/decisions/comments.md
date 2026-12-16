@@ -277,60 +277,18 @@ the note shows who was asked) and `subscribe`, `unsubscribe`, `mute` and
 `unmute` (with `thread`); a reply or resolve through it answers the
 connection's own item. Test: `apps/mcp/test/commentInbox.test.mjs`.
 
-## Comment email is a digest, opt-in and quiet at night
+## There is no comment email (removed by Dev2, 2026-12-16)
 
-Part 1d of projects/doc-collaboration (2026-12-03). A person can have their
-comments for them emailed, per workspace; it is **off until they turn it
-on**, through `write { action: "comment", comment: { action: "email_on" |
-"email_off" | "email_status", time_zone? } }` or the app's `/files/comments`
-(`email: {enabled, timeZone}`). The workspace object keeps the setting and
-the clock (`apps/mcp/src/workspaceStore/commentEmail.js`) and wakes on its own
-alarm, the one its routines and index builds already share; nothing new is
-scheduled anywhere else.
-
-- **At most one email per 4 hours**, a burst settling 10 minutes first, plus
-  **one end-of-day roundup** at 8:30 PM local that recalls the day's items
-  still unread.
-- **Nothing from 9 PM to 8 AM** in the person's zone: what arrives then waits
-  for the morning. The zone is the one they gave, else their account's (asked
-  of the control plane before the first email), else America/New_York.
-- **Only unread, never twice.** An item answered, muted, or read in the app
-  (`/files/comments` `read: {path, thread?}`, or `comment` action `read`) is
-  left out; an item mailed once is not mailed again except in that day's
-  roundup. Reading does not answer the item: the inbox's unread count is still
-  "until answered".
-- **Quoted only where they can still open it.** The email is the person's
-  inbox re-read at send time at their own clearance (`personSees`); a note
-  they can no longer open is left out entirely, title and words.
-- **Link-only.** Each item links to the note at the comment
-  (`/console/@<slug>?note=<path>&comment=<thread>`); replies to the email are
-  not read. The footer has two signed one-tap links,
-  `<gateway>/comments/email?l=<token>` (`commentEmailLinks.js`): turn the
-  email off, and mute that thread. A GET shows one button and changes nothing,
-  because mail scanners open links; the POST, or the mail client's one-click
-  unsubscribe (RFC 8058, `List-Unsubscribe-Post`), makes the change. The token
-  is an HMAC under a key derived from the gateway's secret, and the object
-  refuses one signed for another workspace.
-- **Subject**: "N comments on <note>" or "N comments on M notes".
-- **Sent the way other mail is.** The object composes the email and the
-  control plane sends it through Resend (`POST /gateway/comments/email`,
-  `apps/convex/functions/commentEmail.ts`), to the account's verified address,
-  only while the account is a member of the workspace, at most 8 a day per
-  member per workspace, keeping none of the words. `COMMENT_EMAIL_FROM` sets
-  the sender. Without `PUBLIC_ORIGIN` and `APP_ORIGIN` the gateway sends none,
-  since it has no links to put in one.
-- **One email, even when the answer is lost** (2026-12-06, Pass 21 Q3). Each
-  email carries a key made from its person, kind and items (`emailKey`),
-  passed to Resend as its `Idempotency-Key`. A send that timed out after
-  Resend took it is retried 30 minutes later with the same items, so the
-  same key, and Resend answers with the first send instead of a second
-  email. A person the control plane will not mail (`no_recipient`: not a
-  member, or no verified address) has the digest switched off, not retried
-  every half hour. A save that tells more than 20 people logs
-  `comment_items_capped`.
-
-Reversing any of these fails `apps/mcp/test/commentEmail.test.mjs` or
-`apps/convex/__tests__/commentEmail.test.ts`.
+The opt-in comment email digest (part 1d of projects/doc-collaboration,
+2026-12-03) is gone: nobody used it, and building its inboxes re-read every
+pinged note on each alarm, most of what made the @supa workspace object slow
+(about 300,000 rows read per wake). Comments for a person are still listed by
+Agent Mail and `fetch { id: "comments:" }`, and a thread still opens from
+`/console/@<slug>?note=<path>&comment=<thread>`. `write`'s comment actions
+`email_on`, `email_off`, `email_status` and `read` answer that the email was
+removed; `/files/comments` ignores an older app's `read` and `email` fields.
+Bringing it back is a new decision: whatever replaces it must not rebuild
+every subscriber's inbox from note bodies on the object's alarm.
 
 ## Known limits
 

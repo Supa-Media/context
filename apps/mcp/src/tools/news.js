@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
+    text: "The comment email digest is gone: write's comment no longer takes email_on, email_off, email_status or read. Comments for you are still listed by fetch { id: \"comments:\" }.",
+  },
+  {
+    date: "2026-12-16",
     text: "orient { for, check: true, work: true, block: { id, version, on, until } } parks a work task on who it waits on (until in ms, 24 hours at most). The blocker is kept on the ask itself, shows as Blocked in the Owed tab and the office, and clears when the ask changes.",
   },
   {
