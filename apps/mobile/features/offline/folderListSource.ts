@@ -10,7 +10,7 @@ import { mirroredListNotes } from "./mirrorLists";
 import type { MirrorStore } from "./mirrorStoreCore";
 import { onBucketWrite } from "../console/files/bucketWrites";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
-import { serverFrontNotes, tableListNotes, type ServerListIO } from "./serverLists";
+import { serverFrontNotes, tableListNotes, withinDepth, type ServerListIO } from "./serverLists";
 
 /**
  * Where the console's folder lists read their notes, and the one road a list
@@ -111,10 +111,18 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   const stale = () => {
     for (const each of answered.values()) each.at = 0;
   };
-  const ask = (key: string, folder: string, subfolders: boolean): Promise<Listed> => {
+  /** The device's copy, narrowed to a folder page's levels where `depth` asks, as the server narrows its answer. */
+  const mirroredLevel = async (store: MirrorStore, folder: string, subfolders: boolean, depth?: number): Promise<Listed | null> => {
+    const listed = await mirroredListNotes(store, scope, workspaceId, folder, depth === undefined ? subfolders : true);
+    if (listed === null || depth === undefined) return listed;
+    const notes = listed.notes.filter((note) => withinDepth(folder, note.path, depth));
+    const missing = listed.missing?.filter((path) => withinDepth(folder, path, depth));
+    return { ...listed, notes, ...(missing === undefined ? {} : { missing, complete: listed.complete || missing.length === 0 }) };
+  };
+  const ask = (key: string, folder: string, subfolders: boolean, depth?: number): Promise<Listed> => {
     const running = asking.get(key);
     if (running !== undefined) return running;
-    const request = tableListNotes(io, folder, subfolders).then(
+    const request = tableListNotes(io, folder, subfolders, depth).then(
       (list) => {
         asking.delete(key);
         const before = answered.get(key);
@@ -129,18 +137,18 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     );
     return request;
   };
-  const loadDeviceFirst = async (folder: string, subfolders: boolean): Promise<Listed | null> => {
-    const key = JSON.stringify([folder, subfolders]);
+  const loadDeviceFirst = async (folder: string, subfolders: boolean, depth?: number): Promise<Listed | null> => {
+    const key = JSON.stringify([folder, subfolders, depth ?? null]);
     const served = answered.get(key);
     if (served !== undefined) {
-      if (Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders).catch(() => {});
+      if (Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders, depth).catch(() => {});
       return served.list;
     }
-    const request = ask(key, folder, subfolders);
+    const request = ask(key, folder, subfolders, depth);
     // Settled here only when nobody below waits on it, so a failure is never unhandled.
     request.catch(() => {});
     const store = await openMirror().catch(() => null);
-    const device = store === null ? null : await mirroredListNotes(store, scope, workspaceId, folder, subfolders).catch(() => null);
+    const device = store === null ? null : await mirroredLevel(store, folder, subfolders, depth).catch(() => null);
     /*
       A copy with nothing in it is not drawn: an empty list on screen reads as
       "nothing here", which a list not yet downloaded is not. Those wait for
@@ -156,23 +164,23 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   };
   return {
     tabKey: `${scope}:${workspaceId}`,
-    load: async (folder, subfolders) => {
-      if (online() && deviceFirst) return loadDeviceFirst(folder, subfolders);
+    load: async (folder, subfolders, depth) => {
+      if (online() && deviceFirst) return loadDeviceFirst(folder, subfolders, depth);
       if (online()) {
         try {
           // One query a page; where the server cannot answer yet the List is
           // drawn incomplete rather than read note by note from the bucket.
-          return await tableListNotes(io, folder, subfolders);
+          return await tableListNotes(io, folder, subfolders, depth);
         } catch (error) {
           // The server did not answer: the device's copy, where there is one, rather than nothing.
           const store = await openMirror().catch(() => null);
           if (store === null) throw error;
-          return mirroredListNotes(store, scope, workspaceId, folder, subfolders);
+          return mirroredLevel(store, folder, subfolders, depth);
         }
       }
       const store = await openMirror();
       if (store === null) return null;
-      return mirroredListNotes(store, scope, workspaceId, folder, subfolders);
+      return mirroredLevel(store, folder, subfolders, depth);
     },
     loadFront: async (folders) => {
       const offlineFront = async () => {
@@ -189,7 +197,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       };
       if (online()) {
         try {
-          const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders).catch(() => null);
+          // A gateway that failed throws here, to the device's copy: never the control plane, which asks the same object.
+          const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders);
           return quick ?? (await serverFrontNotes(io, folders));
         } catch {
           return await offlineFront();
