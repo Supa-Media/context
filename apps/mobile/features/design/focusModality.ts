@@ -8,12 +8,14 @@
  * pointer pressed means not. Listeners are on the capture phase of the
  * document, so they see the input before the focus it causes.
  *
- * With no input seen yet it answers yes, as `:focus-visible` does for focus a
- * page moves on its own. Off the web there is no pointer to exclude, and the
- * answer is always yes.
+ * With no input seen yet it answers no: focus a page moves on its own at load
+ * draws no ring, so a page never opens with a box around its first button (the
+ * main grade, 2026-12-15). The first key pressed turns it on, so a keyboard
+ * user's Tab still shows the ring. Off the web there is no pointer to exclude,
+ * and the answer is always yes.
  */
 
-let keyboard = true;
+let keyboard = false;
 let listening = false;
 
 function listen(): void {
@@ -28,6 +30,7 @@ function listen(): void {
 listen();
 
 export function focusFromKeyboard(): boolean {
+  if (typeof document === "undefined") return true;
   listen();
   return keyboard;
 }

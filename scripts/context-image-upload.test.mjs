@@ -36,7 +36,7 @@ test("meta prints the name, sha256 and byte count to pass to write upload", asyn
   assert.equal(JSON.parse(text).bytes, 70);
 });
 
-test("put sends the file's raw Buffer with the Bearer token and prints the status", async () => {
+test("put sends the file's raw Buffer with the ticket in X-Upload-Ticket and prints the status", async () => {
   const file = fixture();
   const meta = describe(PNG, "dot.png");
   let sent;
@@ -50,7 +50,8 @@ test("put sends the file's raw Buffer with the Bearer token and prints the statu
   assert.equal(sent.url, URL_);
   assert.ok(Buffer.isBuffer(sent.init.body));
   assert.equal(Buffer.compare(sent.init.body, PNG), 0);
-  assert.equal(sent.init.headers.Authorization, `Bearer ${TOKEN}`);
+  assert.equal(sent.init.headers["X-Upload-Ticket"], TOKEN);
+  assert.equal(sent.init.headers.Authorization, undefined);
   assert.equal(sent.init.headers["Content-Type"], "image/png");
   assert.ok(!text.includes(TOKEN));
 });

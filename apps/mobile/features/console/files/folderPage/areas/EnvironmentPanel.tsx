@@ -125,7 +125,7 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
   const title = isNew ? "New environment" : titleOf(name);
 
   return (
-    <View style={[styles.panel, { width }]} testID="env-panel">
+    <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="env-panel">
       {back === undefined ? (
         <View style={styles.head}>
           <Text variant="tree" style={styles.title} numberOfLines={1}>{title}</Text>

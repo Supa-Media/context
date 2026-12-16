@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { radii, space, texChatType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -69,9 +70,12 @@ export function TexChatRow(props: TexChatRowProps) {
   const reduced = useReducedMotion();
   const [hovered, setHovered] = useState(false);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (leaving.current !== null) clearTimeout(leaving.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (leaving.current !== null) clearTimeout(leaving.current);
+    },
+    [],
+  );
   // The bar floats above the bubble, over the row before it, so the pointer
   // leaves the row on its way up to it: a short grace keeps it up, and the bar
   // itself counts as the row while the pointer is on it.
@@ -265,20 +269,20 @@ export function TexChatRow(props: TexChatRowProps) {
 
           {card === undefined && row.ask !== undefined && !answered && props.askOpen ? (
             <View style={styles.askCard}>
-              <Text variant="meta" style={styles.askHeading}>
-                Waiting for your OK
-              </Text>
+              <StatusWords tone="waiting">Waiting on you</StatusWords>
               <View style={styles.decisions}>
                 <Button
                   label="Approve"
-                  variant="accent"
+                  kind="primary"
+                  size="md"
                   onPress={() => props.onAnswer(row.id, "approve")}
                   accessibilityLabel={`Approve: ${row.text}`}
                   testID={`tex-approve-${row.id}`}
                 />
                 <Button
                   label="Decline"
-                  variant="decision"
+                  kind="quiet"
+                  size="md"
                   onPress={() => props.onAnswer(row.id, "deny")}
                   accessibilityLabel={`Decline: ${row.text}`}
                   testID={`tex-deny-${row.id}`}
@@ -356,24 +360,10 @@ function PictureTile({
   );
 }
 
-function ReplyQuote({
-  replyTo,
-  onJump,
-  styles,
-}: {
-  replyTo: { id: string; text?: string };
-  onJump: (rowId: string) => void;
-  styles: Styles;
-}) {
-  const words =
-    replyTo.text !== undefined && replyTo.text.length > 0 ? replyTo.text.slice(0, QUOTE_CHARS) : "a message";
+function ReplyQuote({ replyTo, onJump, styles }: { replyTo: { id: string; text?: string }; onJump: (rowId: string) => void; styles: Styles }) {
+  const words = replyTo.text !== undefined && replyTo.text.length > 0 ? replyTo.text.slice(0, QUOTE_CHARS) : "a message";
   return (
-    <Pressable
-      onPress={() => onJump(replyTo.id)}
-      accessibilityRole="button"
-      accessibilityLabel="Go to the message this replies to"
-      style={styles.quote}
-    >
+    <Pressable onPress={() => onJump(replyTo.id)} accessibilityRole="button" accessibilityLabel="Go to the message this replies to" style={styles.quote}>
       <Text variant="meta" style={styles.meta}>
         ↪
       </Text>
@@ -401,6 +391,7 @@ function Bubble({
   children: ReactNode;
 }) {
   const hasReactions = reactions !== undefined && reactions.length > 0;
+  // The person's own bubble is a neutral wash with the page's ink (the approved mock), in both themes. Never a blue fill.
   return (
     <View style={styles.bubbleWrap}>
       {lit ? <View style={styles.flashRing} pointerEvents="none" testID="tex-flash" /> : null}
@@ -410,17 +401,7 @@ function Bubble({
   );
 }
 
-function Reactions({
-  reactions,
-  mine,
-  styles,
-  reduced,
-}: {
-  reactions: NonNullable<AppChatRow["reactions"]>;
-  mine: boolean;
-  styles: Styles;
-  reduced: boolean;
-}) {
+function Reactions({ reactions, mine, styles, reduced }: { reactions: NonNullable<AppChatRow["reactions"]>; mine: boolean; styles: Styles; reduced: boolean }) {
   return (
     <View style={[styles.reactions, mine ? styles.reactionsMine : styles.reactionsTheirs]} testID="tex-reactions">
       {reactions.map((reaction, index) => (
@@ -431,15 +412,7 @@ function Reactions({
 }
 
 /** One tapback badge. It springs in from a fifth of its size, and not at all under reduced motion. */
-function ReactionBadge({
-  reaction,
-  styles,
-  reduced,
-}: {
-  reaction: NonNullable<AppChatRow["reactions"]>[number];
-  styles: Styles;
-  reduced: boolean;
-}) {
+function ReactionBadge({ reaction, styles, reduced }: { reaction: NonNullable<AppChatRow["reactions"]>[number]; styles: Styles; reduced: boolean }) {
   const pop = useRef(new Animated.Value(reduced ? 1 : 0.2)).current;
 
   useEffect(() => {
@@ -513,8 +486,9 @@ const makeStyles = (colors: Colors) =>
       borderColor: "transparent",
     },
     bubbleMine: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
+      // The approved mock's own bubble: a quiet neutral wash with the page's ink, never a blue or periwinkle fill.
+      backgroundColor: colors.rowSelected,
+      borderColor: colors.rowSelected,
       borderTopLeftRadius: radii.tile,
       borderTopRightRadius: radii.tile,
       borderBottomRightRadius: 5,
@@ -545,16 +519,17 @@ const makeStyles = (colors: Colors) =>
     badgeMe: { borderColor: colors.line },
     badgeTex: { borderColor: colors.accent },
     badgeText: { fontSize: texChatType.small, lineHeight: 20, color: colors.text },
+    /** A hairline box, no fill, 10 corners (the Approve and Decline card in the mock). */
     askCard: {
       alignSelf: "flex-start",
       gap: space.x2,
-      padding: space.x3,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
       borderWidth: 1,
-      borderColor: colors.line,
+      borderColor: colors.lineStrong,
       borderRadius: radii.card,
-      backgroundColor: colors.surface2,
+      backgroundColor: "transparent",
     },
-    askHeading: { color: colors.muted },
     answerText: { color: colors.text2 },
     decisions: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
   });

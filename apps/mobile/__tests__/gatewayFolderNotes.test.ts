@@ -1,11 +1,12 @@
 import { describe, expect, test } from "@jest/globals";
-import { folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
-import { tableListNotes } from "../features/offline/serverLists";
+import { folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
+import { tableListNotes, withinDepth } from "../features/offline/serverLists";
+import { PAGE_DEPTH, cachedBody, readFolder } from "../features/console/files/folderPage/pageCache";
 
 /**
  * A folder page's notes through the gateway (`gatewayFolderNotes.ts`, owner 2026-11-24: "we should just be able to
- * talk directly to cloudflare"): the control plane is asked whenever the gateway does not answer with a page, so the
- * road can never leave a page without its notes.
+ * talk directly to cloudflare"): the control plane is asked only for a workspace the gateway hands back (`409`), its
+ * notes not in their object yet; a failing gateway is not asked again through it (Dev2, 2026-12-16).
  *
  * Sabotage, confirmed: answering a 409 body as a page fails "a workspace the gateway hands back…"; dropping the
  * re-mint fails "a refused grant is minted again once".
@@ -123,4 +124,77 @@ describe("a page's front notes and description through the gateway", () => {
     expect(sent).toHaveLength(2);
     expect(await peekNoteThroughGateway({ url: "https://gateway.test/files/read", token, path: "p/a/about.md", fetchImpl: fakeFetch([{ status: 503, body: { error: "unavailable" } }]) })).toBeNull();
   });
+});
+
+/**
+ * Dev2, 2026-12-16: a folder page reads its own levels (`folderPage/pageCache.ts` `PAGE_DEPTH`), and only a workspace
+ * the gateway hands back (`409`) is asked of the control plane. A gateway that is slow or failing is not asked again
+ * through Convex, which reaches the same object.
+ * Sabotage: answering `null` for a 409 fails "a 409 is the one answer handed back"; dropping `depth` from the body
+ * fails "asks for the page's levels".
+ */
+describe("a folder page's levels", () => {
+  test("asks for the page's levels", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const answer = await folderPageThroughGateway({ url: URL_, token, folder: "1-projects", subfolders: true, cursor: undefined, depth: 2, fetchImpl: fakeFetch([{ status: 200, body: PAGE }], sent) });
+    expect(answer !== null && "page" in answer).toBe(true);
+    expect(JSON.parse(String(sent[0].init.body))).toEqual({ folder: "1-projects", subfolders: true, depth: 2 });
+  });
+
+  test("a 409 is the one answer handed back; a failure is none", async () => {
+    const ask2 = (status: number) => folderPageThroughGateway({ url: URL_, token, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([{ status, body: { error: "e" } }]) });
+    expect(await ask2(409)).toEqual({ handedBack: true });
+    expect(await ask2(503)).toBeNull();
+    expect(await folderPageThroughGateway({ url: URL_, token, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([]) })).toBeNull();
+  });
+
+  test("front notes throw when the gateway fails, so nobody asks the control plane instead", async () => {
+    await expect(frontNotesThroughGateway({ url: URL_, token, folders: ["a"], fetchImpl: fakeFetch([{ status: 503, body: {} }]) })).rejects.toThrow();
+    expect(await frontNotesThroughGateway({ url: URL_, token, folders: ["a"], fetchImpl: fakeFetch([{ status: 409, body: {} }]) })).toBeNull();
+  });
+
+  test("withinDepth keeps the levels and a deeper folder's front note, as the gateway does", () => {
+    expect(withinDepth("p", "p/a.md", 2)).toBe(true);
+    expect(withinDepth("p", "p/x/t.md", 2)).toBe(true);
+    expect(withinDepth("p", "p/x/y/about.md", 2)).toBe(true);
+    expect(withinDepth("p", "p/x/y/t.md", 2)).toBe(false);
+    expect(withinDepth("p", "q/a.md", 2)).toBe(false);
+    expect(withinDepth("", "a/b.md", 1)).toBe(false);
+  });
+});
+
+test("a folder page reads its levels, never its subtree", async () => {
+  const asked: unknown[][] = [];
+  await readFolder({ load: async (...args: unknown[]) => (asked.push(args), { notes: [], complete: true }) } as never, "1-projects", true);
+  expect(PAGE_DEPTH).toBe(2);
+  expect(asked).toContainEqual(["1-projects", true, 2]);
+});
+
+/**
+ * A level read's lifecycle sheets are kept as each row's lifecycle body (`pageCache.rememberLifecycles`), and a row
+ * with none is kept as missing, so no row reads its own lifecycle.csv (Dev2, 2026-12-16).
+ * Sabotage: drop the `rememberLifecycles` call in `readFolder` → this case fails (nothing kept).
+ */
+test("a level read keeps its lifecycle sheets, and the rows with none as missing", async () => {
+  const notes = [
+    { path: "work/a/about.md", properties: {} },
+    { path: "work/b/about.md", properties: {} },
+    { path: "work/c.md", properties: {} },
+  ];
+  const sheets = [
+    { path: "work/a/lifecycle.csv", text: "id,step\n1,brief\n" },
+    { path: "work/b/lifecycle.csv", text: null },
+  ];
+  const source = { load: async () => ({ notes, complete: true, sheets }) } as never;
+  await readFolder(source, "work", true);
+  expect(cachedBody(source, "work/a/lifecycle.csv")).toEqual({ kind: "text", text: "id,step\n1,brief\n" });
+  expect(cachedBody(source, "work/b/lifecycle.csv")).toBeUndefined();
+  expect(cachedBody(source, "work/c.lifecycle.csv")).toEqual({ kind: "missing" });
+  expect(cachedBody(source, "work/lifecycle.csv")).toEqual({ kind: "missing" });
+});
+
+test("the gateway's sheets are read as words, or null where it named one unread", () => {
+  const page = folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", unread: true }, { nope: 1 }] });
+  expect(page?.sheets).toEqual([{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", text: null }]);
+  expect(folderNotesAnswer(PAGE)?.sheets).toBeUndefined();
 });

@@ -2,7 +2,6 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
-import { EmailToggle } from "../console/mailPage/InboxTabs";
 import { MeaningSearchCardView } from "../console/search/MeaningSearchCard";
 import type { MeaningSearchState, MeaningSearchStatus } from "../console/search/meaningSearch";
 import { ActivityPanel } from "../console/settings/panels/ActivityPanel";
@@ -19,7 +18,7 @@ import { fixtureSource } from "../tex/page/texPageFixture";
  * Every control the last change moved onto the shared ink Switch, on invented
  * data, so the change can be shot in light and dark at 390 and 1440 wide. Each
  * section mounts the real component with fake props and local state, so a
- * press flips the switch in place: the mail comment email, search by meaning
+ * press flips the switch in place: search by meaning
  * (two states), the routine sign-ins row, the studio Loop, the waitlist's
  * Answered only, and the Tex Routines and Check-ins switches (on Tex's own
  * in-memory fixture source, which answers without a network). Dated Dec 9, 2026.
@@ -30,9 +29,6 @@ export function SwitchesFixture() {
   const colors = useColors();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.ground }} contentContainerStyle={{ padding: 24, gap: 20, maxWidth: 720 }} testID="switches-fixture">
-      <Section title="Mail · Email me unread comments">
-        <CommentEmailSection />
-      </Section>
       <Section title="Search · Search by meaning, off and on">
         <MeaningSearchSection />
       </Section>
@@ -59,13 +55,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </View>
   );
-}
-
-/** EmailToggle: the reader's comment email, on, then a press turns it off. */
-function CommentEmailSection() {
-  const [on, setOn] = useState(true);
-  const email = useMemo(() => ({ on, toggle: () => setOn((v) => !v) }), [on]);
-  return <EmailToggle email={email} />;
 }
 
 /** MeaningSearchCardView: one off, one on. Each is live; canPress is true (canChange, not demo, onSet given). */

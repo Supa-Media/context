@@ -138,7 +138,11 @@ export interface FolderListSource {
    * (`folderPage/pageCacheTab.ts`). Absent where nothing should be kept.
    */
   readonly tabKey?: string;
-  load(folder: string, subfolders: boolean): Promise<ListSource | null>;
+  /**
+   * The folder's notes: directly in it, or beneath it with `subfolders`. With `depth` (a folder page), only that many
+   * levels and the deeper folders' front notes (`withinDepth`); a source that cannot narrow may answer more.
+   */
+  load(folder: string, subfolders: boolean, depth?: number): Promise<ListSource | null>;
   /**
    * Only the front notes (`about.md`, `overview.md`, …) of each of `folders`,
    * for a folder page's inherited status lists. Absent where `load` is cheap
@@ -221,6 +225,12 @@ export interface FolderListSource {
 /** What the notes for one list came back as. */
 export interface ListSource {
   readonly notes: readonly ListNote[];
+  /**
+   * A level listing's lifecycle sheets (`lifecycle.csv`, kept in the files bucket), every one listed: its words, read
+   * by the gateway in the same answer so no row reads its own, or `null` where it could not read it (read as before).
+   * Absent where the server did not carry them.
+   */
+  readonly sheets?: readonly { readonly path: string; readonly text: string | null }[];
   /**
    * The device holds every note this clearance may see. `false` while a first
    * sync is still arriving, so the list can say it may be missing some rather

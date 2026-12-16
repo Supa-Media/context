@@ -37,6 +37,17 @@ export async function runSheetGatewayChecks() {
     broken?.isError === true && text(broken).includes("line 2") && (await storedText("1-projects/finance/broken.csv")) == null,
   );
 
+  // A lifecycle step moves only with its evidence, through a whole save and a rows change alike
+  // (`src/projects/lifecycleEvidence.js`, Dev2 2026-12-16).
+  const life = "1-projects/finance/lifecycle.csv";
+  await call("priv-token", "write", { path: life, content: "id:text,step:text,state:text,link:text\ncode,Code complete,waiting,\n", args: { visibility: "team", confirm_team_publish: true } });
+  const unproven = await call("priv-token", "write", { action: "rows", path: life, args: { update: { match: { id: "code" }, set: { state: "active" } } } });
+  check("a lifecycle step can't go active without its evidence", unproven?.isError === true && text(unproven).includes("pull request") && lacks(await storedText(life), "active"));
+  const wholeSave = await call("priv-token", "write", { path: life, content: "id:text,step:text,state:text,link:text\ncode,Code complete,done,see thread\n" });
+  check("nor through a whole save", wholeSave?.isError === true && lacks(await storedText(life), "done"));
+  const proven = await call("priv-token", "write", { action: "rows", path: life, args: { update: { match: { id: "code" }, set: { state: "active", link: "https://github.com/example-org/example-repo/pull/7" } } } });
+  check("a lifecycle step with its pull request moves", succeeded(proven) && (await storedText(life))?.includes("active,https://github.com/example-org/example-repo/pull/7"));
+
   const appended = await call("priv-token", "write", {
     action: "rows",
     path,

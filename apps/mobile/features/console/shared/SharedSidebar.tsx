@@ -31,7 +31,7 @@ export function SharedSidebar({
   items: readonly SharedItem[] | undefined;
   /** The open row's key (`sharedItemKey`), or `null` on the list. */
   selected: string | null;
-  /** When the reader last opened @shared, for the dots; `null` = never, `undefined` = loading. */
+  /** When the reader last opened @shared, for the bold new titles; `null` = never, `undefined` = loading. */
   seenAt: number | null | undefined;
   onEverything: () => void;
   /** A row was pressed: its key. */
@@ -160,10 +160,14 @@ export function SharedSidebar({
                         testID={`shared-side-${key}`}
                       >
                         {here ? <View style={styles.selectedBar} testID="shared-here" /> : null}
-                        <Text variant="tree" numberOfLines={1} style={styles.noteName}>
+                        <Text
+                          variant="tree"
+                          numberOfLines={1}
+                          style={[styles.noteName, isNew(item) && styles.noteNameNew]}
+                          testID={isNew(item) ? `shared-side-new-${key}` : undefined}
+                        >
                           {itemTitle(item)}
                         </Text>
-                        {isNew(item) ? <View style={styles.newDot} testID={`shared-side-new-${key}`} /> : null}
                       </PressRow>
                     );
                   })
@@ -228,5 +232,5 @@ const makeStyles = (colors: Colors) =>
     /** Under the person's name, on the line their name starts on. */
     noteRow: { paddingLeft: 8 + 10 + 6 + 16 + 6 },
     noteName: { flexShrink: 1, minWidth: 0 },
-    newDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
+    noteNameNew: { fontWeight: "600" },
   });

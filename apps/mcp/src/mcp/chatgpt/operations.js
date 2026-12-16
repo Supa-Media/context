@@ -34,6 +34,25 @@ add("report_problem", "report_problem", "write.report_problem", { fields: ["mess
 
 for (const [source, target] of Object.entries({ move: "move_note", move_many: "move_notes", move_folder: "move_folder", archive: "archive_note", visibility: "set_visibility", folder_visibility: "set_folder_visibility", encrypt: "set_encryption", suggest_destination: "suggest_destination", share_link: "create_link", revoke_link: "revoke_link", vault_add: "vault_add_link", vault_share: "vault_share_link", vault_view: "vault_view_link", create_workspace: "create_workspace", invite: "invite_member", join: "join_workspace", layout: "apply_layout", connect_google: "connect_google", connect: "connect_app", dream_now: "dream_now", fill_dates: "fill_dates", project_ids: "project_ids", mail_archive: "mail_archive", data_sync: "data_sync", members: "manage_members", username: "manage_username", pair_device: "pair_device", tex_line: "tex_line", area: "set_area" })) add(source === "dream_now" ? "run_context_reflection" : target, target, `manage.${source}`, { destructive: !["suggest_destination", "vault_add", "vault_share", "vault_view", "create_workspace", "invite", "join", "connect_google", "connect", "data_sync"].includes(source), ...(["visibility", "create_workspace"].includes(source) ? { openWorld: true } : {}) });
 entries.find(op => op.name === "run_context_reflection").description = "At the user's request, start Context's Tex reflection process for their personal workspace. It reads their existing Tex conversations and, on its first run, their front page, then updates tex/about.md and records changes in tex/dreams/. It does not collect this client's conversation history or send a message. Owner, plan, concurrent-run and six-hour frequency limits apply.";
+// The gateway resolves the grant before permitting publication or a ruling.
+for (const [action, name, required, optional, description] of [
+  ["chart", "read_organization", [], ["position", "offset"], "Read the organization chart and your available decision reviews. Pass position and optional offset to list its visible mail threads."],
+  ["open", "open_project_decision", ["project", "step", "area", "decision"], [], "Open a review for an existing configured lifecycle gate."],
+  ["read", "read_project_decision", ["id"], [], "Read a visible project decision and its current version."],
+  ["vote", "vote_project_decision", ["id", "position", "outcome", "expectedVersion"], ["reason"], "Approve or decline the exact review version as the signed-in human position holder or as the bound bot. A human ruling can resolve a decision without bot votes."],
+  ["retry", "retry_project_decision", ["id", "expectedVersion"], [], "Recheck a decision deadline or retry an authorized owner notification."],
+  ["configure", "publish_organization", ["chartJson", "expectedVersion"], [], "Publish the workspace owner’s organization chart, delegations and decision rules at the expected version. Requires an owner account without a bot binding."],
+  ["request", "request_position_review", ["position", "topic", "revision", "require"], ["holds", "reserved"], "Ask positions to review a revision, as the holder of the requesting position. Each requirement names a position (pos-N or its alias), a person's position for a personal sign-off, or a pool (any)."],
+  ["vote", "vote_position_review", ["id", "position", "revision", "outcome"], ["under", "key"], "Approve, request changes on or decline a position review (id rv-…) as the position's current holder, or as its assistant under the routine or personal power. Pass key so a retry returns the same receipt."],
+  ["revise", "revise_position_review", ["id", "revision"], [], "Post a new revision of your review request. Approvals reopen; earlier signatures stay attributed."],
+  ["owed", "read_owed", [], [], "List what you owe and what the positions under yours owe (role mail, tags in docs and comments, position reviews), each working or waiting, with overdue ones first."],
+  ["claim", "claim_owed", ["id"], [], "Mark one of your open obligations (an id from read_owed) as being worked on. Nothing is answered or closed, and nobody is woken."],
+]) {
+  add(name, "project_authority", "manage.project_authority", {
+    fixed: { action }, fields: [...required, ...optional], required, description,
+    readOnly: action === "chart" || action === "read" || action === "owed", destructive: action === "configure" || action === "vote" || action === "revise",
+  });
+}
 add("set_folder_job", "apply_layout", "manage.folder_job", { fields: ["job", "path", "remove"], destructive: true, description: "Assign an existing folder to a built-in workspace job, create its folder, or remove an optional job assignment. Existing owner permissions apply." });
 const siteOperations = [
   ["get_website_status", "status", [], true],

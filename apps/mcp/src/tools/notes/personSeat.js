@@ -25,6 +25,8 @@ import { factProps } from "../../tree/facts.js";
 import { noteProperties } from "../../lists/properties.js";
 import { toolError, toolText } from "../results.js";
 import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
+import { cutOverSeat, mailAssistants } from "../../projects/assistantSeat.js";
+import { orgRouting } from "../../workspaceStore/positionMail.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;
 const { seatOn } = mailRoles;
@@ -93,6 +95,8 @@ export async function seatChangeRefusal(store, path, content, storedBody) {
  * whose card is that person's own. Null when the seat is off, or nobody is named.
  */
 export async function seatOfPerson(store, handle) {
+  const assistant = await cutOverSeatOf(store, handle);
+  if (assistant !== null) return assistant;
   if (!seatsOn(store, handle)) return null;
   const root = await areasRootOf(store);
   const path = personCardPath(root, handle);
@@ -109,12 +113,37 @@ export async function seatOfPerson(store, handle) {
 }
 
 /**
+ * The person's Executive assistant holding their `mail` power in the published chart, as `{mail, name}`, or null
+ * (`projects/assistantSeat.js`). Found, it retires their person card's and areas' delegate lines. Read once per
+ * request; an unavailable or stale chart is null, which leaves today's lines in place.
+ */
+export async function cutOverSeatOf(store, handle) {
+  const routing = orgRouting(store?.env, store?.actor?.workspaceSlug);
+  if (!routing || typeof store?.mailPositionChart !== "function") return null;
+  store.cutOverCandidates ??= store.mailPositionChart(undefined).then(
+    (view) =>
+      view?.authorityStale === false && !view.issues?.length && view.chart
+        ? mailAssistants({ positions: view.chart.positions ?? [], links: view.chart.links ?? [] }, { hold: routing.hold, now: Date.now() })
+        : [],
+    () => [],
+  );
+  const candidates = await store.cutOverCandidates;
+  const cards = new Map();
+  for (const mail of candidates) {
+    const found = await lookUpBot(store, mail, { byMail: true });
+    if (found.card && !found.ambiguous && cardMailName(found.card) === mail) cards.set(mail, found.card);
+  }
+  const mail = cutOverSeat([...cards.keys()], handle, (name) => cardOwner(cards.get(name)));
+  return mail === null ? null : { mail, name: cardName(cards.get(mail)) };
+}
+
+/**
  * Each person owner's seat, by handle (`@ana` → "Rex"), for orient's area lines: one read per person, however many
  * areas they own. Empty while the seat is off.
  */
 export async function seatNames(store, owners) {
   const seats = new Map();
-  if (!seatsOn(store)) return seats;
+  if (!seatsOn(store) && !orgRouting(store?.env, store?.actor?.workspaceSlug)) return seats;
   for (const owner of new Set(owners.filter((each) => typeof each === "string" && each.trim().startsWith("@")).map((each) => each.trim().toLowerCase()))) {
     const seat = await seatOfPerson(store, owner).catch(() => null);
     if (seat !== null) seats.set(owner, seat.name);
@@ -142,6 +171,13 @@ export function delegateRefusal(store, delegate, owner) {
 export async function toolSetSeat(store, scope, rules, overrides, args, change) {
   const me = speakerOf(store).toLowerCase();
   if (bareHandle(me) === null) return toolError("refused: this connection acts for no person, so it has no delegate seat to set.");
+  const assistant = args.seat ? await cutOverSeatOf(store, me) : null;
+  if (assistant !== null) {
+    return toolError(
+      `refused: delegate seats are retired for ${me}: ${assistant.name} holds your mail power in the organization chart and acts for you. ` +
+        "Change who holds it in the chart (manage project_authority), or pass seat: null to take the old line away.",
+    );
+  }
   if (!seatsOn(store, me)) return toolError(`refused: the delegate seat is not on for ${me} yet. Set an area's delegate with manage area { area, delegate } for now.`);
   if (args.area !== undefined && args.area !== null && args.area !== "") {
     return toolError("invalid: a delegate seat is the person's, for every area they own, so it takes no area. Leave area out, then try again.");

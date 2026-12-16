@@ -44,7 +44,8 @@ const WIDER = Object.freeze(["site", "mail", "mailbox", "share", "share_short", 
 
 /**
  * The note tools whose paths are checked against what the chat holds to view only, and whose moves must stay inside it:
- * Tex's dispatcher's five, and the six's `save_many` carrier (`write_notes`), which saves each of its notes as one write.
+ * Tex's dispatcher's five, the six's `save_many` carrier (`write_notes`), which saves each of its notes as one write,
+ * and `move_note`'s list (`moves`), whose notes and folders each move as one ordinary move.
  */
 const NOTE_TOOLS = new Set(["write_note", "write_notes", "move_note", "move_notes", "move_folder", "archive_note"]);
 
@@ -78,7 +79,7 @@ const slugOf = (value) => (typeof value === "string" ? value.trim().replace(/^@/
 
 /** Every note path a note tool's arguments name, and the ones a move would put a note at. */
 function notePaths(name, args) {
-  const moves = name === "move_notes" && Array.isArray(args.moves) ? args.moves : [];
+  const moves = (name === "move_notes" || name === "move_note") && Array.isArray(args.moves) ? args.moves : [];
   const notes = name === "write_notes" && Array.isArray(args.notes) ? args.notes : [];
   const from = [args.path, args.source, args.folder, ...moves.map((move) => move?.source), ...notes.map((note) => note?.path)];
   const to = [args.destination, ...moves.map((move) => move?.destination)];

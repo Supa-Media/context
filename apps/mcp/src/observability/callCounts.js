@@ -133,6 +133,47 @@ export function countObjectCall(env, objectId, op, caller) {
   }
 }
 
+/**
+ * A workspace object's point for what one call cost it, written when the call ends: `cost`, the op and who asked,
+ * indexed by the object's own id. doubles = [1, wall milliseconds, SQLite rows read, SQLite rows written]. Rows are
+ * every statement the object ran while the call was open (`sqlMeter.js`), so calls that overlap share theirs; the
+ * sum over a minute is exact, and the op that read them is told apart by its median (2026-12-16: @supa's object read
+ * 800 million rows an hour, pegged on CPU, and nothing said which op).
+ */
+export function countObjectCost(env, objectId, op, caller, ms, rowsRead, rowsWritten) {
+  try {
+    const dataset = env?.CALL_COUNTS;
+    if (!dataset || typeof dataset.writeDataPoint !== "function") return;
+    dataset.writeDataPoint({
+      indexes: [typeof objectId === "string" ? objectId.slice(0, 96) : "unknown"],
+      blobs: ["cost", typeof op === "string" && OP.test(op) ? op : "other", caller],
+      doubles: [1, byteCount(ms), byteCount(rowsRead), byteCount(rowsWritten)],
+    });
+  } catch {
+    // Counting never fails a call.
+  }
+}
+
+/**
+ * The statements that read most during one object call (`sqlMeter.js` `heavy`): one point each, the op that took them
+ * and the statement's code shape, so a scan is named by its SQL even where it ran inside another call's await.
+ */
+export function countHeavyStatements(env, objectId, op, heavy) {
+  try {
+    const dataset = env?.CALL_COUNTS;
+    if (!dataset || typeof dataset.writeDataPoint !== "function" || !Array.isArray(heavy)) return;
+    for (const { shape, rows } of heavy.slice(0, 3)) {
+      dataset.writeDataPoint({
+        indexes: [typeof objectId === "string" ? objectId.slice(0, 96) : "unknown"],
+        blobs: ["stmt", typeof op === "string" && OP.test(op) ? op : "other", typeof shape === "string" ? shape.slice(0, 160) : "unknown"],
+        doubles: [1, byteCount(rows)],
+      });
+    }
+  } catch {
+    // Counting never fails a call.
+  }
+}
+
 const LABEL = /^[a-z][a-zA-Z0-9:._-]{0,47}$/;
 
 /** A byte count as a non-negative whole number: anything else is 0, and a size past what a double holds exactly is capped. */

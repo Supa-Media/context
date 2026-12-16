@@ -62,13 +62,13 @@ describe("due dates on lifecycle steps", () => {
   });
 });
 
-async function draw(steps: ReturnType<typeof csv>): Promise<HTMLElement> {
+async function draw(steps: ReturnType<typeof csv>, status = ""): Promise<HTMLElement> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(LifecycleStatus, { steps, me: [], onOpen: () => {}, now: NOON_DEC_9 }));
+    root.render(createElement(LifecycleStatus, { steps, status, me: ["Lin"], onOpen: () => {}, onApprove: () => {}, now: NOON_DEC_9 }));
   });
   return container;
 }
@@ -186,5 +186,43 @@ describe("a parked step (Steve Jobs, t_hjjd, 2026-12-09)", () => {
     const run = csv("ux,UX review,verification,Ada,,,85,,active,,,,", "qa,QA,verification,Bo,,,passes,,parked,,,Dec 14,", "a11y,Accessibility,verification,Bo,,,ok,,waiting,,,,");
     expect(rowStepOf([HEAD, "ux,UX review,verification,Ada,,,85,,active,,,,", "qa,QA,verification,Bo,,,passes,,parked,,,Dec 14,"].join("\n"))?.words).toBe("UX review");
     expect(run.map((step) => step.state)).toEqual(["active", "parked", "waiting"]);
+  });
+});
+
+describe("explicit lifecycle exceptions", () => {
+  test("a failed check names the repair owner with a red status and leaves other blockers visible", async () => {
+    const box = await draw(csv(
+      "qa,QA,verification,Grace,Lin,,passes,,failed,,,,",
+      "ux,UX review,verification,Bo,,,85,,blocked,,,Mock is missing,",
+    ));
+    expect(box.querySelector('[data-testid="lifecycle-track-qa"]')?.textContent).toBe("QA failed · back with Grace");
+    expect(box.querySelector('[data-testid="lifecycle-track-ux"]')?.textContent).toContain("Mock is missing");
+    expect(box.querySelector('[data-testid="lifecycle-step-qa"] [role="button"]')?.textContent).toBe("QA failedside by side");
+    expect(box.querySelector('[data-testid="lifecycle-details-qa"]')?.textContent).toContain("Back with Grace");
+    expect(box.querySelector('[data-testid="lifecycle-details-qa"]')?.textContent).not.toContain("Approvers");
+    expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
+  });
+
+  test("a deferred project hides approval asks in the row and panel", async () => {
+    const step = "brief,Write the brief,blocking,Ada,Lin,,,,active,,,,2026-12-08";
+    const box = await draw(csv(step), "Deferred");
+    expect(box.querySelector('[data-testid="lifecycle-blocker-waiting"]')?.textContent).toContain("Project deferred");
+    expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
+    expect(box.querySelector('[data-testid="lifecycle-step-brief-overdue"]')).toBeNull();
+    expect(rowStepOf([HEAD, step].join("\n"), " Deferred "))
+      .toEqual({ kind: "waiting", words: "Project deferred" });
+  });
+
+  test("a historical brief is only closed with explicit evidence on a shipped project", async () => {
+    const historical = "brief,Write the brief,blocking,Bo,Lin,,,,historical,,,projects/example/release.md,";
+    const live = "live,Live,blocking,Bo,,,,,done,,,projects/example/release.md,";
+    const box = await draw(csv(historical, live));
+    expect(box.querySelector('[data-testid="lifecycle-step-brief"]')?.textContent).toContain("Historical exception");
+    const track = box.querySelector('[data-testid="lifecycle-track-brief"]')!;
+    expect(getComputedStyle(track).textDecorationLine || getComputedStyle(track).textDecoration).not.toContain("line-through");
+    const title = getComputedStyle(track.firstElementChild!);
+    expect(title.textDecorationLine || title.textDecoration).toContain("line-through");
+    expect(csv(historical)[0]?.state).toBe("waiting");
+    expect(csv(historical.replace("projects/example/release.md", ""), live)[0]?.state).toBe("waiting");
   });
 });

@@ -27,6 +27,9 @@
  * (2026-12-04) Every chat's ledger owner, for the gateway's counts door (`/gateway/tex/lab-all-chats`, `allChats`):
  *   `allChats` skipping the developer check         2 failed ("a member of the pinned context ... refused, with no owners",
  *                                                   "a context_* client grant of a staff developer is refused ...")
+ *
+ * (2026-12-16) Autonomous bot runner seats (`context_bot_runner_<bot>`):
+ *   `developsOnTex` without `isBotRunnerClient`     1 failed ("a staff developer's bot-runner grant is a developer ...")
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -368,5 +371,95 @@ describe("the gateway's counts door lists every chat's ledger owner, for a devel
     expect(refused).toEqual({ status: "refused" });
     expect(refused).not.toHaveProperty("owners");
     expect((await listAll(t, { accessToken: ACCESS_A })).status).toBe("ok");
+  });
+});
+
+describe("the Lab's preview workflow on a preview", () => {
+  const PREVIEW = {
+    APP_ENV: "preview", PREVIEW_NAME: "pr42",
+    APP_ORIGIN: "https://context-router-pr42.example-sub.workers.dev",
+    CONVEX_CLOUD_URL: "https://example-deployment.convex.cloud",
+  };
+  test("a staff developer's console grant is a developer only on an isolated preview", async () => {
+    const { t, alice, aliceWs } = await world();
+    const CONSOLE_TOKEN = token("alice_console");
+    for (const clientId of ["context_console", "context_tex_fixture"]) {
+      await t.run((ctx) => ctx.db.insert("oauthClients", { clientId, clientName: clientId, redirectUris: [], hashedClientSecret: null, tokenEndpointAuthMethod: "none", grantTypes: [], responseTypes: [], createdAt: Date.now() }));
+    }
+    await seedConnectedClient(t, { workspaceId: aliceWs, userId: alice, clientId: "context_console", accessToken: CONSOLE_TOKEN });
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: CONSOLE_TOKEN })).body).toMatchObject({ status: "ok", developer: false });
+    for (const [key, value] of Object.entries(PREVIEW)) vi.stubEnv(key, value);
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: CONSOLE_TOKEN })).body).toMatchObject({ status: "ok", developer: true });
+    // Another of Context's own clients stays refused, preview or not.
+    const OTHER = token("alice_context_other");
+    await seedConnectedClient(t, { workspaceId: aliceWs, userId: alice, clientId: "context_tex_fixture", accessToken: OTHER });
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: OTHER })).body).toMatchObject({ status: "ok", developer: false });
+  });
+});
+
+describe("autonomous bot runner seats (context_bot_runner_<bot>)", () => {
+  async function seedClient(t: T, workspaceId: Id<"workspaces">, userId: Id<"users">, clientId: string, accessToken: string) {
+    await t.run((ctx) =>
+      ctx.db.insert("oauthClients", {
+        clientId,
+        clientName: clientId,
+        redirectUris: [],
+        hashedClientSecret: null,
+        tokenEndpointAuthMethod: "none",
+        grantTypes: [],
+        responseTypes: [],
+        createdAt: Date.now(),
+      }),
+    );
+    await seedConnectedClient(t, { workspaceId, userId, clientId, accessToken });
+  }
+
+  test("a staff developer's bot-runner grant is a developer across lab-who, lab-developer, and lab-all-chats", async () => {
+    const { t, alice, aliceWs } = await world();
+    const BOT_TOKEN = token("alice_bot_runner_workhorse");
+    await seedClient(t, aliceWs, alice, "context_bot_runner_workhorse", BOT_TOKEN);
+
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: BOT_TOKEN })).body).toEqual({
+      status: "ok",
+      userId: alice,
+      handle: "alfa",
+      developer: true,
+    });
+    expect(await (await gatewayPost(t, "/gateway/tex/lab-developer", { accessToken: BOT_TOKEN })).json()).toEqual({ status: "ok" });
+    expect(await (await gatewayPost(t, "/gateway/tex/lab-all-chats", { accessToken: BOT_TOKEN })).json()).toEqual({
+      status: "ok",
+      owners: [],
+      cut: false,
+    });
+  });
+
+  test("a non-staff editor's bot-runner grant is refused", async () => {
+    const { t, bob, bobWs } = await world();
+    const BOB_BOT = token("bob_bot_runner_helper");
+    await seedClient(t, bobWs, bob, "context_bot_runner_helper", BOB_BOT);
+
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: BOB_BOT })).body).toEqual({
+      status: "ok",
+      userId: bob,
+      handle: "alphabet",
+      developer: false,
+    });
+    expect(await (await gatewayPost(t, "/gateway/tex/lab-developer", { accessToken: BOB_BOT })).json()).toEqual({ status: "refused" });
+    expect(await (await gatewayPost(t, "/gateway/tex/lab-all-chats", { accessToken: BOB_BOT })).json()).toEqual({ status: "refused" });
+  });
+
+  test("malformed bot-runner ids and other context_* clients stay refused for a staff developer", async () => {
+    const { t, alice, aliceWs } = await world();
+    for (const [label, clientId] of [
+      ["empty_name", "context_bot_runner_"],
+      ["bad_name", "context_bot_runner_BadBot"],
+      ["tex_fixture", "context_tex_fixture"],
+      ["prod_console", "context_console"],
+    ] as const) {
+      const accessToken = token(`alice_${label}`);
+      await seedClient(t, aliceWs, alice, clientId, accessToken);
+      expect((await post(t, "/agent-texts/lab-who", { accessToken })).body).toMatchObject({ status: "ok", developer: false });
+      expect(await (await gatewayPost(t, "/gateway/tex/lab-developer", { accessToken })).json()).toEqual({ status: "refused" });
+    }
   });
 });

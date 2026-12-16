@@ -23,10 +23,15 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { areaOfMailNote } from "./botMail.js";
 import { authorKey } from "./commentRecipients.js";
 import { docAsks } from "./docAskLines.js";
+import { obligations } from "./obligations.js";
 
 const { parseComments } = comments;
 const { cardMailName } = botFolders;
 
+// Match only the managed path and header written by botTranscript.cjs. A tool
+// result can contain a flattened copy of the inbox, including tags and deadlines.
+const SESSION_PATH = /^bots\/[^/.][^/]*\/[^/.][^/]*\/sessions\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.md$/;
+const transcript = (path, text) => SESSION_PATH.test(path) && /^---\r?\nkind: bot-session\r?\n/.test(text);
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** New asks added from one save at most: a pasted block of old lines adds a few, not hundreds. */
 export const MAX_ADDED_PER_SAVE = 20;
@@ -49,8 +54,11 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * @param {any} sql
  * @param {{rows: any, objects: any, inbox: () => any, bots: () => any, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function docAsksWatch(sql, { rows, objects, inbox, bots, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
+  // The same obligation and receipt as role mail (SUPA-228 Step 0): a doc ask opens one under the flag, and its
+  // leaving the note (ticked, resolved, answered, removed) is its receipt, flag or not.
+  const owed = obligations(sql);
   const pending = new Map();
   // New notes whose bytes landed before their row (`createNote.js`): read as new once the row lands.
   const born = new Set();
@@ -82,7 +90,7 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
     const tagsSomeone = /@[a-z0-9]/i.test(text);
     if (!tagsSomeone && !firstSeen && all(sql.exec("SELECT 1 AS kept FROM ws_doc_asks WHERE note_id = ? LIMIT 1", noteId)).length === 0) return;
     const threads = tagsSomeone && text.includes("```comments") ? parseComments(text).threads : [];
-    const asks = !tagsSomeone ? [] : docAsks(text, { botOf, authorBot: (author) => authorKey(author, botOf), comments: threads, now: at });
+    const asks = !tagsSomeone ? [] : docAsks(transcript(row.path, text) ? "" : text, { botOf, authorBot: (author) => authorKey(author, botOf), comments: threads, now: at });
     const kept = new Map(all(sql.exec("SELECT key, bot FROM ws_doc_asks WHERE note_id = ?", noteId)).map((each) => [each.key, each.bot]));
     const queue = inbox();
     const where = { noteId, note: row.path };
@@ -92,6 +100,7 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
       if (live.has(key)) continue;
       sql.exec("DELETE FROM ws_doc_asks WHERE note_id = ? AND key = ?", noteId, key);
       queue?.dropDoc?.(bot, where, key);
+      owed.receipt({ source: "comment", noteId, thread: key, by: "note", kind: "resolve", at });
     }
     // A note seen for the first time that was already here starts clean: its asks are remembered, told to nobody.
     const quiet = firstSeen && created !== true;
@@ -101,12 +110,14 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
       if (!quiet && added >= MAX_ADDED_PER_SAVE) break;
       sql.exec("INSERT OR IGNORE INTO ws_doc_asks (note_id, key, bot, due, thread, at) VALUES (?, ?, ?, ?, ?, ?)", noteId, ask.key, ask.bot, ask.due, ask.thread, at);
       if (quiet || ask.due < at - STALE_DUE_MS) continue;
+      if (orgCore()) owed.open({ source: "comment", noteId, thread: ask.key, owedBy: ask.bot, at, due: Number.isSafeInteger(ask.due) ? ask.due : null });
       queue?.add?.({ bot: ask.bot, noteId, note: row.path, kind: "doc", at, ask: true, addressed: "one", thread: ask.thread, threadKey: ask.key, due: ask.due });
       added += 1;
     }
     sql.exec("INSERT INTO ws_doc_ask_notes (note_id, at) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET at = excluded.at", noteId, at);
     sql.exec("DELETE FROM ws_doc_asks WHERE note_id IN (SELECT note_id FROM ws_doc_ask_notes WHERE at < ?)", at - DOC_ASKS_KEPT_MS);
     sql.exec("DELETE FROM ws_doc_ask_notes WHERE at < ?", at - DOC_ASKS_KEPT_MS);
+    owed.prune(at);
   }
 
   function drain() {
@@ -148,4 +159,29 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
     drain,
     sync,
   };
+}
+
+/** Retire only old, automatically extracted line asks. The note, comment
+ * threads, lifecycle steps and mail remain intact. The retry alarm and
+ * bootstrap both recheck ws_bot_asks before sending a signal.
+ */
+export function retireTranscriptLines({ sql, transact, objects, areaRoutines }) {
+  const marker = "runner:session-lines-v1";
+  if (sql.exec("SELECT 1 FROM ws_area_meta WHERE k = ?", marker).toArray().length) return;
+  transact(() => {
+    const candidates = sql.exec(
+      "SELECT q.bot, q.note_id, q.thread_key, r.path FROM ws_bot_asks q " +
+      "JOIN ws_rows r ON r.note_id = q.note_id AND r.gone = 0 " +
+      "WHERE q.kind = 'doc' AND q.thread_key GLOB 'l????????' AND r.path GLOB 'bots/*/*/sessions/*.md'"
+    ).toArray();
+    const decoder = new TextDecoder();
+    for (const row of candidates) {
+      if (!SESSION_PATH.test(row.path) || !/^l[0-9a-f]{8}$/.test(row.thread_key)) continue;
+      const body = objects.get(`notes/${row.note_id}.md`)?.body;
+      if (!body || !transcript(row.path, decoder.decode(body.slice(0, 64)))) continue;
+      areaRoutines.inbox.dropDoc(row.bot, { noteId: row.note_id, note: row.path }, row.thread_key);
+      sql.exec("DELETE FROM ws_doc_asks WHERE note_id = ? AND key = ? AND bot = ?", row.note_id, row.thread_key, row.bot);
+    }
+    sql.exec("INSERT INTO ws_area_meta (k, v) VALUES (?, '1')", marker);
+  });
 }

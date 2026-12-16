@@ -114,6 +114,7 @@ describe("/gateway/workspaces/members", () => {
     });
     const body = await as(w, OWNER, { op: "list" });
     expect(body.members.ok).toBe(true);
+    expect(body.members.people.find((p: { you: boolean }) => p.you).userId).toBe(w.owner);
     expect(body.members.people.map((p: { email?: string; role: string; owner: boolean; you: boolean }) => [p.email, p.role, p.owner, p.you])).toEqual([
       ["owner@example.invalid", "owner", true, true],
       ["editor@example.invalid", "editor", false, false],

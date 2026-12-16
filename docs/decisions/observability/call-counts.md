@@ -74,3 +74,21 @@ blob would put customer data in a dataset that is kept for months. `apps/mcp/tes
 either side stops counting, or if a path reaches a point.
 
 **What the counts found first (2026-11-06).** The door's labels named `file:readMany` for about 14,000 reads in 40 minutes. On each workspace object, about the same number of reads (2,953 then 2,994, and 4,819 then 4,866) came every ten minutes. That was the app's offline copy reading every note again on every pass. The cause: rows copied in from the control plane kept the bucket's etag, while the object's bodies carry the object's own hash. So a listing's version never matched a read's, until the note was written again. Now a listing stamps each row with its body's version first (`apps/mcp/src/workspaceStore/rowVersions.js`, `test/rowVersions.test.mjs`).
+
+## Guarding calls per tool request
+
+A runner asking for pending reviews used to read every position and area on each work check. A negative indexed ledger lookup now skips those file reads. A candidate still requires all existing visibility and eligibility checks. The runner can receive a larger work page so it usually builds its snapshot once. Overflow still uses the same versioned continuation.
+
+The gateway unit suite counts actual WorkspaceStore binding calls for fixed fixtures, including deferred work. Expanding the chart must leave the no-review check unchanged. Investigate a failing budget before changing its cap. These counts exclude the outer MCP transport and authentication. The file listing and collaboration tests independently bound page builds and body reads inside the object.
+
+The MCP Speed Budgets workflow compares two adjacent windows per tool and action across production. Divide the sample-weighted sum of object step counts by the sample-weighted number of responses, including failures and requests without any object steps. Warn when both windows have at least 20 observed responses and the increase reaches both one call and 25 percent. Check request mix, sampling and individual workspace traces before attributing a warning to a release. This metric measures calls, not CPU.
+
+## What each call cost the object (2026-12-16)
+
+A workspace object also writes `cost` as each call, socket frame and alarm ends: the op and caller as `object` has
+them, and doubles `[1, wall ms, SQLite rows read, SQLite rows written]`. The rows come from every cursor the object's
+`sql.exec` handed out while the call was open (`observability/sqlMeter.js`), so calls that overlap share them; a
+minute's sum is exact and an op's median says which op reads them. Why: on 2026-12-16 @supa's object read about 800
+million rows an hour at three quarters of a CPU, every open took 3 to 8 seconds, and the `object` counts could not say
+which op was scanning. Test: `test/callCounts.test.mjs` (drop the `costed` call in `workspaceStore.js` and the
+point-count assertion fails).

@@ -227,5 +227,5 @@ test("orient teaches grep and glob: in how to work, in the older names, and in t
   assert.match(older, /search_notes with grep: "<text>"/);
   assert.match(older, /search_notes with glob: "<pattern>"/);
   const manual = await toolsManual(null, "private");
-  assert.match(manual, /## Search args[\s\S]*`grep: true`[\s\S]*`glob: true`/);
+  assert.match(manual, /## search[\s\S]*`{ grep: true }`[\s\S]*`{ glob: true }`/);
 });

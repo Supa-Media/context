@@ -32,7 +32,9 @@ import { botKindLine } from "../features/console/files/folderPage/areas/botKindL
 import { shortWhy } from "../features/console/files/folderPage/areas/BotPanelStatus";
 import type { BotHealth } from "../features/console/files/folderPage/areas/botHealth";
 import { BOT_APPS } from "@context/shared/src/botApps.cjs";
-import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
+import { CARD, fakeIO, panel, render, status } from "./botRunner/fixtures";
+import { act, createElement } from "react";
+import { SetupRow } from "../features/console/files/folderPage/areas/SetupRow";
 import { all, one, strip } from "./projectPage/fixtures";
 
 describe("what the bot is, under its name", () => {
@@ -90,6 +92,34 @@ describe("the panel", () => {
     expect(all("bot-spend", container)).toHaveLength(1);
     expect(["activity", "mail", "setup"].map((tab) => all(`bot-panel-tab-${tab}`, container).length)).toEqual([1, 1, 1]);
     expect(strip(one("bot-panel-whose", container).textContent)).toBe("Changes apply on its next run.");
+  });
+
+  test("the panel fills the column it is in, up to its width, so a phone's Setup values are never cut at the screen edge (A-B4)", async () => {
+    // On a 390 phone the page column is 308 wide but the in-place width came from the screen (358), and the page cannot
+    // scroll sideways, so every value lost its end ("$1" for $10). Option A (Sayo, 2026-12-13): one line, value ellipsized.
+    const { container } = await panel({ run: fakeIO(status("idle", 1)) });
+    const style = (one("bot-panel", container) as HTMLElement).style;
+    expect(style.width).toBe("100%");
+    expect(style.maxWidth).toBe("360px");
+  });
+
+  test("on a phone a Setup row is 44px tall for touch and keeps its value on one line; desktop keeps 32px rows (A-B4)", async () => {
+    const row = async (width: number) => {
+      // react-native-web reads the window width from the document element on resize.
+      Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+      act(() => void window.dispatchEvent(new Event("resize")));
+      const container = await render(createElement(SetupRow, { label: "Daily limit", value: "$10", testID: "row" }));
+      return one("row", container) as HTMLElement;
+    };
+    try {
+      const phone = await row(390);
+      expect(getComputedStyle(phone).minHeight).toBe("44px");
+      expect(strip(phone.textContent)).toBe("Daily limit$10");
+      expect(getComputedStyle(await row(1440)).minHeight).toBe("32px");
+    } finally {
+      delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+      act(() => void window.dispatchEvent(new Event("resize")));
+    }
   });
 
   test("a card that says Context managed is drawn so even when the runner can't be read, never as its old webhook (Dev, 2026-12-13: Urkel)", async () => {

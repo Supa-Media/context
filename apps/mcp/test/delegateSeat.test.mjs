@@ -214,6 +214,7 @@ test("with the seat off, a person card is written as before", async () => {
 test("mail to a role @ana holds reaches her seat, not the area's old line", async () => {
   const { store, base, text } = await world();
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
+  await base.put("areas/about.md","---\nmail_aliases: [devops-lead=devops]\n---\n");
   const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "areas/devops/mail/ben.md", mail: { text: "Can you take this?", to: "role:devops-lead", kind: "ask", used: 1 } });
   assert.equal(sent.isError, undefined, said(sent));
   const last = mail.parseMail((await text("areas/devops/mail/ben.md")) ?? "").events.filter((event) => event.kind === "mail").at(-1);

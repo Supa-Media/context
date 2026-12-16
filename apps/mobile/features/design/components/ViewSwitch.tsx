@@ -40,6 +40,7 @@ export function ViewSwitch<T extends string>({
   style,
   testID,
   optionTestID,
+  minOptionHeight,
 }: {
   options: ReadonlyArray<ViewSwitchOption<T>>;
   /** `null` when the current view is none of these, so no word is underlined. */
@@ -55,6 +56,7 @@ export function ViewSwitch<T extends string>({
   testID?: string;
   /** Each word's test id; defaults to `${testID}-${value}`. */
   optionTestID?: (value: T) => string | undefined;
+  minOptionHeight?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -66,6 +68,7 @@ export function ViewSwitch<T extends string>({
           on={option.value === value}
           tab={role === "tablist"}
           disabled={disabled}
+          minHeight={minOptionHeight}
           onPress={() => onChange(option.value)}
           testID={optionTestID !== undefined ? optionTestID(option.value) : testID === undefined ? undefined : `${testID}-${option.value}`}
         />
@@ -81,6 +84,7 @@ function SwitchWord<T extends string>({
   disabled,
   onPress,
   testID,
+  minHeight,
 }: {
   option: ViewSwitchOption<T>;
   on: boolean;
@@ -88,6 +92,7 @@ function SwitchWord<T extends string>({
   disabled: boolean;
   onPress: () => void;
   testID?: string;
+  minHeight?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -107,7 +112,11 @@ function SwitchWord<T extends string>({
       onHoverOut={() => setHovered(false)}
       // The words are small; the target is not (every press target is 44 on touch).
       hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
-      style={({ pressed }) => [pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        minHeight !== undefined && { minHeight, justifyContent: "center" },
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+      ]}
       testID={testID}
     >
       {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `LoopChoice` does). */}

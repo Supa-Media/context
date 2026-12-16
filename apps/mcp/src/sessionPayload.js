@@ -47,6 +47,57 @@ function helperField(helper, fail) {
   return { helper: Object.freeze({ helperId, workspaceId, bot, botName: botName.trim(), name: name.trim(), mail, note }) };
 }
 
+const ROOM_ROLES = new Set(["member", "editor", "owner"]);
+/** Most people a group chat's row may carry; a chat is far smaller. */
+const MAX_ROOM_PEOPLE = 64;
+
+/**
+ * A row's people under rule A, checked: each a user id, a role, a tier (`private` only for an owner) and the names they
+ * hold there (`@`-less, as `grantedNames`). An empty list is malformed: a room with nobody in it judges nothing.
+ */
+export function roomPeopleOf(raw, fail) {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROOM_PEOPLE) throw fail();
+  return raw.map((person) => {
+    if (!person || typeof person !== "object") throw fail();
+    const { userId, role, tier, grantedNames } = person;
+    if (typeof userId !== "string" || userId === "") throw fail();
+    if (!ROOM_ROLES.has(role)) throw fail();
+    if (tier !== "private" && tier !== "team") throw fail();
+    if (tier === "private" && role !== "owner") throw fail();
+    if (!Array.isArray(grantedNames) || grantedNames.some((name) => typeof name !== "string")) throw fail();
+    const names = grantedNames.map((name) => {
+      const normalized = name.trim().replace(/^@/, "").toLowerCase();
+      if (!/^[a-z0-9][a-z0-9-]{1,64}$/.test(normalized) && !ROW_NAME_PATTERN.test(normalized)) throw fail();
+      return normalized;
+    });
+    return { userId, role, tier, grantedNames: names };
+  });
+}
+
+/** Longest display name a room row carries (`textGroupReach.ts` `MAX_ROOM_NAME`). */
+const MAX_ROOM_NAME = 80;
+
+/**
+ * A shared row's `roomRoles` and `askerRole` under rule A, checked: each a display name (never an address, so no `@`)
+ * and a role, for Tex's RIGHT NOW line (`texContract` `turnSession`). Malformed is an auth failure, as `people` is.
+ */
+export function roomRolesOf(entry, fail) {
+  const out = {};
+  if (entry.roomRoles !== undefined) {
+    if (!Array.isArray(entry.roomRoles) || entry.roomRoles.length > MAX_ROOM_PEOPLE) throw fail();
+    out.roomRoles = entry.roomRoles.map((row) => {
+      const person = typeof row?.person === "string" ? row.person.trim() : "";
+      if (person === "" || person.length > MAX_ROOM_NAME || person.includes("@") || !ROOM_ROLES.has(row?.role)) throw fail();
+      return { person, role: row.role };
+    });
+  }
+  if (entry.askerRole !== undefined) {
+    if (!ROOM_ROLES.has(entry.askerRole)) throw fail();
+    out.askerRole = entry.askerRole;
+  }
+  return out;
+}
+
 /**
  * Reject a session payload that is not the documented shape.
  *
@@ -102,7 +153,12 @@ export function normalizeSession(raw) {
     // `askerOwnPersonal`): it opens none of its notes to the chat (`session.js` `askerOwnNames`). Honoured for the group client
     // alone, on a personal row never held as its owner, so it never reads as the person themselves.
     const askerOwn = entry.askerOwn === true && clientId === TEXTS_GROUP_CLIENT && kind === "personal" && entry.role !== "owner";
-    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}) };
+    // Rule A (`CONTEXT_GROUP_RULE_A`, `apps/convex/functions/lib/textGroupReach.ts` `RoomPerson`): each person in a group
+    // chat as they stand in this workspace. Honoured for the group client alone; malformed is an auth failure.
+    // Only a shared row or the asker's own personal one (read only, `askerOwn`) is ever judged by a room.
+    const people = clientId === TEXTS_GROUP_CLIENT && entry.people !== undefined && (kind === "shared" || askerOwn) ? roomPeopleOf(entry.people, fail) : null;
+    const roles = people !== null && kind === "shared" ? roomRolesOf(entry, fail) : {};
+    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}), ...roles };
   });
   if (typeof defaultWorkspaceId !== "string" || !defaultWorkspaceId) throw fail();
   // A group chat's grant carries the pin marked setup-only (`liveGrants.ts`):
@@ -151,6 +207,9 @@ export function normalizeSession(raw) {
     // only beside a chat, and only whole. Read by `GatewayStaging` alone (`http/stagingGroup.js`), which admits a group
     // grant reaching that one home and refuses one without it.
     ...(texChatId !== null && stagingChatOf(raw.texStagingChat) !== null ? { texStagingChat: stagingChatOf(raw.texStagingChat) } : {}),
+    // And its word that this is a named staging developer's Lab group grant, as that chat's own home (Dev, 2026-12-14):
+    // only beside a chat, and only whole. Read by `TexMcpStaging` alone (`http/stagingGroup.js` `stagingLabGroupCheckFailed`).
+    ...(texChatId !== null && stagingChatOf(raw.texLabChat) !== null ? { texLabChat: stagingChatOf(raw.texLabChat) } : {}),
     // Who is texting, as their person object keeps it (`personTexting.js`): only on a text's session, and only an
     // object. It decides nothing; it is what Tex is told about them (`agent/identity.js`).
     ...(clientId === TEXTS_CLIENT && raw.texterIdentity !== null && typeof raw.texterIdentity === "object" && !Array.isArray(raw.texterIdentity) ? { texterIdentity: raw.texterIdentity } : {}),

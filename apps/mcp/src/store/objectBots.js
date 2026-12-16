@@ -30,10 +30,11 @@ export function objectFirstBots(options) {
      * unserved. `waitMs` holds it until something new is owed; `after` is an earlier answer's cursor
      * (`workspaceStore/serveBotCheck.js`).
      */
-    async check(bot, { after = null, waitMs = 0, fullAfterMs = null } = {}) {
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null, work = false, block = null } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
-        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs });
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs, ...(work ? { work } : {}), ...(work && block ? { block } : {}) });
+        if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
         const cursor = Number.isSafeInteger(answer.cursor) && answer.cursor >= 0 ? answer.cursor : null;
@@ -43,7 +44,7 @@ export function objectFirstBots(options) {
         const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
         // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
         const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...projects };
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...projects };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
@@ -58,6 +59,22 @@ export function objectFirstBots(options) {
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return [];
+      }
+    },
+    /**
+     * The live office (`workspaceStore/orgLive.js`) at this reader's clearance, or null where unserved; with `from` and
+     * `to`, `{replay}` or `{error: "bad_window"}`.
+     */
+    async orgLive({ from = null, to = null } = {}) {
+      if (typeof client.orgLive !== "function") return null;
+      try {
+        const answer = await client.orgLive({ ...judged, from, to });
+        if (answer?.served !== true) return null;
+        const { served: _served, ...rest } = answer;
+        return rest;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
       }
     },
     /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`. */
@@ -91,6 +108,22 @@ export function objectFirstBots(options) {
       try {
         const answer = await client.botsClose({ ...judged, bot, path, where, reason });
         return answer?.served === true ? { closed: Number(answer.closed) || 0, pinned: Array.isArray(answer.pinned) ? answer.pinned : [] } : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /**
+     * Position mail (SUPA-234, `workspaceStore/positionConversations.js`): the object's answer to one action (`acts`,
+     * `inbox`, `candidates`, `answerable`, `settle`) for `by`, or null where unserved.
+     */
+    async position(action, { by, as = null, to = null, ref = null, human = false }) {
+      if (typeof client.botsPosition !== "function") return null;
+      try {
+        const answer = await client.botsPosition({ ...judged, action, by, as, to, ref, human });
+        if (answer?.served !== true) return null;
+        const { served: _served, ...rest } = answer;
+        return rest;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

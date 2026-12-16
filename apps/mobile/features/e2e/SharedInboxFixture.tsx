@@ -48,6 +48,15 @@ const ITEMS: SharedItem[] = [
   row("t-launch", "Launch week plan", "kola", "Kola Ade", "Riverside Studio", NOW - 26 * HOUR),
   row("t-recipes", "Recipes we keep making", "maya", "Maya Chen", null, NOW - 5 * 24 * HOUR),
   row("t-interview", "Interview questions", "kola", "Kola Ade", "Riverside Studio", NOW - 12 * 24 * HOUR),
+  row("t-tide", "Tide tables for the Harbor refit", "tomas", "Tomas Reyes", "Harbor Works", NOW - 25 * 60 * 1000),
+  row("t-choir", "Choir rota, December", "lin", "Lin Park", null, NOW - 50 * 60 * 1000),
+  row("t-budget", "Grant budget draft", "ines", "Ines Duarte", "Riverside Studio", NOW - 2 * 24 * HOUR),
+  row("t-kitchen", "Kitchen renovation quotes", "lin", "Lin Park", null, NOW - 3 * 24 * HOUR),
+  row("t-hiring", "Q1 hiring plan", "tomas", "Tomas Reyes", "Harbor Works", NOW - 6 * 24 * HOUR),
+  row("t-reading", "Reading list for the retreat", "ines", "Ines Duarte", null, NOW - 18 * 24 * HOUR),
+  row("t-podcast", "Podcast guest notes", "maya", "Maya Chen", null, NOW - 25 * 24 * HOUR),
+  row("t-wedding", "Wedding seating chart", "lin", "Lin Park", null, NOW - 40 * 24 * HOUR),
+  row("t-setlist", "Sunday set list", "tomas", "Tomas Reyes", "Harbor Works", NOW - 60 * 24 * HOUR),
   GRANT,
 ];
 

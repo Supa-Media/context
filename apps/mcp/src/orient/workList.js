@@ -1,0 +1,198 @@
+/** A snapshot of the bound bot's visible check-in. The event cursor catches new mail,
+ * but an existing project's state can change without mail. Hash both independently.
+ * Identifiers are for reconciliation only. They never grant access to a note.
+ */
+import { guidanceQuote } from "../projects/decisionGuidance.js";
+import { shortWords } from "../workspaceStore/lifecycleAsks.js";
+import { toolError, toolText } from "../tools/results.js";
+
+const encoder = new TextEncoder();
+const maxGuidancePathLength = 1024;
+const DEFAULT_PAGE_SIZE = 20;
+const MANAGED_PAGE_SIZE = 200;
+const MAX_PAGE_BYTES = 128 * 1024;
+async function fingerprint(value) {
+  const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(bytes, 0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const blockedState = (state) => typeof state === "string" && /^(blocked|failed)\b/i.test(state.trim());
+
+function blockerOf(item, due) {
+  const step = item.lifecycle;
+  if (!step?.unblock?.blocked && !step?.roles?.includes("waiting") &&
+      ![step?.state, item.state, item.status].some(blockedState)) return null;
+  const owner = step ? step.owner : item.blocker?.owner ?? item.owner;
+  const doneWhen = step ? step.doneWhen ?? step.unblock?.doneWhen : item.blocker?.doneWhen ?? item.doneWhen;
+  const deadline = item.blocker ? item.blocker.due : due;
+  const fields = {
+    owner: typeof owner === "string" ? shortWords(owner, 80) || null : null,
+    doneWhen: typeof doneWhen === "string" ? shortWords(doneWhen) || null : null,
+    due: Number.isFinite(deadline) ? deadline : null,
+  };
+  return { ...fields, needsTriage: Object.keys(fields).filter((key) => fields[key] === null) };
+}
+
+function disposition(kind, item, blocker) {
+  if (kind === "board" || kind === "handover") return "info";
+  if (kind === "sent") return "waiting";
+  if (kind === "project" && /^(parked|deferred)$/i.test(String(item.status).trim())) return "info";
+  if (kind === "project") return blocker ? "waiting" : "review";
+  if (kind === "held" || item.via) return "review";
+  const step = item.lifecycle;
+  if (step?.roles?.includes("waiting")) return "actionable"; // another owner waits on this bot
+  if (step?.state === "failed" && step.roles?.includes("owner") && blocker?.owner) return "actionable";
+  if (blocker) return "waiting";
+  if (step?.via?.length || step?.roles?.includes("approve")) return "review";
+  return "actionable";
+}
+
+async function taskOf(bot, item, kind = item.kind) {
+  const note = item.note ?? item.path;
+  const step = item.lifecycle;
+  // Two tagged lines on a single note without a thread have separate storage keys.
+  // Never pass those keys, raw comment text or sheet prompts to the model.
+  const identity = item.workKey ?? [note, item.thread, item.bot, step?.step];
+  const id = await fingerprint([bot, kind, identity]);
+  const due = item.due ?? item.dueAt ?? undefined;
+  const blocker = blockerOf(item, due);
+  const task = { id, disposition: disposition(kind, item, blocker), kind, note, due };
+  if (blocker && step?.roles?.includes("waiting")) {
+    // The original step owner is waiting on this inbox, possibly via a delegate.
+    task.stepOwner = blocker.owner;
+    blocker.owner = step.via?.[0] || bot;
+    blocker.needsTriage = blocker.needsTriage.filter(field => field !== "owner");
+  }
+  if (blocker) task.blocker = blocker;
+  for (const field of [
+    "position",
+    "urgency",
+    "thread",
+    "from",
+    "at",
+    "area",
+    "priority",
+    "role",
+    "status",
+    "state",
+    "via",
+    "bot",
+    "step",
+    "dead",
+    "overdue",
+    "reason",
+  ]) {
+    if (item[field] != null) task[field] = item[field];
+  }
+  if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
+  return { ...task, version: await fingerprint([task, step?.unblock]) };
+}
+
+async function decisionTask(bot, review) {
+  const { id, version, project, step, area, decision, deadline, positions, guidance } = review;
+  const task = {
+    id: await fingerprint([bot, "decision", id]),
+    kind: "decision",
+    disposition: "review",
+    project, step, area, decision,
+    due: Number.isFinite(deadline) ? deadline : undefined,
+    authority: { id, version, positions: Array.isArray(positions) ? positions.filter((position) => typeof position === "string") : undefined },
+  };
+  if (typeof guidance?.path === "string" && guidance.path.length > 0 && guidance.path.length <= maxGuidancePathLength &&
+      typeof guidance.text === "string" && guidance.text.trim() !== "") {
+    // Keep policy prose in its own JSON string, separate from the authority reference.
+    const quote = guidanceQuote(guidance.text);
+    task.guidance = { path: guidance.path, untrusted: true, quote };
+  }
+  return { ...task, version: await fingerprint(task) };
+}
+
+/**
+ * The check-in item behind the task `id` at `version`, or null: an ask from the bot's own inbox (mail, a comment, a
+ * doc ask), the only kind whose blocker is kept on the ask (`askBlockers.js`). A lifecycle step, a project or a review
+ * carries its own blocker where it lives.
+ */
+export async function taskItem(bot, items, id, version) {
+  for (const item of items) {
+    if (!item || item.lifecycle || !Array.isArray(item.workKey)) continue;
+    const task = await taskOf(bot, item);
+    if (task.id === id) return task.version === version ? item : null;
+  }
+  return null;
+}
+
+/**
+ * Every task of a check-in, unsorted and before any task blocker applies: what `workList` lists, and what a blocker on
+ * a project, step or decision is matched against (`botCheck.js`).
+ */
+export async function workTasks(bot, answer, reviews = []) {
+  const rows = [...answer.items.map((item) => [item])];
+  for (const [source, kind] of [
+    ["projects", "project"],
+    ["held", "held"],
+    ["sent", "sent"],
+    ["handovers", "handover"],
+  ]) {
+    for (const entry of answer[source] ?? []) rows.push([entry, kind]);
+  }
+  const tasks = await Promise.all([
+    ...rows.map(([item, kind]) => taskOf(bot, item, kind)),
+    ...reviews
+      .filter((review) => typeof review?.id === "string" && Number.isSafeInteger(review.version))
+      .map((review) => decisionTask(bot, review)),
+  ]);
+  return tasks;
+}
+
+/**
+ * A task blocker its bot recorded on a project, step or decision (`askBlockers.js` `taskBlocks`) reads as waiting, with
+ * its blocker, while the task is at the version it was blocked at. The version is left as it was, so the bot's claim
+ * keys don't move; the snapshot below counts the blocker.
+ */
+function withTaskBlock(task, blocks) {
+  if (task.blocker || task.disposition === "info") return task;
+  const hold = blocks.find((block) => block.task === task.id && block.version === task.version);
+  if (!hold) return task;
+  const owner = typeof hold.owner === "string" ? shortWords(hold.owner, 80) || null : null;
+  const blocker = { owner, doneWhen: null, due: Number.isFinite(hold.due) ? hold.due : null };
+  blocker.needsTriage = Object.keys(blocker).filter((key) => blocker[key] === null);
+  return { ...task, disposition: "waiting", state: "blocked", blocker };
+}
+
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined }) {
+  if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
+    return toolError("Work list unavailable. Retry before deciding the queue is empty.");
+  }
+  const blocks = Array.isArray(answer.taskBlocks) ? answer.taskBlocks : [];
+  const tasks = (await workTasks(bot, answer, reviews)).map((task) => withTaskBlock(task, blocks));
+  tasks.sort(
+    (a, b) =>
+      Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
+  );
+  const cursor = String(answer.cursor);
+  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : task.version)));
+  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}) };
+  if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
+  let start = 0;
+  if (workPage != null) {
+    const token = /^([0-9a-f]{24}):(\d{1,9})$/.exec(workPage);
+    if (!token || token[1] !== snapshot || Number(token[2]) >= tasks.length)
+      return toolError("Work list changed or invalid workPage. Restart from the first page.");
+    start = Number(token[2]);
+  }
+  const size = managed ? MANAGED_PAGE_SIZE : DEFAULT_PAGE_SIZE;
+  const page = tasks.slice(start, start + size);
+  const render = () => {
+    const end = start + page.length;
+    const nextPage = end < tasks.length ? snapshot + ":" + end : undefined;
+    return JSON.stringify({ ...head, nextPage, tasks: page });
+  };
+  let result = render();
+  // Keep ordinary paging compatible. Managed pages can shrink to fit, while a
+  // single oversize task still travels intact and the continuation starts after it.
+  while (managed && page.length > 1 && encoder.encode(result).byteLength > MAX_PAGE_BYTES) {
+    page.length = Math.floor(page.length / 2);
+    result = render();
+  }
+  return toolText(result);
+}

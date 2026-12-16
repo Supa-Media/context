@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Grow, Row } from "../../../design/components/Card";
 import { FormError, TextField } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -76,9 +76,7 @@ export function ForwardingStep({ domain }: { domain: DomainView }) {
         <Grow>
           <Text variant="rowTitle">{`Send ${forwarding.root} to www`}</Text>
         </Grow>
-        <Pill tone="neutral" dashed>
-          {domain.status === "active" ? "Not seen yet" : "Checking"}
-        </Pill>
+        <StatusWords tone="waiting">{domain.status === "active" ? "Not seen yet" : "Checking"}</StatusWords>
       </Row>
       <Text variant="rowSub" style={[styles.sub, styles.measure]}>
         {companySteps(domain).forwarding}

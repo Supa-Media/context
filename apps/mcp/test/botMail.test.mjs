@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
+import { activateUrgency, closeUrgency, markUrgent, stageUrgency } from "../src/workspaceStore/mailUrgency.js";
 import { areaOfMailNote, botMailWatch } from "../src/workspaceStore/botMail.js";
 
 let DatabaseSync = null;
@@ -42,10 +43,11 @@ const untagged = (told) => told.map(({ thread, topic: _topic, ...rest }) => {
   return rest;
 });
 
-function world({ owner = "Finance", delegate } = {}) {
+function world({ owner = "Finance", delegate, unified, sql = durableSql() } = {}) {
   const notes = new Map(); // noteId → {path, text}
   const told = [];
-  const watch = botMailWatch(durableSql(), {
+  const watch = botMailWatch(sql, {
+    unified,
     rows: { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null) },
     objects: { get: (key) => {
       const id = /^notes\/(.+)\.md$/.exec(key)?.[1];
@@ -223,4 +225,50 @@ test("a bot is told the thread and topic a line is in; an ack, a close or a rena
     save("n9", "areas/finance/mail/nora.md", text);
   }
   assert.equal(told.length, 2, "silent lines wake nobody");
+});
+
+test("only a trusted direct assignment carries its urgency to the next owner", { skip }, () => {
+  const sql = durableSql();
+  const now = Date.now();
+  const path = "areas/finance/mail/ledger.md";
+  const { told, save } = world({ sql, unified: () => true });
+  const root = { path, sender: "ledger", to: "finance", at: new Date(now).toISOString(), reason: "closing deadline" };
+  const first = { ...root, reason: undefined };
+  assert.equal(stageUrgency(sql, first, now).ok, false);
+  assert.equal(stageUrgency(sql, root, now).ok, true);
+  const text = withMail("", { from: root.sender, to: root.to, text: "Check", mailKind: "ask", at: root.at });
+  save("n1", path, text);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].urgent, true);
+  assert.equal(told[0].version, root.at);
+  assert.equal(JSON.stringify(told).includes(root.reason), false);
+
+  const urgentFrom = { note: path, thread: told[0].thread };
+  const items = [{ kind: "mail", ...urgentFrom }, { kind: "doc", ...urgentFrom }];
+  assert.deepEqual(markUrgent(sql, "finance", items, now), [{ ...items[0], urgency: "urgent" }, items[1]]);
+  assert.deepEqual(markUrgent(sql, "other", items, now), items);
+  const child = { path: "areas/qa/mail/finance.md", sender: "finance", to: "qa", urgentFrom, at: new Date(now + 1000).toISOString() };
+  assert.equal(stageUrgency(sql, { ...child, sender: "other" }, now).ok, false);
+  assert.equal(stageUrgency(sql, { ...child, urgentFrom: { ...urgentFrom, note: "unrelated.md" } }, now).ok, false);
+  assert.equal(stageUrgency(sql, child, now + 1000, 0).ok, true);
+  const line = { mailKind: "ask", thread: "t_1234", from: "finance", at: child.at, to: "qa" };
+  assert.equal(activateUrgency(sql, child.path, line, "other", now + 1000), false);
+  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), true);
+  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), false);
+  const next = { ...child, sender: "qa", to: "review", urgentFrom: { note: child.path, thread: line.thread } };
+  assert.equal(stageUrgency(sql, { ...next, at: new Date(now + 3_600_001).toISOString() }, now + 3_600_001).ok, false);
+  closeUrgency(sql, path, urgentFrom.thread);
+  assert.equal(stageUrgency(sql, next, now + 2000).ok, false);
+});
+
+test("bot escalation retries spend one slot, human override bypasses quota, broadcasts stay quiet", { skip }, () => {
+  const sql = durableSql();
+  const now = Date.now();
+  const root = { path: "areas/finance/mail/ledger.md", sender: "ledger", to: "finance", at: new Date(now).toISOString(), reason: "closing deadline" };
+  for (let i = 0; i < 3; i++) assert.equal(stageUrgency(sql, root, now, 1).ok, true);
+  assert.equal(stageUrgency(sql, { ...root, at: new Date(now + 1).toISOString() }, now, 1).ok, false);
+  assert.equal(stageUrgency(sql, { ...root, human: true, sender: "@owner" }, now, 0).ok, true);
+  const { told, save } = world({ sql, unified: () => true });
+  save("n1", root.path, withMail("", { from: "ledger", text: "FYI", at: root.at }));
+  assert.deepEqual(told, []);
 });

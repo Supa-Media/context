@@ -3,10 +3,11 @@ import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { useOptionalLocalSearchParams } from "../app/useOptionalLocalSearchParams";
-import { layout, pointerType as t, radii, tracking } from "../design/tokens";
+import { layout, radii } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
+import { PageTitle } from "../design/components/PageTitle";
 import { Text } from "../design/components/Text";
 import { MeetingRow, RowDivider } from "./components/MeetingRow";
 import { RecordButton } from "./components/RecordButton";
@@ -196,9 +197,9 @@ export function MeetingsListScreen({
         */}
         <BackButton />
 
-        <Text variant="paneTitle" style={styles.title}>
+        <PageTitle style={styles.title}>
           Meetings
-        </Text>
+        </PageTitle>
 
         {snapshot.status !== "ready" ? (
           // Loading is not "no meetings". Drawing the empty state here would
@@ -378,8 +379,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   roundPressed: { backgroundColor: colors.chromePressed },
   title: {
-    fontSize: t.title,
-    letterSpacing: tracking(t.title, -0.03),
     marginBottom: -6,
   },
   section: { gap: 10 },

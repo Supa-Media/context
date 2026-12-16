@@ -46,6 +46,27 @@ Moved to [One context is pinned for everybody, and the pin is reach rather than 
 
 See [A routing suggestion is a dry-run, never permission](./identity-and-access/routing-suggestions.md).
 
+### An Executive assistant acts for a person only under a named power
+
+See [An Executive assistant acts for a person only under a named power](./identity-and-access/assistant-powers.md).
+
+### A review is owed by a position and decided by whoever holds it then
+
+See [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md).
+
+### One inbox lists every obligation, and a person and an agent read it the same way
+
+See [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md).
+
+### A position's working knowledge stays with the position
+
+See [A position's working knowledge stays with the position](./identity-and-access/position-memory.md).
+
+### Orient tells a bot how its organization works
+
+A bot's orient carries its positions, powers, the mail rules and where lessons go, read from the published chart and policy notes on every call, for any organization with a chart.
+See [Orient tells a bot how its organization works, from the live chart](./identity-and-access/org-in-orient.md).
+
 ### A grant is one person's tooling, and the refusal follows the listing
 
 Moved to [A grant is one person's tooling, and the refusal follows the listing](./identity-and-access/invitations-and-signin.md#a-grant-is-one-persons-tooling-and-the-refusal-follows-the-listing).
@@ -195,3 +216,7 @@ See [A username changes twice, and the old one stays yours](./identity-and-acces
 ### Dev sign-in on previews and staging: Cloudflare Access, then a persona code
 
 See [Dev sign-in on previews and staging](./identity-and-access/dev-sign-in.md).
+
+### A bot mails past its manager only as an escalation
+
+See [A bot mails past its manager only as an escalation](./identity-and-access/mail-reach.md).

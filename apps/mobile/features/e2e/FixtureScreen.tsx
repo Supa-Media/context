@@ -1,3 +1,4 @@
+import { ManagedSetupFixture } from "./ManagedSetupFixture";
 import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
@@ -8,10 +9,13 @@ import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
 import { MailFixture } from "./MailFixture";
 import { CommentCardFixture } from "./CommentCardFixture";
-import { MailPageFixture } from "./MailPageFixture";
+import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
+import { OrgPageFixture } from "./OrgPageFixture";
 import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
+import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
+import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
 import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
@@ -27,6 +31,7 @@ import { CastStudioFixture } from "./CastStudioFixture";
 import { LiveMapFixture } from "./LiveMapFixture";
 import { SharedLinkFixture } from "./SharedLinkFixture";
 import { SharedInboxFixture } from "./SharedInboxFixture";
+import { ConnectionsFixture } from "./ConnectionsFixture";
 import { PhoneCheckScreen } from "../auth/PhoneCheckScreen";
 import { PaletteFilterFixture } from "./PaletteFilterFixture";
 import { PaletteResultsFixture } from "./PaletteResultsFixture";
@@ -45,6 +50,10 @@ import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
+import { WhatsNewFixture } from "./WhatsNewFixture";
+import { RailFrameFixture } from "./RailFrameFixture";
+import { ShareDialogFixture } from "./ShareDialogFixture";
+import { VaultPanelFixture } from "./VaultPanelFixture";
 
 /**
  * Which fixture `/e2e-fixture` is showing, decided off the query.
@@ -65,6 +74,8 @@ export interface FixtureParams {
    * this note, `#anchor` and all, as the real route's `?note=` is read.
    */
   note?: string | string[];
+  /** `screen=mail-page`: `1` draws the whole app window with Agent Mail open in it, as its file tree shows it. */
+  frame?: string | string[];
   user?: string | string[];
   /** No `screen`: `fake` gives the open note a Tex answered by a scripted pretend gateway. */
   tex?: string | string[];
@@ -165,9 +176,16 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "cast-studio-folders") return <CastStudioFixture folders />;
   if (first(params.screen) === "mail") return <MailFixture />;
   // The Mail page beside the rail's Mail button, on long, real-shaped mail. See its own header.
-  if (first(params.screen) === "mail-page") return <MailPageFixture at={first(params.at)} />;
+  if (first(params.screen) === "mail-page") return first(params.frame) === "1" ? <MailFrameFixture at={first(params.at)} /> : <MailPageFixture at={first(params.at)} />;
+  // The Org chart page beside the rail's org chart button, on a made-up company. See its own header.
+  if (first(params.screen) === "org-page") return <OrgPageFixture at={first(params.at)} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture />;
+  if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
+  // The live office on an invented organization. See its own header.
+  if (first(params.screen) === "office") return <OfficeFixture pane={first(params.view) === "pane"} />;
+  // The seat settings panel open beside the live office. See its own header.
+  if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate menus over many bots and agents, so a long menu's scrolling can be shot.
   if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
   // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.
@@ -193,18 +211,18 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "text-tex") return <TextTexFixture at={first(params.at)} />;
   // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
   if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;
+  if (first(params.screen) === "whats-new") return <WhatsNewFixture />;
+  // The real share dialog open over a plain page, with dense invented sharing. See its own header.
+  if (first(params.screen) === "share-dialog") return <ShareDialogFixture />;
+  if (first(params.screen) === "vault-panel") return <VaultPanelFixture />;
+  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
   if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;
   // The phone check; `at=code` opens on the code step. Nothing is sent until a button is pressed.
   if (first(params.screen) === "phone-check") {
-    return (
-      <PhoneCheckScreen
-        initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined}
-        canSkip={first(params.skip) === "1"}
-      />
-    );
+    return <PhoneCheckScreen initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined} canSkip={first(params.skip) === "1"} />;
   }
   // ⌘K's in: filter and workspace chips, on invented workspaces. See its own header.
   if (first(params.screen) === "palette-filters") return <PaletteFilterFixture />;
@@ -213,6 +231,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "shared") return <SharedInboxFixture at={first(params.at)} />;
   // `/invite` with three invitations: the shared Card on a real screen.
   if (first(params.screen) === "invites") return <InvitesFixture />;
+  // The Connections page with seven invented AI apps, for a dense screenshot. See its own header.
+  if (first(params.screen) === "connections") return <ConnectionsFixture />;
   if (first(params.screen) === "shared-link") return <SharedLinkFixture anyone={first(params.anyone) !== "no"} folder={first(params.at) === "folder"} />;
 
   /*
@@ -247,12 +267,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // Every surface that offers a stopped meeting back. See its own header.
   if (first(params.screen) === "resume") {
     const surface = first(params.surface);
-    return (
-      <ResumeFixture
-        surface={isResumeSurface(surface) ? surface : "menu"}
-        noteOpen={first(params.note) !== "0"}
-      />
-    );
+    return <ResumeFixture surface={isResumeSurface(surface) ? surface : "menu"} noteOpen={first(params.note) !== "0"} />;
   }
 
   /*
@@ -285,10 +300,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.tex) === "fake" && texInNoteFixture() === null) setTexInNoteFixture(fakeNoteRunFetch());
   // The console, and whatever a return from Stripe said on the way in.
   return (
-    <E2EFixtureScreen
-      returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))}
-      note={first(params.note) ?? null}
-      trashed={first(params.trashed) === "1"}
-    />
+    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) === "1"} />
   );
 }
