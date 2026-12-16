@@ -69,7 +69,7 @@ async function visible(
 ): Promise<Icons> {
   // A workspace whose file has not been imported yet starts that here.
   await ctx.runMutation(internal.functions.smallData.request, { workspaceId }).catch(() => {});
-  const tree = await servedNodesStore(ctx, workspaceId, NO_BUCKET);
+  const tree = await servedNodesStore(ctx, workspaceId, NO_BUCKET, "member", "tree:icons");
   if (tree === null) return [];
   // A pin reader's icons are judged by a guest's rules (`lib/pinnedReaders.ts`).
   const state = await judgedState(ctx, workspaceId, audienceOfNames(clearance.names));

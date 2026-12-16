@@ -77,7 +77,8 @@ function nodeRowOf(row: NonNullable<FilesAnswer["rows"]>[number]): NodeRow {
   } as NodeRow;
 }
 
-type Options = { client?: WorkspaceObjectClient | null };
+/** `caller`: the door label this read is counted under (`tree` by default), so which reader walks the tree shows by name. */
+type Options = { client?: WorkspaceObjectClient | null; caller?: string };
 
 /**
  * The object's client where it may answer this workspace's tree reads now, or `null` where Convex's rows must (see the
@@ -102,7 +103,7 @@ export async function objectTreeClient(
     ctx.runQuery(internal.functions.nodeRowMoves.drawn, { workspaceId }),
   ]);
   if (home.status !== "fulfilled" || home.value !== "object") return null;
-  const client = options.client !== undefined ? options.client : consoleWorkspaceClient(ctx, workspaceId, { caller: "tree" });
+  const client = options.client !== undefined ? options.client : consoleWorkspaceClient(ctx, workspaceId, { caller: options.caller ?? "tree" });
   if (client === null) return null;
   if (waits.status === "rejected") throw waits.reason;
   if (waits.value) return null;

@@ -113,7 +113,7 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
       expectedWorkspaceId: expected,
     });
     if (reader === null) return NOT_SERVED;
-    const served = await servedNodesStore(ctx, reader.workspaceId, NO_BUCKET, reader.audience);
+    const served = await servedNodesStore(ctx, reader.workspaceId, NO_BUCKET, reader.audience, "tree:facts");
     if (served === null) return NOT_SERVED;
     const state = await loadPrivacyState(served);
     if (state.invalid) return NOT_SERVED;
