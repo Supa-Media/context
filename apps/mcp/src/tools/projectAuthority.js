@@ -4,7 +4,7 @@ import { toolError, toolText } from "./results.js";
 import { authoritySchema } from "./schemas/projectAuthority.js";
 
 export const authorityPreviewEnabled = (store) => store?.env?.CONTEXT_AUTHORITY_PREVIEW === "on";
-export const readsProjectAuthority = (args) => ["chart", "read", "simulate"].includes(args?.action);
+export const readsProjectAuthority = (args) => ["chart", "read", "simulate", "owed"].includes(args?.action);
 
 export function mayCallProjectAuthority(session, args) {
   return hasScope(session, SCOPE_READ) && (readsProjectAuthority(args) || hasScope(session, SCOPE_WRITE));

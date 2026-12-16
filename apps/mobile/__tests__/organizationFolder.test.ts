@@ -118,7 +118,7 @@ test.each([false, true])(
     const root = createRoot(host);
     const fetchOriginal = globalThis.fetch;
     const onPositionsChanged = jest.fn();
-    const path = "organization/positions/lead.md";
+    const path = "organization/positions/lead/about.md";
     const etag = "version-3";
     const original = "---\nkind: human\ntitle: Product lead\nstatus: active\n---\n\nNotes.\n";
     globalThis.fetch = async () =>
@@ -204,7 +204,7 @@ test("an empty chart allows authorized creation without a replacement etag", asy
     expect(mockReadNote).not.toHaveBeenCalled();
     expect(mockWriteNote).toHaveBeenCalledWith({
       workspaceId: context.id,
-      path: "organization/positions/new-position.md",
+      path: "organization/positions/new-position/about.md",
       text: '---\nid: "new-position"\nkind: "human"\n---\n',
     });
   } finally {

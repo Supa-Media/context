@@ -1,7 +1,7 @@
 import { positionName, type Position } from "../settings/organization/projectAuthority";
 
 /**
- * The org chart's shape, from the workspace's positions (`organization/positions/*.md`, each with its permanent
+ * The org chart's shape, from the workspace's positions (`organization/positions/<slug>/about.md`, each with its permanent
  * `pos-N` ID, its holder and the position it reports to; the gateway's `organizationFiles` reads them).
  *
  * Drawn as the Supa HQ mockup's Org chart tab draws it (Dev2, 2026-12-16): each top position is one box, its direct

@@ -143,6 +143,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     bodies: new R2Store(texBucket(stub)),
     // A whole decision transition, including delivery intent, replaces exactly one version.
     positionInbox: fields => ask(DECISION_OPS.INBOX, fields),
+    // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
+    owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
     createDecision: ({ decisionId, record, expectedChartVersion }) => ask(DECISION_OPS.CREATE, { decisionId, record, expectedChartVersion }),

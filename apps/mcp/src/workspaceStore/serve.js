@@ -49,6 +49,7 @@ import { serveBotCheck } from "./serveBotCheck.js";
 import { COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
 
 import { positionHistory } from "./positionMail.js";
+import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
 import { ORG_LIVE_OP, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
@@ -310,9 +311,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
-    if (op === DECISION_OPS.INBOX) {
+    if (op === DECISION_OPS.INBOX || op === DECISION_OPS.OWED) {
       const judge = judgeFor(rows, fields, store.members ?? null);
-      return Response.json(positionHistory(store, fields, path => judge.sees({ path })));
+      return Response.json((op === DECISION_OPS.OWED ? serveOwed : positionHistory)(store, fields, path => judge.sees({ path })));
     }
     if (DECISION_CALLS.has(op)) {
       const answer = serveDecisionCall(store.decisions, op, fields, store);
