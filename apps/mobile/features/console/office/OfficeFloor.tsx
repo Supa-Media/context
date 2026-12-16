@@ -41,7 +41,7 @@ function State({ member }: { member: CastMember }) {
 }
 
 /** No avatar canvas on native: the card shows the name alone. */
-export function OfficeAvatar(_props: { member: CastMember }) {
+export function OfficeAvatar(_props: { member: CastMember; size?: number }) {
   return null;
 }
 

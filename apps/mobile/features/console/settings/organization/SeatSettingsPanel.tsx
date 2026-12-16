@@ -11,7 +11,7 @@
  * today's route (Sayo's Product & Growth, `CONTEXT_ORG_CORE_HOLD`) is shown and never changed here.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
@@ -65,6 +65,10 @@ type PanelProps = {
   nameOf?: (actor: string) => string;
   /** On a phone the panel is the page: full width. Beside a page it is 340. */
   fill?: boolean;
+  /** Drawn under another head (the office's side panel, `orgPage/OrgSidePanel.tsx`): no head of its own, full width. */
+  bare?: boolean;
+  /** Drawn first in the panel's scroll: a person's facts in the office's side panel. */
+  lead?: ReactNode;
 };
 
 export function SeatSettingsPanel(props: PanelProps) {
@@ -73,7 +77,7 @@ export function SeatSettingsPanel(props: PanelProps) {
 }
 
 /** The panel drawn from its reads and writes, so a fixture can draw it with writes kept in memory. */
-export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill = false, io }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
+export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill = false, bare = false, lead = null, io }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
   const styles = useThemedStyles(makeStyles);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
@@ -116,7 +120,8 @@ export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill =
   const holders = !actor && seat ? candidateHolders(positions, seat, query, name) : [];
 
   return (
-    <View style={fill ? styles.fill : styles.panel} testID="seat-settings-panel">
+    <View style={fill || bare ? styles.fill : styles.panel} testID="seat-settings-panel">
+      {bare ? null : (
       <View style={styles.head}>
         <View style={styles.grow}>
           <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={1}>
@@ -126,8 +131,10 @@ export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill =
         </View>
         <Button kind="icon" label="Close" onPress={onClose} icon={({ size, color }) => <Icon name="close" size={size} color={color} />} testID="seat-settings-close" />
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
-        {card ? (
+      )}
+      <ScrollView contentContainerStyle={[styles.body, bare && styles.bareBody]}>
+        {lead}
+        {card && !bare ? (
           <StatusWords tone={paused ? "waiting" : "ok"} testID="seat-settings-status">
             {paused ? "Paused" : "Active"}
           </StatusWords>
@@ -311,6 +318,7 @@ const makeStyles = (colors: Colors) =>
     fill: { flex: 1, alignSelf: "stretch" },
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, padding: space.x4 },
     body: { paddingHorizontal: space.x4, paddingBottom: space.x6, gap: space.x5 },
+    bareBody: { paddingTop: space.x4 },
     section: { gap: space.x2 },
     row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x3 },
     grow: { flex: 1, minWidth: 0 },

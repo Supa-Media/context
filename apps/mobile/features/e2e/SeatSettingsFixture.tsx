@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { easternClock, OfficeView } from "../console/office/OfficeView";
 import type { OfficeSelection } from "../console/office/officeModel";
-import { SeatSettingsView } from "../console/settings/organization/SeatSettingsPanel";
+import { OrgSidePanelView } from "../console/orgPage/OrgSidePanel";
 import type { PowerLink, SeatPosition, SeatSelection } from "../console/settings/organization/seatSettings";
 import { withPower } from "../console/settings/organization/seatSettings";
 import type { SeatSettingsIO } from "../console/settings/organization/useSeatSettings";
@@ -11,7 +11,7 @@ import { space } from "../design/tokens";
 import { OFFICE_FIXTURE, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
 
 /**
- * `screen=seat-settings`: the live office with the seat settings panel open beside it (340 wide), on the office
+ * `screen=seat-settings`: the live office with its side panel open beside it (`OrgSidePanelView`), on the office
  * fixture's invented organization. The executive assistant (@hermes) is selected: two seats, a card that runs on a
  * timer, and an Acts-for link to the chief executive carrying mail and routine. Press another figure or desk to
  * open it. Writes land in memory; nothing here reaches a gateway. On a phone the panel is the page.
@@ -33,10 +33,11 @@ function initialPositions(): SeatPosition[] {
   }));
 }
 
-const nameOf = (actor: string) => {
-  const holder = OFFICE_FIXTURE.positions.find((p) => p.holder?.handle.replace(/^@/, "") === actor)?.holder;
-  return holder?.kind === "human" ? (OFFICE_PEOPLE.get(actor) ?? `@${actor}`) : (holder?.name ?? actor.charAt(0).toUpperCase() + actor.slice(1));
-};
+/** `who=` opens someone else first: `who=aaaa…1` a person, `who=pos-2` a seat. */
+function first(who: string | null): SeatSelection | null {
+  if (!who) return null;
+  return who.startsWith("pos-") ? { kind: "position", id: who } : { kind: "actor", id: who };
+}
 
 export function SeatSettingsFixture() {
   const colors = useColors();
@@ -50,7 +51,7 @@ export function SeatSettingsFixture() {
     quill: { bot: "claude", harness: "claude-code", runs_on: "cloudflare" },
     sketch: { bot: "grok", paused: "true" },
   });
-  const [selection, setSelection] = useState<SeatSelection>({ kind: "actor", id: "hermes" });
+  const [selection, setSelection] = useState<SeatSelection>(() => (first(new URLSearchParams(globalThis.location?.search ?? "").get("who")) ?? { kind: "actor", id: "hermes" }));
   const [open, setOpen] = useState(true);
   const actor = selection.kind === "actor" ? selection.id : positions.find((p) => p.id === selection.id)?.actor ?? null;
   const io: SeatSettingsIO = useMemo(
@@ -89,7 +90,7 @@ export function SeatSettingsFixture() {
     setOpen(true);
   };
   const panel = open ? (
-    <SeatSettingsView selection={selection} onClose={() => setOpen(false)} io={io} fill={phone} nameOf={nameOf} />
+    <OrgSidePanelView selection={selection} snapshot={OFFICE_FIXTURE} people={OFFICE_PEOPLE} onPick={pick} onClose={() => setOpen(false)} io={io} fill={phone} />
   ) : null;
   if (phone && panel) return <View style={[styles.fill, { backgroundColor: colors.ground }]}>{panel}</View>;
   return (
@@ -100,7 +101,7 @@ export function SeatSettingsFixture() {
           people={OFFICE_PEOPLE}
           place={OFFICE_PLACE}
           heading={{ label: "The real org", clock: easternClock(OFFICE_NOW), line: "Press anyone to open their settings." }}
-          selected={null}
+          selected={open ? selection : null}
           onSelect={pick}
         />
       </ScrollView>

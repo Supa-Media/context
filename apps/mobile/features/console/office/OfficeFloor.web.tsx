@@ -165,7 +165,7 @@ export function OfficeFloor({ members, pairs, hour, selected, onPick, board, car
 }
 
 /** The bottleneck's figure, large, as the mockup's card draws it. */
-export function OfficeAvatar({ member }: { member: CastMember }) {
+export function OfficeAvatar({ member, size = 48 }: { member: CastMember; size?: number }) {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const el = canvas.current;
@@ -179,5 +179,5 @@ export function OfficeAvatar({ member }: { member: CastMember }) {
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [member]);
-  return h("canvas", { ref: canvas, width: 96, height: 96, "aria-hidden": true, style: { width: 48, height: 48, flex: "none", imageRendering: "pixelated" } });
+  return h("canvas", { ref: canvas, width: 96, height: 96, "aria-hidden": true, style: { width: size, height: size, flex: "none", imageRendering: "pixelated" } });
 }
