@@ -573,6 +573,7 @@ test/mailRoles.test.mjs
 test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
 test/positionMail.test.mjs
+test/obligations.test.mjs
 test/botHandover.test.mjs
 test/siteOn.test.mjs
 test/mockMakers.test.mjs
