@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View, type TextSty
 import Svg, { Path } from "react-native-svg";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
+import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useFieldFont } from "../../design/fieldFont";
 import { pointerType, radii, space } from "../../design/tokens";
@@ -80,19 +81,14 @@ export function AskFace({
   const ink = toneInk(colors, head.tone);
   return (
     <View style={styles.shell} testID={testID}>
-      <View style={[styles.head, { backgroundColor: toneWash(colors, head.tone) }]}>
-        {head.icon !== null ? <Icon name={head.icon} size={14} color={ink} /> : null}
-        <Text style={[styles.headText, { color: ink }]} testID={head.testID}>
+      {/* No tinted head (UI guide: no tinted status boxes): the state reads as status words over a hairline. */}
+      <View style={styles.head}>
+        {head.icon !== null ? <Icon name={head.icon} size={14} color={colors.muted} /> : null}
+        <StatusWords tone={wordsTone(head.tone)} textStyle={styles.headText} testID={head.testID}>
           {head.text}
-        </Text>
+        </StatusWords>
         {onReply !== undefined ? (
-          <Pressable
-            onPress={onReply}
-            accessibilityRole="button"
-            accessibilityLabel="Reply to this"
-            style={styles.reply}
-            testID={replyTestID}
-          >
+          <Pressable onPress={onReply} accessibilityRole="button" accessibilityLabel="Reply to this" style={styles.reply} testID={replyTestID}>
             <Svg width={ARROW_SIZE} height={ARROW_SIZE} viewBox="0 0 24 24" fill="none">
               <Path d="M9 14 4 9l5-5" stroke={ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
               <Path d="M4 9h10a6 6 0 0 1 6 6v4" stroke={ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
@@ -184,10 +180,7 @@ function BodyBox({ body }: { body: FaceBody }) {
       />
       <View
         pointerEvents="none"
-        style={[
-          styles.ring,
-          focused ? { borderWidth: 2, borderColor: colors.accent } : hovered ? { borderWidth: 1, borderColor: colors.line } : null,
-        ]}
+        style={[styles.ring, focused ? { borderWidth: 2, borderColor: colors.accent } : hovered ? { borderWidth: 1, borderColor: colors.line } : null]}
       />
     </Pressable>
   );
@@ -197,7 +190,6 @@ function BodyBox({ body }: { body: FaceBody }) {
 const BODY_PAD = 10;
 /** The least height of an editable body; past it the box grows to its words. */
 const MIN_BODY = 60;
-
 
 /** One button of a card's row: `primary` is the accent fill, `ghost` plain muted words with no line and no fill (the mock). */
 export function AskButton({
@@ -256,10 +248,9 @@ function toneInk(colors: Colors, tone: FaceTone): string {
   return colors.muted;
 }
 
-function toneWash(colors: Colors, tone: FaceTone): string {
-  if (tone === "warn") return colors.warnWash;
-  if (tone === "ok") return colors.okWash;
-  return colors.surface3;
+/** The head's state as status words: waiting is an amber underline, done a green one, the rest quiet. */
+function wordsTone(tone: FaceTone): StatusTone {
+  return tone === "warn" ? "waiting" : tone === "ok" ? "ok" : "quiet";
 }
 
 const makeStyles = (colors: Colors) =>
@@ -279,8 +270,10 @@ const makeStyles = (colors: Colors) =>
       gap: space.x2,
       paddingVertical: 9,
       paddingHorizontal: space.x3,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
     },
-    headText: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600" },
+    headText: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600", color: colors.text },
     reply: {
       marginLeft: "auto",
       width: REPLY_SIZE,

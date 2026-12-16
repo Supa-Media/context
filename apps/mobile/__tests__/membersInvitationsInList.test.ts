@@ -46,18 +46,14 @@ function mountSection(view: MembersView): HTMLElement {
 }
 
 const view = (invitations: MembersView["invitations"]): MembersView => ({
-  members: [
-    { userId: "u1", role: "owner", name: "Nora", email: "nora@example.com", joinedAt: 0, isMe: true },
-  ],
+  members: [{ userId: "u1", role: "owner", name: "Nora", email: "nora@example.com", joinedAt: 0, isMe: true }],
   invitations,
   loading: false,
   failure: null,
 });
 
 test("a sent invitation is a row in the people list, with no second heading", () => {
-  const host = render(
-    view([{ invitationId: "i1", invitee: "@tomi", role: "editor", expiresAt: Date.now() + 5 * 86_400_000 }]),
-  );
+  const host = render(view([{ invitationId: "i1", invitee: "@tomi", role: "editor", expiresAt: Date.now() + 5 * 86_400_000 }]));
   const text = host.textContent ?? "";
   expect(text).toContain("@tomi");
   expect(text).toContain("Invited to edit · expires in");
@@ -125,7 +121,7 @@ test("Remove in the menu only arms; the Confirm beside it removes", async () => 
   expect(calls).toEqual(["remove u2"]);
 });
 
-test("the invite form opens from + Invite, and Cancel invite withdraws", async () => {
+test("the invite form opens from Invite, and Cancel invite withdraws", async () => {
   const { view: v, calls } = withActions();
   const host = mountSection(v);
   expect(host.querySelector('[data-testid="members-invite-form"]')).toBeNull();
