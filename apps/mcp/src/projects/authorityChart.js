@@ -81,9 +81,11 @@ export async function publishChart({ client, reader, session, store, args, princ
   const binding = await authorityBinding(positions.filter((p) => ids.includes(p.id)));
   // A position is a stable address even if its title, holder or areas change.
   const now = Date.now();
-  const mailSeats = positions.map(({ id, kind, actor, path }) => {
-    const prior = previous?.record.mailSeats?.find(seat => seat.id === id && seat.kind === kind && seat.actor === actor);
-    return { id, kind, actor, path, since: prior?.since ?? now };
+  // A numbered seat keeps its slug as an alias, so mail indexed under the slug before numbering stays its own.
+  const mailSeats = positions.map(({ id, kind, actor, path, aliases }) => {
+    const prior = previous?.record.mailSeats?.find(seat =>
+      (seat.id === id || aliases?.includes(seat.id)) && seat.kind === kind && seat.actor === actor);
+    return { id, kind, actor, path, since: prior?.since ?? now, ...(aliases?.length ? { aliases } : {}) };
   });
   return saveRecord(client, "chart", args.expectedVersion, { binding, ids, links, authorizedHumans, rules: pinned, mailSeats });
 }

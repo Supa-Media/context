@@ -183,3 +183,22 @@ test("an unverified chart match cannot fall through to the wrong area", async ()
   assert.equal((await send(store,PRODUCT_MAIL,"role:product")).isError,undefined);
   assert.equal((await send(store,PRODUCT_MAIL,"role:unknown-seat")).isError,true);
 });
+
+test("role:cto and role:pos-17 reach one holder, and the line keeps the permanent ID", async () => {
+  for (const asked of ["role:cto", "role:pos-17"]) {
+    const { store, text } = await world();
+    store.mailPositionChart = async () => ({ version: 5, authorityStale: false, deliverySeat: { id: "pos-17" },
+      chart: { positions: [{ id: "pos-17", aliases: ["cto"], kind: "bot", actor: "quill" }] } });
+    const sent = await send(store, PRODUCT_MAIL, asked);
+    assert.equal(sent.isError, undefined, said(sent));
+    assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-17");
+  }
+});
+
+test("an alias two positions claim fails closed", async () => {
+  const { store } = await world();
+  const seat = (id) => ({ id, aliases: ["cto"], kind: "bot", actor: "quill" });
+  store.mailPositionChart = async () => ({ version: 5, authorityStale: false, deliverySeat: { id: "pos-17" },
+    chart: { positions: [seat("pos-17"), seat("pos-18")] } });
+  assert.equal((await send(store, PRODUCT_MAIL, "role:cto")).isError, true);
+});

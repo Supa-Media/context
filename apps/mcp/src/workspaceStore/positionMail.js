@@ -23,6 +23,9 @@ function chart(sql) {
     seats: JSON.parse(row?.record ?? "{}").mailSeats ?? [],
   };
 }
+// A seat answers to its permanent ID and to the slug it had before numbering.
+const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
+const namesOf = (seat) => [seat.id, ...(seat.aliases ?? [])];
 function owner(bots, seat) {
   if (seat?.kind !== "bot" || !seat.actor) return null;
   const card = bots?.cardOfMail(seat.actor);
@@ -48,9 +51,9 @@ export function indexPositionLine(sql, bots, noteId, line) {
   const { seats } = chart(sql);
   const at = Date.parse(line.at);
   const silent = ["close", "ack", "topic"].includes(line.mailKind);
-  const addressed = position && seats.find((s) => s.id === position);
+  const addressed = position && seatOf(seats, position);
   for (const row of entries) {
-    const seat = seats.find((s) => s.id === row.position);
+    const seat = seatOf(seats, row.position);
     if (row.at >= at || !visible(row, seat, bots)) continue;
     if (
       line.mailKind === "close" ||
@@ -68,12 +71,12 @@ export function indexPositionLine(sql, bots, noteId, line) {
   if (!addressed || silent) return null;
   const principal = owner(bots, addressed);
   if (addressed.kind === "bot" && addressed.actor && !principal) return null;
-  const existing = entries.find((r) => r.position === position);
+  const existing = entries.find((r) => namesOf(addressed).includes(r.position));
   if (existing && (existing.at >= at || !visible(existing, addressed, bots)))
     return null;
   sql.exec(
     "INSERT INTO ws_position_mail(position,note_id,thread,principal,sender,at,pending) VALUES (?,?,?,?,?,?,1) ON CONFLICT(position,note_id,thread) DO UPDATE SET sender=excluded.sender,at=excluded.at,pending=1,principal=COALESCE(ws_position_mail.principal,excluded.principal)",
-    position,
+    existing?.position ?? addressed.id,
     noteId,
     line.thread,
     principal,
@@ -102,11 +105,8 @@ export function positionAsks(sql, bots, sees, name) {
       continue;
     const principal = owner(bots, seat);
     if (!principal) continue;
-    for (const row of all(
-      sql.exec(
-        "SELECT * FROM ws_position_mail WHERE pending=1 AND position=?",
-        seat.id,
-      ),
+    for (const row of namesOf(seat).flatMap((id) =>
+      all(sql.exec("SELECT * FROM ws_position_mail WHERE pending=1 AND position=?", id)),
     )) {
       if (row.principal && row.principal !== principal) continue;
       out.push({
@@ -132,7 +132,7 @@ export function positionHistory(
   const { sql, rows } = store;
   preparePositions(sql);
   const current = chart(sql);
-  const seat = current.seats.find((s) => s.id === position);
+  const seat = seatOf(current.seats, position);
   if (
     !seat?.actor ||
     !seat.path ||
@@ -143,12 +143,11 @@ export function positionHistory(
   )
     return { served: false };
   const threads = [];
-  for (const row of all(
-    sql.exec(
-      "SELECT * FROM ws_position_mail WHERE position=? ORDER BY at DESC,note_id,thread",
-      position,
-    ),
-  )) {
+  const order = (a, b) => b.at - a.at || a.note_id.localeCompare(b.note_id) || a.thread.localeCompare(b.thread);
+  const mailRows = namesOf(seat)
+    .flatMap((id) => all(sql.exec("SELECT * FROM ws_position_mail WHERE position=?", id)))
+    .sort(order);
+  for (const row of mailRows) {
     if (!visible(row, seat, store.areaRoutines?.bots)) continue;
     const path = rows.byNoteId(row.note_id)?.path;
     if (!path || !sees(path)) continue;

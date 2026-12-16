@@ -25,7 +25,9 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
     };
     try {
       const view = await store.mailPositionChart(role);
-      const seats = view.chart?.positions.filter((p) => p.id === role) ?? [];
+      // `role:cto` and `role:pos-17` name one seat; the address kept is the permanent ID.
+      const byId = view.chart?.positions.filter((p) => p.id === role) ?? [];
+      const seats = byId.length ? byId : (view.chart?.positions.filter((p) => p.aliases?.includes(role)) ?? []);
       if (seats.length) {
         if (
           view.authorityStale !== false ||
@@ -35,12 +37,12 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
         )
           return unavailable;
         const [seat] = seats;
-        if (seats.length !== 1 || view.deliverySeat?.id !== role)
+        if (seats.length !== 1 || view.deliverySeat?.id !== seat.id)
           return unavailable;
-        const address = "role:" + role;
+        const address = "role:" + seat.id;
         if (!seat.actor || seat.kind === "human")
           return {
-            role,
+            role: seat.id,
             position: true,
             mail: address,
             holder: seat.actor ? "human holder" : "vacant",
@@ -48,7 +50,7 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
         const card = await botCardOf(store, seat.actor, { byMail: true });
         if (!card || card.ambiguous || card.taken || card.mail !== seat.actor)
           return unavailable;
-        return { role, position: true, holder: seat.actor, mail: address };
+        return { role: seat.id, position: true, holder: seat.actor, mail: address };
       }
       if (view.authorityStale || view.issues?.length) return unavailable;
     } catch {
