@@ -110,5 +110,7 @@ export function pairNoteText([a, b], merged, { from = [], on = null } = {}) {
 
 /** What an old half says once its mail moved: where it went, so a reader or a link still finds it. */
 export function pointerText(title, pairPath, on) {
-  return `# ${title}\n\nThis conversation moved to [[${pairPath}]] on ${on}: mail between two bots is one note now. Write there, or write here and it lands there.\n`;
+  // The empty block is what empties the half: a save that leaves a note's mail block out is given it back
+  // (`mail.cjs` `keepMailBlock`), so a pointer with no block kept every line (the first live run, 2026-12-16).
+  return `# ${title}\n\nThis conversation moved to [[${pairPath}]] on ${on}: mail between two bots is one note now. Write there, or write here and it lands there.\n\n\`\`\`mail\n\`\`\`\n`;
 }
