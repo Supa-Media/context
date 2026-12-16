@@ -34,6 +34,7 @@ import { membersOf } from "./mailRedeliver.js";
 import { botInbox } from "./botInbox.js";
 import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
+import { cutOverOf } from "./cutOver.js";
 import { botHandover } from "./botHandover.js";
 
 const { cardMailName } = botFolders;
@@ -141,7 +142,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now });
+  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });

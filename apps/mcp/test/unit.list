@@ -610,6 +610,7 @@ test/approvalQuorum.test.mjs
 test/positionGraph.test.mjs
 test/assistantPowers.test.mjs
 test/positionIds.test.mjs
+test/assistantSeat.test.mjs
 test/decisionPatch.test.mjs
 test/decisionRoute.test.mjs
 test/decisionSigner.test.mjs

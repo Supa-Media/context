@@ -31,7 +31,7 @@ const isBot = (properties) => (typeof properties?.bot === "string" && properties
  *
  * @param {{rows: any, facts: any, areasRoot: () => string | null, seats?: () => string | undefined, now?: () => number}} deps
  */
-export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, now = Date.now }) {
+export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, cutOver = () => null, now = Date.now }) {
   let memo = null;
 
   function cards() {
@@ -78,6 +78,10 @@ export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, 
      * (`principals.js`), and only while the seat is on. Null otherwise. One seat per person (SUPA-194).
      */
     seatOf(handle) {
+      // A person whose mail power names an assistant in the published chart is cut over: that assistant is the seat,
+      // and their delegate lines are no longer read (`projects/assistantSeat.js`).
+      const assistant = cutOver(handle, directory);
+      if (assistant) return assistant;
       if (!seatOn(seats(), handle)) return null;
       return delegateOfPrincipal({ bots: directory, facts, areasRoot }, handle);
     },
