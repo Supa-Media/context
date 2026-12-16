@@ -269,7 +269,7 @@ export function noteWriteToolDefinitions() {
               escalation: {
                 type: "string",
                 description:
-                  "send, from a bot: why this line must go past your manager (policies/company/mail.md). A bot mails its manager, anyone below, peers and other orgs freely; a position above its manager only as an escalation with this reason, and its manager gets a copy.",
+                  "send, from a bot: why this line must go past your manager (organization/policies/company/mail.md). A bot mails its manager, anyone below, peers and other orgs freely; a position above its manager only as an escalation with this reason, and its manager gets a copy.",
               },
               reply_to: {
                 type: "string",

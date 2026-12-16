@@ -621,6 +621,7 @@ test/decisionPatch.test.mjs
 test/decisionRoute.test.mjs
 test/decisionSigner.test.mjs
 test/decisionPolicy.test.mjs
+test/policyPaths.test.mjs
 test/authorityAction.test.mjs
 test/authorityIntegration.test.mjs
 test/decisionLedger.test.mjs

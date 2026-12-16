@@ -87,7 +87,7 @@ function fixture(waiting = "Finance") {
   let writes = 0;
   let lifecycleReads = 0;
   let afterLifecycleRead;
-  const policyPath = "policies/product/launch.md";
+  const policyPath = "organization/policies/product/launch.md";
   const policyKey = "notes/policy.md";
   let policyVisible = true;
   client.state = async () => ({ home: "object" });

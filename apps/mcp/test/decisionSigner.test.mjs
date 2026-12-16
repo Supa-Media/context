@@ -100,7 +100,7 @@ test("missing authority, object refusal, and workspace mismatches fail closed", 
 
 test("an authenticated vote uses the pinned workspace policy and never counts one grant twice", async () => {
   const { prepareDecision } = await import("../src/projects/prepareDecision.js");
-  const path = "policies/product/release.md";
+  const path = "organization/policies/product/release.md";
   const policyRevision = JSON.stringify([path, "v1"]);
   const proposal = {
     ...scope,
