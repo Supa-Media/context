@@ -121,6 +121,7 @@ import { useFolderTasks } from "./tasks/useFolderTasks";
 import { planNewTask } from "./tasks/taskWrites";
 import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type BoardLoop } from "./projects/boardHead";
 import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
+import { SideScroll } from "../../../design/components/SideScroll";
 import { Button } from "../../../design/components/Button";
 
 export type { FolderPageHost } from "./useFolderPage";
@@ -681,7 +682,8 @@ export function FolderPage({
           />
         )}
         {drawsRedesign && boardLike ? (
-          <View style={styles.loops} testID="projects-loops">
+          // One row that scrolls sideways on a phone instead of wrapping "Done" onto a line of its own (the UI/UX guide, call 4 A).
+          <SideScroll style={styles.loopsScroll} contentContainerStyle={styles.loops} room={0} testID="projects-loops">
             {BOARD_LOOPS.map(({ loop: each, label }) => (
               <LoopChoice
                 key={each}
@@ -692,7 +694,7 @@ export function FolderPage({
                 testID={`projects-loop-${each}`}
               />
             ))}
-          </View>
+          </SideScroll>
         ) : null}
         {isProject || ranked ? null : rule}
       </FolderHead>
@@ -839,7 +841,8 @@ export function FolderPage({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     contents: { marginTop: space.x3 },
-    loops: { flexDirection: "row", flexWrap: "wrap", gap: space.x3, marginTop: space.x2 },
+    loopsScroll: { flexGrow: 0, marginTop: space.x2 },
+    loops: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     addBar: { flexDirection: "row", justifyContent: "flex-end", marginBottom: space.x2 },
     // Wider than the column it sits in, and centred on it, so it overflows both sides alike.
     wide: { alignSelf: "center" },

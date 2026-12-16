@@ -88,6 +88,15 @@ describe("the Projects Board's head with the redesign on", () => {
     expect(all("projects-new-project")).toHaveLength(0);
   });
 
+  test("the loops are one row that scrolls sideways, never wrapping (the UI/UX guide, call 4 A)", async () => {
+    await mount(page([], { files: [], toasts: [] }));
+    await press(one("folder-view-board"));
+    const row = one("projects-loops") as HTMLElement;
+    expect(getComputedStyle(row).overflowX).toMatch(/auto|scroll/);
+    const words = row.firstElementChild as HTMLElement;
+    expect(getComputedStyle(words).flexWrap).not.toBe("wrap");
+  });
+
   test("the four loop words render, with Everything picked by default", async () => {
     await mount(page([], { files: [], toasts: [] }));
     await press(one("folder-view-board"));
