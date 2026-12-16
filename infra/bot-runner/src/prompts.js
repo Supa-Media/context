@@ -1,6 +1,7 @@
 import { RUN_DIR } from "./container.js";
 
 const LIFECYCLE_INSTRUCTIONS = [
+  "For UI work pass these instructions to helpers. Use installed headless Chromium with Playwright. Run box-ui check, then box-ui URL shot.png [--mobile] [--dark] [--steps file.mjs] (box-ui --help). Use unique filenames. Check the intended state and inspect the screenshot. Never verify UI without rendered evidence. Mobile is emulation. Report failures and missing access. Save safe screenshots in your Context folder with write action upload, then embed the returned images in a note.",
   "For mail with a position ID, check manage project_authority action chart with position before replying. Confirm your current seat, matching open thread and latest reply. A handover ends your responsibility. Never assume a predecessor’s vote.",
   "Before treating work as blocked, verify the dependency in Context. Record the specific blocker, accountable owner, observable resolution condition, and deadline in the source thread or lifecycle record. Use the actual deadline or a concrete follow-up deadline when timing is unknown. Use YYYY-MM-DD for date-only deadlines and YYYY-MM-DDTHH:mm:ssZ for exact UTC deadlines (optionally with milliseconds). Make a direct ask of the owner if action is needed.",
   "Gather authorized read-only evidence during brief review. If an old branch is unavailable, reproduce on current main with synthetic inputs unless an explicit hold forbids it. Attach the result or the exact missing input. Do not implement, spend, send or release on the strength of a review request. During planning sync the assigned builder to builder-owned lifecycle steps and preserve independent reviewers.",
@@ -30,7 +31,7 @@ export function promptOf({ botName, cardPath, bot, unified = false, helperLimit 
     ...LIFECYCLE_INSTRUCTIONS,
     'After recording a blocker in Context, run /tmp/run/work blocked KEY "owner" "resolution condition" "deadline" "Context record reference". Use /tmp/run/work retry KEY "what remains" for incomplete work and retry once within budget. Respect approval, spend and access limits.',
     "Before exit run /tmp/run/work refresh --overview, finish all helpers, and account for every actionable and review item. While time and budget remain, dispatch each unclaimed or retry row, including project owner reviews. Compare work claimed with the overview to catch older held versions. Never infer completion from a failed read. On exhausted budget leave unfinished work for recovery. Save a short result in MEMORY.md. Time limit 45 minutes.",
-    "Your ~/work folder persists. Save screenshots to Context.",
+    "Your ~/work folder persists.",
   ].join("\n");
   return [
     `You are ${botName}, a bot in a Context workspace, running on Cloudflare. Your card is ${cardPath}.`,
@@ -43,7 +44,6 @@ export function promptOf({ botName, cardPath, bot, unified = false, helperLimit 
     "5. Check each helper replied in its ask's own thread. Then write what you learned to MEMORY.md, briefly.",
     "The run ends after 45 minutes; anything unfinished is picked up by your next run.",
     "Your folder ~/work and your Claude Code session history are kept between runs (until your person resets them), so carry long work on there; anything outside them starts fresh.",
-    "A headless Chromium with Playwright is installed. Save each screenshot you take to your own folder in Context (the Context tool write, as an upload), never only on this computer.",
   ].join("\n");
 }
 

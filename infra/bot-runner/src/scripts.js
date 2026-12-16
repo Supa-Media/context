@@ -16,6 +16,7 @@ import { CLOUDFLARE_CA } from "./egressPlan.js";
 const { repoOf, validVariableKey } = botEnvironment;
 
 import { codexFailure } from "./codexFailure.js";
+import { BOX_UI } from "./browser.js";
 import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { harnessOf } from "./harnesses.js";
 export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
@@ -199,7 +200,14 @@ export function runCommand(harness = "claude-code") {
     `  touch ${RUN_DIR}/preparing`,
     PREPARE.split("\n").map((line) => `  ${line}`).join("\n"),
     // Resolve the setup user's bin before Antigravity changes HOME. Keep image tools first.
-    '  export PATH="$PATH:$HOME/.local/bin"',
+    `  mkdir -p ${RUN_DIR}/bin`,
+    `  cat > ${RUN_DIR}/bin/box-ui <<'BOX_UI'`,
+    BOX_UI,
+    "BOX_UI",
+    `  chmod +x ${RUN_DIR}/bin/box-ui`,
+    `  export PATH="$PATH:${RUN_DIR}/bin:$HOME/.local/bin"`,
+    // A failed browser must be visible to the bot without stopping unrelated work.
+    `  timeout 15 ${RUN_DIR}/bin/box-ui check >/dev/null 2>&1 || printf '\\nBrowser preflight failed. Retry box-ui check before UI work.\\n' >> ${RUN_DIR}/prompt.txt`,
     harnessOf(harness).command(RUN_SECONDS),
     "  code=$?",
     `  echo $code > ${RUN_DIR}/model-exit`,

@@ -28,13 +28,14 @@ const leafOf = (bytes) => `upload-${sha(bytes)}.png`;
 
 /** The ticket and URL out of an answer's curl line, the way an agent would run it. */
 function commandIn(answer) {
-  const match = text(answer).match(/Authorization: Bearer ([^']+)' --data-binary @'[^']+' (\S+)/);
+  const match = text(answer).match(/-H 'X-Upload-Ticket: ([^']+)' --data-binary @'[^']+' (\S+)/);
   return match ? { ticket: match[1], url: match[2] } : null;
 }
 
-async function put(url, ticket, body) {
+/** The PUT the printed command makes: the ticket in its own header. `headers` replaces that, to send it another way. */
+async function put(url, ticket, body, headers = ticket ? { "X-Upload-Ticket": ticket } : {}) {
   const response = await worker.fetch(
-    new Request(url, { method: "PUT", headers: ticket ? { Authorization: `Bearer ${ticket}` } : {}, body }),
+    new Request(url, { method: "PUT", headers, body }),
     env,
     { waitUntil() {} },
   );
@@ -76,6 +77,45 @@ export async function runImageUploadLinkChecks() {
     "write_note embeds an uploaded picture by its sha256",
     !written?.isError && body?.includes(`![[${leafOf(PNG)}|320]]`) && !body?.includes("shot.png"),
   );
+
+  // -- a bot box's egress puts the bot's own MCP token in Authorization:
+  // the ticket in X-Upload-Ticket still stores the file, whatever Authorization holds.
+  const swapped = new Uint8Array([...PNG, 0x31]);
+  const swappedCommand = commandIn(await linkFor("priv-token", swapped));
+  const throughEgress = await put(swappedCommand.url, swappedCommand.ticket, swapped, {
+    "X-Upload-Ticket": swappedCommand.ticket,
+    Authorization: "Bearer priv-token",
+  });
+  check(
+    "a fresh ticket in X-Upload-Ticket stores the file while Authorization holds another token",
+    throughEgress.status === 201 && (await stored(leafOf(swapped))) !== null,
+  );
+  const legacy = new Uint8Array([...PNG, 0x32]);
+  const legacyCommand = commandIn(await linkFor("priv-token", legacy));
+  const asBearer = await put(legacyCommand.url, legacyCommand.ticket, legacy, { Authorization: `Bearer ${legacyCommand.ticket}` });
+  check("a command printed before the header change, ticket as Authorization: Bearer, still stores", asBearer.status === 201);
+  const shadowed = new Uint8Array([...PNG, 0x33]);
+  const shadowedCommand = commandIn(await linkFor("priv-token", shadowed));
+  const badOwn = await put(shadowedCommand.url, shadowedCommand.ticket, shadowed, {
+    "X-Upload-Ticket": "not a ticket",
+    Authorization: `Bearer ${shadowedCommand.ticket}`,
+  });
+  check(
+    "a malformed X-Upload-Ticket is refused, even with a good ticket in Authorization, and spends nothing",
+    badOwn.status === 401 && controlPlane.gatewayJobs.get(shadowedCommand.ticket)?.status === "queued",
+  );
+  const onlyMcpToken = await put(shadowedCommand.url, null, shadowed, { Authorization: "Bearer priv-token" });
+  // The stub MCP token is too short to pass the ticket shape check, so it is refused before the control plane is asked.
+  check(
+    "an MCP token where the ticket belongs stores nothing and spends nothing",
+    onlyMcpToken.status === 401 && (await stored(leafOf(shadowed))) === null && controlPlane.gatewayJobs.get(shadowedCommand.ticket)?.status === "queued",
+  );
+  const expired = new Uint8Array([...PNG, 0x34]);
+  const expiredCommand = commandIn(await linkFor("priv-token", expired));
+  // Expiry is the control plane's to judge; the stub stands in by no longer opening the job, as it does a spent one.
+  controlPlane.gatewayJobs.get(expiredCommand.ticket).status = "expired";
+  const late = await put(expiredCommand.url, expiredCommand.ticket, expired);
+  check("an expired ticket in X-Upload-Ticket stores nothing", late.status === 403 && (await stored(leafOf(expired))) === null);
 
   // -- other bytes: refused, and the ticket survives for the right ones
   const second = commandIn(await linkFor("priv-token", OTHER_PNG));

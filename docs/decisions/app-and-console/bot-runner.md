@@ -174,7 +174,13 @@ Approved by Dev and Seyi on 2026-12-12 (10:55 AM ET, the environments brief, pie
   shows `workspace: {kept, at}`, never the handle or the image.
 - **A browser.** The image has headless Chromium with Playwright (pinned, browsers in `/opt/pw-browsers`,
   `PLAYWRIGHT_BROWSERS_PATH`), so a bot can screenshot the app it serves on localhost, which Browser Rendering can't
-  reach. The prompt tells it so, and to save screenshots to its own folder in Context.
+  reach. The runner writes `box-ui` into the run's temporary bin directory. This keeps the command
+  available on restored snapshots and avoids picking up a checkout's incompatible Playwright. Every active run
+  tries a local render, click and screenshot before starting the model. Failure warns the bot and leaves other work
+  available. Run `box-ui http://127.0.0.1:3000 shot.png --mobile --dark --steps check.mjs` with a trusted module
+  exporting `default async function check(page)` to exercise a flow. Omit the flags for desktop light mode.
+  The browser closes after each check. A successful capture still needs inspection before UI verification.
+  See `infra/bot-runner/test/browser.test.mjs` for the real Chromium test and harness coverage.
 - **Deploying it.** The scheduling policy can't change on an existing container application, so the runner is a new
   class, `BotRunnerKept` (migration `v2`), on a new application with a named image, `instance` given at `start()`
   (`standard-1`) and no `max_instances` (not supported there; running instances count toward the account's limits).
