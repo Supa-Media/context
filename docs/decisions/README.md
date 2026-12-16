@@ -112,6 +112,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - One connection reaches every context its person belongs to
 - One context is pinned for everybody, and the pin is reach rather than membership
 - [A routing suggestion is a dry-run, never permission](./identity-and-access/routing-suggestions.md)
+- [An Executive assistant acts for a person only under a named power](./identity-and-access/assistant-powers.md)
 - A grant is one person's tooling, and the refusal follows the listing
 - An invitation is addressed to a string, and its token is stored in the clear
 - An invitation is delivered, and the delivery is scheduled rather than sent
@@ -131,6 +132,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Signing out ends a token at once: the session is checked on every call](./identity-and-access/session-checked-every-call.md)
 - [Who may reach what lives in the objects, one copy](./identity-and-access/access-in-objects.md)
 - [A workspace has one owner, plus co-owners](./identity-and-access/co-owners.md)
+- [A former position holder keeps nothing the position gave](./identity-and-access/former-position-holders.md)
 - [The staff console takes a second factor: an authenticator code per session](./identity-and-access/staff-second-factor.md)
 - [Dev sign-in on previews and staging: Cloudflare Access, then a persona code](./identity-and-access/dev-sign-in.md)
 

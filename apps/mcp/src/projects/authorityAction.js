@@ -12,8 +12,11 @@ import { parsePolicy } from "./approvalPolicy.js";
 import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
+import { positionByIdOrAlias } from "./positionIds.js";
 
-function publishedSeat(stored, files, id) {
+function publishedSeat(stored, files, asked) {
+  // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat.
+  const id = positionByIdOrAlias(files.positions, asked)?.id ?? asked;
   const pinned = stored?.record.mailSeats?.find(p => p.id === id);
   return pinned && files.positions.some(p => p.id === id && p.kind === pinned.kind &&
     p.actor === pinned.actor && p.path === pinned.path) ? pinned : null;

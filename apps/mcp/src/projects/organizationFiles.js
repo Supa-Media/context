@@ -7,6 +7,8 @@ import { readNoteForGateway } from "../tools/dispatch.js";
 import { factJobs } from "../tree/facts.js";
 import { servedListingStore } from "../tree/served.js";
 import { organizationPermissions } from "./organizationPermission.js";
+import { orgCoreOn } from "./orgCore.js";
+import { canonicalPositionIds, positionNumber } from "./positionIds.js";
 
 const positionsRoot = "organization/positions";
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -45,6 +47,7 @@ function removeCycles(positions) {
 
 /** Project readable notes for display. Authority continues to come from the published chart. */
 export async function organizationFiles({ store, session }) {
+  const numbered = orgCoreOn(store?.env, session?.workspaceSlug);
   const empty = { positions: [], issues: [], canCreate: false };
   if (!hasScope(session, SCOPE_READ)) return empty;
   const privacy = await loadPrivacyState(store);
@@ -66,7 +69,14 @@ export async function organizationFiles({ store, session }) {
     if (!note) return null;
     const { properties: props, etag } = note;
     const [, filename] = positionPath.exec(path);
-    const id = Object.hasOwn(props, "id") ? field(props.id) : filename;
+    const named = Object.hasOwn(props, "id") ? field(props.id) : filename;
+    // Under CONTEXT_ORG_CORE a numbered position's permanent ID is its `pos:` (pos-N); its slug stays an alias.
+    const pos = numbered && Object.hasOwn(props, "pos") ? positionNumber(props.pos) : undefined;
+    if (pos === null) {
+      issues.add("A position note has an invalid pos number.");
+      return null;
+    }
+    const id = pos ?? named;
     const title = field(props.title) ?? id;
     const actor = field(props.actor);
     const parent = field(props.reports_to);
@@ -77,7 +87,11 @@ export async function organizationFiles({ store, session }) {
       issues.add("A position note has invalid properties.");
       return null;
     }
-    return { id, title, kind: props.kind, actor, parent, areas: [], metrics: [], path, etag, noteWritable: permissions.noteWritable(note.opened) };
+    return {
+      id, title, kind: props.kind, actor, parent, areas: [], metrics: [], path, etag,
+      noteWritable: permissions.noteWritable(note.opened),
+      ...(pos ? { aliases: [named] } : {}),
+    };
   });
   for (const position of candidates.filter(Boolean)) {
     if (positions.has(position.id)) duplicates.add(position.id);
@@ -85,6 +99,10 @@ export async function organizationFiles({ store, session }) {
   }
   if (duplicates.size) issues.add("Position notes use duplicate IDs.");
   for (const id of duplicates) positions.delete(id);
+  // `reports_to` and an area's `position:` may name either form; both resolve to the permanent ID.
+  const canonical = canonicalPositionIds([...positions.values()]);
+  if (canonical.collisions) issues.add("Position IDs and aliases collide.");
+  for (const position of positions.values()) position.parent = canonical.of(position.parent);
   if (removeCycles(positions)) issues.add("Position notes contain a reporting cycle.");
   for (const position of positions.values()) {
     if (!positions.has(position.parent)) position.parent = null;
@@ -97,8 +115,9 @@ export async function organizationFiles({ store, session }) {
   const areas = await mapInBatches(areaNotes, 8, async ({ key: path }) => {
     const note = await open(store, scope, path);
     const props = note?.properties;
-    if (!props || !positions.has(props.position)) return null;
-    return { id: props.position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.metrics };
+    const id = canonical.of(props?.position);
+    if (!props || !positions.has(id)) return null;
+    return { id, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.metrics };
   });
   for (const area of areas.filter(Boolean)) {
     const position = positions.get(area.id);

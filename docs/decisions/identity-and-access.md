@@ -46,6 +46,10 @@ Moved to [One context is pinned for everybody, and the pin is reach rather than 
 
 See [A routing suggestion is a dry-run, never permission](./identity-and-access/routing-suggestions.md).
 
+### An Executive assistant acts for a person only under a named power
+
+See [An Executive assistant acts for a person only under a named power](./identity-and-access/assistant-powers.md).
+
 ### A grant is one person's tooling, and the refusal follows the listing
 
 Moved to [A grant is one person's tooling, and the refusal follows the listing](./identity-and-access/invitations-and-signin.md#a-grant-is-one-persons-tooling-and-the-refusal-follows-the-listing).
