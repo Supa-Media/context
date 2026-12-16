@@ -35,6 +35,19 @@ const AREAS: [string, Record<string, unknown>][] = [
   ["operations", { owner: "Grok Bot" }],
   ["design", { owner: "Juno" }],
   ["devops", { owner: "Ledger" }],
+  // A busy workspace's long list, so the page fills a window (fake names only).
+  ["research", { owner: "@ada", delegate: "Scout" }],
+  ["support", { owner: "relay" }],
+  ["marketing", { owner: "@lin", delegate: "Quill" }],
+  ["partnerships", { owner: "@ada" }],
+  ["hiring", { owner: "@lin", delegate: "sage" }],
+  ["legal", { owner: "Grok Bot", delegate: "Ledger" }],
+  ["brand", { owner: "Muse" }],
+  ["content", { owner: "Pixel", delegate: "Quill" }],
+  ["events", { owner: "@lin" }],
+  ["security", { owner: "Atlas", delegate: "Ledger" }],
+  ["data", { owner: "@ada", delegate: "Atlas" }],
+  ["community", { owner: "Socials" }],
 ];
 
 const NOTES: ListNote[] = [
