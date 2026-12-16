@@ -94,9 +94,9 @@ function heldText(store, key) {
 }
 
 /** A note directly in a mail folder: agent mail (`tools/notes/mailThread.js` `AGENT_MAIL_NOTE`). */
-// A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is agent mail too.
+// A position conversation (`inbox/mail/direct/pos-A--pos-B.md`, SUPA-234) is agent mail too.
 // A project's own `mail.md` too (`packages/shared/src/projectMail.cjs`).
-const AGENT_MAIL_NOTE = { test: (path) => /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/.test(path) || projectMail.isProjectMailNote(path) };
+const AGENT_MAIL_NOTE = { test: (path) => /(^|\/)mail\/[^/]+$|^inbox\/mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/.test(path) || projectMail.isProjectMailNote(path) };
 
 /**
  * The ledger's tally, kept to live notes this reader may see directly in one of `prefixes` (any mail folder when

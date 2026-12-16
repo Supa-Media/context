@@ -53,8 +53,8 @@ export function byThread(lines, events, now = Date.now()) {
 export const THREADS_ENFORCED = true;
 
 const { isProjectMailNote } = projectMail;
-/** A note directly in a `mail/` folder, or a position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234). */
-const FOLDER_OR_DIRECT = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
+/** A note directly in a `mail/` folder, or a position conversation (`inbox/mail/direct/pos-A--pos-B.md`, SUPA-234). */
+const FOLDER_OR_DIRECT = /(^|\/)mail\/[^/]+$|^inbox\/mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
 /**
  * Agent mail, where threads are required and every agent line says what it used: a note directly in a `mail/` folder,
  * a position conversation, or a project's own `mail.md` (`packages/shared/src/projectMail.cjs`). Kept as `{test}` so

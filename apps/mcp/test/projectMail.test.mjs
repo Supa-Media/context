@@ -85,7 +85,7 @@ test("the shape: a project folder's mail.md is agent mail, anywhere projects sit
   for (const test of [AGENT_MAIL_NOTE.test, isAgentMailNote]) {
     assert.equal(test(MAIL), true);
     assert.equal(test("areas/devops/mail/ben.md"), true, "mail folders still count");
-    assert.equal(test("mail/direct/pos-1--pos-2.md") || test === isAgentMailNote, true);
+    assert.equal(test("inbox/mail/direct/pos-1--pos-2.md") || test === isAgentMailNote, true);
     assert.equal(test("projects/launch/about.md"), false);
   }
 });

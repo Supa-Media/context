@@ -10,7 +10,7 @@
  * - the assistant powers it holds and for which person's positions, checked the way mail and memory check them
  *   (`assistantsWithPower`), so a lapsed or revoked link is never listed;
  * - the mail rules: the org's mail policy note when there is one (front matter `policy: mail_reach`), position mail in
- *   `mail/direct`, answering by reference, and where a person's mail goes;
+ *   `inbox/mail/direct`, answering by reference, and where a person's mail goes;
  * - where lessons go: the position's folder, never the bot's own;
  * - with `since` (the caller's previous check-in), what changed in the chart since then.
  *
@@ -47,7 +47,7 @@ export const POWER_MEANINGS = Object.freeze({
 
 /** How a line in mail is sent, in the calls the tools take today. */
 export const ORG_MAIL_LINES = Object.freeze([
-  'Position to position: write { action: "mail", path: "mail/direct", args: { to: "role:<pos-N or slug>", kind: "ask", text, topic } }, adding position: "<the pos-N you write as>" when you hold several. It lands in the one conversation between the two positions, mail/direct/pos-A--pos-B.md. Only kind "ask" is owed; anything else is an FYI.',
+  'Position to position: write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<pos-N or slug>", kind: "ask", text, topic } }, adding position: "<the pos-N you write as>" when you hold several. It lands in the one conversation between the two positions, inbox/mail/direct/pos-A--pos-B.md. Only kind "ask" is owed; anything else is an FYI.',
   'Answer an ask by the reference your check-in shows: args: { reply_to: "r_…", text }. It goes into that ask\'s own thread wherever it is and settles that ask alone. "On it" or "PR opened: <link>" is the same with kind: "ack": it shows you working on it and settles nothing.',
   'Mail about a project goes in its own mail.md (projects/<slug>/mail.md, nested project folders too): write { action: "mail", args: { to: "project:<id>", text, topic } }, with no path, writes there, addressed to the project\'s owner position (owner_position:, else owner:). A fresh line there that names nobody goes to the owner; name a reader, role:<pos-N> or everyone to send it elsewhere.',
   "Mail to a person's position (role:<id>) goes to the assistant the chart gives their mail power; with none, to the nearest manager's assistant. Mail to a vacant position goes to its manager.",

@@ -201,7 +201,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
 
   function check(noteId, onlyFresh) {
     const row = rows.byNoteId(noteId);
-    // A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is read as mail with no area of its own.
+    // A position conversation (`inbox/mail/direct/pos-A--pos-B.md`, SUPA-234) is read as mail with no area of its own.
     const area = areaOfMailNote(row?.path) ?? (isConversation(row?.path) ? DIRECT_FOLDER : null);
     if (area === null) {
       if (typeof row?.path === "string" && row.path.includes("/routines/")) checkRoutine(noteId, row.path);

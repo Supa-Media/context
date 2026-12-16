@@ -277,7 +277,7 @@ export function noteWriteToolDefinitions() {
               position: {
                 type: "string",
                 description:
-                  "send, position mail: the position you write as (pos-N or its slug), needed only when your bot works several. With path \"mail/direct\" and to \"role:<position>\", the line goes to the one conversation between the two positions (mail/direct/pos-A--pos-B.md). Only kind \"ask\" is owed there; a line that names no reference settles nothing and lists the open asks you may have meant.",
+                  "send, position mail: the position you write as (pos-N or its slug), needed only when your bot works several. With path \"inbox/mail/direct\" and to \"role:<position>\", the line goes to the one conversation between the two positions (inbox/mail/direct/pos-A--pos-B.md). Only kind \"ask\" is owed there; a line that names no reference settles nothing and lists the open asks you may have meant.",
               },
               read_only: {
                 type: "boolean",
