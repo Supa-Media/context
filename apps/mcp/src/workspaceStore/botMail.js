@@ -174,6 +174,11 @@ export function cardFolderBot(area, propsJson) {
 import {preparePositions, indexPositionLine} from "./positionMail.js";
 import { takePersonLine } from "./personLines.js";
 import { DIRECT_FOLDER, isConversation } from "./positionConversations.js";
+import { isBotPair } from "../mail/botPairs.js";
+import { obligations } from "./obligations.js";
+
+/** A direct conversation: two positions (SUPA-234) or two bots (`mail/botPairs.js`), mail with no area of its own. */
+const isDirect = (path) => isConversation(path) || isBotPair(path);
 export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => false, routines = null, seats = () => undefined, orgCore = () => false, findAreasRoot = () => routines?.areasRoot?.() ?? null, defer = (work) => queueMicrotask(work), now = Date.now }) {
   preparePositions(sql);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -201,8 +206,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
 
   function check(noteId, onlyFresh) {
     const row = rows.byNoteId(noteId);
-    // A position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234) is read as mail with no area of its own.
-    const area = areaOfMailNote(row?.path) ?? (isConversation(row?.path) ? DIRECT_FOLDER : null);
+    // A direct conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234, or `mail/direct/bot-a--bot-b.md`) is read as mail
+    // with no area of its own.
+    const area = areaOfMailNote(row?.path) ?? (isDirect(row?.path) ? DIRECT_FOLDER : null);
     if (area === null) {
       if (typeof row?.path === "string" && row.path.includes("/routines/")) checkRoutine(noteId, row.path);
       if (typeof row?.path === "string") until.changed(row.path);
@@ -297,7 +303,14 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     if (SILENT_KINDS.includes(line.mailKind)) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
     // bot's own folder is mail to that bot, not a seat: only its correspondents' seats are kept there.
-    if (folderBot === null || writer !== bot) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
+    // Mail between two bots is the bots' own, never a seat's: it reaches the bot it names, whoever holds what.
+    const pair = isBotPair(row.path);
+    if (!pair && (folderBot === null || writer !== bot)) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
+    // An ask from one bot to the other is owed by that bot until it answers in the thread, or the thread is closed
+    // (`obligations.js`: every line's receipt is written in `indexPositionLine` above), so it shows in the Owed view.
+    if (pair && ask && typeof line.to === "string" && line.to !== writer && !line.to.startsWith("role:") && line.to !== mail.EVERYONE && bots.cardOfMail(line.to) !== null && Number.isSafeInteger(at)) {
+      obligations(sql).open({ source: "mail", noteId, thread: line.thread, owedBy: line.to, at });
+    }
     // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
     const helper = helperOfNote(row.path) !== null;
     const notify = (recipient) => {
@@ -372,7 +385,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     treeChanged(change) {
       if (!Array.isArray(change?.paths)) return;
       for (const path of change.paths) {
-        if (areaOfMailNote(path) === null && !isConversation(path)) continue;
+        if (areaOfMailNote(path) === null && !isDirect(path)) continue;
         const noteId = rows.byPath?.(path)?.noteId;
         if (typeof noteId === "string" && noteId !== "") queue(noteId, true);
       }

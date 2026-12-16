@@ -31,6 +31,7 @@ import { ARCHIVE_ROOT, archiveCovered, archiveRootFor, isAgentMailNote, planArch
 import { toolReadNote } from "./notes/read.js";
 import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
+import { toolMailBotPairs } from "./mailBotPairs.js";
 
 const NOT_YOURS = "refused: only an owner of this workspace, from a connection with full access, can archive its mail. Nothing was changed.";
 const PREFIX = /^(?:[^/]+\/)*mail\/$/;
@@ -55,7 +56,7 @@ export const TIME_BUDGET_MS = 20_000;
 const ownerOf = (store, scope) => scope === "private" && store?.actor?.role === "owner" && store.actor.groupChat !== true;
 
 function argsProblem(args) {
-  const known = new Set(["dry_run", "prefixes", "root", "limit", "status"]);
+  const known = new Set(["dry_run", "prefixes", "root", "limit", "status", "bot_pairs"]);
   const unknown = Object.keys(args).filter((key) => !known.has(key));
   if (unknown.length) return `mail_archive takes dry_run, prefixes, root, limit and status, not ${unknown.join(", ")}.`;
   if (args.status !== undefined && typeof args.status !== "boolean") return "status is true (say what is left and the open asks, read no note) or false.";
@@ -71,7 +72,7 @@ function argsProblem(args) {
 }
 
 /** A note as `toolReadNote` opens it for this caller: `{ text, etag, visibility }`, `{ missing: true }`, or `{ error }`. */
-async function readNote(store, scope, rules, overrides, path) {
+export async function readNote(store, scope, rules, overrides, path) {
   const read = await toolReadNote(store, scope, rules, overrides, path);
   const said = read.content?.[0]?.text ?? "";
   if (read.isError) return /^not found/.test(said) ? { missing: true } : { error: "could not be read" };
@@ -85,7 +86,7 @@ async function readNote(store, scope, rules, overrides, path) {
 }
 
 /** A save's refusal, one line and short: the save path's own words, which name paths and rules, never a note's text. */
-const refusalOf = (result) => String(result?.content?.[0]?.text ?? "refused").split("\n")[0].slice(0, 200);
+export const refusalOf = (result) => String(result?.content?.[0]?.text ?? "refused").split("\n")[0].slice(0, 200);
 
 const DEFAULTS = {
   read: readNote,
@@ -144,6 +145,8 @@ const countsOf = (note) => note.counts ?? threadCounts(Array.isArray(note.thread
 
 export async function toolMailArchive(store, scope, rules, overrides, args = {}, deps = DEFAULTS) {
   const given = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+  // Bot-to-bot mail moved into one note per pair (`mailBotPairs.js`), run the same way.
+  if (given.bot_pairs === true) return toolMailBotPairs(store, scope, rules, overrides, given);
   const problem = argsProblem(given);
   if (problem) return toolError(problem);
   if (!ownerOf(store, scope)) return toolError(NOT_YOURS);

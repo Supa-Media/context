@@ -23,6 +23,7 @@
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import threads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
+import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../../mail/botPairs.js";
 
 /**
  * New lines grouped by their thread, each group headed by the thread's id, name and how it stands, threads in the
@@ -53,8 +54,11 @@ export function byThread(lines, events, now = Date.now()) {
 export const THREADS_ENFORCED = true;
 
 const { isProjectMailNote } = projectMail;
-/** A note directly in a `mail/` folder, or a position conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234). */
-const FOLDER_OR_DIRECT = /(^|\/)mail\/[^/]+$|^mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
+/**
+ * A note directly in a `mail/` folder, or a direct conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234, or
+ * `mail/direct/bot-a--bot-b.md`, `mail/botPairs.js`).
+ */
+const FOLDER_OR_DIRECT = DIRECT_OR_FOLDER_NOTE;
 /**
  * Agent mail, where threads are required and every agent line says what it used: a note directly in a `mail/` folder,
  * a position conversation, or a project's own `mail.md` (`packages/shared/src/projectMail.cjs`). Kept as `{test}` so

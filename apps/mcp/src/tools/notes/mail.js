@@ -47,6 +47,7 @@ import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
+import { botPairTarget, makePairNote, stillHoldsMail } from "./mailBotPair.js";
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, newFor, pairCount, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
@@ -153,6 +154,15 @@ export async function toolMailNote(store, scope, rules, overrides, args, session
   if (isPositionMail(args)) return await sendPositionMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   // Project mail (`mailProject.js`): to `project:<id>`, or unaddressed in a project's `mail.md`: to its owner position.
   if (isProjectMail(args)) return await sendProjectMail(store, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
+  // Bot-to-bot mail (`mailBotPair.js`): one note per pair of bots, whichever half's path the sender names.
+  const pairBox = typeof args?.mailbox === "string" && typeof store.mail?.get === "function" ? await store.mail.get(args.mailbox).catch(() => null) : null;
+  const pair = await botPairTarget(store, args, { mailboxName: pairBox?.name ?? null });
+  if (pair?.error) return toolError(pair.error);
+  // An old half not moved yet keeps its own threads until `mail_archive { bot_pairs }` merges it.
+  if (pair && !(pair.named && (await stillHoldsMail(store, scope, rules, overrides, pair.named)))) {
+    const sent = await sendBotPairMail(store, scope, rules, overrides, args, pair, pairBox, session);
+    if (sent !== null) return sent;
+  }
   const seatNote = store.actor?.helper || typeof args?.path !== "string" ? null : seatNoteOf(await boundBotsOf(store), args.path);
   if (seatNote === null) return mailNoteAt(store, scope, rules, overrides, args, session);
   // A mailbox joined on the note named for the bot stays there; one on the seat's note goes on.
@@ -164,6 +174,21 @@ export async function toolMailNote(store, scope, rules, overrides, args, session
   // Only the facts: the note it was kept in and the seat that names it (the bot's prompt says why, `areaBots.cjs`).
   const where = ["mail: kept in", seatNote.path, `(seat: ${seatNote.seat})`].join(" ");
   return withActivityHint(toolText(`${result.content[0].text}\n${where}`), activityHintOf(result));
+}
+
+/**
+ * A line between two bots, written in their one note; a mailbox joined elsewhere is left behind, the bot kept as `as`.
+ * Null when the pair note cannot be made and the line named an old half, which then takes it as before.
+ */
+async function sendBotPairMail(store, scope, rules, overrides, args, pair, box, session) {
+  const made = await makePairNote(store, scope, rules, overrides, pair.path, pair.cards);
+  // A pair note this connection cannot make (no write at the workspace's top) leaves an old path's line where it named.
+  if (made) return pair.named ? null : toolError(made);
+  const { mailbox: _old, ...rest } = args;
+  const moved = { ...rest, path: pair.path, mail: { ...args.mail, as: pair.sender }, ...(box?.path === pair.path ? { mailbox: args.mailbox } : {}) };
+  const result = await mailNoteAt(store, scope, rules, overrides, moved, session);
+  if (result?.isError || normalizePath(args.path) === pair.path) return result;
+  return withActivityHint(toolText(`${result.content[0].text}\nmail: kept in ${pair.path}, the one note for mail between ${pair.sender} and ${pair.other}`), activityHintOf(result));
 }
 
 /**

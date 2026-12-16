@@ -43,6 +43,12 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
     text:
+      'Mail between two bots is one note per pair: write { action: "mail", path: "mail/direct", args: { to: "<bot>" } } (or a line in either bot\'s folder mail for the other) lands in mail/direct/bot-<a>--bot-<b>.md, and replies go in the same note; ' +
+      "prefer to: \"role:<position>\" for a role's work. manage mail_archive { bot_pairs: true } (owner) moves each existing pair's two halves into that note, dry run first.",
+  },
+  {
+    date: "2026-12-16",
+    text:
       'manage area { unbind_bot: "<bot>" | true } takes a bot binding off this connection, so it is its own person again and owner steps work from it; ' +
       'manage area { run_routine: "<routine path>" } sends an area routine to its bot now, as the app\'s Run now. ' +
       'An Executive assistant whose chart link carries the new admin power may publish chart changes to its own person\'s assistant links (project_authority configure) and test and switch their other bots (bot_run models, test, switch), never for itself.',
@@ -688,7 +694,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "a4bc596d";
+export const TOOL_SHAPE = "e1a9412a";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

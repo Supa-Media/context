@@ -643,3 +643,4 @@ test/orgCoreHold.test.mjs
 test/assistantAdmin.test.mjs
 test/botUnbind.test.mjs
 test/projectMail.test.mjs
+test/botPairMail.test.mjs

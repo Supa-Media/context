@@ -300,6 +300,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       waiting: async (fields) => await ask("ws.mail.waiting", fields),
       // A send's key, so a retry appends nothing (`workspaceStore/mailSendKeys.js`, SUPA-177).
       key: async (fields) => await ask("ws.mail.key", fields),
+      // A bot pair note takes over its two old halves' inbox rows and marks (`workspaceStore/mailAdopt.js`).
+      adopt: async (fields) => await ask("ws.mail.adopt", fields),
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),
