@@ -88,6 +88,15 @@ test("team: positions under yours, never theirs to claim, and nothing from outsi
   assert.deepEqual(reach(SEATS, [ME]), { mine: new Set(["pos-1"]), team: new Set(["pos-2", "pos-3"]) });
 });
 
+test("a tag to a bot in a doc counts for the position the bot holds", () => {
+  const w = world();
+  w.owed.open({ source: "comment", noteId: "n-doc", thread: "c7", owedBy: "planner", at: NOW - 5 * MIN });
+  const answer = list(w);
+  assert.equal(answer.team.length, 1);
+  assert.deepEqual(answer.team[0].position, { id: "pos-2", title: "Planner" });
+  assert.equal(list(w, ["planner"]).yours.length, 1);
+});
+
 test("a person is never named by account id", () => {
   const w = world();
   w.owed.open({ source: "mail", noteId: "n-doc", thread: "t3", position: "pos-3", owedBy: OTHER, handledBy: "planner", via: "manager", power: "mail", at: NOW - 5 * MIN });

@@ -44,6 +44,17 @@ function seatsOf(sql) {
   }
 }
 
+/**
+ * The seat a row is owed by: the position it names, else the one its debtor is (a review owes by position id), else
+ * the one seat its debtor holds (a tag in a doc to a bot names the bot, not its position).
+ */
+export function seatOfRow(seats, row) {
+  const named = seatOf(seats, row.position ?? "") ?? seatOf(seats, row.owed_by);
+  if (named) return named;
+  const held = seats.filter((seat) => seat.actor && seat.actor === row.owed_by);
+  return held.length === 1 ? held[0] : null;
+}
+
 /** The positions `actors` hold, and every position under them (not theirs), from the published chart. */
 export function reach(seats, actors) {
   const mine = new Set(seats.filter((seat) => named(seat.actor) && actors.includes(seat.actor)).map((seat) => seat.id));
@@ -80,7 +91,7 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
   const seats = seatsOf(sql);
   const { mine, team } = reach(seats, actors);
   // A row's position: the one it names, else the position its debtor is (a review owes by position id) or holds.
-  const positionOf = (row) => seatOf(seats, row.position ?? "") ?? seatOf(seats, row.owed_by) ?? null;
+  const positionOf = (row) => seatOfRow(seats, row);
   const humanIds = new Set(seats.filter((seat) => seat.kind === "human" && named(seat.actor)).map((seat) => seat.actor));
   // Never an account id: the reader's own reads "you", another person's is left out. A person owes a row an assistant
   // handles (`power`) or one handed back to them (`returned`), and a person holds a human seat.
@@ -155,7 +166,7 @@ export function claimOwed(sql, { id, actors, sees, pathOf, now }) {
   if (!row || row.receipt !== null || typeof path !== "string" || !sees(path)) return { ok: false, error: "not-found" };
   const seats = seatsOf(sql);
   const { mine } = reach(seats, actors);
-  const seat = seatOf(seats, row.position ?? "") ?? seatOf(seats, row.owed_by) ?? null;
+  const seat = seatOfRow(seats, row);
   const by = [row.handled_by, row.owed_by].find((who) => actors.includes(who)) ?? (seat !== null && mine.has(seat.id) ? actors.find((a) => seat.actor === a) : undefined);
   if (by === undefined) return { ok: false, error: "not-yours" };
   if (isWorking(row, now)) return { ok: true, claimed: false };
