@@ -1,7 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { tableListNotes, withinDepth } from "../features/offline/serverLists";
-import { PAGE_DEPTH, readFolder } from "../features/console/files/folderPage/pageCache";
+import { PAGE_DEPTH, cachedBody, readFolder } from "../features/console/files/folderPage/pageCache";
 
 /**
  * A folder page's notes through the gateway (`gatewayFolderNotes.ts`, owner 2026-11-24: "we should just be able to
@@ -168,4 +168,33 @@ test("a folder page reads its levels, never its subtree", async () => {
   await readFolder({ load: async (...args: unknown[]) => (asked.push(args), { notes: [], complete: true }) } as never, "1-projects", true);
   expect(PAGE_DEPTH).toBe(2);
   expect(asked).toContainEqual(["1-projects", true, 2]);
+});
+
+/**
+ * A level read's lifecycle sheets are kept as each row's lifecycle body (`pageCache.rememberLifecycles`), and a row
+ * with none is kept as missing, so no row reads its own lifecycle.csv (Dev2, 2026-12-16).
+ * Sabotage: drop the `rememberLifecycles` call in `readFolder` → this case fails (nothing kept).
+ */
+test("a level read keeps its lifecycle sheets, and the rows with none as missing", async () => {
+  const notes = [
+    { path: "work/a/about.md", properties: {} },
+    { path: "work/b/about.md", properties: {} },
+    { path: "work/c.md", properties: {} },
+  ];
+  const sheets = [
+    { path: "work/a/lifecycle.csv", text: "id,step\n1,brief\n" },
+    { path: "work/b/lifecycle.csv", text: null },
+  ];
+  const source = { load: async () => ({ notes, complete: true, sheets }) } as never;
+  await readFolder(source, "work", true);
+  expect(cachedBody(source, "work/a/lifecycle.csv")).toEqual({ kind: "text", text: "id,step\n1,brief\n" });
+  expect(cachedBody(source, "work/b/lifecycle.csv")).toBeUndefined();
+  expect(cachedBody(source, "work/c.lifecycle.csv")).toEqual({ kind: "missing" });
+  expect(cachedBody(source, "work/lifecycle.csv")).toEqual({ kind: "missing" });
+});
+
+test("the gateway's sheets are read as words, or null where it named one unread", () => {
+  const page = folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", unread: true }, { nope: 1 }] });
+  expect(page?.sheets).toEqual([{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", text: null }]);
+  expect(folderNotesAnswer(PAGE)?.sheets).toBeUndefined();
 });

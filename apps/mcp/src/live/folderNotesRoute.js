@@ -27,6 +27,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { PROPS_ASK_PATHS } from "../workspaceStore/facts.js";
 import { depthOf, withinDepth } from "../workspaceStore/manifest.js";
+import { isEncryptedNote } from "../encryption/format.js";
 
 export const FOLDER_NOTES_PATH = "/files/folder-notes";
 
@@ -45,6 +46,41 @@ const PROPS_CONCURRENCY = 8;
  */
 export function propsAsking(store) {
   return store?.batchReads === true ? { perAsk: PROPS_ASK_PATHS, inFlight: 1 } : { perAsk: PROPS_PER_ASK, inFlight: PROPS_CONCURRENCY };
+}
+
+/** A lifecycle sheet a level listing carries is at most this long; a longer one is left for the app to read. */
+const SHEET_MAX_CHARS = 64 * 1024;
+/** Sheet reads in flight at once. */
+const SHEETS_IN_FLIGHT = 8;
+
+/** A project's lifecycle sheet (`lifecycle.csv`, or a single-note project's `<name>.lifecycle.csv`). */
+export function isLifecycleSheet(path) {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  return name === "lifecycle.csv" || name.endsWith(".lifecycle.csv");
+}
+
+/**
+ * The lifecycle sheets of a level listing, with their words: a sheet is kept in the workspace's files bucket, not its
+ * object, so each Projects row once read its own through the control plane, about 3.4 seconds apiece on @supa
+ * (Dev2, 2026-12-16: "I feel like should be able to just do one bulk read operation"). Read here, in the same answer
+ * as the notes. Every sheet listed is named: with its words, or `unread` where it could not be read here (too long,
+ * sealed, a read that failed), and the app reads that one as before. A sheet not named is not there.
+ */
+async function lifecycleSheets(store, entries) {
+  if (entries.length === 0) return [];
+  if (typeof store?.get !== "function") return entries.map((entry) => ({ path: entry.path, unread: true }));
+  return await inBatches(entries, SHEETS_IN_FLIGHT, async (entry) => {
+    const unread = { path: entry.path, unread: true };
+    try {
+      const found = await store.get(entry.path);
+      if (found === null || typeof found?.text !== "function") return unread;
+      const text = await found.text();
+      if (typeof text !== "string" || text.length > SHEET_MAX_CHARS || isEncryptedNote(text)) return unread;
+      return { path: entry.path, text };
+    } catch {
+      return unread;
+    }
+  });
 }
 
 const MAX_BODY_BYTES = 4 * 1024;
@@ -166,5 +202,19 @@ export async function handleFolderNotes(request, store, session) {
       props: row.props,
     });
   }
-  return json({ kind: "folderNotes", available: true, notes, cursor: next, missing, fill: false });
+  // A level listing (a folder page) also carries its lifecycle sheets' words, judged as its notes are.
+  const sheetEntries =
+    depth === null
+      ? []
+      : page.filter(
+          (entry) =>
+            entry &&
+            typeof entry.path === "string" &&
+            entry.path.startsWith(prefix) &&
+            isLifecycleSheet(entry.path) &&
+            withinDepth(entry.path.slice(prefix.length), depth) &&
+            canSee(entry.path, session.scope, rules, overrides, names),
+        );
+  const sheets = await lifecycleSheets(store, sheetEntries);
+  return json({ kind: "folderNotes", available: true, notes, cursor: next, missing, fill: false, ...(depth === null ? {} : { sheets }) });
 }

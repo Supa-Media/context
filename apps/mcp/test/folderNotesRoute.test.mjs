@@ -396,3 +396,33 @@ test("a folder without its subfolders asks the object for one level, never the s
   await handleFolderNotes(request({ folder: "areas", depth: 2 }), store, TEAM);
   assert.deepEqual(asked.depths, [1, null, 2]);
 });
+
+// Dev2, 2026-12-16: "I feel like should be able to just do one bulk read operation". A level listing carries its
+// lifecycle sheets' words (kept in the files bucket, not the object), so a Projects row reads none of its own.
+// Sabotage: drop `canSee` from the sheet filter → the private project's sheet comes back and this case fails.
+test("a level listing carries its lifecycle sheets, judged as its notes are; a whole-subtree listing carries none", async () => {
+  const entries = [
+    { path: "areas/a/about.md" },
+    { path: "areas/a/lifecycle.csv" },
+    { path: "areas/b.lifecycle.csv" },
+    { path: "areas/data.csv" },
+    { path: "private/c/lifecycle.csv" },
+    { path: "areas/a/deep/x/lifecycle.csv" },
+  ];
+  const { store } = handlerStore(entries);
+  const words = { "areas/a/lifecycle.csv": "id,step\n1,brief\n", "areas/b.lifecycle.csv": "id,step\n1,build\n", "private/c/lifecycle.csv": "secret" };
+  const privacyGet = store.get;
+  const read = [];
+  store.get = async (key) => {
+    if (key === "privacy.md") return await privacyGet(key);
+    read.push(key);
+    return key in words ? { text: async () => words[key] } : null;
+  };
+  const level = await (await handleFolderNotes(request({ folder: "", depth: 3 }), store, TEAM)).json();
+  assert.deepEqual(level.sheets.map((sheet) => sheet.path).sort(), ["areas/a/lifecycle.csv", "areas/b.lifecycle.csv"]);
+  assert.ok(level.sheets.every((sheet) => typeof sheet.text === "string" && sheet.unread === undefined));
+  assert.equal(level.sheets.find((sheet) => sheet.path === "areas/b.lifecycle.csv").text, words["areas/b.lifecycle.csv"]);
+  assert.ok(!read.includes("private/c/lifecycle.csv"), "a sheet this reader may not see was read");
+  const whole = await (await handleFolderNotes(request({ folder: "", subfolders: true }), store, TEAM)).json();
+  assert.equal(whole.sheets, undefined);
+});
