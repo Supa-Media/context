@@ -480,3 +480,14 @@ test("no new helper group after 100 minutes, so the run ends before the 2-hour s
   await assert.rejects(invoke("dispatch", claim), /Late/);
   assert.deepEqual(await invoke("claimed"), []);
 });
+
+test("an overdue lifecycle step comes before p0 mail, and any step before mail", async t => {
+  const past = Date.now() - 3600000;
+  const { invoke } = setup(t, [
+    { kind: "mail", note: "m.md", thread: "t_m", at: 1, priority: "p0" },
+    { kind: "doc", note: "qa.md", thread: "lifecycle:qa", lifecycle: { step: "qa", state: "active" }, priority: "p3", at: 2 },
+    { kind: "doc", note: "late.md", thread: "lifecycle:code", lifecycle: { step: "code", state: "active" }, priority: "p4", due: past, at: 3 },
+  ]);
+  await invoke("start");
+  assert.deepEqual((await invoke("list")).map((row) => row.note), ["late.md", "qa.md", "m.md"]);
+});
