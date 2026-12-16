@@ -260,7 +260,7 @@ export function Minion({ slot, now, wide, go }: { slot: Slot; now: number; wide:
         <Figure mood={minionMood(job)} size={wide ? 64 : 52} testID={`tex-minion-figure-${slot.place ?? "cloud"}-${slot.slot}`} />
       )}
       <View style={styles.minionText}>
-        <T size={11} weight="600" tone="muted" upper>
+        <T size={11} weight="600" tone="muted">
           {`Minion ${slot.slot}`}
         </T>
         {/* Muted, as the mock draws it: the slot's words are quiet, its figure says how it is going. */}
@@ -386,7 +386,7 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderColor: colors.line,
       borderRadius: radii.card,
-      backgroundColor: colors.surface2,
+      // A hairline card on the page, no tinted fill (the approved mock's cards).
       minWidth: 0,
     },
     btWide: { flex: 1 },

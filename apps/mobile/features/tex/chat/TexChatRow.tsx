@@ -4,7 +4,7 @@ import { Button } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { radii, space, texChatType } from "../../design/tokens";
-import { useScheme, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { useReducedMotion } from "../../design/useReducedMotion";
 import { isPending, type AnswerChoice, type AppChatRow, type AskChoice, type ChatLine, type ReactionEmoji } from "./appChatGateway";
 import { TexChatBar } from "./TexChatBar";
@@ -391,12 +391,11 @@ function Bubble({
   children: ReactNode;
 }) {
   const hasReactions = reactions !== undefined && reactions.length > 0;
-  // The person's own bubble is the primary pair Button uses: Tex blue on paper, cream on the dark board. Never #8A9BF2.
-  const light = useScheme() !== "dark";
+  // The person's own bubble is a neutral wash with the page's ink (the approved mock), in both themes. Never a blue fill.
   return (
     <View style={styles.bubbleWrap}>
       {lit ? <View style={styles.flashRing} pointerEvents="none" testID="tex-flash" /> : null}
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, mine && light && styles.bubbleMineLight]}>{children}</View>
+      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>{children}</View>
       {hasReactions ? <Reactions reactions={reactions} mine={mine} styles={styles} reduced={reduced} /> : null}
     </View>
   );
@@ -487,16 +486,14 @@ const makeStyles = (colors: Colors) =>
       borderColor: "transparent",
     },
     bubbleMine: {
-      // Dark board: the cream primary fill, with the ink words (TexChatWords `inkMine`), as Button primary.
-      backgroundColor: colors.white,
-      borderColor: colors.white,
+      // The approved mock's own bubble: a quiet neutral wash with the page's ink, never a blue or periwinkle fill.
+      backgroundColor: colors.rowSelected,
+      borderColor: colors.rowSelected,
       borderTopLeftRadius: radii.tile,
       borderTopRightRadius: radii.tile,
       borderBottomRightRadius: 5,
       borderBottomLeftRadius: radii.tile,
     },
-    /** Paper: the Tex blue primary fill, with the light ink words, as Button primary. */
-    bubbleMineLight: { backgroundColor: colors.accent, borderColor: colors.accent },
     bubbleTheirs: {
       backgroundColor: colors.ground,
       borderColor: colors.line,
