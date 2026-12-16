@@ -134,6 +134,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A workspace has one owner, plus co-owners](./identity-and-access/co-owners.md)
 - [A former position holder keeps nothing the position gave](./identity-and-access/former-position-holders.md)
 - [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md)
+- [A bot mails past its manager only as an escalation](./identity-and-access/mail-reach.md)
 - [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md)
 - [A position's working knowledge stays with the position](./identity-and-access/position-memory.md)
 - [Orient tells a bot how its organization works, from the live chart](./identity-and-access/org-in-orient.md)
