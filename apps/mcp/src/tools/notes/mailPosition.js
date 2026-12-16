@@ -38,7 +38,9 @@ const numbered = (id) => typeof id === "string" && /^pos-[1-9]\d*$/.test(id);
 export function isPositionMail(args) {
   const request = args?.mail;
   if (!request || typeof request !== "object") return false;
-  return (typeof request.reply_to === "string" && REF.test(request.reply_to)) || (typeof args.path === "string" && DIRECT.test(args.path.trim()));
+  // A line to `mail/direct` that names a bot rather than a position is bot-to-bot mail (`mailBotPair.js`).
+  const toBot = typeof request.to === "string" && request.to.trim() !== "" && !request.to.startsWith("role:");
+  return (typeof request.reply_to === "string" && REF.test(request.reply_to)) || (typeof args.path === "string" && DIRECT.test(args.path.trim()) && !toBot);
 }
 
 async function senderOf(store, request) {

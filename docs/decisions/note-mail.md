@@ -653,3 +653,33 @@ The two `projects/*/mail/` notes in `@supa` were folded into their projects' `ma
 and archived. Not built: the Mail page draws project mail as an ordinary note (no project face yet), and orient's
 "threads moved" lines read only `mail/` folders. A simplification that dropped the shape from any reader, or sent an
 unaddressed line to everyone while the owner holds a position, fails `apps/mcp/test/projectMail.test.mjs`.
+
+## Bot-to-bot mail, one note per pair (Dev2, 2026-12-16)
+
+Dev2: "right now bot to bot lives in 2 places, causing issues, i'd like to migrate it so that it lives in one place".
+Bot A wrote to bot B in B's folder under its own name (`bots/<owner>/<b>/mail/<a>.md`) and B answered in A's
+(`bots/<owner>/<a>/mail/<b>.md`), so one conversation was two notes, a reply often sat in the half the asker was not
+reading, and a `[re …]` could not find its opener in the other note. Now mail between two bots is one note in the agent mail inbox (Dev2: "inbox/mail/direct"): `inbox/mail/direct/bot-<a>--bot-<b>.md`, the two mail names sorted (`apps/mcp/src/mail/botPairs.js`).
+
+- **Where a line lands.** A bound bot's line goes there whatever path it names: `path: "inbox/mail/direct"` (or `"mail/direct"`) with `to` a
+  bot's mail name, the pair note itself, or either bot's folder mail for the other, the old way to write and the old
+  way to answer (`tools/notes/mailBotPair.js`). The answer says where it was kept. A line to `role:<position>` is the
+  position's and is never moved; a helper's line, a person's line, a line in an area's mail and a note for anyone who is
+  not a bot with a card stay where they are. Work that is a role's should go to the position (SUPA-234); bot to bot is
+  for what is nobody's role. The note is made on its first line at its folder's visibility, as a position conversation
+  is, and each of the two bots counts as a member of it.
+- **What it owes.** The note wakes the bot a line names, as a bot's folder did, and keeps no seat: it is between the
+  two bots, whoever holds what. An `ask` to the other bot opens one obligation owed by that bot (`botMail.js`), cleared
+  by its answer in the thread or a close, so it shows in the Owed view beside role mail.
+- **Moving what exists.** `manage mail_archive { bot_pairs: true }` (owner, dry run first, a share of pairs per call)
+  finds each pair by the folder's card and the note's name, reads both halves, makes the pair note at `team` only where
+  every half is `team`, has the object move what it keeps about the halves to the pair note (`ws.mail.adopt`,
+  `workspaceStore/mailAdopt.js`: the bot inbox and its states, obligations and receipts, references, the event log,
+  urgency, and the marks that say what was already told, so the merge wakes nobody), writes every line as written in
+  time order (thread ids are the openers' times, so each thread keeps its id and every `[re …]` finds its opener), reads
+  it back, and only then rewrites each half to a pointer, against the version it read. A half holding lines from a third
+  bot (a seat's note sharing a bot's name) is left where it is and named. A run again merges what landed meanwhile and
+  passes done pairs over.
+
+A simplification that wrote each line where the sender named, sorted a merge by note instead of time, merged without
+the object's marks, or opened no obligation for a pair ask fails `apps/mcp/test/botPairMail.test.mjs`.

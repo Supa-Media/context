@@ -21,6 +21,7 @@
  * position leaks. Kept here: references, ids, names and times; never a message's words.
  */
 import { actingLabel, assistantWithPower } from "../projects/assistantPowers.js";
+import { DIRECT_FOLDER } from "../mail/botPairs.js";
 import { obligations } from "./obligations.js";
 import { chart, deliveryOf, seatOf, visible } from "./positionMail.js";
 
@@ -29,11 +30,9 @@ import { chart, deliveryOf, seatOf, visible } from "./positionMail.js";
  * folder, so a person's own connection can write there; `mail/direct` was not). `mail/direct` is still accepted as the
  * `path` of a `write mail` call (`tools/notes/mailPosition.js`), and lands here.
  */
-export const DIRECT_FOLDER = "inbox/mail/direct";
+export { DIRECT_FOLDER };
 /** `inbox/mail/direct/pos-2--pos-10.md`: a conversation between two numbered positions. */
 const DIRECT = /^inbox\/mail\/direct\/pos-([1-9]\d*)--pos-([1-9]\d*)\.md$/;
-/** Any position conversation path, for the readers that only need to recognise one. */
-export const CONVERSATION = /^inbox\/mail\/direct\/pos-[1-9]\d*--pos-[1-9]\d*\.md$/;
 /** A reference: `r_` and 20 lowercase letters or digits (100 bits). */
 export const REF = /^r_[a-z2-7]{20}$/;
 const MAX_HOPS = 16;

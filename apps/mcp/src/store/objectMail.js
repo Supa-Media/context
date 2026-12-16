@@ -122,6 +122,16 @@ export function objectFirstMail(options) {
         return null;
       }
     },
+    /** A bot pair note takes over its old halves (`workspaceStore/mailAdopt.js`): `{ok, moved}` or `{ok: false, reason}`, null unserved. */
+    async adopt(path, from) {
+      if (typeof client.mail.adopt !== "function") return null;
+      try {
+        return served(await client.mail.adopt({ path, from, ...judged }));
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "adopt", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     async wait(path, { from, to, since, seconds }) {
       try {
         return served(await client.mail.wait({ path, from, to, since, timeoutMs: Math.round(seconds * 1000), ...judged }));

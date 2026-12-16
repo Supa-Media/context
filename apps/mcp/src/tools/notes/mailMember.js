@@ -18,6 +18,7 @@ import { namesIn } from "../../workspaceStore/ownedProjects.js";
 import { factProps } from "../../tree/facts.js";
 import { botCardOf } from "./botBind.js";
 import { seatOfPerson } from "./personSeat.js";
+import { botPairNames } from "../../mail/botPairs.js";
 
 const { mailName } = mail;
 const { holderOfArea } = mailRoles;
@@ -62,6 +63,8 @@ async function projectOwnerBots(store, folder) {
 
 /** Whether `path` is `to`'s own inbox: its bot folder's mail, or the mail of an area it holds. */
 export async function isOwnInbox(store, path, to) {
+  // A note between two bots is each one's own (`mail/botPairs.js`).
+  if (typeof to === "string" && botPairNames(path)?.includes(to)) return true;
   // A project's own `mail.md` is the inbox of the bots its `owner:` names (`mailProject.js`).
   const project = projectMail.projectOfMailNote(path);
   if (project !== null && typeof to === "string" && to !== "") return (await projectOwnerBots(store, project)).includes(to);
