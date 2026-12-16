@@ -17,7 +17,13 @@ Reserved calls never reach an assistant; the policy file keeps them.
 
 ## Grant-down
 
-The person grants powers. A position that already holds a power may pass it to
+The person grants powers, and so does a person above them in the published
+chart: a human position that is an ancestor, through `parent`, of every
+position the link covers (Dev2, 2026-12-16). A manager grants and revokes
+powers for the people under them without waiting on each person; a peer, a
+report or a bot above grants nothing, and a `parent` chain that loops makes
+nobody an ancestor. The grant names its grantor in `grantedBy`, so the
+published chart records who granted what for whom. A position that already holds a power may pass it to
 another position, never wider in powers or positions than its own, and never to
 its own position or to another position held by the same bot. A grant traces
 back to the person through live links, so a passed-on power lapses with the
@@ -52,6 +58,6 @@ Behind `CONTEXT_ORG_CORE` (`on`, or a list of workspace names; anything else is
 off). Off, a chart that carries powers is refused and nothing reads them. On in
 staging and production since 2026-12-16 (Dev2); the flag stays as the rollback.
 
-Tests: `apps/mcp/test/assistantPowers.test.mjs` and the assistant-powers case in
+Tests: `apps/mcp/test/assistantPowers.test.mjs` (including the manager case) and the assistant-powers case in
 `apps/mcp/test/authorityAction.test.mjs`. Removing the self-grant check or the
 flag check fails them.

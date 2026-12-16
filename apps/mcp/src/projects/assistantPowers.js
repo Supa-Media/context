@@ -9,8 +9,10 @@
  * - `personal`: settle the person's personal approvals as their own ruling (opt-in).
  * `positions` limits the powers to some of the person's positions; left out, all of them.
  *
- * Grant-down: `grantedBy` is a position. Held by the person, it may grant anything. Held by anyone else, it must
- * itself hold a live link to the same person carrying every power and position it passes on, granted the same way,
+ * Grant-down: `grantedBy` is a position. Held by the person, it may grant anything. Held by a person above them in
+ * the chart (a human position that is an ancestor, by `parent`, of every position the link covers), it may grant
+ * anything too: a manager grants and revokes powers for the people under them (Dev2, 2026-12-16). Held by anyone
+ * else, it must itself hold a live link to the same person carrying every power and position it passes on, granted the same way,
  * and it may never be the receiving position or held by the receiving bot: nobody widens what they can sign for a
  * human by granting to themselves. `mail`, `obligations` and `personal` have one home for each of the person's
  * positions: passing one on moves its home down to the receiver for the positions passed, and two unrelated
@@ -98,7 +100,7 @@ export function assistantLinkProblems(positions, links) {
     if (!ok.get(link)) continue;
     if (!grantHolds(link, granted, byId, new Set(), null))
       problems.push(
-        `Assistant link ${link.from} for ${link.to}: ${link.grantedBy} may not grant it. Only the person, or a position holding at least these powers for them, may grant, never to itself.`,
+        `Assistant link ${link.from} for ${link.to}: ${link.grantedBy} may not grant it. Only the person, a person above every position it covers, or a position holding at least these powers for them, may grant, never to itself.`,
       );
   }
   return problems;
@@ -112,6 +114,21 @@ function holders(links) {
   return ends.length ? ends : ids;
 }
 
+/**
+ * Whether `managerId` is a strict ancestor of `positionId` through `parent` links. A chain that loops makes nobody
+ * an ancestor (publish refuses such a chart anyway): fail closed.
+ */
+function isAncestor(managerId, positionId, byId) {
+  const seen = new Set([positionId]);
+  let found = false;
+  for (let id = byId.get(positionId)?.parent; typeof id === "string"; id = byId.get(id)?.parent) {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    if (id === managerId) found = true;
+  }
+  return found;
+}
+
 /** Whether `link`'s grant traces back to the person through links no narrower than it, none granting to itself. */
 function grantHolds(link, granted, byId, seen, now) {
   if (seen.has(link)) return false;
@@ -122,6 +139,8 @@ function grantHolds(link, granted, byId, seen, now) {
   if (grantor.id === receiver.id || (named(grantor.actor) && grantor.actor === receiver.actor)) return false;
   if (grantor.kind === "human" && grantor.actor === person) return true;
   const scope = scopeOf(link, byId);
+  if (grantor.kind === "human" && named(grantor.actor) && scope.length && scope.every((id) => isAncestor(grantor.id, id, byId)))
+    return true;
   const next = new Set(seen).add(link);
   return granted.some(
     (above) =>
