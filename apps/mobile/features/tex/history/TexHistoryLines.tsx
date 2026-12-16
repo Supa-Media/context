@@ -133,5 +133,6 @@ const makeStyles = (colors: Colors) =>
     box: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card },
     boxContent: { paddingHorizontal: 12, paddingBottom: 8 },
     // A button the width of the box, as the artboard draws it; 44 tall to tap.
-    open: { alignSelf: "stretch", alignItems: "center", justifyContent: "center", minHeight: 44, paddingTop: 0, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card },
+    // A plain link under the lines (the mock), not a link inside a box.
+    open: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingTop: 0 },
   });

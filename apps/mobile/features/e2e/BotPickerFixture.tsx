@@ -38,6 +38,19 @@ const AREAS: [string, Record<string, unknown>][] = [
   ["operations", { owner: "Grok Bot", modes: ["Manager"], metric: "Tickets closed", target: "at least 40" }],
   ["design", { owner: "Juno" }],
   ["devops", { owner: "Ledger", metric: "Uptime", target: "at least 99.9%" }],
+  // A busy workspace's long list, so the page fills a window (fake names only).
+  ["research", { owner: "@ada", delegate: "Scout" }],
+  ["support", { owner: "relay" }],
+  ["marketing", { owner: "@lin", delegate: "Quill" }],
+  ["partnerships", { owner: "@ada" }],
+  ["hiring", { owner: "@lin", delegate: "sage" }],
+  ["legal", { owner: "Grok Bot", delegate: "Ledger" }],
+  ["brand", { owner: "Muse" }],
+  ["content", { owner: "Pixel", delegate: "Quill" }],
+  ["events", { owner: "@lin" }],
+  ["security", { owner: "Atlas", delegate: "Ledger" }],
+  ["data", { owner: "@ada", delegate: "Atlas" }],
+  ["community", { owner: "Socials" }],
 ];
 
 /** Sub-areas by parent: each has its own about.md, owner and metric. Mix: exceeds, on pace, under, a broken limit. */
