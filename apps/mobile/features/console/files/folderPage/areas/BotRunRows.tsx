@@ -1,51 +1,88 @@
 /**
  * How a bot runs, in its Setup (`projects/bot-runner`, "Editing setup and limits"): Harness, Model, Billing, Runs on,
- * Mail batch (on Cloudflare only: how long its mail waits so a burst is one run) and Keys, each a row its person clicks to edit in place, with "Applies on next wake", Cancel and Save under it. A
+ * Environment, Workspace and Mail batch (on Cloudflare only: what its runs may reach, `EnvironmentEditor.tsx`, whether
+ * its files carry over, `WorkspaceRow.tsx`, and how long its mail waits so a burst is one run) and Keys, each a row its
+ * person clicks to edit in place, with "Applies on next run", Cancel and Save under it. A
  * row writes its card line (`runSetup.ts` `runEdit`); a key or a Claude sign-in goes straight to the gateway, which
  * seals it in the vault and answers only its last four characters.
  *
  * v1 keeps one sealed credential per bot: the mock's shared subscriptions, Rename and fallbacks are left out.
  */
 
-import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../../../../design/components/Icon";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
+import { densityFor } from "../../../../app/frame";
 import { layout, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { BILLINGS, BILLING_LABEL, HARNESSES, HARNESS_LABEL, PLANS, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
+import { ManagedHarness } from "./ManagedHarness";
 import { ClaudeConnect } from "./ClaudeConnect";
+import { EnvironmentEditor, environmentWords } from "./EnvironmentEditor";
+import type { EnvironmentSummary } from "./environments";
+import { workspaceWords, type KeptWorkspace } from "./runHealth";
+import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
-import { BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
+import { HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
-type RowId = "harness" | "model" | "billing" | "runs_on" | "batch" | "keys";
+export type RowId = "harness" | "model" | "billing" | "runs_on" | "environment" | "workspace" | "batch" | "helpers" | "keys";
+
+/** A row the panel asks to open, from its health line's fix; `n` changes on every ask, so the same row opens again. */
+export interface RowAsk {
+  readonly row: RowId;
+  readonly reconnect?: boolean;
+  readonly n: number;
+}
 
 export interface BotRunRowsProps {
+  onSwitched?: (run: RunSettings) => void;
   /** The bot's mail name, which the gateway keeps its run and key under. */
   slug: string;
   run: RunSettings;
+  /** The environment its card names (`environment:`), or null. */
+  environment: string | null;
   sealedKey: RunKey;
   io: BotRunIO;
   /** Writes the card's lines; answers why not, or null. */
   write: (changes: PropertyChanges) => Promise<string | null>;
   onSealed: (key: RunKey) => void;
+  /** Its person's environments, for the Environment row's list. */
+  environments: readonly EnvironmentSummary[];
+  /** Opens an environment in the Bots page's editor; absent where there is none. */
+  onEditEnvironment?: (name: string | null) => void;
+  /** Whether its workspace is kept, from the runner's status. */
+  workspace: KeptWorkspace | undefined;
+  fresh: FreshControl;
+  ask?: RowAsk | null;
+  /** The rows to draw, in their order: the panel splits them across its Setup groups. All of them when absent. */
+  only?: readonly RowId[];
+  /** Someone else's bot: each row reads its value and opens nothing. */
+  readOnly?: boolean;
 }
 
-export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
+
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
+  useEffect(() => {
+    if (ask === null || readOnly || (only !== undefined && !only.includes(ask.row))) return;
+    setReconnect(ask.reconnect === true);
+    setOpen(ask.row);
+    // Only a new ask opens a row; which rows this group draws doesn't change while it is shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
   const toggle = (id: RowId) => {
     setReconnect(false);
     setOpen(open === id ? null : id);
   };
   const billing =
-    run.billing === "subscription" && open !== "billing" ? (
+    run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
       <Text variant="tree" style={styles.value} numberOfLines={1}>
         {`${billingWords(run)} · `}
         <TextLink
@@ -60,14 +97,22 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
     ) : (
       billingWords(run)
     );
-  const rows: [RowId, string, React.ReactNode][] = [
+  const every: [RowId, string, React.ReactNode][] = [
     ["harness", "Harness", harnessWords(run)],
     ["model", "Model", modelWords(run)],
     ["billing", "Billing", billing],
     ["runs_on", "Runs on", runsOnWords(run.runsOn)],
-    ...(run.runsOn === "cloudflare" ? [["batch", "Mail batch", batchWords(run)] as [RowId, string, React.ReactNode]] : []),
-    ["keys", "Keys", keyWords(sealedKey)],
+    ...(run.runsOn === "cloudflare"
+      ? ([
+          ["environment", "Environment", environmentWords(environment)],
+          ["workspace", "Workspace", workspaceWords(workspace, fresh.fresh !== "no")],
+          ["batch", "Mail batch", batchWords(run)],
+          ["helpers", "Helper limit", String(run.helperLimit)],
+        ] as [RowId, string, React.ReactNode][])
+      : []),
+    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : keyWords(sealedKey)],
   ];
+  const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
   const close = () => {
     setOpen(null);
     setReconnect(false);
@@ -76,6 +121,14 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
     <View testID="bot-run-rows">
       {rows.map(([id, label, value]) => {
         const on = open === id;
+        if (readOnly) {
+          return (
+            <View key={id} style={styles.row} testID={`bot-run-row-${id}`}>
+              <Text variant="tree" style={styles.label}>{label}</Text>
+              {typeof value === "string" ? <Text variant="tree" style={styles.value} numberOfLines={1} testID={`bot-run-value-${id}`}>{value}</Text> : value}
+            </View>
+          );
+        }
         return (
           <View key={id}>
             <Pressable
@@ -83,7 +136,7 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
               aria-expanded={on}
               accessibilityLabel={`${label}, change`}
               onPress={() => toggle(id)}
-              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
+              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, id === "helpers" && compact && styles.touchRow, (on || hovered) && styles.rowOn, on && styles.rowOpen]}
               testID={`bot-run-row-${id}`}
             >
               <Text variant="tree" style={styles.label}>
@@ -96,11 +149,18 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
               ) : (
                 value
               )}
-              <Icon name={on ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
             </Pressable>
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
-                <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />
+                {io.managed && run.runsOn === "cloudflare" && (id === "harness" || (["antigravity","codex"].includes(run.harness) && ["billing","keys","model"].includes(id))) ? (
+                  <ManagedHarness key={slug} bot={slug} run={run} request={io.managed} close={close} onSaved={value => onSwitched?.(value)} />
+                ) : id === "environment" ? (
+                  <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                ) : id === "workspace" ? (
+                  <WorkspaceEditor workspace={workspace} control={fresh} />
+                ) : (
+                  <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} />
+                )}
               </View>
             ) : null}
           </View>
@@ -112,8 +172,10 @@ export function BotRunRows({ slug, run, sealedKey, io, write, onSealed }: BotRun
 
 function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: RowId; slug: string; run: RunSettings; io: BotRunIO; reconnect: boolean; write: BotRunRowsProps["write"]; onSealed: BotRunRowsProps["onSealed"]; close: () => void }) {
   const styles = useThemedStyles(makeStyles);
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const [draft, setDraft] = useState<RunSettings>(run);
   const [secret, setSecret] = useState("");
+  const [helpers, setHelpers] = useState(String(run.helperLimit));
   const [minutes, setMinutes] = useState(String(run.batchMinutes));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -128,6 +190,9 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
         why = "error" in answer ? answer.error : null;
         if (!("error" in answer)) onSealed({ saved: true, billing: run.billing, ends: answer.ends });
       }
+    } else if (id === "helpers") {
+      const edit = helperEdit(run, helpers);
+      why = "error" in edit ? edit.error : edit.changes.length === 0 ? null : await write(edit.changes);
     } else {
       const typed = id === "batch" ? Number(minutes.trim()) : draft.batchMinutes;
       const edit = id === "batch" && minutes.trim() === "" ? { error: BATCH_RANGE_WORDS } : runEdit(run, { ...draft, batchMinutes: typed });
@@ -142,7 +207,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
     <>
       {id === "harness" ? (
         <>
-          <Ways<Harness> label="Harness" options={HARNESSES.map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
+          <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex" && each !== "antigravity").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
           {draft.runsOn === "cloudflare" && !cloudAllowed(draft.harness) ? <Note warn>{`${CLOUD_ONLY_WORDS}. Switch Runs on to Self-hosted first.`}</Note> : null}
         </>
       ) : null}
@@ -170,9 +235,15 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
       ) : null}
       {id === "runs_on" ? (
         <>
-          <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Cloudflare", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
+          <Ways<RunsOn> label="Runs on" options={[{ id: "cloudflare", label: "Context managed", disabled: !cloudAllowed(run.harness) }, { id: "self-hosted", label: "Self-hosted" }]} value={draft.runsOn} onPick={(runsOn) => put({ runsOn })} testID="bot-run-runs-on" />
           {!cloudAllowed(run.harness) ? <Note testID="bot-run-cloud-only">{CLOUD_ONLY_WORDS}</Note> : null}
           <Note>{draft.runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : "Runs on your own machine with the runner. Setup below. No backup."}</Note>
+        </>
+      ) : null}
+      {id === "helpers" ? (
+        <>
+          <TextField label="Helper limit" labelHidden size="md" style={styles.minutesBox} error={problem ?? undefined} value={helpers} onChangeText={setHelpers} onSubmitEditing={() => void save()} inputMode="numeric" autoFocus accessibilityLabel="Helper limit" testID="bot-run-helpers-field" />
+          <Note>{HELPER_NOTE}</Note>
         </>
       ) : null}
       {id === "batch" ? (
@@ -190,12 +261,12 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
           <Note>Kept sealed in the vault. Never shown again.</Note>
         </>
       ) : null}
-      {problem === null || id === "batch" ? null : (
+      {problem === null || id === "batch" || id === "helpers" ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem}>
           {problem}
         </Text>
       )}
-      <EditFoot busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
+      <EditFoot touch={id === "helpers" && compact} busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
     </>
   );
 }
@@ -207,7 +278,8 @@ const makeStyles = (colors: Colors) =>
     minutes: { position: "relative" },
     minutesBox: { width: 72 },
     minutesUnit: { position: "absolute", left: 72 + space.x2, top: 0, lineHeight: 28 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.minTouchTarget, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
+    touchRow: { minHeight: layout.minTouchTarget },
     rowOn: { backgroundColor: colors.chipFill },
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     label: { flexGrow: 1, flexShrink: 0 },

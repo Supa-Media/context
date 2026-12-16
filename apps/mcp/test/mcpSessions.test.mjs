@@ -29,9 +29,11 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 
 import worker from "../src/index.js";
+import { authorityPreviewEnv } from "../src/projects/authorityPreviewEnv.js";
 import { MCP_SESSION_TTL_MS, mcpSessionsFor } from "../src/http/mcpSessions.js";
 import { doorSessionsFor } from "../src/http/texDoorSessions.js";
 import { createControlPlane } from "../src/controlPlane.js";
@@ -47,6 +49,7 @@ const REVOKED_TOKEN = `cat_mcpsess_gone_${"2".repeat(22)}`;
 const UNPLUGGED_TOKEN = `cat_mcpsess_unplug_${"3".repeat(20)}`;
 const NOBODY_TOKEN = `cat_mcpsess_nobody_${"4".repeat(20)}`;
 const OFF_TOKEN = `cat_mcpsess_off_${"5".repeat(23)}`;
+const CODEX_TOKEN = `cat_mcpsess_codex_${"6".repeat(21)}`;
 const DEV_SECRET = "DEV-MCP-MARKER the launch is on the ninth";
 const EVE_SECRET = "EVE-MCP-MARKER her own plans";
 const base = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
@@ -91,6 +94,12 @@ before(async () => {
   grants.revoked = await stub.addGrant({ ...dev, accessToken: REVOKED_TOKEN });
   grants.unplugged = await stub.addGrant({ ...dev, accessToken: UNPLUGGED_TOKEN });
   grants.off = await stub.addGrant({ ...dev, accessToken: OFF_TOKEN });
+  await stub.addGrant({
+    ...dev,
+    clientId: "codex",
+    accessToken: CODEX_TOKEN,
+    alsoMemberOf: [{ workspaceId: "ws_mcpsess_eve", role: "editor" }],
+  });
   // The env's own copy, on the test's clock, made before any request does.
   mcpSessionsFor(env, { now: time.now });
 });
@@ -99,16 +108,16 @@ after(() => {
 });
 
 /** One `/mcp` fetch of the secret note, or of `method`. */
-async function mcp(token, onEnv = env, method = null) {
+async function mcp(token, onEnv = env, method = null, params = {}, path = "/mcp") {
   const { ctx, settle } = createWorkerCtx();
   const response = await worker.fetch(
-    new Request("https://mcp.context.test/mcp", {
+    new Request(`https://mcp.context.test${path}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
       body: JSON.stringify(
         method === null
           ? { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "fetch", arguments: { id: "projects/secret.md" } } }
-          : { jsonrpc: "2.0", id: 1, method, params: {} },
+          : { jsonrpc: "2.0", id: 1, method, params },
       ),
     }),
     onEnv,
@@ -118,6 +127,64 @@ async function mcp(token, onEnv = env, method = null) {
   await settle();
   return { status: response.status, text };
 }
+
+test("project authority is scoped to the resolved workspace of a Codex connection", async () => {
+  const scoped = { ...base, CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "mcpsessdev" };
+  const chart = { name: "manage", arguments: { action: "project_authority", args: { action: "chart" } } };
+  const enabled = await mcp(CODEX_TOKEN, scoped, "tools/call", chart);
+  assert.equal(enabled.status, 200);
+  // This fixture has no decision object. The authority handler still receives the call.
+  assert.match(enabled.text, /Project authority is unavailable for this request/);
+
+  const other = await mcp(CODEX_TOKEN, scoped, "tools/call", chart, "/@mcpsesseve/mcp");
+  assert.equal(other.status, 200);
+  assert.doesNotMatch(other.text, /Project authority is unavailable for this request/);
+  assert.match(other.text, /project_authority/);
+
+  const routed = await mcp(CODEX_TOKEN, scoped, "tools/call", {
+    ...chart,
+    arguments: { ...chart.arguments, context: "@mcpsesseve" },
+  });
+  assert.match(routed.text, /unknown tool: project_authority/);
+
+  const legacy = await mcp(CODEX_TOKEN, { ...base, CONTEXT_AUTHORITY_PREVIEW: "on" }, "tools/call", chart);
+  assert.doesNotMatch(legacy.text, /Project authority is unavailable for this request/);
+  assert.match(legacy.text, /project_authority/);
+
+  const listed = await mcp(CODEX_TOKEN, scoped, "tools/list", {}, "/mcp/chatgpt/v2");
+  assert.match(listed.text, /read_organization/);
+  const otherList = await mcp(CODEX_TOKEN, scoped, "tools/list", {}, "/@mcpsesseve/mcp/chatgpt/v2");
+  assert.equal(otherList.status, 200);
+  assert.doesNotMatch(otherList.text, /read_organization/);
+});
+
+test("all gateway deployments enable project authority for every resolved workspace", async () => {
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const sections = config.split(/^\[(.+)\]\s*$/m);
+  for (const name of ["vars", "env.staging.vars", "env.preview.vars"]) {
+    const section = sections.indexOf(name);
+    assert.ok(section > 0, name);
+    assert.match(sections[section + 1], /^CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "\*"$/m, name);
+  }
+
+  const defaults = { ...base, CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*" };
+  for (const path of ["/mcp/chatgpt/v2", "/@mcpsesseve/mcp/chatgpt/v2"]) {
+    const listed = await mcp(CODEX_TOKEN, defaults, "tools/list", {}, path);
+    assert.equal(listed.status, 200);
+    assert.match(listed.text, /read_organization/);
+  }
+  const refused = await mcp(OTHER_TOKEN, defaults, "tools/list", {}, "/@mcpsessdev/mcp/chatgpt/v2");
+  assert.equal(refused.status, 403);
+  assert.doesNotMatch(refused.text, /read_organization/);
+
+  assert.equal(authorityPreviewEnv(defaults)?.CONTEXT_AUTHORITY_PREVIEW, undefined);
+  assert.equal(authorityPreviewEnv(defaults, { workspaceId: "id" })?.CONTEXT_AUTHORITY_PREVIEW, undefined);
+  for (const selector of ["", "unknown", true]) {
+    const invalid = { CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: selector };
+    const session = { workspaceId: "id", workspaceSlug: "mcpsessdev" };
+    assert.equal(authorityPreviewEnv(invalid, session)?.CONTEXT_AUTHORITY_PREVIEW, undefined);
+  }
+});
 
 /** The control plane paths asked while `run` ran. */
 async function pathsAsked(run) {

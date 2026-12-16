@@ -30,6 +30,7 @@ import { toolError, toolText } from "../tools/results.js";
 import { chaosSection } from "../chaos/orient.js";
 import { HOW_TO_WORK, inToolNames } from "./howToWork.js";
 import { actionManual, actionNames, findAction, toolsManual } from "./manual.js";
+import { FETCH_ACTIONS, SEARCH_ACTIONS, findSearchFetchAction, rowManual } from "./searchFetchActions.js";
 import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./workspaces.js";
 import { orientMailSection, readMailHealth } from "../../../../packages/shared/src/texContract/mailHealth.cjs";
 import { phase } from "../mcp/phase.js";
@@ -189,11 +190,13 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   if (about === "pages") return toolText(PAGE_GUIDE);
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
-  const found = findAction(about, scope);
+  const found = findAction(about, scope, store);
   if (found) return toolText(actionManual(found));
+  const routed = findSearchFetchAction(about);
+  if (routed) return toolText(rowManual(routed));
   return toolError(
     `orient has no "about" value "${about.length > 40 ? `${about.slice(0, 40)}…` : about}". ` +
-      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${actionNames(scope).join(", ")}.`
+      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${[...actionNames(scope, store), ...SEARCH_ACTIONS.map((row) => row.name), ...FETCH_ACTIONS.map((row) => row.name)].join(", ")}.`
   );
 }
 
@@ -339,7 +342,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   const checking = options.check === true || options.check === "true";
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
     const full = async () => await holderAnswer(store, scope, rules, overrides, options.for);
-    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor });
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the

@@ -105,11 +105,11 @@ function searchOf(q: string) {
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** The fixture's notes, text, reads, search and comments door, as the Mail page takes them in place of the gateway. */
-export function useMailFixture(): MailPageFixtureProps {
+/** The fixture's notes, text, reads, search and comments door, as the Mail page takes them in place of the gateway. `at=retrying`: every mail ask fails, as when the gateway is slow or restarting; comments still load. */
+export function useMailFixture(at?: string): MailPageFixtureProps {
   return useMemo<MailPageFixtureProps>(
     () => ({
-      load: async () => ({ notes: Object.keys(TEXTS).map(rowOf), complete: true }),
+      load: async () => (at === "retrying" ? null : { notes: Object.keys(TEXTS).map(rowOf), complete: true }),
       io: {
         read: async (path: string) => ({ text: TEXTS[path] ?? COMMENT_NOTES[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false, visibility: "team", exception: false }),
         picture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
@@ -122,7 +122,7 @@ export function useMailFixture(): MailPageFixtureProps {
       },
       ask: commentInboxAsk(),
     }),
-    [],
+    [at],
   );
 }
 
@@ -139,9 +139,9 @@ function useOpenRoute(compact: boolean, fixture: MailPageFixtureProps): MailRout
 }
 
 /** `screen=mail-page&frame=1`: the whole app window with the file tree, and Agent Mail open in the document slot. */
-export function MailFrameFixture() {
+export function MailFrameFixture({ at }: { at?: string } = {}) {
   const compact = densityFor(useWindowDimensions().width) === "compact";
-  const fixture = useMailFixture();
+  const fixture = useMailFixture(at);
   const route = useOpenRoute(compact, fixture);
   return (
     <MailRouteProvider value={route}>
@@ -150,10 +150,10 @@ export function MailFrameFixture() {
   );
 }
 
-export function MailPageFixture() {
+export function MailPageFixture({ at }: { at?: string } = {}) {
   const colors = useColors();
   const compact = densityFor(useWindowDimensions().width) === "compact";
-  const fixture = useMailFixture();
+  const fixture = useMailFixture(at);
   const route = useOpenRoute(compact, fixture);
   const open = route.open;
   return (

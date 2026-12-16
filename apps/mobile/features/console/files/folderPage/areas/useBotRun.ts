@@ -4,17 +4,31 @@
  * be (draw nothing new either: an absence is a claim).
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { BotRunIO } from "./useBotRunIO";
 import type { RunKey, RunStatus } from "./runSetup";
 
 const EVERY_MS = 60_000;
+/** How long "Next run starts fresh · Undo" stays (the Undo line's 8 seconds, UI guide section 6). */
+export const UNDO_MS = 8_000;
+
+/**
+ * "Start fresh next run": `no`, `pending` while its Undo line shows, `done` once the gateway dropped the kept
+ * workspace. Dropping it cannot be taken back, so the ask goes when the Undo line ends (or the panel closes), and
+ * Undo before then means it never went.
+ */
+export type Fresh = "no" | "pending" | "done";
 
 export interface BotRun {
   readonly status: RunStatus | null | undefined;
   raise(): Promise<string | null>;
   /** Lays a newly sealed key over the status, so Keys says it at once. */
   sealed(key: RunKey): void;
+  readonly fresh: Fresh;
+  /** Why the last Start fresh didn't go, or null. */
+  readonly freshProblem: string | null;
+  startFresh(): void;
+  undoFresh(): void;
 }
 
 export function useBotRun(io: BotRunIO | undefined, bot: string): BotRun {
@@ -38,5 +52,44 @@ export function useBotRun(io: BotRunIO | undefined, bot: string): BotRun {
     return null;
   }, [io, bot]);
   const sealed = useCallback((key: RunKey) => setStatus((was) => (was?.on === true ? { ...was, key } : was)), []);
-  return { status, raise, sealed };
+
+  const [fresh, setFresh] = useState<Fresh>("no");
+  const [freshProblem, setFreshProblem] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+  const send = useCallback(async () => {
+    timer.current = null;
+    if (io === undefined) return;
+    const answer = await io.reset(bot);
+    if (!mounted.current) return;
+    if ("error" in answer) {
+      setFresh("no");
+      setFreshProblem(answer.error);
+      return;
+    }
+    setFresh("done");
+    setStatus((was) => (was?.on === true ? { ...was, run: { ...was.run, workspace: { kept: false, at: null } } } : was));
+  }, [io, bot]);
+  const startFresh = useCallback(() => {
+    if (io === undefined || timer.current !== null) return;
+    setFreshProblem(null);
+    setFresh("pending");
+    timer.current = setTimeout(() => void send(), UNDO_MS);
+  }, [io, send]);
+  const undoFresh = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    setFresh("no");
+  }, []);
+  // Closing the panel inside the Undo window keeps what was asked: the ask goes now.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (timer.current === null) return;
+      clearTimeout(timer.current);
+      void send();
+    };
+  }, [send]);
+  return { status, raise, sealed, fresh, freshProblem, startFresh, undoFresh };
 }

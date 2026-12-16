@@ -1,4 +1,20 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
+
+/**
+ * A `.wasm` import is a compiled `WebAssembly.Module`, as Wrangler bundles one for the gateway
+ * (`apps/mcp/src/search/grepEngine.js`, reached by the tests that import gateway code), and as
+ * `apps/mcp/test/tsHook.mjs` loads one for the gateway's own tests.
+ */
+const compiledWasm = {
+  name: "compiled-wasm",
+  enforce: "pre" as const,
+  load(id: string) {
+    if (!id.endsWith(".wasm")) return null;
+    const bytes = readFileSync(id).toString("base64");
+    return `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(bytes)}), (c) => c.charCodeAt(0)));`;
+  },
+};
 
 /**
  * `convex-test` runs the real functions against an in-memory Convex, so these
@@ -10,6 +26,7 @@ import { defineConfig } from "vitest/config";
  * the AES-GCM code under test is the code that ships.
  */
 export default defineConfig({
+  plugins: [compiledWasm],
   test: {
     environment: "edge-runtime",
     include: ["__tests__/**/*.test.ts"],

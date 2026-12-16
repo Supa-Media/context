@@ -656,7 +656,7 @@ describe("resolveGatewaySession (the read behind lastUsedAt)", () => {
   test("an unknown token resolves to no session and asks for no touch", async () => {
     const { t } = await twoConnectedTenants();
     // No feature flags either: there is nobody to have any, and no staging chat (`lib/stagingChat.ts`).
-    expect(await resolve(t, await hashToken("not-a-token"))).toEqual({ session: null, touchDue: false, flags: [], remember: null, stagingChat: null });
+    expect(await resolve(t, await hashToken("not-a-token"))).toEqual({ session: null, touchDue: false, flags: [], remember: null, stagingChat: null, labChat: null });
   });
 
   test("a live grant never stamped is due, and the session names that grant", async () => {

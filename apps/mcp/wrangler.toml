@@ -46,9 +46,12 @@ invocation_logs = false
 crons = ["23 9 * * *"]
 
 [vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
+# SUPA-226. All managed bots in this workspace. Clear for rollback.
+CONTEXT_UNIFIED_INBOX = "supa"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
@@ -473,6 +476,15 @@ binding = "TEXTING"
 service = "context-agent"
 entrypoint = "TexRoutines"
 
+# Staging's texting Worker, for `tex_dev` calls with `on: "staging"`
+# (`src/http/texDevForward.js`): handed the caller's own grant, which staging
+# checks with this control plane again. Production only; staging and previews
+# never bind it. Self-hosting without a staging Tex: delete this block.
+[[services]]
+binding = "TEXTING_STAGING"
+service = "context-agent-staging"
+entrypoint = "TexRoutines"
+
 # Tex's eval service: `/tex-eval/*` (all but the search Test Set's own paths) is
 # passed to it untouched (`src/http/texEvalPass.js`); it lets in only main's Test
 # Set workflow, by GitHub OIDC. Kept until the service has a hostname of its own.
@@ -584,8 +596,11 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Bots on Cloudflare (infra/bot-runner), as in production.
 CONTEXT_BOT_RUNNER = "on"
+# SUPA-226. All managed bots in this workspace. Clear for rollback.
+CONTEXT_UNIFIED_INBOX = "supa"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
@@ -750,6 +765,7 @@ name = "context-mcp-__PREVIEW__"
 workers_dev = true
 
 [env.preview.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.

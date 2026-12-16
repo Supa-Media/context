@@ -1,5 +1,7 @@
 "use strict";
 
+const { errorLines } = require("./botRunErrors.cjs");
+
 /**
  * A bot run's visible transcript (`projects/bot-runner`, SUPA-208; Seyi, Dec 12 2026): after every run on the bot
  * runner, what the bot was asked, what it said and which tools it called, with a short result each, saved as a note
@@ -160,6 +162,7 @@ function transcriptMarkdown(run) {
     "",
     `Ran ${minutes} min on ${oneLine(run?.model || "its model", 60)} and ${outcome}. What it was asked, what it said, and the tools it called. Its reasoning is not kept, and secrets and phone numbers are taken out.`,
     "",
+    ...errorLines(run),
     "## Asked",
     "",
   ];

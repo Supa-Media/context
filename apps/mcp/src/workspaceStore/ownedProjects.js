@@ -12,10 +12,12 @@
  *     last update (`projectSteps.js` `nextStepAfter`), and its soonest due open lifecycle step (`lifecycle.csv`, as
  *     the lifecycle watch keeps it), each read in Eastern Time; overdue when it has passed.
  *   - **Privacy.** Only notes the reader may already open (`sees`); paths, statuses, priorities, the next step's name
- *     and times only, never a note's body.
+ *     and times, plus explicit blocker fields for blocked or failed projects. A blocker uses the project's own
+ *     due field, since a timeline or lifecycle deadline may belong to another step.
  */
 
 import { KNOWN_WORDS, foldStatus } from "../lists/statuses.js";
+import { shortWords } from "./lifecycleAsks.js";
 import { PROJECT_ZONE, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 
 /** Projects one check-in lists at most. */
@@ -50,7 +52,7 @@ const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value 
  *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
  * @param {string} bot the bot's mail name
  * @param {(path: string) => boolean} sees this reader's clearance
- * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null}>}
+ * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null, blocker?: {owner: string, doneWhen: string, due: number | null}}>}
  */
 export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
   const found = [];
@@ -62,7 +64,8 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
     const builds = namesIn(props.builder).some((name) => isBot(name, bot));
     if (!owns && !builds) continue;
     const role = owns && builds ? "owner and builder" : owns ? "owner" : "builder";
-    let due = parseDue(said(props.due), PROJECT_ZONE);
+    const projectDue = parseDue(said(props.due), PROJECT_ZONE);
+    let due = projectDue;
     let step = null;
     const text = textOf(row.noteId);
     if (text !== null) {
@@ -78,7 +81,16 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
       step = open.step;
     }
     const priority = said(props.priority);
-    found.push({ path: row.path, status: said(props.status), priority: priority === "" ? null : priority, role, due, step });
+    const status = said(props.status);
+    const item = { path: row.path, status, priority: priority === "" ? null : priority, role, due, step };
+    if (/^(blocked|failed)\b/i.test(status)) {
+      item.blocker = {
+        owner: shortWords(said(props.owner), 80),
+        doneWhen: shortWords(said(props.done_when)),
+        due: projectDue,
+      };
+    }
+    found.push(item);
   }
   // Soonest due first, then the ones with no date, each by priority (P0 first) and path.
   const rank = (item) => (item.priority !== null && /^p\d$/i.test(item.priority) ? Number(item.priority.slice(1)) : 9);

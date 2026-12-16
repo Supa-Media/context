@@ -2,58 +2,58 @@
  * The commands a run and a Claude sign-in send into the container, and the parsing of what comes back. Kept apart
  * from the Durable Object so they can be tested without Cloudflare.
  *
- * Secrets never go in a command's arguments or a file: the model credential and the run's Context grant reach Claude
- * Code as environment variables of the one process that needs them (`exec`'s `env`), and the MCP config names the
- * grant as `${CONTEXT_TOKEN}`, which Claude Code expands when it connects.
+ * Google uses a temporary on-disk profile. Token-backed model credentials, the run's Context grant and the environment's
+ * network secrets are added to its requests by Cloudflare's outbound intercepts (`egressPlan.js`), and the harness
+ * reads placeholders under their names (the MCP config names the grant as `${CONTEXT_TOKEN}`, which Claude Code
+ * expands when it connects). The environment's repositories, setup script and variables reach the run as environment
+ * variables of its one process, never as a command's arguments.
  */
 
+import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
 import { RUN_SECONDS } from "./ledger.js";
+import { CLOUDFLARE_CA } from "./egressPlan.js";
 
-/** The bot's user in the image (Dockerfile); `exec` needs both ids, or it runs as root. */
-export const BOT_USER = "1000:1000";
-export const HOME = "/home/bot";
-export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-const RUN_DIR = "/tmp/run";
+const { repoOf, validVariableKey } = botEnvironment;
+
+import { codexFailure } from "./codexFailure.js";
+import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
+import { harnessOf } from "./harnesses.js";
+export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
+export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
+
 const INBOX = `${RUN_DIR}/inbox`;
+/** The longest an environment's setup script runs before the bot starts anyway. */
+export const SETUP_SECONDS = 600;
+/** Repositories are cloned in this long, or the run goes on without them. */
+export const CLONE_SECONDS = 300;
+
+/**
+ * What `gh` is started with: the runner's outbound intercept replaces its Authorization header with the run's
+ * installation token (`apps/mcp/src/botRunner/github.js`), so the container never holds the token.
+ */
+export const GH_TOKEN_PLACEHOLDER = "placeholder-injected";
+
+const GIT_NAME = /^[^\u0000-\u001f\u007f<>]{1,64}$/;
+const GIT_EMAIL = /^[A-Za-z0-9._%+[\]-]{1,100}@[A-Za-z0-9.-]{1,100}$/;
+
+/**
+ * The run's git and gh environment: commits by the bot (`gitIdentity`, from the gateway: the bot's name and its App's
+ * noreply address), `gh` able to start, and git never waiting on a password prompt. Nothing here is secret.
+ */
+export function gitEnvOf(gitIdentity) {
+  const base = { GH_TOKEN: GH_TOKEN_PLACEHOLDER, GIT_TERMINAL_PROMPT: "0" };
+  const name = gitIdentity?.name;
+  const email = gitIdentity?.email;
+  if (typeof name !== "string" || typeof email !== "string" || !GIT_NAME.test(name) || !GIT_EMAIL.test(email)) return base;
+  return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, ...base };
+}
+const LOGIN_DIR = "/tmp/login";
 
 /** The MCP config for one run: Context, with the run's grant read from the environment. */
 export function mcpConfigOf(mcpUrl) {
   return JSON.stringify({
     mcpServers: {
       context: { type: "http", url: mcpUrl, headers: { Authorization: "Bearer ${CONTEXT_TOKEN}" } },
-    },
-  });
-}
-
-/**
- * The orchestrator's brief (`projects/bot-runner/brief.md`, decision 5, option A, Seyi 2026-12-11): one instance per
- * bot owns its memory and mail, takes each ask, and hands every ask to a short-lived helper so asks run in parallel.
- * It does no leg work itself. Asks reach it through `next-asks`, including mail that arrives while it runs.
- */
-export function promptOf({ botName, cardPath }) {
-  return [
-    `You are ${botName}, a bot in a Context workspace, running on Cloudflare. Your card is ${cardPath}.`,
-    "You are the orchestrator. You own your memory and your mail; helpers do the work.",
-    "1. Start with the Context tool `orient` with `for: bot`, then read AGENTS.md and MEMORY.md beside your card.",
-    `2. Run \`${RUN_DIR}/next-asks\` to get the asks waiting for you, one JSON line each (kind, note, thread, from).`,
-    "3. For each ask, start a `helper` agent in the background right away, with the ask and what it needs from your memory. Start all of them before you wait on any, so they run in parallel. Do not do an ask's work yourself.",
-    `4. While helpers work, run \`${RUN_DIR}/next-asks\` again: mail that arrives now comes to you there, and each new ask goes to a new helper. Stop when it prints \`none\` and every helper has finished.`,
-    "5. Check each helper replied in its ask's own thread. Then write what you learned to MEMORY.md, briefly.",
-    "The run ends after 45 minutes; anything unfinished is picked up by your next run.",
-  ].join("\n");
-}
-
-/** The one helper the orchestrator starts per ask (Claude Code's `--agents`). */
-export function helperAgentsOf(botName) {
-  return JSON.stringify({
-    helper: {
-      description: `Does one ask for ${botName} end to end and replies in its thread. Start one per ask, in the background, so asks run in parallel.`,
-      prompt: [
-        `You are a helper of ${botName}, a bot in a Context workspace. You get exactly one ask.`,
-        "Read the ask's note and thread through Context, do the work, and reply in that thread as the bot.",
-        "Do not take other asks and do not write MEMORY.md; the orchestrator owns both.",
-        "Finish with two lines for the orchestrator: what you did, and anything it should remember.",
-      ].join("\n"),
     },
   });
 }
@@ -85,17 +85,97 @@ export function inboxCommand() {
 
 /** Prints the asks nobody took, one JSON line each, so the next run gets them. */
 export function leftoverCommand() {
-  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done`];
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi`];
 }
 
 /**
- * Starts the orchestrator in the background; it writes its output (JSON lines) and exit code under `/tmp/run`. The asks
- * already waiting (`ITEMS`, JSON lines) go into its inbox first, as any later mail does.
+ * Gets the run ready, in the background before the bot starts: each repository cloned shallow into
+ * `~/work/<repo>` (or, where a kept workspace already has it, fast-forwarded), then the setup script, as the bot, with
+ * its output in `/tmp/run/setup.log` and at most `SETUP_SECONDS`. What failed is written to `/tmp/run/prepare` for the
+ * run's last error; the bot starts either way. GitHub's own sign-in, where there is one, is added by an intercept, so
+ * no token is in a URL.
  */
-export function runCommand() {
+const PREPARE = [
+  "prepared=ok",
+  `export GIT_TERMINAL_PROMPT=0`,
+  'while IFS= read -r repo; do',
+  '  [ -z "$repo" ] && continue',
+  '  dir="$HOME/work/${repo##*/}"',
+  '  if [ -d "$dir/.git" ]; then',
+  `    timeout ${CLONE_SECONDS} git -C "$dir" pull --ff-only --quiet >> ${RUN_DIR}/setup.log 2>&1 || prepared="repos"`,
+  "  else",
+  `    timeout ${CLONE_SECONDS} git clone --depth 1 --quiet "https://github.com/$repo.git" "$dir" >> ${RUN_DIR}/setup.log 2>&1 || prepared="repos"`,
+  "  fi",
+  'done <<< "${REPOS:-}"',
+  'if [ -n "${SETUP:-}" ]; then',
+  `  printf '%s\\n' "\${SETUP:-}" > ${RUN_DIR}/setup.sh`,
+  `  (cd "$HOME/work" && timeout --kill-after=10 ${SETUP_SECONDS} bash ${RUN_DIR}/setup.sh < /dev/null >> ${RUN_DIR}/setup.log 2>&1)`,
+  '  code=$?',
+  '  [ $code -ne 0 ] && prepared="setup:$code"',
+  "fi",
+  `printf '%s' "$prepared" > ${RUN_DIR}/prepare`,
+].join("\n");
+
+/**
+ * The run's process environment: the gateway's placeholders, the environment's plain variables (never one the run
+ * sets itself), the repositories and setup for `PREPARE`, and where the intercepts' CA is, so Node, git, curl and
+ * Python trust them. `extra` is the run's own (PATH, HOME, MODEL, ...), which nothing here may replace.
+ */
+export function runEnvOf(run, extra) {
+  const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
+  const adapter = harnessOf(run?.harness);
+  const variables = {};
+  for (const [key, value] of Object.entries(environment?.variables ?? {})) {
+    if (validVariableKey(key) && typeof value === "string" && !/[\0\n]/.test(value)) variables[key] = value;
+  }
+  const repos = (Array.isArray(environment?.repos) ? environment.repos : []).map(repoOf).filter((repo) => repo !== null);
+  return {
+    ...variables,
+    ...(run?.env && typeof run.env === "object" ? run.env : {}),
+    NODE_EXTRA_CA_CERTS: CLOUDFLARE_CA,
+    SSL_CERT_FILE: SYSTEM_BUNDLE,
+    CODEX_CA_CERTIFICATE: SYSTEM_BUNDLE,
+    REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
+    GIT_SSL_CAINFO: SYSTEM_BUNDLE,
+    SLOW_INBOX_READ: "1",
+    REPOS: repos.join("\n"),
+    SETUP: typeof environment?.setup === "string" ? environment.setup : "",
+    ...adapter.env,
+    ...extra,
+  };
+}
+
+/**
+ * Run as root once the container is up: adds the intercepts' CA to the system's trust store, so git, curl and every
+ * tool reading the system bundle trust the hosts Cloudflare answers for. Node reads it from `NODE_EXTRA_CA_CERTS` too.
+ */
+export function trustCommand() {
+  return ["bash", "-c", `for i in $(seq 1 20); do [ -s ${CLOUDFLARE_CA} ] && break; sleep 0.5; done; [ -s ${CLOUDFLARE_CA} ] || exit 0; cp ${CLOUDFLARE_CA} /usr/local/share/ca-certificates/cloudflare-containers-ca.crt && update-ca-certificates > /dev/null 2>&1`];
+}
+
+/** Prints what the run's preparation left: `ok`, `repos` or `setup:<exit>`; nothing when it had none. */
+export function prepareCommand() {
+  return ["bash", "-c", `cat ${RUN_DIR}/prepare 2>/dev/null || true`];
+}
+
+/** The words for a preparation that failed, or null. */
+export function prepareErrorOf(text) {
+  const status = String(text ?? "").trim();
+  if (status === "repos") return "A repository couldn't be cloned or updated. The bot ran without it.";
+  const setup = /^setup:(\d+)$/.exec(status);
+  if (setup) return setup[1] === "124" || setup[1] === "137" ? "The environment's setup ran out of time. The bot ran anyway." : `The environment's setup failed (exit ${setup[1]}). The bot ran anyway.`;
+  return null;
+}
+
+/**
+ * Starts the orchestrator in the background, after its environment's preparation (`PREPARE`); it writes its output
+ * (JSON lines) and exit code under `/tmp/run`. The asks already waiting (`ITEMS`, JSON lines) go into its inbox first,
+ * as any later mail does.
+ */
+export function runCommand(harness = "claude-code") {
   const script = [
     "set -u",
-    `rm -rf ${RUN_DIR} && mkdir -p ${INBOX} ${RUN_DIR}/taken && cd ${HOME}/work`,
+    `rm -rf ${RUN_DIR} && mkdir -p ${INBOX} ${RUN_DIR}/taken && cd ${HOME}/work || exit 1`,
     `cat > ${RUN_DIR}/next-asks <<'NEXT_ASKS'`,
     NEXT_ASKS,
     "NEXT_ASKS",
@@ -103,19 +183,85 @@ export function runCommand() {
     `i=0; printf '%s\n' "$ITEMS" | while IFS= read -r line; do [ -n "$line" ] && i=$((i+1)) && printf '%s' "$line" > ${INBOX}/0-$i.json; done`,
     `printf '%s' "$MCP_CONFIG" > ${RUN_DIR}/mcp.json`,
     `printf '%s' "$PROMPT" > ${RUN_DIR}/prompt.txt`,
+    'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
+    `  touch ${RUN_DIR}/continue`,
+    `  cat > ${RUN_DIR}/work <<'WORK_CLI'`,
+    "#!/bin/bash",
+    'if [ "${1:-}" = wait ]; then exec node /usr/local/lib/context-work.mjs wait; fi',
+    'exec flock -w 90 /tmp/run/work.lock node /usr/local/lib/context-work.mjs "$@"',
+    "WORK_CLI",
+    `  chmod +x ${RUN_DIR}/work`,
+    "fi",
     "(",
-    `  timeout --kill-after=30 ${RUN_SECONDS} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
-      ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
-      ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`,
-    `  echo $? > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
+    '  status=pending',
+    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/run/work start) || status=failed; fi',
+    '  if [ "$status" = pending ]; then',
+    `  touch ${RUN_DIR}/preparing`,
+    PREPARE.split("\n").map((line) => `  ${line}`).join("\n"),
+    // Resolve the setup user's bin before Antigravity changes HOME. Keep image tools first.
+    '  export PATH="$PATH:$HOME/.local/bin"',
+    harnessOf(harness).command(RUN_SECONDS),
+    "  code=$?",
+    `  echo $code > ${RUN_DIR}/model-exit`,
+    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then /tmp/run/work end >/dev/null || { echo end > /tmp/run/inbox-stage; code=75; }; fi',
+    '  elif [ "$status" = idle ]; then echo idle > /tmp/run/prepare; code=0; else echo start > /tmp/run/inbox-stage; code=75; fi',
+    secretCheckScript(),
+    `  echo $code > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
     ") > /dev/null 2>&1 &",
   ].join("\n");
   return ["bash", "-c", script];
 }
 
-/** Prints the exit code once the run is over, nothing before. */
-export function pollCommand() {
-  return ["bash", "-c", `cat ${RUN_DIR}/exit 2>/dev/null || true`];
+/**
+ * The run's secrets, by the names a run's environment gives them (`apps/mcp/src/botRunner/credential.js`, `gate.js`).
+ * They reach the check as `SECRET_NAMES`, so the run's command names none of them.
+ */
+export const RUN_SECRETS = ["CONTEXT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
+
+/**
+ * Run after the harness, in its own shell, so the run's secrets are still in its environment: marks `/tmp/run/clean`
+ * only when none of them is written anywhere under the bot's home. The values reach `grep` through a pipe (`-f`),
+ * never as arguments. A check that times out or cannot read a file leaves no mark, so the workspace is not kept
+ * (`sweepCommand`). With no secret in the environment (keys injected outside the container) it passes at once.
+ */
+export function secretCheckScript() {
+  return [
+    // Context's own source contains the public intercept placeholder. Only the
+    // exact placeholder is exempt. A longer value still requires a clean scan.
+    `  pats=$(for v in \${SECRET_NAMES:-}; do s="\${!v:-}"; [ "$s" = "${GH_TOKEN_PLACEHOLDER}" ] && continue; [ \${#s} -ge 16 ] && printf '%s\\n' "$s"; done)`,
+    `  if [ -z "$pats" ]; then : > ${RUN_DIR}/clean; else timeout 90 grep -rqsF -f <(printf '%s\\n' "$pats") "$HOME"; [ $? -eq 1 ] && : > ${RUN_DIR}/clean; fi; unset pats`,
+  ].join("\n");
+}
+
+/**
+ * Before a workspace is kept (`workspace.js`): exit 3 unless the run's own secret check passed, then delete the run's
+ * folder (the MCP config, prompt and output), every temporary file, and any file a harness or tool keeps a credential
+ * in. `~/work` and Claude Code's session history (`~/.claude/projects`) stay. Exit 0 only when none of them is left.
+ */
+export function sweepCommand(harness) {
+  const adapter = harnessOf(harness);
+  const gone = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json", "$HOME/.git-credentials", "$HOME/.config/gh/hosts.yml"];
+  return [
+    "bash",
+    "-c",
+    [
+      `[ -e ${RUN_DIR}/clean ] || exit 3`,
+      ...(adapter.clean ?? []),
+      `rm -rf ${RUN_DIR} ${LOGIN_DIR} ${gone.join(" ")} $HOME/.claude.json.backup* 2>/dev/null`,
+      "rm -rf /tmp/* /var/tmp/* 2>/dev/null",
+      `for f in ${RUN_DIR} ${gone.join(" ")} $HOME/.claude.json.backup*; do [ -e "$f" ] && exit 4; done`,
+      ...(adapter.verifyClean ?? []),
+      "exit 0",
+    ].join("\n"),
+  ];
+}
+
+/** Preserve the exit-only interface for callers that do not observe progress. */
+export function pollCommand(progress = false) {
+  const pending = progress
+    ? `if [ -s ${RUN_DIR}/prepare ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
+    : "true";
+  return ["bash", "-c", `cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`];
 }
 
 /**
@@ -123,9 +269,32 @@ export function pollCommand() {
  * transcript is read from too); the result is its last `result` line.
  */
 export function resultCommand() {
-  const read = `const o=require("fs").readFileSync("${RUN_DIR}/out.jsonl","utf8").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(r=>r&&r.type==="result").pop()??{};` +
-    `console.log(JSON.stringify({usage:o.usage??null,subtype:o.subtype??null,is_error:o.is_error===true,num_turns:o.num_turns??null}))`;
-  return ["bash", "-c", `node -e '${read}' 2>/dev/null || echo '{}'`];
+  const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
+    `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
+    `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
+    `console.log(JSON.stringify({modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:o.usage??null,codexFailure:failure,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
+  return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
+}
+
+// Runs only inside the container. Never return error text or tool output.
+function terminalFailure(end, events, classify, stderr) {
+  if (end.type !== "turn.failed") return;
+  const fallback = classify(end.error?.message ?? end.error);
+  const generic = new Set(["empty", "other", "unspecified"]);
+  if (!generic.has(fallback)) return fallback;
+  for (let i = events.lastIndexOf(end) - 1; i >= 0; i--) {
+    const event = events[i];
+    if (typeof event?.type === "string" && event.type.startsWith("turn.")) break;
+    if (event?.type !== "error") continue;
+    const code = classify(event.message ?? event.error?.message);
+    if (!generic.has(code) && code !== "retry") return code;
+  }
+  for (const line of stderr().slice(-16384).split("\n").reverse()) {
+    if (!/\bERROR\b/i.test(line)) continue;
+    const code = classify(line);
+    if (!generic.has(code)) return code;
+  }
+  return fallback;
 }
 
 /** JSON lines back to items; anything unreadable is dropped. */
@@ -158,7 +327,6 @@ export function parseExit(text) {
   return Number(trimmed);
 }
 
-const LOGIN_DIR = "/tmp/login";
 
 /**
  * Starts `claude setup-token` in a terminal (`script`), reading from a pipe so the code can be written to it later.

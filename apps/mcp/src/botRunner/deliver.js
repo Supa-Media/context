@@ -12,6 +12,7 @@
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { unifiedInbox } from "./unified.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 
 const { cardName, cardOwner } = botFolders;
@@ -39,7 +40,7 @@ export function urgentOf(message) {
  * `null` when this bot is not run here (the caller tells it as before), else the runner's answer shaped as the
  * control plane's: `{ok, status}`. `cardOfMail` is the workspace's bot directory lookup.
  */
-export function viaRunner(env, workspaceId, message, cardOfMail) {
+export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
   if (env?.CONTEXT_BOT_RUNNER !== "on" || !runnerBound(env) || typeof message?.bot !== "string") return null;
   let card = null;
   try {
@@ -47,16 +48,26 @@ export function viaRunner(env, workspaceId, message, cardOfMail) {
   } catch {
     card = null;
   }
+  if (card?.props?.harness === "antigravity" && card.props.runs_on === "cloudflare" && (card.props.paused==="true" || !runsOnCloudflare(card.props)))
+    return Promise.resolve({ok:false,status:0});
   if (card === null || !runsOnCloudflare(card.props)) return null;
   const owner = cardOwner(card);
   if (owner === "") return null;
+  const unified = unifiedInbox(env, slug);
+  const urgent = urgentOf(message) || (unified && (message.urgent === true || message.type === "routine"));
+  const item = itemOf(message);
+  if (unified) {
+    item.unified = "1";
+    if (urgent) item.urgency = "urgent";
+    if (word(message.version)) item.version = word(message.version);
+  }
   return callRunner(env, "/deliver", {
     workspaceId,
     bot: message.bot,
     owner,
     botName: cardName(card) || message.bot,
-    item: itemOf(message),
-    urgent: urgentOf(message),
+    item,
+    urgent,
     batchMinutes: runSettings(card.props).batchMinutes,
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
 }

@@ -1,0 +1,5 @@
+# Changes to the bot runner wait for Seyi's review (SUPA-208, 2026-12-12): bots on Cloudflare open and auto-merge
+# their own pull requests, so the code that runs them, and hands them their GitHub token, is never merged by a bot
+# alone. Effective once main's ruleset requires code owner review (docs/decisions/app-and-console/bot-runner.md).
+/infra/bot-runner/ @lilseyi
+/apps/mcp/src/botRunner/ @lilseyi

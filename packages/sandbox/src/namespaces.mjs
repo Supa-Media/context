@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/**
+ * Durable Object namespace headroom for previews.
+ *
+ *   node packages/sandbox/src/namespaces.mjs check <N>   fail before a new preview would hit the cap
+ *   node packages/sandbox/src/namespaces.mjs count       print the account's count and headroom
+ *
+ * Cloudflare allows 500 Durable Object classes (namespaces) per account on Workers Paid, and every
+ * class on every Worker is one. A full preview (gateway, texting assistant, emulators) makes about
+ * 19, so the account runs out long before the number of Workers does. Reaching the cap mid-deploy
+ * left a half-deployed preview that failed with code 10067. `check` runs before any Worker deploys:
+ * a preview whose Workers already exist adds nothing and passes; a new one passes only when its
+ * namespaces fit with room to spare, and otherwise fails at once with what to do.
+ *
+ * Environment: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+ * Tests: `node --test packages/sandbox/src/namespaces.test.mjs`.
+ */
+import { pathToFileURL } from "node:url";
+import { cloudflareApi, workerPullRequest } from "./cleanup.mjs";
+
+/** Cloudflare's per-account limit on Durable Object classes (Workers Paid). */
+export const NAMESPACE_LIMIT = 500;
+/** What one full preview makes: the gateway's classes, the texting assistant's, the emulators'. */
+export const PREVIEW_NAMESPACES = 20;
+/** Kept free for production and staging, which add a class with a migration and must never be the one refused. */
+export const RESERVED_NAMESPACES = 20;
+/** The sweep warns when fewer than this many are free. */
+export const LOW_HEADROOM = 100;
+
+/** Every Durable Object namespace in the account, as `{ script, class }`. */
+export async function listNamespaces(api, account) {
+  const result = await api.request("GET", `/accounts/${account}/workers/durable_objects/namespaces?per_page=1000`);
+  if (!Array.isArray(result)) throw new Error("Could not list Durable Object namespaces (not a list).");
+  if (result.length >= 1000) throw new Error("More than 1,000 Durable Object namespaces were listed; the count cannot be trusted.");
+  return result.map((ns) => ({ script: ns.script ?? "", class: ns.class ?? "" }));
+}
+
+/** The account's count: in use, free, and how many belong to each pull request's preview. */
+export function summarize(namespaces) {
+  const byPullRequest = new Map();
+  for (const ns of namespaces) {
+    const n = workerPullRequest(ns.script);
+    if (n) byPullRequest.set(n, (byPullRequest.get(n) ?? 0) + 1);
+  }
+  const previews = [...byPullRequest.values()].reduce((a, b) => a + b, 0);
+  return { used: namespaces.length, free: NAMESPACE_LIMIT - namespaces.length, previews, byPullRequest };
+}
+
+/**
+ * Whether pull request `n`'s preview can deploy. One whose Workers already hold namespaces only
+ * redeploys, so it passes; a new one needs a full preview's worth
+ * above the reserve.
+ */
+export function headroomFor(summary, n) {
+  const existing = summary.byPullRequest.get(String(n)) ?? 0;
+  if (existing > 0) return { ok: true, needed: 0, existing };
+  return { ok: summary.free - PREVIEW_NAMESPACES >= RESERVED_NAMESPACES, needed: PREVIEW_NAMESPACES, existing };
+}
+
+/** The line the sweep logs, and its warning when headroom is low. */
+export function headroomLines(summary) {
+  const lines = [`Durable Object namespaces: ${summary.used} of ${NAMESPACE_LIMIT} in use, ${summary.previews} by ${summary.byPullRequest.size} preview(s), ${summary.free} free.`];
+  if (summary.free < LOW_HEADROOM) {
+    lines.push(`::warning::Only ${summary.free} Durable Object namespaces are free, room for about ${Math.max(0, Math.floor((summary.free - RESERVED_NAMESPACES) / PREVIEW_NAMESPACES))} more preview(s).`);
+  }
+  return lines;
+}
+
+async function main(argv) {
+  const env = process.env;
+  const [command, value] = argv;
+  if (!env.CLOUDFLARE_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) throw new Error("needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID");
+  const summary = summarize(await listNamespaces(cloudflareApi(env.CLOUDFLARE_API_TOKEN), env.CLOUDFLARE_ACCOUNT_ID));
+  for (const line of headroomLines(summary)) console.log(line);
+  if (command === "count") return;
+  if (command === "check") {
+    if (!/^[1-9][0-9]{0,6}$/.test(value ?? "")) throw new Error("usage: namespaces.mjs check <pull request number>");
+    const { ok, needed } = headroomFor(summary, value);
+    if (ok) return;
+    console.error(
+      `::error::No room for this preview: it needs ${needed} Durable Object namespaces and only ${summary.free} of ${NAMESPACE_LIMIT} are free ` +
+        `(${RESERVED_NAMESPACES} are kept for production and staging). Close a pull request you are not testing, ` +
+        "then run Preview cleanup (it deletes closed pull requests' previews) and push again.",
+    );
+    process.exitCode = 1;
+    return;
+  }
+  throw new Error(`unknown command "${command}" (check <N> | count)`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}

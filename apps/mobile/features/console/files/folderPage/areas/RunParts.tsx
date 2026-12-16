@@ -1,7 +1,7 @@
 /**
  * The small pieces the bot runner's Setup rows, spend block and Add a bot flow share (`projects/bot-runner`): the
  * hand-rolled radiogroup Setup already draws for how a bot reaches Context (`BotSetup.tsx`, `ways`), a list of options
- * with a check and a price, the editor's foot (Applies on next wake, Cancel, Save), and a thin meter. Built from the
+ * with a check and a price, the editor's foot (Applies on next run, Cancel, Save), and a thin meter. Built from the
  * app's tokens; no capsule chips and no status pills (UI guide, sections 3 and 7).
  */
 
@@ -78,15 +78,15 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
 }
 
 /** An editor's foot: when it applies, then Cancel and Save at the trailing edge. */
-export function EditFoot({ onCancel, onSave, busy, note = "Applies on next wake", saveLabel = "Save", testID }: { onCancel: () => void; onSave: () => void; busy: boolean; note?: string; saveLabel?: string; testID: string }) {
+export function EditFoot({ touch = false, onCancel, onSave, busy, note = "Applies on next run", saveLabel = "Save", testID }: { touch?: boolean; onCancel: () => void; onSave: () => void; busy: boolean; note?: string; saveLabel?: string; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.foot}>
       <Text variant="treeMeta" style={styles.grow}>
         {note}
       </Text>
-      <Button label="Cancel" kind="quiet" size="sm" onPress={onCancel} testID={`${testID}-cancel`} />
-      <Button label={busy ? "Saving…" : saveLabel} kind="primary" size="sm" disabled={busy} onPress={onSave} testID={`${testID}-save`} />
+      <Button label="Cancel" kind="quiet" size={touch ? "lg" : "sm"} onPress={onCancel} testID={`${testID}-cancel`} />
+      <Button label={busy ? "Saving…" : saveLabel} kind="primary" size={touch ? "lg" : "sm"} disabled={busy} onPress={onSave} testID={`${testID}-save`} />
     </View>
   );
 }
@@ -124,8 +124,8 @@ const makeStyles = (colors: Colors) =>
     optionWord: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
     foot: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    track: { height: 3, backgroundColor: colors.line, overflow: "hidden" },
-    fill: { height: 3, backgroundColor: colors.text },
+    track: { height: 3, borderRadius: radii.xs, backgroundColor: colors.line, overflow: "hidden" },
+    fill: { height: 3, borderRadius: radii.xs, backgroundColor: colors.accent },
     fillFull: { backgroundColor: colors.warn },
     warn: { color: colors.warnText },
   });

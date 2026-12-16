@@ -17,7 +17,7 @@ import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 const { PEOPLE_FOLDER, areaRoutineOf, botCapIn, botCardPaths, botsHome, cardSlug, isBotCardPath, parseWorksIn, mailOnlyText } = areaRoutines;
 const { mailJoinName } = areaBots;
 const { botCardsOf, botOwnerLine, cardMailName, cardOwner, findBotCard, nameShared } = botFolders;
-const { backupOf, botRuntime, cadenceWords, checkMinutes, presenceOf } = botPresence;
+const { backupOf, botRuntime, cadenceWords, checkMinutes, managedBatchOf, presenceOf } = botPresence;
 
 /** Bots an `orient` names in "Other bots here". */
 const BOTS_SHOWN = 30;
@@ -39,8 +39,10 @@ function healthWords(state, mail, props = null, now = Date.now()) {
   const waiting = Number(row?.count ?? 0);
   const checked = typeof check?.at === "number" ? `last check-in ${when(check.at)}` : "never checked in";
   // Every check is a heartbeat; three missed checks is offline, and a paused card is paused (agent mail v2, change 7).
-  const presence = presenceOf({ props, checkedAt: check?.at ?? null, now });
-  const is = presence.state === "paused" ? "paused, " : presence.state === "offline" ? `offline (missed ${presence.missed} checks), ` : presence.state === "online" ? "online, " : "";
+  const unreadSince = typeof row?.unreadSince === "number" ? row.unreadSince : null;
+  const presence = presenceOf({ props, checkedAt: check?.at ?? null, now, unreadSince });
+  const offline = presence.managed === true ? `offline (mail unread since ${when(presence.overdueSince)}, no run picked it up), ` : `offline (missed ${presence.missed} checks), `;
+  const is = presence.state === "paused" ? "paused, " : presence.state === "offline" ? offline : presence.state === "online" ? "online, " : "";
   return ` — ${is}${checked}${waiting > 0 ? `; ${waiting} ${waiting === 1 ? "ask" : "asks"} waiting for its answer` : ""}`;
 }
 
@@ -50,6 +52,11 @@ function healthWords(state, mail, props = null, now = Date.now()) {
  */
 function cardWords(cards, card) {
   const runtime = botRuntime(card.props, areaBots.reachKind(word(card.props.reach), word(card.props.bot)));
+  if (managedBatchOf(card.props) !== null) {
+    const managedBackup = backupOf(cards, card);
+    const also = managedBackup === null ? "" : "card" in managedBackup ? `, backup ${managedBackup.name}` : `, backup ${managedBackup.name} refused (${managedBackup.refused})`;
+    return `; Context managed, runs when mail arrives${also}`;
+  }
   const cadence = runtime === "webhook" ? "woken by its webhook" : `checks every ${cadenceWords(checkMinutes(card.props))}`;
   const backup = backupOf(cards, card);
   const backed = backup === null ? "" : "card" in backup ? `, backup ${backup.name}` : `, backup ${backup.name} refused (${backup.refused})`;

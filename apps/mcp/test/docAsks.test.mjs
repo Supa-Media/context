@@ -183,3 +183,18 @@ test("a project's several owners each hear an untagged comment", () => {
   assert.equal(to.get("@kim")?.reason, "owner");
   assert.equal(to.get("grok-bot")?.reason, "owner");
 });
+
+const sessionPath = "bots/owner/worker/sessions/2026-12-06T00-50-00Z.md";
+const quote = "- Helper used `orient`: 6 new for @workhorse: lifecycle step due Mon 6 PM";
+const transcript = '---\nkind: bot-session\nbot: "Worker"\n---\n# Run\n' + quote + "\n";
+
+test("runner session prose is not a new assignment, but real comments still ask", { skip }, () => {
+  const { inbox, save } = world();
+  const thread = comments.addThread(transcript, { quote: "Run", author: "@ada", body: "@grok-bot by Mon 9 AM?", at: "2026-12-06T00:50:00Z" });
+  save("s", sessionPath, comments.applyChanges(transcript, thread.changes), true);
+  assert.equal(inbox.check("workhorse").length, 0);
+  assert.equal(inbox.check("grok-bot")[0].thread, thread.id);
+  save("other", "bots/owner/worker/sessions/plan.md", transcript, true);
+  save("user", sessionPath.replace("worker/", "other/"), quote, true);
+  assert.equal(inbox.check("workhorse").length, 2);
+});

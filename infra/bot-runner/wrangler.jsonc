@@ -14,12 +14,24 @@
       "image": "./Dockerfile",
       "instance_type": "standard-1",
       "max_instances": 20
+    },
+    // The kept workspace (container snapshots) needs the durable_object scheduling policy, which an existing
+    // application can't switch to: BotRunnerKept is the runner on a new application. The image is named, and its
+    // digest is the version a snapshot is tied to (`src/workspace.js`); the instance size is given at start(), and
+    // max_instances is not supported. BotRunner's entry above stays, unbound, until a rollback is no longer needed.
+    {
+      "class_name": "BotRunnerKept",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
     }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunner" }]
+    "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BotRunner"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BotRunner"] },
+    { "tag": "v2", "new_sqlite_classes": ["BotRunnerKept"] }
+  ],
   "services": [{ "binding": "GATEWAY", "service": "context-mcp", "entrypoint": "BotRunnerGate" }],
   "observability": { "enabled": true },
   "env": {
@@ -32,10 +44,15 @@
           "image": "./Dockerfile",
           "instance_type": "standard-1",
           "max_instances": 5
+        },
+        {
+          "class_name": "BotRunnerKept",
+          "scheduling_policy": "durable_object",
+          "images": { "base": { "dockerfile": "./Dockerfile" } }
         }
       ],
       "durable_objects": {
-        "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunner" }]
+        "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]
       },
       "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }]
     }

@@ -21,6 +21,7 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
+import { workList } from "./workList.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
@@ -72,7 +73,7 @@ function baseItemLine(item, now = Date.now()) {
   // Only a reply in an ask's own thread clears it (agent mail v2 change 2), so the line names the thread to answer in.
   const thread = typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
-  const label = item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
+  const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
   return `- ${label}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
 }
 
@@ -284,20 +285,37 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
   const bound = checkable ? await boundAs(store, bot, boundOf) : null;
+  if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   const boundMail = typeof bound === "string" ? bound : null;
+  const work = hold.work === true || hold.work === "true";
+  if (work && boundMail === null) return toolError("Only the bound bot can request its work list.");
   if (checkable && boundMail === null) {
     if (typeof full === "function") return await full();
     return toolText(`Only ${bot}'s own connection checks it in, so this records nothing. ${everything} lists its holder.`);
   }
+  if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
   await sweepLifecycles(store);
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    answer = checkable ? await store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS }) : null;
+    answer = checkable ? await store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) }) : null;
   } catch {
     answer = null;
+  }
+  if (work) {
+    let reviews = [];
+    if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
+      try {
+        reviews = await store.projectDecisionReviews?.(boundMail) ?? [];
+      } catch {
+        // Authority availability has no bearing on ordinary inbox work.
+      }
+    }
+    // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
+    const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    return workList(boundMail, answer, { ...hold, reviews, managed });
   }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
@@ -358,12 +376,14 @@ async function boundAs(store, rawBot, boundOf) {
   if (bot === "") return null;
   try {
     const bound = await boundOf(store);
+    const reader = (mail,props) => props?.direct_mail_since && props.runs_on==="cloudflare" &&
+      store.actor?.clientId!=="context_bot_runner_"+mail ? {exclusive:true}:mail;
     const isBound = (mail) => bound.some((each) => mailJoinName(each.bot) === mail);
     // A card's folder (`bots/seyi/poke`) names one bot outright, as the report from Seyi's Poke asked (2026-11-29).
     if (/^bots\//i.test(asked)) {
       const card = await cardFor(store, asked);
       const mail = card === null ? null : cardMailName(card);
-      return mail !== null && isBound(mail) ? mail : null;
+      return mail !== null && isBound(mail) ? reader(mail,card.props) : null;
     }
     const matching = bound.filter((each) => mailJoinName(each.bot) === bot || mailJoinName(each.name ?? "") === bot);
     if (matching.length === 0) return null;
@@ -373,7 +393,7 @@ async function boundAs(store, rawBot, boundOf) {
     // check-in stays cheap.
     const own = await ownCardMail(store, asked);
     if (own !== null) {
-      if (isBound(own.mail)) return own.mail;
+      if (isBound(own.mail)) return reader(own.mail,own.props);
       return { stale: { bound: matching.map((each) => mailJoinName(each.bot)), card: own.card, mail: own.mail } };
     }
     // Two of this login's bots answer to the name and no own card was found by its paths: every card is read.
@@ -401,7 +421,7 @@ async function ownCardMail(store, asked) {
   if (mine.length === 0) return null;
   const mails = new Set(mine.map(cardMailName));
   if (mails.size !== 1) return null;
-  return { mail: [...mails][0], card: mine[0].path };
+  return { mail: [...mails][0], card: mine[0].path, props:mine[0].props };
 }
 
 /** What a bot bound under a name its card no longer signs is told: the one call that fixes it. */

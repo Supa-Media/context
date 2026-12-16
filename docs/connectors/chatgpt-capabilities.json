@@ -87,6 +87,12 @@
     "pair_device",
     "tex_line",
     "set_area",
+    "read_organization",
+    "open_project_decision",
+    "read_project_decision",
+    "vote_project_decision",
+    "retry_project_decision",
+    "publish_organization",
     "set_folder_job",
     "get_website_status",
     "check_website",
@@ -209,6 +215,17 @@
       "capability": "write.report_problem",
       "tools": [
         "report_problem"
+      ]
+    },
+    {
+      "capability": "manage.project_authority",
+      "tools": [
+        "read_organization",
+        "open_project_decision",
+        "read_project_decision",
+        "vote_project_decision",
+        "retry_project_decision",
+        "publish_organization"
       ]
     },
     {

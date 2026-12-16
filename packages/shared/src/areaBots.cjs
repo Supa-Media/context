@@ -36,7 +36,7 @@ const MODE_MEANINGS = Object.freeze({
 });
 const MODE_ORDER = Object.freeze(["Visionary", "Manager", "Doer"]);
 
-/** `grok` → "Grok bot", `claude` → "Claude Project"; any other type as its card writes it, or "" for none. */
+/** `grok` → "Grok bot", `poke` → "Poke"; any other type as its card writes it, or "" for none. */
 function botLabel(kind) {
   return appOf(kind)?.label ?? (typeof kind === "string" ? kind.trim() : "");
 }

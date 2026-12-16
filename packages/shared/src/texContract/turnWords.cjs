@@ -10,9 +10,31 @@ const MAX_ANSWER = 1_000;
 
 const { eventLine, oneLine } = require("./eventWords.cjs");
 
+/** Words that make a reply a bare yes or no ("yes", "ok do it", "nah"), which names nothing it agrees to. */
+const BARE_WORDS = new Set(
+  "yes yeah yea yep yup ya y sure ok okay k kk alright fine no nope nah n do it go ahead for please pls sounds good thanks thank you".split(" "),
+);
+const asks = (text) => text.includes("?");
+const bare = (words) =>
+  String(words)
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}']+/u)
+    .filter((word) => word !== "")
+    .every((word) => BARE_WORDS.has(word));
+
+/**
+ * Tex's last text before the person's words, and, when that text asked nothing and the person said more than a bare
+ * yes or no ("yes, join it" after Tex answered something else), Tex's newest earlier question too: the person may be
+ * answering that one. A bare yes is still read against the last text alone, so a stray "yes" never reaches back to an
+ * older offer.
+ */
 function wordsOfTurn(history, question) {
-  const lastAnswer = [...history].reverse().find((turn) => turn.role === "assistant")?.text ?? "";
-  return `${lastAnswer ? `Assistant: ${lastAnswer.slice(-MAX_ANSWER)}\nPerson: ` : ""}${question}`;
+  const answers = [...history].reverse().filter((turn) => turn.role === "assistant" && typeof turn.text === "string" && turn.text !== "");
+  const lastAnswer = answers[0]?.text ?? "";
+  if (!lastAnswer) return question;
+  const earlier = !asks(lastAnswer) && !bare(question) ? answers.slice(1).find((turn) => asks(turn.text))?.text ?? "" : "";
+  const before = earlier ? `Assistant, earlier: ${earlier.slice(-MAX_ANSWER)}\n` : "";
+  return `${before}Assistant: ${lastAnswer.slice(-MAX_ANSWER)}\nPerson: ${question}`;
 }
 
 /** The most turns of the chat a door turn keeps, each side counted: the Mail checker's twelve (`agent/mailChecker.js`). */

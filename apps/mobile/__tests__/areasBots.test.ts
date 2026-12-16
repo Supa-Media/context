@@ -76,7 +76,8 @@ describe("bots", () => {
       return { kind: card.bot, label: botLabel(card.bot) };
     };
     expect(shown("hermes")).toEqual({ kind: "hermes", label: "Hermes bot" });
-    expect(shown("claude")).toEqual({ kind: "claude", label: "Claude Project" });
+    // Claude Projects are no longer offered (Dev, 2026-12-12): an old card's word reads as a type of its own.
+    expect(shown("claude")).toEqual({ kind: "claude", label: "claude" });
     expect(shown("Antigravity thread")).toEqual({ kind: "antigravity", label: "Antigravity thread" });
     expect(shown("Codex thread")).toEqual({ kind: "Codex thread", label: "Codex thread" });
     expect(shown("")).toEqual({ kind: "", label: "" });
