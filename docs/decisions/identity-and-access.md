@@ -62,6 +62,11 @@ See [One inbox lists every obligation, and a person and an agent read it the sam
 
 See [A position's working knowledge stays with the position](./identity-and-access/position-memory.md).
 
+### Orient tells a bot how its organization works
+
+A bot's orient carries its positions, powers, the mail rules and where lessons go, read from the published chart and policy notes on every call, for any organization with a chart.
+See [Orient tells a bot how its organization works, from the live chart](./identity-and-access/org-in-orient.md).
+
 ### A grant is one person's tooling, and the refusal follows the listing
 
 Moved to [A grant is one person's tooling, and the refusal follows the listing](./identity-and-access/invitations-and-signin.md#a-grant-is-one-persons-tooling-and-the-refusal-follows-the-listing).
