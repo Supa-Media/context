@@ -27,7 +27,7 @@ for (const [family, actions] of Object.entries(ACTIONS)) {
     assert.ok(row.tools.length || row.exclusion, `Neither implemented nor explicitly excluded: ${row.capability}`);
   }
 }
-assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.run_model", "send.answer_report", "send.api", "send.app"]);
+assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capability).sort(), ["manage.run_model", "manage.vault_add", "send.answer_report", "send.api", "send.app"]);
 const documented = JSON.parse(readFileSync(new URL("../../../docs/connectors/chatgpt-capabilities.json", import.meta.url), "utf8"));
 assert.deepEqual(documented.capabilities, chatgptCoverage());
 assert.deepEqual(documented.tool_names, chatgptOperations().map(op => op.name));
@@ -53,7 +53,10 @@ for (const t of definitions) {
   for (const flag of ["readOnlyHint", "destructiveHint", "openWorldHint"]) assert.equal(typeof t.annotations[flag], "boolean", `${t.name}.${flag}`);
   assert.ok(!["write", "manage", "send", "app_read", "app_change", "slack_api", "vault_api"].includes(t.name));
 }
-assert.equal(definitions.find(t => t.name === "vault_add_link")?.annotations.openWorldHint, true, "vault_add_link.openWorldHint");
+// The ChatGPT build does not offer the form that collects logins, keys or cards.
+assert.equal(definitions.some(t => t.name === "vault_add_link"), false, "vault_add_link must not be offered to ChatGPT");
+// Descriptions must not point ChatGPT at tools or steps it does not have.
+for (const t of definitions) assert.doesNotMatch(JSON.stringify(t), /browse download|\bvault_list\b/, `${t.name} names an unavailable step`);
 assert.equal(definitions.find(t => t.name === "pair_device")?.annotations.destructiveHint, true, "pair_device.destructiveHint");
 const listing = await rpc("tools/list");
 assert.ok(listing.tools.some(t => t.name === "orient"));
