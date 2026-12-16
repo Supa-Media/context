@@ -2,13 +2,13 @@
  * Position memory (SUPA-235, `@supa projects/organization-and-authority/position-memory/brief.md`): working knowledge
  * kept with a position, not with whoever holds it, so the next holder picks up the job.
  *
- *   organization/positions/<pos-N or alias>/
+ *   organization/positions/<slug>/          the folder named by the position's slug (`positionPaths.js`)
+ *     about.md      the position's note and charter      as any note: its workspace role and access decide
  *     MEMORY.md     short index of current knowledge     holder, its assistant, an owner
  *     lessons/      corrections and when they apply       holder, its assistant, an owner
  *     playbooks/    repeatable, verified procedures       holder, its assistant, an owner
  *     handovers/    outstanding work and the next check   holder, its assistant, an owner
  *     AGENTS.md     approved operating instructions       an owner only
- *     about.md      the charter                           an owner only
  *     decisions/    links to authoritative decisions      an owner only
  *
  * Who may act for a position is read from the published chart on every call (`former-position-holders.md`): its bot
@@ -16,23 +16,29 @@
  * power for the person whose `positions` include it (`assistantPowers.js`). A position adds no note reach (`canSee` is
  * unchanged): these rules decide who writes a position's records and whose search reaches them, nothing else.
  *
+ * A record's `position:` is the permanent ID (`pos-N`), so a rename never changes what it says; the folder follows
+ * the slug. A save or search aimed at the `pos-N` or an old alias folder is pointed at the slug folder.
+ *
  * Every function here is pure; `tools/notes/positionMemorySave.js` reads the chart and the bound bots for them.
  */
 import { POWERS, actingLabel, assistantsWithPower } from "./assistantPowers.js";
 import { positionByIdOrAlias } from "./positionIds.js";
+import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
 
-export const POSITIONS_ROOT = "organization/positions";
+export { POSITIONS_ROOT };
 /** Records a holder keeps; the rest of a position folder is an owner's (instructions and policy are not lessons). */
 const HOLDER_PARTS = new Set(["MEMORY.md", "lessons", "playbooks", "handovers"]);
-const OWNER_PARTS = new Set(["AGENTS.md", "about.md", "decisions"]);
+const OWNER_PARTS = new Set(["AGENTS.md", "decisions"]);
+/** The position's own note: written and searched like any note, so the chart editor keeps working for editors. */
+export const NOTE_PART = "about.md";
 /** Records signed with who wrote them and for which position. */
-const FILE_PARTS = new Set(["MEMORY.md", "AGENTS.md", "about.md"]);
+const FILE_PARTS = new Set(["MEMORY.md", "AGENTS.md", NOTE_PART]);
 export const SIGNED_PARTS = new Set(["lessons", "playbooks", "handovers"]);
 const FOLDER = /^organization\/positions\/([a-z0-9][a-z0-9-]{0,62})\/(.+)$/;
 
 /**
- * `{ folder, part }` for a path inside a position's folder (`part` is its first segment), or null. A flat
- * `organization/positions/cto.md` is a position's note, not its memory, and is left as it is.
+ * `{ folder, part }` for a path inside a position's folder (`part` is its first segment), or null. The position's
+ * note `<slug>/about.md` has part `about.md` and is not memory; a flat `<slug>.md` not yet moved is outside any folder.
  */
 export function memoryPathOf(path) {
   const match = typeof path === "string" ? FOLDER.exec(path.replace(/\/+$/, "")) : null;
@@ -41,14 +47,14 @@ export function memoryPathOf(path) {
   if (!first) return null;
   // A file part (`MEMORY.md`) must be the whole rest of the path; a folder part (`lessons`) must hold something.
   const file = FILE_PARTS.has(first);
-  const known = (HOLDER_PARTS.has(first) || OWNER_PARTS.has(first)) && file === (rest.length === 0);
+  const known = (HOLDER_PARTS.has(first) || OWNER_PARTS.has(first) || first === NOTE_PART) && file === (rest.length === 0);
   const part = known ? first : "other";
   return { folder: match[1], part };
 }
 
-/** The folder searched for a position's memory: its permanent ID's. */
-export function memoryPrefixOf(positionId) {
-  return `${POSITIONS_ROOT}/${positionId}`;
+/** The folder a position's memory lives in, from its folder name (`folderOfSeat`). */
+export function memoryPrefixOf(folder) {
+  return `${POSITIONS_ROOT}/${folder}`;
 }
 
 /** Whether a search prefix points into a position's folder (`organization/positions/<id>` or below). */
@@ -60,7 +66,7 @@ export function memoryFolderOfPrefix(prefix) {
 /** Whether a search hit is a position's held record, kept out of a search not aimed at that position. */
 export function isMemoryRecord(path) {
   const found = memoryPathOf(path);
-  return Boolean(found && found.part !== "other");
+  return Boolean(found && found.part !== "other" && found.part !== NOTE_PART);
 }
 
 const named = (value) => typeof value === "string" && value.trim() !== "";
@@ -80,7 +86,8 @@ const named = (value) => typeof value === "string" && value.trim() !== "";
  * @param {boolean} input.owner whether the signed-in person owns the workspace (and acts as no bot)
  * @param {string|null} [input.under] for an assistant, the power it says it acts under
  * @param {number} input.now
- * @returns {{ok: true, position: string, author: string} | {ok: false, error: "access" | "wrong-place"}}
+ * @returns {{ok: true, position: string, folder: string, author: string} | {ok: false, error: "access" | "wrong-place"}}
+ *   `position` is the permanent ID records are signed with; `folder` is where they live.
  */
 export function memoryAccess({ seats, links, folder, mode, part = null, bots = [], userId = null, owner = false, under = null, now }) {
   const human = !bots.length;
@@ -89,25 +96,26 @@ export function memoryAccess({ seats, links, folder, mode, part = null, bots = [
   if (mode === "write" && part === "other") return { ok: false, error: "wrong-place" };
   if (!seat) {
     // No published position by that name: only an owner may lay out a folder before the chart names it.
-    return asOwner ? { ok: true, position: folder, author: `${userId} as owner` } : { ok: false, error: "access" };
+    return asOwner ? { ok: true, position: folder, folder, author: `${userId} as owner` } : { ok: false, error: "access" };
   }
+  const home = folderOfSeat(seat);
   if (mode === "write" && OWNER_PARTS.has(part)) {
-    return asOwner ? { ok: true, position: seat.id, author: `${userId} as owner` } : { ok: false, error: "access" };
+    return asOwner ? { ok: true, position: seat.id, folder: home, author: `${userId} as owner` } : { ok: false, error: "access" };
   }
   if (named(seat.actor)) {
     // The holder writes as itself; an `under:` it left in the text changes nothing.
-    if (seat.kind === "bot" && bots.includes(seat.actor)) return { ok: true, position: seat.id, author: `${seat.actor} for ${seat.id}` };
-    if (seat.kind === "human" && human && userId === seat.actor) return { ok: true, position: seat.id, author: `${seat.actor} for ${seat.id}` };
+    if (seat.kind === "bot" && bots.includes(seat.actor)) return { ok: true, position: seat.id, folder: home, author: `${seat.actor} for ${seat.id}` };
+    if (seat.kind === "human" && human && userId === seat.actor) return { ok: true, position: seat.id, folder: home, author: `${seat.actor} for ${seat.id}` };
   }
   if (!human && seat.kind === "human" && named(seat.actor) && Array.isArray(links)) {
     const powers = named(under) ? (POWERS.includes(under) ? [under] : []) : POWERS;
     const positions = seats.map((s) => ({ ...s, parent: s.parent ?? null, areas: s.areas ?? [] }));
     for (const power of powers) {
       const assistant = assistantsWithPower(positions, links, seat.id, power, now).find((a) => bots.includes(a.actor));
-      if (assistant) return { ok: true, position: seat.id, author: actingLabel(assistant.actor, seat.actor, power) };
+      if (assistant) return { ok: true, position: seat.id, folder: home, author: actingLabel(assistant.actor, seat.actor, power) };
     }
   }
-  if (asOwner) return { ok: true, position: seat.id, author: `${userId} as owner` };
+  if (asOwner) return { ok: true, position: seat.id, folder: home, author: `${userId} as owner` };
   return { ok: false, error: "access" };
 }
 

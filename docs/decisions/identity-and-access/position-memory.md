@@ -5,18 +5,18 @@ and Authority project. Proposed and self-reviewed by the project's owner,
 approved by Dev2. Builds on [A former position holder keeps nothing the position
 gave](./former-position-holders.md) and [assistant powers](./assistant-powers.md).
 
-**The rule.** What a position has learned lives in its own folder, under its
-permanent ID, so the next holder picks it up and a bot with two jobs keeps them
+**The rule.** What a position has learned lives in its own folder, beside its
+charter, so the next holder picks it up and a bot with two jobs keeps them
 apart:
 
 ```text
-organization/positions/<pos-N>/
+organization/positions/<slug>/
+  about.md      the position's note        as any note (role and access)
   MEMORY.md     short index                holder, its assistant, an owner
   lessons/      corrections, signed        holder, its assistant, an owner
   playbooks/    verified procedures        holder, its assistant, an owner
   handovers/    open work, next check      holder, its assistant, an owner
   AGENTS.md     operating instructions     an owner only
-  about.md      the charter                an owner only
   decisions/    links to decisions         an owner only
 ```
 
@@ -29,8 +29,12 @@ organization/positions/<pos-N>/
 - **Every lesson, playbook and handover is signed** in its front matter by the
   gateway, replacing anything the writer claimed: `position:` and
   `written_by:` ("vale for pos-3", or "quill for user-lee, under obligations").
-- **One folder per position:** a save under a slug alias is pointed to the
-  `pos-N` folder, so a rename never splits the records.
+- **One folder per position, named by its slug** (Dev2, 2026-12-16: "shouldnt
+  positions be folders? if we are going to store institutional knowledge
+  here"). The position is the folder: its `about.md` is the position note and
+  its records sit beside it. A save under its `pos-N` is pointed to the slug
+  folder. Records are signed with the permanent `pos-N`, so a rename moves the
+  folder and changes no record. Paths in `projects/positionPaths.js`.
 - **A position's record never goes in a bot's folder:** a save in `bots/` whose
   front matter names a `position:` is refused with where it belongs.
 - **Search:** a search aimed at a position's folder runs only for whoever acts
@@ -42,7 +46,11 @@ organization/positions/<pos-N>/
   path, as the former-holder decision already records. This decides who writes
   a position's records and whose search reaches them.
 - Only where `CONTEXT_ORG_CORE` covers the workspace; elsewhere, saves go as
-  before. A flat `organization/positions/<slug>.md` position note is not memory.
+  before. `about.md` is the position's note, saved and searched like any note,
+  as the flat `organization/positions/<slug>.md` it replaces was; that flat form
+  is still read until a workspace moves it, and loses to its folder when both
+  exist. A seat published before the move still matches its moved note, so the
+  move needs no chart republish.
 
 **Not covered yet.** Edits typed in the app's live editor are flushed by the
 collaboration room, not the shared write path, so they are not checked here.
