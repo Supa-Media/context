@@ -195,6 +195,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       stale: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}) }),
       saved: async ({ path, text, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, scope, groups, audience, ...(userId ? { userId } : {}) }),
       unknown: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.unknown", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+      unreached: async ({ names = [] } = {}) => await ask("ws.lifecycle.unreached", { names }),
     },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {

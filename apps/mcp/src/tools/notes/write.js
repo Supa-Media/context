@@ -48,6 +48,7 @@ import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
+import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
@@ -368,6 +369,11 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   });
   const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
   if (unproven) return toolError(unproven);
+  // A new or changed open step's owner must reach an inbox, or its asks are dead letters (`projects/lifecycleOwners.js`).
+  const ownerless = sheet && typeof store.objectBots?.lifecycleUnreached === "function"
+    ? await lifecycleOwnerProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, (names) => store.objectBots.lifecycleUnreached(names))
+    : null;
+  if (ownerless) return toolError(ownerless);
   // A tool's whole-note save that would cut a long note by more than half, as a save made from a part would (`partialEtag.js`).
   if (options.guardShrink === true && storedBody !== null && !isEncryptedNote(storedBody)) {
     const shrunk = shrinkRefusal(path, storedBody, content, args);
