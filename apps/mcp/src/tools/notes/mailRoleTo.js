@@ -5,6 +5,7 @@ import { factProps } from "../../tree/facts.js";
 import { areasRootOf } from "./botCards.js";
 import { botCardOf } from "./botBind.js";
 import { seatOfPerson } from "./personSeat.js";
+import { servedListingStore } from "../../tree/served.js";
 
 const { holderOfArea, roleArea } = mailRoles;
 
@@ -15,6 +16,18 @@ const { holderOfArea, roleArea } = mailRoles;
  * @param {object} store
  * @param {string} role a position ID or a legacy area address
  */
+/**
+ * `store`, able to list the whole tree, so a seat's bot card is found whoever's folder it is in. A tool call's store
+ * has no `treeEntries` of its own, and without one `botCards` looks only in the sender's own bots folder: every
+ * `role:pos-N` held by another person's bot was refused as "card" (Dev2's `role:pos-12` to Billy in `bots/shyoh/`,
+ * 2026-12-16, logged `role_mail_refused` reason card).
+ */
+function listed(store) {
+  if (typeof store?.treeEntries === "function" || typeof store?.treeManifest !== "function") return store;
+  const listing = servedListingStore(store);
+  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries() });
+}
+
 /** Why a position address was refused, logged by reason (never a note's words), so a refusal can be traced. */
 function refuse(reason, role, error = null) {
   try {
@@ -52,7 +65,7 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
             mail: address,
             holder: seat.actor ? "human holder" : "vacant",
           };
-        const card = await botCardOf(store, seat.actor, { byMail: true });
+        const card = await botCardOf(listed(store), seat.actor, { byMail: true });
         if (!card || card.ambiguous || card.taken || card.mail !== seat.actor)
           return refuse("card", role);
         return { role: seat.id, position: true, holder: seat.actor, mail: address };
