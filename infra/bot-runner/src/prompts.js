@@ -65,7 +65,7 @@ export function promptOf({ botName, cardPath, bot, unified = false, helperLimit 
     "Verify the requested result (artifact, test, decision or live check) yourself. Record the outcome in Context. Then run /tmp/run/work verified KEY 'evidence reference'. An acknowledgement never qualifies. For duplicate rows cite the verified original.",
     ...LIFECYCLE_INSTRUCTIONS,
     'After trying the step and recording the blocker in Context, run /tmp/run/work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Use /tmp/run/work retry KEY "what remains" for incomplete work and retry once within budget. Respect approval, spend and access limits.',
-    "Before exit run /tmp/run/work refresh --overview, finish all helpers, and account for every actionable and review item. While time and budget remain, dispatch each unclaimed or retry row, including project owner reviews. Compare work claimed with the overview to catch older held versions. Never infer completion from a failed read. On exhausted budget leave unfinished work for recovery. Save a short result in MEMORY.md. Time limit 45 minutes.",
+    "Before exit run /tmp/run/work refresh --overview, finish all helpers, and account for every actionable and review item. While time and budget remain, dispatch each unclaimed or retry row (work dispatch refuses new groups after 100 minutes), including project owner reviews. Compare work claimed with the overview to catch older held versions. Never infer completion from a failed read. On exhausted budget leave unfinished work for recovery. Save a short result in MEMORY.md. Time limit 2 hours.",
     "Your ~/work folder persists.",
   ].join("\n");
   return [
@@ -80,7 +80,7 @@ export function promptOf({ botName, cardPath, bot, unified = false, helperLimit 
     `4. While helpers work, run \`${RUN_DIR}/next-asks\` again: mail that arrives now comes to you there, and each new ask goes to a new helper. Stop when it prints \`none\` and every helper has finished.`,
     ...LIFECYCLE_INSTRUCTIONS,
     "5. Check each helper replied in its ask's own thread. Then write what you learned, briefly: what belongs to a position as a lesson in its folder, the rest to MEMORY.md beside your card.",
-    "The run ends after 45 minutes; anything unfinished is picked up by your next run.",
+    "The run ends after 2 hours; anything unfinished is picked up by your next run.",
     "Your folder ~/work and your Claude Code session history are kept between runs (until your person resets them), so carry long work on there; anything outside them starts fresh.",
   ].join("\n");
 }
