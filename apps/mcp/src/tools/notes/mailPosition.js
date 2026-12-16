@@ -2,8 +2,8 @@
  * Position mail in `write mail` (SUPA-234, `@supa projects/organization-and-authority/position-messaging/brief.md`):
  * a bot writes to a position without choosing a note, and answers an ask by its reference.
  *
- * - `path: "mail/direct"` with `to: "role:<position>"` (and `position`, the one you act as, when you work several):
- *   the line goes to the one conversation between the two positions, `mail/direct/pos-A--pos-B.md`, made on its first
+ * - `path: "inbox/mail/direct"` (or the old `mail/direct`) with `to: "role:<position>"` (and `position`, the one you act as, when you work several):
+ *   the line goes to the one conversation between the two positions, `inbox/mail/direct/pos-A--pos-B.md`, made on its first
  *   line. A line there that is not `kind: "ask"` is an FYI and owes nobody anything.
  * - `reply_to: "r_…"`, the reference an ask in your check-in carries: the reply goes into that ask's own note and
  *   thread, wherever it is (a legacy thread is answered where it was asked), and settles that ask and nothing else; its
@@ -25,11 +25,12 @@ import { toolWriteNote } from "./write.js";
 
 const { mailName } = mail;
 const REF = /^r_[a-z2-7]{20}$/;
-const DIRECT = /^mail\/direct\/?$/;
+// The conversation folder, or the old `mail/direct` name for it (bots taught it before 2026-12-16), lands in the same note.
+const DIRECT = /^(?:inbox\/mail\/direct|mail\/direct)\/?$/;
 
 const pair = (a, b) => {
   const [x, y] = [Number(a.slice(4)), Number(b.slice(4))].sort((p, q) => p - q);
-  return `mail/direct/pos-${x}--pos-${y}.md`;
+  return `inbox/mail/direct/pos-${x}--pos-${y}.md`;
 };
 const numbered = (id) => typeof id === "string" && /^pos-[1-9]\d*$/.test(id);
 
@@ -98,7 +99,7 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
         path: check.path,
         // In a conversation the answer goes to the asking position, which it wakes; in a legacy note it stays in its
         // thread as before, addressed to nobody new.
-        mail: { ...reply, reply_to: check.thread, ...(check.fromPosition && request.to === undefined && !picking && /^mail\/direct\//.test(check.path) ? { to: `role:${check.fromPosition}` } : {}), ...(sender.as ? { as: sender.as } : {}) },
+        mail: { ...reply, reply_to: check.thread, ...(check.fromPosition && request.to === undefined && !picking && /^inbox\/mail\/direct\//.test(check.path) ? { to: `role:${check.fromPosition}` } : {}), ...(sender.as ? { as: sender.as } : {}) },
       },
       after: async (result) => {
         if (picking) {
@@ -114,7 +115,7 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   }
   // A line to the conversation between this position and the one named in `to`.
   const to = typeof request.to === "string" && request.to.startsWith("role:") ? request.to.slice(5) : null;
-  if (to === null) return { result: toolError('mail to "mail/direct" goes to a position: pass to: "role:<position id or slug>"') };
+  if (to === null) return { result: toolError('mail to "inbox/mail/direct" goes to a position: pass to: "role:<position id or slug>"') };
   const acts = await bots.position("acts", { by, as, to, human });
   if (!acts) return { result: toolError("position mail could not be read right now; try again") };
   if (!acts.ok) return { result: toolError(acts.error === "which" ? REFUSED.which(acts.positions) : REFUSED.access(as)) };

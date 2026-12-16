@@ -94,7 +94,7 @@ test("the mail rules name the org's own mail policy when it has one, and say so 
   ];
   const out = orgGuideText(chartOf(), mine, { policies, now: NOW });
   assert.match(out, /This organization's mail policy: `policies\/team\/mail\.md` \(enforced: a line it does not allow is refused\)/);
-  assert.match(out, /path: "mail\/direct", args: \{ to: "role:<pos-N or slug>"/);
+  assert.match(out, /path: "inbox\/mail\/direct", args: \{ to: "role:<pos-N or slug>"/);
   assert.match(out, /reply_to: "r_…"/);
   assert.match(out, /to: "project:<id>", text, topic \} \}, with no path, writes there, addressed to the project's owner position/);
   assert.match(out, /### Other policies\n.*\n- `policies\/team\/spending\.md`/);

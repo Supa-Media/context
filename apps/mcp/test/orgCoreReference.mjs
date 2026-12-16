@@ -115,7 +115,7 @@ function obligation(w, { owedBy, from, thread, topic, ref, decision }) {
 
 function conversation(a, b) {
   const [x, y] = [a, b].sort((p, q) => num(p) - num(q));
-  return `mail/direct/${x}--${y}.md`;
+  return `inbox/mail/direct/${x}--${y}.md`;
 }
 
 function visibleTo(w, actor, as, o) {

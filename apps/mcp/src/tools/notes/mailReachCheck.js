@@ -77,11 +77,11 @@ export async function sendEscalationCopy(send, { copy, path, as }) {
   const text = `Copy: escalated to ${target} in ${path}, past you. Reason: ${copy.reason || "none given"}`;
   try {
     const sent = await send({
-      path: "mail/direct",
+      path: "inbox/mail/direct",
       mail: { text, to: `role:${copy.copyTo}`, kind: "note", used: 0, topic: "Escalation copies", standing: true, position: copy.from, ...(as ? { as } : {}) },
     });
     if (sent?.isError) return `mail: escalation copy to ${copy.copyTo} was not sent (${(sent.content?.[0]?.text ?? "").slice(0, 160)}); tell them yourself`;
-    return `mail: escalation; ${copy.copyTo} (your manager) got a copy in mail/direct`;
+    return `mail: escalation; ${copy.copyTo} (your manager) got a copy in inbox/mail/direct`;
   } catch {
     return `mail: escalation copy to ${copy.copyTo} was not sent; tell them yourself`;
   }

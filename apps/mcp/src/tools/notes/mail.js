@@ -152,7 +152,7 @@ export function mailGuard({ events, from, to, mailKind, role, now }) {
  * another folder's mail writes in the note named for its seat (`mail/boundBot.js` `seatNoteOf`), and is told where.
  */
 export async function toolMailNote(store, scope, rules, overrides, args, session = null) {
-  // Position mail (SUPA-234, `mailPosition.js`): a line to `mail/direct`, or a reply by an ask's reference.
+  // Position mail (SUPA-234, `mailPosition.js`): a line to `inbox/mail/direct`, or a reply by an ask's reference.
   if (isPositionMail(args)) return await sendPositionMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   // Project mail (`mailProject.js`): to `project:<id>`, or unaddressed in a project's `mail.md`: to its owner position.
   if (isProjectMail(args)) return await sendProjectMail(store, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));

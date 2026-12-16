@@ -17,7 +17,7 @@ notes (`apps/mcp/src/orient/orgGuide.js`). It says:
   way mail, asks and memory check them (a revoked or lapsed link is not listed);
 - the mail rules: the organization's mail policy note when one exists (front
   matter `policy: mail_reach` under `policies/`, enforced or advisory as it
-  says), position mail in `mail/direct`, answering by reference, and where mail
+  says), position mail in `inbox/mail/direct`, answering by reference, and where mail
   to a person's position goes;
 - the other notes under `policies/`;
 - where lessons go: `organization/positions/<slug>/`, never the bot's folder;
@@ -43,5 +43,5 @@ was revoked. `apps/mcp/test/orgGuide.test.mjs` fails on both.
 **Open.** "Since your last check-in" uses the check-in record, so a position a
 bot lost is said as "the chart was republished", not by name: the chart keeps no
 history of former seats. Project mail (`projects/<slug>/mail.md`, `to:
-"project:<id>"`) is in the mail lines; bot-to-bot mail in `mail/direct` is
+"project:<id>"`) is in the mail lines; bot-to-bot mail in `inbox/mail/direct` is
 added to `ORG_MAIL_LINES` when it ships.

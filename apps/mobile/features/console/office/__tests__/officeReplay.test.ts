@@ -1,6 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { botStatusAt, dayWindow, eventsPerHour, replayAt, stepDay, dayStart, firstDay, type OrgReplay } from "../officeReplay";
-import { orgLiveUrl, readOrgLive, readOrgReplay } from "../orgLiveClient";
+import { nextLiveAskMs, orgLiveUrl, readOrgLive, readOrgReplay } from "../orgLiveClient";
 
 const FROM = Date.UTC(2026, 11, 15, 5, 0);
 const MIN = 60_000;
@@ -137,5 +137,16 @@ describe("reading the gateway's answers", () => {
     expect(replay?.events.map((e) => e.kind)).toEqual(["mail", "checkin"]);
     expect(replay?.bots[0]).toEqual({ handle: "b", position: "pos-1", status: "online", lastCheckAt: 1, lastActivityAt: null, offlineAfterMs: null, idleAfterMs: 5 });
     expect(replay?.truncated).toBe(true);
+  });
+});
+
+describe("nextLiveAskMs", () => {
+  test("asks every minute while answers come, and sooner after a failure", () => {
+    expect(nextLiveAskMs(0)).toBe(60_000);
+    expect(nextLiveAskMs(1)).toBe(10_000);
+    expect(nextLiveAskMs(2)).toBe(20_000);
+    expect(nextLiveAskMs(3)).toBe(40_000);
+    expect(nextLiveAskMs(4)).toBe(60_000);
+    expect(nextLiveAskMs(9)).toBe(60_000);
   });
 });

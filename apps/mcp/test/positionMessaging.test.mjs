@@ -16,7 +16,7 @@ import { isWorking, obligations } from "../src/workspaceStore/obligations.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
-const RULES = [{ prefix: "mail", vis: "team" }, { prefix: "bots", vis: "team" }];
+const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (id, actor, kind = "bot", aliases = [], parent = null) => ({ id, kind, actor, aliases, parent, areas: [], path: `organization/positions/${id}.md` });
 const START = [seat("pos-1", "beacon", "bot", ["ops-lead"]), seat("pos-2", "atlas", "bot", ["cto"]), seat("pos-10", "wren", "bot", ["design-lead"]), seat("pos-5", "u1", "human", ["founder"])];
@@ -32,7 +32,7 @@ async function world() {
   for (const [name, handle] of [["Beacon", "beacon"], ["Atlas", "atlas"], ["Wren", "wren"]]) await base.put(`bots/ana/${handle}/about.md`, card(name, handle));
   await base.put("bots/ana/beacon/mail/atlas.md", "# Mail with Beacon\n");
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "mail", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "inbox", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -66,7 +66,7 @@ async function world() {
   /** What the object would read after a save: every note's text, then the watch. */
   async function sync() {
     for (const { key } of (await base.list({})).objects) {
-      if (!/^mail\/|\/mail\//.test(key)) continue;
+      if (!/^mail\/|\/mail\/|^inbox\/mail\//.test(key)) continue;
       const text = await (await base.get(key)).text();
       if (texts.get(key) === text) continue;
       texts.set(key, text);
@@ -103,25 +103,25 @@ const write = (store, path, mailArgs) => toolMailNote(store, "team", RULES, new 
 const lines = async (text, path) => mail.parseMail((await text(path)) ?? "").events.filter((e) => e.kind === "mail");
 
 test("conversation paths sort the two position numbers numerically and refuse anything else", () => {
-  assert.equal(conversationPath("pos-10", "pos-2"), "mail/direct/pos-2--pos-10.md");
-  assert.equal(conversationPath("pos-2", "pos-10"), "mail/direct/pos-2--pos-10.md");
+  assert.equal(conversationPath("pos-10", "pos-2"), "inbox/mail/direct/pos-2--pos-10.md");
+  assert.equal(conversationPath("pos-2", "pos-10"), "inbox/mail/direct/pos-2--pos-10.md");
   assert.equal(conversationPath("pos-2", "pos-2"), null);
   assert.equal(conversationPath("cto", "pos-2"), null);
-  assert.deepEqual(conversationPositions("mail/direct/pos-2--pos-10.md"), ["pos-2", "pos-10"]);
+  assert.deepEqual(conversationPositions("inbox/mail/direct/pos-2--pos-10.md"), ["pos-2", "pos-10"]);
   // Out of order, padded or nested: not a conversation note.
-  for (const path of ["mail/direct/pos-10--pos-2.md", "mail/direct/pos-02--pos-10.md", "x/mail/direct/pos-1--pos-2.md", "mail/direct/pos-1--pos-1.md"]) {
+  for (const path of ["inbox/mail/direct/pos-10--pos-2.md", "inbox/mail/direct/pos-02--pos-10.md", "x/inbox/mail/direct/pos-1--pos-2.md", "inbox/mail/direct/pos-1--pos-1.md", "mail/direct/pos-1--pos-2.md"]) {
     assert.equal(conversationPositions(path), null, path);
   }
 });
 
 test("SUPA-225 through write mail: an ask by role, a reply with no reference settles nothing, a reply by reference settles only it", async () => {
   const { store, sync, as, text, sql, bots, pathOf, reassign } = await world();
-  const PAIR = "mail/direct/pos-1--pos-2.md";
+  const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
   // Beacon (pos-1) asks the CTO by slug, naming no note: it lands in the pair's one conversation.
   await as("beacon");
-  const asked = await write(store, "mail/direct", { to: "role:cto", kind: "ask", topic: "Pilot the revised inbox?", text: "Can we pilot it?" });
+  const asked = await write(store, "inbox/mail/direct", { to: "role:cto", kind: "ask", topic: "Pilot the revised inbox?", text: "Can we pilot it?" });
   assert.equal(asked.isError, undefined, said(asked));
-  const second = await write(store, "mail/direct", { to: "role:pos-2", kind: "ask", topic: "Review wording", text: "Can you review it?" });
+  const second = await write(store, "inbox/mail/direct", { to: "role:pos-2", kind: "ask", topic: "Review wording", text: "Can you review it?" });
   assert.equal(second.isError, undefined, said(second));
   await sync();
   assert.equal((await lines(text, PAIR)).length, 2);
@@ -134,8 +134,8 @@ test("SUPA-225 through write mail: an ask by role, a reply with no reference set
   // Atlas answers with a new topic and no reference (the SUPA-225 mistake): nothing settles, both refs are offered.
   await as("atlas");
   // The same topic is refused and pointed at its open thread (agent mail's own guard)...
-  assert.match(said(await write(store, "mail/direct", { to: "role:ops-lead", topic: "Pilot the revised inbox?", text: "Yes, pilot it." })), /already open as t_/);
-  const stray = await write(store, "mail/direct", { to: "role:ops-lead", topic: "Re: inbox pilot", text: "Yes, pilot it." });
+  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:ops-lead", topic: "Pilot the revised inbox?", text: "Yes, pilot it." })), /already open as t_/);
+  const stray = await write(store, "inbox/mail/direct", { to: "role:ops-lead", topic: "Re: inbox pilot", text: "Yes, pilot it." });
   assert.equal(stray.isError, undefined, said(stray));
   assert.match(said(stray), /this line answers no ask/);
   assert.ok(said(stray).includes(pilot.ref) && said(stray).includes(wording.ref), said(stray));
@@ -184,15 +184,17 @@ test("a conversation FYI owes nothing, and a legacy ask is answered in its origi
   assert.equal(legacy.isError, undefined, said(legacy));
   // An FYI in the conversation: no ask, nothing owed.
   await as("wren");
+  // The old folder name is still taken as the call's path, and lands in the inbox conversation (Dev2, 2026-12-16).
   const fyi = await write(store, "mail/direct", { to: "role:cto", topic: "Hello", text: "Hi" });
   assert.equal(fyi.isError, undefined, said(fyi));
-  assert.ok(await text("mail/direct/pos-2--pos-10.md"));
+  assert.ok(await text("inbox/mail/direct/pos-2--pos-10.md"));
+  assert.equal(await text("mail/direct/pos-2--pos-10.md").catch(() => null), null);
   await sync();
   const inbox = () => servePositionMail(sql, bots, { action: "inbox", by: "atlas", as: "pos-2" }, { sees: () => true, pathOf, routing: { hold: [] } });
   assert.deepEqual(inbox().items.map((i) => i.path), ["bots/ana/beacon/mail/atlas.md"]);
   const [old] = inbox().items;
   await as("atlas");
-  const answered = await write(store, "mail/direct", { reply_to: old.ref, text: "Done." });
+  const answered = await write(store, "inbox/mail/direct", { reply_to: old.ref, text: "Done." });
   assert.equal(answered.isError, undefined, said(answered));
   const last = (await lines(text, "bots/ana/beacon/mail/atlas.md")).at(-1);
   assert.equal(last.thread, old.thread);
@@ -204,20 +206,20 @@ test("a conversation FYI owes nothing, and a legacy ask is answered in its origi
 test("position mail needs a bound bot and a position it acts as", async () => {
   const { store, as } = await world();
   await as("stranger");
-  const refused = await write(store, "mail/direct", { to: "role:cto", kind: "ask", topic: "x", text: "x" });
+  const refused = await write(store, "inbox/mail/direct", { to: "role:cto", kind: "ask", topic: "x", text: "x" });
   assert.equal(refused.isError, true);
   assert.match(said(refused), /cannot act as/);
   await as("beacon");
-  assert.match(said(await write(store, "mail/direct", { kind: "ask", topic: "x", text: "x" })), /pass to: "role:/);
-  assert.match(said(await write(store, "mail/direct", { to: "role:nobody", kind: "ask", topic: "x", text: "x" })), /no position in the published chart/);
-  assert.match(said(await write(store, "mail/direct", { to: "role:ops-lead", kind: "ask", topic: "x", text: "x" })), /two different numbered positions/);
+  assert.match(said(await write(store, "inbox/mail/direct", { kind: "ask", topic: "x", text: "x" })), /pass to: "role:/);
+  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:nobody", kind: "ask", topic: "x", text: "x" })), /no position in the published chart/);
+  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:ops-lead", kind: "ask", topic: "x", text: "x" })), /two different numbered positions/);
 });
 
 test("an ack by reference marks the ask as being worked on and settles nothing; only its position can", async () => {
   const { store, sync, as, text, sql, bots, pathOf } = await world();
-  const PAIR = "mail/direct/pos-1--pos-2.md";
+  const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
   await as("beacon");
-  assert.equal((await write(store, "mail/direct", { to: "role:pos-2", kind: "ask", topic: "Ship the pilot", text: "Can you ship it?" })).isError, undefined);
+  assert.equal((await write(store, "inbox/mail/direct", { to: "role:pos-2", kind: "ask", topic: "Ship the pilot", text: "Can you ship it?" })).isError, undefined);
   await sync();
   const inbox = () => servePositionMail(sql, bots, { action: "inbox", by: "atlas", as: "pos-2" }, { sees: () => true, pathOf, routing: { hold: [] } });
   const [ask] = inbox().items;
@@ -249,13 +251,13 @@ test("an ack by reference marks the ask as being worked on and settles nothing; 
 test("a person's own connection writes position mail as the position they hold", async () => {
   const { store, as, sync, text } = await world();
   await as(null);
-  const sent = await write(store, "mail/direct", { to: "role:cto", kind: "ask", topic: "From the founder", text: "Can you look?" });
+  const sent = await write(store, "inbox/mail/direct", { to: "role:cto", kind: "ask", topic: "From the founder", text: "Can you look?" });
   assert.equal(sent.isError, undefined, said(sent));
-  const path = "mail/direct/pos-2--pos-5.md";
+  const path = "inbox/mail/direct/pos-2--pos-5.md";
   assert.equal((await lines(text, path)).at(-1).to, "role:pos-2");
   await sync();
   // Not as a position they don't hold.
-  assert.match(said(await write(store, "mail/direct", { to: "role:cto", position: "pos-1", kind: "ask", topic: "x", text: "x" })), /cannot act as/);
+  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:cto", position: "pos-1", kind: "ask", topic: "x", text: "x" })), /cannot act as/);
 });
 
 test("the object takes a person's account only from the reader, and never lets a bot act as a person's position", () => {
