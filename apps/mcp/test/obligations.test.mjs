@@ -205,4 +205,8 @@ test("a policy whose eligible filled bot seats are fewer than its bot approvals 
   assert.equal(quorumReachable({ eligiblePositions: ["a", "d"], botApprovals: 2 }, positions), true);
   // A vacant seat and a person's seat count for nothing toward a bot quorum.
   assert.equal(quorumReachable({ eligiblePositions: ["a", "b", "c"], botApprovals: 2 }, positions), false);
+  // One bot filling two eligible seats is one vote (evaluateQuorum counts by bot), so it fills one seat.
+  const twice = [...positions, seat("e", "bot", "bot-a")];
+  assert.equal(quorumReachable({ eligiblePositions: ["a", "e"], botApprovals: 2 }, twice), false);
+  assert.equal(quorumReachable({ eligiblePositions: ["a", "e", "d"], botApprovals: 2 }, twice), true);
 });

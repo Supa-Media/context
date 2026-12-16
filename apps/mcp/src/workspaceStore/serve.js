@@ -322,7 +322,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       return Response.json(positionHistory(store, fields, path => judge.sees({ path })));
     }
     if (DECISION_CALLS.has(op)) {
-      const answer = serveDecisionCall(store.decisions, op, fields);
+      const answer = serveDecisionCall(store.decisions, op, fields, store);
       if (fields.decisionId === "chart" && (op === DECISION_OPS.CREATE || op === DECISION_OPS.REPLACE)) {
         store.botWake?.told();
       }

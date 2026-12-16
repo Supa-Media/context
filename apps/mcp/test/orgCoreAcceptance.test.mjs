@@ -9,7 +9,8 @@
 //
 // Today they run against `orgCoreReference.mjs`, a small model of the rules, so the fixtures are consistent and the
 // harness is proven. Each build adds an adapter with the same `create`/`apply` shape over the real workspace store
-// and runs the same fixture here; a fixture is changed only with the brief it comes from.
+// and runs the same fixture; a fixture is changed only with the brief it comes from. SUPA-236's runs on the real store
+// in `positionReviews.test.mjs` (`orgCoreStoreAdapter.mjs`).
 //
 // ## Sabotage record
 //

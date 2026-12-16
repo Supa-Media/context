@@ -9,11 +9,13 @@ import { orgCoreOn } from "./orgCore.js";
  * Under CONTEXT_ORG_CORE (SUPA-228 Step 0), a policy that can never reach its quorum is refused at publish: fewer
  * filled bot positions among its eligible ones than the bot approvals it asks for. Without this, every decision under
  * it escalates as impossible and lands on the area's person (found by the org simulation on main 4abefa8).
+ * Seats are counted by the bot that fills them, as `evaluateQuorum` counts votes: one bot in two eligible seats is one
+ * vote, so it fills one (SUPA-236, one principal is one vote).
  */
 export function quorumReachable(policy, positions) {
-  const filled = policy.eligiblePositions.filter((id) =>
-    positions.some((p) => p.id === id && p.kind === "bot" && p.actor),
-  ).length;
+  const filled = new Set(
+    policy.eligiblePositions.flatMap((id) => positions.filter((p) => p.id === id && p.kind === "bot" && p.actor).map((p) => p.actor)),
+  ).size;
   return filled >= policy.botApprovals;
 }
 

@@ -50,6 +50,12 @@ See [A routing suggestion is a dry-run, never permission](./identity-and-access/
 
 See [An Executive assistant acts for a person only under a named power](./identity-and-access/assistant-powers.md).
 
+### A review is owed by a position and decided by whoever holds it then
+
+See [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md).
+
+### A position's working knowledge stays with the position
+
 See [A position's working knowledge stays with the position](./identity-and-access/position-memory.md).
 
 ### A grant is one person's tooling, and the refusal follows the listing

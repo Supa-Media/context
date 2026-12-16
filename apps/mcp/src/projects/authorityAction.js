@@ -13,6 +13,7 @@ import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 import { positionByIdOrAlias } from "./positionIds.js";
+import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
 
 function publishedSeat(stored, files, asked) {
   // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat.
@@ -202,11 +203,15 @@ export async function authorityAction({ store, session, args }) {
       ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || (principal.human && session.role === "owner")));
       view.inbox = await client.positionInbox({ ...reader, position: seat.id, chartVersion: stored.version, offset: args.offset ?? 0 });
       ensure(view.inbox?.served);
+      // The reviews this seat works now (SUPA-236): read against the live chart, so a former holder sees none.
+      const reviews = await reviewsFor(ctx, seat.id);
+      if (reviews) view.positionReviews = reviews;
     }
     if (action === "chart" && args.forDelivery) view.deliverySeat = publishedSeat(stored, files, args.forDelivery);
     return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
   }
   ensure(stored && !authorityStale);
+  if (touchesReviews(args)) return reviewAction(ctx);
   if (action === "open") return openDecision(ctx, chart, stored);
   ensure(["read", "vote", "retry"].includes(action) && typeof id === "string" && /^d-[a-f0-9]{64}$/.test(id));
   let current = await readRecord(client, id);

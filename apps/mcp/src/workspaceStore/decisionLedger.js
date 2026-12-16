@@ -1,5 +1,8 @@
 // The gateway's decision state lives in the workspace's own SQL, outside its file keys.
+import { REVIEW_OP, serveReviewCall } from "./positionReviews.js";
+
 export const DECISION_OPS = Object.freeze({
+  REVIEW: REVIEW_OP,
   INBOX: "ws.decisions.inbox",
   CREATE: "ws.decisions.create",
   HAS_REVIEW: "ws.decisions.hasReview",
@@ -95,9 +98,13 @@ export function workspaceDecisionLedger(sql) {
   };
 }
 
-export function serveDecisionCall(ledger, op, {
-  decisionId, expectedVersion, record, expectedChartVersion = null, limit = 20, actors, grantId, now,
-}) {
+export function serveDecisionCall(ledger, op, fields, store = null) {
+  // Position reviews (SUPA-236): read against the published chart in the same object turn as the write.
+  if (op === DECISION_OPS.REVIEW) {
+    if (!store?.sql) return Response.json({ error: "unavailable" }, { status: 503 });
+    return Response.json(serveReviewCall(store.sql, fields, { hold: store.orgHold?.() ?? [] }));
+  }
+  const { decisionId, expectedVersion, record, expectedChartVersion = null, limit = 20, actors, grantId, now } = fields;
   if (ledger === undefined) return Response.json({ error: "unavailable" }, { status: 503 });
   if (op === DECISION_OPS.HAS_REVIEW) {
     if (!Array.isArray(actors) || !actors.length || actors.some((actor) => typeof actor !== "string" || !actor.trim()) ||
