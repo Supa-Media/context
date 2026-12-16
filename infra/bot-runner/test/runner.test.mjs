@@ -248,8 +248,8 @@ test("github: the image has gh, in a block of its own", async () => {
   assert.ok(dockerfile.indexOf("install -y --no-install-recommends gh") < dockerfile.indexOf("USER bot"));
 });
 
-test("every bot prompt says pushes work through the App, and that permissions all false is not a refusal", async () => {
-  const { GITHUB_ACCESS } = await import("../src/prompts.js");
+test("every bot prompt says pushes work through the App, and to try a step before calling it blocked", async () => {
+  const { GITHUB_ACCESS, TRY_FIRST } = await import("../src/prompts.js");
   const prompts = [
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
@@ -259,5 +259,6 @@ test("every bot prompt says pushes work through the App, and that permissions al
   for (const prompt of prompts) {
     assert.ok(prompt.includes(GITHUB_ACCESS));
     assert.match(prompt, /permissions all false/);
+    assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
   }
 });
