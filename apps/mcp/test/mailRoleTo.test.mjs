@@ -1,5 +1,5 @@
 // Mail to a role (`src/tools/notes/mailRoleTo.js`, `toolSendMail` in `mail.js`; agent mail v2 change 8): a line to
-// `role:product` reaches whoever holds the product area now, in an area's mail and in a bot's own mail folder, and a
+// `role:product` reaches whoever holds the product area now, in any mail note and in a bot's own mail folder, and a
 // role held by a person with no delegate bot is refused with the fix. Fake names only (Tally, Quill, @ana, @ben).
 //
 // Sabotage: make the role branch read only the bare word (`const role = bare !== null && !bareIsName ? bare : null` in
@@ -15,11 +15,12 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
+const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "projects", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
-const PRODUCT_MAIL = "areas/product/mail/ben.md";
+// Areas take no mail (2026-12-16): a role is reached from any mail note, here a project's.
+const PRODUCT_MAIL = "projects/launch/mail/ben.md";
 const BOT_MAIL = "bots/tally/mail/ben.md";
-const FINANCE_MAIL = "areas/operations/Finance/mail/ben.md";
+const FINANCE_MAIL = "projects/books/mail/ben.md";
 
 /**
  * Product is held by Tally, a bot @ana owns; devops-lead by @ana's delegate Quill; finance by @ben, a person with no
@@ -38,7 +39,7 @@ async function world(extra = {}) {
   await base.put(FINANCE_MAIL, "# Mail with Finance\n");
   for (const [key, value] of Object.entries(extra)) await base.put(key, value);
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -89,10 +90,10 @@ test("a role held by a person with no delegate bot is refused, and the refusal s
 });
 
 test("a devops-lead area held by a person with a delegate bot reaches that delegate", async () => {
-  const { store, text } = await world({ "areas/devops/mail/ben.md": "# Mail with Devops\n" });
-  const sent = await send(store, "areas/devops/mail/ben.md", "role:devops-lead");
+  const { store, text } = await world({ "projects/ops/mail/ben.md": "# Mail with Devops\n" });
+  const sent = await send(store, "projects/ops/mail/ben.md", "role:devops-lead");
   assert.equal(sent.isError, undefined, said(sent));
-  assert.equal((await lastMail(text, "areas/devops/mail/ben.md")).to, "quill");
+  assert.equal((await lastMail(text, "projects/ops/mail/ben.md")).to, "quill");
 });
 
 test("a bare role word goes to the role only when no joined name or bot answers to it", async () => {
@@ -116,7 +117,7 @@ test("a bare word that is a name joined to the note is a name, never a role", as
 
 test("a role nobody holds because its area is missing says so, with the fix", async () => {
   const { store } = await world();
-  const refused = await send(store, "areas/product/mail/ben.md", "role:ops");
+  const refused = await send(store, PRODUCT_MAIL, "role:ops");
   assert.equal(refused.isError, true, said(refused));
   assert.match(said(refused), /role ops has no area here/);
 });

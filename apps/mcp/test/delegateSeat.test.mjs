@@ -88,7 +88,7 @@ test("with the seat off, an area reads its own delegate line, as before", () => 
 
 // ---- The gateway: manage area { seat }, the person-card guard, mail to a role.
 
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
+const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "projects", vis: "team" }];
 const card = (holder, handle, owner) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "${owner}"\nreach: webhook\n---\n\n# ${holder}\n`;
 
 async function world({ seat = true, as = "@ana" } = {}) {
@@ -98,9 +98,9 @@ async function world({ seat = true, as = "@ana" } = {}) {
   await base.put("bots/ben/tally/about.md", card("Tally", "tally", "@ben"));
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Quill\n---\n\n# Ana\n");
   await base.put("areas/devops/about.md", "---\nowner: \"@ana\"\ndelegate: Quill\n---\n\n# Devops\n");
-  await base.put("areas/devops/mail/ben.md", "# Mail with Devops\n");
+  await base.put("projects/devops/mail/ben.md", "# Mail with Devops\n");
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -215,9 +215,9 @@ test("mail to a role @ana holds reaches her seat, not the area's old line", asyn
   const { store, base, text } = await world();
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
   await base.put("areas/about.md","---\nmail_aliases: [devops-lead=devops]\n---\n");
-  const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "areas/devops/mail/ben.md", mail: { text: "Can you take this?", to: "role:devops-lead", kind: "ask", used: 1 } });
+  const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "projects/devops/mail/ben.md", mail: { text: "Can you take this?", to: "role:devops-lead", kind: "ask", used: 1 } });
   assert.equal(sent.isError, undefined, said(sent));
-  const last = mail.parseMail((await text("areas/devops/mail/ben.md")) ?? "").events.filter((event) => event.kind === "mail").at(-1);
+  const last = mail.parseMail((await text("projects/devops/mail/ben.md")) ?? "").events.filter((event) => event.kind === "mail").at(-1);
   assert.equal(last.to, "rex");
 });
 

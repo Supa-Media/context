@@ -431,23 +431,17 @@ test("a webhook is saved and tested with no area, and nothing else is", async ()
   assert.match(said(owner), /area is the area's folder/);
 });
 
-test("a bot made an area's owner or delegate gets its mail note there at once, and an existing one is kept (Dev, 2026-11-27)", async () => {
-  // Dev, 2026-11-27: "fix these PLEASE" — Capabilities' routine answers came back NOT_FOUND, since nothing had made
-  // areas/<area>/mail/capabilities.md.
+// Until 2026-12-16 a bot made an area's owner or delegate got a mail note there at once (Dev, 2026-11-27). Areas take
+// no mail now, so none is made: a routine is answered in its own note.
+test("a bot made an area's owner or delegate gets no mail note in the area (areas take no mail, 2026-12-16)", async () => {
   const { store, text } = await world({ "areas/finance/about.md": FINANCE, "areas/ops/about.md": "---\nowner: \"@nora\"\n---\n\n# Ops\n" });
   const owned = await run(store, { area: "areas/finance", owner: "Capabilities" });
   assert.equal(owned.isError, undefined, said(owned));
-  assert.match(said(owned), /areas\/finance\/mail\/capabilities\.md: made/);
-  assert.equal(await text("areas/finance/mail/capabilities.md"), "# Mail with Finance\n");
-  // A delegate too; a note already there is never rewritten.
-  await store.put("areas/ops/mail/beth.md", "# Mail with Ops\n\nkept\n");
+  assert.doesNotMatch(said(owned), /mail\/capabilities\.md: made/);
+  assert.equal(await text("areas/finance/mail/capabilities.md"), null);
   const delegated = await run(store, { area: "areas/ops", delegate: "Beth" });
   assert.equal(delegated.isError, undefined, said(delegated));
-  assert.doesNotMatch(said(delegated), /mail\/beth\.md: made/);
-  assert.equal(await text("areas/ops/mail/beth.md"), "# Mail with Ops\n\nkept\n");
-  // Tex and people get none.
-  await run(store, { area: "areas/ops", delegate: "Tex" });
-  assert.equal(await text("areas/ops/mail/tex.md"), null);
+  assert.equal(await text("areas/ops/mail/beth.md"), null);
 });
 
 // Dev2, 2026-11-28: bots grouped by owner. Two people may each have a Muse; a name is looked up for whoever says it.
@@ -469,7 +463,6 @@ test("a second person's Muse goes in their own folder, signing as muse-wren, and
   assert.equal((await props("bots/wren/muse/about.md")).reach, "webhook");
   assert.equal((await props("bots/muse/about.md")).reach, undefined);
   assert.equal((await props("areas/growth/about.md")).delegate, "Muse (@wren)");
-  assert.equal(await text("areas/growth/mail/muse-wren.md") !== null, true, "its mail note is made under its mail name");
 });
 
 test("a name two other owners' bots share is refused with both named", async () => {

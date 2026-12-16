@@ -15,13 +15,14 @@
  *   (`botMail.js` `ws_bot_mail`, `mailRedeliver.js` `ws_bot_mail_joins`), so writing the merged note wakes nobody.
  *
  * Only at the owner tier (`scope: "private"`), for notes that reader sees, and only from bot-folder mail into a pair
- * note: the gateway's merge is the one caller. Keeps ids, paths and times; never a message's words.
+ * note, or an area's old mail note thread by thread into a pair or group note: the gateway's moves are the callers. Keeps ids, paths and times; never a message's words.
  */
 
 import { isWorkspaceObjectKey } from "./api.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { botFolderMail, isBotPair, mergeMail } from "../mail/botPairs.js";
 import { isGroupNote } from "../mail/botGroups.js";
+import { isAreaMailNote } from "../mail/areaMail.js";
 import { obligationId } from "./obligations.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -128,7 +129,8 @@ export function adoptMail(store, judge, fields) {
   const threads = fields.threads === undefined || fields.threads === null ? null : fields.threads;
   if (threads !== null && (!Array.isArray(threads) || threads.length > 2000 || !threads.every((each) => typeof each === "string" && each.length <= 64))) return { served: true, ok: false, reason: "shape" };
   const rest = fields.rest !== false;
-  if (!from.every((old) => typeof old === "string" && botFolderMail(old) !== null)) return { served: true, ok: false, reason: "shape" };
+  // From a bot's own folder mail (the pair move), or, thread by thread, from an area's old mail (`tools/mailAreas.js`).
+  if (!from.every((old) => typeof old === "string" && (botFolderMail(old) !== null || (isAreaMailNote(old) && threads !== null)))) return { served: true, ok: false, reason: "shape" };
   const pair = seenNote(store, judge, path);
   const olds = from.map((old) => seenNote(store, judge, old));
   if (pair === null || olds.some((old) => old === null)) return { served: true, ok: false, reason: "not_found" };

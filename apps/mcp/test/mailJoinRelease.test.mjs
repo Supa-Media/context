@@ -32,10 +32,10 @@ import comments from "../../../packages/shared/src/comments.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
+const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "projects", vis: "team" }];
 // The bot's card now, in its new person's folder; its earlier card was archived, so no other card signs "urkel".
 const CARD = "---\nholder: Urkel\nkind: agent\nbot: claude\nmail_name: urkel\nbelongs_to: \"@nora\"\n---\n\n# Urkel\n";
-const NOTE = "areas/design/mail/urkel.md";
+const NOTE = "projects/design/mail/urkel.md";
 
 function send(text, entry) {
   const outcome = mail.appendMail(text, entry);
@@ -48,7 +48,7 @@ async function world(actor, { bot = null } = {}) {
   await base.put("bots/nora/urkel/about.md", CARD);
   await base.put(NOTE, "# Mail with Urkel\n");
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -147,7 +147,7 @@ test("a leave writes a left line, and the roster no longer lists the name", asyn
   const box = /mailbox: (mb_[a-z0-9]+)/.exec(said(joined))[1];
   const left = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: NOTE, mailbox: box, mail: { leave: true } });
   assert.equal(left.isError, undefined, said(left));
-  assert.match(said(left), /mail: left areas\/design\/mail\/urkel\.md as urkel/);
+  assert.match(said(left), /mail: left projects\/design\/mail\/urkel\.md as urkel/);
   assert.deepEqual(asked.leave, [{ path: NOTE, name: "urkel" }]);
   const events = mail.parseMail(await text(NOTE)).events;
   assert.deepEqual(events.map((event) => [event.from, event.kind, event.app]), [["urkel", "joined", "Urkel · @nora"], ["urkel", "left", "Urkel · @nora"]]);
