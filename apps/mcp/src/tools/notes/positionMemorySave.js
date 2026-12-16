@@ -12,7 +12,7 @@
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { orgCoreOn } from "../../projects/orgCore.js";
 import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../projects/positionMemory.js";
-import { objectReader } from "../../store/objectLookup.js";
+import { readPublishedChart } from "../../projects/publishedChart.js";
 
 export const MEMORY_ACCESS_REFUSAL =
   "permission denied: this connection does not act for that position in the published chart, so its records are not " +
@@ -26,15 +26,8 @@ const on = (store) => orgCoreOn(store?.env, store?.actor?.workspaceSlug);
 
 /** The published chart's positions and links, `{seats: null}` when none is published or it cannot be read. */
 async function publishedChart(store) {
-  try {
-    const client = objectReader(store?.objectReading ?? {})?.client;
-    if (typeof client?.readDecision !== "function") return { seats: null, links: [] };
-    const answer = await client.readDecision({ decisionId: "chart" });
-    const record = answer?.ok ? answer.decision?.record : null;
-    return { seats: Array.isArray(record?.mailSeats) ? record.mailSeats : null, links: Array.isArray(record?.links) ? record.links : [] };
-  } catch {
-    return { seats: null, links: [] };
-  }
+  const { seats, links } = await readPublishedChart(store);
+  return { seats, links };
 }
 
 async function callerOf(store) {

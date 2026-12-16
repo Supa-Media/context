@@ -26,6 +26,7 @@ import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
+import { orgChangedLine } from "./orgGuide.js";
 
 const { mailJoinName } = areaBots;
 const { answersTo, cardMailName, cardOwner } = botFolders;
@@ -337,13 +338,16 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
   const owned = ownedLines(answer, now);
-  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
   // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
   const handovers = (Array.isArray(answer.handovers) ? answer.handovers : []).filter((notice) => notice && typeof notice.note === "string");
   // Asks held for others and this bot's own asks needing a look (`askStates.js`).
   const states = askStateLines(answer);
+  // A seat taken or a chart republished since the last check-in, in one line pointing at the full orient (`orgGuide.js`).
+  const org = await orgChangedLine(store, boundMail, answer.previousAt ?? null, everything);
+  if (org !== null) owned.unshift(org);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
@@ -369,14 +373,24 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
  * or Tex reading a bot's areas never makes it look alive. Never throws; what waits is left for the next check.
  */
 export async function recordCheckIn(store, rawBot, boundOf = boundBotsOf) {
-  if (typeof store?.objectBots?.check !== "function") return false;
+  return (await recordCheckInSince(store, rawBot, boundOf)).recorded;
+}
+
+/**
+ * `recordCheckIn`, also saying when the bot last checked in before this one (`previousAt`, ms, or null for never or
+ * unknown), so its full orient can say what changed in the org since then (`orgGuide.js`).
+ */
+export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
+  const none = { recorded: false, previousAt: null };
+  if (typeof store?.objectBots?.check !== "function") return none;
   const boundMail = await boundAs(store, rawBot, boundOf);
-  if (typeof boundMail !== "string") return false;
+  if (typeof boundMail !== "string") return none;
   try {
-    await store.objectBots.check(boundMail);
-    return true;
+    const answer = await store.objectBots.check(boundMail);
+    const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
+    return { recorded: true, previousAt };
   } catch {
-    return false;
+    return none;
   }
 }
 
