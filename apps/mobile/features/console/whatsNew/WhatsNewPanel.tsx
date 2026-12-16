@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DEVLOG_EXPLORING_DISCLAIMER, DEVLOG_SECTIONS, type DevlogWeek } from "@context/shared";
@@ -39,6 +39,12 @@ export function WhatsNewPanel({
   const phone = densityFor(useWindowDimensions().width) === "compact";
   const insets = useSafeAreaInsets();
   const week = state.kind === "ready" || state.kind === "offline" ? state.week : null;
+  // Focus lands on the panel itself, not its first button, so opening it draws no focus ring on Back; Tab still
+  // reaches Back first, and its ring shows then (focus-visible: keyboard only).
+  const panel = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS === "web") (panel.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+  }, []);
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose}>
@@ -51,8 +57,10 @@ export function WhatsNewPanel({
         />
       )}
       <View
+        ref={panel}
         role="dialog"
         aria-label="What's new"
+        tabIndex={-1}
         style={[
           styles.panel,
           phone ? styles.phone : styles.side,
@@ -195,7 +203,7 @@ function Link({ label, onPress, testID }: { label: string; onPress: () => void; 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    panel: { position: "absolute", backgroundColor: colors.ground },
+    panel: { position: "absolute", backgroundColor: colors.ground, outlineStyle: "none" } as never,
     side: {
       top: 0,
       right: 0,

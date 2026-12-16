@@ -99,7 +99,6 @@ export function StudioScriptRail({
               now={row.index === current}
               done={row.index < current}
               open={row.index === open}
-              face={row.actor === null ? null : memberColors.get(row.actor.name) ?? null}
               changedBy={changed.has(row.index) ? change!.by : undefined}
               moved={moved.has(row.index)}
               onPlay={() => onJump(row.index)}

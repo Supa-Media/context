@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { FormError } from "../../design/components/Input";
+import { FormError, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { fonts, leading, pointerType as t, radii } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -15,7 +15,6 @@ import {
 } from "../name";
 import type { OnboardingController } from "../useOnboarding";
 import { HeardChips } from "./HeardChips";
-import { useFieldFont } from "../../design/fieldFont";
 
 /**
  * A-03 — claim your handle.
@@ -54,8 +53,6 @@ export function NameStep({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
-  const [focused, setFocused] = useState(false);
   const { name, setName, nameStatus: status, claiming, claimFailure } = controller;
   const rejection = claimFailure?.nameRejection;
   const feedback =
@@ -74,40 +71,33 @@ export function NameStep({
         from the server) still gets the full sentence under the field, because
         those are the ones that need explaining.
       */}
-      <View style={[styles.box, focused && styles.boxFocused, feedback?.tone === "crit" && styles.boxError]}>
-        <Text style={[styles.at, fieldFont]} aria-hidden>
-          @
-        </Text>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="yourname"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          maxLength={NAME_MAX_LENGTH}
-          editable={!claiming}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onSubmitEditing={() => {
-            if (controller.canClaim) void controller.claim();
-          }}
-          accessibilityLabel="Your handle"
-          aria-describedby="welcome-name-hint"
-          aria-invalid={feedback?.tone === "crit"}
-          style={[styles.input, fieldFont]}
-          testID="welcome-name"
-        />
-        {available ? (
-          <Text style={styles.available} role="status" testID="welcome-name-available">
-            ✓ Available
-          </Text>
-        ) : null}
-      </View>
-      <Text variant="foot" style={styles.hint} nativeID="welcome-name-hint">
-        {`Lowercase letters, numbers and hyphens. ${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters.`}
-      </Text>
+      <TextField
+        label="Your handle"
+        labelHidden
+        value={name}
+        onChangeText={setName}
+        placeholder="yourname"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username"
+        maxLength={NAME_MAX_LENGTH}
+        editable={!claiming}
+        onSubmitEditing={() => {
+          if (controller.canClaim) void controller.claim();
+        }}
+        hint={`Lowercase letters, numbers and hyphens. ${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} characters.`}
+        leading={<Text style={styles.at}>@</Text>}
+        trailing={
+          available ? (
+            <Text style={styles.available} role="status" testID="welcome-name-available">
+              ✓ Available
+            </Text>
+          ) : null
+        }
+        style={[styles.input, feedback?.tone === "crit" ? styles.inputError : null]}
+        containerStyle={styles.field}
+        testID="welcome-name"
+      />
 
       {feedback && !available ? (
         <Text
@@ -172,42 +162,16 @@ function Consequence({ label, value, first = false }: { label: string; value: st
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    box: {
-      marginTop: 10,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.md,
-      backgroundColor: colors.well,
-      paddingHorizontal: 14,
-    },
-    boxFocused: { borderColor: colors.accent },
-    boxError: { borderColor: colors.crit },
+    // The shared boxed field (48 tall, 1px line, corner 10, no fill: the owner, Dec 8), with the `@` inside it.
+    field: { marginTop: 10 },
     at: { fontFamily: fonts.mono, fontSize: t.lede, color: colors.muted },
-    input: {
-      flex: 1,
-      minWidth: 0,
-      paddingVertical: 12,
-      fontFamily: fonts.mono,
-      fontSize: t.lede,
-      color: colors.text,
-      outlineStyle: "none",
-    } as object,
+    input: { fontFamily: fonts.mono },
+    inputError: { borderColor: colors.crit },
     available: { fontSize: t.meta, fontWeight: "600", color: colors.okText },
-    hint: { marginTop: 6, color: colors.muted },
     feedback: { marginTop: 8 },
-    consequences: {
-      marginTop: 22,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.md,
-      backgroundColor: colors.well,
-      paddingVertical: 16,
-      paddingHorizontal: 18,
-    },
-    consequence: { paddingVertical: 8, gap: 3 },
+    // What the name becomes, as plain labelled rows on the paper: no tinted box (the approved mock).
+    consequences: { marginTop: 22, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
+    consequence: { paddingVertical: 10, gap: 3 },
     consequenceRule: { borderTopWidth: 1, borderTopColor: colors.line },
     consequenceLabel: { color: colors.text2 },
     consequenceValue: { fontFamily: fonts.mono, fontSize: t.ui, color: colors.text },

@@ -18,6 +18,8 @@ export function LoopChoice({
   after,
   style,
   accessibilityLabel,
+  radio = false,
+  disabled = false,
   testID,
 }: {
   label: string;
@@ -27,6 +29,9 @@ export function LoopChoice({
   after?: ReactNode;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  /** One of a radio group (its parent is `role="radiogroup"`): announced as a radio, checked when on. */
+  radio?: boolean;
+  disabled?: boolean;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -34,8 +39,8 @@ export function LoopChoice({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
+      disabled={disabled}
+      {...(radio ? { role: "radio" as const, "aria-checked": on } : { accessibilityRole: "button" as const, accessibilityState: { selected: on } })}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
       {...(testID === undefined ? {} : { testID })}
