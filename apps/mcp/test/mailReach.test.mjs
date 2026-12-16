@@ -1,0 +1,201 @@
+// Who a bot may mail (`src/mail/mailReach.js`, `@supa policies/company/mail.md`, Dev2 2026-12-16), judged on its own and
+// through `write mail` with the workspace object's chart over SQLite. Invented positions, people and bots only.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import mail from "../../../packages/shared/src/mail.cjs";
+import { reachPolicy, reachVerdict, reachRefusal } from "../src/mail/mailReach.js";
+import { toolMailNote } from "../src/tools/notes/mail.js";
+import { reachCheck } from "../src/tools/notes/mailReachCheck.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { PrivacyOverrides } from "../src/privacy/engine.js";
+import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { servePositionMail } from "../src/workspaceStore/positionConversations.js";
+import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+import { withServedTree } from "./servedTree.mjs";
+
+const seat = (id, actor, parent, kind = "bot", aliases = []) => ({ id, kind, actor, parent, areas: [], aliases, path: `organization/positions/${id}/about.md` });
+// pos-1 Lee (a person) leads; pos-2 Atlas (CTO) under Lee; pos-3 Beacon under Atlas; pos-4 Wren under Beacon.
+// pos-5 Quill is Lee's assistant, holding Lee's mail power. pos-6 Rook is a second org's lead under Lee, pos-7 Sage under Rook.
+// pos-8 Sam (a person) under Lee; pos-9 Kit is Sam's assistant with Sam's mail power, placed under Sam.
+const SEATS = [
+  seat("pos-1", "@lee", null, "human", ["company-lead"]),
+  seat("pos-2", "atlas", "pos-1", "bot", ["cto"]),
+  seat("pos-3", "beacon", "pos-2", "bot", ["eng-lead"]),
+  seat("pos-4", "wren", "pos-3", "bot", ["engineer"]),
+  seat("pos-5", "quill", "pos-1", "bot", ["executive-assistant"]),
+  seat("pos-6", "rook", "pos-1", "bot", ["ops-lead"]),
+  seat("pos-7", "sage", "pos-6", "bot", ["ops-analyst"]),
+  seat("pos-8", "@sam", "pos-1", "human", ["product-lead"]),
+  seat("pos-9", "kit", "pos-8", "bot", ["product-assistant"]),
+];
+const power = (from, to) => ({ from, to, areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail"], grantedBy: to });
+const LINKS = [power("pos-5", "pos-1"), power("pos-9", "pos-8")];
+const CHART = { seats: SEATS, links: LINKS };
+const FRONT = { policy: "mail_reach", default: "allow", refuse: ["skip_level_up"], escalation_requires: ["reason"], escalation_copies: "own_manager", assistants_inherit_reach: true, humans_unrestricted: true, exceptions: [], enforced: true };
+const POLICY = reachPolicy(FRONT);
+
+test("policy: only a mail_reach note is a policy, and only enforced: true refuses", () => {
+  assert.equal(reachPolicy({ policy: "other" }), null);
+  assert.equal(reachPolicy(null), null);
+  assert.equal(POLICY.enforced, true);
+  assert.equal(reachPolicy({ ...FRONT, enforced: "advisory until the gateway reads this note" }).enforced, false);
+  assert.deepEqual(reachPolicy({ ...FRONT, exceptions: ["pos-4 -> pos-1", { from: "sage", to: "cto", why: "x" }] }).exceptions, [
+    { from: "pos-4", to: "pos-1" },
+    { from: "sage", to: "cto" },
+  ]);
+});
+
+test("allowed: own manager, anyone below, peers, other orgs at any level that is not above you", () => {
+  const ok = (bot, to) => assert.equal(reachVerdict(CHART, POLICY, { bot, to }).ok, true, `${bot} -> ${to}`);
+  ok("wren", "role:pos-3"); // own manager
+  ok("atlas", "role:pos-4"); // below, two levels
+  ok("beacon", "engineer"); // below, by slug
+  ok("atlas", "rook"); // peer, by bot name
+  ok("beacon", "role:pos-7"); // same level, other org
+  ok("wren", "role:pos-7"); // other org, not above
+  ok("wren", "role:pos-6"); // the other org's lead is not in wren's chain
+  ok("atlas", "role:pos-1"); // own manager is the person at the top
+  ok("wren", "role:pos-404"); // not in the chart: not judged
+  ok("stranger", "role:pos-1"); // a bot with no position: not judged
+});
+
+test("refused: skip-level up, naming the manager to send it to instead", () => {
+  const v = reachVerdict(CHART, POLICY, { bot: "wren", to: "role:pos-2" });
+  assert.deepEqual(v, { ok: false, reason: "skip-level-up", from: "pos-4", to: "pos-2", instead: "pos-3" });
+  assert.match(reachRefusal(v), /^refused: .*role:pos-3.*mail\.escalation/);
+  const top = reachVerdict(CHART, POLICY, { bot: "beacon", to: "company-lead" });
+  assert.equal(top.ok, false);
+  assert.equal(top.instead, "pos-2");
+  // A person's position: Sam's assistant mailing Lee is fine (Sam's reach), but Wren mailing Lee is skip-level.
+  assert.equal(reachVerdict(CHART, POLICY, { bot: "wren", to: "role:pos-1" }).ok, false);
+});
+
+test("escalation: allowed only with a reason, and the sender's manager gets the copy", () => {
+  assert.deepEqual(reachVerdict(CHART, POLICY, { bot: "wren", to: "role:pos-1", escalation: "prod is down and pos-3 is out" }), {
+    ok: true,
+    escalation: { from: "pos-4", reason: "prod is down and pos-3 is out", copyTo: "pos-3" },
+  });
+  const bare = reachVerdict(CHART, POLICY, { bot: "wren", to: "role:pos-1", escalation: "" });
+  assert.equal(bare.ok, false);
+  assert.equal(bare.reason, "escalation-without-reason");
+});
+
+test("assistants carry their person's reach; exceptions always allow; a reply to someone who wrote is not reaching", () => {
+  // Kit sits under Sam, so Lee is its skip-level; Sam's mail power gives it Sam's reach, and Lee is Sam's manager.
+  assert.equal(reachVerdict(CHART, POLICY, { bot: "kit", to: "role:pos-1" }).ok, true);
+  assert.equal(reachVerdict(CHART, { ...POLICY, assistantsInherit: false }, { bot: "kit", to: "role:pos-1" }).ok, false);
+  // Without the power, Kit is an ordinary bot under Sam.
+  assert.equal(reachVerdict({ seats: SEATS, links: [] }, POLICY, { bot: "kit", to: "role:pos-1" }).ok, false);
+  const withException = { ...POLICY, exceptions: [{ from: "pos-4", to: "cto" }] };
+  assert.equal(reachVerdict(CHART, withException, { bot: "wren", to: "role:pos-2" }).ok, true);
+  assert.equal(reachVerdict(CHART, withException, { bot: "wren", to: "role:pos-1" }).ok, false);
+  // Lee's assistant asked Wren for Lee; Wren answers in that thread.
+  const thread = [{ kind: "mail", from: "quill", to: "role:pos-4", at: "t0" }];
+  assert.equal(reachVerdict(CHART, POLICY, { bot: "wren", to: "role:pos-1", thread }).ok, true);
+  assert.equal(reachVerdict(CHART, POLICY, { bot: "wren", to: "role:pos-1", thread: [{ kind: "mail", from: "beacon", to: "role:pos-4" }] }).ok, false);
+});
+
+// Through write mail: the policy note read live, the chart from the workspace object.
+const RULES = [{ prefix: "mail", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "policies", vis: "team" }];
+const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@lee"\nreach: webhook\n---\n\n# ${holder}\n`;
+const policyNote = (enforced) =>
+  `---\npolicy: mail_reach\ndefault: allow\nrefuse: [skip_level_up]\nescalation_requires: [reason]\nescalation_copies: own_manager\nassistants_inherit_reach: true\nhumans_unrestricted: true\nexceptions: []\nenforced: ${enforced}\n---\n\n# Who can mail whom\n`;
+
+function sqlite() {
+  const db = new DatabaseSync(":memory:");
+  return { exec: (q, ...args) => { const rows = db.prepare(q).all(...args); return { toArray: () => rows }; } };
+}
+
+async function world(enforced = "true") {
+  const base = createMemoryStore();
+  for (const [name, handle] of [["Atlas", "atlas"], ["Beacon", "beacon"], ["Wren", "wren"], ["Quill", "quill"]]) await base.put(`bots/lee/${handle}/about.md`, card(name, handle));
+  await base.put("policies/company/mail.md", policyNote(enforced));
+  const store = withPrivacyAuthority(withServedTree(base), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "mail", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "policies", visibility: "team" }], notes: [] },
+    async setAccess(change) {
+      return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
+    },
+  });
+  store.actor = { workspaceId: "ws-test", workspaceSlug: "team", workspaceKind: "shared", client: "Cursor · @lee", clientName: "Cursor", grantId: "grant-1", name: "@lee", role: "editor" };
+  const served = store.treeFacts;
+  store.treeFacts = async (request) => (request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request));
+  store.treeEntries = async () => (await base.list({})).objects;
+  const sql = sqlite();
+  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: SEATS, links: LINKS }).ok, true);
+  const bots = { cardOfMail: (name) => (["atlas", "beacon", "wren", "quill"].includes(name) ? { props: { belongs_to: "@lee" } } : null), mailOf: (v) => v };
+  // The mail watch that indexes asks is not run here: nothing is owed between these positions.
+  store.objectBots = { position: async (action, fields) => action === "candidates" ? { ok: true, items: [] } : servePositionMail(sql, bots, { action, ...fields }, { sees: () => true, pathOf: () => null, routing: { hold: [] } }) };
+  let bound = "wren";
+  store.objectReading = { client: { mail: { bound: async () => ({ served: true, bots: [{ bot: bound, name: bound }] }) } }, home: "object", behind: false, scope: "team", names: [], workspaceId: "ws-test", userId: "u1" };
+  store.mailPositionChart = async (role) => {
+    const positions = SEATS.map((s) => ({ ...s }));
+    return { version: 1, authorityStale: false, chart: { positions }, deliverySeat: positions.find((p) => p.id === role || p.aliases.includes(role)) ?? null };
+  };
+  const as = (bot) => {
+    bound = bot;
+    store.actor = { ...store.actor };
+  };
+  const text = async (key) => (await (await base.get(key))?.text()) ?? null;
+  return { store, as, text };
+}
+
+const said = (result) => result.content.map((part) => part.text).join("\n");
+const send = (store, path, mailArgs) => toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { used: 1, ...mailArgs } });
+const lines = async (text, path) => mail.parseMail((await text(path)) ?? "").events.filter((e) => e.kind === "mail");
+
+test("write mail: a bot's skip-level line is refused before it is written, and names its manager", async () => {
+  const { store, as, text } = await world();
+  as("wren");
+  const refused = await send(store, "mail/direct", { text: "Can you approve the deploy?", to: "role:pos-2", kind: "ask", topic: "Deploy" });
+  assert.equal(refused.isError, true, said(refused));
+  assert.match(said(refused), /refused: .*pos-2 is above your manager \(pos-3\).*role:pos-3/);
+  // The conversation note may be made for the pair, but no line is written in it.
+  assert.equal((await lines(text, "mail/direct/pos-2--pos-4.md")).length, 0);
+  // To its own manager it goes.
+  const ok = await send(store, "mail/direct", { text: "Can you approve the deploy?", to: "role:pos-3", kind: "ask", topic: "Deploy" });
+  assert.equal(ok.isError, undefined, said(ok));
+  assert.equal((await lines(text, "mail/direct/pos-3--pos-4.md")).length, 1);
+});
+
+test("write mail: an escalation with a reason goes, and the manager gets a copy in their conversation", async () => {
+  const { store, as, text } = await world();
+  as("wren");
+  const sent = await send(store, "mail/direct", { text: "Prod is down", to: "role:pos-2", kind: "ask", topic: "Prod down", escalation: "pos-3 has not answered in 2 hours" });
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.match(said(sent), /pos-3 \(your manager\) got a copy/);
+  assert.equal((await lines(text, "mail/direct/pos-2--pos-4.md")).length, 1);
+  const copy = await lines(text, "mail/direct/pos-3--pos-4.md");
+  assert.equal(copy.length, 1);
+  assert.match(copy[0].text, /escalated to pos-2 .*pos-3 has not answered/);
+  assert.equal(copy[0].to, "role:pos-3");
+});
+
+test("write mail: until enforced, a skip-level line is sent with a warning", async () => {
+  const { store, as, text } = await world('"advisory until the gateway reads this note"');
+  as("wren");
+  const sent = await send(store, "mail/direct", { text: "FYI", to: "role:pos-2", topic: "FYI" });
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.match(said(sent), /would be refused once the mail policy is enforced/);
+  assert.equal((await lines(text, "mail/direct/pos-2--pos-4.md")).length, 1);
+});
+
+test("write mail: a named bot in a mail folder note is judged by its position too", async () => {
+  const { store, as } = await world();
+  as("beacon");
+  // Beacon (pos-3) to Atlas (its manager) by name: fine. Wren (pos-4) to Atlas by name in Atlas's mail: refused.
+  const ok = await send(store, "bots/lee/atlas/mail/beacon.md", { text: "Status", to: "atlas", topic: "Status" });
+  assert.equal(ok.isError, undefined, said(ok));
+  as("wren");
+  const refused = await send(store, "bots/lee/atlas/mail/wren.md", { text: "Status", to: "atlas", topic: "Status" });
+  assert.equal(refused.isError, true, said(refused));
+  assert.match(said(refused), /refused: .*above your manager/);
+});
+
+test("a person's line is never judged, and a broken chart read sends rather than blocks", async () => {
+  const { store } = await world();
+  assert.deepEqual(await reachCheck(store, { bot: null, to: "role:pos-1", events: [], root: null, escalation: null }), {});
+  assert.match((await reachCheck(store, { bot: "wren", to: "role:pos-1", events: [], root: null, escalation: null })).error, /refused/);
+  store.objectBots = { position: async () => null };
+  assert.deepEqual(await reachCheck(store, { bot: "wren", to: "role:pos-1", events: [], root: null, escalation: null }), {});
+});

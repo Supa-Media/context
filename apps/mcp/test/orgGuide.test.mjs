@@ -96,6 +96,7 @@ test("the mail rules name the org's own mail policy when it has one, and say so 
   assert.match(out, /This organization's mail policy: `policies\/team\/mail\.md` \(enforced: a line it does not allow is refused\)/);
   assert.match(out, /path: "mail\/direct", args: \{ to: "role:<pos-N or slug>"/);
   assert.match(out, /reply_to: "r_…"/);
+  assert.match(out, /to: "project:<id>", text, topic \} \}, with no path, writes there, addressed to the project's owner position/);
   assert.match(out, /### Other policies\n.*\n- `policies\/team\/spending\.md`/);
   assert.match(orgGuideText(chartOf(), mine, { policies: [{ ...policies[0], enforced: false }], now: NOW }), /advisory: a line it does not allow is sent with a warning/);
   assert.match(orgGuideText(chartOf(), mine, { now: NOW }), /has no mail policy note/);

@@ -58,7 +58,8 @@ import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
-import { countNoteWrite, countObjectCall, objectCaller } from "./observability/callCounts.js";
+import { countNoteWrite, countObjectCall, countObjectCost, objectCaller } from "./observability/callCounts.js";
+import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { indexBuilder } from "./workspaceStore/indexBuild.js";
@@ -109,6 +110,18 @@ export class WorkspaceStore {
     this.tree = null;
     this.access = null;
     this.texSide = null;
+    // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
+    this.meter = null;
+  }
+
+  /** What one call cost this object, written as it ends (`countObjectCost`). Never throws. */
+  costed(op, caller, started) {
+    try {
+      const { read, written } = this.meter?.take() ?? { read: 0, written: 0 };
+      countObjectCost(this.env, this.state.id?.toString?.(), op, caller, Date.now() - started, read, written);
+    } catch {
+      // Counting never fails a call.
+    }
   }
 
   /** How this object's person rows are checked (`personRows.js`): strictly, unless a bench object says otherwise. */
@@ -134,7 +147,8 @@ export class WorkspaceStore {
 
   ready() {
     if (this.store !== null) return this.store;
-    const sql = this.state.storage.sql;
+    this.meter = meteredSql(this.state.storage.sql);
+    const sql = this.meter.sql;
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -437,7 +451,17 @@ export class WorkspaceStore {
     const arrived = Date.now();
     // Every call counted by op and caller, under this object's id (`observability/callCounts.js`).
     const tex = isTexCall(request);
-    countObjectCall(this.env, this.state.id?.toString?.(), opOf(request) ?? new URL(request.url).pathname.slice(1), objectCaller(request, { tex }));
+    const op = opOf(request) ?? new URL(request.url).pathname.slice(1);
+    const caller = objectCaller(request, { tex });
+    countObjectCall(this.env, this.state.id?.toString?.(), op, caller);
+    try {
+      return await this.answer(request, { arrived, tex });
+    } finally {
+      this.costed(op, caller, arrived);
+    }
+  }
+
+  async answer(request, { arrived, tex }) {
     // A call naming its person is their Tex's, sockets included, and nothing of the workspace's.
     if (tex) return await this.tex().fetch(request);
     const store = this.ready();
@@ -478,20 +502,31 @@ export class WorkspaceStore {
     // While it runs, a timed write says so (`serveWrites.js`): the alarm shares the object with the calls it overlaps.
     this.alarmRunning = true;
     this.alarmStarts = (this.alarmStarts ?? 0) + 1;
+    const started = Date.now();
     try {
       await this.runAlarm();
     } finally {
       this.alarmRunning = false;
+      this.costed("alarm", "alarm", started);
     }
   }
 
   async runAlarm() {
     const store = this.ready();
+    // What each step read, as its own cost point (`alarm.<step>`): one alarm read ~900k rows on @supa (2026-12-16).
+    let stepStarted = Date.now();
+    const step = (name) => {
+      this.costed(`alarm.${name}`, "alarm", stepStarted);
+      stepStarted = Date.now();
+    };
     // Changes owed to Convex's mirror go first; a flush that could not finish is tried again in 30 s.
     if (!(await store.flushMirror()).done) await store.retryLater();
+    step("mirror");
     await flushReach(store);
+    step("reach");
     const tex = this.tex();
     await tex.alarm();
+    step("tex");
     // An area's routines that are due, sent to its bot (`workspaceStore/areaRoutines.js`).
     const areaWake = store.areaRoutines.wake();
     if (areaWake !== null && areaWake <= Date.now()) {
@@ -501,6 +536,7 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "area_routines_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("routines");
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     const botWakeAt = store.botWake.wake();
     if (botWakeAt !== null && botWakeAt <= Date.now()) {
@@ -510,6 +546,7 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "bot_wake_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("botwake");
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     const owedAt = store.obligationsDue.wake();
     if (owedAt !== null && owedAt <= Date.now()) {
@@ -519,6 +556,7 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "obligations_hand_back_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("obligations");
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`); a failure is a code, never a path.
     const stallWake = store.projectStalls.wake();
     if (stallWake !== null && stallWake <= Date.now()) {
@@ -528,20 +566,34 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "project_stalls_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    step("stalls");
     // The comment email digest that is owed now (`workspaceStore/commentEmailRun.js`); a failure waits its retry.
     await store.commentEmail.runDue();
+    step("comments");
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`); a failure is a code, never a row.
     try {
       await store.formRows.runDue();
     } catch (error) {
       console.log(JSON.stringify({ event: "form_rows_failed", reason: String(error?.name ?? "Error") }));
     }
+    step("forms");
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     if (store.indexBuild.wake() !== null && store.indexBuild.wake() <= Date.now()) await store.indexBuild.run();
+    step("index");
     tex.arm();
+    step("arm");
   }
 
   async webSocketMessage(ws, raw) {
+    const started = Date.now();
+    try {
+      return await this.frame(ws, raw);
+    } finally {
+      this.costed("frame", "socket", started);
+    }
+  }
+
+  async frame(ws, raw) {
     this.ready();
     const id = this.state.id?.toString?.();
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));

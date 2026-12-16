@@ -133,6 +133,27 @@ export function countObjectCall(env, objectId, op, caller) {
   }
 }
 
+/**
+ * A workspace object's point for what one call cost it, written when the call ends: `cost`, the op and who asked,
+ * indexed by the object's own id. doubles = [1, wall milliseconds, SQLite rows read, SQLite rows written]. Rows are
+ * every statement the object ran while the call was open (`sqlMeter.js`), so calls that overlap share theirs; the
+ * sum over a minute is exact, and the op that read them is told apart by its median (2026-12-16: @supa's object read
+ * 800 million rows an hour, pegged on CPU, and nothing said which op).
+ */
+export function countObjectCost(env, objectId, op, caller, ms, rowsRead, rowsWritten) {
+  try {
+    const dataset = env?.CALL_COUNTS;
+    if (!dataset || typeof dataset.writeDataPoint !== "function") return;
+    dataset.writeDataPoint({
+      indexes: [typeof objectId === "string" ? objectId.slice(0, 96) : "unknown"],
+      blobs: ["cost", typeof op === "string" && OP.test(op) ? op : "other", caller],
+      doubles: [1, byteCount(ms), byteCount(rowsRead), byteCount(rowsWritten)],
+    });
+  } catch {
+    // Counting never fails a call.
+  }
+}
+
 const LABEL = /^[a-z][a-zA-Z0-9:._-]{0,47}$/;
 
 /** A byte count as a non-negative whole number: anything else is 0, and a size past what a double holds exactly is capped. */

@@ -572,6 +572,7 @@ test/mailWakeWarning.test.mjs
 test/mailRoles.test.mjs
 test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
+test/mailReach.test.mjs
 test/positionMail.test.mjs
 test/obligations.test.mjs
 test/orgLive.test.mjs
