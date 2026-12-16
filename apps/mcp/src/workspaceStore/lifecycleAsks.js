@@ -375,6 +375,12 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     const queue = inbox();
     const where = { noteId, note: project.path };
     const kept = new Map(all(sql.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map((each) => [`${each.step}\u0000${each.bot}`, each]));
+    // The open step survives a recipient change. A closed step leaves no row
+    // here, so a later episode cannot inherit a previous episode's age.
+    const opened = new Map();
+    for (const row of kept.values()) {
+      opened.set(row.step, Math.min(opened.get(row.step) ?? Infinity, Number(row.since)));
+    }
     let dropped = 0;
     for (const [key, each] of kept) {
       if (wanted.has(key)) continue;
@@ -415,9 +421,9 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: "lifecycle", at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
         added += 1;
       }
-      const since = held === undefined ? sinceOf(steps, each.step, at) : Number(held.since);
+      const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       sql.exec(
-        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt",
+        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt",
         noteId,
         each.step.id,
         each.bot,

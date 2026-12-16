@@ -185,6 +185,21 @@ export async function work(dir, call, [action, id, ...words]) {
         }
       }
     }
+    // A verified artifact need not have reached the requester. Only an explicit
+    // in-run refresh schedules a delivery check. Never wake a new run just for
+    // this, and never send, close or re-execute anything from reconciliation.
+    if (action === "refresh") {
+      state.deliveryReviews ??= {};
+      for (const task of state.view.tasks) {
+        if (task.kind !== "mail" || !task.note || !task.thread || task.disposition !== "actionable") continue;
+        const claim = key(task);
+        if (state.jobs[claim]?.status === "verified" && !state.deliveryReviews[claim]) {
+          state.deliveryReviews[claim] = true;
+          state.jobs[claim].status = "retry";
+        }
+        if (state.deliveryReviews[claim]) task.deliveryReview = true;
+      }
+    }
     for (const name of names) {
       const signal = read(join(inbox, name));
       if (signal.urgency === "urgent") state.urgent.push(signal);
@@ -226,6 +241,7 @@ export async function work(dir, call, [action, id, ...words]) {
       status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
       urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
       from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
+      deliveryReview: t.deliveryReview, blocker: t.blocker, stepOwner: t.stepOwner, since: t.since, via: t.via,
       project: t.project, decision: t.decision, authority: t.authority,
     }));
   }

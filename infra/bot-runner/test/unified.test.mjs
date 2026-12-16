@@ -346,3 +346,40 @@ test("helper limit accepts 1 through 12 and falls back to six for invalid values
     });
   }
 });
+
+test("managed helpers reconcile the addressed thread without self-referral or blanket closure", async () => {
+  const { googlePrompt } = await import("../src/prompts.js");
+  for (const prompt of [promptOf({ unified: true }), JSON.parse(helperAgentsOf("Worker", true)).helper.prompt, googlePrompt("worker", "card.md")]) {
+    assert.match(prompt, /same principal.*one vote/i);
+    assert.match(prompt, /original thread.*reply_to/i);
+    assert.match(prompt, /never close the whole note/i);
+    assert.match(prompt, /existing open ask.*before sending/i);
+  }
+});
+
+test("a verified result still owed in the inbox gets one delivery review per version", async t => {
+  const mail = { kind: "mail", note: "inbox.md", thread: "t_one", at: 1 };
+  const items = [mail, { ...mail, thread: "t_answered" }, { ...mail, thread: "t_blocked" }];
+  const { invoke } = setup(t, items);
+  await invoke("start");
+  const rows = await invoke("list");
+  const key = thread => rows.find(row => row.thread === thread).claim;
+  for (const row of rows) {
+    await invoke("claim", row.claim);
+    if (row.thread === "t_blocked") await invoke("blocked", row.claim, "Lead", "Review", "2027-03-01", "record.md");
+    else await invoke("verified", row.claim, "existing report on file");
+  }
+  items.splice(1, 1);
+  const overview = await invoke("refresh", "--overview");
+  const pending = await invoke("list");
+  assert.deepEqual(pending.map(row => row.claim), [key("t_one")]);
+  assert.equal(overview.find(row => row.thread === "t_one").deliveryReview, true);
+  assert.equal(overview.find(row => row.thread === "t_blocked").status, "blocked");
+  assert.equal((await invoke("claim", key("t_one"))).deliveryReview, true);
+  await invoke("verified", key("t_one"), "reply already in original thread");
+  assert.deepEqual(await invoke("refresh"), []);
+  mail.at++;
+  const [newer] = await invoke("refresh");
+  assert.notEqual(newer.claim, key("t_one"));
+  assert.equal(newer.deliveryReview, undefined);
+});
