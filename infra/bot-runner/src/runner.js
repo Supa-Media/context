@@ -29,7 +29,7 @@ import {
   loginRefusal,
   LOGIN_FINISH_MS,
   LOGIN_MS,
-  PAUSED_RECHECK_MS,
+  LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
   charge,
   coversSignal,
   enqueue,
@@ -504,7 +504,7 @@ export class BotRunner extends DurableObject {
       const parked = retries > 3;
       // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
       const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
-      let failStreak = lastError === null ? 0 : reconcileOnly ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
+      let failStreak = lastError === null ? 0 : reconcileOnly || result?.limited === true ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
       let error = lastError;
       if (parked) {
         error = "The inbox still needs reconciliation after three retries. " + (lastError ?? "Check the latest session and wake the bot again.");
@@ -522,7 +522,7 @@ export class BotRunner extends DurableObject {
         const urgent = waiting.some((item) => item.urgency === "urgent");
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
-        await this.storage.setAlarm(retry ? now + retryMs(retries) : urgent ? now : Math.max(now, due));
+        await this.storage.setAlarm(result?.limited === true ? now + LIMITED_RETRY_MS : retry ? now + retryMs(retries) : urgent ? now : Math.max(now, due));
       }
     });
     log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
