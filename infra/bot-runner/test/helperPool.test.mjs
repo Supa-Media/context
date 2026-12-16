@@ -43,7 +43,11 @@ async function run() {
   const group = Number(input.match(/assignments for group (\\d+)/)[1]);
   fs.writeFileSync(dir+"/started-"+group, String(process.pid));
   for (let i=0;i<100;i++) {
-    if (fs.readdirSync(dir).filter(n => n.startsWith("started-")).length === n) return "verified "+group;
+    if (fs.readdirSync(dir).filter(n => n.startsWith("started-")).length === n) {
+      const stats = JSON.parse(fs.readFileSync(dir+"/helper-stats.json","utf8"));
+      if (stats.running === n) fs.writeFileSync(dir+"/overlap",String(stats.running));
+      if (fs.existsSync(dir+"/overlap")) return "verified "+group;
+    }
     await sleep(50);
   }
   throw Error("serial helpers");
@@ -60,7 +64,7 @@ run().then(response => {
 `;
 
 for (const [name, adapter] of Object.entries(harnesses)) {
-  for (const limit of [1, 2, 6, 12])
+  for (const limit of [1, 2, 6, 10, 12])
     test(
       name + " overlaps " + limit + " configured helpers",
       {
@@ -137,6 +141,8 @@ for (const [name, adapter] of Object.entries(harnesses)) {
           });
         await shell(adapter.command(20));
         const result = JSON.parse((await shell(resultCommand()[2])).stdout);
+        assert.equal(Number(readFileSync(dir+"/overlap","utf8")), limit);
+        assert.equal(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).running, 0);
         assert.deepEqual(result.helpers, [limit, limit, 0]);
         assert.equal(result.usage.input_tokens, 5 * (limit + 1));
         assert.equal(

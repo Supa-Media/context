@@ -19,7 +19,10 @@ function withPool(helper, main) {
     'status=$?',
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
     '  echo "$status" > /tmp/run/model-exit',
-    '  wait "$pool" || status=75',
+    '  if ! wait "$pool"; then',
+    '    touch /tmp/run/pool-failed /tmp/run/continue',
+    '    if [ "$status" = 0 ]; then status=75; fi',
+    '  fi',
     'fi',
     'exit "$status"',
   ].join("\n");

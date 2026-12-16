@@ -410,9 +410,43 @@ test("dispatch reserves a wave atomically and holds each slot until its helper e
   await invoke("dispatch", a, b, "+", c);
   await assert.rejects(invoke("verified", a, "too early to verify"), /running/);
   writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  assert.match(await invoke("wait"), /helper results ready/);
   await invoke("verified", a, "test report passed");
   await assert.rejects(invoke("dispatch", d), /Helper limit/);
   await invoke("verified", b, "test report passed");
   await invoke("dispatch", d);
   assert.deepEqual((await invoke("helpers")).map(h => h.group), [2,3]);
+});
+
+test("fresh containers defer only unchanged blockers until deadline, revision or new mail", async t => {
+  const item = {kind:"mail",note:"owner.md",thread:"t_x",at:1};
+  const first = setup(t,[item]);
+  await first.invoke("start");
+  const [{claim}] = await first.invoke("list");
+  await first.invoke("claim",claim);
+  const deadline = new Date(Date.now()+3600000).toISOString().replace(/\.\d{3}/,"");
+  await first.invoke("blocked",claim,"Owner","Wait for approval",deadline,"private reference");
+  const checkpoint = readFileSync(join(first.dir,"blocked.json"),"utf8");
+  assert.doesNotMatch(checkpoint,/owner|reference|approval|t_x/i);
+  const before = process.env.INBOX_BLOCKED;
+  t.after(()=>{ if(before===undefined) delete process.env.INBOX_BLOCKED; else process.env.INBOX_BLOCKED=before; });
+  process.env.INBOX_BLOCKED = checkpoint;
+  const next = setup(t,[item]);
+  next.signal(1,{type:"wake"});
+  assert.equal(await next.invoke("start"),"idle");
+  assert.deepEqual(await next.invoke("list"),[]);
+  assert.equal((await next.invoke("overview"))[0].status,"blocked");
+  next.signal(2,{type:"mail",note:item.note,thread:item.thread});
+  assert.equal((await next.invoke("refresh")).length,1);
+  assert.equal(await setup(t,[{...item,at:2}]).invoke("start"),"pending");
+  assert.equal(await setup(t,[{...item,urgency:"urgent"}]).invoke("start"),"pending");
+  process.env.INBOX_BLOCKED = JSON.stringify(JSON.parse(checkpoint).map(([k])=>[k,Date.now()-1]));
+  assert.equal(await setup(t,[item]).invoke("start"),"pending");
+});
+
+test("ready code gets a slot ahead of routine reviews within priority", async t => {
+  const {invoke}=setup(t,[{kind:"doc",note:"build.md",thread:"lifecycle:code",lifecycle:{step:"code",state:"active"},priority:"p1"}],
+    [{path:"old.md",priority:"p1",due:1}]);
+  await invoke("start");
+  assert.equal((await invoke("list"))[0].note,"build.md");
 });

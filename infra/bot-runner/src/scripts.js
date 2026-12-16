@@ -205,6 +205,7 @@ export function runCommand(harness = "claude-code") {
     `  cat > ${RUN_DIR}/work <<'WORK_CLI'`,
     "#!/bin/bash",
     'if [ "${1:-}" = wait ]; then exec node /usr/local/lib/context-work.mjs wait; fi',
+    'if [ "${1:-}" = end ]; then exec flock -E 73 -w 90 /tmp/run/work.lock node /usr/local/lib/context-work.mjs end; fi',
     'exec flock -w 90 /tmp/run/work.lock node /usr/local/lib/context-work.mjs "$@"',
     "WORK_CLI",
     `  chmod +x ${RUN_DIR}/work`,
@@ -226,8 +227,15 @@ export function runCommand(harness = "claude-code") {
     `  timeout 15 ${RUN_DIR}/bin/box-ui check >/dev/null 2>&1 || printf '\\nBrowser preflight failed. Retry box-ui check before UI work.\\n' >> ${RUN_DIR}/prompt.txt`,
     harnessOf(harness).command(RUN_SECONDS),
     "  code=$?",
-    `  echo $code > ${RUN_DIR}/model-exit`,
-    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then /tmp/run/work end >/dev/null || { echo end > /tmp/run/inbox-stage; code=75; }; fi',
+    `  if [ ! -s ${RUN_DIR}/model-exit ]; then echo $code > ${RUN_DIR}/model-exit; fi`,
+    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
+    '    timeout -k 3 105 /tmp/run/work end >/dev/null || {',
+    '      result=$?; touch /tmp/run/continue; echo end > /tmp/run/inbox-stage',
+    '      if [ "$result" = 124 ]; then echo timeout > /tmp/run/inbox-error; fi',
+    '      if [ "$result" = 73 ]; then echo locked > /tmp/run/inbox-error; fi',
+    '      if [ "$code" = 0 ]; then code=75; fi',
+    '    }',
+    '  fi',
     '  elif [ "$status" = idle ]; then echo idle > /tmp/run/prepare; code=0; else echo start > /tmp/run/inbox-stage; code=75; fi',
     secretCheckScript(),
     `  echo $code > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
@@ -285,7 +293,11 @@ export function pollCommand(progress = false) {
   const pending = progress
     ? `if [ -s ${RUN_DIR}/prepare ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
-  return ["bash", "-c", `cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`];
+  const report = progress ? [
+    'if [ -f /tmp/run/helper-stats.json ]; then printf "\nhelpers "; head -c 2048 /tmp/run/helper-stats.json; fi',
+    'if [ -f /tmp/run/blocked.json ]; then printf "\nblocked "; head -c 24576 /tmp/run/blocked.json; fi',
+  ] : [];
+  return ["bash", "-c", [`cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`, ...report].join("\n")];
 }
 
 /**
@@ -297,7 +309,7 @@ export function resultCommand() {
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
     `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=o.usage??{};for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
-    `console.log(JSON.stringify({modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,codexFailure:failure,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
+    `console.log(JSON.stringify({poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,codexFailure:failure,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 
