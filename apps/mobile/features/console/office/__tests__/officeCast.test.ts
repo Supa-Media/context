@@ -41,15 +41,26 @@ describe("castOffice", () => {
     expect(castOffice(bare).members[0].name).toBe("Steve Jobs");
   });
 
-  test("floors follow the chart's branches: the top and its assistant in the exec suite", () => {
+  test("people and their assistants work in the exec suite, everyone else on their branch's floor", () => {
     const floor = (name: string) => byName.get(name)?.floor;
-    expect(floor("@ada")).toBe("exec");
-    expect(floor("Ledger")).toBe("exec");
+    for (const name of ["@ada", "Ledger", "@lin", "Pilot", "@jo"]) expect(floor(name)).toBe("exec");
     expect(floor("Forge")).toBe("eng");
-    expect(floor("@jo")).toBe("eng");
     expect(floor("Quill")).toBe("pg");
-    expect(floor("Pilot")).toBe("pg");
     expect(floor("Hermes")).toBe("ops");
+  });
+
+  test("each person's assistant sits at the desk in front of theirs", () => {
+    const desk = (name: string) => byName.get(name)!.desk;
+    for (const [helper, person] of [["Ledger", "@ada"], ["Pilot", "@lin"]] as const) {
+      expect(desk(helper)[0]).toBe(desk(person)[0]);
+      expect(desk(helper)[1]).toBeCloseTo(desk(person)[1] + 2);
+    }
+  });
+
+  test("an assistant is placed by the chart's powers, not by its title", () => {
+    const plain = OFFICE_FIXTURE.positions.map(({ assists: _a, ...p }) => p);
+    const without = castOffice({ ...OFFICE_FIXTURE, positions: plain }, OFFICE_PEOPLE);
+    expect(without.members.find((m) => m.name === "Pilot")?.floor).toBe("pg");
   });
 
   test("no desk is used twice, and every desk is one of the mockup's", () => {
@@ -59,7 +70,7 @@ describe("castOffice", () => {
     for (const key of keys) expect(all.has(key)).toBe(true);
   });
 
-  test("past the floor's 22 desks the rest are listed, never dropped", () => {
+  test("past the floors' desks the rest are listed, never dropped; the exec suite is kept for people", () => {
     const many: OrgLivePosition[] = Array.from({ length: 30 }, (_, n) => ({
       id: `pos-${n + 1}`,
       title: `Seat ${n + 1}`,
@@ -69,8 +80,8 @@ describe("castOffice", () => {
       obligations: owe(0, 0),
     }));
     const big = castOffice({ at: 0, mail: [], positions: many });
-    expect(big.members).toHaveLength(22);
-    expect(big.overflow).toHaveLength(8);
+    expect(big.members).toHaveLength(20);
+    expect(big.overflow).toHaveLength(10);
   });
 
   test("idle bots stand in the break room, paused ones in the lounge, others at their desk", () => {

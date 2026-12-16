@@ -21,6 +21,8 @@ export interface OrgLivePosition {
     /** Obligations this seat closed in the last seven days, when the read carries it. */
     closed7d?: number;
   };
+  /** The people's seats this seat holds an acting assistant power for, when it holds any. */
+  assists?: readonly string[];
 }
 
 export interface OrgLiveMail {

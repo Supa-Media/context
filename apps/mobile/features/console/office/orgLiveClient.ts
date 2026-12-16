@@ -60,6 +60,9 @@ function readPosition(row: unknown): OrgLivePosition | null {
       overdue: count(owed.overdue),
       ...(typeof owed.closed7d === "number" ? { closed7d: count(owed.closed7d) } : {}),
     },
+    ...(Array.isArray(row.assists) && row.assists.some((a) => typeof a === "string" && a !== "")
+      ? { assists: row.assists.filter((a): a is string => typeof a === "string" && a !== "") }
+      : {}),
   };
 }
 

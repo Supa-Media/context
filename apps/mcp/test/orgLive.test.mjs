@@ -314,3 +314,18 @@ test("the route passes a replay window through and refuses a bad one", async () 
   assert.equal((await handleOrgLive(post({ workspaceId: "ws-a", from: now - MAX_REPLAY_MS - MIN, to: now }), held, session())).status, 400);
   assert.equal(asked.length, 1);
 });
+
+test("an assistant seat names the people's seats it holds an acting power for; a lapsed or ungranted link names none", () => {
+  const sql = sqlite();
+  const links = [
+    { from: "pos-2", to: "pos-1", powers: ["mail", "routine"], grantedBy: "pos-1" },
+    { from: "pos-3", to: "pos-1", powers: ["admin"], grantedBy: "pos-1" },
+    { from: "pos-4", to: "pos-1", powers: ["routine"], grantedBy: "pos-1", expiresAt: NOW - MIN },
+    { from: "pos-5", to: "pos-1", powers: ["routine"], grantedBy: "pos-3" },
+  ];
+  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: SEATS, links }).ok, true);
+  const live = orgLive(sql, { sees, pathOf: (id) => PATHS[id] ?? null, cards: () => CARDS, inbox: null, now: NOW });
+  const by = new Map(live.positions.map((p) => [p.id, p]));
+  assert.deepEqual(by.get("pos-2").assists, ["pos-1"]);
+  for (const id of ["pos-1", "pos-3", "pos-4", "pos-5", "pos-6"]) assert.equal(by.get(id).assists, undefined, id);
+});
