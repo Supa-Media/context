@@ -19,7 +19,7 @@ function world() {
   const ledger = workspaceDecisionLedger(sql);
   let version = 0;
   const position = "new-director-42";
-  function appoint(actor, kind = "bot") {
+  function appoint(actor, kind = "bot", seat = {}) {
     const data = {
       mailSeats: [
         {
@@ -27,6 +27,7 @@ function world() {
           actor,
           kind,
           path: "organization/positions/new-director-42.md",
+          ...seat,
         },
       ],
     };
@@ -141,4 +142,20 @@ test("private asks stay personal, same principal only, new work waits through a 
   assert.equal(history().threads.length, 2);
   assert.equal(inbox().check("second").length, 2);
   assert.equal(inbox().check("first").length, 1);
+});
+
+test("numbering a seat keeps the mail it had under its slug", () => {
+  const { appoint, inbox, history, send, address, position } = world();
+  appoint("first");
+  const root = send("@sender", address);
+  const before = inbox().check("first");
+  assert.equal(before.length, 1);
+  appoint("first", "bot", { id: "pos-42", aliases: [position] });
+  assert.equal(inbox().check("first")[0].thread, before[0].thread);
+  assert.equal(history().threads[0].thread, before[0].thread);
+  // A follow-up to either address stays one thread, and the holder's reply answers it.
+  send("@sender", "role:pos-42", root);
+  assert.equal(inbox().check("first").length, 1);
+  send("first", "everyone", root, "note");
+  assert.equal(inbox().check("first").length, 0);
 });
