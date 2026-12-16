@@ -52,4 +52,6 @@ position's mail queue and history across a change of holder. Breaking the
 actor check in `decisionSigner.js` or `positionGraph.js` fails the new test.
 
 No flag: this records and tests what the code already does, and changes no
-behaviour. The rest of the shared core stays behind `CONTEXT_ORG_CORE`.
+behaviour. The shared core ships unflagged (Dev2, 2026-12-16), so this rule
+holds in production as soon as each later slice merges, and those slices keep
+this test green.
