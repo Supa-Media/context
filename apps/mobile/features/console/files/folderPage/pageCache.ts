@@ -30,7 +30,8 @@
  */
 
 import { isEncryptedNote } from "../../encryption/envelope";
-import type { FolderListSource, ListNote } from "../listBlock/model";
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+import type { FolderListSource, ListNote, ListSource } from "../listBlock/model";
 import { ABOUT_NOTE } from "../paths";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { PanelBody } from "./panel/usePanelBody";
@@ -297,10 +298,49 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
       complete: result.complete,
       ...(result.missing === undefined ? {} : { missing: result.missing }),
     };
-    if (started === generation) rememberFolder(source, folder, read);
+    if (started === generation) {
+      rememberFolder(source, folder, read);
+      if (result.sheets !== undefined) rememberLifecycles(source, folder, result.notes, result.sheets, result.complete);
+    }
     return read;
   }, fresh);
 }
+
+/**
+ * A level listing's lifecycle sheets, kept as the bodies each row would read (`projects/useNearestLifecycle.ts`), so no
+ * row asks for its own (Dev2, 2026-12-16: "I feel like should be able to just do one bulk read operation"). A whole
+ * listing also says which rows have none: the folder's own sheet and each row's (a subfolder's `lifecycle.csv`, a
+ * note's `<name>.lifecycle.csv`) not named is kept as missing. A sheet the gateway could not read is left to be read.
+ */
+function rememberLifecycles(
+  source: FolderListSource,
+  folder: string,
+  notes: readonly ListNote[],
+  sheets: NonNullable<ListSource["sheets"]>,
+  complete: boolean,
+): void {
+  const named = new Set<string>();
+  for (const sheet of sheets) {
+    named.add(sheet.path);
+    if (sheet.text === null) continue;
+    rememberBody(source, sheet.path, isEncryptedNote(sheet.text) ? { kind: "locked" } : { kind: "text", text: sheet.text });
+  }
+  if (!complete) return;
+  const prefix = folder === "" ? "" : `${folder}/`;
+  const expected = new Set<string>();
+  if (folder !== "") expected.add(`${prefix}${LIFECYCLE_SHEET}`);
+  for (const note of notes) {
+    if (!note.path.startsWith(prefix)) continue;
+    const rest = note.path.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    if (slash === -1) expected.add(`${prefix}${withoutTextExtension(rest)}.${LIFECYCLE_SHEET}`);
+    else expected.add(`${prefix}${rest.slice(0, slash)}/${LIFECYCLE_SHEET}`);
+  }
+  for (const path of expected) if (!named.has(path) && cachedBody(source, path) === undefined) rememberBody(source, path, { kind: "missing" });
+}
+
+/** A project's lifecycle sheet's name (`projects/lifecycle.ts` `LIFECYCLE_FILE`). */
+const LIFECYCLE_SHEET = "lifecycle.csv";
 
 function parentOf(path: string): string {
   return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";

@@ -226,6 +226,12 @@ export interface FolderListSource {
 export interface ListSource {
   readonly notes: readonly ListNote[];
   /**
+   * A level listing's lifecycle sheets (`lifecycle.csv`, kept in the files bucket), every one listed: its words, read
+   * by the gateway in the same answer so no row reads its own, or `null` where it could not read it (read as before).
+   * Absent where the server did not carry them.
+   */
+  readonly sheets?: readonly { readonly path: string; readonly text: string | null }[];
+  /**
    * The device holds every note this clearance may see. `false` while a first
    * sync is still arriving, so the list can say it may be missing some rather
    * than showing a short list as if it were the whole folder.

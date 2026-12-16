@@ -37,7 +37,7 @@ export function folderNotesUrl(mcpEndpoint: string): string | null {
 /** The gateway's answer as a page, or `null` for a body this build cannot read. */
 export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   if (!body || typeof body !== "object") return null;
-  const { kind, available, notes, cursor, missing } = body as Record<string, unknown>;
+  const { kind, available, notes, cursor, missing, sheets } = body as Record<string, unknown>;
   if (kind !== "folderNotes" || typeof available !== "boolean" || !Array.isArray(notes) || !Array.isArray(missing)) return null;
   if (cursor !== null && typeof cursor !== "string") return null;
   const rows: FolderNotesPage["notes"] = [];
@@ -48,7 +48,17 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
     rows.push({ path, props, ...(typeof updatedAt === "number" && Number.isFinite(updatedAt) ? { updatedAt } : {}) });
   }
   if (!missing.every((path) => typeof path === "string")) return null;
-  return { available, notes: rows, cursor, missing: missing as string[] };
+  // A level listing's lifecycle sheets (`folderNotesRoute.js`); a malformed list is dropped, never the page.
+  // Each sheet listed: its words, or `null` where the gateway named it `unread`.
+  const sheetRows = Array.isArray(sheets)
+    ? sheets.flatMap((sheet): { path: string; text: string | null }[] => {
+        if (!sheet || typeof sheet !== "object") return [];
+        const { path, text } = sheet as { path?: unknown; text?: unknown };
+        if (typeof path !== "string") return [];
+        return [{ path, text: typeof text === "string" ? text : null }];
+      })
+    : undefined;
+  return { available, notes: rows, cursor, missing: missing as string[], ...(sheetRows === undefined ? {} : { sheets: sheetRows }) };
 }
 
 /** A POST to the gateway with the console grant: refused once, re-minted once, never a loop. `null` for no answer. */
