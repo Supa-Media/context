@@ -138,7 +138,8 @@ export async function prepareProjectMail(store, args) {
     if (about === null) return { result: toolError(`refused: no project with id ${id} that you can see here. Check the id on its about.md`) };
     folder = projectHome(about);
     if (folder === about) return { result: toolError(`refused: project ${id} is one note (${about}), not a folder, so it has no mail.md; move it into a folder of its own first`) };
-    if (given !== null && given !== projectMailPath(folder)) return { result: toolError(`project ${id}'s mail is ${projectMailPath(folder)}; leave path out, or pass that one`) };
+    // The project's id as the path (the six tools' `write mail` fills it in for a path left out) is no path.
+    if (given !== null && given.toUpperCase() !== id && given !== projectMailPath(folder)) return { result: toolError(`project ${id}'s mail is ${projectMailPath(folder)}; leave path out, or pass that one`) };
   } else {
     folder = projectOfMailNote(given);
   }
