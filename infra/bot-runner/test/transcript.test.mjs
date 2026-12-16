@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { EVENT_READERS, MAX_EVENTS_CHARS, RUN_OUTPUT, claudeCodeEventsOf, eventsOf, readerOf, transcriptCommand } from "../src/transcript.js";
+import { EVENT_READERS, MAX_EVENTS_CHARS, RUN_OUTPUT, claudeCodeEventsOf, eventsOf, readerErrorOf, readerOf, transcriptCommand } from "../src/transcript.js";
 import { resultCommand, runCommand } from "../src/scripts.js";
 
 const FAKE_KEY = "sk-ant-oat01-" + "Q".repeat(40);
@@ -89,6 +89,22 @@ test("transcript: the reader still runs when the Worker bundle keeps function na
   assert.match(String(mod.EVENT_READERS["claude-code"]), /__name\(/, "the bundle did not keep names, so this test proves nothing");
   const out = execFileSync("node", ["-e", reader], { input: STREAM }).toString();
   assert.deepEqual(JSON.parse(out), claudeCodeEventsOf(STREAM));
+});
+
+test("transcript: a reader that throws answers only its error name and message, which the runner logs", () => {
+  const secret = "SECRET-STREAM-TEXT";
+  // Force a failure: swap the reader for one that throws a long message holding stream text.
+  const program = readerOf("claude-code").replace(/const read = [\s\S]*?;\nlet s = ""/, `const read = () => { throw new TypeError("bad ${secret} " + "x".repeat(500)); };\nlet s = ""`);
+  assert.match(program, /new TypeError/, "the forced failure was not put in place");
+  const out = execFileSync("node", ["-e", program], { input: STREAM }).toString();
+  const failed = readerErrorOf(out);
+  assert.equal(failed.name, "TypeError");
+  assert.ok(failed.message.length <= 200);
+  assert.deepEqual(Object.keys(failed).sort(), ["message", "name"]);
+  assert.deepEqual(eventsOf(out), []);
+  assert.equal(readerErrorOf(JSON.stringify(claudeCodeEventsOf(STREAM))), null);
+  assert.equal(readerErrorOf("not json"), null);
+  assert.match(readFileSync(new URL("../src/runner.js", import.meta.url), "utf8"), /transcript_reader_failed", name: failed\.name, message: failed\.message/);
 });
 
 test("transcript: what the Worker sends on is scrubbed and cut to fit the gateway's limit", () => {
