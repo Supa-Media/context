@@ -13,17 +13,19 @@ import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 import { positionByIdOrAlias } from "./positionIds.js";
+import { samePositionNote } from "./positionPaths.js";
 import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
 import { positionCards } from "./positionCards.js";
 import { orgRouting } from "../workspaceStore/positionMail.js";
 import { simulateOrganization } from "./orgSim/action.js";
 
 function publishedSeat(stored, files, asked) {
-  // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat.
+  // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat. A note moved from `cto.md`
+  // into `cto/about.md` is still the published one: the move changes no holder or line, so needs no republish.
   const id = positionByIdOrAlias(files.positions, asked)?.id ?? asked;
   const pinned = stored?.record.mailSeats?.find(p => p.id === id);
   return pinned && files.positions.some(p => p.id === id && p.kind === pinned.kind &&
-    p.actor === pinned.actor && p.path === pinned.path) ? pinned : null;
+    p.actor === pinned.actor && samePositionNote(p.path, pinned.path)) ? pinned : null;
 }
 
 async function identify(session, store, action) {
