@@ -501,10 +501,13 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       }
       const seen = new Map(all(sql.exec("SELECT note_id, etag, mode FROM ws_lifecycle_files")).map((each) => [each.note_id, each]));
       const mode = modeNow();
+      // Once a sweep: finding the projects root lists every folder (`facts.jobs`), so once a sheet read every folder
+      // once per sheet (2026-12-16: about 110k rows a sweep on @supa).
+      const projectRoots = roots();
       const out = [];
       for (const file of files) {
         const held = typeof file.note_id === "string" ? seen.get(file.note_id) : undefined;
-        if (typeof file.note_id !== "string" || !sees(file.path) || projectOfLifecycle(file.path, roots()) === null) continue;
+        if (typeof file.note_id !== "string" || !sees(file.path) || projectOfLifecycle(file.path, projectRoots) === null) continue;
         if (pauseIfParked(file.path, held)) continue;
         if (held !== undefined && (held.etag ?? null) === (file.etag ?? null) && (held.mode ?? "") === mode) continue;
         if (out.length < limit) out.push(file.path);

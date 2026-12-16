@@ -51,7 +51,7 @@ const PEOPLE = new Map([
   ["areas/people/kim.md", { kind: "person", delegate: "Billy", aka: "Kimberly" }],
 ]);
 
-function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
+function world({ runner = {}, pinned = false, waitingOn = false, projectsRoot = () => null } = {}) {
   const { sql, transact } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
@@ -75,7 +75,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
+  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, projectsRoot, now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -195,6 +195,16 @@ test("launch: every open step gets its row, and a check-in's sweep hands over th
   assert.equal(await sweepLifecycles(store), 1);
   assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:brief"]);
   assert.deepEqual(watch.stale(), [], "read once, until its etag moves");
+});
+
+// Sabotage: call `roots()` inside the loop in `lifecycleAsks.js` `stale` again → asked once per sheet, not once.
+test("a stale sweep finds the projects root once, however many sheets it looks at", { skip }, () => {
+  let asked = 0;
+  const { sql, watch } = world({ projectsRoot: () => ((asked += 1), "projects") });
+  for (let i = 0; i < 5; i += 1) sql.exec("INSERT INTO ws_rows (id, note_id, path, kind, etag) VALUES (?, ?, ?, 'file', 'e1')", `s${i}`, `ns${i}`, `projects/p${i}/lifecycle.csv`);
+  asked = 0;
+  assert.equal(watch.stale(() => true, 10).length, 5);
+  assert.equal(asked, 1);
 });
 
 // ---- pinned unblock asks (phase 2) ----
