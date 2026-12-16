@@ -323,6 +323,16 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return delegate === null ? null : { bot: delegate, via: plainName(name) };
   }
 
+  /** Who sent a lifecycle ask: the step's first owner with an inbox (as its bot mail name), else its first plain owner name, else null. */
+  function senderOf(step) {
+    const owners = namesIn(responsibleOwner(step)).map(plainName).filter((name) => name !== "");
+    for (const owner of owners) {
+      const reached = inboxOf(owner);
+      if (reached !== null) return reached.bot;
+    }
+    return owners[0] ?? null;
+  }
+
   /** When the step started waiting: the previous closed step's `at`, else when this object first saw it open. */
   function sinceOf(steps, step, seen) {
     const before = steps.slice(0, steps.indexOf(step)).filter(closed).pop();
@@ -418,7 +428,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const resumed = newlyActionable && queue?.states?.managed?.(each.bot);
       const queued = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(each.bot), noteId, thread)).length > 0;
       if (held === undefined || !queued || resumed || (held.due ?? null) !== dueAt) {
-        queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: "lifecycle", at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
+        queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: senderOf(each.step), at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
         added += 1;
       }
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
