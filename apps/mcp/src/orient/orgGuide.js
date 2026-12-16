@@ -1,0 +1,257 @@
+/**
+ * "How this organization works": the part of orient that tells a bot (or a person) its place in the workspace's
+ * published org chart, and the house rules that come with it (Dev2, 2026-12-16: "the next time they orient and a
+ * position has changed, they should see the new position"; "this should work for other organizations as well").
+ *
+ * Nothing here is any one organization's: every line is read on the call from the chart the workspace object holds
+ * (`projects/publishedChart.js`) and from the notes this connection can see under `policies/`. A workspace with no
+ * published chart gets nothing, and so does a public connection. The section says:
+ * - the positions the caller holds now (id, title, who it reports to, who reports to it, its areas, its folder);
+ * - the assistant powers it holds and for which person's positions, checked the way mail and memory check them
+ *   (`assistantsWithPower`), so a lapsed or revoked link is never listed;
+ * - the mail rules: the org's mail policy note when there is one (front matter `policy: mail_reach`), position mail in
+ *   `mail/direct`, answering by reference, and where a person's mail goes;
+ * - where lessons go: the position's folder, never the bot's own;
+ * - with `since` (the caller's previous check-in), what changed in the chart since then.
+ *
+ * Shown to the bot that is asked about whoever asks (a member may read the chart through project_authority anyway);
+ * a person's position names no account, only "a person".
+ */
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { boundBotsOf } from "../mail/boundBot.js";
+import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
+import { folderOfSeat, POSITIONS_ROOT } from "../projects/positionPaths.js";
+import { readPublishedChart } from "../projects/publishedChart.js";
+import { factProps } from "../tree/facts.js";
+
+const { mailJoinName } = areaBots;
+
+/** The folder an org's policies live in, read for the mail policy and the list of policies. */
+export const POLICIES_ROOT = "policies";
+/** Policy notes named in the section; the rest are counted. */
+const POLICIES_SHOWN = 12;
+/** Policy notes whose front matter is read, at most: a check-in-sized cost in a big policies folder. */
+const POLICIES_READ = 80;
+/** Positions said in full; the rest are counted. */
+const POSITIONS_SHOWN = 12;
+
+/** What each assistant power lets its holder do, in a line (`projects/assistantPowers.js`). */
+export const POWER_MEANINGS = Object.freeze({
+  mail: "their position mail comes to you; answer and act on it for them",
+  obligations: "answer and close the asks and review requests they owe",
+  routine: "cast one vote for them on routine decisions their policy allows",
+  personal: "settle their personal approvals as their own ruling",
+  admin: "take their owner steps over MCP: their own assistant links in the chart, and how their other bots run",
+});
+
+/** How a line in mail is sent, in the calls the tools take today. */
+export const ORG_MAIL_LINES = Object.freeze([
+  'Position to position: write { action: "mail", path: "mail/direct", args: { to: "role:<pos-N or slug>", kind: "ask", text, topic } }, adding position: "<the pos-N you write as>" when you hold several. It lands in the one conversation between the two positions, mail/direct/pos-A--pos-B.md. Only kind "ask" is owed; anything else is an FYI.',
+  'Answer an ask by the reference your check-in shows: args: { reply_to: "r_…", text }. It goes into that ask\'s own thread wherever it is and settles that ask alone. "On it" or "PR opened: <link>" is the same with kind: "ack": it shows you working on it and settles nothing.',
+  "Mail to a person's position (role:<id>) goes to the assistant the chart gives their mail power; with none, to the nearest manager's assistant. Mail to a vacant position goes to its manager.",
+  "Mail a position, not a bot by name, when the work belongs to the job: whoever holds it next gets the thread.",
+]);
+
+const text = (value) => (typeof value === "string" ? value.trim() : "");
+const when = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** `pos-9 Executive assistant`, or the id alone when the seat has no title. */
+function label(seat) {
+  if (!seat) return "an unknown position";
+  const title = text(seat.title) || (folderOfSeat(seat) !== seat.id ? folderOfSeat(seat) : "");
+  return title ? `${seat.id} ${title}` : seat.id;
+}
+
+/** Who holds a seat, in words that never name a person's account. */
+function holderWords(seat) {
+  if (!text(seat?.actor)) return "vacant";
+  return seat.kind === "bot" ? `held by ${seat.actor}` : "held by a person";
+}
+
+/**
+ * The seats `who` holds: bots by their mail names, a person by their account id. Pure.
+ *
+ * @param {object[]} seats the published chart's `mailSeats`
+ * @param {{bots?: string[], userId?: string|null}} who
+ */
+export function seatsHeldBy(seats, { bots = [], userId = null } = {}) {
+  const names = new Set(bots.map((bot) => mailJoinName(bot)).filter(Boolean));
+  return (Array.isArray(seats) ? seats : []).filter((seat) =>
+    seat.kind === "bot" ? names.has(mailJoinName(text(seat.actor))) : seat.kind === "human" && text(userId) !== "" && seat.actor === userId,
+  );
+}
+
+/** For each person position one of `mine` acts for: `[{person, powers}]`, only powers that hold now. Pure. */
+export function powersHeld(seats, links, mine, now) {
+  const mineIds = new Set(mine.map((seat) => seat.id));
+  const people = seats.filter((seat) => seat.kind === "human");
+  const held = [];
+  for (const person of people) {
+    const powers = [...ACTING_POWERS, "admin"].filter((power) =>
+      assistantsWithPower(seats, links, person.id, power, now).some((assistant) => mineIds.has(assistant.id)),
+    );
+    if (powers.length) held.push({ person, powers });
+  }
+  return held;
+}
+
+/**
+ * The section's text, from what was read. Pure, so every organization's shape can be tested without a store.
+ *
+ * @param {{seats: object[], links: object[], version: number|null, publishedAt: number|null}} chart
+ * @param {object[]} mine the seats the caller holds
+ * @param {object} options `who` (how to name the caller), `policies` ([{path, mail, enforced, uploaded}]),
+ *   `since` (ms of the caller's previous check-in, or null), `now`, `sees(path)` for folder paths
+ */
+export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true } = {}) {
+  const seats = chart.seats;
+  const byId = new Map(seats.map((seat) => [seat.id, seat]));
+  const parts = [
+    "## How this organization works\n\n" +
+      `Read from this workspace's published org chart${chart.version !== null ? ` (version ${chart.version})` : ""} on every orient, so this is the chart as it stands now. ` +
+      "When an owner republishes it, your positions, powers and manager here change with it on your next orient.",
+  ];
+
+  // What moved since the caller last checked in: seats taken since then, a republished chart, an edited policy.
+  if (typeof since === "number" && Number.isFinite(since)) {
+    const changed = [];
+    for (const seat of mine) if (Number(seat.since) > since) changed.push(`- You now hold ${label(seat)} (since ${when(Number(seat.since))}).`);
+    if (chart.publishedAt !== null && chart.publishedAt > since)
+      changed.push(`- The chart was republished at ${when(chart.publishedAt)}: read your positions and powers below again; any you no longer see are no longer yours.`);
+    for (const policy of policies) if (policy.uploaded instanceof Date && policy.uploaded.getTime() > since) changed.push(`- \`${policy.path}\` changed at ${when(policy.uploaded.getTime())}: read it again.`);
+    if (changed.length) parts.push(`### Changed since your last check-in (${when(since)})\n${changed.join("\n")}`);
+  }
+
+  // The positions held, each with its manager, its reports, its areas and its folder.
+  if (mine.length === 0) {
+    parts.push(
+      `### Your positions\nThe chart gives ${who} no position. Mail and notes work as before; an owner seats you by publishing the chart with you in a position.`,
+    );
+  } else {
+    const lines = mine.slice(0, POSITIONS_SHOWN).map((seat) => {
+      const manager = seat.parent ? byId.get(seat.parent) : null;
+      const reports = seats.filter((each) => each.parent === seat.id);
+      const folder = `${POSITIONS_ROOT}/${folderOfSeat(seat)}/`;
+      return [
+        `- **${label(seat)}**`,
+        `  - reports to ${manager ? `${label(manager)} (${holderWords(manager)})` : "nobody: the top of the chart"}`,
+        ...(reports.length ? [`  - reporting to it: ${reports.map((each) => `${label(each)} (${holderWords(each)})`).join("; ")}`] : []),
+        ...(Array.isArray(seat.areas) && seat.areas.length ? [`  - areas: ${seat.areas.map((area) => `\`${area}/\``).join(", ")}`] : []),
+        `  - its folder: ${sees(`${folder}about.md`) ? `\`${folder}\`` : "not visible to this connection"}`,
+      ].join("\n");
+    });
+    if (mine.length > POSITIONS_SHOWN) lines.push(`- (+${mine.length - POSITIONS_SHOWN} more)`);
+    parts.push(`### Your positions\n${lines.join("\n")}${mine.length > 1 ? '\nYou hold several: say which you write as (position: "<pos-N>") when you send position mail.' : ""}`);
+  }
+
+  // Assistant powers, each checked the way mail, asks and memory check them.
+  const powers = powersHeld(seats, chart.links, mine, now);
+  if (powers.length) {
+    const used = [...new Set(powers.flatMap(({ powers }) => powers))];
+    parts.push(
+      "### Acting for others\n" +
+        powers.map(({ person, powers }) => `- For ${label(person)} (${holderWords(person)}): ${powers.join(", ")}`).join("\n") +
+        "\n" +
+        used.map((power) => `- ${power}: ${POWER_MEANINGS[power]}`).join("\n") +
+        "\nWhat you write under one of these is signed as acting for them (`under: <power>` in a note's front matter). Anything the policy reserves for them still goes to them.",
+    );
+  }
+
+  // Mail: the org's own policy first, then how lines are sent.
+  const mailPolicy = policies.find((policy) => policy.mail);
+  const policyLine = mailPolicy
+    ? `- This organization's mail policy: \`${mailPolicy.path}\` (${mailPolicy.enforced ? "enforced: a line it does not allow is refused" : "advisory: a line it does not allow is sent with a warning"}). Read it before you mail anyone above your manager.`
+    : "- This organization has no mail policy note (front matter `policy: mail_reach`), so the chart alone says who answers what.";
+  parts.push(`### Mail\n${[policyLine, ...ORG_MAIL_LINES.map((line) => `- ${line}`)].join("\n")}`);
+
+  const others = policies.filter((policy) => !policy.mail);
+  if (others.length) {
+    const lines = others.slice(0, POLICIES_SHOWN).map((policy) => `- \`${policy.path}\``);
+    if (others.length > POLICIES_SHOWN) lines.push(`- (+${others.length - POLICIES_SHOWN} more under \`${POLICIES_ROOT}/\`)`);
+    parts.push(`### Other policies\nThe rules this organization wrote down. Read the one that covers a call before you make it.\n${lines.join("\n")}`);
+  }
+
+  parts.push(
+    "### Where lessons go\n" +
+      `- What you learn in a position belongs to the position, so its next holder finds it: \`${POSITIONS_ROOT}/<slug>/\` (MEMORY.md, lessons/, playbooks/, handovers/). ` +
+      `Search it with prefix \`${POSITIONS_ROOT}/<slug>/\` for the position an ask is for. A position's record saved in your own folder is refused.\n` +
+      "- What is yours and not the job's (how you run, your own setup) stays beside your card.",
+  );
+  return parts.join("\n\n");
+}
+
+/** The visible notes under `policies/`, each `{path, uploaded, mail, enforced}`, mail policy first. */
+async function policiesOf(store, entries) {
+  const found = (entries ?? []).filter(({ key }) => key.startsWith(`${POLICIES_ROOT}/`) && key.endsWith(".md")).sort((a, b) => a.key.localeCompare(b.key));
+  if (found.length === 0) return [];
+  found.length = Math.min(found.length, POLICIES_READ);
+  const facts = await factProps(store, found.map(({ key }) => key)).catch(() => null);
+  return found.map(({ key, uploaded }) => {
+    const properties = facts?.get(key)?.props?.properties ?? {};
+    const mail = text(properties.policy) === "mail_reach";
+    const enforced = properties.enforced === true || text(properties.enforced).toLowerCase() === "true";
+    return { path: key, uploaded: uploaded instanceof Date ? uploaded : null, mail, enforced };
+  }).sort((a, b) => Number(b.mail) - Number(a.mail));
+}
+
+/**
+ * The section for a caller, read now: `""` where no chart is published, the connection is public, or the chart
+ * cannot be read. Never throws.
+ *
+ * @param {object} store the connection's store
+ * @param {object} options `bots` (mail names) and/or `userId` for whose seats; `who` to name them; `entries` (the
+ *   visible tree entries, or a function that reads them, for the policies); `since` (ms, the previous check-in); `scope`; `sees(path)`
+ */
+export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now() } = {}) {
+  try {
+    if (scope === "public") return "";
+    const chart = await readPublishedChart(store);
+    if (!Array.isArray(chart.seats) || chart.seats.length === 0) return "";
+    const mine = seatsHeldBy(chart.seats, { bots, userId });
+    const policies = await policiesOf(store, typeof entries === "function" ? await entries() : entries);
+    return orgGuideText(chart, mine, { who, policies, since, now, sees });
+  } catch {
+    return "";
+  }
+}
+
+/** The mail names this connection is bound as, and the one `holder` names among them first; never throws. */
+export async function botsNamed(store, holder) {
+  const asked = mailJoinName(text(holder));
+  const bound = await boundBotsOf(store).catch(() => []);
+  const matching = bound.filter((each) => mailJoinName(each.bot) === asked || mailJoinName(each.name ?? "") === asked).map((each) => each.bot);
+  return matching.length ? matching : asked ? [asked] : [];
+}
+
+/**
+ * One line for a cheap check-in when the chart moved for `bot` since `since`, else null: a seat it took, or a
+ * republished chart. Reads the chart alone, so a check-in stays one object call more.
+ */
+export async function orgChangedLine(store, bot, since, everything) {
+  if (typeof since !== "number" || !Number.isFinite(since)) return null;
+  try {
+    const chart = await readPublishedChart(store);
+    if (!Array.isArray(chart.seats)) return null;
+    const mine = seatsHeldBy(chart.seats, { bots: [bot] });
+    const took = mine.filter((seat) => Number(seat.since) > since);
+    const republished = chart.publishedAt !== null && chart.publishedAt > since;
+    if (!took.length && !republished) return null;
+    const what = took.length ? `you now hold ${took.map(label).join(", ")}` : "the org chart was republished";
+    return `Your place in the organization changed since your last check-in: ${what}. ${everything} says your positions, powers and the mail rules as they are now.`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The overview's section for the connection itself: the bots it is bound as, or else the person signed in. "" where
+ * the chart gives none of them a position and nothing else applies, so a person outside the chart sees nothing new.
+ */
+export async function orgGuideForConnection(store, { scope, entries, sees }) {
+  const bots = (await boundBotsOf(store).catch(() => [])).map((each) => each.bot).filter((bot) => typeof bot === "string" && bot !== "");
+  const userId = bots.length ? null : text(store?.actor?.userId) || null;
+  if (!bots.length && !userId) return "";
+  const chart = await readPublishedChart(store);
+  if (!Array.isArray(chart.seats) || seatsHeldBy(chart.seats, { bots, userId }).length === 0) return "";
+  return await orgGuideSection(store, { bots, userId, who: bots.length ? bots.join(", ") : "you", entries, scope, sees });
+}
