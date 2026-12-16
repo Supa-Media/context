@@ -50,3 +50,14 @@ export function withMovedFolderLine(result, from, to) {
   if (!result || result.isError === true || !Array.isArray(result.content)) return result;
   return { ...result, content: [{ type: "text", text: movedFolderLine(from, to) }, ...result.content] };
 }
+
+/**
+ * For `write.js` after its find of a note that does not exist: the answer of saving it where its moved folder went
+ * (`save(to, {followedFolder: true})`), or null to save it as asked. Followed once, never twice.
+ */
+export async function followMovedFolder(store, path, options, save) {
+  if (options?.followedFolder === true) return null;
+  const moved = await movedFolderWritePath(store, path);
+  if (moved === null) return null;
+  return withMovedFolderLine(await save(moved, { followedFolder: true }), path, moved);
+}
