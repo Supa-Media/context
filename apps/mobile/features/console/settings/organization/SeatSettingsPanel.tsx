@@ -41,7 +41,7 @@ import {
   type SeatPosition,
   type SeatSelection,
 } from "./seatSettings";
-import { useSeatSettings } from "./useSeatSettings";
+import { useSeatSettings, type SeatSettingsIO } from "./useSeatSettings";
 
 export type { SeatSelection } from "./seatSettings";
 
@@ -55,13 +55,7 @@ export function defaultActorName(actor: string, positions: readonly SeatPosition
 
 type Pending = { seat: string; holder: string | null; words: string };
 
-export function SeatSettingsPanel({
-  context,
-  selection,
-  onClose,
-  onChanged,
-  nameOf,
-}: {
+type PanelProps = {
   context: Pick<ConsoleContext, "id" | "slug" | "role">;
   selection: SeatSelection;
   onClose: () => void;
@@ -69,12 +63,21 @@ export function SeatSettingsPanel({
   onChanged?: () => void;
   /** Names an actor (a bot's folder name, a person's id); the default reads the chart. */
   nameOf?: (actor: string) => string;
-}) {
+  /** On a phone the panel is the page: full width. Beside a page it is 340. */
+  fill?: boolean;
+};
+
+export function SeatSettingsPanel(props: PanelProps) {
+  const io = useSeatSettings(props.context, props.selection);
+  return <SeatSettingsView {...props} io={io} />;
+}
+
+/** The panel drawn from its reads and writes, so a fixture can draw it with writes kept in memory. */
+export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill = false, io }: Omit<PanelProps, "context"> & { io: SeatSettingsIO }) {
   const styles = useThemedStyles(makeStyles);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [runProblem, setRunProblem] = useState("");
-  const io = useSeatSettings(context, selection);
   const positions = io.data?.chart.positions ?? [];
   const { seat, actor, kind } = resolveSelection(positions, selection);
   const name = (who: string) => nameOf?.(who) ?? defaultActorName(who, positions);
@@ -113,7 +116,7 @@ export function SeatSettingsPanel({
   const holders = !actor && seat ? candidateHolders(positions, seat, query, name) : [];
 
   return (
-    <View style={styles.panel} testID="seat-settings-panel">
+    <View style={fill ? styles.fill : styles.panel} testID="seat-settings-panel">
       <View style={styles.head}>
         <View style={styles.grow}>
           <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={1}>
@@ -126,7 +129,7 @@ export function SeatSettingsPanel({
       <ScrollView contentContainerStyle={styles.body}>
         {card ? (
           <StatusWords tone={paused ? "waiting" : "ok"} testID="seat-settings-status">
-            {paused ? "Paused: works on nothing" : "Active: answers its mail"}
+            {paused ? "Paused" : "Active"}
           </StatusWords>
         ) : null}
         {io.busy && !io.data ? <Text variant="rowSub">Loading the chart…</Text> : null}
@@ -162,44 +165,13 @@ export function SeatSettingsPanel({
                 <View key={p.id} style={styles.seatRow} testID={`seat-settings-seat-${p.id}`}>
                   <View style={styles.grow}>
                     <Text variant="rowTitle">{p.title || p.id}</Text>
-                    <Text variant="rowSub">Reports to {boss ? `${boss.title || boss.id}${boss.actor ? ` (${name(boss.actor)})` : " (vacant)"}` : "nobody"}</Text>
+                    <Text variant="rowSub">Reports to {boss ? `${boss.title || boss.id}${!boss.actor ? " (vacant)" : boss.kind === "bot" ? ` (${name(boss.actor)})` : ""}` : "nobody"}</Text>
                     <Text variant="treeMetaMono">role:{p.aliases?.[0] ?? p.id}</Text>
                   </View>
                   <TextLink label="Leave seat" disabled={locked || io.busy} onPress={() => leave(p)} testID={`seat-settings-leave-${p.id}`} />
                 </View>
               );
             })}
-          </View>
-        ) : null}
-
-        {choices || seat ? (
-          <View style={styles.section}>
-            <Text variant="sectionHead">{actor ? "Give another seat" : "Give this seat to"}</Text>
-            <TextField label={actor ? "Find a seat" : "Find a bot or person"} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} testID="seat-settings-find" />
-            {choices ? (
-              <>
-                <ChoiceGroup title="Vacant" rows={choices.vacant} onPick={take} busy={io.busy} />
-                <ChoiceGroup title="Held" rows={choices.held} onPick={take} busy={io.busy} />
-              </>
-            ) : (
-              holders.map((h) => (
-                <PressRow
-                  key={h.actor}
-                  accessibilityLabel={`Give the seat to ${h.label}`}
-                  disabled={io.busy || !seat || heldBack(positions, seat.id, hold) || seat.noteWritable !== true}
-                  onPress={() =>
-                    seat &&
-                    setPending({ seat: seat.id, holder: h.actor, words: `Give ${seat.title || seat.id} to ${h.label}?` })
-                  }
-                  testID={`seat-settings-holder-${h.actor}`}
-                >
-                  <View style={styles.pickRow}>
-                    <Text variant="rowTitle">{h.label}</Text>
-                    <Text variant="rowSub">{h.detail}</Text>
-                  </View>
-                </PressRow>
-              ))
-            )}
           </View>
         ) : null}
 
@@ -230,7 +202,7 @@ export function SeatSettingsPanel({
                 {runMode === "runner" ? <Text variant="rowSub">It runs on its person's computer.</Text> : null}
                 {runProblem ? <Text variant="rowSub" accessibilityRole="alert">{runProblem}</Text> : null}
                 <View style={styles.switchRow}>
-                  <Text variant="body" style={styles.grow}>
+                  <Text variant="rowTitle" style={styles.grow}>
                     {paused ? "Paused: works on nothing" : "Active: answers its mail"}
                   </Text>
                   <Switch label="Active" value={!paused} disabled={io.busy} onValueChange={(on) => done(io.setCardFields(pauseChange(card.props, !on)))} testID="seat-settings-active" />
@@ -263,6 +235,37 @@ export function SeatSettingsPanel({
             ))}
           </View>
         ))}
+        {choices || seat ? (
+          <View style={styles.section}>
+            <Text variant="sectionHead">{actor ? "Give another seat" : "Give this seat to"}</Text>
+            <TextField label={actor ? "Find a seat" : "Find a bot or person"} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} testID="seat-settings-find" />
+            {choices ? (
+              <>
+                <ChoiceGroup title="Vacant" rows={choices.vacant} onPick={take} busy={io.busy} />
+                <ChoiceGroup title="Held" rows={choices.held} onPick={take} busy={io.busy} />
+              </>
+            ) : (
+              holders.map((h) => (
+                <PressRow
+                  key={h.actor}
+                  accessibilityLabel={`Give the seat to ${h.label}`}
+                  disabled={io.busy || !seat || heldBack(positions, seat.id, hold) || seat.noteWritable !== true}
+                  onPress={() =>
+                    seat &&
+                    setPending({ seat: seat.id, holder: h.actor, words: `Give ${seat.title || seat.id} to ${h.label}?` })
+                  }
+                  testID={`seat-settings-holder-${h.actor}`}
+                >
+                  <View style={styles.pickRow}>
+                    <Text variant="rowTitle">{h.label}</Text>
+                    <Text variant="rowSub">{h.detail}</Text>
+                  </View>
+                </PressRow>
+              ))
+            )}
+          </View>
+        ) : null}
+
       </ScrollView>
     </View>
   );
@@ -304,7 +307,8 @@ function candidateHolders(positions: readonly SeatPosition[], seat: SeatPosition
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    panel: { width: layout.asideWidth, maxWidth: "100%", flex: 1, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
+    panel: { width: layout.asideWidth, alignSelf: "stretch", borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
+    fill: { flex: 1, alignSelf: "stretch" },
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, padding: space.x4 },
     body: { paddingHorizontal: space.x4, paddingBottom: space.x6, gap: space.x5 },
     section: { gap: space.x2 },

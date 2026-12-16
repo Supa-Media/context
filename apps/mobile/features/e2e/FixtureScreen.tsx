@@ -14,6 +14,7 @@ import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
+import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
 import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
@@ -180,6 +181,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
   // The live office on an invented organization. See its own header.
   if (first(params.screen) === "office") return <OfficeFixture />;
+  // The seat settings panel open beside the live office. See its own header.
+  if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate menus over many bots and agents, so a long menu's scrolling can be shot.
   if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
   // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.

@@ -191,3 +191,15 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
 
   return { data, card, error, busy, owner, reload: () => run(null), moveSeat, setPower, setCardFields: writeCard };
 }
+
+export type SeatSettingsIO = {
+  data: SeatData | null;
+  card: BotCardState | null;
+  error: string;
+  busy: boolean;
+  owner: boolean;
+  reload: () => Promise<void>;
+  moveSeat: (seatId: string, holder: string | null) => Promise<void>;
+  setPower: (index: number, power: Power, on: boolean) => Promise<void>;
+  setCardFields: (fields: Record<string, string | null>) => Promise<void>;
+};
