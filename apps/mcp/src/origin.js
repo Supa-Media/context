@@ -121,6 +121,8 @@ export function isTransportPath(path) {
     path === "/files/projects" ||
     // The Trash page's list (`live/trashListRoute.js`): it names trashed notes, so a page on another origin must not read it.
     path === "/files/trash-list" ||
+    // The file panel's whole tree (`live/treeManifestRoute.js`): it names every note the reader may see.
+    path === "/files/tree" ||
     // The Mail page's notes (`live/mailNotesRoute.js`): it names notes and answers their newest message.
     path === "/files/mail" ||
     // The Areas page's metric readings (`live/metricsRoute.js`): it answers values worked out from the reader's sheets.

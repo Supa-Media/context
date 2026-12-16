@@ -63,6 +63,7 @@ import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibili
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
+import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
 import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
@@ -312,6 +313,8 @@ export async function route(request, env, ctx) {
     const projectListRoute = path === PROJECT_LIST_PATH;
     // The console's Trash list, from the workspace's object (`live/trashListRoute.js`).
     const trashListRoute = path === TRASH_LIST_PATH;
+    // The file panel's whole-tree walk, from the workspace's object (`live/treeManifestRoute.js`).
+    const treeManifestRoute = path === TREE_MANIFEST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
     const mailNotesRoute = path === MAIL_NOTES_PATH;
     // The Areas page's metric readings, worked out from the sheets the reader may read (`live/metricsRoute.js`).
@@ -337,6 +340,7 @@ export async function route(request, env, ctx) {
       folderNotesRoute ||
       projectListRoute ||
       trashListRoute ||
+      treeManifestRoute ||
       mailNotesRoute ||
       metricsRoute ||
       seatRoute ||
@@ -465,6 +469,7 @@ export async function route(request, env, ctx) {
         return handleProjectList(request, store, session);
       }
       if (trashListRoute) return handleTrashList(request, store, session);
+      if (treeManifestRoute) return handleTreeManifest(request, store, session);
       if (mailNotesRoute) return handleMailNotes(request, store, session);
       if (metricsRoute) return handleMetrics(request, store, session);
       if (seatRoute) {
