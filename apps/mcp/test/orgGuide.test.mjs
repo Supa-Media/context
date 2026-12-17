@@ -200,7 +200,11 @@ test("a check-in from before the guide's revision gets the full orient with the 
   const before = said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION - 60_000), "team", RULES, new PrivacyOverrides(), { for: "Kite", check: true }));
   assert.match(before, /## How this organization works/);
   assert.match(before, /### Where lessons go/);
-  const after = said(await toolOrient(seatedWorld(ORG_GUIDE_REVISION + 60_000), "team", RULES, new PrivacyOverrides(), { for: "Kite", check: true }));
+  // A minute ago: after the revision, and inside the 6-hour gap after which any check-in is answered in full. A fixed
+  // REVISION + 60 s went red for every pull request once the wall clock passed REVISION + 6 h (Dec 17).
+  const recent = Date.now() - 60_000;
+  assert.ok(recent > ORG_GUIDE_REVISION);
+  const after = said(await toolOrient(seatedWorld(recent), "team", RULES, new PrivacyOverrides(), { for: "Kite", check: true }));
   assert.doesNotMatch(after, /## How this organization works/);
   assert.match(after, /Nothing new/);
 });
