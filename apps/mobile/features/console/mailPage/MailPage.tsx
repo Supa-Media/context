@@ -49,6 +49,7 @@ import type { CommentsAsk } from "../files/comments/commentsRoute";
 import { OwedList } from "./OwedList";
 import { owedCount, type OwedItem } from "./owedInbox";
 import { useOwed, useOwedAsk, type OwedAsk } from "./useOwed";
+import { usePositionNames } from "./usePositionNames";
 
 export { rowFaces } from "./MailRow";
 
@@ -85,6 +86,8 @@ export function MailPage({
   // The Owed tab (SUPA-226, the unified inbox): the same `project_authority` owed and claim an agent calls over MCP.
   const appOwed = useOwedAsk(fixture === undefined ? route.workspaceId : null, route.slug);
   const owedInbox = useOwed(fixture === undefined ? appOwed : (fixture.owed ?? null), tab === "owed");
+  // Seats by title and holder, never `pos-20` (`positionNames.ts`), from the same door's chart.
+  usePositionNames(fixture === undefined ? appOwed : (fixture.owed ?? null));
   const [owedPicked, setOwedPicked] = useState<string | null>(null);
   const [view, setView] = useState<MailView>("all");
   // The bot or area picked on the face row (`facets.ts`), on Bots and Areas only.

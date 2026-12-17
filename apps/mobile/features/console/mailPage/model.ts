@@ -19,6 +19,7 @@ import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { BOARD_KEPT_DAYS, isBoardPath } from "@context/shared/src/mailBoard.cjs";
 import { botsFolder, botsFolderOfBot, cardSlug } from "../files/folderPage/areas/seat";
 import { helperWords } from "../faces/helperName";
+import { positionWords } from "./positionNames";
 
 export interface MailLast {
   readonly at: string;
@@ -91,6 +92,13 @@ export const MAIL_VIEWS: readonly { readonly id: MailView; readonly label: strin
 /** `grok-bot` → `Grok Bot`; `@seyi` stays `@seyi`. */
 export function nameOf(slug: string): string {
   if (slug.startsWith("@")) return slug;
+  // A seat reads as its title and holder, never `pos-20` (`positionNames.ts`); `role:cto` as its slug's words.
+  const seat = positionWords(slug);
+  if (seat !== null) return seat;
+  if (/^role:./i.test(slug)) return nameOf(slug.slice(5));
+  // A direct conversation's note (`inbox/mail/direct/pos-1--pos-20.md`, `bot-a--bot-b.md`) is its two sides.
+  const pair = /^(.+?)--(.+)$/.exec(slug);
+  if (pair !== null) return `${nameOf(pair[1]!.replace(/^bot-(?=.)/, ""))} ↔ ${nameOf(pair[2]!.replace(/^bot-(?=.)/, ""))}`;
   // A bot's helper shows as its bot, "Grok Bot", never as the app it runs in (`faces/helperName.ts`).
   const helper = helperWords(slug);
   if (helper !== null) return helper;

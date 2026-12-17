@@ -17,7 +17,7 @@ function items(now: number) {
       { id: "ob-3", source: "comment", path: "products/search/speed-plan.md", thread: "c_9", position: null, owedBy: "you", handledBy: null, via: "holder", power: null, openedAt: now - 50 * MIN, dueAt: null, state: "waiting", overdue: false, startedBy: null, mayClaim: true },
     ],
     team: [
-      { id: "ob-4", source: "mail", path: "areas/operations/mail/areas.md", thread: "t_b2", position: { id: "pos-2", title: "Operations lead" }, owedBy: "muse", handledBy: null, via: "holder", power: null, openedAt: now - 4 * 60 * MIN, dueAt: null, state: "working", overdue: false, startedBy: "muse", mayClaim: false },
+      { id: "ob-4", source: "mail", path: "inbox/mail/direct/pos-1--pos-2.md", thread: "t_b2", position: { id: "pos-2", title: "Operations lead" }, owedBy: "muse", handledBy: null, via: "holder", power: null, openedAt: now - 4 * 60 * MIN, dueAt: null, state: "working", overdue: false, startedBy: "muse", mayClaim: false },
       { id: "ob-5", source: "mail", path: "areas/operations/finance/mail/ada.md", thread: "t_c3", position: { id: "pos-3", title: "Finance lead" }, owedBy: "finance", handledBy: null, via: "holder", power: null, openedAt: now - 26 * 60 * MIN, dueAt: now - 2 * 60 * MIN, state: "waiting", overdue: true, startedBy: null, mayClaim: false },
     ],
   };
@@ -27,6 +27,19 @@ export function owedInboxAsk(): OwedAsk {
   const claimed = new Set<string>();
   return async (request: Request) => {
     const now = Date.now();
+    // The chart, so seats read as their titles and holders (`positionNames.ts`); the members fixture names no account.
+    if (request.action === "chart") {
+      return {
+        version: 3,
+        chart: {
+          positions: [
+            { id: "pos-1", title: "Company lead", parent: null, actor: null, kind: "human" },
+            { id: "pos-2", title: "Operations lead", parent: "pos-1", actor: "muse", kind: "bot" },
+            { id: "pos-3", title: "Finance lead", parent: "pos-1", actor: "finance", kind: "bot" },
+          ],
+        },
+      };
+    }
     if (request.action === "claim") {
       claimed.add(request.id);
       return { ok: true, claimed: true };
