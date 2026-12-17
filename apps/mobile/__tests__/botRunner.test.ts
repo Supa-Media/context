@@ -264,7 +264,7 @@ describe("the panel", () => {
     expect(one("bot-panel-seat-problem", container).textContent).toContain("Mail the bot directly");
   });
 
-  test("on a phone every run row (Harness to Keys) is 44px tall for touch, like the Setup rows above it; desktop keeps 32px (A-B4 follow-up)", async () => {
+  test("on a phone every run row (Harness to Keys, and Daily limit among them) is 44px tall for touch, like the Setup rows above it; desktop keeps 32px (A-B4 follow-up)", async () => {
     // Urkel scored #780 at 92 but found Harness through Keys still 32 at 390 while Webhook and Works in were 44, so
     // the Setup tab was spaced unevenly on a phone (t_ifcl, 02:51Z Dec 14).
     const heights = async (width: number, me?: string) => {
@@ -272,7 +272,9 @@ describe("the panel", () => {
       Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
       act(() => void window.dispatchEvent(new Event("resize")));
       const { container } = await panel({ run: fakeIO(status("idle", 1)), ...(me ? { me } : {}) });
-      const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="bot-run-row-"]'));
+      // Daily limit sits between Runs on and Environment at 390 (Mock Verifier, #800 at 61c4bd6), so it is read too.
+      const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="bot-run-row-"], [data-testid="bot-spend-limit"]'));
+      expect(rows.some((row) => row.dataset.testid === "bot-spend-limit")).toBe(true);
       expect(rows.length).toBeGreaterThan(0);
       return new Set(rows.map((row) => getComputedStyle(row).minHeight));
     };
