@@ -431,6 +431,9 @@ export class BotRunner extends DurableObject {
       isError: result.is_error === true, turns: Number.isSafeInteger(result.num_turns) ? result.num_turns : null,
       modelExit: result.modelExit ?? null, poolFailed: result.poolFailed === true, helpersAllFailed: result.helpersAllFailed === true, limited: result.limited === true,
       outRows: Number.isSafeInteger(result.outRows) ? result.outRows : null, outBytes: Number.isSafeInteger(result.outBytes) ? result.outBytes : null,
+      outKeys: Array.isArray(result.outKeys) ? result.outKeys.filter((k) => typeof k === "string" && /^[a-z_]{1,30}$/.test(k)).slice(0, 12) : null,
+      errBytes: Number.isSafeInteger(result.errBytes) ? result.errBytes : null,
+      errClass: typeof result.errClass === "string" && /^[a-z0-9-]{1,30}$/.test(result.errClass) ? result.errClass : null,
       outTypes: Array.isArray(result.outTypes) ? result.outTypes.filter((t) => typeof t === "string" && /^[a-z_./]{0,61}$/.test(t)).slice(0, 8) : null });
     const prepared = prepareErrorOf(preparation);
     const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });
