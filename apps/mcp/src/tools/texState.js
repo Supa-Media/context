@@ -64,11 +64,13 @@ const LOG_FOLDER = /^\.context\/agent\/log\/[a-f0-9]{64}\/$/;
 const LOG_EVENT = /^\.context\/agent\/log\/[a-f0-9]{64}\/[^/]{1,200}$/;
 /** The old turn history record (`history.js` `HISTORY_KEY`): only ever read, by the ledger's backfill (`ledgerBackfill.js`). */
 const HISTORY_RECORD = ".context/agent/history/texts.json";
-/** Records read and written whole, never deleted: the nudges', the recheck's, the kept picture's and photos'. */
+/** Records read and written whole, never deleted: the nudges', the recheck's, the voice profile's, the kept picture's and photos'. */
 const RECORDS = new Set([
   ".context/agent/nudges.json",
   ".context/agent/memory-nudge.json",
   ".context/agent/about-recheck.json",
+  // Tex's voice profile of the person's own 1:1 (SUPA-223 Stage 2): typed fields only, never a quote of their texts.
+  ".context/agent/voice-profile.json",
   ".context/agent/conversations/texts-picture.json",
   ".context/agent/conversations/texts-photos.json",
 ]);
