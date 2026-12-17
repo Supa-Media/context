@@ -453,7 +453,7 @@ export class BotRunner extends DurableObject {
     // model wrote anything, how many turns it took and how it stopped (Workhorse, 2026-12-17).
     log({ event: "run_result", exit, subtype: typeof result.subtype === "string" ? result.subtype.slice(0, 40) : null,
       isError: result.is_error === true, turns: Number.isSafeInteger(result.num_turns) ? result.num_turns : null,
-      modelExit: result.modelExit ?? null, poolFailed: result.poolFailed === true, limited: result.limited === true,
+      modelExit: result.modelExit ?? null, poolFailed: result.poolFailed === true, helpersAllFailed: result.helpersAllFailed === true, limited: result.limited === true,
       outRows: Number.isSafeInteger(result.outRows) ? result.outRows : null, outBytes: Number.isSafeInteger(result.outBytes) ? result.outBytes : null });
     const prepared = prepareErrorOf(preparation);
     const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });

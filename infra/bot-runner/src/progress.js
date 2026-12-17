@@ -1,6 +1,6 @@
 import { helperCounts } from "../../../packages/shared/src/botRunErrors.cjs";
 
-// Only finite helper counts leave the container (`helperCounts`). They never acknowledge mail or authorize a task.
+// Only finite helper counts and checked failure reasons leave the container (`helperCounts`). They never acknowledge mail or authorize a task.
 export async function observe(storage, run, output) {
   const [status, ...lines] = output.split("\n");
   if (!run.unified) return status.trim();
