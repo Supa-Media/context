@@ -16,6 +16,7 @@
 
 import { CLAUDE_CODE_ADD, MCP_ENDPOINT } from "./agentFront";
 import { markdownToHtml } from "./agentDocs";
+import { GUIDE_PATHS } from "./guides";
 import { escapeHtml } from "./preview/meta";
 import { faqJsonLd, FREE_ACCOUNT_SENTENCE, type FaqEntry } from "./faq";
 
@@ -44,6 +45,7 @@ export const SITEMAP_PATHS: readonly string[] = [
   "/grokbot.md",
   "/llms.txt",
   "/llms-full.txt",
+  ...GUIDE_PATHS,
   SHARED_MEMORY_PATH,
   MCP_PAGE_PATH,
   MCP_MARKDOWN_PATH,
