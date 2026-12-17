@@ -12,8 +12,7 @@ Without the App set up, runs work as before, with no GitHub access.
 1. Organization settings → Developer settings → GitHub Apps → New GitHub App, or use the manifest below
    (`POST https://github.com/organizations/<org>/settings/apps/new` with a `manifest` form field).
 2. Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Checks: Read**,
-   **Actions: Read and write**, **Commit statuses: Read and write**, Metadata: Read (GitHub adds it). Nothing else: no Administration, no
-   Workflows, no Secrets, no organization permissions.
+   **Actions: Read and write**, **Commit statuses: Read and write**, **Workflows: Read and write**, Metadata: Read (GitHub adds it). Nothing else: no Administration, no Secrets, no organization permissions.
 3. **Webhook: off** (no URL, no events). Where it can be installed: only on this account.
 4. Install it on the org, choosing **Only select repositories**: `Supa-Media/context` and `Supa-Media/tex`.
 5. Generate a private key and download it. GitHub gives PKCS#1 (`BEGIN RSA PRIVATE KEY`); the gateway reads that as

@@ -58,7 +58,7 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
 - **Bots ship code through their own pull requests** (environments brief, Dev and Seyi 2026-12-12 10:55 AM ET). One
   GitHub App, installed on the org's repositories, is the bots' GitHub account. Each run gets a short-lived
   installation token the gateway mints (`apps/mcp/src/botRunner/github.js`: contents, pull requests, actions and
-  statuses write; checks read; no administration or workflows; narrowed to the repositories its environment lists). It
+  statuses write; checks read; no administration; workflows write added 2026-12-13 (Seyi, t_r4wv); narrowed to the repositories its environment lists). It
   reaches the runner as `run.secrets`, header values the outbound intercept adds to `github.com` and `api.github.com`,
   never as an environment variable: `gh` starts with `GH_TOKEN=placeholder-injected`. Commits are by the bot's name
   and the App's noreply address (`run.gitIdentity`). A helper doing code work opens a pull request following the
