@@ -15,7 +15,7 @@ export const texSignal = v.union(
   v.object({ signal: v.literal("mail"), userId: v.string(), timeZone: v.string() }),
   v.object({ signal: v.literal("attention"), userId: v.string(), urgency, timeZone: v.string() }),
   v.object({ signal: v.literal("dream"), userId: v.string(), timeZone: v.string() }),
-  v.object({ signal: v.literal("invite"), userId: v.string(), timeZone: v.string() }),
+  v.object({ signal: v.literal("invite"), userId: v.string(), timeZone: v.string(), invitationId: v.optional(v.string()) }),
   v.object({ signal: v.literal("mailArrived"), userId: v.string(), timeZone: v.string(), mail: mailArrivedValidator }),
 );
 

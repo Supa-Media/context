@@ -127,6 +127,11 @@ A preview is the quick way to iterate on a code change: open the pull request as
    the Gmail step on that preview (`scripts/staging-about-you-live.mjs`). It
    replaces the staging run for new numbers: since tex#445 staging Tex answers
    only the staff test persona.
+7. See Clean URLs (SUPA-233) on a preview. They are off by default on every
+   preview, as in production. Add the label `preview: clean-urls` to the pull
+   request before a push (or run Actions → Preview build on its branch): that
+   build exports the web app with `EXPO_PUBLIC_CLEAN_URLS=on`, and its deploy
+   gives the preview's router `CLEAN_URLS=on`. Other previews are untouched.
 
 ## Real, as in production
 

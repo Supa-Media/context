@@ -232,3 +232,18 @@ test("a keyed workspace with no control plane to ask still refuses, dry run incl
     assert.deepEqual(noteWrites(made.writes), []);
   }
 });
+
+// Owner, 2026-10-18: a main folder moves and nests like any folder in a keyed workspace, as the app's menu allows;
+// archiving or trashing one stays refused (Dev2, 2026-12-16: `areas/` under `organization/`).
+test("a keyed main folder moves under another folder, but never into the Archive", async () => {
+  const made = workspace({ "areas/finance/log.md": "# Log\n", "organization/about.md": "# Org\n", "archive/old.md": "# Old\n" });
+  const asked = rowMovingControlPlane(made);
+  const refused = await toolMoveFolder(made.store, "private", [], new Map(), "areas", "archive/areas", false);
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /built-in folder/);
+  assert.equal(asked.length, 0);
+  const moved = await toolMoveFolder(made.store, "private", [], new Map(), "areas", "organization/areas", false);
+  assert.notEqual(moved.isError, true, moved.content?.[0]?.text);
+  assert.deepEqual(asked.map(({ from, to }) => [from, to]), [["areas", "organization/areas"]]);
+  assert.ok(made.objects.has("organization/areas/finance/log.md"));
+});

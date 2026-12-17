@@ -49,9 +49,9 @@ import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
+import { followMovedFolder } from "./movedFolderWrite.js";
+import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
 
-/** The `share` values that mint a link; anything else publishes nothing. */
-const SHARE_REQUESTS = new Set(["members", "anyone", "collect"]);
 
 export async function toolWriteNote(writer, scope, rules, overrides, args, options = {}) {
   // A new private note may skip its own find and name checks, leaving them to the workspace object's create
@@ -65,18 +65,6 @@ export async function toolWriteNote(writer, scope, rules, overrides, args, optio
     if (!(error instanceof CheckedCreateDeclined)) throw error;
   }
   return await writeNote(writer, scope, rules, overrides, args, options, { allowed: false, used: false, wrote: false });
-}
-
-/** Whether this save of a new note may leave its checks to the object (see `toolWriteNote`): nothing it does before
- * its put may need them, and nothing it does before its put may change anything. */
-function mayLeaveChecks(store, scope, path, args, options) {
-  if (scope !== "private" || args.expected_etag !== undefined || options.mustCreate || store.createsChecked !== true) return false;
-  if (path.split("/").length < 2 || path.split("/")[0] === "tex") return false;
-  const asked = normalizeVisibility(args.visibility);
-  if (asked && asked !== "private") return false;
-  if (SHARE_REQUESTS.has(args.share) || (Array.isArray(args.images) && args.images.length > 0)) return false;
-  // Its folders make it private already, so no tier is written before the put (`rowAccess.inherits`).
-  return store.rowAccess?.inherits?.(path, "private") === true;
 }
 
 async function writeNote(writer, scope, rules, overrides, args, options, speculation) {
@@ -211,6 +199,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const found = leaving ? { exists: false } : await phase(store, "write_find", () => noteBeingWritten(store, path, { editing: !creating }));
   if (found.refusal) return toolError(found.refusal);
   const exists = found.exists;
+  // A new note under a top-level folder that has since moved is saved where the folder went (`movedFolderWrite.js`).
+  const followed = exists ? null : await followMovedFolder(store, path, options, (to, more) => toolWriteNote(writer, scope, rules, overrides, { ...args, path: to }, { ...options, ...more }));
+  if (followed) return followed;
   const inheritedVisibility = visibilityOf(path, rules);
   const existingVisibility = exists
     ? effectiveVisibility(path, rules, overrides)

@@ -16,6 +16,9 @@ import { tmpdir } from "node:os";
 import { harnesses } from "../src/harnesses.js";
 import { resultCommand } from "../src/scripts.js";
 
+// `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
+process.env.WORK_HELPERS_HOLD_MS = "0";
+
 const fixture = `#!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
@@ -65,7 +68,7 @@ run().then(response => {
 `;
 
 for (const [name, adapter] of Object.entries(harnesses)) {
-  for (const limit of [1, 2, 6, 10, 12])
+  for (const limit of [1, 2, 6])
     test(
       name + " overlaps " + limit + " configured helpers",
       {

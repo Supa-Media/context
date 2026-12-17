@@ -6,6 +6,8 @@
 //   `grepHere` filter without `judge.sees(row)`        → "a team reader never sees a private note" fails.
 //   `bytes >= GREP_BYTES_PER_CALL` check removed       → "a call stops past its bytes" fails.
 //   `isEncryptedNote` skip removed in `grepHere`       → "an encrypted note is counted, never quoted" fails.
+//   `await yieldTo()` in `grepHere` commented out       → "a long grep lets another read of the object in" fails.
+//   the "not a final answer" branch in `grepAnswer` off → both "not a final answer" tests fail (object and gateway).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -16,7 +18,7 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore, parsedRules } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { objectFirstGrep } from "../src/store/objectLookup.js";
-import { GREP_BYTES_PER_CALL } from "../src/workspaceStore/grepHere.js";
+import { GREP_BYTES_PER_CALL, GREP_SLICE_NOTES } from "../src/workspaceStore/grepHere.js";
 import { toolGrepNotes } from "../src/tools/grepNotes.js";
 
 let DatabaseSync = null;
@@ -156,4 +158,33 @@ test("the search tool answers from the object where the session has one", { skip
   assert.match(out, /^1 matching line for "todo" in 1 note \(read 2 of 2 notes\)/, out);
   assert.match(out, /projects\/launch\/plan\.md\n {2}3: TODO: ship it/, out);
   assert.doesNotMatch(out, /secret|private/, out);
+});
+
+test("a long grep lets another read of the object in between its slices", { skip }, async () => {
+  const notes = Array.from({ length: GREP_SLICE_NOTES * 2 + 50 }, (_, n) => [`many/${String(n).padStart(4, "0")}.md`, `line ${n}\nneedle\n`]);
+  const ws = await seeded(notes);
+  const order = [];
+  const grep = grepFor(ws, READERS.owner)({ pattern: "needle", limit: 500 }).then((answer) => {
+    order.push("grep");
+    return answer;
+  });
+  const other = grepFor(ws, READERS.owner)({ pattern: "needle", folder: "many", files: "many/0000.md" }).then(() => order.push("other"));
+  const [answer] = await Promise.all([grep, other]);
+  assert.equal(answer.read, notes.length, "the grep still reads every note in one call");
+  assert.equal(answer.cursor, null);
+  assert.deepEqual(order, ["other", "grep"], "the second read is answered while the first grep is still going");
+});
+
+test("a partial grep with no match yet says it is not a final answer, on both paths", { skip }, async () => {
+  const notes = Array.from({ length: 3 }, (_, n) => [`big/${n}.md`, `${"x".repeat(Math.ceil(GREP_BYTES_PER_CALL / 2) + 1)}\n`]);
+  const ws = await seeded(notes);
+  const { rules, overrides } = parsedRules(RULES);
+  const fromObject = await toolGrepNotes({ objectGrep: grepFor(ws, READERS.owner) }, "private", rules, overrides, { grep: "needle" });
+  const out = fromObject.content.map((part) => part.text).join("\n");
+  assert.match(out, /^\(no lines match "needle" yet; read 2 of 3 notes, 1 not read, so this is not a final answer\)/, out);
+  assert.match(out, /\[more: 1 note not read yet; call search again/, out);
+  const done = await toolGrepNotes({ objectGrep: grepFor(ws, READERS.owner) }, "private", rules, overrides, { grep: "needle", cursor: "big/1.md" });
+  const last = done.content.map((part) => part.text).join("\n");
+  assert.match(last, /^\(no lines match "needle"; read 1 of 1 note from the cursor\)/, last);
+  assert.doesNotMatch(last, /not a final answer/, last);
 });

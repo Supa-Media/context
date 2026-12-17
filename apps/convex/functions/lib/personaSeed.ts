@@ -49,7 +49,7 @@ const displayNames = ["Alpha Morgan", "Beta Chen", "Gamma Ellis", "Delta Brooks"
  */
 export async function seedPersonaWorkspaces(
   ctx: MutationCtx,
-  { reset }: { reset?: boolean },
+  { reset, only }: { reset?: boolean; only?: string[] },
 ): Promise<{ workspaces: { slug: string; workspaceId: Id<"workspaces">; owner: Persona }[] }> {
   const now = Date.now();
   const users = {} as Record<Persona, Id<"users">>;
@@ -60,15 +60,18 @@ export async function seedPersonaWorkspaces(
       email, emailVerificationTime: now, name: displayNames[i], isActive: true, createdAt: now,
     });
   }
+  // `only` seeds just the named fixtures (the Rule A QA chat needs Lumio alone), so a staging whose pinned workspace was
+  // made under another voucher still gets it; the voucher check stays whole for every fixture that is seeded.
+  const fixtures = only ? FIXTURES.filter(f => only.includes(f.slug)) : FIXTURES;
   const adminEmails = parseAdminEmails(process.env.ADMIN_EMAILS);
   const staffEmail = [...adminEmails].sort()[0];
-  if (!staffEmail) throw new Error("Staging personas require at least one ADMIN_EMAILS entry for @context-lc.");
-  const existingStaff = await ctx.db.query("users").withIndex("by_email", q => q.eq("email", staffEmail)).unique();
-  const staffUserId = existingStaff?._id ?? await ctx.db.insert("users", {
+  if (!staffEmail && fixtures.some(f => f.vouchedByStaff)) throw new Error("Staging personas require at least one ADMIN_EMAILS entry for @context-lc.");
+  const existingStaff = staffEmail ? await ctx.db.query("users").withIndex("by_email", q => q.eq("email", staffEmail)).unique() : null;
+  const staffUserId = existingStaff?._id ?? (staffEmail ? await ctx.db.insert("users", {
     email: staffEmail, emailVerificationTime: now, name: "Context Staff", isActive: true, createdAt: now,
-  });
+  }) : undefined);
   const workspaces: { slug: string; workspaceId: Id<"workspaces">; owner: Persona }[] = [];
-  for (const fixture of FIXTURES) {
+  for (const fixture of fixtures) {
     const claim = await findName(ctx, fixture.slug);
     let workspaceId = claim?.workspaceId;
     const workspace = workspaceId ? await ctx.db.get(workspaceId) : null;
@@ -77,7 +80,7 @@ export async function seedPersonaWorkspaces(
     // workspace: any staff creator is still its voucher, never an outsider.
     const creatorEmail = workspace ? (await ctx.db.get(workspace.createdBy))?.email : undefined;
     const stillStaff = fixture.vouchedByStaff && workspace && creatorEmail !== undefined && adminEmails.has(creatorEmail.toLowerCase());
-    const creator = stillStaff ? workspace.createdBy : fixture.vouchedByStaff ? staffUserId : users[fixture.owner];
+    const creator = stillStaff ? workspace.createdBy : fixture.vouchedByStaff ? staffUserId! : users[fixture.owner];
     if (claim) {
       if (!workspace || workspace.createdBy !== creator || workspace.kind !== fixture.kind) {
         throw new Error(`Fixture name collision: ${fixture.slug}; nothing was changed.`);

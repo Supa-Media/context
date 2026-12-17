@@ -54,11 +54,13 @@ function cardSlug(holder) {
   return slug === "" ? "someone" : slug;
 }
 
-/** The bots folder for an Areas folder: its sibling, `bots` beside `areas` (`work/areas` → `work/bots`). */
-function botsHome(areasRoot) {
-  const root = String(areasRoot ?? "").replace(/\/+$/, "");
-  const cut = root.lastIndexOf("/");
-  return cut < 0 ? BOTS_FOLDER : `${root.slice(0, cut)}/${BOTS_FOLDER}`;
+/**
+ * The bots folder: `bots` at the top of the workspace, wherever the Areas folder is. Moving Areas into another folder
+ * (`organization/areas`, Dev2 2026-12-16) moves no bot: a sibling rule sent every card lookup to `organization/bots`,
+ * found no card, and every managed bot stopped running. `areasRoot` is kept for callers and the legacy folder.
+ */
+function botsHome(_areasRoot) {
+  return BOTS_FOLDER;
 }
 
 /** The bots folder inside the Areas folder, where cards lived before the bots folder moved beside it. */

@@ -94,7 +94,7 @@ export const set = action({
   returns: iconsValidator,
   handler: async (ctx, args): Promise<Icons> => {
     const clearance = await clearanceFor(ctx, args.workspaceId, "editor");
-    const tree = await servedStoreOrNotServed(ctx, args.workspaceId);
+    const tree = await servedStoreOrNotServed(ctx, args.workspaceId, "member", "tree:icons");
     // "Does the folder exist" is the tree's answer, asked through its listing (`namesListing`).
     attachTreeListing(ctx, args.workspaceId, tree);
     let path: string;

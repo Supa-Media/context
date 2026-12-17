@@ -24,13 +24,48 @@ export function transcriptCommand() {
   return ["bash", "-c", `node -e "$READER" < ${RUN_OUTPUT} 2>/dev/null || echo '[]'`];
 }
 
-/** The `READER` program for a harness, or null when the runner has no reader for it. */
+/** How long a reader failure's name and message may be when they come back out of the container. */
+const MAX_ERROR_NAME = 80;
+const MAX_ERROR_MESSAGE = 200;
+
+/**
+ * The `READER` program for a harness, or null when the runner has no reader for it.
+ * A reader that throws answers `{ readerError: { name, message } }`: only the error's name and message, cut short,
+ * never the stream or what was read from it.
+ */
 export function readerOf(harness) {
   const reader = Object.hasOwn(EVENT_READERS, harness) ? EVENT_READERS[harness] : null;
   if (typeof reader !== "function") return null;
   // The Worker is bundled with keep_names, so the reader's source can call esbuild's `__name(fn, "name")`; the
   // container's node has no such helper, and without this every run read as having no visible output.
-  return `const __name = (target) => target;\nconst read = ${reader.toString()};\nlet s = "";\nprocess.stdin.setEncoding("utf8");\nprocess.stdin.on("data", (d) => { s += d; }).on("end", () => process.stdout.write(JSON.stringify(read(s))));`;
+  return [
+    "const __name = (target) => target;",
+    `const read = ${reader.toString()};`,
+    'let s = "";',
+    'process.stdin.setEncoding("utf8");',
+    'process.stdin.on("data", (d) => { s += d; }).on("end", () => {',
+    "  let out;",
+    "  try {",
+    "    out = JSON.stringify(read(s));",
+    "  } catch (e) {",
+    `    out = JSON.stringify({ readerError: { name: String((e && e.name) || "Error").slice(0, ${MAX_ERROR_NAME}), message: String((e && e.message) || "").slice(0, ${MAX_ERROR_MESSAGE}) } });`,
+    "  }",
+    "  process.stdout.write(out);",
+    "});",
+  ].join("\n");
+}
+
+/** A reader failure the container answered with, as `{ name, message }` and nothing else, or null. */
+export function readerErrorOf(stdout) {
+  let answer;
+  try {
+    answer = JSON.parse(String(stdout).trim() || "[]");
+  } catch {
+    return null;
+  }
+  const error = answer && typeof answer === "object" && !Array.isArray(answer) ? answer.readerError : null;
+  if (!error || typeof error !== "object") return null;
+  return { name: String(error.name ?? "Error").slice(0, MAX_ERROR_NAME), message: String(error.message ?? "").slice(0, MAX_ERROR_MESSAGE) };
 }
 
 /** What the events sent to the gateway may weigh, inside its limit for this call (`gate.js`). */

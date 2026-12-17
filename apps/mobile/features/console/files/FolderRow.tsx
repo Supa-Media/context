@@ -56,6 +56,7 @@ export function FolderRow({
   opening = false,
   trail,
   nameWidth,
+  nameMinWidth,
   nameLines = 1,
   titleAfter,
   title,
@@ -107,6 +108,8 @@ export function FolderRow({
   trail?: ReactNode;
   /** The widest the name may grow: a ranked list is as wide as its longest name up to this, and every row ends at the same edge. */
   nameWidth?: number;
+  /** The narrowest the name may be squeezed by what follows it: a ranked project's name beside a panel keeps this much. */
+  nameMinWidth?: number;
   /** Lines the name may take: two where a list is narrow and the row grows to fit. */
   nameLines?: 1 | 2;
   /** What to call the row in place of its file name: a ranked project's short name. Absent, the file name. */
@@ -279,12 +282,12 @@ export function FolderRow({
       )}
       {home === null ? (
         titleAfter === undefined ? (
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
             {label}
           </Text>
         ) : (
           // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
-          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }]}>
+          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }]}>
             <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={nameLines}>
               {label}
             </Text>

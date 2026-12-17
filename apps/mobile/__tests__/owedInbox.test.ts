@@ -55,7 +55,7 @@ describe("the Owed tab", () => {
 
   test("each state says why, never a bare word", () => {
     expect(owedStatus(item(), NOW)).toEqual({ words: "Waiting on you", tone: "waiting" });
-    expect(owedStatus(item({ handledBy: "grok-bot" }), NOW).words).toBe("Waiting on grok-bot");
+    expect(owedStatus(item({ handledBy: "grok-bot" }), NOW).words).toBe("Waiting on Grok Bot");
     expect(owedStatus(item({ overdue: true, dueAt: NOW - 3 * H }), NOW)).toEqual({ words: "Overdue 3 h, on you", tone: "blocked" });
     expect(owedStatus(item({ owedBy: null }), NOW).words).toBe("Waiting on a teammate");
   });
@@ -67,14 +67,14 @@ describe("the Owed tab", () => {
   });
 
   test("an assistant acting for you says so, with its power", () => {
-    expect(owedHandledLine(item({ handledBy: "grok-bot", via: "assistant", power: "mail" }))).toBe("grok-bot handles it for you, under mail");
+    expect(owedHandledLine(item({ handledBy: "grok-bot", via: "assistant", power: "mail" }))).toBe("Grok Bot handles it for you, under mail");
     expect(owedHandledLine(item({ handledBy: "grok-bot", via: "returned" }))).toBeNull();
     expect(owedHandledLine(item())).toBeNull();
   });
 
   test("a row names the note, then whose it is and where it came from", () => {
     expect(owedTitle(item({ path: "projects/search/brief.md" }))).toBe("Search · Brief");
-    expect(owedTitle(item({ path: "bots/grok-bot/mail/pipeline.md" }))).toBe("Grok bot ↔ Pipeline");
+    expect(owedTitle(item({ path: "bots/grok-bot/mail/pipeline.md" }))).toBe("Grok Bot ↔ Pipeline");
     expect(owedWhere(item({ source: "review" }))).toBe("Chief · Review");
     expect(owedWhere(item({ position: null, source: "comment" }))).toBe("You · Comment");
     expect(spanLabel(5 * 60_000)).toBe("5 min");

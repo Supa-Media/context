@@ -16,11 +16,17 @@ export const SIZES = Object.freeze(["small", "medium", "large"]);
  * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
  */
 export const LAST_DISPATCH_MS = 100 * 60_000;
+/**
+ * How long `work helpers` holds its answer while every group is still running. Orchestrators polled it about 15 times
+ * in 3 minutes, decided the 2-hour limit was near, and exited, which stopped every helper (Workhorse, Dec 17, 2026:
+ * all helpers "failed" in every run from about 01:30 UTC). A held answer makes each poll mean real time.
+ */
+export const HELPERS_HOLD_MS = 45_000;
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
   const value = process.env.INBOX_HELPER_LIMIT;
-  return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
+  return /^[1-6]$/.test(value ?? "") ? Number(value) : 6;
 }
 
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
@@ -293,6 +299,12 @@ export async function work(dir, call, [action, id, ...words]) {
       if (!groups.has(job.group)) groups.set(job.group, []);
       groups.get(job.group).push(claim);
     }
+    // Hold the answer while every group is still running and no new mail has come, so polling can't race the clock.
+    const signal = () => existsSync(inbox) && readdirSync(inbox).some((name) => name.endsWith(".json"));
+    const until = Date.now() + (/^\d+$/.test(process.env.WORK_HELPERS_HOLD_MS ?? "") ? Number(process.env.WORK_HELPERS_HOLD_MS) : HELPERS_HOLD_MS);
+    while (groups.size > 0 && Date.now() < until && !signal() && [...groups.keys()].every((group) => !existsSync(resultFile(group)))) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
     return Array.from(groups, ([group, keys]) => ({
       group, keys, ...(existsSync(resultFile(group)) ? read(resultFile(group)) : { status: "running" }),
     }));
@@ -368,11 +380,25 @@ export async function work(dir, call, [action, id, ...words]) {
       // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
+      const on = words[0].trim().slice(0, 80);
+      const keep = async (at) => {
+        const answer = await call({ block: { id: taskId, version: at, on, until } });
+        return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
+      };
       try {
-        const answer = await call({ block: { id: taskId, version, on: words[0].trim().slice(0, 80), until } });
-        saved = answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
+        saved = await keep(version);
       } catch {
-        saved = " (not saved in Context; the next run will see it again)";
+        // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
+        // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
+        // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
+        // coming back as actionable on every run).
+        try {
+          const latest = (await refresh(call)).tasks.find((task) => task.id === taskId);
+          if (!latest || latest.version === version) throw Error("Stale");
+          saved = await keep(latest.version);
+        } catch {
+          saved = " (not saved in Context; the next run will see it again)";
+        }
       }
     }
     save();
