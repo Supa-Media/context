@@ -1,0 +1,51 @@
+# Whether anybody already holds one of the names Clean URLs reserves (SUPA-233), before the urls.clean-urls flag goes
+# on: a holder keeps their workspace (resolveMyName still resolves it), but /<name> would serve the app's own page.
+#
+# Manual only, read only. It runs `functions/reservedNameOccupancy:run`, which answers each reserved name and the kind
+# of claim on it (user, workspace, group or none), never an id, a display name or a member: this repository is public,
+# and so is this job's log.
+name: Reserved names occupancy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment to read."
+        type: choice
+        options:
+          - staging
+          - production
+        default: production
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read who holds the reserved names
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+          answer=$(npx convex run functions/reservedNameOccupancy:run '{}' 2>/dev/null)
+          echo "occupancy: $(echo "$answer" | jq -c .)"
+          held=$(echo "$answer" | jq -r .held)
+          if [ "$held" != "0" ]; then
+            echo "::warning::$held reserved name(s) already held; settle them before urls.clean-urls goes on."
+          fi

@@ -422,6 +422,7 @@
     "functions/referrals.ts": ["cancel","claimMail","communityLinks","mine","preview","send","sendMail","undoCancel"],
     "functions/renderPasses.ts": ["clearance","mint","purgeExpired","purgeSession","spend"],
     "functions/reports.ts": ["resolveForReport","submitReport"],
+    "functions/reservedNameOccupancy.ts": ["run"],
     "functions/retiredLines.ts": ["clearRetiredLineRows","page","retiredLineCounts"],
     "functions/reviewerPasswords.ts": ["check","mailToTeam","revoke","set","setFromVault"],
     "functions/reviewerReachAudit.ts": ["counts"],
