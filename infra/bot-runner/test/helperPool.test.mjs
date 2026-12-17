@@ -166,6 +166,8 @@ for (const [name, adapter] of Object.entries(harnesses)) {
         assert.deepEqual(result.helpers, [limit, limit, 0]);
         // The model's own output is counted, so a run with no transcript still shows whether it wrote anything.
         assert.ok(result.outRows >= 1 && result.outBytes > 0);
+        // Which kinds of rows the model wrote, by type and subtype only.
+        assert.ok(Array.isArray(result.outTypes) && result.outTypes.length >= 1);
         assert.equal(result.usage.input_tokens, 5 * (limit + 1));
         assert.equal(
           new Set(
