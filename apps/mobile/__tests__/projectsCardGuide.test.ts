@@ -126,10 +126,10 @@ describe("cardStatus: the words and tone a project's card says", () => {
     });
   });
 
-  // Dev2, 2026-12-17: rows said whole notes ("Parked: Parked: Sayo 7:48 AM ET ...", runs of GitHub links) and ran across
+  // Dev2, 2026-12-17: rows said whole notes ("Parked: Parked: <name> 7:48 AM ET ...", runs of GitHub links) and ran across
   // the side panel. A row or card says the reason short; the panel keeps the whole note.
   test("a reason is said short: first sentence, links as #N, no doubled Parked:, at most REASON_MAX", () => {
-    expect(cardStatus(sheet(`brief,Write the brief,blocking,Ada,,parked,,,,"Parked: held for the review. Reopens on Sayo's word.",`), false)).toEqual({
+    expect(cardStatus(sheet(`brief,Write the brief,blocking,Ada,,parked,,,,"Parked: held for the review. Reopens on Ada's word.",`), false)).toEqual({
       tone: "waiting",
       words: "Parked: held for the review",
     });
