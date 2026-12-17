@@ -210,3 +210,29 @@ test("helpers still running at the run's deadline are recorded as killed by the 
     assert.equal(stats.running, 0);
     assert.equal(stats.allFailed, true);
   });
+
+test("a ledger read that throws skips a pass and never stops the running helpers", { skip: process.platform !== "linux", timeout: 20000 }, async (t) => {
+  const { dir } = sandbox(t);
+  const { supervise } = await import(pathToFileURL(join(dir, "helperPool.mjs")).href);
+  process.env.AGENTS = JSON.stringify({ helper: { prompt: "fixture helper" } });
+  delete process.env.POOL_DEADLINE_MS;
+  let reads = 0;
+  const snapshot = () => {
+    reads++;
+    // Workhorse, 2026-12-17: an unreadable ledger mid-run ended the pool and killed every helper.
+    if (reads === 1 || reads === 3) throw new SyntaxError("Unexpected end of JSON input");
+    return new Map([[1, [{ id: "a", claim: "a:v" }]]]);
+  };
+  const helper = `node -e 'setTimeout(()=>{console.log(JSON.stringify({type:"result",result:"verified a"}));require("fs").writeFileSync(${JSON.stringify(dir)}+"/model-exit","0")},600)'`;
+  await supervise(dir, snapshot, helper, 2);
+  const stats = JSON.parse(readFileSync(join(dir, "helper-stats.json"), "utf8"));
+  assert.equal(stats.started, 1);
+  assert.equal(stats.failed, 0);
+  assert.equal(JSON.parse(readFileSync(join(dir, "helper-1.json"), "utf8")).status, "done");
+  assert.ok(stats.snapshotErrors >= 1);
+  assert.equal(stats.snapshotError, "SyntaxError");
+  const { ledgerErrors } = await import("../src/progress.js");
+  assert.deepEqual(ledgerErrors(stats), { snapshotErrors: stats.snapshotErrors, snapshotError: "SyntaxError" });
+  assert.deepEqual(ledgerErrors({ snapshotErrors: 2, snapshotError: "bad name!" }), { snapshotErrors: 2 });
+  assert.deepEqual(ledgerErrors({ snapshotErrors: -1 }), {});
+});

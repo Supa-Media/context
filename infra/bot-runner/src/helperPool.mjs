@@ -206,7 +206,19 @@ export async function supervise(dir, snapshot, command, limit) {
   const stopping = () => existsSync(join(dir, "model-exit"));
   try {
     while (!stopping()) {
-      for (const [group, tasks] of snapshot(dir)) {
+      // A ledger read that throws must never end the pool: that path killed every running helper (Workhorse,
+      // 2026-12-17, helpers "killed-shutdown" minutes into each run). Skip this pass and say why, by error name only.
+      let groups;
+      try {
+        groups = snapshot(dir);
+      } catch (error) {
+        stats.snapshotErrors = (stats.snapshotErrors ?? 0) + 1;
+        stats.snapshotError = String(error?.name ?? "Error").slice(0, 40);
+        save();
+        await sleep(1000);
+        continue;
+      }
+      for (const [group, tasks] of groups) {
         if (active.size >= limit || stopping()) break;
         if (!Number.isSafeInteger(group) || active.has(group)) continue;
         const file = join(dir, "helper-" + group + ".json");
