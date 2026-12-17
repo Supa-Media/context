@@ -604,6 +604,7 @@ test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
 test/grepGlob.test.mjs
 test/grepInObject.test.mjs
+test/grepObjectFallback.test.mjs
 test/groupRuleARoom.test.mjs
 test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
