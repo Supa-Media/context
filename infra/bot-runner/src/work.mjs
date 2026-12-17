@@ -16,6 +16,12 @@ export const SIZES = Object.freeze(["small", "medium", "large"]);
  * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
  */
 export const LAST_DISPATCH_MS = 100 * 60_000;
+/**
+ * How long `work helpers` holds its answer while every group is still running. Orchestrators polled it about 15 times
+ * in 3 minutes, decided the 2-hour limit was near, and exited, which stopped every helper (Workhorse, Dec 17, 2026:
+ * all helpers "failed" in every run from about 01:30 UTC). A held answer makes each poll mean real time.
+ */
+export const HELPERS_HOLD_MS = 45_000;
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
@@ -292,6 +298,12 @@ export async function work(dir, call, [action, id, ...words]) {
       if (!job.dispatch) continue;
       if (!groups.has(job.group)) groups.set(job.group, []);
       groups.get(job.group).push(claim);
+    }
+    // Hold the answer while every group is still running and no new mail has come, so polling can't race the clock.
+    const signal = () => existsSync(inbox) && readdirSync(inbox).some((name) => name.endsWith(".json"));
+    const until = Date.now() + (/^\d+$/.test(process.env.WORK_HELPERS_HOLD_MS ?? "") ? Number(process.env.WORK_HELPERS_HOLD_MS) : HELPERS_HOLD_MS);
+    while (groups.size > 0 && Date.now() < until && !signal() && [...groups.keys()].every((group) => !existsSync(resultFile(group)))) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     return Array.from(groups, ([group, keys]) => ({
       group, keys, ...(existsSync(resultFile(group)) ? read(resultFile(group)) : { status: "running" }),

@@ -7,6 +7,9 @@ import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { helperAgentsOf, promptOf, runCommand } from "../src/scripts.js";
 
+// `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
+process.env.WORK_HELPERS_HOLD_MS = "0";
+
 function setup(t, items, projects = []) {
   const blocks = [];
   const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
@@ -433,6 +436,23 @@ test("dispatch reserves a wave atomically and holds each slot until its helper e
   await invoke("verified", b, "test report passed");
   await invoke("dispatch", d);
   assert.deepEqual((await invoke("helpers")).map(h => h.group), [2,3]);
+});
+
+test("work helpers holds its answer while every group runs, and answers as soon as one reports", async t => {
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i })));
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map(row => row.claim);
+  await invoke("dispatch", a, "+", b);
+  process.env.WORK_HELPERS_HOLD_MS = "1500";
+  t.after(() => { process.env.WORK_HELPERS_HOLD_MS = "0"; });
+  let started = Date.now();
+  assert.deepEqual((await invoke("helpers")).map(h => h.status), ["running", "running"]);
+  assert.ok(Date.now() - started >= 1400, "an all-running answer waited for the hold");
+  process.env.WORK_HELPERS_HOLD_MS = "60000";
+  setTimeout(() => writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" })), 300);
+  started = Date.now();
+  assert.deepEqual((await invoke("helpers")).map(h => h.status), ["done", "running"]);
+  assert.ok(Date.now() - started < 5000, "a result ends the hold");
 });
 
 test("a blocker is kept on the ask in Context, so the next run skips it until it lapses or new mail arrives", async t => {
