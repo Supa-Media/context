@@ -19,6 +19,7 @@
  */
 
 import { BOT_USER, HOME, PATH, sweepCommand } from "./scripts.js";
+import { SNAPSHOT_MS, STEP_MS, within } from "./within.js";
 
 import { IMAGE, INSTANCE, imageOf, freshOptions } from "./container.js";
 export { IMAGE, INSTANCE, imageOf, freshOptions };
@@ -99,7 +100,7 @@ export async function keepWorkspace(container, storage, { startedAt = 0, now = D
   report("cleanCredentials", "started", "sweeping");
   let swept;
   try {
-    swept = await (await container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" })).exitCode;
+    swept = await within(container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "sweep");
   } catch {
     // A failed exec gives no evidence that credentials were removed.
   }
@@ -111,7 +112,7 @@ export async function keepWorkspace(container, storage, { startedAt = 0, now = D
   report("cleanCredentials", "ok", "clean");
   report("keepWorkspace", "started", "saving");
   try {
-    const snapshot = await container.snapshotContainer({});
+    const snapshot = await within(container.snapshotContainer({}), SNAPSHOT_MS, "snapshot");
     if (typeof snapshot?.id !== "string" || snapshot.id === "") throw Error("Missing snapshot handle");
     await storage.put("workspace", { snapshot: { id: snapshot.id }, image, at: now });
     report("keepWorkspace", "ok", "saved");
