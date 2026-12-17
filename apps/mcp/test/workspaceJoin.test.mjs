@@ -119,6 +119,7 @@ test("join answers the person's own invitation, and it is gone after", async () 
   const joined = await manage(OWNER, { workspace: "@Acme-Test", answer: "join" });
   assert.equal(joined.isError, false, joined.text);
   assert.match(joined.text, /joined @acme-test \("Acme"\) as an editor/);
+  assert.match(joined.text, /https:\/\/context\.lc\/@acme-test/);
   assert.deepEqual(answers().at(-1), { path: "/gateway/workspaces/invitations", userId: "user_jo", workspaceId: "ws_jhome", slug: "acme-test", answer: "join" });
   const again = await manage(OWNER, { workspace: "acme-test", answer: "join" });
   assert.equal(again.isError, true);

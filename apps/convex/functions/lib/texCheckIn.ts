@@ -16,10 +16,12 @@
  *    Tex answers `{ dueAt }`.
  *  - `{ signal: "dream", userId, timeZone }`: their agent may have a dream now
  *    (`lib/dreamNow.ts`). Tex answers `{ status: "started" | "running" }`.
- *  - `{ signal: "invite", userId, timeZone }`: they were just invited to a
+ *  - `{ signal: "invite", userId, timeZone, invitationId }`: they were just invited to a
  *    workspace (`lib/invitations/invite.ts`, behind `tex.invite-confirm`), so
  *    Tex may ask them once whether they want to join. Tex reads the
- *    invitation itself, through `join_workspace` under their own grant.
+ *    invitation itself, through `join_workspace` under their own grant. `invitationId` is one random
+ *    opaque id made for the signal (not the row id, nothing from the workspace, inviter or time), so a
+ *    retry reuses it and a second invitation has its own (Billy t_6p4u, 2026-12-16).
  *  - `{ signal: "mailArrived", userId, timeZone, mail }`: one new message in
  *    their own mailbox (`lib/texMailArrived.ts`, behind `tex.mail-arrived`),
  *    as typed facts: ids, times and yes/no (`texContract/mailArrived.cjs`).
@@ -47,7 +49,7 @@ export type TexSignal =
   | { signal: "mail"; userId: string; timeZone: string }
   | { signal: "attention"; userId: string; urgency: AttentionUrgency; timeZone: string }
   | { signal: "dream"; userId: string; timeZone: string }
-  | { signal: "invite"; userId: string; timeZone: string }
+  | { signal: "invite"; userId: string; timeZone: string; invitationId?: string }
   | { signal: "mailArrived"; userId: string; timeZone: string; mail: MailArrived };
 
 type Environment = Record<string, string | undefined>;
