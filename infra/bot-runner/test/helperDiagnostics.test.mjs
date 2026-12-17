@@ -231,7 +231,8 @@ test("a ledger read that throws skips a pass and never stops the running helpers
   assert.equal(JSON.parse(readFileSync(join(dir, "helper-1.json"), "utf8")).status, "done");
   assert.ok(stats.snapshotErrors >= 1);
   assert.equal(stats.snapshotError, "SyntaxError");
-  const counts = helperCounts({ limit: 2, ...stats });
-  assert.equal(counts.snapshotErrors, stats.snapshotErrors);
-  assert.equal(counts.snapshotError, "SyntaxError");
+  const { ledgerErrors } = await import("../src/progress.js");
+  assert.deepEqual(ledgerErrors(stats), { snapshotErrors: stats.snapshotErrors, snapshotError: "SyntaxError" });
+  assert.deepEqual(ledgerErrors({ snapshotErrors: 2, snapshotError: "bad name!" }), { snapshotErrors: 2 });
+  assert.deepEqual(ledgerErrors({ snapshotErrors: -1 }), {});
 });

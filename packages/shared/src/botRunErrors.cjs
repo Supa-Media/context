@@ -59,12 +59,8 @@ function helperCounts(value) {
   }
   const failures = helperFailures(value.failures, started);
   const allFailed = started > 0 && failed === started;
-  // Passes where the pool could not read its ledger (`helperPool.mjs`): a count and the error's name only.
-  const snapshotErrors = Number.isSafeInteger(value.snapshotErrors) && value.snapshotErrors > 0 ? value.snapshotErrors : 0;
-  const snapshotError = typeof value.snapshotError === "string" && /^[A-Za-z]{1,40}$/.test(value.snapshotError) ? value.snapshotError : null;
   return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
-    ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}),
-    ...(snapshotErrors ? {snapshotErrors, ...(snapshotError ? {snapshotError} : {})} : {})};
+    ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {})};
 }
 
 const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
