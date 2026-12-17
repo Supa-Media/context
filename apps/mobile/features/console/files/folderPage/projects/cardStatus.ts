@@ -25,12 +25,12 @@ export function cardStatus(steps: readonly LifecycleStep[] | null, done: boolean
   if (open.length === 0) return { tone: "done", words: "Done" };
   const blocked = open.find((step) => step.state === "blocked");
   if (blocked !== undefined) {
-    const why = reasonOf(blocked);
+    const why = shortReason(reasonOf(blocked));
     return { tone: "blocked", words: `Blocked: ${why === "" ? lower(blocked.step) : why}` };
   }
   const head = open[0]!;
   if (head.state === "parked") {
-    const why = reasonOf(head);
+    const why = shortReason(reasonOf(head));
     return { tone: "waiting", words: `Parked: ${why === "" ? lower(head.step) : why}` };
   }
   const owed = open.flatMap((step) => waitingOn(step));
@@ -61,6 +61,32 @@ export function cardTrack(steps: readonly LifecycleStep[] | null, own: boolean):
     steps: steps.slice(Math.max(0, first - BEFORE), Math.min(steps.length, last + AFTER + 1)),
     current: ids,
   };
+}
+
+/** The most a status's reason says on a row or card; the panel shows the step's whole note. */
+export const REASON_MAX = 60;
+
+/**
+ * A step's note as a row's reason (Dev2, 2026-12-17: rows showed whole notes full of links and ids, and ran across the
+ * side panel): its first sentence, a pull request link as "#766", a run link as "CI run", any other link as its host, no
+ * "Blocked:" or "Parked:" of its own (the words already say it), and at most `REASON_MAX` characters.
+ */
+export function shortReason(note: string): string {
+  let said = note
+    .replace(/https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:pull|issues)\/(\d+)[^\s;,)]*/gi, "#$1")
+    .replace(/https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/actions\/runs\/\d+[^\s;,)]*/gi, "CI run")
+    .replace(/https?:\/\/(?:www\.)?([^/\s;,)]+)[^\s;,)]*/gi, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  while (/^(blocked|parked|waiting)\s*:\s*/i.test(said)) said = said.replace(/^(blocked|parked|waiting)\s*:\s*/i, "");
+  // The first sentence: a full stop, then a space and a capital or digit.
+  const end = said.search(/[.!?](?=\s+[A-Z0-9])/);
+  if (end > 0) said = said.slice(0, end);
+  said = said.replace(/\s*;\s*/g, ", ").replace(/[\s,.;:]+$/, "");
+  if (said.length <= REASON_MAX) return said;
+  const cut = said.slice(0, REASON_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > REASON_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:(]+$/, "")}…`;
 }
 
 /** The first letter lower-cased for the middle of a sentence; an acronym (QA, UX) keeps its case. */

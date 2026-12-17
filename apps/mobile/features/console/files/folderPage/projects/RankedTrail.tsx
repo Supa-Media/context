@@ -74,7 +74,14 @@ export function RankedTrail({
   // Wide, every row says its health (Done too); beside a panel or on a phone only a row that needs a look does.
   const healthWords =
     density === "wide" || (!done && health.tone !== "ok") ? (
-      <StatusWords tone={health.tone} variant="pill" numberOfLines={1} style={styles.healthWords} testID="projects-health">
+      <StatusWords
+        tone={health.tone}
+        variant="pill"
+        numberOfLines={1}
+        style={[styles.healthWords, density === "mid" && styles.healthWordsMid]}
+        accessibilityLabel={health.words}
+        testID="projects-health"
+      >
         {health.words}
       </StatusWords>
     ) : null;
@@ -160,6 +167,12 @@ const makeStyles = (colors: Colors) =>
     trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
     healthCell: { width: COLUMNS.health },
     healthWords: { flexShrink: 1, minWidth: 0 },
+    /**
+     * Beside a panel the words have no column of their own, so they are held to this and cut with an ellipsis: a long
+     * blocker once pushed the trail wider than the List, squeezed the name to nothing and ran across the panel (Dev2,
+     * 2026-12-17).
+     */
+    healthWordsMid: { maxWidth: COLUMNS.health + 44 },
     ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
     ownerName: { color: colors.text2, flexShrink: 1 },
     updatedCell: { width: COLUMNS.updated },

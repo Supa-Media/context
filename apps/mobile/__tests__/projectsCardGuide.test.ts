@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { cardStatus, cardTrack } from "../features/console/files/folderPage/projects/cardStatus";
+import { cardStatus, cardTrack, shortReason, REASON_MAX } from "../features/console/files/folderPage/projects/cardStatus";
 import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
@@ -124,6 +124,24 @@ describe("cardStatus: the words and tone a project's card says", () => {
       tone: "waiting",
       words: "Parked: held for the review",
     });
+  });
+
+  // Dev2, 2026-12-17: rows said whole notes ("Parked: Parked: Sayo 7:48 AM ET ...", runs of GitHub links) and ran across
+  // the side panel. A row or card says the reason short; the panel keeps the whole note.
+  test("a reason is said short: first sentence, links as #N, no doubled Parked:, at most REASON_MAX", () => {
+    expect(cardStatus(sheet(`brief,Write the brief,blocking,Ada,,parked,,,,"Parked: held for the review. Reopens on Sayo's word.",`), false)).toEqual({
+      tone: "waiting",
+      words: "Parked: held for the review",
+    });
+    expect(
+      cardStatus(sheet("code,Code complete,blocking,Ada,,blocked,,,,https://github.com/acme/app/pull/766; https://github.com/acme/app/pull/760,"), false),
+    ).toEqual({ tone: "blocked", words: "Blocked: #766, #760" });
+    expect(shortReason("Run 49 failed https://github.com/acme/app/actions/runs/49211896630 (suite=research)")).toBe("Run 49 failed CI run (suite=research)");
+    expect(shortReason("see https://example.com/a/b?c=d")).toBe("see example.com");
+    const long = shortReason("setupSuggestions is live on staging at staff since midnight and the staging staff run has not run since five");
+    expect(long.length).toBeLessThanOrEqual(REASON_MAX);
+    expect(long.endsWith("…")).toBe(true);
+    expect(shortReason("")).toBe("");
   });
 
   test("an open step with no owner: Waiting on an owner, waiting", () => {
