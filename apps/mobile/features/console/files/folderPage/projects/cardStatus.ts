@@ -25,12 +25,12 @@ export function cardStatus(steps: readonly LifecycleStep[] | null, done: boolean
   if (open.length === 0) return { tone: "done", words: "Done" };
   const blocked = open.find((step) => step.state === "blocked");
   if (blocked !== undefined) {
-    const why = reasonOf(blocked);
+    const why = shortReason(reasonOf(blocked));
     return { tone: "blocked", words: `Blocked: ${why === "" ? lower(blocked.step) : why}` };
   }
   const head = open[0]!;
   if (head.state === "parked") {
-    const why = reasonOf(head);
+    const why = shortReason(reasonOf(head));
     return { tone: "waiting", words: `Parked: ${why === "" ? lower(head.step) : why}` };
   }
   const owed = open.flatMap((step) => waitingOn(step));
@@ -61,6 +61,47 @@ export function cardTrack(steps: readonly LifecycleStep[] | null, own: boolean):
     steps: steps.slice(Math.max(0, first - BEFORE), Math.min(steps.length, last + AFTER + 1)),
     current: ids,
   };
+}
+
+/** The most a status's reason says on a row or card; the panel shows the step's whole note. */
+export const REASON_MAX = 60;
+
+/**
+ * A step's note as a row's reason (Dev2, 2026-12-17: rows showed whole notes full of links and ids, and ran across the
+ * side panel): its first sentence, a pull request link as "#766", a run link as "CI run", any other link as its host, no
+ * "Blocked:" or "Parked:" of its own (the words already say it), and at most `REASON_MAX` characters.
+ */
+export function shortReason(note: string): string {
+  let said: string = note
+    .replace(/https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:pull|issues)\/(\d+)[^\s;,)]*/gi, "#$1")
+    .replace(/https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/actions\/runs\/\d+[^\s;,)]*/gi, "CI run")
+    .replace(/https?:\/\/(?:www\.)?([^/\s;,)]+)[^\s;,)]*/gi, "$1")
+    // A path says its file; an ISO time, a long run or commit number and a "(…)" aside are detail the panel keeps.
+    .replace(/(?:[\w.-]+\/)+([\w.-]+)/g, "$1")
+    .replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?\b/g, "")
+    .replace(/\s*\b\d{8,}\b/g, "")
+    .replace(/\s*\([^()]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // A leading "Ada 7:48 AM ET Dec 9 via Bo," says who and when, not why.
+  said = said.replace(/^(?:[A-Z][\w-]*\s+){0,2}\d{1,2}:\d{2}\s*[AP]M(?:\s+[A-Z]{2,3})?(?:\s+[A-Z][a-z]{2}\s+\d{1,2})?(?:\s+via\s+[\w-]+(?:\s+[\w-]+)?)?\s*[,:]\s*/, "");
+  said = said.replace(/\s*\b\d{1,2}:\d{2}\s*[AP]M(?:\s+[A-Z]{2,3})?(?:\s+[A-Z][a-z]{2}\s+\d{1,2}\b)?/g, "").trim();
+  // "… Blocked on the staff run: …" names the cause after "blocked on"; the sentences before it are status.
+  const on = /\bblocked on\s+/i.exec(said);
+  if (on !== null && on.index > 0) said = said.slice(on.index + on[0].length);
+  // A run link beside the word "run" says it once: "Run failed CI run" reads "CI run failed".
+  said = said.replace(/\brun\b(.*?)\s*\bCI run\b/i, "CI run$1");
+  while (/^(blocked|parked|waiting)\s*:\s*/i.test(said)) said = said.replace(/^(blocked|parked|waiting)\s*:\s*/i, "");
+  // The first sentence: a full stop, then a space and a capital or digit.
+  const end = said.search(/[.!?](?=\s+[A-Z0-9])/);
+  if (end > 0) said = said.slice(0, end);
+  said = said.replace(/\s*;\s*/g, ", ").replace(/[\s,.;:]+$/, "");
+  // A time taken out can leave its word behind: "has run since".
+  said = said.replace(/\s+(?:since|at|on|by|until|from)$/i, "");
+  if (said.length <= REASON_MAX) return said;
+  const cut = said.slice(0, REASON_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > REASON_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:(]+$/, "")}…`;
 }
 
 /** The first letter lower-cased for the middle of a sentence; an acronym (QA, UX) keeps its case. */
