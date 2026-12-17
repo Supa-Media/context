@@ -16,8 +16,10 @@
  */
 
 import noteAppLink from "../../../../packages/shared/src/noteAppLink.cjs";
+import cleanUrlsModule from "../../../../packages/shared/src/cleanUrls.cjs";
 
 export const { appOriginOf, noteLinkUrl } = noteAppLink;
+const { consolePathWithoutIndex } = cleanUrlsModule;
 
 const WRITTEN = /^written: (.+?) \(etag /;
 const READ = /^(etag: [^\n]*\npath: ([^\n]+))/;
@@ -26,11 +28,29 @@ const READ = /^(etag: [^\n]*\npath: ([^\n]+))/;
 export const APP_LINK_HINT = "(opens the note in the Context app for anyone who can already see it; give this to the person)";
 
 /**
+ * The link for a note under Clean URLs (SUPA-233). The gateway has no view of
+ * the workspace's clean path map, so it names the stored path verbatim when
+ * that needs no percent-encoding (the app resolves it and moves the address to
+ * the note's clean path) and otherwise keeps the legacy link, which the app
+ * resolves the same way. It never guesses a normalized path: two notes can
+ * normalize alike, and a guess could open the other one.
+ */
+function formatAppLink(origin, slug, path, cleanUrls) {
+  if (!cleanUrls) return noteLinkUrl(origin, slug, path);
+  // A page keeps its `/p/@slug/<path>` viewer link: the viewer's grammar
+  // requires the `@` (`infra/router/src/pageViewer.ts`), and it is not a console path.
+  if (/\.page\.md$/i.test(path)) return noteLinkUrl(origin, slug, path);
+  const base = origin.replace(/\/+$/, "");
+  const consolePath = consolePathWithoutIndex(slug, path);
+  return consolePath === null ? noteLinkUrl(origin, slug, path) : `${base}${consolePath}`;
+}
+
+/**
  * A `write_note` or `read_note` result with the note's app link in it: after
  * the written line's block for a write, after the `path:` line for a read.
  * Anything else, a failed call or a mail read included, comes back as it was.
  */
-export function withAppLink(name, args, result, { origin, slug }) {
+export function withAppLink(name, args, result, { origin, slug, cleanUrls = false }) {
   if (origin === null || typeof slug !== "string" || slug === "") return result;
   if (result?.isError || (name !== "write_note" && name !== "read_note")) return result;
   if (name === "read_note" && args?.mail !== undefined) return result;
@@ -39,10 +59,10 @@ export function withAppLink(name, args, result, { origin, slug }) {
   let text = null;
   if (name === "write_note") {
     const match = WRITTEN.exec(first.text);
-    if (match) text = `${first.text}\nlink: ${noteLinkUrl(origin, slug, match[1])} ${APP_LINK_HINT}`;
+    if (match) text = `${first.text}\nlink: ${formatAppLink(origin, slug, match[1], cleanUrls)} ${APP_LINK_HINT}`;
   } else {
     const match = READ.exec(first.text);
-    if (match) text = `${match[1]}\nlink: ${noteLinkUrl(origin, slug, match[2])}${first.text.slice(match[1].length)}`;
+    if (match) text = `${match[1]}\nlink: ${formatAppLink(origin, slug, match[2], cleanUrls)}${first.text.slice(match[1].length)}`;
   }
   return text === null ? result : { ...result, content: [{ ...first, text }, ...result.content.slice(1)] };
 }

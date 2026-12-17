@@ -1,15 +1,22 @@
 import { useEffect } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { commentFromQuery, wantThreadIn } from "../../../../features/console/files/comments/wantedThread";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { useNoteRoom } from "../../../../features/console/presence/useNoteRoom";
 import { roomPathOf } from "../../../../features/console/files/noteEditor/trashed";
 import { useConsoleData } from "../../../../features/console/ConsoleDataContext";
 import {
   anchorFromQuery,
   contextIdForSlug,
+  noteFromPathSegments,
   noteFromQuery,
+  noteHref,
 } from "../../../../features/console/nav";
+import {
+  resolveCleanNotePath,
+  useCleanPathIndex,
+  useCleanUrls,
+} from "../../../../features/urls/cleanUrls";
 import {
   SETTINGS_HOME,
   type SettingsSectionKey,
@@ -74,11 +81,31 @@ import { useMeetingSummary } from "../../../../features/meetings/useMeetingSumma
  * address is. `contextSwitchRecord.test.ts` is what holds that end of it.
  */
 export default function ContextBrowseRoute() {
+  return <ContextBrowseScreen fromPath={false} />;
+}
+
+export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }) {
   const data = useConsoleData();
   const router = useRouter();
+  const cleanUrls = useCleanUrls();
   const slug = useContextSlug(data);
+  const pathname = usePathname();
   const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[] }>();
-  const note = noteFromQuery(params.note);
+  const requested = fromPath ? noteFromPathSegments(params.note) : noteFromQuery(params.note);
+  /*
+    Clean URLs (SUPA-233): the address names a clean path (`notes-2/a-b.md`)
+    or, from an old link, the stored one (`Notes/A B.md`). Either is looked
+    up in the workspace's clean path map, never re-derived, so a clean path
+    always opens the one note it was made for. Until the note-path index has
+    answered, an unresolved address waits (the URL's context is held back from
+    `useNoteAddress`) rather than opening a literal path that may not exist.
+    Once it has, an unknown path opens as given, which is the old behaviour.
+  */
+  const cleanIndex = useCleanPathIndex(data.files.listings, data.files.linkPaths);
+  const resolved = cleanUrls && requested !== null ? resolveCleanNotePath(cleanIndex, requested) : null;
+  const waitingForIndex =
+    cleanUrls && requested !== null && resolved === null && data.files.notePathsIndexed === false;
+  const note = resolved ?? requested;
   /*
     A link to a comment thread, `?note=<path>&comment=<thread>`: the note opens at that thread's highlight with the
     thread open (`files/comments/wantedThread.ts`). Taken once, then dropped from the address, so a later note
@@ -108,7 +135,7 @@ export default function ContextBrowseRoute() {
 
   useNoteAddress(
     data.files,
-    { contextId: contextIdForSlug(data.contexts, slug), note },
+    { contextId: waitingForIndex ? null : contextIdForSlug(data.contexts, slug), note },
     data.selectedContextId,
     /*
       A navigation pushes, so the browser's own back button walks between
@@ -124,8 +151,32 @@ export default function ContextBrowseRoute() {
       had never heard of it. `comment` is the one exception: it is taken
       once, above, and a push that drops it is what should happen.
     */
-    useNoteUrl(slug, Object.keys(params).every((key) => key === "note" || key === "slug" || key === "comment")),
+    useNoteUrl(
+      slug,
+      Object.keys(params).every((key) => key === "note" || key === "slug" || key === "comment"),
+      cleanUrls,
+      cleanIndex,
+    ),
   );
+
+  /*
+    Once the note the address asked for is open, move the address to that
+    note's clean path with a replace (no history entry): an old `?note=` link,
+    a gateway link naming the stored path, or a mixed-case path all end on the
+    one canonical `/console/<workspace>/<clean-path>`. Skipped while the
+    address carries anything besides the note (settings, connect), for
+    `pushable`'s reason, and when the note has no clean path to give.
+  */
+  const onlyNoteParams = Object.keys(params).every((key) => key === "note" || key === "slug");
+  const selectedPath = data.files.selectedPath;
+  useEffect(() => {
+    if (!cleanUrls || Platform.OS !== "web" || slug === null || note === null) return;
+    if (waitingForIndex || selectedPath !== note || !onlyNoteParams) return;
+    const href = noteHref(slug, note, anchor ?? undefined, { cleanUrls: true, index: cleanIndex });
+    if (href.includes("?")) return;
+    if (fromPath && pathname === href.split("#")[0]) return;
+    router.replace(href);
+  }, [anchor, cleanIndex, cleanUrls, fromPath, note, onlyNoteParams, pathname, router, selectedPath, slug, waitingForIndex]);
   useRememberPlace(placeFor(data.contexts, slug, note));
 
   /*

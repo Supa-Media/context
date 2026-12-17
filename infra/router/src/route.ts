@@ -79,6 +79,7 @@ import { iconFor, ROBOTS_PATH, type IconName } from "./icons";
 import { ingestTarget } from "./analyticsIngest";
 import { MCP_PAGE_PATH, publicPageFor, type PublicPageName } from "./publicPages";
 import { homePagePathOf } from "./homeSite";
+import { cleanSiteLookupFrom, cleanUrlRedirect } from "./cleanUrls";
 
 /** The services this Worker fronts. index.ts maps each to a real origin. */
 export type Upstream = "expo" | "convex";
@@ -162,7 +163,11 @@ export type RouteDecision =
   // cache at the edge forever; index.ts turns it into a `cf` cache hint.
   | { kind: "proxy"; upstream: Upstream; path: string; cache?: "immutable" }
   // A page link, `/p/@slug/<path>.page.md`, for a person: the page viewer (`pageViewer.ts`).
-  | { kind: "page-viewer" };
+  | { kind: "page-viewer" }
+  // Clean URLs (SUPA-233, behind CLEAN_URLS="on"): `/<workspace>` or `/<workspace>/<path>`
+  // site lookup for a non-crawler visitor. index.ts verifies the workspace has a published
+  // site and returns 404 when unpublished (never falling through to editor).
+  | { kind: "clean-site"; handle: string; routePath: string; path: string };
 
 export const APEX = "context.lc";
 export const WWW_HOST = "www.context.lc";
@@ -248,7 +253,17 @@ function isConvexPath(pathname: string): boolean {
  * it can only ever *add* the preview branch. Omit it and every request routes
  * as it did before previews existed.
  */
-export function route(url: URL, userAgent?: string | null, accept?: string | null): RouteDecision {
+export interface RouteOptions {
+  /** Enable Clean URLs (SUPA-233 Option A). Off by default. */
+  cleanUrls?: boolean;
+}
+
+export function route(
+  url: URL,
+  userAgent?: string | null,
+  accept?: string | null,
+  options?: RouteOptions,
+): RouteDecision {
   const { hostname, pathname, search } = url;
 
   // A plain-HTTP request to a production host moves to HTTPS, in one hop:
@@ -392,6 +407,17 @@ export function route(url: URL, userAgent?: string | null, accept?: string | nul
     return { kind: "proxy", upstream: "expo", path };
   }
 
+  // Clean URLs (SUPA-233 Option A, off by default): 301 redirects from legacy
+  // encoded console/note/handle URLs, uppercase paths, and trailing slashes.
+  // Runs AFTER all machine/Worker/public/legal/card/immutable routes so none
+  // of them can ever be displaced.
+  if (options?.cleanUrls === true) {
+    const cleanRedirect = cleanUrlRedirect(url);
+    if (cleanRedirect !== null) {
+      return { kind: "redirect", location: cleanRedirect };
+    }
+  }
+
   // Everything left is a page. Crawlers do not run JavaScript, so the SPA's
   // single index.html would unfurl every URL identically and wrongly; they get
   // real tags instead. `previewFor` reads only the path, and only to look it
@@ -436,6 +462,20 @@ export function route(url: URL, userAgent?: string | null, accept?: string | nul
       };
     }
 
+    if (options?.cleanUrls === true) {
+      const cleanSite = cleanSiteLookupFrom(url);
+      if (cleanSite !== null) {
+        return {
+          kind: "site-preview",
+          handle: cleanSite.handle,
+          routePath: cleanSite.routePath,
+          ...(cleanSite.legacySlug === null ? {} : { legacySlug: cleanSite.legacySlug }),
+          origin: `https://${APEX}`,
+          prefix: `/${cleanSite.handle}`,
+        };
+      }
+    }
+
     // The one path whose card is not decided here. A share token is
     // unguessable and was handed out deliberately, so its link may carry the
     // note's title — see `previewForShare`. Everything else, including every
@@ -462,6 +502,20 @@ export function route(url: URL, userAgent?: string | null, accept?: string | nul
   // A page link opens the page viewer, not the app (`pageViewer.ts`). After
   // the crawler branch: a crawler gets the note link's card for it.
   if (pathname.startsWith(PAGE_VIEWER_PREFIX)) return { kind: "page-viewer" };
+
+  // Clean URLs (SUPA-233 Option A, off by default): `/<workspace>` and
+  // `/<workspace>/<path>` resolve to published sites (or 404 if unpublished).
+  if (options?.cleanUrls === true) {
+    const cleanSite = cleanSiteLookupFrom(url);
+    if (cleanSite !== null) {
+      return {
+        kind: "clean-site",
+        handle: cleanSite.handle,
+        routePath: cleanSite.routePath,
+        path,
+      };
+    }
+  }
 
   return { kind: "proxy", upstream: "expo", path };
 }

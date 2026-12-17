@@ -125,6 +125,12 @@ const FLAGS = Object.freeze({
     added: "2026-12-09",
     expires: "2027-02-07",
   },
+  "urls.clean-urls": {
+    label: "Clean URLs",
+    description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
+    added: "2026-12-16",
+    expires: "2027-03-15",
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
