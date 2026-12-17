@@ -41,6 +41,14 @@ export function orchestrationEnv(adapter, who, run, unified) {
   };
 }
 
+/**
+ * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
+ * unless it is "0" or "off" (SUPA-242, piece 4). Only "1" or "0" reaches the container.
+ */
+export function restartRetryOf(value) {
+  return value === "0" || value === "off" ? "0" : "1";
+}
+
 const INBOX = `${RUN_DIR}/inbox`;
 /** The longest an environment's setup script runs before the bot starts anyway. */
 export const SETUP_SECONDS = 600;
@@ -141,7 +149,12 @@ const PREPARE = [
  * sets itself), the repositories and setup for `PREPARE`, and where the intercepts' CA is, so Node, git, curl and
  * Python trust them. `extra` is the run's own (PATH, HOME, MODEL, ...), which nothing here may replace.
  */
-export function runEnvOf(run, extra) {
+/**
+ * `worker` is the runner Worker's own environment: its RESTART_RETRY variable is the off switch for waiting out a
+ * deploy's restart at the run's first and last inbox read (`work.mjs`). Set here, not by the caller, so runner.js
+ * stays under the architecture check's 700 lines.
+ */
+export function runEnvOf(run, extra, worker) {
   const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
   const adapter = harnessOf(run?.harness);
   const variables = {};
@@ -158,6 +171,7 @@ export function runEnvOf(run, extra) {
     REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
     SLOW_INBOX_READ: "1",
+    RESTART_RETRY: restartRetryOf(worker?.RESTART_RETRY),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

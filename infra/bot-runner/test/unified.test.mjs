@@ -241,8 +241,9 @@ test("the final check retries a changed page once without redoing a claimed task
   assert.equal(reads, 3);
   assert.equal(existsSync(join(dir, "continue")), false);
   reads = 0;
-  assert.equal(await work(dir, async () => { reads++; throw Error("failure"); }, ["end"]), "pending");
-  assert.equal(reads, 4);
+  // Four quick tries, then the five waits for a deploy's restart (`RESTART_RETRY_DELAYS_MS`), then it gives up.
+  assert.equal(await work(dir, async () => { reads++; throw Error("failure"); }, ["end"], { sleep: async () => {} }), "pending");
+  assert.equal(reads, 9);
   assert.ok(existsSync(join(dir, "continue")));
   assert.equal(readFileSync(join(dir, "inbox-stage"), "utf8"), "end");
 });

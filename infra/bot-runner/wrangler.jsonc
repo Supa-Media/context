@@ -33,6 +33,8 @@
     { "tag": "v2", "new_sqlite_classes": ["BotRunnerKept"] }
   ],
   "services": [{ "binding": "GATEWAY", "service": "context-mcp", "entrypoint": "BotRunnerGate" }],
+  // SUPA-242 piece 4: a run's first and last inbox read wait out a deploy's restart. "0" turns it off.
+  "vars": { "RESTART_RETRY": "1" },
   "observability": { "enabled": true },
   "env": {
     "staging": {
@@ -54,7 +56,8 @@
       "durable_objects": {
         "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]
       },
-      "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }]
+      "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
+      "vars": { "RESTART_RETRY": "1" }
     }
   }
 }
