@@ -45,6 +45,13 @@ const CLASS_DEFAULTS = Object.freeze({
   deepseek: Object.freeze({ small: "deepseek-flash", medium: "deepseek-flash", large: "deepseek-v4-pro" }),
 });
 
+/**
+ * Codex runs on a ChatGPT sign-in, which lists its own models (gpt-6.1-terra and gpt-6.3-astra on Dec 17, 2026), not
+ * the API's: helpers started on gpt-5.4-mini or gpt-5.5 there fail at once, as Antigravity's Codex fallback did. Every
+ * class runs Terra unless the card names another (Dev2, 2026-12-17: "have it be codex or something on terra").
+ */
+const CODEX_DEFAULTS = Object.freeze({ small: "gpt-6.1-terra", medium: "gpt-6.1-terra", large: "gpt-6.1-terra" });
+
 /** A model id as a card line may name one: no spaces, quotes or shell characters. */
 const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const CODEX_ID = /^gpt-[a-z0-9][a-z0-9.-]{0,59}$/;
@@ -70,7 +77,7 @@ function runnable(id, { harness, provider, modelOf }) {
  */
 function modelClassesOf(props, { harness, model, provider, modelOf }) {
   const p = props && typeof props === "object" ? props : {};
-  const defaults = harness === "antigravity" ? {} : CLASS_DEFAULTS[provider] ?? {};
+  const defaults = harness === "antigravity" ? {} : harness === "codex" ? CODEX_DEFAULTS : CLASS_DEFAULTS[provider] ?? {};
   const out = {};
   for (const size of MODEL_CLASSES) {
     const named = typeof p[`model_${size}`] === "string" ? p[`model_${size}`].trim() : "";
