@@ -61,7 +61,7 @@ import {
 } from "./projectFilters";
 import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
-import { COLUMNS, RankedTrail, type ListDensity } from "./RankedTrail";
+import { COLUMNS, MID_NAME_MIN, RankedTrail, type ListDensity } from "./RankedTrail";
 import { ownersOf, priorityOf, priorityWord } from "../taskProps";
 import { projectAreaTag } from "../areas/areaProjects";
 import { useCardLifecycle, type CardLifecycle } from "./CardSteps";
@@ -514,7 +514,7 @@ function RankedRow({
           lead={lead}
           {...(lifecycleSource === undefined || narrow ? {} : { titleAfter: <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> })}
           glyph={null}
-          {...(density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
+          {...(density === "wide" ? { nameWidth: NAME_WIDTH } : density === "mid" ? { nameMinWidth: MID_NAME_MIN } : {})}
         />
         {healthLine}
       </View>
