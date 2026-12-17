@@ -11,6 +11,7 @@
  * note's mail (`mailRunDoor.js`, its run in Tex's Worker) is the seventh: POST, the texting client's session the texting Worker claimed.
  * The lifecycle steps that reach no inbox (`lifecycleUnknownRoute.js`) is the eighth: POST, the console's client.
  * A bot's Run and Spend (`botRunner/appRoute.js`) is the ninth: POST, the bot's own person.
+ * The live office (`orgLiveRoute.js`) is the tenth: POST, the console's client.
  */
 
 import { handleApprovals } from "./approvals.js";
@@ -22,7 +23,10 @@ import { DATA_SYNC_PATH, handleDataSync } from "../data/sync/route.js";
 import { AREA_ROUTINES_PATH, handleAreaRoutines } from "./areaRoutinesRoute.js";
 import { COMMENTS_PATH, handleComments } from "./commentsRoute.js";
 import { LIFECYCLE_UNKNOWN_PATH, handleLifecycleUnknown } from "./lifecycleUnknownRoute.js";
+import { ORG_LIVE_PATH, handleOrgLive } from "./orgLiveRoute.js";
 import { BOT_RUN_PATH, handleBotRun } from "../botRunner/appRoute.js";
+import { PROJECT_AUTHORITY_PATH, handleProjectAuthority } from "./projectAuthorityRoute.js";
+import { POSITION_MAIL_PATH, handlePositionMail } from "./positionMailRoute.js";
 import { actorFor } from "../context/identity.js";
 
 /** Each takes `(request, store, session, path, env)`. */
@@ -44,6 +48,11 @@ export const APP_ROUTES = new Map([
   [COMMENTS_PATH, handleComments],
   // Open lifecycle steps that wait on a name with no inbox, for a project's Status, the console's client (`lifecycleUnknownRoute.js`): POST.
   [LIFECYCLE_UNKNOWN_PATH, handleLifecycleUnknown],
+  // The live office: positions, what each owes, bot status and recent mail, the console's client (`orgLiveRoute.js`): POST.
+  [ORG_LIVE_PATH, handleOrgLive],
+  [PROJECT_AUTHORITY_PATH, handleProjectAuthority],
+  // Mail to a bot's seat from its panel in the office, as the reader's own seat (`positionMailRoute.js`): POST.
+  [POSITION_MAIL_PATH, handlePositionMail],
   // A bot's Run and Spend in its panel, the bot's own person (`botRunner/appRoute.js`): POST.
   [
     BOT_RUN_PATH,

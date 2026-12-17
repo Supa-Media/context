@@ -69,7 +69,7 @@ async function visible(
 ): Promise<Icons> {
   // A workspace whose file has not been imported yet starts that here.
   await ctx.runMutation(internal.functions.smallData.request, { workspaceId }).catch(() => {});
-  const tree = await servedNodesStore(ctx, workspaceId, NO_BUCKET);
+  const tree = await servedNodesStore(ctx, workspaceId, NO_BUCKET, "member", "tree:icons");
   if (tree === null) return [];
   // A pin reader's icons are judged by a guest's rules (`lib/pinnedReaders.ts`).
   const state = await judgedState(ctx, workspaceId, audienceOfNames(clearance.names));
@@ -94,7 +94,7 @@ export const set = action({
   returns: iconsValidator,
   handler: async (ctx, args): Promise<Icons> => {
     const clearance = await clearanceFor(ctx, args.workspaceId, "editor");
-    const tree = await servedStoreOrNotServed(ctx, args.workspaceId);
+    const tree = await servedStoreOrNotServed(ctx, args.workspaceId, "member", "tree:icons");
     // "Does the folder exist" is the tree's answer, asked through its listing (`namesListing`).
     attachTreeListing(ctx, args.workspaceId, tree);
     let path: string;

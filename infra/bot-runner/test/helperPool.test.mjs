@@ -1,0 +1,164 @@
+// Exercise the shipped commands, CLI adapters, ledger and supervisor. No
+// credentials or model requests. A serial implementation deadlocks the barrier.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  mkdirSync,
+} from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { harnesses } from "../src/harnesses.js";
+import { resultCommand } from "../src/scripts.js";
+
+const fixture = `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const {execFileSync} = require("node:child_process");
+const {setTimeout: sleep} = require("node:timers/promises");
+const dir = process.env.DIR;
+const cli = path.basename(process.argv[1]);
+const input = cli === "agy" ? process.argv.find(v => v.startsWith("--print=")).slice(8)
+  : cli === "claude" && process.argv[3] === "parent" ? "parent" : fs.readFileSync(0, "utf8");
+const emit = value => console.log(JSON.stringify(value));
+const work = (...args) => JSON.parse(execFileSync("flock",
+  ["-w","5",dir+"/work.lock","node",dir+"/context-work.mjs",...args]));
+async function run() {
+  const n = Number(process.env.INBOX_HELPER_LIMIT);
+  if (input === "parent") {
+    work("dispatch", "small", ...Array.from({length:n}, (_,i) => [i+":v", "+"]).flat().slice(0,-1));
+    for (let i=0;i<80;i++) {
+      const helpers = work("helpers");
+      if (helpers.some(h => h.status === "failed")) throw Error("helper failed");
+      if (helpers.length === n && helpers.every(h => h.report === "verified "+h.group)) return "parent done";
+      await sleep(75);
+    }
+    throw Error("helper deadline");
+  }
+  const group = Number(input.match(/assignments for group (\\d+)/)[1]);
+  fs.writeFileSync(dir+"/model-"+group, String(process.env.MODEL));
+  fs.writeFileSync(dir+"/started-"+group, String(process.pid));
+  for (let i=0;i<100;i++) {
+    if (fs.readdirSync(dir).filter(n => n.startsWith("started-")).length === n) {
+      const stats = JSON.parse(fs.readFileSync(dir+"/helper-stats.json","utf8"));
+      if (stats.running === n) fs.writeFileSync(dir+"/overlap",String(stats.running));
+      if (fs.existsSync(dir+"/overlap")) return "verified "+group;
+    }
+    await sleep(50);
+  }
+  throw Error("serial helpers");
+}
+run().then(response => {
+  const usage = {input_tokens: 5, output_tokens: 2};
+  if (cli === "agy") emit({event:"result",result:{status:"SUCCESS",response,usage}});
+  if (cli === "claude") emit({type:"result",result:response,usage});
+  if (cli === "codex") {
+    emit({type:"item.completed",item:{type:"agent_message",text:response}});
+    emit({type:"turn.completed",usage});
+  }
+});
+`;
+
+for (const [name, adapter] of Object.entries(harnesses)) {
+  for (const limit of [1, 2, 6, 10, 12])
+    test(
+      name + " overlaps " + limit + " configured helpers",
+      {
+        skip: process.platform !== "linux",
+        timeout: 30000,
+      },
+      async (t) => {
+        const base = mkdtempSync(join(tmpdir(), "managed-helpers-"));
+        t.after(() => rmSync(base, { recursive: true, force: true }));
+        const dir = join(base, "run");
+        mkdirSync(dir);
+        const local = (s) =>
+          s
+            .replaceAll("/tmp/run", dir)
+            .replaceAll("/tmp/agy-private", base + "/private")
+            .replaceAll(
+              "/usr/local/lib/context-work.mjs",
+              dir + "/context-work.mjs",
+            )
+            .replaceAll(
+              "/usr/local/lib/helperPool.mjs",
+              dir + "/helperPool.mjs",
+            )
+            .replaceAll(
+              "/usr/local/lib/agy-headless.mjs",
+              dir + "/agy-headless.mjs",
+            );
+        for (const file of ["work.mjs", "helperPool.mjs", "agy-headless.mjs"])
+          writeFileSync(
+            join(dir, file === "work.mjs" ? "context-work.mjs" : file),
+            local(
+              readFileSync(new URL("../src/" + file, import.meta.url), "utf8"),
+            ),
+          );
+        for (const cli of ["claude", "codex", "agy"])
+          writeFileSync(join(base, cli), fixture, { mode: 0o755 });
+        const config = JSON.stringify({
+          mcpServers: { context: { url: "https://test.invalid" } },
+        });
+        writeFileSync(dir + "/mcp.json", config);
+        writeFileSync(dir + "/prompt.txt", "parent");
+        const tasks = Array.from({ length: limit }, (_, i) => ({
+          id: String(i),
+          version: "v",
+          kind: "doc",
+          note: i + ".md",
+          disposition: "actionable",
+        }));
+        writeFileSync(
+          dir + "/tasks.json",
+          JSON.stringify({
+            view: { tasks },
+            jobs: {},
+            forms: {},
+            urgent: [],
+            helperLimit: limit,
+          }),
+        );
+        const env = {
+          PATH: base + ":" + process.env.PATH,
+          HOME: base,
+          DIR: dir,
+          MODEL: "fixture",
+          HELPER_MODELS: JSON.stringify({ small: "fixture-small", medium: "fixture-medium", large: "fixture-large" }),
+          UNIFIED_INBOX: "1",
+          INBOX_HELPER_LIMIT: String(limit),
+          MCP_CONFIG: config,
+          AGENTS: JSON.stringify({ helper: { prompt: "fixture helper" } }),
+        };
+        const shell = (script) =>
+          promisify(execFile)("bash", ["-c", local(script)], {
+            env,
+            cwd: base,
+            timeout: 25000,
+          });
+        await shell(adapter.command(20));
+        const result = JSON.parse((await shell(resultCommand()[2])).stdout);
+        assert.equal(Number(readFileSync(dir+"/overlap","utf8")), limit);
+        // The first group was dispatched small, the rest with no class (medium), each on that class's model.
+        assert.equal(readFileSync(dir+"/model-1","utf8"), "fixture-small");
+        if (limit > 1) assert.equal(readFileSync(dir+"/model-2","utf8"), "fixture-medium");
+        assert.deepEqual(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).models, limit > 1 ? { "fixture-small": 1, "fixture-medium": limit - 1 } : { "fixture-small": 1 });
+        assert.equal(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).running, 0);
+        assert.deepEqual(result.helpers, [limit, limit, 0]);
+        assert.equal(result.usage.input_tokens, 5 * (limit + 1));
+        assert.equal(
+          new Set(
+            tasks.map((_, i) =>
+              readFileSync(dir + "/started-" + (i + 1), "utf8"),
+            ),
+          ).size,
+          limit,
+        );
+      },
+    );
+}

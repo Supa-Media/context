@@ -1,8 +1,10 @@
-# One bot run: Claude Code, as a user without root, in a container that lives only for that run.
-FROM node:24-trixie-slim
+# One bot run: Claude Code or Codex, as a user without root, in a container that lives only for that run.
+# The official node image from AWS's public mirror of Docker Hub's library: the deploy runner's Docker Hub sign-in
+# began failing on 2026-12-16 (401, then a 429 lockout), and this mirror needs no sign-in.
+FROM public.ecr.aws/docker/library/node:24-trixie-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates git coreutils util-linux \
+  && apt-get install -y --no-install-recommends ca-certificates curl git coreutils util-linux \
   && rm -rf /var/lib/apt/lists/*
 # GitHub's CLI, from its official apt repository. It starts with a placeholder token (GH_TOKEN); the runner's outbound
 # intercept puts the run's own installation token on each request, so the container never holds it.
@@ -16,7 +18,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends gh \
   && apt-get purge -y wget && apt-get autoremove -y \
   && rm -rf /var/lib/apt/lists/*
-RUN npm install -g @anthropic-ai/claude-code@2 && npm cache clean --force
+RUN npm install -g @anthropic-ai/claude-code@2 @openai/codex@0.177.4 && npm cache clean --force
 
 # ── Browser: headless Chromium with Playwright, for screenshot runs of an app the bot serves on localhost ──
 # The browsers go to /opt/pw-browsers, readable by the bot user; the version is pinned so a rebuild is the same image.
@@ -34,6 +36,25 @@ RUN userdel -r node; useradd --create-home --uid 1000 --shell /bin/bash bot \
 ENV DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
+# Node 22 LTS next to the default Node 24 (on PATH for context and the bot harnesses). Used only by
+# `PATH=/opt/node22/bin:$PATH scripts/local-check.sh` in Supa-Media/tex, which requires Node 22 (CI runs Node 22).
+# Decision: Antigravity (CTO), 2026-12-16; see docs/decisions/app-and-console/bot-runner.md. Pinned release, SHA-256 checked.
+RUN curl -fsSL "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz" -o /tmp/node22.tar.gz \
+  && echo "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463  /tmp/node22.tar.gz" | sha256sum -c - \
+  && mkdir -p /opt/node22 \
+  && tar -xzf /tmp/node22.tar.gz -C /opt/node22 --strip-components=1 \
+  && rm /tmp/node22.tar.gz \
+  && /opt/node22/bin/node --version | grep -q '^v22\.'
+
+# Official Linux CLI. Pin both the release and the vendor SHA-512.
+RUN curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/linux-x64/cli_linux_x64.tar.gz" -o /tmp/agy.tar.gz \
+  && echo "b9ac5518d117a83a2e785a9d8e82f923a3b90fc2babf412fce90d374d82627a1b40e3b54896420e70b2cb2ecbdd92ba83f14b1400ca543d377da1ade3437bb9b  /tmp/agy.tar.gz" | sha512sum -c - \
+  && tar -xzf /tmp/agy.tar.gz -C /usr/local/bin antigravity \
+  && chmod 755 /usr/local/bin/antigravity \
+  && ln -s /usr/local/bin/antigravity /usr/local/bin/agy \
+  && rm /tmp/agy.tar.gz
+COPY src/helperPool.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs /usr/local/lib/
+COPY src/work.mjs /usr/local/lib/context-work.mjs
 USER bot
 WORKDIR /home/bot/work
 # The Durable Object runs each command with exec(); the container itself only stays up.

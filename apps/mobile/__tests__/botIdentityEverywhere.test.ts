@@ -11,7 +11,7 @@
  *
  *   `isAppName` always false                                    → "an old comment signed with an app's name reads 'An agent'"
  *   `readerOf` naming `${read.name}'s ${client}` again          → "a receipt names the bot, else the person"
- *   `drawFace` drawing the robot for an agent again             → "the map draws a bot by its logo or initial, a person by their face"
+ *   `drawFace` drawing the robot for an agent again             → "the map draws a bot by its logo or the faceless mark, a person by their face"
  *   `hubFrom` matching agents against client names again        → "the map hub lists who is at work, never the app"
  *   `activityActor` naming the client id again                  → "the activity trail names the bot, else the person, never a client id"
  *   `helperWords` returning "Claude via Grok Bot" again         → "a helper shows as its bot"
@@ -115,7 +115,7 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; images: unknown[]; tex
 const palette = new Proxy({ agent: new Proxy({}, { get: () => "#123456" }) } as Record<string, unknown>, { get: (target, key) => (key in target ? target[key as string] : "#000000") });
 
 describe("the live map", () => {
-  test("the map draws a bot by its logo or initial, a person by their face", () => {
+  test("the map draws a bot by its logo or the faceless mark, a person by their face", () => {
     const picture = { picture: true };
     const asked: Array<{ kind: string; name: string }> = [];
     const style: Style = { palette: palette as never, font: "sans-serif", look: DEFAULT_LOOK, faceFor: (who) => (asked.push({ kind: who.kind, name: who.name }), who.kind === "agent" && who.name === "Finance" ? (picture as never) : null) };
@@ -126,15 +126,15 @@ describe("the live map", () => {
     // A bot with none: its initial.
     const two = recordingCtx();
     drawFace(two.ctx, { id: "a:2", kind: "agent", name: "Billy" }, 0, 0, 1, style);
-    expect(two.texts.some((text) => text.includes("B"))).toBe(true);
+    expect(two.texts.some((text) => text.includes("B"))).toBe(false); // never a letter tile (UI guide 3)
     // An unbound connection, and an older gateway's possessive: the person's own face.
     asked.length = 0;
     drawFace(recordingCtx().ctx, { id: "a:3", kind: "agent", name: "@nora's Cursor" }, 0, 0, 1, style);
     expect(asked).toEqual([{ kind: "person", name: "@nora" }]);
-    // An app's name alone: "An agent"'s initial, never the app's.
+    // An app's name alone: the faceless mark, never a letter and never the app's.
     const four = recordingCtx();
     drawFace(four.ctx, { id: "a:4", kind: "agent", name: "Claude" }, 0, 0, 1, style);
-    expect(four.texts.some((text) => text.includes("A"))).toBe(true);
+    expect(four.texts.some((text) => text.includes("A"))).toBe(false);
     expect(four.texts.some((text) => text.includes("C"))).toBe(false);
   });
 

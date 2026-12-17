@@ -7,10 +7,12 @@
  * `github.com` (git, as `x-access-token` Basic) and `api.github.com` (`gh`, as `token`). The container never holds the
  * token: it is not in `run.env`, a file, an argument or a log, and nothing here keeps it after the answer.
  *
- * The token asks for `contents`, `pull_requests`, `actions` and `statuses` write and `checks` read, whatever the App
- * is later given: no administration, no workflows, so a bot can push branches, open pull requests, start or re-run an
- * Actions run and post a commit status, but can't change a ruleset, a workflow file or a secret (Actions and statuses
- * write: Seyi, 2026-12-12 4:21 PM ET). When the bot's environment lists repositories the token is narrowed to them.
+ * The token asks for `contents`, `pull_requests`, `actions`, `statuses` and `workflows` write and `checks` read,
+ * whatever the App is later given: no administration and no secrets, so a bot can push branches (workflow files
+ * included), open pull requests, start or re-run an Actions run and post a commit status, but can't change a ruleset
+ * or a secret (Actions and statuses write: Seyi, 2026-12-12 4:21 PM ET; workflows write: Dev2, 2026-12-16 1:53 PM ET
+ * and 2026-12-16 11:53 PM ET, because pushes touching `.github/workflows/` were refused and held off-convex,
+ * clean-urls and tex#921). A workflow change still lands only through a pull request and its required checks. When the bot's environment lists repositories the token is narrowed to them.
  *
  * Config (gateway env): `BOT_GITHUB_APP_ID`, `BOT_GITHUB_INSTALLATION_ID`, the secret `BOT_GITHUB_APP_KEY` (PEM; GitHub's
  * PKCS#1 `BEGIN RSA PRIVATE KEY` works as it is, and `openssl pkcs8 -topk8 -nocrypt` gives PKCS#8), and for commit
@@ -21,7 +23,7 @@
 import { GITHUB_API, appJwt, githubHeaders } from "../data/connect/githubApp.js";
 
 /** What a run's token may do. */
-export const BOT_GITHUB_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", checks: "read", actions: "write", statuses: "write" });
+export const BOT_GITHUB_PERMISSIONS = Object.freeze({ contents: "write", pull_requests: "write", checks: "read", actions: "write", statuses: "write", workflows: "write" });
 
 const NUMBER = /^[0-9]{1,15}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -69,14 +71,21 @@ export function tokenSecrets(token) {
   ];
 }
 
+// GitHub accepts short names during minting. Check the returned owners too.
+export function matchesRepositories(repos, granted) {
+  if (!Array.isArray(repos) || !repos.length || !Array.isArray(granted) || granted.length !== repos.length) return false;
+  const names = new Set(repos.map(repo => repo.toLowerCase()));
+  return granted.every(row => typeof row?.full_name === "string" && names.delete(row.full_name.toLowerCase())) && !names.size;
+}
+
 /**
  * The run's GitHub secrets: `[]` when the App isn't set up, the repositories named can't be read, or GitHub refuses.
  * `repos` absent asks for every repository the installation has; a list that names none we can read mints nothing,
  * so it never widens to all of them.
  */
-export async function githubSecrets(env, { repos, fetcher = fetch, nowMs = Date.now() } = {}) {
+export async function githubSecrets(env, { repos, exact = false, fetcher = fetch, nowMs = Date.now() } = {}) {
   const app = botGithubAppOf(env);
-  if (app === null) return [];
+  if (app === null || (exact && !repos?.length)) return [];
   const body = { permissions: BOT_GITHUB_PERMISSIONS };
   if (repos !== undefined && repos !== null) {
     const names = repoNamesOf(repos);
@@ -92,6 +101,7 @@ export async function githubSecrets(env, { repos, fetcher = fetch, nowMs = Date.
     });
     if (response.status !== 201) return [];
     const minted = await response.json();
+    if (exact && !matchesRepositories(repos, minted?.repositories)) return [];
     return tokenSecrets(minted?.token);
   } catch {
     return [];

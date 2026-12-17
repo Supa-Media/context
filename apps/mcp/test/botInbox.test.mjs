@@ -23,6 +23,9 @@ import { botEvents } from "../src/workspaceStore/botEvents.js";
 import { botScorecards } from "../src/workspaceStore/botScorecard.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
+/** The counts without `unreadSince`, which carries clock times; its own test checks it. */
+const withoutSince = (rows) => rows.map(({ unreadSince, ...rest }) => rest);
+
 let DatabaseSync = null;
 try {
   ({ DatabaseSync } = await import("node:sqlite"));
@@ -194,7 +197,7 @@ test("a check records its time, and items in notes the reader can't see are left
   assert.deepEqual(w.routines.inbox.checks(), [{ bot: "grok-bot", at: Date.parse("2026-11-25T12:30:00.000Z") }]);
   const state = w.routines.state();
   assert.deepEqual(state.checks, [{ bot: "grok-bot", at: Date.parse("2026-11-25T12:30:00.000Z") }]);
-  assert.deepEqual(state.inbox, [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
+  assert.deepEqual(withoutSince(state.inbox), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
   assert.deepEqual(w.routines.state((path) => path !== KIM).inbox, []);
   // A note gone from the tree takes its item with it.
   w.notes.delete("k1");
@@ -219,7 +222,7 @@ test("mail to one bot by name waits as an ask; mail to everyone does not wait (S
   w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/all.md`, kind: "mail", area: AREA, from: "@kim", at: at + 1, addressed: "everyone" });
   const items = w.routines.inbox.check("Grok Bot");
   assert.deepEqual(items.map((item) => [item.note, item.ask]), [[`${AREA}/mail/one.md`, true]]);
-  assert.deepEqual(w.routines.inbox.counts(), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
+  assert.deepEqual(withoutSince(w.routines.inbox.counts()), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
 });
 
 test("a note to everyone, an ack, another bot's close and a helper line add no waiting item", { skip }, () => {
@@ -262,7 +265,7 @@ test("this morning's queue: 40 waiting under the old rule, 1 real ask, and the s
   for (let n = 0; n < 10; n++) w.save(`c${n}`, `${AREA}/mail/close-${n}.md`, withMail("", { from: "muse", mailKind: "close", text: "Closed.", replyTo: "2026-12-04T08:00:00.000Z", at: new Date(at + n).toISOString() }));
   for (let n = 0; n < 9; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `bots/nora/grok-bot/helpers/2026-12-04-x${n}.md`, kind: "mail", area: null, from: "@nora", at: at + n, addressed: "one" });
   w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: ask, kind: "mail", area: AREA, from: "@kim", at: at + 100, ask: true, addressed: "one", thread: "t_abcd" });
-  assert.deepEqual(w.routines.inbox.counts(), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
+  assert.deepEqual(withoutSince(w.routines.inbox.counts()), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
   assert.deepEqual(w.routines.inbox.check("Grok Bot").map((item) => item.note), [ask]);
   const card = botScorecards(w.sql, { at: w.now() }).find((each) => each.bot === "grok-bot");
   assert.equal(card.open, 1);
@@ -301,7 +304,7 @@ test("a queue kept before addressed is migrated once: only what is owed is kept"
     sql.exec("INSERT INTO ws_bot_inbox (bot, note_key, note_id, note, kind, area, sender, at, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", "grok-bot", `path:${note}`, null, note, "mail", AREA, "@kim", T - 1000, ask);
   }
   const inbox = botInbox(sql, { now: () => T });
-  assert.deepEqual(inbox.counts(), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
+  assert.deepEqual(withoutSince(inbox.counts()), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
   assert.deepEqual(inbox.check("Grok Bot", () => true, T).map((item) => item.note).sort(), [notes.legacyAsk, notes.one].sort());
   const kept = all(sql.exec("SELECT note, legacy FROM ws_bot_asks ORDER BY note")).map((row) => [row.note, row.legacy]);
   assert.deepEqual(kept, [[notes.legacyAsk, 1], [notes.one, 1]]);
@@ -324,7 +327,7 @@ test("two threads in one note are two asks, and a reply clears only its own thre
   const note = `${AREA}/mail/kim.md`;
   inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 3000, addressed: "one", thread: "t_aaaa" });
   inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 2000, addressed: "one", thread: "t_bbbb" });
-  assert.deepEqual(inbox.counts(), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
+  assert.deepEqual(withoutSince(inbox.counts()), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
   // A reply in another thread of that note answers neither.
   inbox.clear("grok-bot", { note }, T - 1000, { thread: "t_cccc" });
   assert.equal(inbox.check("grok-bot", () => true, T).length, 2);
@@ -348,7 +351,7 @@ test("today's open asks move in tagged legacy: listed, counted, and cleared by a
   const items = inbox.check("grok-bot", () => true, T);
   assert.equal(items.length, 2);
   assert.ok(items.every((item) => item.legacy === true));
-  assert.deepEqual(inbox.counts(), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
+  assert.deepEqual(withoutSince(inbox.counts()), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
   // Any line of its bot in the note still answers a legacy ask, as before threads.
   inbox.clear("grok-bot", { note: a }, T - 100, { thread: "t_new1" });
   assert.deepEqual(inbox.check("grok-bot", () => true, T).map((item) => item.note), [b]);
@@ -605,8 +608,59 @@ test("the workspace object keeps mail for a bot with no webhook and answers ws.b
     assert.doesNotMatch(JSON.stringify(answer), /launch code|\b4471\b/);
     const after = await call("ws.bots.state", { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member" });
     assert.equal(after.checks[0].bot, "grok-bot");
-    assert.deepEqual(after.inbox, [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
+    assert.deepEqual(withoutSince(after.inbox), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// A Context managed bot reads offline only when mail waited unread past its run (`botPresence.cjs`, Dev 2026-12-13),
+// so the counts carry when the oldest unread item arrived. Sabotage: take the newest instead → this fails.
+test("counts say when the oldest unread item arrived, and leave it out once everything is read", () => {
+  const T = Date.parse("2026-12-13T09:00:00.000Z");
+  const sql = durableSql();
+  const inbox = botInbox(sql, { now: () => T });
+  const note = `${AREA}/mail/kim.md`;
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 3000, addressed: "one", thread: "t_aaaa" });
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 2000, addressed: "one", thread: "t_bbbb" });
+  assert.equal(inbox.counts()[0].unreadSince, T - 3000);
+  inbox.read("grok-bot", { note }, T);
+  assert.equal(inbox.counts()[0].unread, 0);
+  assert.equal("unreadSince" in inbox.counts()[0], false);
+});
+
+// Dec 13, 5:35 AM ET: with every unread ask counted, Steve Jobs, Tex Worker, Urkel, Workhorse and Bug Basher all read
+// offline on asks from days ago that their runs had already been woken for. Only mail since its last check-in counts.
+// Sabotage: drop the `at > last` test in `counts` → this fails.
+test("unreadSince leaves out mail that arrived before the bot's last check-in, read or not", () => {
+  const T = Date.parse("2026-12-13T10:00:00.000Z");
+  const sql = durableSql();
+  const inbox = botInbox(sql, { now: () => T });
+  const note = `${AREA}/mail/kim.md`;
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 3 * 24 * 3600_000, addressed: "one", thread: "t_old1" });
+  inbox.seen("grok-bot", T - 3600_000);
+  assert.equal(inbox.counts()[0].unread, 1, "still unread");
+  assert.equal("unreadSince" in inbox.counts()[0], false, "but a run was woken for it");
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 600_000, addressed: "one", thread: "t_new1" });
+  assert.equal(inbox.counts()[0].unreadSince, T - 600_000);
+});
+
+test("runner work check through MCP session yields one JSON block and a stable refresh", async () => {
+  const { callToolForSession } = await import("../src/tools/session.js");
+  const items = [{ kind: "routine", note: ROUTINE, at: 120 }];
+  const asked = [];
+  const store = orientStore(async (bot, options) => (asked.push({ bot, options }), { items, cursor: 31, previousAt: null }));
+  store.get = async (key) => (key === PRIVACY_KEY ? { [PRE_PARSED_RULES]: { rules: RULES, overrides: new PrivacyOverrides() }, etag: "e" } : null);
+  const read = async (extra) => {
+    const params = { name: "orient", arguments: { for: "muse", check: true, work: true, ...extra } };
+    const result = await callToolForSession(params, store, { scope: "team", workspaceId: "ws-test" }, { appLinks: true });
+    assert.equal(result.content.length, 1);
+    assert.notEqual(result.isError, true, text(result));
+    return JSON.parse(text(result));
+  };
+  const { tasks, snapshot, cursor } = await read({});
+  assert.equal(tasks[0].kind, "routine");
+  assert.equal((await read({ cursor, workSnapshot: snapshot })).unchanged, true);
+  assert.equal(asked[1].options.work, true);
+  assert.equal(asked[1].options.after, 31);
 });

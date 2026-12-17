@@ -274,10 +274,10 @@ describe("the sheet's rules", () => {
 
   test("the sheet's one solid button is the shared Button's primary: never the accent as a fill on dark", () => {
     const primary = (css: string) => /\.cm-cmt-sheet \.cm-cmt-primary \{ background: ([^;]+); color: ([^;]+);/.exec(css)!.slice(1);
-    expect(primary(liveEditorCss(darkColors))).toEqual([darkColors.white, darkColors.ink]);
-    expect(primary(liveEditorCss(lightColors))).toEqual([lightColors.accent, lightColors.surface]);
+    expect(primary(liveEditorCss(darkColors))).toEqual([darkColors.primaryFill, darkColors.primaryLabel]);
+    expect(primary(liveEditorCss(lightColors))).toEqual([lightColors.primaryFill, lightColors.primaryLabel]);
     const dark = themeVars(darkColors, undefined, true);
-    expect([dark["--lp-primary-fill"], dark["--lp-primary-label"]]).toEqual([darkColors.white, darkColors.ink]);
-    expect(themeVars(lightColors, undefined, true)["--lp-primary-fill"]).toBe(lightColors.accent);
+    expect([dark["--lp-primary-fill"], dark["--lp-primary-label"]]).toEqual([darkColors.primaryFill, darkColors.primaryLabel]);
+    expect(themeVars(lightColors, undefined, true)["--lp-primary-fill"]).toBe(lightColors.primaryFill);
   });
 });

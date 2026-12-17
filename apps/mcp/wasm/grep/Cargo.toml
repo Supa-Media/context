@@ -1,0 +1,23 @@
+[package]
+name = "context-grep"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+# The workspace object's grep (`apps/mcp/src/search/grepEngine.js`): ripgrep's regex engine, the `regex` crate, built
+# for WebAssembly. It runs in linear time, so no pattern can hold a workspace object for long. Build with
+# `node apps/mcp/wasm/grep/build.mjs`, which writes `apps/mcp/src/search/grep.wasm`.
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

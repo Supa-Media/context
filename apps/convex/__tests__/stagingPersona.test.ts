@@ -459,22 +459,24 @@ describe("named developers on the staging texting door", () => {
   });
 });
 
-// The Lab's own routes on staging (Dev, 2026-12-13: tex_dev test chats on staging Tex): `lab-who` and `lab-own-chat`
+// The Lab's own routes on staging (Dev, 2026-12-13: tex_dev test chats on staging Tex): `lab-who`, `lab-own-chat` and (Dev, 2026-12-14) `lab-group-session`
 // open to a named developer's own live grant, and to nobody else's; every other Lab route stays closed to staging.
 // Sabotage: let `stagingBodyIsDeveloperOnly`'s `accessToken` branch take any live grant, and "anyone else's grant" fails;
 // register every Lab route with the subject, and "the rest of the Lab stays closed" fails.
 describe("the Lab's routes on the staging door", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  test("a named developer's own grant reaches lab-who and lab-own-chat on staging; anyone else's grant is refused", async () => {
+  test("a named developer's own grant reaches lab-who, lab-own-chat and lab-group-session on staging; anyone else's grant is refused", async () => {
     const { t, alice, aliceWs } = await twoConnectedTenants();
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
     const status = async (path: string, body: unknown) => await postOn(t, path, body, STAGING_SECRET);
     // Off: nobody is named, so even the developer's own grant is refused.
     expect(await status("/agent-texts/lab-who", { accessToken: ACCESS_A })).toBe(403);
     vi.stubEnv("TEX_STAGING_DEVELOPERS", `${alice} ${aliceWs}`);
-    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-own-chat"]) {
+    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-own-chat", "/agent-texts/lab-group-session"]) {
       expect([401, 403]).not.toContain(await status(path, { accessToken: ACCESS_A }));
+      expect([401, 403]).not.toContain(await status(path, { accessToken: ACCESS_A, chat: "a".repeat(64) }));
+      expect(await status(path, { accessToken: ACCESS_B, chat: "a".repeat(64) })).toBe(403);
       // Anyone else's grant, a made-up token, no token, or the developer's grant beside someone else's ids.
       expect(await status(path, { accessToken: ACCESS_B })).toBe(403);
       expect(await status(path, { accessToken: "cat_not_a_real_grant_000000000" })).toBe(403);
@@ -489,7 +491,7 @@ describe("the Lab's routes on the staging door", () => {
     const { t, alice, aliceWs } = await twoConnectedTenants();
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
     vi.stubEnv("TEX_STAGING_DEVELOPERS", `${alice} ${aliceWs}`);
-    for (const path of ["/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats", "/agent-texts/lab-group-session", "/agent-texts/own-line"]) {
+    for (const path of ["/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats", "/agent-texts/own-line"]) {
       expect(await postOn(t, path, { accessToken: ACCESS_A }, STAGING_SECRET)).toBe(403);
     }
   });

@@ -5,6 +5,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 
 import { Button } from "../../../design/components/Button";
 import { Grow, Row } from "../../../design/components/Card";
+import { PageTitle } from "../../../design/components/PageTitle";
 import { ChoiceGroup, TextField } from "../../../design/components/Input";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
@@ -43,9 +44,9 @@ export function TexHabits({ workspaceId, handle }: { workspaceId: string | null;
   const live = useConvex() !== undefined;
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("texHabits")}
-      </Text>
+      </PageTitle>
       {workspaceId === null || handle === null ? (
         <Text variant="paneSub">These are your own Tex's, set from a workspace of your own, which this account does not have.</Text>
       ) : live ? (

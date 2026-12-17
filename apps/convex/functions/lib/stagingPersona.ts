@@ -175,7 +175,7 @@ export async function stagingBodyIsDeveloperOnly(
   };
   let developer: StagingIdentity | undefined;
   if (subject === "accessToken") {
-    // The Lab's own routes (`lab-who`, `lab-own-chat`), which answer only about the token's own person: the token must
+    // The Lab's own routes (`lab-who`, `lab-own-chat`, `lab-group-session`), which answer only about the token's own person: the token must
     // be a live grant of a named developer (Dev, 2026-12-13: tex_dev test chats on staging, as that developer's own 1:1).
     const token = body.accessToken;
     if (typeof token !== "string" || token.length < 16 || token.length > 4096) return false;

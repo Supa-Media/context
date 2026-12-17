@@ -24,7 +24,7 @@ test("the rules carry the code's own limits and zone", () => {
 });
 
 test("what the rules call an ask is what the scorecard counts", () => {
-  assert.match(BOT_MAIL_RULES[0], /to one named bot .* is an ask/);
+  assert.match(BOT_MAIL_RULES[0], /to one named reader .* is an ask/);
   assert.equal(isRequest({ event: "asked", mailKind: "note", addressed: "one" }), true);
   assert.equal(isRequest({ event: "asked", mailKind: "note", addressed: "everyone" }), false);
 });
@@ -49,4 +49,18 @@ test("the rules and the bot descriptors teach leaving and the hand-over (#263)",
   const props = areaToolDefinitions()[0].inputSchema.properties;
   assert.match(props.bind_bot.description, /takes over the joins your earlier card left/);
   assert.match(props.setup_bot.description, /takes over the joins your earlier card left/);
+});
+
+// Dev2, 2026-12-16: bots kept mailing each other by name after positions shipped, because every rule they read said
+// "name the one bot". Each place that teaches an ask now says to mail the position where a chart is published.
+test("the rules, the check-in and the write tool's to teach mailing the position, not the bot", () => {
+  const role = /role:<pos-N/;
+  assert.match(BOT_MAIL_RULES[0], role);
+  assert.match(BOT_MAIL_RULES[0], /inbox\/mail\/direct/);
+  assert.doesNotMatch(BOT_MAIL_RULES[0], /name the one bot/);
+  assert.match(CHECK_ANSWER_LINE, role);
+  const write = noteWriteToolDefinitions().find((tool) => tool.name === "write_note");
+  assert.match(write.inputSchema.properties.mail.properties.to.description, /^send: for work that is a position's job, "role:<pos-N/);
+  assert.doesNotMatch(write.description, /name the one bot you need/);
+  assert.match(write.description, /goes to the position, never the bot that holds it/);
 });

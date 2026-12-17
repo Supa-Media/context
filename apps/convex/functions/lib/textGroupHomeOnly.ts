@@ -29,7 +29,7 @@ import { READS_AS_CHAT_NAME } from "./nodes/chatFolders";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
 import { personalWorkspaceOf } from "../textLinks";
-import { askerReach, liveReach, reachOf } from "./textGroupReach";
+import { askerReach, liveReach, reachOf, type RoomPerson, type RoomRole } from "./textGroupReach";
 import { reachBlockers, type Blocker } from "./textGroupBlockers";
 import { speaksUpOf } from "./texChatRules";
 import { peopleHashes, unlockedSlugs } from "./groupHoldPeople";
@@ -300,6 +300,11 @@ export interface HomeOnlyRow {
   chatHome?: string;
   homeOnly?: true;
   askerOwn?: true;
+  /** Rule A only (`CONTEXT_GROUP_RULE_A`): each person in the chat as they stand in this workspace now (`RoomPerson`). */
+  people?: RoomPerson[];
+  /** Rule A only, a shared workspace: each person's display name and role, and the asker's role (Tex's RIGHT NOW line). */
+  roomRoles?: RoomRole[];
+  askerRole?: "member" | "editor" | "owner";
 }
 
 /**
@@ -328,8 +333,16 @@ export async function homeOnlyRows(ctx: QueryCtx, grant: Doc<"oauthGrants">, wor
   ];
   // An asker's own grant also reads their own personal workspace (`lib/textGroupReach.ts` `askerOwnPersonal`).
   const askerGrant = grant.texGroup?.reachFor === "asker" && grant.texGroup.taggerId === grant.userId;
-  for (const reach of await liveReach(ctx, grant.texGroup?.reach, grant.texGroup?.reachPeople, grant.userId, grant.texGroup?.reachGuests ?? [], Date.now(), askerGrant)) {
-    rows.push({ workspaceId: reach.workspace._id, slug: reach.workspace.slug, role: reach.role, kind: reach.workspace.kind, ...(reach.askerOwn === true ? { askerOwn: true as const } : {}) });
+  // Rule A judges by the whole chat as its row last worked it out, never by the asker alone (`ChatRoom`).
+  const chat = await ctx.db.get(groupId);
+  const room = chat === null ? undefined : { people: chat.reachPeople ?? [], guests: chat.reachGuests ?? [] };
+  for (const reach of await liveReach(ctx, grant.texGroup?.reach, grant.texGroup?.reachPeople, grant.userId, grant.texGroup?.reachGuests ?? [], Date.now(), askerGrant, room)) {
+    const roomFields = {
+      ...(reach.people !== undefined ? { people: reach.people } : {}),
+      ...(reach.roomRoles !== undefined ? { roomRoles: reach.roomRoles } : {}),
+      ...(reach.askerRole !== undefined ? { askerRole: reach.askerRole } : {}),
+    };
+    rows.push({ workspaceId: reach.workspace._id, slug: reach.workspace.slug, role: reach.role, kind: reach.workspace.kind, ...(reach.askerOwn === true ? { askerOwn: true as const } : {}), ...roomFields });
   }
   return rows;
 }

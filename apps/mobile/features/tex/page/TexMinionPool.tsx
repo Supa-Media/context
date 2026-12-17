@@ -169,7 +169,7 @@ function FreeCard({ place, slots }: { place: SlotPlace; slots: Slot[] }) {
     <View style={styles.free} testID={`tex-pool-free-${place.key}`}>
       <Figure mood="rest" size={52} />
       <View style={styles.freeText}>
-        <T size={11} weight="600" tone="muted" upper>
+        <T size={11} weight="600" tone="muted">
           {freeRange(first, last)}
         </T>
         <T size={15} weight="600" tone="muted">

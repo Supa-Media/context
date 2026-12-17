@@ -1,0 +1,50 @@
+{
+  "id": "supa234-wrong-thread",
+  "project": "SUPA-234 position messaging",
+  "about": "Replay of the SUPA-225 wrong-thread incident with invented positions and bots. A bot answered an ask by opening a new thread in a second note, so the original ask kept waiting. With position mail, both directions of a pair share one conversation, a reply with no reference settles nothing and offers the authorized candidates, and only a reply by reference settles exactly the addressed ask. Also covers slug aliases, numeric path order, a person-held position answered by its Executive assistant (mail power), a vacancy routed to the manager, a holder change and a legacy thread answered in its original note.",
+  "clients": ["managed-runner", "webhook"],
+  "seed": {
+    "actors": { "Lee": { "kind": "human" }, "Beacon": { "kind": "bot" }, "Atlas": { "kind": "bot" }, "Quill": { "kind": "bot" }, "Wren": { "kind": "bot" }, "Rook": { "kind": "bot" }, "Sam": { "kind": "human" } },
+    "positions": [
+      { "id": "pos-1", "title": "Ops lead", "aliases": ["ops-lead"], "holder": "Beacon", "manager": "pos-7" },
+      { "id": "pos-2", "title": "CTO", "aliases": ["cto"], "holder": "Atlas", "manager": "pos-7" },
+      { "id": "pos-3", "title": "Product lead", "aliases": ["product-lead"], "holder": "Sam", "manager": "pos-7" },
+      { "id": "pos-5", "title": "QA lead", "aliases": ["qa-lead"], "holder": null, "manager": "pos-2" },
+      { "id": "pos-7", "title": "Company lead", "aliases": ["company-lead"], "holder": "Lee", "manager": null },
+      { "id": "pos-9", "title": "Executive assistant", "aliases": [], "holder": "Quill", "manager": "pos-7" },
+      { "id": "pos-10", "title": "Design lead", "aliases": ["design-lead"], "holder": "Wren", "manager": "pos-7" }
+    ],
+    "powers": [{ "assistant": "pos-9", "person": "Lee", "powers": ["mail", "obligations"], "limit": ["pos-7"] }],
+    "legacy": [{ "note": "bots/team/beacon/mail/atlas.md", "thread": "t_legacy", "topic": "Old staging ask", "owedBy": "pos-2", "from": "pos-1", "ref": "legacy-1" }]
+  },
+  "steps": [
+    { "op": "send", "note": "the original ask, addressed by slug alias", "actor": "Beacon", "as": "pos-1", "to": "role:cto", "ask": true, "topic": "Pilot the revised inbox?", "text": "Can we pilot it?", "key": "k1",
+      "expect": { "ok": true, "conversation": "inbox/mail/direct/pos-1--pos-2.md", "owedBy": "pos-2", "wakes": ["Atlas"] }, "capture": { "askRef": "ref" } },
+    { "op": "send", "note": "an unrelated ask on the same pair", "actor": "Beacon", "as": "pos-1", "to": "role:pos-2", "ask": true, "topic": "Review wording", "text": "Can you review the wording?", "key": "k2",
+      "expect": { "ok": true, "conversation": "inbox/mail/direct/pos-1--pos-2.md" }, "capture": { "otherRef": "ref" } },
+    { "op": "reply", "note": "the SUPA-225 mistake: answering with a new topic and no reference", "actor": "Atlas", "as": "pos-2", "to": "role:ops-lead", "topic": "Pilot the revised inbox?", "text": "Yes, pilot it.", "key": "k3",
+      "expect": { "ok": true, "conversation": "inbox/mail/direct/pos-1--pos-2.md", "settled": [], "candidates": ["Old staging ask", "Pilot the revised inbox?", "Review wording"] } },
+    { "op": "inbox", "note": "nothing was settled by subject", "actor": "Atlas", "as": "pos-2", "expect": { "ok": true, "count": 3 } },
+    { "op": "reply", "note": "the reply by reference", "actor": "Atlas", "as": "pos-2", "ref": "$askRef", "text": "Yes, pilot it.", "key": "k4",
+      "expect": { "ok": true, "note": "inbox/mail/direct/pos-1--pos-2.md", "settled": ["Pilot the revised inbox?"], "signer": "Atlas for pos-2" }, "capture": { "receipt": "receipt" } },
+    { "op": "reply", "note": "a retry returns the same receipt", "actor": "Atlas", "as": "pos-2", "ref": "$askRef", "text": "Yes, pilot it.", "key": "k4", "expect": { "ok": true, "receipt": "$receipt" } },
+    { "op": "inbox", "note": "only the addressed ask cleared", "actor": "Atlas", "as": "pos-2", "expect": { "count": 2, "topics": ["Old staging ask", "Review wording"] } },
+    { "op": "reply", "note": "a made-up reference", "actor": "Atlas", "as": "pos-2", "ref": "r_999", "text": "x", "expect": { "ok": false, "error": "stale" }, "absent": ["Review wording", "Old staging ask"] },
+    { "op": "reply", "note": "another position cannot use a reference it does not own", "actor": "Wren", "as": "pos-10", "ref": "$otherRef", "text": "x", "expect": { "ok": false, "error": "stale" }, "absent": ["Review wording", "pos-2"] },
+    { "op": "send", "note": "path order is numeric, not textual", "actor": "Wren", "as": "pos-10", "to": "role:cto", "topic": "Hello", "text": "Hi", "expect": { "ok": true, "conversation": "inbox/mail/direct/pos-2--pos-10.md" } },
+    { "op": "send", "note": "a person-held position wakes the assistant holding the mail power", "actor": "Beacon", "as": "pos-1", "to": "role:company-lead", "ask": true, "topic": "Budget sign-off", "text": "Can I spend?",
+      "expect": { "ok": true, "owedBy": "pos-7", "wakes": ["Quill"] }, "capture": { "budgetRef": "ref" } },
+    { "op": "reply", "note": "the assistant answers for the person, under the power", "actor": "Quill", "as": "pos-7", "ref": "$budgetRef", "text": "Approved within plan.", "expect": { "ok": true, "signer": "Quill for Lee, under mail" } },
+    { "op": "reply", "note": "a power limited to one position reaches no other", "actor": "Quill", "as": "pos-2", "ref": "$otherRef", "text": "x", "expect": { "ok": false, "error": "access" } },
+    { "op": "send", "note": "a person with no mail assistant: the manager's assistant is woken, the ask stays the person's", "actor": "Beacon", "as": "pos-1", "to": "role:product-lead", "ask": true, "topic": "Roadmap slot", "text": "Can we take a slot?",
+      "expect": { "ok": true, "owedBy": "pos-3", "wakes": ["Quill"] } },
+    { "op": "inbox", "actor": "Sam", "as": "pos-3", "expect": { "ok": true, "count": 1, "topics": ["Roadmap slot"] } },
+    { "op": "send", "note": "a vacant position's ask goes to its manager position", "actor": "Atlas", "as": "pos-2", "to": "role:qa-lead", "ask": true, "topic": "Test plan", "text": "Who tests this?", "expect": { "ok": true, "owedBy": "pos-2", "wakes": ["Atlas"] } },
+    { "op": "reassign", "note": "the CTO changes hands", "position": "pos-2", "holder": "Rook", "expect": { "ok": true } },
+    { "op": "reply", "note": "the former holder loses access at once", "actor": "Atlas", "as": "pos-2", "ref": "$otherRef", "text": "x", "expect": { "ok": false, "error": "access" } },
+    { "op": "inbox", "note": "the new holder sees the open work, the vacancy's included", "actor": "Rook", "as": "pos-2", "expect": { "ok": true, "count": 3, "topics": ["Old staging ask", "Review wording", "Test plan"] } },
+    { "op": "reply", "note": "the new holder answers the open ask", "actor": "Rook", "as": "pos-2", "ref": "$otherRef", "text": "Looks good.", "expect": { "ok": true, "settled": ["Review wording"], "signer": "Rook for pos-2" } },
+    { "op": "reply", "note": "a legacy thread is answered in its original note", "actor": "Rook", "as": "pos-2", "ref": "legacy-1", "text": "Done.", "expect": { "ok": true, "note": "bots/team/beacon/mail/atlas.md", "thread": "t_legacy" } },
+    { "op": "inbox", "actor": "Rook", "as": "pos-2", "expect": { "count": 1, "topics": ["Test plan"] } }
+  ]
+}

@@ -14,14 +14,20 @@
 
 import { parseCsvRecords } from "@context/shared/src/sheetCsv.cjs";
 
+import { isHistoricalBrief, normalizeLifecycleState, skippedLifecycleReason, splitLifecycleApprovers, type LifecycleCellState } from "@context/shared/src/lifecycleCells.cjs";
+
 export type StepType = "blocking" | "verification";
-export type StepState = "waiting" | "active" | "done" | "skipped" | "blocked" | "parked";
+export type StepState = LifecycleCellState;
 
 export interface LifecycleStep {
   readonly id: string;
   readonly step: string;
   readonly type: StepType;
   readonly owner: string;
+  readonly builder?: string;
+  readonly waitingOn?: string;
+  readonly fyi?: readonly string[];
+  readonly selfReview?: readonly string[];
   readonly approvers: readonly string[];
   readonly template: string;
   readonly doneWhen: string;
@@ -66,8 +72,6 @@ export function lifecycleCandidates(projectPath: string, kind: "folder" | "note"
   return [own, ...above];
 }
 
-const STATES: ReadonlySet<string> = new Set(["waiting", "active", "done", "skipped", "blocked", "parked"]);
-
 /** The steps a lifecycle.csv holds, in its row order; rows with no id or step are left out. */
 export function parseLifecycle(text: string): LifecycleStep[] {
   const { records } = parseCsvRecords(text);
@@ -77,12 +81,13 @@ export function parseLifecycle(text: string): LifecycleStep[] {
     const at = head.indexOf(name);
     return at < 0 ? "" : (cells[at] ?? "").trim();
   };
-  return records.slice(1).flatMap(({ cells }) => {
+  const steps = records.slice(1).flatMap(({ cells }): LifecycleStep[] => {
     const id = col(cells, "id");
     const step = col(cells, "step");
     if (id === "" || step === "") return [];
-    const state = col(cells, "state").toLowerCase();
-    const approvers = names(col(cells, "approvers"));
+    const stateCell = col(cells, "state");
+    const state = normalizeLifecycleState(stateCell);
+    const { approvers, fyi, selfReview } = splitLifecycleApprovers(col(cells, "approvers"), col(cells, "fyi"));
     const link = col(cells, "link");
     const listed = names(col(cells, "approved"));
     return [
@@ -91,45 +96,59 @@ export function parseLifecycle(text: string): LifecycleStep[] {
         step,
         type: col(cells, "type").toLowerCase() === "verification" ? "verification" : "blocking",
         owner: col(cells, "owner"),
+        builder: col(cells, "builder"),
+        waitingOn: col(cells, "waiting_on"),
         approvers,
+        fyi,
+        selfReview,
         template: col(cells, "template"),
         doneWhen: col(cells, "done when"),
         prompt: col(cells, "prompt"),
-        state: (STATES.has(state) ? state : "waiting") as StepState,
+        state,
         by: col(cells, "by"),
         at: col(cells, "at"),
         link,
-        note: col(cells, "note"),
+        note: col(cells, "note") || skippedLifecycleReason(stateCell),
         due: col(cells, "due"),
-        approved: approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(who)}\\s+approved`, "i").test(link)),
+        approved: state === "historical" ? [] : approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(who)}\\s+approved`, "i").test(link)),
       },
     ];
   });
+  return steps.map((step) => step.state !== "historical" || isHistoricalBrief(step, steps)
+    ? step
+    : { ...step, state: "waiting" });
 }
 
-const closed = (step: LifecycleStep) => step.state === "done" || step.state === "skipped";
+export const projectPause = (status: string): "parked" | "deferred" | null => {
+  const value = status.trim().toLowerCase();
+  return value === "parked" || value === "deferred" ? value : null;
+};
+
+export const repairOwner = (step: LifecycleStep): string => step.builder?.trim() || step.owner;
+
+export const isClosedStep = (step: LifecycleStep): boolean => step.state === "done" || step.state === "skipped" || step.state === "historical";
 
 /**
  * The steps open now: the first step not done, and, when it is a verification step, the verification
- * steps right after it (they run side by side). Empty once every step is done or skipped. A parked step
+ * steps right after it (they run side by side). Empty once every step is closed. A parked step
  * (on hold on purpose, Steve Jobs, t_hjjd, 2026-12-09) holds the steps after it: a run stops at one.
  */
 export function currentSteps(steps: readonly LifecycleStep[]): LifecycleStep[] {
-  const first = steps.findIndex((step) => !closed(step));
+  const first = steps.findIndex((step) => !isClosedStep(step));
   if (first < 0) return [];
   const head = steps[first]!;
   if (head.type !== "verification" || head.state === "parked") return [head];
   const run: LifecycleStep[] = [];
   for (const step of steps.slice(first)) {
     if (step.type !== "verification" || (step.state === "parked" && run.length > 0)) break;
-    if (!closed(step)) run.push(step);
+    if (!isClosedStep(step)) run.push(step);
   }
   return run;
 }
 
-/** Steps done or skipped, out of all of them: the percent a lifecycle gives a project. */
+/** Closed steps out of all steps: the percent a lifecycle gives a project. */
 export function stepsDone(steps: readonly LifecycleStep[]): { done: number; total: number } {
-  return { done: steps.filter(closed).length, total: steps.length };
+  return { done: steps.filter(isClosedStep).length, total: steps.length };
 }
 
 /** Who has approved the step so far. */
@@ -139,7 +158,17 @@ export function approvedBy(step: LifecycleStep): readonly string[] {
 
 /** The approvers still to approve the step. */
 export function waitingOn(step: LifecycleStep): string[] {
-  return step.approvers.filter((who) => !step.approved.includes(who));
+  return canApprove(step) && externalHold(step) === "" ? step.approvers.filter((who) => !step.approved.includes(who)) : [];
+}
+
+export function canApprove(step: LifecycleStep): boolean {
+  return !isClosedStep(step) && step.state !== "blocked" && step.state !== "parked" && step.state !== "failed";
+}
+
+export function externalHold(step: LifecycleStep): string {
+  const hold = step.waitingOn ?? "";
+  const owner = step.state === "failed" ? repairOwner(step) : step.owner;
+  return names(owner).some((name) => sameName(name, hold)) ? "" : hold;
 }
 
 /** "Seyi", "@seyi" and "seyi" are one name: an approver is matched to the viewer by name or handle. */
@@ -167,15 +196,23 @@ export function blockingLine(steps: readonly LifecycleStep[]): { kind: "blocked"
   const open = currentSteps(steps);
   if (open.length === 0) return null;
   const head = open[0]!;
-  if (head.state === "blocked") {
-    const why = reasonOf(head);
-    return { kind: "blocked", words: `Blocked at ${lower(head.step)}${why === "" ? "" : `: ${why}`}` };
+  const stopped = open.filter((step) => step.state === "blocked" || step.state === "failed");
+  if (stopped.length > 0) {
+    return { kind: "blocked", words: stopped.map((step) => {
+      const why = reasonOf(step);
+      const hold = externalHold(step);
+      return step.state === "failed"
+        ? `${trackLabel(step).words}${why === "" ? "" : ` · ${why}`}`
+        : `Blocked at ${lower(step.step)}${why === "" ? "" : `: ${why}`}${hold === "" ? "" : ` · waiting on ${hold}`}`;
+    }).join(" + ") };
   }
   // Parked on purpose: nothing is owed, so it reads as a paused word (amber), with why.
   if (head.state === "parked") {
     const why = reasonOf(head);
     return { kind: "waiting", words: `Parked at ${lower(head.step)}${why === "" ? "" : `: ${why}`}` };
   }
+  const held = open.filter((step) => externalHold(step) !== "");
+  if (held.length > 0) return { kind: "waiting", words: `Waiting on ${held.map((step) => `${externalHold(step)} for ${approvesWhat(step.step)}`).join(" and ")}` };
   // Every open step still owed an approval: side-by-side steps each name their own approvers.
   const owed = open.filter((step) => step.state !== "blocked" && waitingOn(step).length > 0);
   if (owed.length > 0) return { kind: "waiting", words: `Waiting on ${owed.map((step) => `${joinNames(waitingOn(step))} to approve ${approvesWhat(step.step)}`).join(" and ")}` };
@@ -216,7 +253,7 @@ function newYorkOffsetMs(ms: number): number {
  * date.
  */
 export function dueWords(step: LifecycleStep, now: number): { words: string; overdue: boolean } | null {
-  if (step.state === "done" || step.state === "skipped" || step.state === "parked" || step.due === "") return null;
+  if (isClosedStep(step) || step.state === "parked" || step.due === "") return null;
   const at = dueMs(step.due);
   if (at === null) return { words: `due ${step.due}`, overdue: false };
   if (now > at) return { words: "overdue", overdue: true };
@@ -232,6 +269,11 @@ export function dueWords(step: LifecycleStep, now: number): { words: string; ove
  * "Code complete: blocked, no quote" (red), "UX review" (green, moving).
  */
 export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blocked"; words: string } {
+  if (step.state === "failed") {
+    const builder = repairOwner(step);
+    const hold = externalHold(step);
+    return { tone: "blocked", words: `${step.step} failed${builder === "" ? "" : ` · back with ${builder}`}${hold === "" ? "" : ` · waiting on ${hold}`}` };
+  }
   if (step.state === "blocked") {
     const why = reasonOf(step);
     return { tone: "blocked", words: `${step.step}: blocked${why === "" ? "" : `, ${why}`}` };
@@ -240,6 +282,8 @@ export function trackLabel(step: LifecycleStep): { tone: "ok" | "waiting" | "blo
     const why = reasonOf(step);
     return { tone: "waiting", words: `${step.step}: parked${why === "" ? "" : `, ${why}`}` };
   }
+  const hold = externalHold(step);
+  if (hold !== "") return { tone: "waiting", words: `${step.step}: waiting on ${hold}` };
   const owed = waitingOn(step);
   if (owed.length > 0) return { tone: "waiting", words: `${step.step}: waiting on ${joinNames(owed)}` };
   if (step.owner === "") return { tone: "waiting", words: `${step.step}: no owner` };
@@ -264,6 +308,7 @@ export function rowStep(steps: readonly LifecycleStep[]): { kind: "blocked" | "w
   if (open.length === 0 || line === null) return null;
   // A parked step asks nobody: it says so, with why, and no approval count.
   if (open[0]!.state === "parked") return { kind: line.kind, words: trackLabel(open[0]!).words };
+  if (open.some((step) => step.state === "failed" || externalHold(step) !== "")) return { kind: line.kind, words: line.words };
   const asked = open.reduce((sum, step) => sum + step.approvers.length, 0);
   const yes = open.reduce((sum, step) => sum + step.approved.length, 0);
   const words = open.map((step) => step.step).join(" + ") + (asked === 0 ? "" : ` · ${yes} of ${asked} approvals`);
@@ -273,6 +318,7 @@ export function rowStep(steps: readonly LifecycleStep[]): { kind: "blocked" | "w
 /** The words of a step's line in the Status section. */
 export function stepLine(step: LifecycleStep): string {
   if (step.state === "done") return step.by === "" ? `${step.step} · done` : `${step.step} · ${step.by}`;
+  if (step.state === "historical") return `${step.step} · historical exception`;
   if (step.state === "skipped") return `${step.step} · skipped`;
   return step.step;
 }
@@ -295,9 +341,9 @@ export function approveStep(text: string, stepId: string, approver: string, at: 
   const sheet = sheetOf(text, ["approved"]);
   if (sheet === null) return null;
   const step = sheet.open(stepId);
-  if (step === null || step.state === "blocked" || step.state === "parked") return null;
-  const name = step.approvers.find((each) => sameName(each, approver));
-  if (name === undefined || step.approved.includes(name)) return null;
+  if (step === null) return null;
+  const name = waitingOn(step).find((each) => sameName(each, approver));
+  if (name === undefined) return null;
   const approved = [...step.approved, name];
   sheet.set(stepId, "approved", approved.join("; "));
   if (approved.length === step.approvers.length) {
@@ -319,7 +365,7 @@ export function skipStep(text: string, stepId: string, by: string, reason: strin
   const sheet = sheetOf(text, ["by", "at", "note"]);
   if (sheet === null || why === "") return null;
   const step = sheet.open(stepId);
-  if (step === null || step.state === "blocked" || step.state === "parked") return null;
+  if (step === null || !canApprove(step)) return null;
   sheet.set(stepId, "state", "skipped");
   sheet.set(stepId, "by", by);
   sheet.set(stepId, "at", at);
@@ -338,7 +384,7 @@ export function blockStep(text: string, stepId: string, reason: string): string 
   const sheet = sheetOf(text, ["note"]);
   if (sheet === null || why === "") return null;
   const step = sheet.open(stepId);
-  if (step === null || step.state === "blocked" || step.state === "parked") return null;
+  if (step === null || !canApprove(step)) return null;
   sheet.set(stepId, "state", "blocked");
   sheet.set(stepId, "note", why);
   return sheet.text();
@@ -366,7 +412,7 @@ export function startLifecycle(template: string): string | null {
   if (sheet === null || sheet.steps().length === 0) return null;
   for (const step of sheet.steps()) {
     sheet.set(step.id, "state", "waiting");
-    for (const column of ["by", "at", "link", "approved", "note"]) sheet.set(step.id, column, "");
+    for (const column of ["by", "at", "link", "approved", "note", "waiting_on"]) sheet.set(step.id, column, "");
   }
   sheet.openNext();
   return sheet.text();
@@ -443,7 +489,7 @@ export function noInboxLines(steps: readonly LifecycleStep[], unknown: readonly 
     // A parked step asks nobody, so nobody it names is missed.
     if (step.state === "parked") continue;
     for (const each of unknown) {
-      if (each.step !== step.id) continue;
+      if (each.step !== step.id || (step.state === "failed" && !sameName(each.name, repairOwner(step)) && !sameName(each.name, externalHold(step)))) continue;
       const words = `Step waits on ${each.name}, who has no inbox`;
       if (!lines.includes(words)) lines.push(words);
     }

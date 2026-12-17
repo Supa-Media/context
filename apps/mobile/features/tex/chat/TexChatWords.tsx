@@ -196,7 +196,7 @@ const makeStyles = (colors: Colors) =>
     // The approved mock's sizes: 14 on a 20 line, not the page's own body scale.
     body: { fontSize: texChatType.bubble, lineHeight: 20, fontWeight: "400" },
     heading: { fontWeight: "600" },
-    inkMine: { color: colors.ink },
+    inkMine: { color: colors.text },
     inkTheirs: { color: colors.text },
     muted: { color: colors.muted },
     strong: { fontWeight: "600" },

@@ -4,8 +4,10 @@
  * the same `runAct`, so the two cannot drift.
  *
  * - `{op: "status", bot}`: today's spend, limit raise, runs, and whether a key or Claude sign-in is saved.
+ * - `{op: "wake", bot}`: dispatch immediately for an unbound owner connection when status advertises manual.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
  * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
+ * - Codex: add harness codex on both login ops. The user enters the device code on OpenAI. Finish with loginId only.
  * - `{op: "login-start", bot}`: starts `claude setup-token`; answers the sign-in link to hand the person.
  * - `{op: "login-finish", bot, loginId, code}`: the code Claude showed the person; the token is sealed in the vault.
  * - `{op: "key", bot}`: answers a link to the bot's own page, where the person pastes the API key in its Keys row.
@@ -34,7 +36,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, with loginId and code for login-finish, environment for the secret ops and host for secret-remove.';
+  'bot_run takes { op: "status" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret ops and host for secret-remove.';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -47,12 +49,12 @@ export async function toolBotRun(store, raw, session) {
   if (raw.op === "key") return await keyLink(store, raw, session);
   if (raw.op === "secret-link") return await keyLink(store, raw, session, { environment: raw.environment });
   // A network secret is saved in the app alone; the door lists and removes them.
-  if (raw.op === "secret") return toolError(`invalid: ${SHAPE}`);
+  if (raw.op === "device-check" || raw.op === "secret" || raw.op === "urgent") return toolError(`invalid: ${SHAPE}`);
   const ask = askOfBody(raw);
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
   if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
-  return toolText(JSON.stringify(answerOf(ask.op, body)));
+  return toolText(JSON.stringify(ask.harness === "codex" || ask.harness === "antigravity" || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
 }
 
 /** What the agent is told beside each answer, so it does the next step with the person. */

@@ -30,7 +30,7 @@
 import { botKind, botLabel, reachKind, type ReachKind } from "@context/shared/src/areaBots.cjs";
 import { botShortName } from "@context/shared/src/areaRoutines.cjs";
 import { botCardShape, botCardsOf, findBotCard, type BotCard } from "@context/shared/src/botFolders.cjs";
-import { botRuntime, checkMinutes, isPaused, type BotRuntime } from "@context/shared/src/botPresence.cjs";
+import { botRuntime, checkMinutes, isPaused, managedBatchOf, type BotRuntime } from "@context/shared/src/botPresence.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { ABOUT_NOTE, baseName } from "../../paths";
 import { entriesIn, type ItemEntry } from "../model";
@@ -172,6 +172,11 @@ export interface Card {
   readonly checksEvery?: number;
   readonly backup?: string;
   readonly paused?: boolean;
+  /**
+   * A Context managed bot's mail batch window in minutes (`runs_on: cloudflare`, `batch_minutes:`), left out for a bot
+   * that runs itself. Such a bot has no check-in cadence: it reads offline only when it missed a run (Dev, 2026-12-13).
+   */
+  readonly managedBatch?: number;
 }
 
 const inside = (folder: string) => (folder === "" ? "" : `${folder}/`);
@@ -430,10 +435,13 @@ export function peopleFolder(root: string): string {
   return `${inside(root)}${PEOPLE_FOLDER}`;
 }
 
-/** Where bots live: `bots/` beside the Areas folder (`bots` itself when the Areas folder is at the top). */
-export function botsFolder(root: string): string {
-  const cut = root.lastIndexOf("/");
-  return cut < 0 ? BOTS_FOLDER : `${root.slice(0, cut)}/${BOTS_FOLDER}`;
+/**
+ * Where bots live: `bots/` at the top of the workspace, wherever the Areas folder is, as the gateway reads them
+ * (`botsHome` in `@context/shared/src/areaRoutines.cjs`). A sibling rule sent the bots page to `organization/bots` once
+ * Areas moved under `organization/` (Dev2, 2026-12-16), and the bots page and every bot's folder stopped drawing.
+ */
+export function botsFolder(_root: string): string {
+  return BOTS_FOLDER;
 }
 
 /** Where bots lived first, inside the Areas folder: `<areas>/bots`. Still read, and a card there is changed there. */
@@ -537,6 +545,7 @@ export function cardOf(holder: string, kind: Card["kind"], root: string, notes: 
     checksEvery: checkMinutes(props),
     backup: text(props.backup),
     paused: isPaused(props),
+    ...(managedBatchOf(props) === null ? {} : { managedBatch: managedBatchOf(props) as number }),
     creates: note === null,
     path,
   };

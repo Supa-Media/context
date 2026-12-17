@@ -103,6 +103,19 @@ test("an unbound login that says `as` a bot of its own person's signs as that bo
   assert.match(theirs.hint, /bind_bot/);
 });
 
+test("a tool call's store, which cannot list the tree, still finds its own person's card by name", async () => {
+  // A tool call's store has no `treeEntries` (only orient's does), so the card is read at the path its name gives.
+  const cards = { "bots/wren/claude-project/about.md": { kind: "agent", holder: "Claude Project", belongs_to: "@wren" } };
+  const store = storeOf([]);
+  store.treeFacts = async ({ ask, paths }) =>
+    ask === "jobs"
+      ? { served: true, jobs: { areas: "areas" }, roots: ["areas", "bots"] }
+      : { served: true, props: paths.filter((path) => cards[path]).map((path) => ({ path, props: JSON.stringify({ properties: cards[path] }) })) };
+  assert.equal(typeof store.treeEntries, "undefined");
+  assert.equal((await commentSigner(store, "projects/x/brief.md", { action: "reply", as: "claude-project" })).author, "Claude Project");
+  assert.equal((await commentSigner(store, "projects/x/brief.md", { action: "reply", as: "Claude Project" })).author, "Claude Project");
+});
+
 // Seyi, 2026-12-05: a helper shows as its bot's own name, "Grok Bot", never "Claude via Grok Bot" or the app.
 // Sabotage: `helperSigner` returning `client` fails this.
 test("a helper signs as its bot, by the bot's short name", async () => {

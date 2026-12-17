@@ -301,15 +301,21 @@ describe("The bots folder", () => {
     const MUSE: FolderListing = { path: "bots/muse", folderDefault: "team", entries: [entry("file", "bots/muse/about.md")], truncated: false, manifestUsable: true };
     await mount(host(writes, { notes, bodies: BODIES, files: [] }), MUSE);
     await settle();
-    await press(one("bot-panel-tab-setup"));
-    // A card that names no webhook checks in; it never has, so its setup steps are drawn.
-    expect(one("bot-setup-way-check").getAttribute("aria-checked")).toBe("true");
+    // A card that names no webhook checks in; it never has, so its status line offers the steps, and Show it opens them.
+    expect(all("bot-setup-steps")).toHaveLength(0);
+    await press(one("bot-panel-show-steps"));
     expect(all("bot-setup-steps")).toHaveLength(1);
-    expect(all("area-panel-hook-by-hand")).toHaveLength(0);
+    expect(strip(one("bot-setup-reach").textContent)).toBe("Reached byChecks in every 15 min");
+    await press(one("bot-setup-reach"));
+    expect(one("bot-setup-way-check").getAttribute("aria-checked")).toBe("true");
+    expect(all("bot-setup-hook")).toHaveLength(0);
     await press(one("bot-setup-way-webhook").firstElementChild as HTMLElement);
     await settle();
     expect(writes.some(([path, key, value]) => path === "bots/muse/about.md" && key === "reach" && value === "webhook")).toBe(true);
     expect(one("bot-setup-way-webhook").getAttribute("aria-checked")).toBe("true");
+    // Its Webhook row opens to set one up by hand.
+    expect(strip(one("bot-setup-hook").textContent)).toBe("WebhookNone");
+    await press(one("bot-setup-hook"));
     expect(all("area-panel-hook-by-hand")).toHaveLength(1);
   });
 
@@ -318,8 +324,14 @@ describe("The bots folder", () => {
     await mount(host([], { notes: NOTES, bodies: BODIES, files: [] }), GROK);
     await settle();
     await press(one("bot-panel-tab-setup"));
+    // A saved webhook is how it is reached: no Reached by row, no way to pick.
+    expect(all("bot-setup-reach")).toHaveLength(0);
     expect(all("bot-setup-way-check")).toHaveLength(0);
-    expect(strip(one("area-panel-hook-saved").textContent)).toBe("Webhook at bot.example.com");
+    // One row names its host; opened, its actions, without saying the host twice.
+    expect(strip(one("bot-setup-hook").textContent)).toBe("Webhookbot.example.com");
+    await press(one("bot-setup-hook"));
+    expect(all("area-panel-hook-test")).toHaveLength(1);
+    expect(all("area-panel-hook-saved")).toHaveLength(0);
   });
 
   test("a bot answers when a line under its own name follows Context's setup check, read from that mail", () => {

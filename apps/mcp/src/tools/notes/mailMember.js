@@ -13,9 +13,13 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
+import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
+import { namesIn } from "../../workspaceStore/ownedProjects.js";
 import { factProps } from "../../tree/facts.js";
 import { botCardOf } from "./botBind.js";
 import { seatOfPerson } from "./personSeat.js";
+import { botPairNames } from "../../mail/botPairs.js";
+import { groupMembers, groupMembersOf, isGroupNote } from "../../mail/botGroups.js";
 
 const { mailName } = mail;
 const { holderOfArea } = mailRoles;
@@ -45,8 +49,35 @@ async function holderOf(store, area) {
   return card && !card.ambiguous ? (card.mail ?? mailName(holder)) : null;
 }
 
+/** The mail names of the bots with a card that a project's `owner:` names. */
+async function projectOwnerBots(store, folder) {
+  const about = `${folder}/about.md`;
+  const properties = (await factProps(store, [about]).catch(() => null))?.get(about)?.props?.properties ?? null;
+  const out = [];
+  for (const name of namesIn(properties?.owner)) {
+    if (name.startsWith("@") || /^role\s*:/i.test(name) || name.toLowerCase() === "tex") continue;
+    const card = await botCardOf(store, name).catch(() => null);
+    if (card && !card.ambiguous && typeof card.mail === "string") out.push(card.mail);
+  }
+  return out;
+}
+
+/** The members a group note's front matter names (`mail/botGroups.js`), sorted; [] when it names none. */
+export async function groupMembersAt(store, path) {
+  const properties = (await factProps(store, [path]).catch(() => null))?.get(path)?.props?.properties ?? null;
+  const members = properties?.members;
+  return (Array.isArray(members) ? groupMembers(members.map(String)) : typeof members === "string" ? groupMembers(members.split(",").map((each) => each.trim())) : null) ?? [];
+}
+
 /** Whether `path` is `to`'s own inbox: its bot folder's mail, or the mail of an area it holds. */
-export async function isOwnInbox(store, path, to) {
+export async function isOwnInbox(store, path, to, { text = null } = {}) {
+  // A note between two bots is each one's own (`mail/botPairs.js`).
+  if (typeof to === "string" && botPairNames(path)?.includes(to)) return true;
+  // A group note is each member's own (`mail/botGroups.js`): its members are in its front matter.
+  if (isGroupNote(path)) return typeof to === "string" && (typeof text === "string" ? groupMembersOf(text) : await groupMembersAt(store, path)).includes(to);
+  // A project's own `mail.md` is the inbox of the bots its `owner:` names (`mailProject.js`).
+  const project = projectMail.projectOfMailNote(path);
+  if (project !== null && typeof to === "string" && to !== "") return (await projectOwnerBots(store, project)).includes(to);
   const folder = mailFolderOf(path);
   if (folder === null || typeof to !== "string" || to === "") return false;
   if (botOfFolder(folder) === to) return true;

@@ -10,13 +10,14 @@
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botCommentItems } from "./serveComments.js";
+import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 
 const { mailJoinName } = areaBots;
 
 /**
  * @param {any} store the workspace object's store, with `areaRoutines.inbox`
- * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown}} fields
+ * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean}} fields
  * @param {(path: string) => boolean} sees this reader's clearance
  */
 export async function serveBotCheck(store, fields, sees, { now = Date.now, wait } = {}) {
@@ -47,9 +48,15 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   } catch {
     // A sweep never fails a check-in.
   }
-  const queued = inbox.check(bot, sees);
+  // The bot records a blocker on one of its asks, named by the work key the gateway resolved (`askBlockers.js`).
+  const block = fields.work === true && fields.block && typeof fields.block === "object" ? fields.block : null;
+  const blocked = block === null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
+  const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];
+  const queued = inbox.check(bot, sees, undefined, fields.work === true);
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   const items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
+  // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
+  if (fields.work === true) holders(store, name, items);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
   const cursor = cursors.cursor(name);
@@ -64,8 +71,24 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   try {
     projects = store.projectStalls?.owned?.(name, sees, now()) ?? [];
   } catch (error) {
+    if (fields.work === true) throw error;
     // A project list never fails a check-in; the failure is a code, never a path.
     console.log(JSON.stringify({ event: "owned_projects_failed", reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
   }
-  return { served: true, previousAt, items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  return { served: true, previousAt, ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+}
+
+/** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
+function holders(store, name, items) {
+  const holder = store.projectStalls?.holder;
+  if (typeof holder !== "function") return;
+  for (const item of items) {
+    if (!item?.lifecycle || typeof item.note !== "string") continue;
+    try {
+      const found = holder(name, item.note);
+      if (found !== null) Object.assign(item, { assignee: found.assignee, holds: found.holds });
+    } catch {
+      // A holder that can't be read leaves the step as it was.
+    }
+  }
 }

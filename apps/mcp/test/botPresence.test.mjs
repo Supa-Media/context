@@ -82,3 +82,25 @@ test("a backup is the same owner's bot, never another person's", () => {
   assert.deepEqual(backupOf(cards, card("quill")), { name: "Nobody Here", refused: "no such bot" });
   assert.equal(backupOf(cards, card("tally")), null);
 });
+
+test("a Context managed bot is offline only when mail waited unread past its batch window and a run, never for a quiet hour", () => {
+  const managed = { runs_on: "cloudflare", harness: "claude-code" };
+  // Steve Jobs on Dec 13: last run 52 min ago, nothing waiting. A loop bot would read offline; a managed one is fine.
+  assert.equal(presenceOf({ props: managed, checkedAt: NOW - 52 * MIN, now: NOW }).state, "online");
+  assert.equal(presenceOf({ props: managed, checkedAt: NOW - 6 * 60 * MIN, now: NOW, unreadSince: null }).state, "online");
+  // Mail unread for less than 15 (batch) + 30 (a run) minutes: still on schedule.
+  assert.equal(presenceOf({ props: managed, checkedAt: NOW - 90 * MIN, now: NOW, unreadSince: NOW - 44 * MIN }).state, "online");
+  // Past it: the run that should have picked it up didn't happen.
+  const late = presenceOf({ props: managed, checkedAt: NOW - 90 * MIN, now: NOW, unreadSince: NOW - 46 * MIN });
+  assert.equal(late.state, "offline");
+  assert.equal(late.overdueSince, NOW - 46 * MIN);
+  assert.equal(late.managed, true);
+  // Its own batch window counts: 5 minutes plus a run.
+  assert.equal(presenceOf({ props: { ...managed, batch_minutes: 5 }, checkedAt: NOW, now: NOW, unreadSince: NOW - 36 * MIN }).state, "offline");
+  // A caller that read the card already may pass the window instead of the props (the app's bot list).
+  assert.equal(presenceOf({ props: null, checkedAt: NOW - 52 * MIN, now: NOW, managedBatch: 15 }).state, "online");
+  assert.equal(presenceOf({ props: null, checkedAt: NOW, now: NOW, managedBatch: 15, unreadSince: NOW - 50 * MIN }).state, "offline");
+  // Paused still wins, and a self-hosted card keeps its check-in cadence.
+  assert.equal(presenceOf({ props: { ...managed, paused: true }, checkedAt: NOW - 600 * MIN, now: NOW, unreadSince: NOW - 600 * MIN }).state, "paused");
+  assert.equal(presenceOf({ props: { runs_on: "self-hosted" }, checkedAt: NOW - 52 * MIN, now: NOW }).state, "offline");
+});

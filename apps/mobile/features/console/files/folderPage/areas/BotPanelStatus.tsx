@@ -39,13 +39,20 @@ export interface BotPanelStatusProps {
   mayChange: boolean;
   /** Its setup prompt, for Copy setup prompt. */
   prompt: string;
-  /** Opens the Setup tab, where the numbered steps and its webhook are. */
+  /** Opens the Setup tab (Poke's key). */
   showSetup: () => void;
+  /** Opens the Setup tab with its numbered steps (Set it up again, Show it); Setup alone where absent. */
+  showSteps?: () => void;
   /** When its saved webhook last took a call, for a short reason; null for none. */
   lastCallAt?: number | null;
+  /**
+   * Its card says Context runs it. A webhook or a check-in is then not how it is reached, so while the runner's answer
+   * is missing the line says so rather than reading the old webhook's health (Dev, 2026-12-13: Urkel).
+   */
+  managedCard?: boolean;
 }
 
-export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null }: BotPanelStatusProps) {
+export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup }: BotPanelStatusProps) {
   const styles = useThemedStyles(makeStyles);
   const [copied, setCopied] = useState<string | null>(null);
   if (asking) {
@@ -79,6 +86,18 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
       </View>
     );
   }
+  if (managedCard) {
+    return (
+      <View style={styles.box} testID="bot-panel-health">
+        <Text variant="tree" style={styles.reason} testID="bot-panel-status">
+          <StatusWords tone="quiet" variant="tree">
+            No answer
+          </StatusWords>
+          {" from the runner. New mail still starts a run."}
+        </Text>
+      </View>
+    );
+  }
   // Its health unknown (no webhook list here): nothing is drawn rather than a guess.
   if (health === undefined) return null;
   const h = health;
@@ -86,8 +105,11 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   if (!unset) {
     return (
       <View style={styles.box} testID="bot-panel-health">
-        <Line health={h} why={shortWhy(h, lastCallAt)} />
-        {h.bad && mayChange ? <TextLink label="Set it up again" onPress={showSetup} testID="bot-panel-fix" /> : null}
+        {/* Its fix sits on the same line, after why (mock v3). */}
+        <View style={styles.inline}>
+          <Line health={h} why={shortWhy(h, lastCallAt)} />
+          {h.bad && mayChange ? <TextLink label="Set it up again" onPress={showSteps} testID="bot-panel-fix" /> : null}
+        </View>
       </View>
     );
   }
@@ -116,7 +138,7 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
       ) : (
         <View style={styles.actions}>
           <Button label={copied ?? "Copy setup prompt"} kind="primary" size="sm" onPress={() => void writeClipboard(prompt).then((ok) => setCopied(ok ? "Copied" : "Couldn't copy"))} testID="bot-panel-copy-prompt" />
-          <TextLink label="Show it" onPress={showSetup} testID="bot-panel-show-steps" />
+          <TextLink label="Show it" onPress={showSteps} testID="bot-panel-show-steps" />
         </View>
       )}
     </View>
@@ -138,7 +160,7 @@ export function shortWhy(health: BotHealth, lastCallAt: number | null): string {
 function Line({ health, why }: { health: BotHealth; why: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text variant="tree" style={styles.reason} testID="bot-panel-status">
+    <Text variant="tree" style={[styles.reason, styles.shrink]} testID="bot-panel-status">
       <HealthWord health={health} strong />
       {` ${why}`}
     </Text>
@@ -149,6 +171,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     box: { gap: space.x2 },
     reason: { color: colors.text2 },
+    shrink: { flexShrink: 1 },
     muted: { color: colors.muted },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x3 },
+    inline: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.x2 },
   });

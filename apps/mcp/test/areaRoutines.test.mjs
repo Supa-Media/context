@@ -351,7 +351,8 @@ test("a send keeps the webhook's reply, and one no webhook took is failed, not s
   let [row] = w.routines.state().routines;
   assert.equal(row.outcome, "sent");
   assert.equal(row.deliveredStatus, 200);
-  assert.equal(row.answerIn, `${AREA}/mail/grok-bot.md`);
+  // Areas take no mail (2026-12-16): a routine is answered in its own note.
+  assert.equal(row.answerIn, row.path);
   // The next day the bot has no webhook: nothing woke it, and the routine says so.
   answer = { ok: false, status: 0 };
   w.at("2026-11-26T14:00:05.000Z");

@@ -280,7 +280,7 @@ test("about: tools lists the six tools, every action of write, manage and send, 
   }
   // `proposals:` left with the whole-note queue (2026-11-03), came back for an agent's held project fields
   // (2026-12-05) and left again with them (Dev, 2026-12-08).
-  assert.ok(text.includes("## Fetch ids") && text.includes("`meetings:`") && !text.includes("`proposals:`"));
+  assert.ok(text.includes("## fetch") && text.includes("`meetings:`") && !text.includes("`proposals:`"));
   assert.ok(!text.includes("list_proposals") && !text.includes("review_proposal"));
   assert.ok(text.includes("`write` takes a note's `path`, `content` and `expected_etag` at the top level"));
 });

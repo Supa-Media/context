@@ -109,13 +109,7 @@ export function RecipientPicker({
 
   return (
     <View style={{ gap: 22 }}>
-      <View
-        style={[
-          styles.field,
-          compact && styles.fieldCompact,
-          (focused || picked !== null) && styles.fieldFocused,
-        ]}
-      >
+      <View style={[styles.field, compact && styles.fieldCompact, (focused || picked !== null) && styles.fieldFocused]}>
         {picked === null ? (
           <TextInput
             value={recipient}
@@ -137,11 +131,7 @@ export function RecipientPicker({
             <Text style={styles.chipText} numberOfLines={1}>
               {picked.label}
             </Text>
-            <Pressable
-              accessibilityLabel={`Remove ${picked.label}`}
-              hitSlop={8}
-              onPress={() => setPicked(null)}
-            >
+            <Pressable accessibilityLabel={`Remove ${picked.label}`} hitSlop={8} onPress={() => setPicked(null)}>
               <Icon name="close" size={14} color={colors.muted} />
             </Pressable>
           </View>
@@ -171,9 +161,7 @@ export function RecipientPicker({
       {picked === null ? null : (
         <View style={styles.pickedRow}>
           <Text variant="meta" style={[styles.pickedNote, compact && styles.metaCompact]}>
-            {grant !== undefined
-              ? grant.line(picked, role)
-              : pickedLine(picked.kind === "group" ? "group" : picked.kind === "invite" ? "invite" : "person")}
+            {grant !== undefined ? grant.line(picked, role) : pickedLine(picked.kind === "group" ? "group" : picked.kind === "invite" ? "invite" : "person")}
           </Text>
           <Button label="Share" kind="primary" size="sm" disabled={grant?.busy === true} style={{ alignSelf: "center" }} onPress={commit} testID="share-submit" />
         </View>
@@ -301,11 +289,7 @@ export function RecipientPicker({
                   people that were picked. Closing it would make the person
                   re-choose four names to fix one word.
                 */
-                setMakeProblem(
-                  error instanceof Error && error.message.length > 0
-                    ? error.message
-                    : "That group could not be made.",
-                );
+                setMakeProblem(error instanceof Error && error.message.length > 0 ? error.message : "That group could not be made.");
               },
             );
           }}

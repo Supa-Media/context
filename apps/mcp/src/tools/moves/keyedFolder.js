@@ -22,8 +22,21 @@ import { nameTwinRefusal, protectedFolderRefusal } from "../../tree/twins.js";
 import { destinationRefusal } from "./destination.js";
 import { startQueuedFolderMove } from "./queuedFolder.js";
 import { phase } from "../../mcp/phase.js";
-import { objectServesMoves } from "./objectMove.js";
+import { isMainFolder, topLevelRole } from "../../../../../packages/shared/src/folderRoles.cjs";
+import { objectServesMoves, startObjectMoveBatch } from "./objectMove.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+
+/**
+ * One of the five main folders moves in a keyed workspace as it does in the app (owner, 2026-10-18: "renamed, moved
+ * and nested like any folder"; `folderRoles.cjs`), keeping its job on its row (`claimJobBeforeMove`), so every
+ * reader finds it by job wherever it goes. Archiving or trashing one stays refused, as in the app's menu
+ * (`menuBuiltIn.ts` `builtInLocks`). Tex's, the data folder's and the Inbox's own folders stay where they are.
+ */
+function mainFolderMayMove(source, destination) {
+  if (source.includes("/") || !isMainFolder(source) || topLevelRole(source) === "archive") return false;
+  const top = destination.split("/")[0];
+  return top !== "" && !top.startsWith(".") && topLevelRole(top) !== "archive";
+}
 
 /** What the control plane says when the folder holds something this caller cannot see (`rowMoveStart.ts`). */
 const NOT_IN_ONE_STEP = "conflict: That folder cannot move in one step.";
@@ -33,7 +46,7 @@ export async function toolMoveKeyedFolder(store, scope, rules, overrides, source
   if (typeof store?.startQueuedMove !== "function") return toolError(KEYED_PATH_REFUSAL);
   // The same two checks a move the old way makes first, asked of the tree (`tree/twins.js`).
   const locked = await phase(store, "move_locked", () => protectedFolderRefusal(store, scope, rules, overrides, source));
-  if (locked) return toolError(locked);
+  if (locked && !mainFolderMayMove(source, destination)) return toolError(locked);
   // Where the object makes the move, it judges twins by case itself, so only the top-level folder is asked here; the
   // whole path is asked before a move the object leaves to the control plane.
   const twinsOf = (topOnly) => nameTwinRefusal(store, scope, rules, overrides, destination, { kind: "folder", ignore: source, topOnly });
@@ -92,3 +105,24 @@ async function keyedFolderPreflight(store, scope, rules, overrides, source, dest
       moves.map((move) => `- ${move.source} → ${move.destination} [${move.visibility}]`).join("\n"),
   );
 }
+
+/** The answer (a fresh one: the gateway rewrites an answer's etags in place) that sends a folder list back to be moved one at a time (`moveItems.js` `FOLDER_BATCH_TOOL`). */
+const notBatched = () => ({ content: [{ type: "text", text: "not batched: move the folders one at a time" }], batched: false });
+
+/**
+ * A list of folders moved in the workspace's object in one transaction, all or nothing (SUPA-220). Reached only from
+ * `moveItems.js` after each folder's `move_folder` dry run passed (the protected-folder, twin, destination and bots
+ * checks, and every gate in `callToolForSession`); the object judges each move again as the caller, in the same
+ * transaction that makes it. Anything the object does not take answers `batched: false`, and nothing moved.
+ */
+export async function toolMoveFolderBatch(store, scope, rules, overrides, moves) {
+  if (!Array.isArray(moves) || moves.length === 0 || !objectServesMoves(store, scope)) return notBatched();
+  const items = moves.map((move) => ({ source: normalized(move?.source), destination: normalized(move?.destination) }));
+  if (items.some((item) => item.source === "" || item.destination === "")) return notBatched();
+  const batch = await startObjectMoveBatch(store, scope, items, { kind: "folder", action: "move_folder", privacy: { rules, overrides } });
+  if (batch === null) return notBatched();
+  if (batch.isError === true) return batch;
+  return toolText(`moved folders: ${batch.pairs.length}\n` + batch.pairs.map((pair) => `- ${pair.from}/ → ${pair.to}/`).join("\n"));
+}
+
+const normalized = (path) => (typeof path === "string" ? path.trim().replace(/^\/+/, "").replace(/\/+$/, "") : "");

@@ -13,57 +13,11 @@ const { cleanEvents } = botTranscript;
 
 export const RUN_OUTPUT = "/tmp/run/out.jsonl";
 
-/**
- * Claude Code's `--output-format stream-json --verbose`: one JSON object a line. An `assistant` line's text blocks are
- * what the bot said and its `tool_use` blocks the tools it called; a `user` line's `tool_result` blocks answer them by
- * id. `thinking` and `redacted_thinking` blocks are never read, and neither is the prompt. A line with a
- * `parent_tool_use_id` came from a helper agent.
- */
-export function claudeCodeEventsOf(text) {
-  const MAX_EVENTS = 600;
-  const MAX_TEXT = 4000;
-  const MAX_RESULT = 240;
-  const events = [];
-  const byId = new Map();
-  const short = (value, max) => {
-    const s = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
-    return s.length > max ? s.slice(0, max) : s;
-  };
-  const resultText = (content) => {
-    if (typeof content === "string") return content;
-    if (!Array.isArray(content)) return "";
-    return content.map((part) => (part && part.type === "text" && typeof part.text === "string" ? part.text : part && part.type ? `[${part.type}]` : "")).join(" ");
-  };
-  for (const line of String(text).split("\n")) {
-    if (events.length >= MAX_EVENTS) break;
-    let row;
-    try {
-      row = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (!row || typeof row !== "object" || !row.message || !Array.isArray(row.message.content)) continue;
-    const helper = typeof row.parent_tool_use_id === "string" && row.parent_tool_use_id !== "";
-    for (const block of row.message.content) {
-      if (!block || typeof block !== "object" || events.length >= MAX_EVENTS) continue;
-      if (row.type === "assistant" && block.type === "text" && typeof block.text === "string" && block.text.trim() !== "") {
-        events.push({ who: "bot", helper, text: block.text.slice(0, MAX_TEXT) });
-      } else if (row.type === "assistant" && block.type === "tool_use" && typeof block.name === "string") {
-        const event = { who: "tool", helper, name: short(block.name, 80), result: "", error: false };
-        if (typeof block.id === "string") byId.set(block.id, event);
-        events.push(event);
-      } else if (row.type === "user" && block.type === "tool_result" && byId.has(block.tool_use_id)) {
-        const event = byId.get(block.tool_use_id);
-        event.result = short(resultText(block.content), MAX_RESULT);
-        event.error = block.is_error === true;
-      }
-    }
-  }
-  return events;
-}
-
-/** The reader for each harness a Cloudflare run can start (`CLOUD_HARNESSES`). */
-export const EVENT_READERS = Object.freeze({ "claude-code": claudeCodeEventsOf });
+import { harnesses } from "./harnesses.js";
+export { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
+export const EVENT_READERS = Object.freeze(Object.fromEntries(
+  Object.entries(harnesses).map(([id, adapter]) => [id, adapter.readEvents]),
+));
 
 /** Prints the run's events as one JSON array, or `[]`; the reader's source comes in `READER`. */
 export function transcriptCommand() {
@@ -72,9 +26,11 @@ export function transcriptCommand() {
 
 /** The `READER` program for a harness, or null when the runner has no reader for it. */
 export function readerOf(harness) {
-  const reader = EVENT_READERS[harness];
+  const reader = Object.hasOwn(EVENT_READERS, harness) ? EVENT_READERS[harness] : null;
   if (typeof reader !== "function") return null;
-  return `const read = ${reader.toString()};\nlet s = "";\nprocess.stdin.setEncoding("utf8");\nprocess.stdin.on("data", (d) => { s += d; }).on("end", () => process.stdout.write(JSON.stringify(read(s))));`;
+  // The Worker is bundled with keep_names, so the reader's source can call esbuild's `__name(fn, "name")`; the
+  // container's node has no such helper, and without this every run read as having no visible output.
+  return `const __name = (target) => target;\nconst read = ${reader.toString()};\nlet s = "";\nprocess.stdin.setEncoding("utf8");\nprocess.stdin.on("data", (d) => { s += d; }).on("end", () => process.stdout.write(JSON.stringify(read(s))));`;
 }
 
 /** What the events sent to the gateway may weigh, inside its limit for this call (`gate.js`). */

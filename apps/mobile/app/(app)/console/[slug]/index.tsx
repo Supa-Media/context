@@ -80,7 +80,7 @@ export default function ContextBrowseRoute() {
   const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[] }>();
   const note = noteFromQuery(params.note);
   /*
-    A comment email's link, `?note=<path>&comment=<thread>`: the note opens at that thread's highlight with the
+    A link to a comment thread, `?note=<path>&comment=<thread>`: the note opens at that thread's highlight with the
     thread open (`files/comments/wantedThread.ts`). Taken once, then dropped from the address, so a later note
     is pushed as usual and a reload doesn't open the thread again.
   */

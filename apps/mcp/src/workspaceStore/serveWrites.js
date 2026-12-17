@@ -9,12 +9,13 @@ import { liveRowByPath } from "./rowsByPath.js";
 import { objectRowId } from "./treeOps.js";
 import { WorkspaceRowRefused } from "./rows.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
+import { WriteBatchStopped } from "./writeRefusal.js";
 import { committed } from "./committed.js";
 
 const WORKSPACE_ID = /^[A-Za-z0-9_-]+$/;
 
-/** The write whose answer carries its own time (`took`) and its durable-write wait (`commit`). */
-const TIMED_OP = "ws.write.move";
+/** The writes whose answer carries its own time (`took`) and its durable-write wait (`commit`). */
+const TIMED_OPS = new Set(["ws.write.move", "ws.write.moveMany"]);
 
 export const isWriteOp = (op) => typeof op === "string" && op.startsWith("ws.write.");
 
@@ -126,6 +127,8 @@ export async function serveWrites(store, op, fields, now = Date.now(), mintId = 
     outcome = runWriteOp(store, handler, fields, now, mintId);
   } catch (error) {
     if (error instanceof WriteOpRefused) return Response.json({ error: "refused", message: error.message }, { status: 422 });
+    // A batch that stopped at one item: everything it had moved rolled back, and the answer names the item.
+    if (error instanceof WriteBatchStopped) return Response.json(error.answer);
     throw error;
   }
   if (outcome.narrows) {
@@ -138,7 +141,7 @@ export async function serveWrites(store, op, fields, now = Date.now(), mintId = 
     // output gate holds the answer for, unseen by `commit` (2026-11-04: a move's trip ran ~25 ms past its own time).
     await store.mirrorSoon();
   }
-  if (op === TIMED_OP && outcome.answer?.ok === true) {
+  if (TIMED_OPS.has(op) && outcome.answer?.ok === true) {
     // A move's own time and its wait for durable writes (`createNote.js` `committed`), for the move's timings: the
     // answer waits for those writes anyway (the output gate), so waiting here adds nothing.
     // Without a way to wait for its writes (a test's store) the object's clock does not move, so it says nothing.

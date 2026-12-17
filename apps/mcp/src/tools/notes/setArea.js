@@ -17,6 +17,8 @@
  * is caught and an area it cannot see answers like one that does not exist.
  */
 
+import { toolUnbindBot } from "./botUnbind.js";
+import { toolRunRoutine } from "./routineRunNow.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
 import { setNoteProperty } from "../../lists/setProperty.js";
@@ -30,10 +32,9 @@ import { attachProjects } from "./attachProjects.js";
 import { toolBindBot, toolSetupBot } from "./botBind.js";
 import { helperRefusal, toolEndHelper, toolStartHelper } from "./botHelpers.js";
 import { areaPulse } from "./areaPulse.js";
-import { makeMailNote } from "./mailNoteMade.js";
 import { isSpeaker, lookUpBot, speakerOf } from "./botCards.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
-import { delegateRefusal, toolSetSeat } from "./personSeat.js";
+import { cutOverSeatOf, delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { toolBotRun } from "../../botRunner/mcpAct.js";
 import { asksRunLines, runLines } from "../../botRunner/cardLines.js";
@@ -172,6 +173,10 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (args?.bot_run !== undefined) return await toolBotRun(store, args.bot_run, session);
   if (args?.start_helper !== undefined) return await toolStartHelper(store, scope, rules, overrides, args.start_helper);
   if (args?.end_helper !== undefined) return await toolEndHelper(store, scope, rules, overrides, args.end_helper);
+  // An area routine sent to its bot now, the area panel's Run now (`routineRunNow.js`); it takes no area.
+  if (args?.run_routine !== undefined) return await toolRunRoutine(store, args.run_routine, session);
+  // A connection stops being bots it bound itself as (`botUnbind.js`); it takes no area.
+  if (args?.unbind_bot !== undefined) return await toolUnbindBot(store, args.unbind_bot);
   if (args?.setup_bot !== undefined) return await toolSetupBot(store, scope, rules, overrides, args.setup_bot);
   if (args?.bind_bot !== undefined && (args.area === undefined || args.area === null || args.area === "")) return await toolBindBot(store, scope, rules, overrides, args.bind_bot);
   // A person's one delegate seat, on their person card, for every area they own (`personSeat.js`, SUPA-194).
@@ -206,6 +211,12 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   const owner = !ownerLine.skip ? ownerLine.value : (await factProps(store, [`${area}/about.md`]))?.get(`${area}/about.md`)?.props?.properties?.owner;
   const seated = delegateRefusal(store, delegateLine.skip ? undefined : delegateLine.value, owner);
   if (seated) return seated;
+  // After cutover the owner's mail assistant in the chart answers for every area they own (`projects/assistantSeat.js`).
+  if (!delegateLine.skip && delegateLine.value && isPerson(owner)) {
+    const assistant = await cutOverSeatOf(store, owner.trim());
+    if (assistant !== null)
+      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name} holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
+  }
   if (!delegateLine.skip) {
     const to = delegateLine.value;
     if (isPerson(to)) {
@@ -254,7 +265,6 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   }
   // A bot named as owner or delegate is the speaker's own bot of that name first, and the line says whose it is when
   // another owner's bot shares the name: `owner: Muse (@shyoh)` (`botFolders.cjs`; Dev2, 2026-11-28).
-  const seatMail = new Map();
   for (const entry of seat) {
     const [key, value] = entry;
     if ((key !== "owner" && key !== "delegate") || !isBot(value) || value.toLowerCase() === "tex") continue;
@@ -265,20 +275,11 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
     }
     if (found.card === null) continue;
     entry[1] = botOwnerLine(found.cards, found.card);
-    seatMail.set(entry[1], cardMailName(found.card));
   }
   if (seat.length > 0) {
     const wrote = await change(store, scope, rules, overrides, `${area}/about.md`, seat, { create: area !== root && args.create === true });
     if (wrote.error) return toolError(wrote.error);
     done.push(wrote.unchanged ? `${area}: already so` : `${area}: set ${seat.map(([key]) => key).filter((key) => key !== "metric" && key !== "target" && key !== "helper").join(", ")}`);
-    // The bot that now holds the area gets its mail note there at once, so its first routine answer has somewhere to
-    // land (Dev, 2026-11-27; `mailNoteMade.js`). Tex reads its mail another way.
-    const seated = seat.find(([key, value]) => (key === "owner" || key === "delegate") && typeof value === "string" && isBot(value) && value.toLowerCase() !== "tex");
-    if (seated !== undefined) {
-      const mailPath = `${area}/mail/${seatMail.get(seated[1]) ?? mailJoinName(seated[1])}.md`;
-      const made = await makeMailNote(store, scope, rules, overrides, mailPath);
-      if (made === "made") done.push(`${mailPath}: made`);
-    }
   }
 
   // A bot: its card, and its name on the agents list.

@@ -215,6 +215,7 @@ export async function listFolderPaths(
       const listing = await store.list({
         prefix: folder === "" ? "" : `${folder}/`,
         delimiter: "/",
+        walkFolders: true,
         limit: 1_000,
         cursor,
       });

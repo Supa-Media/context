@@ -93,7 +93,7 @@ export async function gatewayNoteIdsLookupHandler(ctx: ActionCtx, body: Record<s
     });
     if (reader === null) return json(NOT_SERVED);
     // A pin reader is judged by a guest's rules and names (`lib/pinnedReaders.ts`).
-    const served = await servedNodesStore(ctx, reader.workspaceId, NO_BUCKET, reader.audience);
+    const served = await servedNodesStore(ctx, reader.workspaceId, NO_BUCKET, reader.audience, "tree:noteIds");
     if (served === null) return json(NOT_SERVED);
     const state = await loadPrivacyState(served);
     if (state.invalid) return json(NOT_SERVED);
@@ -273,7 +273,7 @@ export async function gatewayNoteIdsResolveHandler(ctx: ActionCtx, body: Record<
     });
     if (reader === null) return json(NOT_SERVED);
     // A pin reader is judged by a guest's rules and names (`lib/pinnedReaders.ts`).
-    const served = await servedNodesStore(ctx, reader.workspaceId, NO_BUCKET, reader.audience);
+    const served = await servedNodesStore(ctx, reader.workspaceId, NO_BUCKET, reader.audience, "tree:noteIds");
     if (served === null) return json(NOT_SERVED);
     const state = await loadPrivacyState(served);
     if (state.invalid) return json(NOT_SERVED);

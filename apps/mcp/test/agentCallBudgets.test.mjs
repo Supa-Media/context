@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { WorkspaceStore } from "../src/workspaceStore.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { storeForSession } from "../src/sessionStore.js";
+import { decorateRequestStore } from "../src/http/requestStore.js";
+import { callTool } from "../src/tools/dispatch.js";
+import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js";
+import { openedFromObject } from "../src/store/objectBinding.js";
+import { durableSqlite } from "./durableSqlite.mjs";
+
+async function fixture(extraAreas) {
+  const ops = [];
+  const workspaceId = "ws_fixture";
+  const notes = {
+    "index.md": "# Audit fixture\n\nA local workspace.",
+    "areas/about.md": "---\nrole: areas\n---\n# Areas",
+    "areas/ops/about.md": "---\nowner: Grok Bot\nposition: operations\n---\n# Ops",
+    "organization/positions/chief.md": "---\nkind: human\nactor: user_fixture\n---\n# Chief",
+    "organization/positions/operations.md": "---\nkind: bot\nactor: grok-bot\nreports_to: chief\n---\n# Operations",
+    "areas/bots/grok-bot/about.md": "---\nmail: grok-bot\n---\n# Grok Bot",
+    "areas/ops/plan.md": "# Plan\n\nRun the local fixture.",
+  };
+  for (let i = 0; i < extraAreas; i++) {
+    notes[`organization/positions/analyst-${i}.md`] = "---\nkind: bot\nreports_to: operations\n---\n# Analyst";
+    notes[`areas/extra-${i}/about.md`] = "---\nowner: Grok Bot\nposition: operations\n---\n# Another held area";
+  }
+  const privacy = {
+    etag: "m.1", accessVersion: 1, notes: [],
+    folders: ["areas", "organization/positions"].map((prefix) => ({ prefix, visibility: "team" })),
+  };
+
+  const { sql, transact } = durableSqlite();
+  const state = {
+    id: { toString: () => workspaceId },
+    storage: {
+      sql, transactionSync: transact,
+      sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {},
+    },
+    waitUntil: (promise) => promise.catch(() => {}),
+    getWebSockets: () => [],
+    acceptWebSocket() {},
+    setWebSocketAutoResponse() {},
+  };
+  const env = {
+    CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "fixture",
+    GATEWAY_SECRET: "fixture-only-secret-not-for-deployment",
+    BENCH_WORLD_BUCKETS: () => ({
+      get: async () => null, head: async () => null, list: async () => ({ objects: [], truncated: false }),
+    }),
+    WORKSPACE_STORE: {
+      idFromName: (name) => name,
+      get(name) {
+        assert.equal(name, `workspace:${workspaceId}`);
+        return {
+          async fetch(request) {
+            const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call")));
+            const key = op === "ws.facts" ? `${op}:${(await request.clone().json()).ask}` : op;
+            const entry = { op: key, status: null };
+            ops.push(entry);
+            const response = await object.fetch(request);
+            entry.status = response.status;
+            return response;
+          },
+        };
+      },
+    },
+  };
+  const object = new WorkspaceStore(state, env);
+  const raw = object.ready();
+  raw.rows.pinWorkspace(workspaceId);
+  const folders = [
+    "organization", "organization/positions", "areas", "areas/bots", "areas/bots/grok-bot", "areas/ops",
+    ...Array.from({ length: extraAreas }, (_, i) => `areas/extra-${i}`),
+  ];
+  raw.rows.put(folders.map((path, index) => ({ id: `folder-${index}`, path, kind: "folder", at: 1 })));
+  for (const [index, [path, body]] of Object.entries(notes).entries()) {
+    const noteId = "0199a000-0000-7000-8000-" + String(index + 1).padStart(12, "0");
+    const storageKey = `notes/${noteId}.md`;
+    const { etag } = await raw.objects.put(storageKey, body);
+    raw.rows.put([{
+      id: `row-${index}`, path, noteId, storageKey, etag,
+      uploaded: Date.now(), size: body.length, kind: "file", at: 2,
+    }]);
+  }
+  raw.rows.putRules(privacy, "member");
+  raw.rows.setHome("object");
+  raw.rows.setEncryption("none");
+  raw.members.put("members", [{
+    userId: "user_fixture", personalWorkspaceId: "personal_fixture", role: "editor", groups: [], at: 1,
+  }]);
+  raw.members.setHome("object");
+  raw.rows.markBackfilled(1);
+  const client = workspaceClient(env, workspaceId);
+  const bound = await client.mail.bind({
+    scope: "team", groups: [], audience: "member", grantId: "grant_bound", bot: "grok-bot", name: "Grok Bot",
+  });
+  assert.equal(bound.ok, true);
+  let fallbacks = 0;
+  const miss = async () => {
+    fallbacks++;
+    throw new Error("Unexpected control-plane fallback");
+  };
+  const control = {
+    privacyAuthority: () => ({ rules: privacy }),
+    getStorageBinding: miss,
+    noteIdLookup: miss, noteIdWrote: miss, noteIdAdopt: miss, noteIdRemoved: miss,
+    readTreeManifest: miss, readTreeFacts: miss,
+    botHooks: async () => ({}),
+  };
+  const session = {
+    workspaceId, workspaceSlug: "fixture", scopes: ["context:read", "context:write"], accessToken: "fixture",
+    actorUserId: "user_fixture", scope: "team", role: "editor", grantedGroups: [], workspaceKind: "shared",
+  };
+  const pending = await openedFromObject(session, env, control);
+  assert.equal(pending.reason, "none_kept");
+  const kept = await pending.keep({
+    binding: {
+      workspaceId, status: "active", provider: "r2", endpoint: "https://fixture.invalid", bucket: "fixture",
+      accountId: "fixture", accessKeyId: "fake", secretAccessKey: "fake", notesHome: "object",
+    },
+    privacy, idLayout: "keys", keyed: true, encryptionKey: null, rotation: null, managedEncryption: null,
+  });
+  assert.equal(kept.kept, true);
+  return async function run(name, args, bound = true) {
+    ops.length = 0;
+    const grantId = bound ? "grant_bound" : "grant_plain";
+    const actorClientId = bound ? "context_bot_runner_grok-bot" : "fixture_reader";
+    const requestSession = { ...session, grantId, actorClientId };
+    const store = await storeForSession(requestSession, env, control);
+    const deferred = [];
+    const ctx = { waitUntil: (work) => deferred.push(work) };
+    decorateRequestStore(store, {
+      session: requestSession, controlPlane: control, env, ctx,
+      request: new Request("https://gateway.invalid/mcp"), origin: "https://gateway.invalid",
+    });
+    Object.defineProperty(store, "actor", {
+      value: { workspaceId, grantId, name: "@fixture", userId: session.actorUserId, clientId: actorClientId },
+    });
+    const translator = { fetch: translateFetch, search: translateSearch }[name];
+    const tool = translator?.(args) ?? { name, arguments: args };
+    assert.ok(tool.name, tool.error);
+    const result = await callTool(tool.name, tool.arguments, store, "team", { session: requestSession });
+    await Promise.all(deferred);
+    assert.equal(fallbacks, 0);
+    const text = result.content?.map((part) => part.text).join("\n") ?? "";
+    assert.equal(result.isError, undefined, text);
+    assert.ok(ops.every(({ status }) => status === 200), JSON.stringify(ops));
+    const byOp = {};
+    for (const { op } of ops) byOp[op] = (byOp[op] ?? 0) + 1;
+    return { text, byOp };
+  };
+}
+
+// Include session-store opening and awaited background work. Authentication and MCP framing sit outside this test.
+test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
+  const external = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  const checkIn = { for: "Grok Bot", check: true };
+  const plan = "areas/ops/plan.md";
+  const cases = [
+    { label: "overview", name: "orient", args: {}, bound: false, cap: 7, op: "ws.orient.survey", text: /^# Context/ },
+    // Check-ins read the published org chart once more (`orient/orgGuide.js`): the bot's positions and what moved.
+    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 12, op: "ws.rows.manifest", text: /^# Areas Grok Bot holds/ },
+    { label: "runner first check", name: "orient", args: checkIn, cap: 17, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
+    { label: "runner repeat check", name: "orient", args: checkIn, cap: 8, op: "ws.bots.check", text: /^Nothing new/ },
+    { label: "runner work without reviews", name: "orient", args: { ...checkIn, work: true }, cap: 9, op: "ws.decisions.hasReview", text: /"total":0,"tasks":\[\]/ },
+    { label: "area", name: "orient", args: { area: "areas/ops" }, cap: 15, op: "ws.rows.manifest", text: /^# Area: Ops/ },
+    { label: "fetch", name: "fetch", args: { id: plan }, cap: 4, op: "get", text: /Run the local fixture/ },
+    { label: "search", name: "search", args: { query: "fixture" }, cap: 3, op: "ws.search", text: /areas\/ops\/plan\.md/ },
+    { label: "fetch mail", name: "fetch", args: { id: plan, args: { mail: true } }, cap: 5, op: "ws.mail.read", text: /No mail on this note yet/ },
+  ];
+  const small = await fixture(0);
+  const large = await fixture(10);
+  for (const { label, name, args, bound, cap, op, text } of cases) {
+    await t.test(label, async () => {
+      const baseline = await small(name, args, bound);
+      const expanded = await large(name, args, bound);
+      for (const measured of [baseline, expanded]) {
+        assert.match(measured.text, text);
+        const calls = Object.values(measured.byOp).reduce((sum, count) => sum + count, 0);
+        assert.ok(calls <= cap, `Expected at most ${cap} calls, got ${calls}: ${JSON.stringify(measured.byOp)}`);
+        assert.equal(measured.byOp["ws.open"], 1);
+        assert.equal(measured.byOp[op], 1);
+      }
+      assert.deepEqual(expanded.byOp, baseline.byOp, "Ten additional visible areas and positions must add no object calls");
+      if (args.work) {
+        assert.equal(expanded.byOp["ws.rows.manifest"], undefined, "Empty review polls must skip chart listing");
+        assert.equal(expanded.byOp["ws.rows.lookup"], undefined, "Empty review polls must skip chart note reads");
+      }
+    });
+  }
+  assert.equal(external.mock.callCount(), 0);
+});

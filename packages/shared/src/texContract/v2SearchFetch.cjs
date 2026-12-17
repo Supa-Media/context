@@ -151,6 +151,25 @@ function translateSearch(call, app = {}) {
       consumed: ["email"],
     });
   }
+  // Exact lines across the notes, or note paths by pattern (`apps/mcp/src/tools/grepNotes.js`): query is the pattern.
+  if (open.args?.grep === true) {
+    return target("search", open.args, {
+      name: "search_notes",
+      action: "grep",
+      fixed: { grep: call.query },
+      copy: ["prefix", "files", "regex", "case", "cursor", "limit"],
+      consumed: ["grep"],
+    });
+  }
+  if (open.args?.glob === true) {
+    return target("search", open.args, {
+      name: "search_notes",
+      action: "glob",
+      fixed: { glob: call.query },
+      copy: ["prefix", "cursor", "limit"],
+      consumed: ["glob"],
+    });
+  }
   return target("search", open.args ?? {}, {
     name: "search_notes",
     action: "notes",

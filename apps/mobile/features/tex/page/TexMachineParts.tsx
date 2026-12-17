@@ -192,8 +192,7 @@ export function GlyphSquare({ glyph, quiet = false, size = 26 }: { glyph: Machin
       style={{
         width: size,
         height: size,
-        borderRadius: radii.sm,
-        backgroundColor: quiet ? colors.surface3 : colors.accentDim,
+        // A bare icon: no tinted tile behind it (the mock).
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
