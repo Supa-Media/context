@@ -12,13 +12,19 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { action, type ActionCtx } from "../_generated/server";
 import { callerId } from "./lib/filesFns/access";
-import type { ChaosScoreResult } from "./lib/filesFns/chaosOps";
+import { NO_CHAOS, type ChaosScoreResult } from "./lib/filesFns/chaosOps";
+
+/** The app's chaos score; off (Dev2, 2026-12-16). */
+const CHAOS_SCORE_ON = false;
 import { chaosScoreValidator } from "./lib/filesFns/validators";
 
 export async function chaosScoreHandler(
   ctx: ActionCtx,
   args: { workspaceId: Id<"workspaces">; folder?: string },
 ): Promise<ChaosScoreResult> {
+  // Switched off by Dev2 (2026-12-16): a score walked the whole tree, and open tabs, old builds included, asked after
+  // every change. Answered as a workspace that has not been scored, which every surface draws as nothing.
+  if (!CHAOS_SCORE_ON) return NO_CHAOS;
   const actorUserId = await callerId(ctx);
   const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
