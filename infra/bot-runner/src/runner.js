@@ -38,6 +38,7 @@ import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./h
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
+import { STEP_MS, within } from "./within.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
@@ -377,7 +378,7 @@ export class BotRunner extends DurableObject {
     let exit = null;
     if (container.running) {
       try {
-        const out = await (await container.exec(pollCommand(true), { stderr: "ignore" })).output();
+        const out = await within(container.exec(pollCommand(true), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "poll");
         const status = await observe(this.storage, run, decode(out.stdout));
         exit = parseExit(status);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
@@ -402,7 +403,7 @@ export class BotRunner extends DurableObject {
     let unreadable = true;
     if (container.running) {
       try {
-        const out = await (await container.exec(leftoverCommand(), { stderr: "ignore" })).output();
+        const out = await within(container.exec(leftoverCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "leftover");
         leftover = itemsOf(decode(out.stdout));
         unreadable = out.exitCode !== undefined && out.exitCode !== 0;
       } catch {
@@ -412,7 +413,7 @@ export class BotRunner extends DurableObject {
     let preparation = "";
     if (container.running) {
       try {
-        preparation = decode((await (await container.exec(prepareCommand(), { stderr: "ignore" })).output()).stdout).trim();
+        preparation = decode((await within(container.exec(prepareCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "prepare")).stdout).trim();
       } catch {
         preparation = "";
       }
@@ -420,7 +421,7 @@ export class BotRunner extends DurableObject {
     let result = {};
     if (exit !== null) {
       try {
-        result = parseResult(decode((await (await container.exec(resultCommand(), { stderr: "ignore" })).output()).stdout));
+        result = parseResult(decode((await within(container.exec(resultCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "result")).stdout));
       } catch {
         result = {};
       }
@@ -513,8 +514,7 @@ export class BotRunner extends DurableObject {
     let bytes = 0;
     try {
       if (this.ctx.container.running) {
-        const process = await this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" });
-        const stdout = decode((await process.output()).stdout);
+        const stdout = decode((await within(this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" }).then((p) => p.output()), STEP_MS, "transcript")).stdout);
         const failed = readerErrorOf(stdout);
         // The reader's own error name and message only: never the stream, never transcript text.
         if (failed) log({ event: "transcript_reader_failed", name: failed.name, message: failed.message });
@@ -544,15 +544,15 @@ export class BotRunner extends DurableObject {
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */
   async endRun(who) {
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner }).catch(() => null);
-    if (this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
+    if (this.ctx.container.running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
   }
 
   async gateway(path, body) {
     try {
-      const response = await this.env.GATEWAY.fetch(
+      const response = await within(this.env.GATEWAY.fetch(
         new Request(`https://gateway${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-      );
-      return await response.json();
+      ), STEP_MS, "gateway");
+      return await within(response.json(), STEP_MS, "gateway");
     } catch {
       return null;
     }
