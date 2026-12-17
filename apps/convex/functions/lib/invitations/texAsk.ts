@@ -4,7 +4,7 @@
  * invitee, so it is off for everyone until staff turn it on.
  *
  * When an invitation lands for somebody who texts Tex (a linked phone, sign-in by text not paused), Context sends Tex
- * one `invite` job signal (`lib/texCheckIn.ts`): their id and time zone, nothing else. Tex reads the invitation
+ * one `invite` job signal (`lib/texCheckIn.ts`): their id, time zone and one random opaque invitation id, nothing else. Tex reads the invitation
  * itself, through `join_workspace` under the person's own grant, and a yes or a no is answered there too, so this
  * module adds no way in and nothing that names the invitation.
  *
@@ -43,6 +43,8 @@ export async function tellTexOfInvitation(
     .withIndex("by_user", (q) => q.eq("userId", inviteeUserId))
     .first();
   if (link === null || (await phoneSignInPaused(ctx, inviteeUserId))) return "not_texting";
-  await signalTex(ctx, { signal: "invite", userId: inviteeUserId, timeZone: await zoneOf(ctx, inviteeUserId) });
+  // One random opaque id per invitation (not the row id; nothing from the workspace, inviter or time): Tex keys its
+  // one ask on it, so a retry never asks twice and two invitations in one minute each get an ask.
+  await signalTex(ctx, { signal: "invite", userId: inviteeUserId, timeZone: await zoneOf(ctx, inviteeUserId), invitationId: crypto.randomUUID() });
   return "signalled";
 }

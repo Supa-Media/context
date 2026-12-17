@@ -9,8 +9,12 @@
  * it, as search does.
  *
  * Bounded by the bytes it reads, not by time: a Durable Object's clock does not move while it computes. Past
- * `GREP_BYTES_PER_CALL` it stops after the note it is on and answers a cursor, the last path it read, so a grep holds
- * this object for a fraction of a second however large the workspace is.
+ * `GREP_BYTES_PER_CALL` it stops after the note it is on and answers a cursor, the last path it read.
+ *
+ * It yields between slices (SUPA-213, Steve Jobs, 2026-12-13): the hour-after read found one 0.8 s grep over all of
+ * @supa holding every other read of that object for up to 0.9 s. Every `GREP_SLICE_NOTES` notes or
+ * `GREP_SLICE_BYTES` bytes, whichever comes first, it waits one turn of the event loop, so a read that arrived
+ * meanwhile is answered before the grep goes on. A note added or removed meanwhile is read as it is then, or skipped.
  */
 
 import { compareKeys } from "../tree/served.js";
@@ -25,11 +29,17 @@ import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
+/** Notes, or bytes of note text, read before a grep lets other requests in: about 50 ms of this object's time. */
+export const GREP_SLICE_NOTES = 200;
+export const GREP_SLICE_BYTES = 2 * 1024 * 1024;
 /** Matching lines one answer carries at most. */
 export const GREP_OBJECT_LINES_MAX = 500;
 
 const NOT_SERVED = Object.freeze({ served: false });
 const decoder = new TextDecoder();
+
+/** One turn of the event loop, so this object answers what is waiting before a grep goes on. */
+const yieldTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The note's text in this object: its own notes, or the person's Tex tables for a Tex note of theirs; else null. */
 function textOf(store, row, texNotes) {
@@ -49,7 +59,7 @@ function textOf(store, row, texNotes) {
  * @param {ReturnType<import("./serve.js").judgeFor>} judge
  * @param {{pattern?: unknown, regex?: unknown, caseSensitive?: unknown, folder?: unknown, files?: unknown, cursor?: unknown, limit?: unknown}} fields
  */
-export function grepHere(store, judge, fields) {
+export async function grepHere(store, judge, fields, { yieldTo = yieldTurn } = {}) {
   if (judge.clearance === null || judge.parsed === null) return NOT_SERVED;
   const folder = folderPathOf(typeof fields?.folder === "string" ? fields.folder : "");
   if (folder === null) return { served: true, error: "invalid folder" };
@@ -87,13 +97,22 @@ export function grepHere(store, judge, fields) {
     let read = 0;
     let encrypted = 0;
     let last = null;
+    let sliceNotes = 0;
+    let sliceBytes = 0;
     for (const row of rest) {
       if (lines >= limit || bytes >= GREP_BYTES_PER_CALL) break;
+      if (sliceNotes >= GREP_SLICE_NOTES || sliceBytes >= GREP_SLICE_BYTES) {
+        await yieldTo();
+        sliceNotes = 0;
+        sliceBytes = 0;
+      }
+      sliceNotes += 1;
       const text = textOf(store, row, texNotes);
       read += 1;
       last = row.path;
       if (text === null) continue;
       bytes += text.length;
+      sliceBytes += text.length;
       if (isEncryptedNote(text)) {
         encrypted += 1;
         continue;

@@ -588,7 +588,7 @@ async function runUsageOnce(deps) {
   for (const name of present) {
     const spec = USAGE_SHEETS[name];
     const { sheet, text, current } = read[name];
-    const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [], fillColumns: spec.fill ?? [] });
+    const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [], fillColumns: spec.fill ?? [], trimToCap: name === "calls" });
     if (!merged.ok) {
       refused.push(merged.refused);
       continue;
@@ -611,7 +611,7 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
   const said = [];
   for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
-  if (typeof exported.timingsError === "string" && exported.timingsError !== "") said.push(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
+  if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "ok", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };
 }

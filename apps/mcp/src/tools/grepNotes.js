@@ -121,7 +121,10 @@ function grepAnswer({ what, notes, scanned, encrypted, remaining, cursor, rules,
   let out = notes.length
     ? `${lines} matching line${lines === 1 ? "" : "s"} for ${what} in ${notes.length} note${notes.length === 1 ? "" : "s"} (${scanned})\n\n` +
       notes.map(({ path, found }) => `${shownPath(path, rules, overrides, markPrivate)}\n${found.map(({ line, text }) => `  ${line}: ${text}`).join("\n")}`).join("\n\n")
-    : `(no lines match ${what}; ${scanned})`;
+    : cursor
+      ? // A partial look must never read like a final no (Urkel, SUPA-213): agents grep to prove a thing is not written down.
+        `(no lines match ${what} yet; ${scanned}, ${remaining} not read, so this is not a final answer)`
+      : `(no lines match ${what}; ${scanned})`;
   if (encrypted > 0) out += `\n\n[${encrypted} encrypted note${encrypted === 1 ? " was" : "s were"} not searched]`;
   if (cursor) {
     out += `\n\n[more: ${remaining} note${remaining === 1 ? "" : "s"} not read yet; call search again with the same query and args, and cursor: ${JSON.stringify(cursor)}]`;
