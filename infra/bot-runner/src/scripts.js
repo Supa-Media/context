@@ -149,7 +149,12 @@ const PREPARE = [
  * sets itself), the repositories and setup for `PREPARE`, and where the intercepts' CA is, so Node, git, curl and
  * Python trust them. `extra` is the run's own (PATH, HOME, MODEL, ...), which nothing here may replace.
  */
-export function runEnvOf(run, extra) {
+/**
+ * `worker` is the runner Worker's own environment: its RESTART_RETRY variable is the off switch for waiting out a
+ * deploy's restart at the run's first and last inbox read (`work.mjs`). Set here, not by the caller, so runner.js
+ * stays under the architecture check's 700 lines.
+ */
+export function runEnvOf(run, extra, worker) {
   const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
   const adapter = harnessOf(run?.harness);
   const variables = {};
@@ -166,6 +171,7 @@ export function runEnvOf(run, extra) {
     REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
     SLOW_INBOX_READ: "1",
+    RESTART_RETRY: restartRetryOf(worker?.RESTART_RETRY),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

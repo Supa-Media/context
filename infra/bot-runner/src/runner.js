@@ -28,35 +28,10 @@ import { agyAction } from "./agy-box.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
-  BOT_USER,
-  CLONE_SECONDS,
-  SETUP_SECONDS,
-  HOME,
-  gitEnvOf,
-  PATH,
-  RUN_SECRETS,
-  orchestrationEnv,
-  inboxCommand,
-  itemsOf,
-  leftoverCommand,
-  loginCodeCommand,
-  loginFailedOf,
-  loginMarksOf,
-  loginScreenCommand,
-  loginStartCommand,
-  loginTokenOf,
-  loginUrlOf,
-  mcpConfigOf,
-  parseExit,
-  parseResult,
-  pollCommand,
-  prepareCommand,
-  prepareErrorOf,
-  resultCommand,
-  runCommand,
-  runEnvOf,
-  trustCommand,
-  restartRetryOf,
+  BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
+  itemsOf, leftoverCommand, loginCodeCommand, loginFailedOf, loginMarksOf, loginScreenCommand,
+  loginStartCommand, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, pollCommand,
+  prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
 import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
@@ -332,9 +307,7 @@ export class BotRunner extends DurableObject {
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
       ...orchestrationEnv(adapter, who, run, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
-      // The off switch for waiting out a deploy's restart at the run's first and last inbox read (`work.mjs`).
-      RESTART_RETRY: restartRetryOf(this.env.RESTART_RETRY),
-    });
+    }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
     if (leaksSecret(env, secrets)) {
       // Never started: a secret in the container's environment is one the bot could print.
