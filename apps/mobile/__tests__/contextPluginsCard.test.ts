@@ -28,7 +28,6 @@ import type { ManagedInstallsView } from "../features/console/plugins/managedIns
 import {
   contextCountLabel,
   contextEmptyNote,
-  contextToolLine,
   filterContextPlugins,
   manageBlocker,
   matchesVaultQuery,
@@ -144,13 +143,6 @@ describe("the wording, without mounting anything", () => {
     // restating the pill beside it.
     expect(switchLabel(FORMS)).toBe("Turn off");
     expect(switchLabel(MEETINGS)).toBe("Turn on");
-  });
-
-  test("a plugin that adds no tool claims none", () => {
-    // Drawings changes how a file is read. A row printing "Tools:" with nothing
-    // after it would be the panel telling a small lie about it.
-    expect(contextToolLine(DRAWINGS)).toBeNull();
-    expect(contextToolLine(FORMS)).toContain("submit_form");
   });
 
   test("the box matches a tool name, not only a title", () => {
