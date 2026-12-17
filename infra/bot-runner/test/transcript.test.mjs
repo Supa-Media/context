@@ -156,3 +156,14 @@ test("a quiet transcript reports measured overlap and distinguishes a pool failu
   assert.match(text,/helper supervisor/);
   assert.doesNotMatch(text,/private details|model run failed|Inbox check/);
 });
+
+test("transcript: a long run's reader answers inside the gateway's limit, so its events still parse", () => {
+  // 600 long replies would answer about 2.4 MB, past what the box hands back; the reader cuts them itself.
+  const input = Array.from({ length: 600 }, (_, i) =>
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: i + " " + "x".repeat(3990) }] } })).join("\n");
+  const out = execFileSync("node", ["-e", readerOf("claude-code")], { input, maxBuffer: 1 << 26 }).toString();
+  assert.ok(out.length <= MAX_EVENTS_CHARS, `reader answered ${out.length} chars`);
+  const events = eventsOf(out);
+  assert.ok(events.length > 30);
+  assert.ok(events[0].text.startsWith("0 "));
+});

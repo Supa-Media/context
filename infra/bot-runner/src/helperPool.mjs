@@ -133,6 +133,21 @@ async function supervise(dir, snapshot, command, limit) {
       }
       await sleep(250);
     }
+    // The model ended its turn. New groups no longer start, but a helper already running keeps going until the
+    // run's own deadline instead of being killed with it (Dev2, 2026-12-17: orchestrators quit early and every
+    // running helper was lost). The next run is asked to reconcile what they did.
+    const deadline = Number(process.env.POOL_DEADLINE_MS);
+    if (active.size > 0 && Number.isSafeInteger(deadline) && deadline > Date.now()) {
+      try { writeFileSync(join(dir, "continue"), "", { mode: 0o600 }); }
+      catch { /* the runner still reads the pool's results */ }
+      save();
+      let timer;
+      await Promise.race([
+        Promise.allSettled(active.values()),
+        new Promise((resolve) => { timer = setTimeout(resolve, deadline - Date.now()); }),
+      ]);
+      clearTimeout(timer);
+    }
   } finally {
     for (const child of children) stop(child);
     await Promise.allSettled(active.values());
