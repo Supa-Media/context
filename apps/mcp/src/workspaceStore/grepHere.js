@@ -29,9 +29,9 @@ import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
-/** Notes, or bytes of note text, read before a grep lets other requests in: about 50 ms of this object's time. */
-export const GREP_SLICE_NOTES = 200;
-export const GREP_SLICE_BYTES = 2 * 1024 * 1024;
+/** Notes, or bytes of note text, read before a grep lets other requests in: about 15 ms of this object's time (SUPA-213: prod re-read after #766 found other @supa reads waiting 276-424 ms during a whole-workspace grep, target 300 ms). */
+export const GREP_SLICE_NOTES = 50;
+export const GREP_SLICE_BYTES = 512 * 1024;
 /** Matching lines one answer carries at most. */
 export const GREP_OBJECT_LINES_MAX = 500;
 

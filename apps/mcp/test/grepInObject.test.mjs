@@ -18,7 +18,7 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore, parsedRules } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { objectFirstGrep } from "../src/store/objectLookup.js";
-import { GREP_BYTES_PER_CALL, GREP_SLICE_NOTES } from "../src/workspaceStore/grepHere.js";
+import { GREP_BYTES_PER_CALL, GREP_SLICE_BYTES, GREP_SLICE_NOTES } from "../src/workspaceStore/grepHere.js";
 import { toolGrepNotes } from "../src/tools/grepNotes.js";
 
 let DatabaseSync = null;
@@ -187,4 +187,11 @@ test("a partial grep with no match yet says it is not a final answer, on both pa
   const last = done.content.map((part) => part.text).join("\n");
   assert.match(last, /^\(no lines match "needle"; read 1 of 1 note from the cursor\)/, last);
   assert.doesNotMatch(last, /not a final answer/, last);
+});
+
+test("a grep lets other reads in at least every 50 notes or 512 KB (SUPA-213)", () => {
+  // Prod re-read after #766 (200 notes / 2 MB slices): other @supa reads waited 276-424 ms during a whole-workspace grep.
+  // Local workerd, 4,400 notes: a small read during the grep waited ~48 ms at 200 / 2 MB and ~16 ms at 50 / 512 KB.
+  assert.ok(GREP_SLICE_NOTES <= 50, `slice is ${GREP_SLICE_NOTES} notes`);
+  assert.ok(GREP_SLICE_BYTES <= 512 * 1024, `slice is ${GREP_SLICE_BYTES} bytes`);
 });
