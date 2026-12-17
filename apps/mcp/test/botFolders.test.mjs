@@ -127,3 +127,9 @@ test("botCardPaths tries the owner a name writes, then the speaker's folder, the
   // The mail-name rule moved to its own module and areaBots still hands it out.
   assert.equal(areaBots.mailJoinName("Muse (@wren)"), "muse-wren");
 });
+
+test("moving Areas into another folder leaves bots at the top (organization/areas, 2026-12-16)", () => {
+  assert.equal(areaRoutines.botsHome("organization/areas"), "bots");
+  assert.equal(areaRoutines.isBotCardPath("bots/wren/muse/about.md", "organization/areas"), true);
+  assert.ok(areaRoutines.botCardPaths("organization/areas", "Muse", { owners: ["@wren"] }).includes("bots/wren/muse/about.md"));
+});
