@@ -161,7 +161,9 @@ export async function workTasks(bot, answer, reviews = []) {
  * keys don't move; the snapshot below counts the blocker.
  */
 function withTaskBlock(task, blocks) {
-  if (task.blocker || task.disposition === "info") return task;
+  // A step someone else waits on this bot for (a retest, a review) is actionable and already carries that waiter as its
+  // blocker; the bot's own blocker still holds it (Dev2, 2026-12-17: Bug Basher's blocked QA rows came back every run).
+  if (task.disposition === "info" || task.disposition === "waiting") return task;
   const hold = blocks.find((block) => block.task === task.id && block.version === task.version);
   if (!hold) return task;
   const owner = typeof hold.owner === "string" ? shortWords(hold.owner, 80) || null : null;

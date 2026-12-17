@@ -491,3 +491,36 @@ test("an overdue lifecycle step comes before p0 mail, and any step before mail",
   await invoke("start");
   assert.deepEqual((await invoke("list")).map((row) => row.note), ["late.md", "qa.md", "m.md"]);
 });
+
+test("a blocker is kept on the task's newer version when its helper changed the ask after the claim", async t => {
+  // Dev2, 2026-12-17: helpers reply in the thread or edit the row before the orchestrator records the blocker, so the
+  // claimed version is stale by then and the blocker was "not saved in Context"; the same rows came back every run.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const kept = [];
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) {
+      const [task] = JSON.parse((await workList("worker", { items: [item], cursor: 5 }, {})).content[0].text).tasks;
+      if (task.id !== block.id || task.version !== block.version) {
+        return Response.json({ result: { isError: true, content: [{ type: "text", text: "Stale" }] } });
+      }
+      kept.push(block);
+      Object.assign(item, { state: "blocked", blocker: { owner: block.on, doneWhen: null, due: block.until } });
+      return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, { blocked: true }) });
+    }
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.at = 2; // the helper's own reply moved the ask to a newer version
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].id, claim.split(":")[0]);
+  assert.notEqual(kept[0].version, claim.split(":")[1]);
+});

@@ -368,11 +368,25 @@ export async function work(dir, call, [action, id, ...words]) {
       // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
+      const on = words[0].trim().slice(0, 80);
+      const keep = async (at) => {
+        const answer = await call({ block: { id: taskId, version: at, on, until } });
+        return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
+      };
       try {
-        const answer = await call({ block: { id: taskId, version, on: words[0].trim().slice(0, 80), until } });
-        saved = answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
+        saved = await keep(version);
       } catch {
-        saved = " (not saved in Context; the next run will see it again)";
+        // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
+        // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
+        // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
+        // coming back as actionable on every run).
+        try {
+          const latest = (await refresh(call)).tasks.find((task) => task.id === taskId);
+          if (!latest || latest.version === version) throw Error("Stale");
+          saved = await keep(latest.version);
+        } catch {
+          saved = " (not saved in Context; the next run will see it again)";
+        }
       }
     }
     save();

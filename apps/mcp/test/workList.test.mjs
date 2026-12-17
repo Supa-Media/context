@@ -256,6 +256,28 @@ test("orient block on a project or lifecycle step keeps it in Context by task id
   assert.equal(stale.isError, true);
 });
 
+test("a step another owner waits on this bot for stays waiting once the bot records its own blocker", async () => {
+  // Dev2, 2026-12-17: Bug Basher's QA retests (a builder waiting on it) were blocked every run and came back actionable,
+  // because a task that already named its waiter as blocker skipped the bot's own task blocker.
+  const inbox = botInbox(durableSqlite().sql);
+  const items = [{ kind: "doc", note: "sheet.csv", thread: "lifecycle:qa", lifecycle: { roles: ["waiting"], owner: "Builder", step: "qa", state: "blocked" } }];
+  const store = { objectBots: { check: async (_bot, { block } = {}) => {
+    const blocked = block ? inbox.block("worker", { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: block.until }, 100) : undefined;
+    const taskBlocks = inbox.taskBlocks("worker", 100);
+    return { cursor: 3, items, ...(taskBlocks.length ? { taskBlocks } : {}), ...(block ? { blocked } : {}) };
+  } } };
+  const call = (options) => botCheckAnswer(store, "worker", async () => ({ content: [] }), 100, bound, { work: true, ...options });
+  const [task] = parse(await call()).tasks;
+  assert.equal(task.disposition, "actionable");
+  assert.equal(task.stepOwner, "Builder");
+  const answer = parse(await call({ block: { id: task.id, version: task.version, on: "Preview host", until: 100 + 3_600_000 } }));
+  assert.equal(answer.blocked, true);
+  const [after] = parse(await call()).tasks;
+  assert.equal(after.disposition, "waiting");
+  assert.equal(after.blocker.owner, "Preview host");
+  assert.equal(after.stepOwner, "Builder");
+});
+
 // One holder per project (Dev2, 2026-12-17). Sabotage: drop the `holds` lines in workList.js `disposition` → the held
 // project reads as review and the others' steps stay actionable; drop the assignee read in ownedProjects.js → the
 // assignee who neither owns nor builds gets nothing.
