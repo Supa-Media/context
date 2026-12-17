@@ -27,12 +27,18 @@ const {setTimeout: sleep} = require("node:timers/promises");
 const dir = process.env.DIR;
 const cli = path.basename(process.argv[1]);
 const input = cli === "agy" ? process.argv.find(v => v.startsWith("--print=")).slice(8)
-  : cli === "claude" && process.argv[3] === "parent" ? "parent" : fs.readFileSync(0, "utf8");
+  : cli === "claude" && ["parent", "quitter"].includes(process.argv[3]) ? process.argv[3] : fs.readFileSync(0, "utf8");
 const emit = value => console.log(JSON.stringify(value));
 const work = (...args) => JSON.parse(execFileSync("flock",
   ["-w","5",dir+"/work.lock","node",dir+"/context-work.mjs",...args]));
 async function run() {
   const n = Number(process.env.INBOX_HELPER_LIMIT);
+  if (input === "quitter") {
+    // An orchestrator that dispatches, then ends its turn while every helper still runs.
+    work("dispatch", "small", ...Array.from({length:n}, (_,i) => [i+":v", "+"]).flat().slice(0,-1));
+    for (let i=0;i<100 && fs.readdirSync(dir).filter(f => f.startsWith("started-")).length < n;i++) await sleep(50);
+    return "parent quit";
+  }
   if (input === "parent") {
     work("dispatch", "small", ...Array.from({length:n}, (_,i) => [i+":v", "+"]).flat().slice(0,-1));
     for (let i=0;i<80;i++) {
@@ -46,6 +52,11 @@ async function run() {
   const group = Number(input.match(/assignments for group (\\d+)/)[1]);
   fs.writeFileSync(dir+"/model-"+group, String(process.env.MODEL));
   fs.writeFileSync(dir+"/started-"+group, String(process.pid));
+  if (fs.existsSync(dir+"/slow-helpers")) {
+    for (let i=0;i<100 && !fs.existsSync(dir+"/model-exit");i++) await sleep(50);
+    await sleep(500);
+    return "verified "+group;
+  }
   for (let i=0;i<100;i++) {
     if (fs.readdirSync(dir).filter(n => n.startsWith("started-")).length === n) {
       const stats = JSON.parse(fs.readFileSync(dir+"/helper-stats.json","utf8"));
@@ -165,3 +176,90 @@ for (const [name, adapter] of Object.entries(harnesses)) {
       },
     );
 }
+
+for (const [name, adapter] of Object.entries(harnesses))
+  test(
+    name + " lets running helpers finish when the orchestrator ends its turn early",
+    { skip: process.platform !== "linux", timeout: 30000 },
+    async (t) => {
+      const limit = 2;
+        const base = mkdtempSync(join(tmpdir(), "managed-helpers-"));
+        t.after(() => rmSync(base, { recursive: true, force: true }));
+        const dir = join(base, "run");
+        mkdirSync(dir);
+        const local = (s) =>
+          s
+            .replaceAll("/tmp/run", dir)
+            .replaceAll("/tmp/agy-private", base + "/private")
+            .replaceAll(
+              "/usr/local/lib/context-work.mjs",
+              dir + "/context-work.mjs",
+            )
+            .replaceAll(
+              "/usr/local/lib/helperPool.mjs",
+              dir + "/helperPool.mjs",
+            )
+            .replaceAll(
+              "/usr/local/lib/agy-headless.mjs",
+              dir + "/agy-headless.mjs",
+            );
+        for (const file of ["work.mjs", "helperPool.mjs", "agy-headless.mjs"])
+          writeFileSync(
+            join(dir, file === "work.mjs" ? "context-work.mjs" : file),
+            local(
+              readFileSync(new URL("../src/" + file, import.meta.url), "utf8"),
+            ),
+          );
+        for (const cli of ["claude", "codex", "agy"])
+          writeFileSync(join(base, cli), fixture, { mode: 0o755 });
+        const config = JSON.stringify({
+          mcpServers: { context: { url: "https://test.invalid" } },
+        });
+        writeFileSync(dir + "/mcp.json", config);
+        writeFileSync(dir + "/prompt.txt", "quitter");
+        writeFileSync(dir + "/slow-helpers", "");
+        const tasks = Array.from({ length: limit }, (_, i) => ({
+          id: String(i),
+          version: "v",
+          kind: "doc",
+          note: i + ".md",
+          disposition: "actionable",
+        }));
+        writeFileSync(
+          dir + "/tasks.json",
+          JSON.stringify({
+            view: { tasks },
+            jobs: {},
+            forms: {},
+            urgent: [],
+            helperLimit: limit,
+          }),
+        );
+        const env = {
+          PATH: base + ":" + process.env.PATH,
+          HOME: base,
+          DIR: dir,
+          MODEL: "fixture",
+          HELPER_MODELS: JSON.stringify({ small: "fixture-small", medium: "fixture-medium", large: "fixture-large" }),
+          UNIFIED_INBOX: "1",
+          INBOX_HELPER_LIMIT: String(limit),
+          MCP_CONFIG: config,
+          AGENTS: JSON.stringify({ helper: { prompt: "fixture helper" } }),
+        };
+        const shell = (script) =>
+          promisify(execFile)("bash", ["-c", local(script)], {
+            env,
+            cwd: base,
+            timeout: 25000,
+          });
+        await shell(adapter.command(20));
+      const stats = JSON.parse(readFileSync(dir + "/helper-stats.json", "utf8"));
+      assert.equal(stats.started, limit);
+      assert.equal(stats.failed, 0);
+      assert.equal(stats.running, 0);
+      for (let group = 1; group <= limit; group++)
+        assert.equal(JSON.parse(readFileSync(dir + "/helper-" + group + ".json", "utf8")).status, "done");
+      // The next run reconciles what the helpers did after the orchestrator left.
+      readFileSync(dir + "/continue");
+    },
+  );
