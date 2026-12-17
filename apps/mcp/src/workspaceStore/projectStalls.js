@@ -23,7 +23,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
-import { ownedProjects } from "./ownedProjects.js";
+import { assigneeOf, ownedProjects } from "./ownedProjects.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
@@ -285,6 +285,26 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       );
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
       return owned;
+    },
+    /**
+     * The one holder of the project a note (a lifecycle sheet) sits in, as `bot` reads it: `{assignee, holds}`, or null
+     * when the project has no `assignee:` line (`ownedProjects.js` One holder). The nearest `about.md` up the tree, below
+     * the projects root, is the project.
+     */
+    holder(bot, path) {
+      const root = projectsRoot();
+      if (root === null || typeof path !== "string" || !path.startsWith(`${root}/`)) return null;
+      const mail = mailJoinName(bot);
+      if (mail === "") return null;
+      const parts = path.slice(root.length + 1).split("/").slice(0, -1);
+      for (let depth = parts.length; depth > 0; depth--) {
+        const props = propsAt(`${root}/${parts.slice(0, depth).join("/")}/about.md`);
+        if (props === null) continue;
+        const assignee = assigneeOf(props);
+        if (assignee === null) return null;
+        return { assignee, holds: (botMail(assignee) ?? mailJoinName(assignee)) === mail };
+      }
+      return null;
     },
     /** Read the projects now: alerts and escalations due are sent. */
     run(at = now()) {

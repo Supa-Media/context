@@ -249,7 +249,7 @@ test("github: the image has gh, in a block of its own", async () => {
 });
 
 test("every bot prompt says pushes work through the App, and to try a step before calling it blocked", async () => {
-  const { GITHUB_ACCESS, TRY_FIRST } = await import("../src/prompts.js");
+  const { GITHUB_ACCESS, TRY_FIRST, ONE_HOLDER } = await import("../src/prompts.js");
   const prompts = [
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
@@ -260,6 +260,7 @@ test("every bot prompt says pushes work through the App, and to try a step befor
     assert.ok(prompt.includes(GITHUB_ACCESS));
     assert.match(prompt, /permissions all false/);
     assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
+    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and how to pass it on");
   }
 });
 

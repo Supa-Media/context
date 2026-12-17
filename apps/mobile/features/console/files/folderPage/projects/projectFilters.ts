@@ -25,6 +25,7 @@ import { projectAreaTag } from "../areas/areaProjects";
 import type { FolderItem } from "../model";
 import { groupByOwner } from "../ownerGroups";
 import { ownersOf, priorityOf, priorityWord, type Priority } from "../taskProps";
+import { shortReason } from "./cardStatus";
 import { prRefsOf } from "./prState";
 
 /** What the List reads of a project row. */
@@ -152,7 +153,7 @@ export interface ProjectHealth {
  */
 export function healthOf(item: Pick<ProjectRow, "status" | "properties" | "updatedAt">, now: number): ProjectHealth {
   if (item.status.trim() === "") return { tone: "warn", label: "No status" };
-  const risk = said(item.properties.risk);
+  const risk = shortReason(said(item.properties.risk));
   if (lower(item.status) === "stalled") return { tone: "crit", label: `Blocked: ${risk === "" ? "no reason written" : risk}` };
   if (risk !== "") return { tone: "warn", label: `At risk: ${risk}` };
   const days = item.updatedAt === null ? 0 : daysBetween(item.updatedAt, now);

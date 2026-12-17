@@ -52,7 +52,7 @@ export function MailRow({
           <Text variant="tree" numberOfLines={1} style={[styles.name, conversation.fresh && styles.bold, styles.grow]} testID={conversation.fresh ? `mail-new-${conversation.path}` : undefined}>
             {conversation.title}
           </Text>
-          <Text variant="treeMeta" style={styles.muted}>
+          <Text variant="treeMeta" numberOfLines={1} style={[styles.muted, styles.keep]}>
             {last === null ? "" : agoLabel(last.at)}
           </Text>
         </View>
