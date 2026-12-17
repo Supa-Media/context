@@ -45,6 +45,8 @@ test("a seat press opens the panel beside the chart, and Close shuts it", async 
   const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   try {
     await act(async () => root.render(createElement(OrgRouteProvider, { value: route }, createElement(Slot))));
+    // The office is the first view; the chart is one press away.
+    await act(async () => find("org-view-chart")?.click());
     expect(find("seat-settings-panel")).toBeNull();
     const seat = find("org-seat-pos-2");
     if (!seat) throw new Error("no seat");
@@ -54,7 +56,7 @@ test("a seat press opens the panel beside the chart, and Close shuts it", async 
     expect(find("org-seat-pos-2")).toBe(seat);
     expect(host.textContent).toContain("Forge");
     expect(bodies).toContainEqual(expect.objectContaining({ action: "chart", seats: true }));
-    await act(async () => find("seat-settings-close")?.click());
+    await act(async () => find("org-panel-close")?.click());
     expect(find("seat-settings-panel")).toBeNull();
   } finally {
     act(() => root.unmount());

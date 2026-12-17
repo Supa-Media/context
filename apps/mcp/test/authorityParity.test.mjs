@@ -29,7 +29,7 @@ const chart = {
   rules: [gate],
 };
 const lifecycle = "projects/orbit/lifecycle.csv";
-const policy = "policies/product/launch.md";
+const policy = "organization/policies/product/launch.md";
 
 function fixture() {
   const db = new DatabaseSync(":memory:");

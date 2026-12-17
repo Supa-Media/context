@@ -505,7 +505,7 @@ export function BrowseDocument({
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (
-      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact}>
+      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} onSelect={files.select}>
         <FolderView
           entry={selected}
           listing={files.listings[selected.path]}

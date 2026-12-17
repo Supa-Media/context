@@ -32,7 +32,7 @@ const DIRECT = /^(?:mail\/direct|inbox\/mail\/direct)\/?$/;
 const folderOf = (cardPath) => cardPath.slice(0, cardPath.lastIndexOf("/"));
 
 /** The bot this line is from: the one `as` names, the one its mailbox joined as, or the connection's only bot. */
-async function senderOf(store, request, mailboxName) {
+export async function senderOf(store, request, mailboxName) {
   if (store.actor?.helper) return null;
   const bots = await boundBotsOf(store);
   if (bots.length === 0) return null;
@@ -65,7 +65,7 @@ export async function botPairTarget(store, args, { mailboxName = null } = {}) {
     if (!other || other === "everyone") return { error: 'mail to "mail/direct" names who it is for: to: "role:<position>" for a position, or to: "<bot\'s mail name>" for a bot' };
     if (!isBot(other)) return { error: `refused: "${request.to}" is no bot with a card here. Pass a bot's mail name, or to: "role:<position>" for a position` };
   } else if (pairNamed !== null) {
-    if (!pairNamed.includes(sender)) return { error: `refused: ${path} is mail between ${pairNamed[0]} and ${pairNamed[1]}, and you write as ${sender}` };
+    if (!pairNamed.includes(sender)) return { error: `refused: ${path} is mail between ${pairNamed[0]} and ${pairNamed[1]} only, and you write as ${sender}. To bring three or more bots together, start a group: path "inbox/mail/groups", group "<what it is for>", members ["${pairNamed[0]}", "${pairNamed[1]}"]` };
     other = pairNamed.find((name) => name !== sender);
   } else {
     // The folder's bot, by its card there, and the note's own name: the sender is one, the other is a bot too.

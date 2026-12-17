@@ -1,4 +1,5 @@
 import { parsePolicy } from "../projects/approvalPolicy.js";
+import { POLICIES_ROOT, policyPaths } from "../projects/policyPaths.js";
 
 async function policyAt(store, path) {
   try {
@@ -23,14 +24,16 @@ export async function authorityPreview(store, entries, area, areasRoot) {
   if (store.env?.CONTEXT_AUTHORITY_PREVIEW !== "on" || !area.startsWith(`${areasRoot}/`)) return null;
   const slug = area.slice(areasRoot.length + 1);
   if (!/^[a-z][a-z0-9_-]*$/.test(slug)) return null;
-  const prefix = `policies/${slug}/`;
+  // The area's folder under `organization/policies/`, then under the old top-level `policies/`: the new home wins.
+  const prefixes = policyPaths(`${slug}/`);
   const visibleOverridePaths = new Map();
   let hasDefault = false;
   for (const { key } of entries) {
     if (key === "policies.md") hasDefault = true;
-    if (!key.startsWith(prefix)) continue;
+    const prefix = prefixes.find((each) => key.startsWith(each));
+    if (prefix === undefined) continue;
     const decision = /^([a-z][a-z0-9_-]*)\.md$/.exec(key.slice(prefix.length))?.[1];
-    if (decision) visibleOverridePaths.set(decision, key);
+    if (decision && (!visibleOverridePaths.has(decision) || key.startsWith(`${POLICIES_ROOT}/`))) visibleOverridePaths.set(decision, key);
   }
 
   const lines = await Promise.all([...visibleOverridePaths].sort(([left], [right]) => left.localeCompare(right)).map(async ([decision, path]) => {

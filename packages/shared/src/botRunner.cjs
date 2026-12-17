@@ -15,6 +15,9 @@
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
  * - `helper_limit:` maximum concurrent helpers per run, from 1 to 12 (default 6).
+ * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`) or
+ *   `none`. `fallback_model:` the Codex model it starts with, `gpt-6.1-terra` when the card names none. A fallback
+ *   needs the bot's ChatGPT sign-in; without one nothing changes (Dev2, Dec 16, 2026).
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
@@ -53,6 +56,7 @@ const MODELS = Object.freeze([
   { id: "gpt-5.4", label: "GPT-5.4", provider: "openai", inPerM: 2.5, outPerM: 15 },
   { id: "gpt-5.4-mini", label: "GPT-5.4 mini", provider: "openai", inPerM: 0.75, outPerM: 4.5 },
   { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "openai", inPerM: 8, outPerM: 40 },
+  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", provider: "openai", inPerM: 1, outPerM: 5 },
   { id: "gpt-5.5", label: "GPT-5.5", provider: "openai", inPerM: 5, outPerM: 30 },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", inPerM: 4, outPerM: 20 },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", inPerM: 2, outPerM: 10 },
@@ -131,6 +135,26 @@ function runsOnCloudflare(props) {
   return settings.runsOn === "cloudflare" && CLOUD_HARNESSES.includes(settings.harness);
 }
 
+/** The model a fallback to Codex starts with when the card names none. */
+const DEFAULT_FALLBACK_MODEL = "gpt-6.1-terra";
+
+/**
+ * What a Cloudflare run starts when its own harness is unavailable, out of quota or keeps failing: the settings of the
+ * card with Codex in place of its harness, or null. `antigravity` falls back to Codex unless the card says
+ * `fallback: none`; another harness only when its card says `fallback: codex`. Codex itself has no fallback.
+ */
+function fallbackOf(props) {
+  const p = props && typeof props === "object" ? props : {};
+  const settings = runSettings(p);
+  if (settings.runsOn !== "cloudflare" || settings.harness === "codex") return null;
+  const said = word(p.fallback);
+  const wanted = said === "codex" || (said === "" && settings.harness === "antigravity");
+  if (!wanted) return null;
+  const named = modelOf(p.fallback_model);
+  const model = named !== null && named.provider === "openai" ? named.id : DEFAULT_FALLBACK_MODEL;
+  return { ...settings, harness: "codex", model, billing: CHATGPT_SIGN_IN, plan: null };
+}
+
 /** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
 function costOf(model, tokensIn, tokensOut) {
   const found = modelOf(model);
@@ -161,6 +185,8 @@ function spendDay(at = Date.now()) {
 }
 
 module.exports = {
+  fallbackOf,
+  DEFAULT_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
   CHATGPT_SIGN_IN,
   ANTIGRAVITY_SIGN_IN,

@@ -97,3 +97,36 @@ function hasObligations(sql) {
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((column) => column.name);
   return columns.includes("blocked_until");
 }
+
+/**
+ * A blocker on a task that is not an inbox ask: a project the bot owns or builds, a lifecycle step, a decision. Those
+ * rows live in their own notes and sheets, so the blocker is kept here by the work list's task id and the version the
+ * bot saw (fingerprints, never a path or words), in the bot's own inbox store. A changed task has a new version and
+ * opens again by itself, as does `until` (at most a day). The work list reads it as waiting (`orient/workList.js`).
+ */
+const TASK_ID = /^[0-9a-f]{24}$/;
+const MAX_TASK_BLOCKS = 500;
+
+/** Creates the task blocker table where it is missing. */
+export function addTaskBlocks(sql) {
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_bot_task_blocks (bot TEXT NOT NULL, task TEXT NOT NULL, version TEXT NOT NULL, blocked_on TEXT NOT NULL, blocked_until INTEGER NOT NULL, blocked_at INTEGER NOT NULL, PRIMARY KEY (bot, task))");
+}
+
+/** Record `bot`'s blocker on the task `task` at `version`. @returns {boolean} whether it was kept */
+export function blockTask(sql, { bot, task, version, on, until, at }) {
+  const fields = blockFields({ on, until }, at);
+  if (fields === null || typeof bot !== "string" || bot === "" || !TASK_ID.test(String(task)) || !TASK_ID.test(String(version))) return false;
+  sql.exec(
+    "INSERT INTO ws_bot_task_blocks (bot, task, version, blocked_on, blocked_until, blocked_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(bot, task) DO UPDATE SET version = excluded.version, blocked_on = excluded.blocked_on, blocked_until = excluded.blocked_until, blocked_at = excluded.blocked_at",
+    bot, task, version, fields.owner, fields.until, at,
+  );
+  sql.exec("DELETE FROM ws_bot_task_blocks WHERE bot = ? AND task NOT IN (SELECT task FROM ws_bot_task_blocks WHERE bot = ? ORDER BY blocked_at DESC LIMIT ?)", bot, bot, MAX_TASK_BLOCKS);
+  return true;
+}
+
+/** `bot`'s task blockers still holding at `now`: `[{task, version, owner, due}]`. Lapsed ones are dropped. */
+export function taskBlocks(sql, bot, now) {
+  sql.exec("DELETE FROM ws_bot_task_blocks WHERE bot = ? AND blocked_until <= ?", bot, now);
+  return all(sql.exec("SELECT task, version, blocked_on, blocked_until FROM ws_bot_task_blocks WHERE bot = ?", bot))
+    .map((row) => ({ task: row.task, version: row.version, owner: row.blocked_on, due: Number(row.blocked_until) }));
+}

@@ -342,6 +342,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A named ask reaches a bot that never joined the note](./note-mail.md#a-named-ask-reaches-a-bot-that-never-joined-the-note-hermes-2026-12-04)
 - [Role mail reaches an assistant, and one obligation and receipt covers mail and comments](./note-mail.md#role-mail-reaches-an-assistant-and-one-obligation-and-receipt-covers-mail-and-comments-supa-228-step-0-dev2-2026-12-16) (2026-12-16)
 - [A project's mail lives in the project, and its owner answers it](./note-mail.md#a-projects-mail-lives-in-the-project-and-its-owner-answers-it-dev2-2026-12-16) (2026-12-16)
+- [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
+- [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 
 ## [Bucket-backed websites](./websites.md)
 
@@ -554,6 +556,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Custom emoji are pictures in the bucket, written as `:name:` in the note](./app-and-console/custom-emoji.md)
 - [A folder icon is any emoji, a workspace's own included](./app-and-console/custom-emoji.md)
 - [The picker opens on Context's own hundred icons](./app-and-console/custom-emoji.md#the-picker-opens-on-contexts-own-hundred-icons) (2026-10-21)
+- [Every top-level folder gets an icon from its name](./app-and-console/custom-emoji.md#every-top-level-folder-gets-an-icon-from-its-name-dev2-2026-12-16) (2026-12-16)
 - [One folder per built-in role is locked, and a name may not twin its sibling](./app-and-console/folder-name-twins.md) (2026-10-14)
 - [A note's common properties are chips under its name, a new note's included](./app-and-console/property-chips.md) (2026-10-14)
 - [Only a note in the Projects folder is offered the task chips](./app-and-console/property-chips.md) (2026-10-18)

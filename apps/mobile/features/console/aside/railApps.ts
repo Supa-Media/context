@@ -30,8 +30,8 @@ export const RAIL_PAGE_APPS = [
   "search",
   "map",
   "mail",
-  // The org chart, under Agent Mail (Supa HQ, Dev2 2026-12-16): the workspace's positions, a full page.
-  "org",
+  // The org is no longer a rail app: it opens with the organization folder (Dev2, 2026-12-16: "I don't think it should be
+  // an app on the right side").
 ] as const;
 
 export type RailPageApp = (typeof RAIL_PAGE_APPS)[number];

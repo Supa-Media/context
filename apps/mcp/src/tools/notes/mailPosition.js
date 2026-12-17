@@ -28,7 +28,8 @@ const REF = /^r_[a-z2-7]{20}$/;
 // The conversation folder, or the old `mail/direct` name for it (bots taught it before 2026-12-16), lands in the same note.
 const DIRECT = /^(?:inbox\/mail\/direct|mail\/direct)\/?$/;
 
-const pair = (a, b) => {
+/** The one conversation between two numbered positions: `inbox/mail/direct/pos-A--pos-B.md`, the numbers sorted. */
+export const directPathOf = (a, b) => {
   const [x, y] = [Number(a.slice(4)), Number(b.slice(4))].sort((p, q) => p - q);
   return `inbox/mail/direct/pos-${x}--pos-${y}.md`;
 };
@@ -123,8 +124,8 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   if (!numbered(acts.position) || !numbered(acts.to) || acts.position === acts.to) {
     return { result: toolError("position conversations are between two different numbered positions (pos-N); have the owner republish the chart so both are numbered") };
   }
-  const path = pair(acts.position, acts.to);
-  const made = await makeConversation(store, scope, rules, overrides, path, acts.position, acts.to);
+  const path = directPathOf(acts.position, acts.to);
+  const made = await makeConversation(store, scope, rules, overrides, path, acts.position, acts.to, acts.titles ?? {});
   if (made) return { result: toolError(made) };
   // What this line might have meant to answer: the open asks from `to` this position works. None is settled.
   const candidates = request.reply_to === undefined ? await bots.position("candidates", { by, as: acts.position, to: acts.to, human }) : null;
@@ -148,16 +149,29 @@ export async function sendPositionMail(store, scope, rules, overrides, args, sen
 }
 
 /** Makes the conversation note on its first line; null when it is there, else the refusal's text. */
-async function makeConversation(store, scope, rules, overrides, path, a, b) {
+async function makeConversation(store, scope, rules, overrides, path, a, b, titles = {}) {
   const read = await toolReadNote(store, scope, rules, overrides, path);
   if (!read?.isError) return null;
   const said = (read?.content ?? []).map((part) => part.text ?? "").join("\n");
   if (!/not found/i.test(said)) return said;
   const [x, y] = [a, b].sort((p, q) => Number(p.slice(4)) - Number(q.slice(4)));
-  const written = await toolWriteNote(store, scope, rules, overrides, { path, content: `# Mail between ${x} and ${y}\n`, summary: "made this position conversation" }, { mailOwn: true, mustCreate: true });
+  const written = await toolWriteNote(store, scope, rules, overrides, { path, content: conversationText(x, y, titles), summary: "made this position conversation" }, { mailOwn: true, mustCreate: true });
   if (!written?.isError) return null;
   const again = await toolReadNote(store, scope, rules, overrides, path);
   return again?.isError ? (written.content ?? []).map((part) => part.text ?? "").join("\n") : null;
+}
+
+/**
+ * A new conversation's text: each position's title in front matter (`positions:`, which the app reads so a line to
+ * `role:pos-4` shows its title) and in the heading, the id where the chart gives no title (Dev2, 2026-12-16: "can we
+ * show the position title at all?").
+ */
+export function conversationText(x, y, titles = {}) {
+  const clean = (value) => (typeof value === "string" ? value.replace(/[\r\n"]/g, " ").trim() : "");
+  const named = (id) => clean(titles[id]) || id;
+  const lines = [x, y].filter((id) => clean(titles[id])).map((id) => `  ${id}: "${clean(titles[id])}"`);
+  const front = lines.length ? `---\npositions:\n${lines.join("\n")}\n---\n` : "";
+  return `${front}# Mail between ${named(x)} and ${named(y)}\n`;
 }
 
 function withLine(result, line) {

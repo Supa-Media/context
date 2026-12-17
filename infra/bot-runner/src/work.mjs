@@ -11,6 +11,11 @@ const key = (task) => task.id + ":" + task.version;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 /** The model classes a dispatch may give a group (`packages/shared/src/modelClasses.cjs`). */
 export const SIZES = Object.freeze(["small", "medium", "large"]);
+/**
+ * No new helper group after this long into a run: the run is stopped at 2 hours (`ledger.js` `RUN_SECONDS`), and a
+ * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
+ */
+export const LAST_DISPATCH_MS = 100 * 60_000;
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
@@ -38,8 +43,9 @@ const hints = new Map([
   ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
-  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "Context record reference". Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
   ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
+  ["Late", "No new helper groups this late in the run. Wait for running helpers, record every outcome, save MEMORY.md and exit; the next run picks up the rest."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
   ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
@@ -119,11 +125,17 @@ function windowOf(rows, limit) {
 
 function ordered(state) {
   const build = task => task.disposition === "actionable" && (task.step === "code" || task.thread === "lifecycle:code");
+  // A lifecycle step the bot owes (code, QA, UX, live) comes before mail, and an overdue one before everything but
+  // urgent work (Dev2, 2026-12-16: steps sat for days while runs answered mail one thread at a time).
+  const step = task => task.disposition === "actionable" && (typeof task.step === "string" || /^lifecycle:/.test(task.thread ?? ""));
+  const now = Date.now();
+  const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
-    .sort((a, b) => rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+    .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
+      rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
 }
 
 function validDeadline(value) {
@@ -179,6 +191,7 @@ export async function work(dir, call, [action, id, ...words]) {
   }
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
   state.helperLimit ??= helperLimit();
+  state.startedAt ??= Date.now();
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
     renameSync(file + ".tmp", file);
@@ -285,6 +298,7 @@ export async function work(dir, call, [action, id, ...words]) {
     }));
   }
   if (action === "claim" || action === "dispatch") {
+    if (action === "dispatch" && Date.now() - state.startedAt > LAST_DISPATCH_MS) throw Error("Late");
     // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
     const groups = [[]];

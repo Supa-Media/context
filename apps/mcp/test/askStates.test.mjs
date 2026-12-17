@@ -555,3 +555,58 @@ test("dead letters whose source path no longer resolves are hidden and settled a
   w.routines.run();
   assert.equal(w.sql.exec("SELECT done_by FROM ws_ask_states WHERE bot = 'worker' AND thread_key = 't_ghost'").toArray()[0]?.done_by, "gone");
 });
+
+// Antigravity's CTO ruling (t_52bp / t_wwg0, 2026-12-16): an ask dead-lettered for being unseen that its bot later sees
+// or acks leaves the dead-letter list, so the principal's check-in stops reading "never saw an ask" for work done.
+// Sabotage: drop the dead_closed_at CASE from `seen()` or `accepted()` in askStates.js, or the startup backfill → fail.
+function deadUnseen() {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + DEAD_AFTER_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").dead_reason, "unseen");
+  assert.equal(w.states().heldBy("keeper", () => true).length, 1);
+  return w;
+}
+
+test("a dead letter for being unseen closes when its bot later sees the ask", { skip }, () => {
+  const w = deadUnseen();
+  w.at(w.now() + 1000);
+  w.states().seen("worker", { noteId: "m1", note: TO_WORKER }, { at: w.now(), by: "check" });
+  assert.equal(w.row("worker").dead_closed_at, w.now());
+  assert.deepEqual(w.states().heldBy("keeper", () => true), []);
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
+});
+
+test("a dead letter for being unseen closes when its bot acks the ask, and stays closed on a second ack", { skip }, () => {
+  const w = deadUnseen();
+  const thread = w.row("worker").thread_key;
+  const ackAt = w.now() + 2000;
+  w.at(ackAt);
+  w.states().accepted("worker", { noteId: "m1", note: TO_WORKER }, thread, ackAt);
+  assert.equal(w.row("worker").dead_closed_at, ackAt);
+  w.at(ackAt + 5000);
+  w.states().accepted("worker", { noteId: "m1", note: TO_WORKER }, thread, ackAt + 5000);
+  assert.equal(w.row("worker").dead_closed_at, ackAt, "the first close time is kept");
+  assert.deepEqual(w.states().heldBy("keeper", () => true), []);
+});
+
+test("a seen never closes a dead letter for another reason", { skip }, () => {
+  const w = deadUnseen();
+  w.sql.exec("UPDATE ws_ask_states SET dead_reason = 'dropped' WHERE bot = 'worker'");
+  w.states().seen("worker", { noteId: "m1", note: TO_WORKER }, { at: w.now() + 1000 });
+  assert.equal(w.row("worker").dead_closed_at, null);
+  assert.equal(w.states().heldBy("keeper", () => true).length, 1);
+});
+
+test("an unseen dead letter seen before seens closed it is closed when the object starts", { skip }, () => {
+  const w = deadUnseen();
+  // As a seen left it before this fix: seen, its dead letter still open.
+  w.sql.exec("UPDATE ws_ask_states SET seen_at = ?, seen_by = 'check' WHERE bot = 'worker'", w.now() + 3000);
+  assert.equal(w.states().heldBy("keeper", () => true).length, 1);
+  areaRoutinesWatch(w.sql, { rows: { filesUnder: () => [], byNoteId: () => null, byPath: () => null }, objects: { get: () => null }, facts: null, findAreasRoot: () => "areas", now: () => w.now() });
+  assert.equal(w.row("worker").dead_closed_at, w.now() + 3000);
+  assert.deepEqual(w.states().heldBy("keeper", () => true), []);
+});

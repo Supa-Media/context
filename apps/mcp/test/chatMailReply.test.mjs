@@ -20,9 +20,9 @@ import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
-const PATH = "areas/growth/mail/tex-group-chats.md";
+const PATH = "projects/growth/mail/tex-group-chats.md";
 const CHAT = "mb_abcdefgh12";
-const RULES = [{ prefix: "areas", vis: "team" }];
+const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "projects", vis: "team" }];
 
 const line = (fields = {}) => ({ path: PATH, at: "2026-11-29T10:00:00.000Z", from: "architect", app: "Architect (@nora)", to: "tex-group-chats", toOwner: null, mailKind: "note", text: "status?", ...fields });
 const chatBox = { mailboxId: CHAT, name: "tex-group-chats", chat: true, own: false };
@@ -84,7 +84,7 @@ async function world(clientId) {
   await base.put("areas/about.md", "---\nowner: \"@nora\"\n---\n\n# Areas\n");
   await base.put(PATH, "---\nrole: mail\n---\n\n# Tex group chats\n");
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },

@@ -42,6 +42,17 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
+    text:
+      'Areas take no mail: write to a position or a bot with write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<position>" or "<bot>", text, topic } }, to a project with to: "project:<id>", or to three or more bots in a group (inbox/mail/groups). ' +
+      "A line to an <area>/mail/<name>.md note goes to the position or bot it names, a routine's answer goes in its routine note, a reply follows its thread to where it moved, and anything else is refused. manage mail_archive { areas: true } (owner) moves each area's old mail out, dry run first.",
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'Three or more bots write in a named group: write { action: "mail", path: "inbox/mail/groups", args: { group: "<what it is for>", members: ["<bot>", "<bot>"], topic, text } } starts inbox/mail/groups/<name>.md (id and members in its front matter); members then write in that note. A pair note (inbox/mail/direct/bot-a--bot-b.md) takes only its two bots.',
+  },
+  {
+    date: "2026-12-16",
     text: "The comment email digest is gone: write's comment no longer takes email_on, email_off, email_status or read. Comments for you are still listed by fetch { id: \"comments:\" }.",
   },
   {
@@ -702,7 +713,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f52eae95";
+export const TOOL_SHAPE = "92b01b93";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

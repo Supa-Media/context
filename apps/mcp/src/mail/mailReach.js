@@ -1,5 +1,5 @@
 /**
- * Who a bot may mail (Dev2, 2026-12-16 10:51 AM ET; `@supa policies/company/mail.md`, front matter `policy: mail_reach`).
+ * Who a bot may mail (Dev2, 2026-12-16 10:51 AM ET; `organization/policies/company/mail.md`, front matter `policy: mail_reach`).
  *
  * - A bot position may mail its own manager, anyone below it, its peers and anyone else in the chart, except a position
  *   above its manager (skip-level up). That one goes only as an escalation with a reason, and the sender's manager gets
@@ -13,8 +13,11 @@
  * (`tools/notes/mail.js`), so a chart change or a policy edit takes effect on the next line.
  */
 import { assistantsWithPower } from "../projects/assistantPowers.js";
+import { policyPaths } from "../projects/policyPaths.js";
 
-export const MAIL_POLICY_PATH = "policies/company/mail.md";
+/** Where the mail policy is: under `organization/policies/`, or the old top-level `policies/` (`policyPaths.js`). */
+export const MAIL_POLICY_PATHS = policyPaths("company/mail.md");
+export const MAIL_POLICY_PATH = MAIL_POLICY_PATHS[0];
 const MAX_HOPS = 64;
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");

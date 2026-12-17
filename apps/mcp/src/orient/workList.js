@@ -121,10 +121,11 @@ export async function taskItem(bot, items, id, version) {
   return null;
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined }) {
-  if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
-    return toolError("Work list unavailable. Retry before deciding the queue is empty.");
-  }
+/**
+ * Every task of a check-in, unsorted and before any task blocker applies: what `workList` lists, and what a blocker on
+ * a project, step or decision is matched against (`botCheck.js`).
+ */
+export async function workTasks(bot, answer, reviews = []) {
   const rows = [...answer.items.map((item) => [item])];
   for (const [source, kind] of [
     ["projects", "project"],
@@ -140,12 +141,36 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
       .filter((review) => typeof review?.id === "string" && Number.isSafeInteger(review.version))
       .map((review) => decisionTask(bot, review)),
   ]);
+  return tasks;
+}
+
+/**
+ * A task blocker its bot recorded on a project, step or decision (`askBlockers.js` `taskBlocks`) reads as waiting, with
+ * its blocker, while the task is at the version it was blocked at. The version is left as it was, so the bot's claim
+ * keys don't move; the snapshot below counts the blocker.
+ */
+function withTaskBlock(task, blocks) {
+  if (task.blocker || task.disposition === "info") return task;
+  const hold = blocks.find((block) => block.task === task.id && block.version === task.version);
+  if (!hold) return task;
+  const owner = typeof hold.owner === "string" ? shortWords(hold.owner, 80) || null : null;
+  const blocker = { owner, doneWhen: null, due: Number.isFinite(hold.due) ? hold.due : null };
+  blocker.needsTriage = Object.keys(blocker).filter((key) => blocker[key] === null);
+  return { ...task, disposition: "waiting", state: "blocked", blocker };
+}
+
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined }) {
+  if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
+    return toolError("Work list unavailable. Retry before deciding the queue is empty.");
+  }
+  const blocks = Array.isArray(answer.taskBlocks) ? answer.taskBlocks : [];
+  const tasks = (await workTasks(bot, answer, reviews)).map((task) => withTaskBlock(task, blocks));
   tasks.sort(
     (a, b) =>
       Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
   );
   const cursor = String(answer.cursor);
-  const snapshot = await fingerprint(tasks.map((task) => task.version));
+  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : task.version)));
   const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;

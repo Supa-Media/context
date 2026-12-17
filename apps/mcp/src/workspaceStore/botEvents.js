@@ -31,6 +31,10 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS ws_bot_events_bot_at ON ws_bot_events (bot, at)",
   // The office's recent mail and last-activity reads filter on the kind of line first (`orgLive.js`).
   "CREATE INDEX IF NOT EXISTS ws_bot_events_event_at ON ws_bot_events (event, at)",
+  // The prune of old events and a bot's newest line (`ws.bots.check` `MAX(seq)`) each read every row without these
+  // (@supa, 2026-12-16: ~41,000 rows a prune, ~5,500 a check).
+  "CREATE INDEX IF NOT EXISTS ws_bot_events_at ON ws_bot_events (at)",
+  "CREATE INDEX IF NOT EXISTS ws_bot_events_bot ON ws_bot_events (bot)",
   "CREATE TABLE IF NOT EXISTS ws_bot_days (bot TEXT NOT NULL, day TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, closed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, day))",
 ];
 

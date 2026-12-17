@@ -23,8 +23,8 @@ export function batchMsOf(minutes) {
   const valid = batchMinutesOf(minutes);
   return valid === null ? BATCH_MS : valid * 60 * 1000;
 }
-/** A run is stopped after 45 minutes; the poll checks on it this often. */
-export const RUN_SECONDS = 45 * 60;
+/** A run is stopped after 2 hours (Dev2, 2026-12-16: 45 minutes was too short); the poll checks on it this often. */
+export const RUN_SECONDS = 120 * 60;
 export const POLL_MS = 30 * 1000;
 /** How long a Claude sign-in waits for the person's code. */
 export const LOGIN_MS = 15 * 60 * 1000;
@@ -49,6 +49,14 @@ export function keepAliveMs(kind) {
 }
 /** A paused bot looks again this often, so a new day (midnight ET) starts it. */
 export const PAUSED_RECHECK_MS = 60 * 60 * 1000;
+
+/**
+ * A model subscription that hit its usage limit ("You've hit your weekly limit"): the run ends at once, so retrying
+ * on the crash backoff only stacks failed runs (Bug Basher, Dec 15-16). Work waits and is tried every few hours, and
+ * it never counts as a crash.
+ */
+export const LIMITED_RETRY_MS = 3 * 60 * 60 * 1000;
+export const LIMITED_ERROR = "The model's subscription hit its usage limit. Work waits and is tried again every 3 hours.";
 export const MAX_QUEUE = 50;
 
 export function freshLedger(day) {
@@ -159,11 +167,12 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health, workspac
 
 /** A short reason a run ended badly, from its exit code and result: categories only, never a log line. */
 export function errorOf(exitCode, result) {
-  if (exitCode === 124 || exitCode === 137) return "The run took over 45 minutes and was stopped.";
+  if (exitCode === 124 || exitCode === 137) return "The run took over 2 hours and was stopped.";
   if (result && typeof result === "object") {
     if (result.poolFailed && !result.modelExit) return "The helper supervisor stopped. Unfinished work will be checked again.";
     if (exitCode !== 0 && result.inboxStage && !result.modelExit) return result.inboxStage === "start"
       ? "Context could not read the initial inbox." : "The final inbox check failed. Unconfirmed work is queued for recovery.";
+    if (result.limited === true) return LIMITED_ERROR;
     if (result.codexFailure) return codexFailureWords(result.codexFailure);
     if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
     if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";

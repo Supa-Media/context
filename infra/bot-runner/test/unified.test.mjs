@@ -469,3 +469,25 @@ test("ready code gets a slot ahead of routine reviews within priority", async t 
   await invoke("start");
   assert.equal((await invoke("list"))[0].note,"build.md");
 });
+
+test("no new helper group after 100 minutes, so the run ends before the 2-hour stop", async t => {
+  const { dir, invoke } = setup(t, [{ kind: "doc", note: "a.md", thread: "lifecycle:code", at: 1 }]);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 101 * 60_000 }));
+  await assert.rejects(invoke("dispatch", claim), /Late/);
+  assert.deepEqual(await invoke("claimed"), []);
+});
+
+test("an overdue lifecycle step comes before p0 mail, and any step before mail", async t => {
+  const past = Date.now() - 3600000;
+  const { invoke } = setup(t, [
+    { kind: "mail", note: "m.md", thread: "t_m", at: 1, priority: "p0" },
+    { kind: "doc", note: "qa.md", thread: "lifecycle:qa", lifecycle: { step: "qa", state: "active" }, priority: "p3", at: 2 },
+    { kind: "doc", note: "late.md", thread: "lifecycle:code", lifecycle: { step: "code", state: "active" }, priority: "p4", due: past, at: 3 },
+  ]);
+  await invoke("start");
+  assert.deepEqual((await invoke("list")).map((row) => row.note), ["late.md", "qa.md", "m.md"]);
+});

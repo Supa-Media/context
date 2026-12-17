@@ -219,7 +219,7 @@ test("orient area lists the area's routines, its bot's budget, the other bots, a
   assert.match(out, /## Budget\nFinance may spend 20% of its weekly usage here; it has said it used 12% \(week of 2026-11-23\)\. 8% is left\./);
   // The routines folder is not a sub-area or a note of the area's own.
   assert.doesNotMatch(out, /routines\/about\.md/);
-  assert.match(out, /Anything for another area or bot: that area.s mail, never your own app.s messages or tasks/);
+  assert.match(out, /Anything for another position or bot: mail to it in `inbox\/mail\/direct`.*never an area.s mail \(areas take no mail\), never your own app.s messages or tasks/);
 
   const held = text(await toolOrient(withBots, "team", RULES, OVERRIDES, { for: "Finance" }));
   assert.match(held, /Waiting for your answer: areas\/finance\/routines\/weekly\/close-the-books\.md/);
