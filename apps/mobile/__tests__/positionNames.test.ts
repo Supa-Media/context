@@ -21,11 +21,11 @@ import type { Position } from "../features/console/settings/organization/project
 
 const CHART: Position[] = [
   { id: "pos-1", title: "Chief executive", parent: null, actor: "acct_1", kind: "human", areas: [] },
-  { id: "pos-20", title: "Product lead", parent: "pos-1", actor: "steve-jobs", kind: "bot", areas: [] },
+  { id: "pos-20", title: "Product lead", parent: "pos-1", actor: "pipeline", kind: "bot", areas: [] },
   { id: "pos-3", title: "Designer", parent: "pos-1", actor: null, kind: "bot", areas: [] },
   { id: "pos-4", parent: "pos-1", actor: "grok-bot", kind: "bot", areas: [] },
 ];
-const PEOPLE = new Map([["acct_1", "@seyi"]]);
+const PEOPLE = new Map([["acct_1", "@ada"]]);
 const load = () => setPositionNames(positionLabels(CHART, PEOPLE, nameOf));
 
 afterEach(() => setPositionNames(new Map()));
@@ -41,8 +41,8 @@ describe("a seat's words", () => {
 
   test("a held seat names its holder unless the title says it; a vacant one its title; an untitled one its holder", () => {
     load();
-    expect(positionWords("role:pos-20")).toBe("Product lead (Steve Jobs)");
-    expect(positionWords("pos-1")).toBe("Chief executive (@seyi)");
+    expect(positionWords("role:pos-20")).toBe("Product lead (Pipeline)");
+    expect(positionWords("pos-1")).toBe("Chief executive (@ada)");
     expect(positionWords("pos-3")).toBe("Designer");
     expect(positionWords("pos-4")).toBe("Grok Bot");
     setPositionNames(positionLabels([{ id: "pos-5", title: "Finance lead", parent: null, actor: "finance", kind: "bot", areas: [] }], PEOPLE, nameOf));
@@ -59,22 +59,22 @@ describe("a seat's words", () => {
 describe("Agent Mail's labels", () => {
   test("a seat reads as its title and holder", () => {
     load();
-    expect(nameOf("role:pos-20")).toBe("Product lead (Steve Jobs)");
-    expect(waitingOnOf({ at: "x", from: "seyi", to: "role:pos-20" }, { kind: "note" }, "x", "@seyi")).toBe("Product lead (Steve Jobs)");
+    expect(nameOf("role:pos-20")).toBe("Product lead (Pipeline)");
+    expect(waitingOnOf({ at: "x", from: "ada", to: "role:pos-20" }, { kind: "note" }, "x", "@ada")).toBe("Product lead (Pipeline)");
     expect(stateWords({ state: "waiting", waitingOn: "role:pos-20", since: "2026-12-17T05:00:00.000Z" } as never, nameOf, Date.parse("2026-12-17T05:16:00.000Z")).words).toBe(
-      "Waiting on Product lead (Steve Jobs) · 16 min",
+      "Waiting on Product lead (Pipeline) · 16 min",
     );
   });
 
   test("a direct conversation's title is its two seats", () => {
     load();
     const [conversation] = conversationsOf(
-      [{ path: "inbox/mail/direct/pos-1--pos-20.md", count: 1, joined: ["seyi", "steve-jobs"], last: null, waiting: { at: "x", from: "seyi", to: "role:pos-20" } }],
+      [{ path: "inbox/mail/direct/pos-1--pos-20.md", count: 1, joined: ["ada", "pipeline"], last: null, waiting: { at: "x", from: "ada", to: "role:pos-20" } }],
       "areas",
-      "@seyi",
+      "@ada",
     );
-    expect(conversation!.title).toBe("Chief executive (@seyi) ↔ Product lead (Steve Jobs)");
-    expect(conversation!.waitingOn).toBe("Product lead (Steve Jobs)");
+    expect(conversation!.title).toBe("Chief executive (@ada) ↔ Product lead (Pipeline)");
+    expect(conversation!.waitingOn).toBe("Product lead (Pipeline)");
     expect(nameOf("bot-bug-basher--bot-hermes")).toBe("Bug Basher ↔ Hermes");
   });
 
@@ -90,7 +90,7 @@ describe("the Owed tab", () => {
     path: "inbox/mail/direct/pos-1--pos-20.md",
     thread: "t",
     position: { id: "pos-20", title: "Product lead" },
-    owedBy: "steve-jobs",
+    owedBy: "pipeline",
     handledBy: null,
     via: "holder",
     power: null,
@@ -108,9 +108,9 @@ describe("the Owed tab", () => {
   test("rows name seats by title, with the holder once the chart is read", () => {
     expect(owedWhere(item({}))).toBe("Product lead · Mail");
     load();
-    expect(owedTitle(item({}))).toBe("Chief executive (@seyi) ↔ Product lead (Steve Jobs)");
-    expect(owedWhere(item({}))).toBe("Product lead (Steve Jobs) · Mail");
+    expect(owedTitle(item({}))).toBe("Chief executive (@ada) ↔ Product lead (Pipeline)");
+    expect(owedWhere(item({}))).toBe("Product lead (Pipeline) · Mail");
     expect(owedStatus(item({ owedBy: "pos-3", position: null, source: "review" })).words).toBe("Waiting on Designer");
-    expect(owedStatus(item({ state: "blocked", blockedOn: "role:pos-1" })).words).toBe("Blocked on Chief executive (@seyi)");
+    expect(owedStatus(item({ state: "blocked", blockedOn: "role:pos-1" })).words).toBe("Blocked on Chief executive (@ada)");
   });
 });
