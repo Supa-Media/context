@@ -225,3 +225,17 @@ test("an owned project's next due is its soonest open lifecycle step when that c
   assert.equal(owned.find((each) => each.path === "projects/plain/about.md").due, null);
   assert.equal(owned[0].path, "projects/launch/about.md");
 });
+
+// One holder per project (Dev2, 2026-12-17): a lifecycle sheet's project names its holder, read up the tree.
+test("a lifecycle sheet's project holder is its nearest about.md's assignee, by mail name", { skip }, () => {
+  const { write, watch } = world();
+  write("h1", "projects/launch/about.md", "Steve Jobs", "in progress", [], undefined, { assignee: "Ops Bot" });
+  write("h2", "projects/plain/about.md", "Ops Bot", "in progress", []);
+  assert.deepEqual(watch.holder("ops-bot", "projects/launch/lifecycle.csv"), { assignee: "Ops Bot", holds: true });
+  assert.deepEqual(watch.holder("keeper", "projects/launch/lifecycle.csv"), { assignee: "Ops Bot", holds: false });
+  assert.equal(watch.holder("ops-bot", "projects/plain/lifecycle.csv"), null);
+  assert.equal(watch.holder("ops-bot", "elsewhere/lifecycle.csv"), null);
+  // The assignee who neither owns nor builds gets the project in its check-in.
+  assert.deepEqual(watch.owned("ops-bot", () => true).map((each) => [each.path, each.role, each.holds ?? null]),
+    [["projects/launch/about.md", "assignee", true], ["projects/plain/about.md", "owner", null]]);
+});
