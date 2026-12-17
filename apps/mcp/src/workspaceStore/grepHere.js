@@ -15,6 +15,12 @@
  * @supa holding every other read of that object for up to 0.9 s. Every `GREP_SLICE_NOTES` notes or
  * `GREP_SLICE_BYTES` bytes, whichever comes first, it waits one turn of the event loop, so a read that arrived
  * meanwhile is answered before the grep goes on. A note added or removed meanwhile is read as it is then, or skipped.
+ *
+ * Listing and judging yield too (SUPA-213, 2026-12-17): after #973's smaller slices, @supa reads still waited up to
+ * 467 ms during a grep. The slices were not the hold: before the first one, the whole tree was read in one query and
+ * every row judged against every rule (`canSee`) in one unbroken turn, about 110 ms on a laptop for 6,000 rows and 200
+ * folder rules, several times that in the object. Now rows come `GREP_LIST_ROWS` at a time and are judged
+ * `GREP_JUDGE_ROWS` at a time, with a turn between each.
  */
 
 import { compareKeys } from "../tree/served.js";
@@ -30,8 +36,12 @@ import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
 /** Notes, or bytes of note text, read before a grep lets other requests in: about 15 ms of this object's time (SUPA-213: prod re-read after #766 found other @supa reads waiting 276-424 ms during a whole-workspace grep, target 300 ms). */
-export const GREP_SLICE_NOTES = 50;
-export const GREP_SLICE_BYTES = 512 * 1024;
+export const GREP_SLICE_NOTES = 25;
+export const GREP_SLICE_BYTES = 256 * 1024;
+/** Rows read from the path index before a turn (SUPA-213, 2026-12-17: the whole tree in one query held other reads). */
+export const GREP_LIST_ROWS = 500;
+/** Rows judged for this reader (`canSee`, every rule) before a turn (SUPA-213, 2026-12-17: ~60 ms for 3,000 at once). */
+export const GREP_JUDGE_ROWS = 250;
 /** Matching lines one answer carries at most. */
 export const GREP_OBJECT_LINES_MAX = 500;
 
@@ -52,6 +62,34 @@ function textOf(store, row, texNotes) {
     if (tex && store.sql) found = texNotes().get(tex[1], {});
   }
   return found && found.body !== undefined ? decoder.decode(found.body) : null;
+}
+
+/**
+ * Every live file row under `prefix`, read from the path index `GREP_LIST_ROWS` at a time with a turn between pages.
+ * A page that ends inside a run of rows at one path is cut before that path, so the next page reads the whole run.
+ * A store whose `filesUnder` takes no limit answers everything at once, and that is taken whole.
+ */
+async function filesUnderInTurns(rows, prefix, yieldTo) {
+  const out = [];
+  let after = null;
+  for (;;) {
+    const page = rows.filesUnder(prefix, after, GREP_LIST_ROWS);
+    if (page.length !== GREP_LIST_ROWS) {
+      out.push(...page);
+      return out;
+    }
+    const lastPath = page[page.length - 1].path;
+    let keep = page.length;
+    while (keep > 0 && page[keep - 1].path === lastPath) keep -= 1;
+    // A whole page at one path, or a page that did not move on: take it as it is and stop.
+    if (keep === 0 || (after !== null && lastPath <= after)) {
+      out.push(...page);
+      return out;
+    }
+    out.push(...page.slice(0, keep));
+    after = page[keep - 1].path;
+    await yieldTo();
+  }
 }
 
 /**
@@ -79,12 +117,17 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn } = {
     const { rules, overrides } = judge.parsed;
     const prefix = folder === "" ? "" : `${folder}/`;
     // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does (`manifestPage`).
-    const under = store.rows.filesUnder(prefix, null);
+    const under = await filesUnderInTurns(store.rows, prefix, yieldTo);
     if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null };
     const askedArchive = isArchived(`${folder}/x`);
-    const candidates = under
-      .filter((row) => isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row))
-      .sort((a, b) => compareKeys(a.path, b.path));
+    const candidates = [];
+    for (let at = 0; at < under.length; at += GREP_JUDGE_ROWS) {
+      if (at > 0) await yieldTo();
+      for (const row of under.slice(at, at + GREP_JUDGE_ROWS)) {
+        if (isNotePath(row.path) && (askedArchive || !isArchived(row.path)) && (glob === null || glob(row.path)) && judge.sees(row)) candidates.push(row);
+      }
+    }
+    candidates.sort((a, b) => compareKeys(a.path, b.path));
     const total = candidates.length;
     const start = cursor === null ? 0 : candidates.findIndex((row) => compareKeys(row.path, cursor) > 0);
     const rest = start === -1 ? [] : candidates.slice(start);
