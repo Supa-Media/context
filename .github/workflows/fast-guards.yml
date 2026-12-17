@@ -207,6 +207,14 @@ jobs:
           node scripts/check-convex-scope.mjs --self-test
           node scripts/check-convex-scope.mjs
 
+      # Block any new unbounded Convex .collect() / full-table scans or unannotated Convex crons
+      # (2026-12-16: unused/unindexed features burned ~468M-800M row reads/hr). Existing calls are
+      # locked in apps/convex/unbounded-queries-baseline.json, which only shrinks.
+      - name: No new unbounded Convex queries or unannotated crons
+        run: |
+          node scripts/check-unbounded-queries.mjs --self-test
+          node scripts/check-unbounded-queries.mjs
+
       # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
       #
       # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does
