@@ -20,7 +20,7 @@ export const LAST_DISPATCH_MS = 100 * 60_000;
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
   const value = process.env.INBOX_HELPER_LIMIT;
-  return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
+  return /^[1-6]$/.test(value ?? "") ? Number(value) : 6;
 }
 
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the

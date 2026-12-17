@@ -65,7 +65,7 @@ run().then(response => {
 `;
 
 for (const [name, adapter] of Object.entries(harnesses)) {
-  for (const limit of [1, 2, 6, 10, 12])
+  for (const limit of [1, 2, 6])
     test(
       name + " overlaps " + limit + " configured helpers",
       {

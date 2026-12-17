@@ -346,8 +346,8 @@ test("seven assignments can share one of six helper groups until its last claim 
   assert.equal(new Set((await invoke("claimed")).map((row) => row.group)).size, 6);
 });
 
-test("helper limit accepts 1 through 12 and falls back to six for invalid values", async (t) => {
-  for (const [value, limit] of [["1", 1], ["4", 4], ["12", 12], ["13", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
+test("helper limit accepts 1 through 6 and falls back to six for invalid values", async (t) => {
+  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 6], ["12", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
     await t.test(value, async (t) => {
       setHelperLimit(t, value);
       const { invoke } = setup(t, Array.from({ length: 15 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
@@ -403,7 +403,7 @@ test("a verified result still owed in the inbox gets one delivery review per ver
 
 test("all managed adapters share dispatch policy and configured capacity", async () => {
   const { harnesses } = await import("../src/harnesses.js");
-  for (const helperLimit of [1, 4, 6, 12]) {
+  for (const helperLimit of [1, 4, 6]) {
     const args = { unified: true, bot: "worker", botName: "Worker", cardPath: "card.md", helperLimit };
     for (const adapter of Object.values(harnesses)) {
       const prompt = adapter.prompt(args);

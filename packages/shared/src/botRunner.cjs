@@ -14,7 +14,7 @@
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
- * - `helper_limit:` maximum concurrent helpers per run, from 1 to 12 (default 6).
+ * - `helper_limit:` maximum concurrent helpers per run, from 1 to 6 (default 6).
  * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`) or
  *   `none`. `fallback_model:` the Codex model it starts with, `gpt-6.1-terra` when the card names none. A fallback
  *   needs the bot's ChatGPT sign-in; without one nothing changes (Dev2, Dec 16, 2026).
@@ -41,7 +41,9 @@ const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;
 const DEFAULT_BATCH_MINUTES = 15;
 const MIN_HELPER_LIMIT = 1;
-const MAX_HELPER_LIMIT = 12;
+// Six fits one standard-1 container (4 GiB): about 0.5 GiB per Claude Code helper plus about 1 GiB for the run. Ten
+// helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers").
+const MAX_HELPER_LIMIT = 6;
 const DEFAULT_HELPER_LIMIT = 6;
 /** What "Raise for today" adds. */
 const RAISE_STEP = 5;
