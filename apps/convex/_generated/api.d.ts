@@ -307,7 +307,6 @@ import type * as functions_metaConversions from "../functions/metaConversions.js
 import type * as functions_referrals from "../functions/referrals.js";
 import type * as functions_renderPasses from "../functions/renderPasses.js";
 import type * as functions_oneSignIn from "../functions/oneSignIn.js";
-import type * as functions_reservedNameOccupancy from "../functions/reservedNameOccupancy.js";
 import type * as functions_retiredLines from "../functions/retiredLines.js";
 import type * as functions_reviewerReachAudit from "../functions/reviewerReachAudit.js";
 import type * as functions_usage from "../functions/usage.js";
@@ -625,7 +624,6 @@ declare const fullApi: ApiFromModules<{
   "functions/referrals": typeof functions_referrals;
   "functions/renderPasses": typeof functions_renderPasses;
   "functions/oneSignIn": typeof functions_oneSignIn;
-  "functions/reservedNameOccupancy": typeof functions_reservedNameOccupancy;
   "functions/retiredLines": typeof functions_retiredLines;
   "functions/reviewerReachAudit": typeof functions_reviewerReachAudit;
   "functions/websites": typeof functions_websites;

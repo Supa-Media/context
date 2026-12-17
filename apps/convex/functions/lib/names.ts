@@ -13,6 +13,7 @@
 
 import { VENDORED_BLOCKLIST } from "./reservedNames.generated";
 import { groupMailWords } from "./groupMailAddress";
+import { CLEAN_URL_RESERVED_NAMES } from "./cleanUrlReservedNames";
 
 /** Shortest allowed name. Two characters, so `@lk` and `@ab` are claimable. */
 export const NAME_MIN_LENGTH = 2;
@@ -337,8 +338,6 @@ const PRODUCT_RESERVED_NAMES: readonly string[] = [
   "privacy",
   "register",
   "settings",
-  "sign-in",
-  "sign-up",
   "signin",
   "signup",
   "support",
@@ -380,15 +379,6 @@ const PRODUCT_RESERVED_NAMES: readonly string[] = [
   // and a character this namespace does not allow.
   "ingest",
   "og",
-  // Worker-served guides, public pages, drawing runtime, and staging simulator
-  // (SUPA-233 clean-urls appendix.md): must never be claimable as workspace
-  // handles so `/<workspace>` site lookup can never displace them.
-  "agents",
-  "grokbot",
-  "claude",
-  "shared-ai-memory",
-  "drawing-assets",
-  "texts-simulator",
   // Every static route the app itself serves, which `names.test.ts` now holds
   // against `ROUTE_SEGMENTS` rather than restating. Same two reasons the
   // gateway's first segments are reserved: each is a product surface at
@@ -476,28 +466,8 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...VENDORED_BLOCKLIST,
   ...PRODUCT_RESERVED_NAMES,
   ...TOP_LEVEL_ONLY_NAMES,
+  ...CLEAN_URL_RESERVED_NAMES,
 ]);
-
-/**
- * The names Clean URLs (SUPA-233) puts at the top of the address: `/<workspace>`
- * would otherwise be able to displace a page the app or a Worker already serves
- * there (`/sign-in`, `/agents`, `/claude`, ...). Reserved as handles and slugs,
- * so nobody can newly claim one, but NOT as group labels: a group is stored as
- * `<slug>-<label>` and never sits at the top of the address, so a label such as
- * `claude` keeps working. A claim made before the reservation keeps resolving
- * for its members (`resolveMyName`); `functions/reservedNameOccupancy.ts` says
- * whether any such claim exists.
- */
-export const CLEAN_URL_RESERVED_NAMES: readonly string[] = [
-  "sign-in",
-  "sign-up",
-  "agents",
-  "grokbot",
-  "claude",
-  "shared-ai-memory",
-  "drawing-assets",
-  "texts-simulator",
-];
 
 /**
  * The half of the reserved list a **group label** is held to.
@@ -521,9 +491,7 @@ export const CLEAN_URL_RESERVED_NAMES: readonly string[] = [
  * of `RESERVED_NAMES` in `buildGroupName`, which is the check that matches what
  * actually gets stored and addressed.
  */
-export const RESERVED_GROUP_LABELS: ReadonlySet<string> = new Set(
-  PRODUCT_RESERVED_NAMES.filter((name) => !CLEAN_URL_RESERVED_NAMES.includes(name)),
-);
+export const RESERVED_GROUP_LABELS: ReadonlySet<string> = new Set(PRODUCT_RESERVED_NAMES);
 
 /** Why a candidate name was rejected. Stable codes — clients map these to copy. */
 export type NameRejection =

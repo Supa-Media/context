@@ -1,9 +1,10 @@
-# Whether anybody already holds one of the names Clean URLs reserves (SUPA-233), before the urls.clean-urls flag goes
-# on: a holder keeps their workspace (resolveMyName still resolves it), but /<name> would serve the app's own page.
+# Whether anybody already holds one of the names Clean URLs reserves (SUPA-233,
+# apps/convex/functions/lib/cleanUrlReservedNames.ts), before the urls.clean-urls flag goes on: a holder keeps their
+# workspace (resolveMyName still resolves it), but /<name> would serve the app's own page.
 #
-# Manual only, read only. It runs `functions/reservedNameOccupancy:run`, which answers each reserved name and the kind
-# of claim on it (user, workspace, group or none), never an id, a display name or a member: this repository is public,
-# and so is this job's log.
+# Manual only, read only, and no new Convex function (projects/off-convex): it reads the names table with
+# `convex data` inside the job and prints only each reserved name and the kind of claim on it (user, workspace, group
+# or none), never an id, a display name or a member. This repository is public, and so is this job's log.
 name: Reserved names occupancy
 
 on:
@@ -38,13 +39,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Read who holds the reserved names
+        working-directory: apps/convex
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
           set -euo pipefail
-          # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
-          answer=$(npx convex run functions/reservedNameOccupancy:run '{}' 2>/dev/null)
-          echo "occupancy: $(echo "$answer" | jq -c .)"
+          reserved=$(node -e 'const s=require("fs").readFileSync("functions/lib/cleanUrlReservedNames.ts","utf8");console.log(JSON.stringify([...s.matchAll(/^  "([a-z0-9-]+)",$/gm)].map(m=>m[1])))')
+          # The rows stay in the job: only the reserved names' kinds are printed.
+          npx convex data names --limit 1000000 --format jsonLines 2>/dev/null > "$RUNNER_TEMP/names.jsonl"
+          answer=$(jq -sc --argjson r "$reserved" '[ $r[] as $n | {name: $n, kind: ((map(select(.name == $n)) | first | .kind) // null)} ] | {checked: length, held: (map(select(.kind != null)) | length), names: .}' "$RUNNER_TEMP/names.jsonl")
+          echo "rows read: $(wc -l < "$RUNNER_TEMP/names.jsonl")"
+          echo "occupancy: $answer"
           held=$(echo "$answer" | jq -r .held)
           if [ "$held" != "0" ]; then
             echo "::warning::$held reserved name(s) already held; settle them before urls.clean-urls goes on."
