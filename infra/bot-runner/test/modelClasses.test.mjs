@@ -28,8 +28,8 @@ test("every listed model has a class by its price, and Fable and Astra are ultra
 
 test("each harness gets its own small, medium and large, and no class is ever ultra", () => {
   assert.deepEqual(of({}), { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
-  // Codex on a ChatGPT sign-in lists Terra and Astra, not the API's models: helpers run Terra unless the card names one.
-  assert.deepEqual(of({}, "codex", "gpt-6.3-astra", "openai"), { small: "gpt-6.1-terra", medium: "gpt-6.1-terra", large: "gpt-6.1-terra" });
+  // Codex on a ChatGPT sign-in lists Luna, Terra and Astra, not the API's models: helpers run Luna unless the card names one.
+  assert.deepEqual(of({}, "codex", "gpt-6.3-astra", "openai"), { small: "gpt-6-luna", medium: "gpt-6-luna", large: "gpt-6-luna" });
   assert.equal(of({ model_small: "gpt-5.4-mini" }, "codex", "gpt-6.1-terra", "openai").small, "gpt-5.4-mini");
   // Antigravity's models come from the person's account: the card names them, else the run's own model.
   assert.deepEqual(of({ model_small: "gemini-hydrogen" }, "antigravity", "gemini-neon", "anthropic"), { small: "gemini-hydrogen", medium: "gemini-neon", large: "gemini-neon" });

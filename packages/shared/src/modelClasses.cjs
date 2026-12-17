@@ -46,11 +46,11 @@ const CLASS_DEFAULTS = Object.freeze({
 });
 
 /**
- * Codex runs on a ChatGPT sign-in, which lists its own models (gpt-6.1-terra and gpt-6.3-astra on Dec 17, 2026), not
- * the API's: helpers started on gpt-5.4-mini or gpt-5.5 there fail at once, as Antigravity's Codex fallback did. Every
- * class runs Terra unless the card names another (Dev2, 2026-12-17: "have it be codex or something on terra").
+ * Codex runs on a ChatGPT sign-in, which lists its own models (Luna, Terra, Sol and Astra on Dec 17, 2026), not the
+ * API's: helpers started on gpt-5.4-mini or gpt-5.5 there fail at once, as Antigravity's Codex fallback did. Every
+ * class runs GPT-6 Luna unless the card names another (Dev2, 2026-12-17: "USE LUNA").
  */
-const CODEX_DEFAULTS = Object.freeze({ small: "gpt-6.1-terra", medium: "gpt-6.1-terra", large: "gpt-6.1-terra" });
+const CODEX_DEFAULTS = Object.freeze({ small: "gpt-6-luna", medium: "gpt-6-luna", large: "gpt-6-luna" });
 
 /** A model id as a card line may name one: no spaces, quotes or shell characters. */
 const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;

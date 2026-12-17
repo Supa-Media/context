@@ -59,6 +59,7 @@ const MODELS = Object.freeze([
   { id: "gpt-5.4-mini", label: "GPT-5.4 mini", provider: "openai", inPerM: 0.75, outPerM: 4.5 },
   { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "openai", inPerM: 8, outPerM: 40 },
   { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", provider: "openai", inPerM: 1, outPerM: 5 },
+  { id: "gpt-6-luna", label: "GPT-6 Luna", provider: "openai", inPerM: 0.1, outPerM: 0.5 },
   { id: "gpt-5.5", label: "GPT-5.5", provider: "openai", inPerM: 5, outPerM: 30 },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", inPerM: 4, outPerM: 20 },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", inPerM: 2, outPerM: 10 },
