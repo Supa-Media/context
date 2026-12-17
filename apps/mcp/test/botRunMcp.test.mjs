@@ -683,6 +683,33 @@ test("migration holds old mail, checks webhooks without waking and restores the 
   assert.equal(await (await store.get(path)).text(),original);
 });
 
+test("live returns bounded mid-run logs and processes from runner /live", async () => {
+  const livePayload = {
+    running: true,
+    state: "running",
+    phase: "executing",
+    harness: "claude-code",
+    model: "claude-opus-5-5",
+    elapsedMs: 120000,
+    idleMs: 5000,
+    outBytes: 4096,
+    errBytes: 0,
+    recentEvents: [{ who: "tool", helper: false, name: "Bash", result: "ok", error: false }],
+    errTail: "",
+    setupTail: "",
+    helpers: { started: 2, running: 1, peak: 2, failed: 0, models: {}, failures: [] },
+    processes: ["42 1 120 S claude -p"],
+  };
+  const { call } = await world({ runner: { "/live": livePayload } });
+  const res = answer(await call({ op: "live", bot: "ledger" }));
+  assert.equal(res.on, true);
+  assert.equal(res.live.running, true);
+  assert.equal(res.live.phase, "executing");
+  assert.equal(res.live.outBytes, 4096);
+  assert.equal(res.live.recentEvents.length, 1);
+  assert.equal(res.live.processes[0], "42 1 120 S claude -p");
+});
+
 test("status carries observed parallel helper counts without container text", async () => {
   const counts = {limit:10,running:5,peak:9,started:18,failed:1,startedAt:100,observedAt:130};
   const read = async helpers => {

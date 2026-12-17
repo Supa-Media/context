@@ -19,6 +19,7 @@
  */
 
 import { observe, sampleFor } from "./progress.js";
+import { HEARTBEAT_MS, LIVE_MS, liveCommand, parseLive, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, loginRefusal, LOGIN_FINISH_MS, LOGIN_MS, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
@@ -74,6 +75,7 @@ export class BotRunner extends DurableObject {
   // minutes. Deliveries during those waits must still be accepted and survive an object restart.
   #tail = Promise.resolve();
   #phase = null; // Suppress repeated progress logs across polls. Never used for control flow.
+  #lastHeartbeatAt = 0; // Rate-limit periodic mid-run heartbeat logs across polls.
 
   #handoff(work) {
     const done = this.#tail.then(work);
@@ -160,6 +162,35 @@ export class BotRunner extends DurableObject {
     const helpers = await sampleFor(this.storage, summary.lastRunAt);
     if (helpers) summary.helpers = helpers;
     return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
+  }
+
+  /** Bounded mid-run inspection of the active container: recent events, stderr/setup tails, helpers, processes. */
+  async live() {
+    const state = await this.read("state", "idle");
+    const run = await this.read("run");
+    const lastRunAt = await this.read("lastRunAt");
+    const queue = await this.read("queue", []);
+    const queueLength = Array.isArray(queue) ? queue.length : 0;
+    if (!this.ctx.container.running || (state !== "running" && state !== "finishing")) {
+      return { running: false, state, lastRunAt, elapsedMs: null, queueLength, active: null };
+    }
+    const now = Date.now();
+    try {
+      const out = await within(this.ctx.container.exec(liveCommand(run?.harness), { stderr: "ignore" }).then((p) => p.output()), LIVE_MS, "live");
+      return parseLive(decode(out.stdout), { state, run, queueLength, now: Date.now() });
+    } catch {
+      const startedAt = Number.isFinite(run?.startedAt) ? run.startedAt : null;
+      return {
+        running: true,
+        state,
+        harness: typeof run?.harness === "string" ? run.harness : null,
+        model: typeof run?.model === "string" ? run.model : null,
+        startedAt,
+        elapsedMs: startedAt !== null ? Math.max(0, now - startedAt) : null,
+        queueLength,
+        error: "live_probe_timeout",
+      };
+    }
   }
 
   /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
@@ -379,12 +410,34 @@ export class BotRunner extends DurableObject {
     if (container.running) {
       try {
         const out = await within(container.exec(pollCommand(true), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "poll");
-        const status = await observe(this.storage, run, decode(out.stdout));
+        const rawPoll = decode(out.stdout);
+        const status = await observe(this.storage, run, rawPoll);
         exit = parseExit(status);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
           this.#phase = status;
           if (status === "preparing") report("prepareEnvironment", "started", "preparing");
           else report("execute", "started", "running");
+        }
+        const now = Date.now();
+        if (exit === null && run.startedAt > 0 && now - this.#lastHeartbeatAt >= HEARTBEAT_MS) {
+          this.#lastHeartbeatAt = now;
+          const probe = parseProbe(rawPoll);
+          const who = await this.read("who");
+          const helpers = await sampleFor(this.storage, run.startedAt);
+          log({
+            event: "run_heartbeat",
+            ...(who?.bot ? { bot: who.bot } : {}),
+            harness: run.harness,
+            model: run.model,
+            phase: status || "running",
+            elapsedSec: Math.max(0, Math.round((now - run.startedAt) / 1000)),
+            ...(probe ? {
+              outBytes: probe.outBytes,
+              errBytes: probe.errBytes,
+              idleSec: probe.outMtimeMs > 0 ? Math.max(0, Math.round((now - probe.outMtimeMs) / 1000)) : null,
+            } : {}),
+            ...(helpers ? { helpersRunning: helpers.running, helpersStarted: helpers.started, helpersFailed: helpers.failed } : {}),
+          });
         }
       } catch {
         exit = null;
