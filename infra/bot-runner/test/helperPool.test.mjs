@@ -164,6 +164,8 @@ for (const [name, adapter] of Object.entries(harnesses)) {
         assert.deepEqual(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).models, limit > 1 ? { "fixture-small": 1, "fixture-medium": limit - 1 } : { "fixture-small": 1 });
         assert.equal(JSON.parse(readFileSync(dir+"/helper-stats.json","utf8")).running, 0);
         assert.deepEqual(result.helpers, [limit, limit, 0]);
+        // The model's own output is counted, so a run with no transcript still shows whether it wrote anything.
+        assert.ok(result.outRows >= 1 && result.outBytes > 0);
         assert.equal(result.usage.input_tokens, 5 * (limit + 1));
         assert.equal(
           new Set(
