@@ -1,8 +1,10 @@
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import {
   areaOwners,
   orderedPositions,
   approvalVote,
+  requestAuthority,
+  AUTHORITY_TIMEOUT_MS,
 } from "../features/console/settings/organization/projectAuthority";
 
 const positions = [
@@ -29,4 +31,33 @@ test("a pending confirmation is bound to the reviewed version and acting positio
     outcome: "decline",
     reason: "wait",
   });
+});
+
+test("a slow chart read is waited for past the 30 s data-sync default, then reported unreachable", async () => {
+  jest.useFakeTimers();
+  try {
+    let aborted = false;
+    const fetchImpl = ((_url: string, init: { signal?: AbortSignal }) =>
+      new Promise((resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          aborted = true;
+          reject(new Error("aborted"));
+        });
+        // The gateway answers after 45 s, as the Organization panel's chart read did on a busy workspace.
+        setTimeout(() => resolve(new Response(JSON.stringify({ version: 3, chart: null }), { status: 200 })), 45_000);
+      })) as unknown as typeof fetch;
+    const answer = requestAuthority({ url: "https://mcp.test/@w/files/project-authority", workspaceId: "w", request: { action: "chart" } as never, token: async () => "t", fetchImpl });
+    await jest.advanceTimersByTimeAsync(45_000);
+    expect(aborted).toBe(false);
+    await expect(answer).resolves.toMatchObject({ version: 3 });
+
+    const never = ((_url: string, init: { signal?: AbortSignal }) =>
+      new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
+    const stuck = requestAuthority({ url: "https://mcp.test/@w/files/project-authority", workspaceId: "w", request: { action: "chart" } as never, token: async () => "t", fetchImpl: never });
+    const settled = expect(stuck).rejects.toThrow("Couldn’t reach the workspace");
+    await jest.advanceTimersByTimeAsync(AUTHORITY_TIMEOUT_MS);
+    await settled;
+  } finally {
+    jest.useRealTimers();
+  }
 });
