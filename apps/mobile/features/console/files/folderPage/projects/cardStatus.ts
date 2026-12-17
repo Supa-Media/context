@@ -72,12 +72,20 @@ export const REASON_MAX = 60;
  * "Blocked:" or "Parked:" of its own (the words already say it), and at most `REASON_MAX` characters.
  */
 export function shortReason(note: string): string {
-  let said = note
+  let said: string = note
     .replace(/https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:pull|issues)\/(\d+)[^\s;,)]*/gi, "#$1")
     .replace(/https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/actions\/runs\/\d+[^\s;,)]*/gi, "CI run")
     .replace(/https?:\/\/(?:www\.)?([^/\s;,)]+)[^\s;,)]*/gi, "$1")
+    // A path says its file; an ISO time, a long run or commit number and a "(…)" aside are detail the panel keeps.
+    .replace(/(?:[\w.-]+\/)+([\w.-]+)/g, "$1")
+    .replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?\b/g, "")
+    .replace(/\s*\b\d{8,}\b/g, "")
+    .replace(/\s*\([^()]*\)/g, "")
     .replace(/\s+/g, " ")
     .trim();
+  // A leading "Ada 7:48 AM ET Dec 9 via Bo," says who and when, not why.
+  said = said.replace(/^(?:[A-Z][\w-]*\s+){0,2}\d{1,2}:\d{2}\s*[AP]M(?:\s+[A-Z]{2,3})?(?:\s+[A-Z][a-z]{2}\s+\d{1,2})?(?:\s+via\s+[\w-]+(?:\s+[\w-]+)?)?\s*[,:]\s*/, "");
+  said = said.replace(/\s*\b\d{1,2}:\d{2}\s*[AP]M(?:\s+[A-Z]{2,3})?(?:\s+[A-Z][a-z]{2}\s+\d{1,2}\b)?/g, "").trim();
   while (/^(blocked|parked|waiting)\s*:\s*/i.test(said)) said = said.replace(/^(blocked|parked|waiting)\s*:\s*/i, "");
   // The first sentence: a full stop, then a space and a capital or digit.
   const end = said.search(/[.!?](?=\s+[A-Z0-9])/);

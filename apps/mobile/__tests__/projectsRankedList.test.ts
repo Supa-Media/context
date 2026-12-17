@@ -433,6 +433,30 @@ describe("the list by priority", () => {
     expect(container.textContent).toContain("At risk");
   });
 
+  // Dev2, 2026-12-17: beside a panel a long blocker had no width cap, pushed the row wider than the List, squeezed the
+  // name to nothing and ran across the panel. Sabotage: drop `healthWordsMid` and the words lose their cap.
+  test("beside a panel (mid) the health words are held to a column and cut to one line", async () => {
+    windowOf(600);
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 600,
+      }),
+    );
+    const words = testIds(container, "projects-health");
+    expect(words.length).toBeGreaterThan(0);
+    for (const each of words) expect(getComputedStyle(each).maxWidth).toBe("160px");
+  });
+
   test("wide, the owner is drawn and the percent is not", async () => {
     const container = await mount((items) =>
       createElement(RankedList, {
