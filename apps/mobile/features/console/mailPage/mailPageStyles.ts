@@ -45,6 +45,8 @@ export const makeStyles = (colors: Colors) =>
     // The board's pin sits against its title, not at the title-to-time gap.
     pin: { marginRight: -space.x1 },
     grow: { flexGrow: 1, flexShrink: 1 },
+    // The row's time stays on one line; a long title gives way with an ellipsis (UI guide, 5: one line or an ellipsis).
+    keep: { flexShrink: 0 },
     name: { fontWeight: "600" },
     // Unread: the title in bold, never a dot (rules.md "New").
     bold: { fontWeight: "700" },

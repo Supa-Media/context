@@ -31,7 +31,8 @@ export function positionLabel(position: Position, people: ReadonlyMap<string, st
   const actor = holderOf(position, people);
   const holder = actor === null ? null : position.kind === "human" ? actor : holderName(actor);
   if (title === null) return holder ?? fallbackLabel(position.id);
-  return holder === null || holder === title ? title : `${title} (${holder})`;
+  // "Finance lead", not "Finance lead (Finance)": a holder whose name the title already says adds nothing.
+  return holder === null || title.toLowerCase().includes(holder.toLowerCase()) ? title : `${title} (${holder})`;
 }
 
 /** Each seat's words, by id, from the chart's positions. */

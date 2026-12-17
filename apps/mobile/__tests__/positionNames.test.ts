@@ -39,12 +39,14 @@ describe("a seat's words", () => {
     expect(positionWords("grok-bot")).toBeNull();
   });
 
-  test("a held seat names its holder; a vacant one its title; an untitled one its holder", () => {
+  test("a held seat names its holder unless the title says it; a vacant one its title; an untitled one its holder", () => {
     load();
     expect(positionWords("role:pos-20")).toBe("Product lead (Steve Jobs)");
     expect(positionWords("pos-1")).toBe("Chief executive (@seyi)");
     expect(positionWords("pos-3")).toBe("Designer");
     expect(positionWords("pos-4")).toBe("Grok Bot");
+    setPositionNames(positionLabels([{ id: "pos-5", title: "Finance lead", parent: null, actor: "finance", kind: "bot", areas: [] }], PEOPLE, nameOf));
+    expect(positionWords("pos-5")).toBe("Finance lead");
   });
 
   test("before the chart is read, or for a seat it no longer has, a seat is 'Position N', never its id", () => {
