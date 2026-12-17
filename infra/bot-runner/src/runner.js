@@ -524,6 +524,7 @@ export class BotRunner extends DurableObject {
     const reader = readerOf(run.harness ?? "claude-code");
     if (!who || reader === null) return;
     let events = [];
+    let bytes = 0;
     try {
       if (this.ctx.container.running) {
         const process = await this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" });
@@ -531,6 +532,7 @@ export class BotRunner extends DurableObject {
         const failed = readerErrorOf(stdout);
         // The reader's own error name and message only: never the stream, never transcript text.
         if (failed) log({ event: "transcript_reader_failed", name: failed.name, message: failed.message });
+        bytes = stdout.length;
         events = eventsOf(stdout);
       }
     } catch {
@@ -549,7 +551,8 @@ export class BotRunner extends DurableObject {
       asks: Array.isArray(run.asks) ? run.asks : [],
       events,
     });
-    log({ event: "transcript", saved: answer?.ok === true, events: events.length });
+    // How much the reader answered: an answer with no events read means it was cut short or unreadable.
+    log({ event: "transcript", saved: answer?.ok === true, events: events.length, bytes });
   }
 
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */
