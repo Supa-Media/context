@@ -130,6 +130,6 @@ test("botCardPaths tries the owner a name writes, then the speaker's folder, the
 
 test("moving Areas into another folder leaves bots at the top (organization/areas, 2026-12-16)", () => {
   assert.equal(areaRoutines.botsHome("organization/areas"), "bots");
-  assert.equal(areaRoutines.isBotCardPath("bots/seyi/workhorse/about.md", "organization/areas"), true);
-  assert.ok(areaRoutines.botCardPaths("organization/areas", "Workhorse", { owners: ["@seyi"] }).includes("bots/seyi/workhorse/about.md"));
+  assert.equal(areaRoutines.isBotCardPath("bots/wren/muse/about.md", "organization/areas"), true);
+  assert.ok(areaRoutines.botCardPaths("organization/areas", "Muse", { owners: ["@wren"] }).includes("bots/wren/muse/about.md"));
 });
