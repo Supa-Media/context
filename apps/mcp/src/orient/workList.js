@@ -20,6 +20,12 @@ const blockedState = (state) => typeof state === "string" && /^(blocked|failed)\
 
 function blockerOf(item, due) {
   const step = item.lifecycle;
+  if (item.holds === false && typeof item.assignee === "string" && item.assignee !== "") {
+    // The project's one holder is someone else (`ownedProjects.js` One holder): it waits on them.
+    const owner = shortWords(item.assignee, 80) || null;
+    const fields = { owner, doneWhen: "the assignee passes it to you", due: Number.isFinite(item.blocker?.due) ? item.blocker.due : Number.isFinite(due) ? due : null };
+    return { ...fields, needsTriage: Object.keys(fields).filter((key) => fields[key] === null) };
+  }
   if (!step?.unblock?.blocked && !step?.roles?.includes("waiting") &&
       ![step?.state, item.state, item.status].some(blockedState)) return null;
   const owner = step ? step.owner : item.blocker?.owner ?? item.owner;
@@ -37,6 +43,9 @@ function disposition(kind, item, blocker) {
   if (kind === "board" || kind === "handover") return "info";
   if (kind === "sent") return "waiting";
   if (kind === "project" && /^(parked|deferred)$/i.test(String(item.status).trim())) return "info";
+  // The project's one holder acts on it: the ball is with this bot, whatever else the row says.
+  if (item.holds === true && !blockedState(item.state)) return "actionable";
+  if (item.holds === false) return "waiting";
   if (kind === "project") return blocker ? "waiting" : "review";
   if (kind === "held" || item.via) return "review";
   const step = item.lifecycle;
@@ -81,6 +90,8 @@ async function taskOf(bot, item, kind = item.kind) {
     "dead",
     "overdue",
     "reason",
+    "assignee",
+    "holds",
   ]) {
     if (item[field] != null) task[field] = item[field];
   }
