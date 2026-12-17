@@ -55,9 +55,11 @@ test("the App signs an RS256 JWT a GitHub check would accept, and asks for the r
 
   const body = JSON.parse(init.body);
   assert.deepEqual(body.repositories, ["context", "tex"]);
-  assert.deepEqual(body.permissions, { contents: "write", pull_requests: "write", checks: "read", actions: "write", statuses: "write" });
+  assert.deepEqual(body.permissions, { contents: "write", pull_requests: "write", checks: "read", actions: "write", statuses: "write", workflows: "write" });
   assert.deepEqual(BOT_GITHUB_PERMISSIONS, body.permissions);
-  for (const never of ["administration", "workflows", "secrets", "members"]) assert.equal(never in body.permissions, false, `${never} is never asked for`);
+  for (const never of ["administration", "secrets", "members"]) assert.equal(never in body.permissions, false, `${never} is never asked for`);
+  // Workflow files can be pushed (Dev2, 2026-12-16), so a bot's branch that touches .github/workflows/ isn't refused.
+  assert.equal(body.permissions.workflows, "write");
 
   assert.deepEqual(secrets, tokenSecrets(TOKEN));
 });
