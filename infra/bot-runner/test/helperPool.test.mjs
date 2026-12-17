@@ -168,6 +168,10 @@ for (const [name, adapter] of Object.entries(harnesses)) {
         assert.ok(result.outRows >= 1 && result.outBytes > 0);
         // Which kinds of rows the model wrote, by type and subtype only.
         assert.ok(Array.isArray(result.outTypes) && result.outTypes.length >= 1);
+        // A short output names its fields (identifiers only), and the error log gives its size and category.
+        assert.ok(Array.isArray(result.outKeys) && result.outKeys.includes("type"));
+        assert.equal(typeof result.errBytes, "number");
+        assert.equal(typeof result.errClass, "string");
         assert.equal(result.usage.input_tokens, 5 * (limit + 1));
         assert.equal(
           new Set(
