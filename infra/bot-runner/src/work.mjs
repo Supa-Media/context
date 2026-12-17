@@ -22,6 +22,18 @@ export const LAST_DISPATCH_MS = 100 * 60_000;
  * all helpers "failed" in every run from about 01:30 UTC). A held answer makes each poll mean real time.
  */
 export const HELPERS_HOLD_MS = 45_000;
+/**
+ * A deploy restarts the gateway's workspace objects, and for a few seconds the inbox read fails (SUPA-242, piece 4:
+ * runs ended as exit 75, "inbox unavailable", when a restart landed at their start or end). The first and last reads
+ * wait these delays, about 23 seconds in all, on a failure a restart causes, before giving up. Never a timeout (each
+ * read already waits up to 90 seconds) and never a denial: those still fail at once. RESTART_RETRY=0 turns it off.
+ */
+export const RESTART_RETRY_DELAYS_MS = Object.freeze([1_000, 2_000, 4_000, 8_000, 8_000]);
+const RESTART_CODES = new Set(["network", "unavailable", "http-500", "http-502", "http-503", "http-504"]);
+/** Whether a failed start or end read waits out a restart: on unless the runner sets RESTART_RETRY to 0. */
+export function restartRetryOn(value = process.env.RESTART_RETRY) {
+  return value !== "0";
+}
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
@@ -165,7 +177,7 @@ export function dispatchedGroups(dir) {
   return groups;
 }
 
-export async function work(dir, call, [action, id, ...words]) {
+export async function work(dir, call, [action, id, ...words], { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
   const overview = action === "overview" || (action === "refresh" && id === "--overview" && !words.length);
   let limit;
   if (!overview && ["list", "refresh"].includes(action) && id !== undefined) {
@@ -213,6 +225,9 @@ export async function work(dir, call, [action, id, ...words]) {
     // Keep the whole final read (including pagination and retries) inside the
     // shutdown grace period. Never replay the model, a write or a claim.
     const tries = action === "end" ? 4 : action === "refresh" || process.env.SLOW_INBOX_READ ? 2 : 1;
+    // Only the reads whose failure ends the run as exit 75 wait out a restart; an in-run refresh reports at once.
+    const restartRetry = (action === "start" || action === "end") && restartRetryOn();
+    let restarts = 0;
     for (let attempt = 1; ; attempt++) {
       try {
         state.view = await refresh(call, attempt === 1 ? state.view : {});
@@ -221,7 +236,11 @@ export async function work(dir, call, [action, id, ...words]) {
         const code = inboxCode(error);
         const transient = ["timeout","changed","network","unavailable","http-429","http-502","http-503","http-504"].includes(code);
         if (attempt < tries && transient) {
-          await new Promise(resolve => setTimeout(resolve, 100 * 2 ** (attempt - 1)));
+          await sleep(100 * 2 ** (attempt - 1));
+          continue;
+        }
+        if (restartRetry && RESTART_CODES.has(code) && restarts < RESTART_RETRY_DELAYS_MS.length) {
+          await sleep(RESTART_RETRY_DELAYS_MS[restarts++]);
           continue;
         }
         if (action !== "end") throw error;

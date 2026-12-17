@@ -41,6 +41,14 @@ export function orchestrationEnv(adapter, who, run, unified) {
   };
 }
 
+/**
+ * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
+ * unless it is "0" or "off" (SUPA-242, piece 4). Only "1" or "0" reaches the container.
+ */
+export function restartRetryOf(value) {
+  return value === "0" || value === "off" ? "0" : "1";
+}
+
 const INBOX = `${RUN_DIR}/inbox`;
 /** The longest an environment's setup script runs before the bot starts anyway. */
 export const SETUP_SECONDS = 600;

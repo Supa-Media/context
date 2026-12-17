@@ -56,6 +56,7 @@ import {
   runCommand,
   runEnvOf,
   trustCommand,
+  restartRetryOf,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
 import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
@@ -331,6 +332,8 @@ export class BotRunner extends DurableObject {
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
       ...orchestrationEnv(adapter, who, run, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
+      // The off switch for waiting out a deploy's restart at the run's first and last inbox read (`work.mjs`).
+      RESTART_RETRY: restartRetryOf(this.env.RESTART_RETRY),
     });
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
     if (leaksSecret(env, secrets)) {
