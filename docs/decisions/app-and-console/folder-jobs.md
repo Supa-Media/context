@@ -169,8 +169,11 @@ folders its own way, so a job can no longer come from a root name alone.
   time a bot is added. It draws right after Areas with a robot-head icon in
   the built-in folders' blue, and a root folder named `bots` that no row
   claims is it, as for Data. It can be renamed and nested; the app and the
-  gateway still name it `bots` beside the Areas folder, so a renamed one is
-  not yet followed there. It is never guessed for an import: no synonyms.
+  gateway still name it `bots` at the top of the workspace, so a renamed one is
+  not yet followed there. Moving or nesting the Areas folder leaves it there
+  (2026-12-17: Areas moved under `organization/`, and a bots-beside-Areas rule
+  sent every card lookup to an empty `organization/bots`, stopping every
+  managed bot). It is never guessed for an import: no synonyms.
 - **AI clients** use `manage` action `folder_job` `{ job, path | remove }`, a
   row over `apply_layout`, through the same `giveJob` the app's Settings uses.
 
