@@ -136,11 +136,12 @@ describe("cardStatus: the words and tone a project's card says", () => {
     expect(
       cardStatus(sheet("code,Code complete,blocking,Ada,,blocked,,,,https://github.com/acme/app/pull/766; https://github.com/acme/app/pull/760,"), false),
     ).toEqual({ tone: "blocked", words: "Blocked: #766, #760" });
-    expect(shortReason("Run 49211896630 failed https://github.com/acme/app/actions/runs/49211896630 (suite=research)")).toBe("Run failed CI run");
+    expect(shortReason("Run 49211896630 failed https://github.com/acme/app/actions/runs/49211896630 (suite=research)")).toBe("CI run failed");
     expect(shortReason('Ada 7:48 AM ET Dec 9 via Bo, "No cards for agents yet". P3, flag off.')).toBe('"No cards for agents yet"');
     expect(shortReason("bots/ada/mail/bo.md (t_ab12)")).toBe("bo.md");
     expect(shortReason("Run 49211896630 failed 11:24 PM ET Dec 13 on main")).toBe("Run failed on main");
     expect(shortReason("Ada 2026-12-16T15:20Z keep waiting")).toBe("Ada keep waiting");
+    expect(shortReason("Flag is live on staging since noon. Blocked on the staff run: no suite has run since 5:05 PM ET Dec 16")).toBe("the staff run: no suite has run");
     expect(shortReason("see https://example.com/a/b?c=d")).toBe("see example.com");
     const long = shortReason("setupSuggestions is live on staging at staff since midnight and the staging staff run has not run since five");
     expect(long.length).toBeLessThanOrEqual(REASON_MAX);

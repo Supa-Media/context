@@ -86,11 +86,18 @@ export function shortReason(note: string): string {
   // A leading "Ada 7:48 AM ET Dec 9 via Bo," says who and when, not why.
   said = said.replace(/^(?:[A-Z][\w-]*\s+){0,2}\d{1,2}:\d{2}\s*[AP]M(?:\s+[A-Z]{2,3})?(?:\s+[A-Z][a-z]{2}\s+\d{1,2})?(?:\s+via\s+[\w-]+(?:\s+[\w-]+)?)?\s*[,:]\s*/, "");
   said = said.replace(/\s*\b\d{1,2}:\d{2}\s*[AP]M(?:\s+[A-Z]{2,3})?(?:\s+[A-Z][a-z]{2}\s+\d{1,2}\b)?/g, "").trim();
+  // "… Blocked on the staff run: …" names the cause after "blocked on"; the sentences before it are status.
+  const on = /\bblocked on\s+/i.exec(said);
+  if (on !== null && on.index > 0) said = said.slice(on.index + on[0].length);
+  // A run link beside the word "run" says it once: "Run failed CI run" reads "CI run failed".
+  said = said.replace(/\brun\b(.*?)\s*\bCI run\b/i, "CI run$1");
   while (/^(blocked|parked|waiting)\s*:\s*/i.test(said)) said = said.replace(/^(blocked|parked|waiting)\s*:\s*/i, "");
   // The first sentence: a full stop, then a space and a capital or digit.
   const end = said.search(/[.!?](?=\s+[A-Z0-9])/);
   if (end > 0) said = said.slice(0, end);
   said = said.replace(/\s*;\s*/g, ", ").replace(/[\s,.;:]+$/, "");
+  // A time taken out can leave its word behind: "has run since".
+  said = said.replace(/\s+(?:since|at|on|by|until|from)$/i, "");
   if (said.length <= REASON_MAX) return said;
   const cut = said.slice(0, REASON_MAX - 1);
   const space = cut.lastIndexOf(" ");

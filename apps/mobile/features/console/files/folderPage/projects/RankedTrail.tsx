@@ -24,6 +24,9 @@ import { isProjectId } from "./projectIds";
 
 /** The table's columns after the name, as the mock lays them out: health, owner, updated, links. */
 export const COLUMNS = { health: 116, owner: 128, updated: 44, links: 52 } as const;
+/** Beside a panel: the widest the health words grow, and the narrowest a name is squeezed to make room for them. */
+export const MID_HEALTH_MAX = 320;
+export const MID_NAME_MIN = 120;
 /** How much the List has room for (`densityOf` in `RankedList.tsx`). */
 export type ListDensity = "wide" | "mid" | "narrow";
 
@@ -168,11 +171,12 @@ const makeStyles = (colors: Colors) =>
     healthCell: { width: COLUMNS.health },
     healthWords: { flexShrink: 1, minWidth: 0 },
     /**
-     * Beside a panel the words have no column of their own, so they are held to this and cut with an ellipsis: a long
+     * Beside a panel the words have no column of their own: they take the row's free room up to this, give way first
+     * when the row is tight (the trail shrinks, the name keeps `MID_NAME_MIN`), and are cut with an ellipsis. A long
      * blocker once pushed the trail wider than the List, squeezed the name to nothing and ran across the panel (Dev2,
      * 2026-12-17).
      */
-    healthWordsMid: { maxWidth: COLUMNS.health + 44 },
+    healthWordsMid: { maxWidth: MID_HEALTH_MAX },
     ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
     ownerName: { color: colors.text2, flexShrink: 1 },
     updatedCell: { width: COLUMNS.updated },
@@ -180,7 +184,7 @@ const makeStyles = (colors: Colors) =>
     /** The mid row's narrower cells: "3d" and "12 PRs" at their own widths. */
     updatedCellMid: { width: 36 },
     linksCellMid: { width: 48 },
-    trailMid: { gap: space.x2 },
+    trailMid: { gap: space.x2, flexShrink: 1, minWidth: 0 },
     linkHover: { color: colors.noteLink, textDecorationLine: "underline" },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
     warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
