@@ -61,6 +61,19 @@ export async function organizationFiles({ store, session }) {
   const permissions = await organizationPermissions({ store, session });
   const canCreate = permissions.canCreate(positionNotePath("new-position"));
   // A position is `<slug>/about.md`; a flat `<slug>.md` is still read until it moves, and loses to its folder.
+  // The areas folder and its notes do not depend on the positions: read them beside the position notes, not after
+  // (the console's Organization panel timed out at 30 s on a slow workspace reading the two one after the other).
+  const areaReads = (async () => {
+    const jobs = await factJobs(store).catch(() => null);
+    const areasRoot = jobs?.jobs?.areas ?? "areas";
+    const areaNotes = await paths(areasRoot, (path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
+    return mapInBatches(areaNotes, 8, async ({ key: path }) => {
+      const props = (await open(store, scope, path))?.properties;
+      return props ? { position: props.position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.metrics } : null;
+    });
+  })();
+  // Answered early (no positions), the area reads are dropped; their failure is not an unhandled rejection.
+  areaReads.catch(() => {});
   const positionNotes = preferFolders(await paths(positionsRoot, isPositionNotePath), (each) => each.key);
   const positions = new Map();
   const duplicates = new Set();
@@ -110,17 +123,11 @@ export async function organizationFiles({ store, session }) {
   }
   if (!positions.size) return { ...empty, issues: [...issues], canCreate };
 
-  const jobs = await factJobs(store).catch(() => null);
-  const areasRoot = jobs?.jobs?.areas ?? "areas";
-  const areaNotes = await paths(areasRoot, (path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
-  const areas = await mapInBatches(areaNotes, 8, async ({ key: path }) => {
-    const note = await open(store, scope, path);
-    const props = note?.properties;
-    const id = canonical.of(props?.position);
-    if (!props || !positions.has(id)) return null;
-    return { id, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.metrics };
-  });
-  for (const area of areas.filter(Boolean)) {
+  const areas = (await areaReads)
+    .filter(Boolean)
+    .map(({ position, area, metrics }) => ({ id: canonical.of(position), area, metrics }))
+    .filter(({ id }) => positions.has(id));
+  for (const area of areas) {
     const position = positions.get(area.id);
     position.areas.push(area.area);
     const metrics = Array.isArray(area.metrics) ? area.metrics : [area.metrics];

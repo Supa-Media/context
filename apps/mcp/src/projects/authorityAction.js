@@ -204,8 +204,9 @@ export async function authorityAction({ store, session, args }) {
       if (candidate === false) return { reviews: [] };
     }
   }
-  const files = await organizationFiles(ctx);
-  let stored = await readRecord(client, "chart");
+  // Independent reads: started together, so a slow workspace pays for the slower one, not both in turn.
+  const [files, published] = await Promise.all([organizationFiles(ctx), readRecord(client, "chart")]);
+  let stored = published;
   if (action === "configure") stored = await publishChart({ ...ctx, previous: stored, files });
   const { chart, authorityStale } = await grantsForFiles(stored, files);
   // The organization simulator reads the same chart and files and changes nothing (`orgSim/action.js`).

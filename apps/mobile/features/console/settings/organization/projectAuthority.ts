@@ -118,11 +118,16 @@ export function approvalVote(
   };
 }
 
+/** How long one project-authority call may take before the console gives up on it. */
+export const AUTHORITY_TIMEOUT_MS = 90_000;
+
 export async function requestAuthority(
   options: Omit<Parameters<typeof postDataSync>[0], "payload"> & { workspaceId: string; request: Request },
 ) {
   const { workspaceId, request, ...transport } = options;
-  const answer = await postDataSync({ ...transport, payload: { workspaceId, ...request } });
+  // The chart read walks every position and area note: on a busy workspace it has taken over 20 s, and the 30 s
+  // default cut it off as "Couldn't reach the workspace" while the gateway was still answering.
+  const answer = await postDataSync({ timeoutMs: AUTHORITY_TIMEOUT_MS, ...transport, payload: { workspaceId, ...request } });
   const body = answer?.body;
   if (answer === null) throw new Error("Couldn’t reach the workspace. Check your connection and try again.");
   if (answer.status === 403) throw new Error("Ask a workspace owner or eligible reviewer for access.");
