@@ -10,6 +10,7 @@
 
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { docTitle } from "./commentInbox";
+import { knownPositionWords, positionWords } from "./positionNames";
 
 export type OwedSource = "mail" | "comment" | "review";
 
@@ -100,6 +101,9 @@ export function owedFrom(body: unknown): Owed | null {
 /** What the tab's count says: everything you owe that is still open. */
 export const owedCount = (owed: Owed | null): number => owed?.counts.yours.open ?? 0;
 
+/** A seat by its title and holder (`positionNames.ts`), anything else in words. */
+const seatOr = (slug: string) => positionWords(withoutTextExtension(slug)) ?? words(slug);
+
 const words = (slug: string) => {
   const said = withoutTextExtension(slug).replace(/[-_]+/g, " ").trim();
   return said.charAt(0).toUpperCase() + said.slice(1);
@@ -112,7 +116,10 @@ const words = (slug: string) => {
 export function owedTitle(item: Pick<OwedItem, "path">): string {
   const parts = item.path.split("/");
   const at = parts.lastIndexOf("mail");
-  if (at > 0 && at === parts.length - 2) return `${words(parts[at - 1]!)} ↔ ${words(parts[at + 1]!)}`;
+  if (at > 0 && at === parts.length - 2) return `${seatOr(parts[at - 1]!)} ↔ ${seatOr(parts[at + 1]!)}`;
+  // A direct conversation (`inbox/mail/direct/pos-1--pos-20.md`, `bot-a--bot-b.md`): its two sides, seats by title.
+  const pair = parts[parts.length - 2] === "direct" ? /^(.+?)--(.+)$/.exec(withoutTextExtension(parts[parts.length - 1]!)) : null;
+  if (pair !== null) return `${seatOr(pair[1]!.replace(/^bot-(?=.)/, ""))} ↔ ${seatOr(pair[2]!.replace(/^bot-(?=.)/, ""))}`;
   const title = docTitle(item.path);
   const folder = parts.length > 1 ? words(parts[parts.length - 2]!) : "";
   return folder === "" || folder === title ? title : `${folder} · ${title}`;
@@ -122,7 +129,8 @@ const KIND: Record<OwedSource, string> = { mail: "Mail", comment: "Comment", rev
 
 /** Who the row is for, then where it came from: "Chief · Review", "Planner · Mail", "You · Comment". */
 export function owedWhere(item: Pick<OwedItem, "position" | "owedBy" | "source">): string {
-  const who = item.position?.title ?? item.position?.id ?? (item.owedBy === "you" ? "You" : (item.owedBy ?? "A teammate"));
+  const seat = item.position === null ? null : (knownPositionWords(item.position.id) ?? item.position.title ?? positionWords(item.position.id) ?? item.position.id);
+  const who = seat ?? (item.owedBy === "you" ? "You" : item.owedBy === null ? "A teammate" : (positionWords(item.owedBy) ?? item.owedBy));
   return `${who} · ${KIND[item.source]}`;
 }
 
@@ -132,8 +140,8 @@ export function owedWhere(item: Pick<OwedItem, "position" | "owedBy" | "source">
  */
 export function owedStatus(item: OwedItem, now: number = Date.now()): { words: string; tone: "ok" | "waiting" | "blocked" } {
   const handler = item.handledBy ?? item.owedBy;
-  const name = (who: string | null) => (who === null ? "a teammate" : who === "you" ? "you" : who);
-  if (item.state === "blocked") return { words: `Blocked on ${item.blockedOn ?? "someone else"}`, tone: "blocked" };
+  const name = (who: string | null) => (who === null ? "a teammate" : who === "you" ? "you" : (positionWords(who) ?? who));
+  if (item.state === "blocked") return { words: `Blocked on ${item.blockedOn === null ? "someone else" : (positionWords(item.blockedOn) ?? item.blockedOn)}`, tone: "blocked" };
   if (item.state === "working") {
     const by = item.startedBy ?? handler;
     return { words: by === "you" ? "You're on it" : `${capital(name(by))} is on it`, tone: "ok" };

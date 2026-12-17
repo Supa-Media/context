@@ -24,6 +24,7 @@ import { ThreadState } from "../../../mailPage/ThreadState";
 import { stateWords } from "../../../mailPage/threads";
 import { areaThreadsOf, firstMailNote, senderNote, threadOf, type AreaThread, type Thread } from "./areaMail";
 import { cardSlug } from "./seat";
+import { positionWords } from "../../../mailPage/positionNames";
 
 /** Threads the panel lists before "Show more" (a 300-point panel; the area's full list is in Agent Mail). */
 export const THREAD_ROWS = 5;
@@ -102,7 +103,7 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
     return [...waiting, ...rest].filter(recent);
   }, [threads]);
   const [shown, setShown] = useState(THREAD_ROWS);
-  const name = (mailName: string) => (tools.me !== undefined && cardSlug(mailName) === cardSlug(tools.me) ? "you" : mailName);
+  const name = (mailName: string) => (tools.me !== undefined && cardSlug(mailName) === cardSlug(tools.me) ? "you" : (positionWords(mailName) ?? mailName));
 
   return (
     <View style={styles.mail} testID="area-panel-mail">
