@@ -270,3 +270,22 @@ test("every bot is told a lifecycle step moves only by its row, with evidence in
     assert.match(prompt, /pull request link for the code step/);
   }
 });
+
+test("github: the image names Node 22 on PATH beside the default Node 24", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+  assert.match(dockerfile, /ln -s \/opt\/node22\/bin\/node \/usr\/local\/bin\/node22/);
+  assert.match(dockerfile, /> \/usr\/local\/bin\/with-node22/);
+  assert.ok(dockerfile.indexOf("/usr/local/bin/node22") < dockerfile.indexOf("USER bot"), "installed as root");
+});
+
+test("every bot prompt says where Node 22 is, so it is not recorded as missing", async () => {
+  const { NODE_22 } = await import("../src/prompts.js");
+  const prompts = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
+    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+    JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
+  ];
+  for (const prompt of prompts) assert.ok(prompt.includes(NODE_22));
+});

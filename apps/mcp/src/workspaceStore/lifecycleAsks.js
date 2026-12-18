@@ -45,6 +45,7 @@
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
@@ -56,6 +57,7 @@ import { parseDue } from "./projectSteps.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
+const { holderOfArea } = mailRoles;
 
 export const LIFECYCLE_FILE = "lifecycle.csv";
 /** The queue's thread key prefix for a step's row (`botInbox.js` exempts these from its age and size limits). */
@@ -178,7 +180,7 @@ export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, 
   if (state === "failed" && roles.includes("owner")) {
     return {
       waitsOn: `${ownerName} to fix ${quotedStep(stepName)}`,
-      action: `fix what failed, rerun the verification and record the result before requesting approval for ${step}`,
+      action: `fix what failed, rerun the check (the builder's own review subagent, on production or a preview), and record the result in the ${step} row with by, at and link`,
       doneWhen: shortWords(doneWhen),
       blocked: true,
     };
@@ -324,17 +326,37 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
   }
 
   /**
-   * Who sent a lifecycle ask: the step's first owner with an inbox (as its bot mail name), else Hermes (the lifecycle
-   * runner's operations seat) when its card is here, else null. Never a plain owner name with no inbox: a dead letter
-   * or reply addressed to it reaches nobody (Antigravity, CTO ruling, t_52bp, 2026-12-16).
+   * The bot holding the area a project names (`area:` on its about.md, or on its one note), as its mail name, or null.
+   * Read as mail routing reads an area (`mailRoles.cjs` `holderOfArea`): a bot owner, or a person owner's area bot.
    */
-  function senderOf(step) {
+  function areaHolderOf(sheetPath) {
+    if (typeof sheetPath !== "string") return null;
+    const note = sheetPath.endsWith(`/${LIFECYCLE_FILE}`) ? `${sheetPath.slice(0, -LIFECYCLE_FILE.length)}about.md` : `${sheetPath.slice(0, -(LIFECYCLE_FILE.length + 1))}.md`;
+    const said = propsOf(facts, note)?.area;
+    const root = areasRoot();
+    if (typeof said !== "string" || typeof root !== "string" || root === "") return null;
+    const area = said.trim().replace(/^\/+|\/+$/g, "").replace(/\/about\.md$/i, "");
+    if (area === "") return null;
+    const folder = area.toLowerCase().startsWith(`${root.toLowerCase()}/`) ? area : `${root}/${area}`;
+    const props = propsOf(facts, `${folder}/about.md`);
+    if (props == null || props.area === false) return null;
+    const holder = holderOfArea(props);
+    return holder === null ? null : botOf(holder);
+  }
+
+  /**
+   * Who sent a lifecycle ask: the step's first owner with an inbox (as its bot mail name), else the holder of the
+   * project's area, else Hermes (the lifecycle runner's operations seat) when its card is here, else null. Never a plain
+   * owner name with no inbox: a dead letter or reply addressed to it reaches nobody (Antigravity, CTO ruling, t_52bp,
+   * 2026-12-16; the area holder ahead of Hermes, Hermes t_wwg0, 2026-12-16).
+   */
+  function senderOf(step, sheetPath = null) {
     const owners = namesIn(responsibleOwner(step)).map(plainName).filter((name) => name !== "");
     for (const owner of owners) {
       const reached = inboxOf(owner);
       if (reached !== null) return reached.bot;
     }
-    return botOf("hermes") ?? null;
+    return areaHolderOf(sheetPath) ?? botOf("hermes") ?? null;
   }
 
   /** When the step started waiting: the previous closed step's `at`, else when this object first saw it open. */
@@ -432,7 +454,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const resumed = newlyActionable && queue?.states?.managed?.(each.bot);
       const queued = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(each.bot), noteId, thread)).length > 0;
       if (held === undefined || !queued || resumed || (held.due ?? null) !== dueAt) {
-        queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: senderOf(each.step), at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
+        queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: senderOf(each.step, project.path), at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
         added += 1;
       }
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
@@ -582,6 +604,20 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
      * from before `;` split owners (#549), or a name that has since been given a card, would otherwise warn wrongly until
      * the next save. A stored name is split as a cell is, and only the parts that still reach nobody are answered.
      */
+    /**
+     * Of `names` (owner cells, `;` lists allowed), the plain names that reach no inbox: no bot card and no person with a
+     * delegate bot. The write-time owner check (`projects/lifecycleOwners.js`) refuses a step owned only by these.
+     */
+    unreached(names = []) {
+      const found = [];
+      for (const cell of Array.isArray(names) ? names.slice(0, 60) : []) {
+        for (const name of namesIn(cell).map(plainName)) {
+          if (name === "" || found.some((had) => sameName(had, name)) || inboxOf(name) !== null) continue;
+          found.push(name);
+        }
+      }
+      return found;
+    },
     unknown(sees = () => true) {
       if (!enabled()) return [];
       const found = [];

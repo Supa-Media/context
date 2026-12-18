@@ -255,7 +255,7 @@ describe("the guard can see", () => {
     expect(routes).toContain("/note/[...address]");
     expect(routes).toContain("/s/[token]");
     expect(routes).toContain("/[handle]");
-    expect(routes).toContain("/[handle]/[...path]");
+    expect(routes).toContain("/[handle]/[...segments]");
     expect(routes).toContain("/+not-found");
     // And the derivation itself, on the two shapes that are easy to get wrong:
     // a group segment is not in the URL, and `index` is its folder.
@@ -534,7 +534,7 @@ describe("every route is reachable, or says why not", () => {
         deliberately does not have.
       */
       "/[handle]",
-      "/[handle]/[...path]",
+      "/[handle]/[...segments]",
       // The link Tex texts for another Gmail (2026-10-20).
       "/add-gmail",
       "/admin",

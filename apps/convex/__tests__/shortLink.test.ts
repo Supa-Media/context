@@ -312,6 +312,61 @@ describe("what a short link reaches", () => {
     expect(JSON.stringify(never)).toBe(JSON.stringify(revoked));
   });
 
+  test("a short link to a named-recipient share still refuses anyone else (off-convex bug 1)", async () => {
+    /*
+      The slug finds the share; it never grants it. A non-recipient member gets
+      an unclaimed name's refusal. A signed-out reader gets no text and the
+      token path's NOT_AUTHENTICATED, so a real recipient is asked to sign in
+      (Steve Jobs, t_c1t8, 2026-12-13). Both with and without `?path=`.
+      KNOWN LEAK, pinned on purpose: a slug can be guessed where a token cannot,
+      so NOT_AUTHENTICATED vs SHARE_UNAVAILABLE tells a stranger the slug exists
+      and is addressed to named people (no text leaks). Closing it is its own
+      follow-up awaiting the privacy owner's call; this assertion moves with it.
+    */
+    const f = await fixture();
+    const created = await asUser(f.t, f.owner).mutation(api.functions.shares.createShare, {
+      workspaceId: f.workspaceId, path: ENTRY, recipient: "@dan",
+    });
+    const rows = await asUser(f.t, f.owner).query(api.functions.shares.listShares, { workspaceId: f.workspaceId });
+    const row = rows.find((candidate) => candidate.token === created.token)!;
+    await asUser(f.t, f.owner).mutation(api.functions.shares.setShareSlug, { shareId: row.shareId, slug: "named" });
+
+    const never = await captureError(() => openAnonymously(f, "nothing-here"));
+    const byToken = await captureError(() => f.t.action(api.functions.shares.readSharedNote, { token: created.token }));
+    expect(errorCode(byToken)).toBe("NOT_AUTHENTICATED");
+    const asMember = (path?: string) =>
+      asUser(f.t, f.member).action(api.functions.shares.readShortLink, {
+        handle: "nora", slug: "named", ...(path === undefined ? {} : { path }),
+      });
+    for (const [attempt, expected] of [
+      [() => openAnonymously(f, "named"), byToken],
+      [() => openAnonymously(f, "named", ENTRY), byToken],
+      [() => asMember(), never],
+      [() => asMember(ENTRY), never],
+    ] as const) {
+      const failure = await captureError(attempt);
+      expect(failure).not.toBeNull();
+      expect(JSON.stringify(failure)).toBe(JSON.stringify(expected));
+      expect(JSON.stringify(failure)).not.toContain("New project intake");
+    }
+  });
+
+  test("an expired short link refuses exactly as an unclaimed name does (off-convex bug 1)", async () => {
+    const f = await fixture();
+    const share = await shortLink(f, "intake");
+    expect((await openAnonymously(f, "intake")).path).toBe(ENTRY);
+
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(share.shareId, { expiresAt: Date.now() - 1_000 });
+    });
+    const never = await captureError(() => openAnonymously(f, "nothing-here"));
+    const expired = await captureError(() => openAnonymously(f, "intake"));
+    const expiredWithPath = await captureError(() => openAnonymously(f, "intake", ENTRY));
+    expect(expired).not.toBeNull();
+    expect(JSON.stringify(expired)).toBe(JSON.stringify(never));
+    expect(JSON.stringify(expiredWithPath)).toBe(JSON.stringify(never));
+  });
+
   test("revoking the share kills the token too, so there is one revocation", async () => {
     const f = await fixture();
     const share = await shortLink(f, "intake");

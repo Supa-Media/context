@@ -41,7 +41,9 @@ export function useCleanPathIndex(listings: Listings, linkPaths: readonly string
  * Off by default (`EXPO_PUBLIC_CLEAN_URLS` must be explicitly `"on"`).
  */
 export function isCleanUrlsEnvOn(): boolean {
-  return typeof process !== "undefined" && process.env?.EXPO_PUBLIC_CLEAN_URLS === "on";
+  // A literal `process.env.EXPO_PUBLIC_CLEAN_URLS`: Expo inlines only that exact form at
+  // build time, so the optional-chained form stayed a runtime lookup and the preview's flag never read on.
+  return typeof process !== "undefined" && process.env.EXPO_PUBLIC_CLEAN_URLS === "on";
 }
 
 /**
@@ -52,6 +54,21 @@ export function isCleanUrlsEnvOn(): boolean {
 export function useCleanUrls(): boolean {
   const flag = useFlagWhereConnected(CLEAN_URLS_FLAG);
   return flag || isCleanUrlsEnvOn();
+}
+
+/** Reserved names that open sign-in rather than a site (`/sign-in`, `/sign-up`). */
+const SIGN_IN_ALIASES: ReadonlySet<string> = new Set(["sign-in", "sign-up", "signin", "signup"]);
+
+export function isSignInAlias(handle: string): boolean {
+  return SIGN_IN_ALIASES.has(handle.toLowerCase());
+}
+
+/** How long a clean note address waits for the note-path index before it opens as given. */
+export const NOTE_PATHS_WAIT_MS = 4_000;
+
+/** The index after the wait: an answer that arrived stays; none yet settles empty. */
+export function settleNotePaths(current: readonly string[] | null): readonly string[] {
+  return current ?? [];
 }
 
 export type { CleanPathIndex };

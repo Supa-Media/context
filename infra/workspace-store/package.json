@@ -1,0 +1,13 @@
+{
+  "name": "@context/workspace-store",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The workspace objects' own Worker (SUPA-242 piece 5): WorkspaceStore, deployed only when its own code, config or secrets change.",
+  "type": "module",
+  "dependencies": {
+    "@context/mcp": "workspace:*"
+  },
+  "devDependencies": {
+    "wrangler": "^4.124.0"
+  }
+}

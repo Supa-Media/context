@@ -329,6 +329,24 @@ export function noteWriteToolDefinitions() {
             },
             additionalProperties: false,
           },
+          open_project: {
+            type: "object",
+            description:
+              "write action open_project: open a tracked project in one call. args { slug, title, priority (P0-P4), builder, owner?, area?, status? (default 'in progress'), goal? }. " +
+              "Writes projects/<slug>/about.md through the normal save, so it gets its SUPA-NNN id and lifecycle.csv; a project already there is answered, never overwritten.",
+            properties: {
+              slug: { type: "string", description: "The project's folder name, lowercase words joined by hyphens, e.g. project-tracking-gate." },
+              title: { type: "string", description: "The project's name as people read it." },
+              priority: { type: "string", enum: ["P0", "P1", "P2", "P3", "P4"], description: "P0 is most urgent." },
+              builder: { type: "string", description: "Who builds it." },
+              owner: { type: "string", description: "Optional: who owns it. Left out, the writer." },
+              area: { type: "string", description: "Optional: the area it belongs to." },
+              status: { type: "string", description: "Optional: default 'in progress'." },
+              goal: { type: "string", description: "Optional: what done looks like, written under the title." },
+            },
+            required: ["slug", "title", "priority", "builder"],
+            additionalProperties: false,
+          },
           comment: {
             type: "object",
             description:
@@ -544,6 +562,28 @@ export function noteWriteToolDefinitions() {
           replaces: {
             type: "string",
             description: "The exact existing line this fact supersedes; a leading '- ' is optional",
+          },
+          scope: {
+            type: "string",
+            enum: ["person", "position"],
+            description:
+              'Where the memory belongs. Omit (or "person") for a fact about the person; "position" to save a lesson in your org position folder (organization/positions/<slug>/lessons/<slug>.md) and index its MEMORY.md in one call.',
+          },
+          position: {
+            type: "string",
+            description: 'With scope "position": position ID (pos-N) or slug when you hold several positions',
+          },
+          title: {
+            type: "string",
+            description: 'With scope "position": short title for the lesson note (also used for its filename slug)',
+          },
+          slug: {
+            type: "string",
+            description: 'With scope "position": optional filename slug under lessons/<slug>.md',
+          },
+          content: {
+            type: "string",
+            description: 'With scope "position": optional longer Markdown body to include in the lesson note',
           },
         },
         required: ["fact", "kind"],

@@ -68,7 +68,7 @@ export function threadsUnder(store, judge, { prefixes, all: everything = false, 
   // Archived mail is read by nobody's views: a prefix under `archive/` reads nothing.
   for (const prefix of [...new Set(prefixes)].filter((prefix) => !isArchivedPath(prefix))) {
     const rows = all(
-      store.sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE gone = 0 AND kind = 'file' AND substr(path, 1, ?) = ? ORDER BY path", prefix.length, prefix),
+      store.sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path >= ? AND path < ? ORDER BY path", prefix, `${prefix.slice(0, -1)}0`),
     ).filter((row) => typeof row.path === "string" && !row.path.slice(prefix.length).includes("/") && isNotePath(row.path));
     for (const row of rows) {
       if (read >= MAX_NOTES) return { notes, truncated: true };

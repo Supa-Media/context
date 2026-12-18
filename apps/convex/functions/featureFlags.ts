@@ -111,7 +111,7 @@ export const listFlags = query({
         expires: flag.expires,
         daysLeft: left,
         due: left <= FLAG_DUE_DAYS,
-        mode: row?.mode ?? ("off" as const),
+        mode: row?.mode ?? (flag.defaultOn ? ("everyone" as const) : ("off" as const)),
         updatedAt: row?.updatedAt ?? null,
         people: await Promise.all(named.filter((r) => r.flagId === id).map((r) => describePerson(ctx, r.userId))),
         groups: groups
@@ -134,7 +134,7 @@ export const setFlagMode = mutation({
     const actor = await staff(ctx);
     knownFlag(args.flagId);
     const row = await ctx.db.query("featureFlags").withIndex("by_flag", (q) => q.eq("flagId", args.flagId)).first();
-    const was = row?.mode ?? "off";
+    const was = row?.mode ?? (FLAGS[args.flagId]?.defaultOn ? "everyone" : "off");
     const fields = { mode: args.mode, updatedAt: Date.now(), updatedBy: actor.userId };
     if (row === null) await ctx.db.insert("featureFlags", { flagId: args.flagId, ...fields });
     else await ctx.db.patch(row._id, fields);

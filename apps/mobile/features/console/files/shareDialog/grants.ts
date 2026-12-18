@@ -42,6 +42,12 @@ export interface GrantList {
   grantees: readonly GrantEntry[];
   /** The domains whose people join this workspace when they sign in. */
   domains: readonly string[];
+  /**
+   * The fingerprint of this row's own setting (`accessRowFingerprint.cjs`), sent back with each write as `expectedRow`
+   * so the write is judged against this row alone: a change to another note is no conflict, a change to this one is.
+   * Absent from a server that does not send it yet; the write is then judged by `version` as before.
+   */
+  row?: string;
 }
 
 /** One entry as `setGrantees` takes it. */

@@ -70,10 +70,28 @@ jobs:
           echo "::add-mask::$sub"
           echo "PREVIEW_AGENT_ORIGIN=https://context-agent-pr$PR.$sub.workers.dev" >> "$GITHUB_ENV"
 
+      - name: Restore the preview grant kept from an earlier run
+        # One grant per preview, reused across runs, so a chat that keeps restarting does not spend the preview's
+        # console-mint budget (100 an hour). A fictional persona's one-hour token; the file is mode 600.
+        id: grant
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.lab-grant.json
+          key: lab-bridge-grant-pr${{ inputs.pr }}-${{ github.run_id }}
+          restore-keys: lab-bridge-grant-pr${{ inputs.pr }}-
+
       - name: Carry the test chat's calls
         # The deploy key is on this step alone: it signs alpha in on the preview. Never printed.
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
           PR: ${{ inputs.pr }}
           BRIDGE: ${{ inputs.bridge }}
+          LAB_GRANT_FILE: ${{ github.workspace }}/.lab-grant.json
         run: node packages/sandbox/src/lab-bridge.mjs
+
+      - name: Keep the preview grant for the next run
+        if: always() && hashFiles('.lab-grant.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.lab-grant.json
+          key: lab-bridge-grant-pr${{ inputs.pr }}-${{ github.run_id }}

@@ -33,10 +33,7 @@ export const DATA_PAGE_WIDTH = 820;
 /** The metric side panel's width on a desktop (the Areas panel's, 360). */
 export const METRIC_PANEL_WIDTH = 360;
 
-/** Whether `folder` is drawn by this page rather than as a listing. */
-export function isDataPage(folder: string): boolean {
-  return dataPageKind(folder, dataFolderNow()) !== null;
-}
+export { isDataPage } from "./isDataPage";
 
 export function DataFolderPage({
   folder,

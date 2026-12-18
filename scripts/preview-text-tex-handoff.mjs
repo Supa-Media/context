@@ -9,12 +9,14 @@
  * Twice, once in an iPhone browser (WebKit, iPhone 13) and once in a Mac browser (WebKit, desktop Safari):
  *  1. a fresh fictional 555-01XX number, admitted past the preview's waitlist, signs up on the web by phone: the
  *     sign-in page's send, the held code reissued here, typed into the code boxes;
- *  2. the new account is put on `onboarding.text-tex` (this preview only), and the first run finishes;
- *  3. it lands on the handoff. iPhone: "Text Tex" opens `sms:` to the stand-in number with "Hi Tex, I just signed up"
+ *  2. it answers "What's your email?" (`EmailGate`, asked of every account a phone made) with a reserved
+ *     `example.com` address, the code the app's send left waiting reissued here (`signInEmails:previewReissue`);
+ *  3. the new account is put on `onboarding.text-tex` (this preview only), and the first run finishes;
+ *  4. it lands on the handoff. iPhone: "Text Tex" opens `sms:` to the stand-in number with "Hi Tex, I just signed up"
  *     typed in. Mac: "Text from your phone instead" shows a QR, decoded here, which is that same link;
- *  4. that text, sent from the number through the simulator, gets Tex's reply, and the number still belongs to the
+ *  5. that text, sent from the number through the simulator, gets Tex's reply, and the number still belongs to the
  *     one account the web made: one account with that number, every texting link to it, no text setup started;
- *  5. "Skip for now" lands in the console.
+ *  6. "Skip for now" lands in the console.
  *
  * Logs check names, timings and PASS/FAIL only: never a code, a key, an id or Tex's words. Every account stays on the
  * preview under its fictional number. Runs from `.github/workflows/text-tex-handoff-preview.yml` (main only).
@@ -108,6 +110,52 @@ function reissuedCode(env, preview, phone) {
   return code;
 }
 
+/** The address the email gate gets: reserved `example.com` (RFC 2606), one per fictional number, never a real inbox. */
+export function gateEmailFor(phone) {
+  const digits = String(phone).replace(/\D/g, "");
+  if (!/^1\d{3}55501\d{2}$/.test(digits)) throw new StepError("email: not a fictional number.");
+  return `text-tex-${digits}@example.com`;
+}
+
+/** The code "Email me a code" left waiting for the account, reissued once. Never printed. */
+function reissuedEmailCode(env, preview, userId) {
+  const out = convex(["run", "--preview-name", preview, "functions/signInEmails:previewReissue", JSON.stringify({ userId })], env);
+  const code = /"code"\s*:\s*"(\d{6})"/.exec(out)?.[1];
+  if (!code) throw new StepError("email: the preview gave no code back.");
+  return code;
+}
+
+/**
+ * "What's your email?", the gate every phone-made account meets before the first run (`EmailGate` in
+ * `apps/mobile/app/(app)/_layout.tsx`). Passed the way a person passes it, not skipped: type the address, press
+ * "Email me a code", type the code. Run 49060403487 sat here 180 s on both devices before this step existed.
+ */
+async function passEmailGate(page, env, preview, userId, phone) {
+  const gate = await until("email gate", async () => {
+    if (await page.getByTestId("gmail-first").isVisible().catch(() => false)) return "gmail";
+    if (await page.getByTestId("email-check").isVisible().catch(() => false)) return "typed";
+    if (await page.getByTestId("welcome-name").isVisible().catch(() => false)) return "none";
+    if (await page.getByTestId("text-tex-handoff").isVisible().catch(() => false)) return "none";
+    return null;
+  }, 60_000);
+  if (gate === "none") return false;
+  if (gate === "gmail") await page.getByTestId("gmail-first-type-email").click();
+  await page.getByTestId("email-check-address").fill(gateEmailFor(phone));
+  await page.getByTestId("email-check-send").click();
+  await page.getByTestId("email-check-code").waitFor({ timeout: 30_000 });
+  const code = await until("email code", async () => {
+    try {
+      return reissuedEmailCode(env, preview, userId);
+    } catch {
+      return null;
+    }
+  }, 30_000);
+  await page.getByTestId("email-check-code").focus();
+  await page.keyboard.type(code);
+  await until("email confirmed", async () => !(await page.getByTestId("email-check").isVisible().catch(() => false)), 30_000);
+  return true;
+}
+
 function decodeQr(file) {
   try {
     return execFileSync("zbarimg", ["--raw", "-q", file], { encoding: "utf8" }).trim();
@@ -159,7 +207,15 @@ async function oneDevice(ctx, device) {
     const userId = await until("sign-up", async () => rows(chat.table("users")).find((row) => row.phone === phone)?._id ?? null);
     log(`${device}: signed up on the web by phone in ${elapsedMs(start)} ms`);
 
-    // 2. The flag, then the rest of the first run.
+    // 2. "What's your email?", answered and confirmed.
+    start = Date.now();
+    const gated = await passEmailGate(page, env, preview, userId, phone).catch(async (error) => {
+      await shot("email-gate");
+      throw new StepError(`${device}: did not pass the email gate (${error.message}).`);
+    });
+    log(`${device}: ${gated ? `passed the email gate in ${elapsedMs(start)} ms` : "no email gate"}`);
+
+    // 3. The flag, then the rest of the first run.
     flagOn(env, preview, chat, userId);
     const who = persona();
     start = Date.now();
@@ -185,7 +241,7 @@ async function oneDevice(ctx, device) {
     log(`${device}: first run finished on the Text Tex screen in ${elapsedMs(start)} ms`);
     await shot("handoff");
 
-    // 3. The way to text.
+    // 4. The way to text.
     const href = expectedHref();
     if (device === "iphone") {
       await page.getByTestId("text-tex-open").click();
@@ -203,7 +259,7 @@ async function oneDevice(ctx, device) {
       check("'Text from your phone instead' shows a QR that opens the same text", read === href && number === PREVIEW_TEX_NUMBER.slice(1), read === href ? "number under it differs" : "QR is another link");
     }
 
-    // 4. The first text, from the number, and whose account answers.
+    // 5. The first text, from the number, and whose account answers.
     start = Date.now();
     await chat.send(`${device} first text`, FIRST_TEXT);
     await chat.answered(`${device} first text`, FIRST_TEXT);
@@ -212,7 +268,7 @@ async function oneDevice(ctx, device) {
     check("the first text gets Tex's reply in the same account, with no second account", problem === null, problem ?? "");
     log(`${device}: Tex answered the first text in ${elapsedMs(start)} ms`);
 
-    // 5. The way out.
+    // 6. The way out.
     await page.getByTestId("text-tex-skip").click();
     const landed = await until("skip", async () => (new URL(page.url()).pathname.startsWith("/console") ? true : null), 30_000).catch(() => false);
     check("Skip for now lands in the console", landed === true, `path ${new URL(page.url()).pathname}`);

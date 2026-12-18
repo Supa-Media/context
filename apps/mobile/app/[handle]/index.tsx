@@ -10,6 +10,7 @@ import { RETIRED_LANDING_PAGES } from "@context/shared";
 import {
   isProtectedTopLevelSegment,
   normalizeWorkspaceSlug,
+  isSignInAlias,
   useCleanUrls,
 } from "../../features/urls/cleanUrls";
 
@@ -24,6 +25,11 @@ export default function WebsiteHomeRoute() {
   if (landing !== null) return <LandingPage page={landing} />;
   // A retired page's ad or link lands on the front door, not "Nothing here".
   if (handle !== null && RETIRED_LANDING_PAGES.includes(handle)) return <Redirect href="/" />;
+  // Reserved names with no page of their own (`/sign-in`, `/sign-up`) open sign-in
+  // rather than the homepage's "Nothing here".
+  if (cleanUrls && handle !== null && isSignInAlias(handle)) {
+    return <Redirect href="/login" />;
+  }
   if (
     cleanUrls &&
     handle !== null &&

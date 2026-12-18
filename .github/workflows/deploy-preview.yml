@@ -208,9 +208,10 @@ jobs:
       PREVIEW_STARTED_AT: ${{ needs.resolve.outputs.started_at }}
       PREVIEW_PUSHED_AT: ${{ needs.resolve.outputs.pushed_at }}
     steps:
-      # Main: every script this job runs.
+      # Main: every script this job runs. Include the trusted host revision.
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       # The branch, as data only: its configs are read as text and its Convex functions are bundled by main's CLI.
@@ -306,14 +307,35 @@ jobs:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
         run: node packages/sandbox/src/cleanup.mjs delete "$PR"
 
-      # Cloudflare allows 500 Durable Object namespaces per account and a full preview makes about 19, so a new
-      # preview stops here, before Convex or any Worker, when it would not fit: reaching the cap mid-deploy left a
-      # half-deployed preview (code 10067). A preview whose Workers exist always passes (packages/sandbox/src/namespaces.mjs).
+      # The candidate commit is read as Git data only. Main supplies the classifier,
+      # service identity and authorized per-PR binding, never the preview artifact.
+      - name: Plan Durable Object isolation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "$HEAD_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
+            | node scripts/preview-do-route.mjs >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Derive preview-only credentials on trusted main
+        env:
+          PREVIEW_AUTH_ROOT: ${{ secrets.PREVIEW_AUTH_ROOT }}
+        run: node packages/sandbox/src/preview-credentials.mjs
+
+      # An incomplete preview can still need additional namespaces. A recreated
+      # preview needs a fresh budget even if an inventory read still sees its old classes.
       - name: Check there is room for this preview's Durable Objects
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node packages/sandbox/src/namespaces.mjs check "$PR"
+          RECREATE_PREVIEW: ${{ needs.resolve.outputs.recreate }}
+        run: |
+          args=()
+          if [ "$RECREATE_PREVIEW" = "true" ]; then args+=(--recreate); fi
+          node packages/sandbox/src/namespaces.mjs check "$PR" "${args[@]}"
 
       # Main's Convex CLI, run in the branch's directory: it bundles the branch's functions and uploads them,
       # and runs no code of the branch's here. Types and generated code are the branch's own, as committed.
@@ -326,26 +348,13 @@ jobs:
           # What packages/sandbox/src/convex-env.mjs copies onto the deployment, minus
           # the forbidden names (the guard above) and the staging and production
           # identifiers, which that script removes itself.
-          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
-          STORAGE_SECRET_ENCRYPTION_KEY: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY }}
-          STORAGE_SECRET_ENCRYPTION_KEY_ID: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY_ID }}
-          JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
-          JWKS: ${{ secrets.JWKS }}
-          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
-          AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM || secrets.AUTH_EMAIL_FROM }}
-          PHONE_CHECK: ${{ vars.PHONE_CHECK || secrets.PHONE_CHECK }}
-          EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
-          AGENT_WORKER_SECRET: ${{ secrets.AGENT_WORKER_SECRET }}
-          TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
-          TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
-          GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          SLACK_CLIENT_ID: ${{ vars.SLACK_CLIENT_ID || secrets.SLACK_CLIENT_ID }}
-          SLACK_CLIENT_SECRET: ${{ secrets.SLACK_CLIENT_SECRET }}
-          MAIL_CONNECT_ENABLED: ${{ vars.MAIL_CONNECT_ENABLED || secrets.MAIL_CONNECT_ENABLED }}
-          CALENDAR_CONNECT_ENABLED: ${{ vars.CALENDAR_CONNECT_ENABLED || secrets.CALENDAR_CONNECT_ENABLED }}
-          PLUGIN_EGRESS_URL: ${{ secrets.PLUGIN_EGRESS_URL }}
-          PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
+          GATEWAY_SECRET: ${{ env.SCOPED_GATEWAY_SECRET }}
+          STORAGE_SECRET_ENCRYPTION_KEY: ${{ env.SCOPED_STORAGE_SECRET_ENCRYPTION_KEY }}
+          STORAGE_SECRET_ENCRYPTION_KEY_ID: ${{ 'preview-v1' }}
+          JWT_PRIVATE_KEY: ${{ env.SCOPED_JWT_PRIVATE_KEY }}
+          JWKS: ${{ env.SCOPED_JWKS }}
+          EMAIL_WORKER_SECRET: ${{ env.SCOPED_EMAIL_WORKER_SECRET }}
+          AGENT_WORKER_SECRET: ${{ env.SCOPED_AGENT_WORKER_SECRET }}
           # Dev sign-in behind Cloudflare Access (`functions/lib/devSignIn.ts`); absent: none.
           DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
           DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
@@ -406,7 +415,7 @@ jobs:
         run: node scripts/cloudflare-retry.mjs -- pnpm --dir packages/emulators exec wrangler deploy .preview-build/worker.js --no-bundle --config wrangler.preview.jsonc --env preview --name "context-emulators-pr$PR" --message "Preview pr$PR $HEAD_SHA"
 
       # The gateway first: the texting assistant binds it, so it must exist.
-      # Staging's screenshot and eval Workers are bound by name, as they are.
+      # Keep staging services out of the preview bindings.
       # The gateway and the texting assistant bind each other, and Cloudflare
       # refuses a binding to a Worker, or to a Durable Object class in one, that
       # does not exist. So on a preview whose texting assistant does not exist
@@ -414,8 +423,15 @@ jobs:
       # bindings to Tex's objects in the texting assistant, Tex's repository
       # then deploys the texting assistant (its own bootstrap included), and
       # the gateway goes up again in full (packages/sandbox/src/bootstrap.mjs).
+      - name: Verify gateway credentials before uploading branch code
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node packages/sandbox/src/gateway-credentials.mjs
+
       - name: Deploy the gateway
-        if: ${{ (needs.resolve.outputs.mcp == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ (needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -449,22 +465,15 @@ jobs:
       # No line key is named here, on purpose: the gateway's texting lines are off.
       # No search, maps or Anthropic credit key either (P-24): a preview's web search answers that it is unavailable.
       - name: Set the gateway's secrets
-        if: ${{ (needs.resolve.outputs.mcp == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ (needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
-          TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
-          TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
-          AI_GATEWAY_ACCOUNT_ID: ${{ secrets.AI_GATEWAY_ACCOUNT_ID }}
-          AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
-          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
-          AGENT_WORKER_SECRET: ${{ secrets.AGENT_WORKER_SECRET }}
+          GATEWAY_SECRET: ${{ env.SCOPED_GATEWAY_SECRET }}
+          AGENT_WORKER_SECRET: ${{ env.SCOPED_AGENT_WORKER_SECRET }}
         run: |
           set -euo pipefail
-          # Whose Anthropic keys the preview spends: packages/shared/src/texShared/models/aiKeys.json's prod list.
-          export AI_KEY_USE=prod
-          node scripts/worker-secrets.mjs CONTROL_PLANE_URL=PREVIEW_CONTROL_PLANE_URL GATEWAY_SECRET '?TRANSCRIBE_WORKER_SECRET' '?TRANSCRIBE_WORKER_URL' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?AGENT_WORKER_SECRET' \
+          node scripts/worker-secrets.mjs CONTROL_PLANE_URL=PREVIEW_CONTROL_PLANE_URL GATEWAY_SECRET AGENT_WORKER_SECRET \
             | node scripts/cloudflare-retry.mjs --stdin -- pnpm --dir apps/mcp exec wrangler secret bulk --config wrangler.preview.toml --name "context-mcp-pr$PR"
 
       # The deploy order (docs/deploy-order.md): Tex's preview deploy reads this
@@ -510,6 +519,10 @@ jobs:
           # workflow always runs at main (tex's preview environment deploys only from main) and builds that
           # branch's Worker under main's own scripts and checks, with no line and no production value (tex#202).
           tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"
+          if [ "$tex_ref" != "$PLANNED_TEX_REF" ]; then
+            echo "::error::Tex selection changed after namespace planning. Rerun this preview."
+            exit 1
+          fi
           echo "Tex at: $tex_ref"
           # scripts/tex-run.mjs starts the run, finds it by key and waits with conditional reads, so the shared token's
           # rate limit is waited out, not failed on (Hermes t_g0bi). 75 means GitHub kept it from knowing: pending.
@@ -541,7 +554,7 @@ jobs:
       # The full gateway, its TEXTING binding included, now that the texting
       # assistant exists. Its secrets carry over to the new version.
       - name: Deploy the gateway again with its texting binding
-        if: ${{ (needs.resolve.outputs.mcp == 'true' && env.GATEWAY_REDEPLOY == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ ((needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.GATEWAY_REDEPLOY == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -635,7 +648,7 @@ jobs:
       # Each Worker's own secret list must hold no texting, SMS, email or billing
       # name, and no name the workflow never puts. Only names are read.
       - name: Check the gateway holds no line, mail or payment key
-        if: ${{ (needs.resolve.outputs.mcp == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ (needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -783,7 +796,7 @@ jobs:
         if: ${{ always() }}
         env:
           JOB_STATUS: ${{ job.status }}
-          DEPLOYED_MCP: ${{ needs.resolve.outputs.mcp }}
+          DEPLOYED_MCP: ${{ needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes' }}
           # Tex's repository deploys it on every preview run, from its own main.
           DEPLOYED_AGENT: "true"
           DEPLOYED_ROUTER: ${{ needs.resolve.outputs.router }}

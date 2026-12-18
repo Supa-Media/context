@@ -88,6 +88,17 @@ export function objectFirstBots(options) {
         return [];
       }
     },
+    /** Of lifecycle owner names, the ones that reach no inbox (`lifecycleAsks.js` `unreached`), or null where unserved. */
+    async lifecycleUnreached(names) {
+      if (typeof client.lifecycle?.unreached !== "function") return null;
+      try {
+        const answer = await client.lifecycle.unreached({ names });
+        return answer?.served === true && Array.isArray(answer.unreached) ? answer.unreached.filter((name) => typeof name === "string") : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     /** One lifecycle sheet's text handed over: `{watched, open, added, dropped, unknown}`, or null where unserved. */
     async lifecycleSaved(path, text) {
       if (typeof client.lifecycle?.saved !== "function") return null;

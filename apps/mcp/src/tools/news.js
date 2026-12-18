@@ -41,6 +41,16 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-18",
+    text:
+      'New write action open_project: write { action: "open_project", args: { slug, title, priority, builder } } (owner, area, status and goal optional) opens projects/<slug>/about.md with its SUPA-NNN id and lifecycle.csv in one call, and never overwrites a project already there. Start every new workstream with it.',
+  },
+  {
+    date: "2026-12-18",
+    text:
+      'write action remember now takes scope: "position" (with optional title, slug, position, content) to save a signed durable lesson under organization/positions/<slug>/lessons/<slug>.md and auto-index organization/positions/<slug>/MEMORY.md in one call. orient now bootstraps held seats with their MEMORY.md, about.md mandate, and direct report role mail addresses, and saving a position about.md as an owner auto-syncs the published org chart.',
+  },
+  {
     date: "2026-12-16",
     text:
       'Areas take no mail: write to a position or a bot with write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<position>" or "<bot>", text, topic } }, to a project with to: "project:<id>", or to three or more bots in a group (inbox/mail/groups). ' +
@@ -713,7 +723,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "92b01b93";
+export const TOOL_SHAPE = "e1da2746";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

@@ -112,7 +112,8 @@ export async function orient(url, bot, fields, request = fetch, deadline = Infin
   });
   if (!response.ok) throw Object.assign(Error("Check-in failed"), { status: response.status });
   const { result } = await response.json();
-  if (result?.isError || !result?.content?.[0]?.text) throw Error("Check-in unavailable");
+  // The gateway's refusal stays on the error as `detail` (its first line only), for a short reason in the transcript.
+  if (result?.isError || !result?.content?.[0]?.text) throw Object.assign(Error("Check-in unavailable"), { detail: String(result?.content?.[0]?.text ?? "").split("\n")[0] });
   return JSON.parse(result.content[0].text.split("\n")[0]);
 }
 
@@ -386,6 +387,7 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     }
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
+    const route = state.jobs[id]?.route;
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     let saved = "";
     if (action === "blocked") {
@@ -400,23 +402,34 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
       const on = words[0].trim().slice(0, 80);
-      const keep = async (at) => {
-        const answer = await call({ block: { id: taskId, version: at, on, until } });
+      const keep = async (at, task = taskId) => {
+        const answer = await call({ block: { id: task, version: at, on, until } });
         return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
       };
+      // Why a save failed, in the gateway's own words cut to a short plain phrase, so the transcript says which step
+      // refused (Tex Worker, 2026-12-18: three blocks on pair mail never saved and the bot parked after 3 retries).
+      const why = (error) => String(error?.detail || error?.message || error || "").replace(/[^A-Za-z0-9 .,:'-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "no answer";
+      let first = "";
       try {
         saved = await keep(version);
-      } catch {
+      } catch (error) {
+        first = why(error);
         // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
         // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
         // coming back as actionable on every run).
         try {
-          const latest = (await refresh(call)).tasks.find((task) => task.id === taskId);
-          if (!latest || latest.version === version) throw Error("Stale");
-          saved = await keep(latest.version);
-        } catch {
-          saved = " (not saved in Context; the next run will see it again)";
+          const { tasks } = await refresh(call);
+          // A reply the helper sent can move the ask to another kind of row (mail it answered is listed as sent), so
+          // its task id changes too: the same note and thread, still open, is the same ask (Tex Worker, 2026-12-18:
+          // "Stale: that task isn't in your work list at that version", then gone from the list).
+          const same = (task) => route?.note && task.note === route.note && (task.thread ?? null) === (route.thread ?? null) &&
+            ["actionable", "review"].includes(task.disposition);
+          const latest = tasks.find((task) => task.id === taskId) ?? tasks.find(same);
+          if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
+          saved = await keep(latest.version, latest.id);
+        } catch (error) {
+          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
         }
       }
     }

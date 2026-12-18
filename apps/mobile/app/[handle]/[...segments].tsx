@@ -15,19 +15,25 @@ import {
  * Website routes at `/@handle/...` (or `/<handle>/...` behind Clean URLs),
  * including the legacy marker `/@seyi/intake` and nested `/@handle/guides/getting-started` pages.
  * This is the public website path or compatibility short link somebody was handed.
+ *
+ * The catch-all is named `segments`, never `path`: a one-segment address may
+ * be a legacy short link, which renders `ShareScreen`, and that screen reads
+ * the in-share `?path=` from the same params. Named `path`, the slug itself
+ * arrived as the requested note and every bare short link was refused
+ * (off-convex bug 1; `__tests__/shortLinkRouteParams.test.ts`).
  */
 export default function NestedWebsiteRoute() {
   const cleanUrls = useCleanUrls();
   const params = useLocalSearchParams<{
     handle?: string | string[];
-    path?: string | string[];
+    segments?: string | string[];
   }>();
-  const path = params.path;
-  const segments = Array.isArray(path)
-    ? path
-    : path === undefined
+  const raw = params.segments;
+  const segments = Array.isArray(raw)
+    ? raw
+    : raw === undefined
       ? []
-      : [path];
+      : [raw];
   const handle = firstParam(params.handle);
   // `/p/@slug/<path>` (a page link Tex texted) and a stray `/note/…` land here, with `p` or `note` as the
   // "handle", before the not-found screen could see them: on a phone this was "That link did not go

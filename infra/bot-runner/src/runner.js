@@ -40,6 +40,7 @@ import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 import { STEP_MS, within } from "./within.js";
+import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
@@ -391,7 +392,8 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, asks: queue, prepareMs, note: opened.note };
+    const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
@@ -443,6 +445,7 @@ export class BotRunner extends DurableObject {
         exit = null;
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
+        if (refreshDue(run)) await this.refreshCredentials(run).catch(() => null);
         await this.storage.setAlarm(Date.now() + POLL_MS);
         return;
       }
@@ -592,6 +595,23 @@ export class BotRunner extends DurableObject {
     });
     // How much the reader answered: an answer with no events read means it was cut short or unreadable.
     log({ event: "transcript", saved: answer?.ok === true, events: events.length, bytes });
+  }
+
+  /** Fresh credentials for a run past REFRESH_MS (`refresh.js`): asked for as a start is, swapped only on hosts it has. */
+  async refreshCredentials(run) {
+    // Marked first, so a refused or failed refresh is tried again REFRESH_MS from now, never every poll.
+    await this.#handoff(async () => {
+      const live = await this.read("run");
+      if (live?.startedAt === run.startedAt) await this.storage.put("run", { ...live, secretsAt: Date.now() });
+    });
+    const who = await this.read("who");
+    if (!who) return;
+    const ledger = ledgerFor(await this.read("ledger"));
+    // pausedMailed: a run at its limit was mailed about by its start; a refresh never mails.
+    const answer = await this.gateway("/runner/start", { ...who, spentUsd: ledger.spentUsd, raisedUsd: ledger.raisedUsd,
+      pausedMailed: true, inject: true, ...capabilities, ...(run.fallback ? { fallback: true } : {}) });
+    log({ event: "credentials_refresh", ...swapInjects(this.ctx.container, this.ctx.exports, refreshedInjects(run, answer)),
+      skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null });
   }
 
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */

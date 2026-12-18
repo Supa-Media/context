@@ -115,3 +115,7 @@ day: the staff step that has to come before Convex's tree copy stops.
 **What replacing it costs.** Turning staff on by console rows puts the
 launch outside review and outside a revert. The check:
 `apps/convex/__tests__/featureFlags.test.ts` ("a flag on for staff in code").
+
+## Default on for everyone and 7-day expiry (2026-12-17)
+
+The owner decided on 2026-12-17 (SUPA-249) that new behavior ships **on for everyone by default** (`defaultOn: true` in `packages/shared/src/texShared/flags.cjs`) behind a flag kept strictly as an instant rollback switch (setting the flag's console row to `off` overrides `defaultOn: true` with no deploy). Every flag must be cleaned up within **7 days** (`MAX_FLAG_DAYS = 7` — either launch it by deleting the flag and keeping the code, or remove the feature), unless the owner explicitly asked for a `longLived: true` flag.
