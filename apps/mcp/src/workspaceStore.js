@@ -69,6 +69,7 @@ import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
+import { assigneeRoutesWatch, assigneeRoutingOn } from "./workspaceStore/assigneeRoutes.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
@@ -161,6 +162,8 @@ export class WorkspaceStore {
     let commentTags = null;
     // And a line or comment that asks a bot by a time, for that bot (`workspaceStore/docAsks.js`).
     let docAsks = null;
+    // And a project's `assignee:` line naming a person, for that person's assistant (`workspaceStore/assigneeRoutes.js`).
+    let assigneeRoutes = null;
     // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
@@ -174,6 +177,7 @@ export class WorkspaceStore {
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
+        assigneeRoutes?.noted(key, change);
         routines?.noted(key, change);
         board?.noted(key, change);
         stalls?.noted(key, change);
@@ -437,6 +441,16 @@ export class WorkspaceStore {
     store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()) });
     store.docAsks = docAsks;
+    assigneeRoutes = assigneeRoutesWatch(sql, {
+      rows,
+      objects,
+      inbox: () => routines.inbox,
+      isBot: (name) => (routines.bots?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
+      delegateOf: (handle) => delegateOf(routines.bots, store.facts, areasRootNow, handle),
+      enabled: () => assigneeRoutingOn(this.env),
+      orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()),
+    });
+    store.assigneeRoutes = assigneeRoutes;
     try {
       retireTranscriptLines(store);
     } catch {
@@ -473,6 +487,7 @@ export class WorkspaceStore {
       board.treeChanged(change);
       stalls.treeChanged(change);
       docAsks.treeChanged(change);
+      assigneeRoutes.treeChanged(change);
       store.lifecycleAsks.treeChanged(change);
     };
     this.tree = tree;
