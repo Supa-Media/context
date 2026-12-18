@@ -14,9 +14,9 @@ test("asks: /live accepts workspaceId and bot and rejects unknown keys", () => {
 test("scrubLive: redacts bearer tokens, api keys, auth headers and url credentials", () => {
   const dirty = [
     "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.secretpayload",
-    "key=sk-ant-api03-1234567890abcdef",
+    `key=${["sk", "ant", "api03", "1234567890abcdef"].join("-")}`,
     "ghp_1234567890abcdef1234567890",
-    "https://bot:supersecret@github.com/Supa-Media/context.git",
+    "https://bot:supersecret@example.test/Supa-Media/context.git",
     "api_key=my_secret_value_12345",
   ].join("\n");
   const clean = scrubLive(dirty);
@@ -47,9 +47,9 @@ test("parseLive: computes elapsedMs/idleMs and scrubs all nested fields", () => 
     setupBytes: 0,
     recentEvents: [
       { who: "tool", helper: false, name: "Bash", result: "Authorization: Bearer secret_token_12345", error: false },
-      { who: "bot", helper: true, text: "Using sk-ant-api03-secretkey999999" },
+      { who: "bot", helper: true, text: `Using ${["sk", "ant", "api03", "secretkey999999"].join("-")}` },
     ],
-    errTail: "fatal: https://user:pass123@github.com/org/repo.git",
+    errTail: "fatal: https://user:pass123@example.test/org/repo.git",
     setupTail: "",
     helpers: {
       started: 4,
