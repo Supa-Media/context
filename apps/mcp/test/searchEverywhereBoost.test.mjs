@@ -9,7 +9,7 @@
  *   `searched` built from `names` instead of who answered  → 1 fails: "a workspace whose open throws is not in Searched…"
  *   the Searched paragraph dropped                         → 3 fail: "a boosted search…", "a workspace whose open throws…", "a workspace the person is not a member of…"
  *   `boostBy` always `ranking.boostFactor`                  → 1 fails: "a first-person query takes mineBoostFactor…"
- *   `boostBy` always `mineBoostFactor` (no first-person test) → 1 fails: "…a query about shared work keeps boostFactor"
+ *   `boostBy` always `mineBoostFactor` (no first-person test) → 2 fail: "…a query about shared work keeps boostFactor", "mineBoostFactor never weakens…"
  *   the `Math.max` with boostFactor dropped                  → 1 fails: "mineBoostFactor never weakens…"
  */
 
