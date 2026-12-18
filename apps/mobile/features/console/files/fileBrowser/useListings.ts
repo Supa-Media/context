@@ -55,6 +55,9 @@ type ListingsDeps =
   >
   & Pick<OfflineQueueValues, "listings" | "offlineRef">;
 
+/** How long a clean note address waits for the note-path index before it opens as given. */
+export const NOTE_PATHS_WAIT_MS = 4_000;
+
 export function useListings(deps: ListingsDeps) {
   const {
     confirmOnlineMoves, setBusy, setToasts, renamingRef, dispatch, expanded, selectedPath, listFiles, listedAtRef, nextListingStamp, listings, notePathsAction, offlineRef, openRun,
@@ -540,6 +543,14 @@ export function useListings(deps: ListingsDeps) {
       return;
     }
     let cancelled = false;
+    // A clean note address waits for this index (`notePathsIndexed`), and the
+    // action has no timeout of its own: a slow or stuck answer left the note
+    // on its loading skeleton for good. After NOTE_PATHS_WAIT_MS the index
+    // settles empty, so the address opens as given; a late answer still
+    // replaces it.
+    const giveUp = setTimeout(() => {
+      if (!cancelled && isCurrent()) setIndexedPaths((current) => current ?? []);
+    }, NOTE_PATHS_WAIT_MS);
     void (async () => {
       try {
         const found = await notePathsAction({ workspaceId });
@@ -553,6 +564,7 @@ export function useListings(deps: ListingsDeps) {
     })();
     return () => {
       cancelled = true;
+      clearTimeout(giveUp);
     };
   }, [isCurrent, notePathsAction, workspaceId]);
 

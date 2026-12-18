@@ -1,4 +1,5 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
+import { useCleanUrls } from "../../../../features/urls/cleanUrls";
 import { browseHref, settingsHref, slugFromSegment } from "../../../../features/console/nav";
 
 /**
@@ -21,8 +22,9 @@ import { browseHref, settingsHref, slugFromSegment } from "../../../../features/
  * rendering and then navigating would paint an empty pane for a frame.
  */
 export default function ContextSettingsRoute() {
+  const cleanUrls = useCleanUrls();
   const params = useLocalSearchParams<{ slug?: string | string[] }>();
   const raw = Array.isArray(params.slug) ? params.slug[0] : params.slug;
   const slug = typeof raw === "string" ? slugFromSegment(raw) : "";
-  return <Redirect href={slug === "" ? browseHref("you") : settingsHref(slug)} />;
+  return <Redirect href={slug === "" ? browseHref("you") : settingsHref(slug, undefined, { cleanUrls })} />;
 }
