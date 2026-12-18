@@ -12,7 +12,9 @@
  *    and the "still loading" case fails;
  *  - drop the `goneAt` skip in `childrenOf` and the gone-file case fails;
  *  - drop `retireEmptyFolders` (`observe.ts`) and the emptied-folder case fails;
- *  - hand `listFolder` a mirror-less store and the team cases fail.
+ *  - hand `listFolder` a mirror-less store and the team cases fail;
+ *  - drop the `objectHomeNow` gate and the on-its-object case fails; make it gate on `dual` too and the same case
+ *    fails on its `dual` line.
  */
 
 import { applyTreeObservation, seedTreeRows } from "../fixtures.helpers";
@@ -149,6 +151,27 @@ describe("when the tree answers", () => {
     });
     expect(await ask()).toBeNull();
     expect(await t.query(internal.functions.nodes.served, { workspaceId: ws })).toBeNull();
+  });
+
+  // Off Convex (SUPA-93): a workspace on its object lists there (`files.listFiles`), so this query answers `null` and
+  // reads none of Convex's copy, which stops moving once `files.tree-copy-stopped` is on. `dual` still answers here.
+  test("a workspace on its object answers null; bucket and dual still answer", async () => {
+    const { t, ws, owner, stranger } = await fixture();
+    const ask = () => owner.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path: "" });
+    const setHome = (home: "bucket" | "dual" | "object") =>
+      t.run(async (ctx) => {
+        const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).unique();
+        if (held === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId: ws, home, since: 0 });
+        else await ctx.db.patch(held._id, { home });
+      });
+    await setHome("bucket");
+    expect(await ask()).not.toBeNull();
+    await setHome("dual");
+    expect(await ask()).not.toBeNull();
+    await setHome("object");
+    expect(await ask()).toBeNull();
+    // Who may read is still decided first: a stranger is refused, not told the workspace is on its object.
+    await expect(stranger.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path: "" })).rejects.toThrow();
   });
 
   test("a re-sweep of a finished copy keeps serving the rows it has", async () => {

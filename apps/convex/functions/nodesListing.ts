@@ -7,7 +7,9 @@
  * folder as soon as the tree records it, with no walk of the bucket.
  *
  * `null` means "not served": the workspace's tree is not `ready` yet
- * (`treeServesNow`), and the caller is refused `NOT_SERVED`. Nothing here
+ * (`treeServesNow`), and the caller is refused `NOT_SERVED`; or the workspace
+ * is on its object (`objectHomeNow`), and the caller lists there instead
+ * (`files.listFiles`), off Convex's copy (SUPA-93). Nothing here
  * falls back to the bucket, and Pause stops copying work only (decided by the
  * owner).
  *
@@ -22,7 +24,7 @@ import { internalQuery, query } from "../_generated/server";
 import { clearanceOf } from "./lib/clearance";
 import { callerId, namesFor, resolveFileRole } from "./lib/filesFns/access";
 import { listingValidator } from "./lib/filesFns/validators";
-import { listFolderFromNodes, treeServesNow } from "./lib/nodes/listing";
+import { listFolderFromNodes, objectHomeNow, treeServesNow } from "./lib/nodes/listing";
 import { nodeAt } from "./lib/nodes/paths";
 
 /** One folder's contents at the caller's clearance, or `null` while the tree does not serve. */
@@ -35,6 +37,10 @@ export const listFolder = query({
     // Who may read first, so a stranger is refused whether or not the tree serves; their names only once it does,
     // because a listing that answers `null` judges no path by them (`resolveFileAccess` is these two steps).
     const { scope, admission } = await resolveFileRole(ctx, access);
+    // A workspace on its object lists there, through `files.listFiles` (`objectFolderListing`): the app asks that
+    // action when this answers `null` (`folderListing.ts`), and the live tree draws from the object's socket. So even
+    // the first load, before that socket has spoken, reads none of Convex's copy (SUPA-93).
+    if (await objectHomeNow(ctx.db, workspaceId)) return null;
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
     const grantedNames = await namesFor(ctx, access, admission);
     const listing = await listFolderFromNodes(ctx, workspaceId, path, clearanceOf(scope, grantedNames));

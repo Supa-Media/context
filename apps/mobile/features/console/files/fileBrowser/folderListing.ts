@@ -7,7 +7,9 @@
  *   copy is what the off-Convex project stops writing (`files.tree-copy-stopped`), and a reader left on it would
  *   list a stale folder once the copy stops.
  * - **Otherwise** (not switched over yet, or not known yet: the socket has not spoken): the Convex tree query
- *   (`nodesListing.listFolder`) first, as before, and the action when the query answers `null` or fails.
+ *   (`nodesListing.listFolder`) first, as before, and the action when the query answers `null` or fails. The
+ *   query answers `null` for a workspace on its object (`objectHomeNow`), so the first load of one, before its
+ *   socket speaks, lists in the object too.
  *
  * A refusal from the action is the answer, never retried on the query.
  */
