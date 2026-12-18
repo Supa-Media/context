@@ -169,7 +169,8 @@ test("a legacy sheet without waiting_on clears its named gate and retries withou
   assert.equal((await decisionWriteback(input)).resume.owner, "Ops");
   assert.equal((await decisionWriteback(input)).resume.owner, "Ops");
   assert.equal(writes(), 1);
-  assert.match(content(), /^id,step,state,owner,approvers,approved,link\n/);
+  assert.match(content(), /^id,step,state,owner,approvers,approved,link(,by,at)?\n/);
+  assert.doesNotMatch(content().split("\n")[0], /waiting_on/);
   assert.match(content(), /active,Ops,launch,launch,/);
   edit((csv) => csv.replace("active,Ops,launch,launch,", "active,Ops,launch,launch,extra,"));
   await assert.rejects(decisionWriteback(input), /Malformed/);

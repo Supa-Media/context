@@ -46,6 +46,12 @@ function disposition(kind, item, blocker) {
   // The project's one holder acts on it: the ball is with this bot, whatever else the row says.
   if (item.holds === true && !blockedState(item.state)) return "actionable";
   if (item.holds === false) return "waiting";
+  // A blocked or failed lifecycle step is the holder's, or with no assignee its owner's, to fix and record: actionable,
+  // not waiting (Linus, 2026-12-17, SUPA-250: blocked QA rows sat in "waiting" and the runner skipped them).
+  if (kind !== "project" && item.lifecycle && ["ux", "qa"].includes(String(item.lifecycle.step ?? "").toLowerCase()) &&
+      blockedState(item.lifecycle.state) && item.lifecycle.roles?.includes("owner") && !item.lifecycle.roles?.includes("waiting")) {
+    return "actionable";
+  }
   if (kind === "project") return blocker ? "waiting" : "review";
   if (kind === "held" || item.via) return "review";
   const step = item.lifecycle;

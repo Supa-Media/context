@@ -239,3 +239,18 @@ test("a lifecycle sheet's project holder is its nearest about.md's assignee, by 
   assert.deepEqual(watch.owned("ops-bot", () => true).map((each) => [each.path, each.role, each.holds ?? null]),
     [["projects/launch/about.md", "assignee", true], ["projects/plain/about.md", "owner", null]]);
 });
+
+// SUPA-250: backlog projects count in the owned-project list, so an "in progress" backlog project shows as owned work.
+test("a bot's owned projects include unfinished projects under projects/backlog", () => {
+  const { write, watch } = world();
+  const saved = Date.parse("2026-12-06T12:00:00Z");
+  write("b1", "projects/backlog/tex-old-picture-replies/about.md", "Ops Bot", "in progress", [], saved);
+  write("b2", "projects/backlog/mobile-app/ios-launch/about.md", "Ops Bot", "in progress", [], saved);
+  write("b3", "projects/backlog/shipped/about.md", "Ops Bot", "finished", [], saved);
+  write("b4", "projects/backlog/about.md", "Ops Bot", "in progress", [], saved);
+  const paths = watch.owned("ops-bot", () => true).map((each) => each.path);
+  assert.ok(paths.includes("projects/backlog/tex-old-picture-replies/about.md"));
+  assert.ok(paths.includes("projects/backlog/mobile-app/ios-launch/about.md"));
+  assert.ok(!paths.includes("projects/backlog/shipped/about.md"));
+  assert.ok(!paths.includes("projects/backlog/about.md"));
+});

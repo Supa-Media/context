@@ -75,6 +75,18 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     return rest.length === 2 && rest[1] === "about.md" && rest[0] !== "backlog";
   }
 
+  /**
+   * The owned-project list also counts projects under projects/backlog/ (Linus, 2026-12-17, SUPA-250: tex-old-picture-replies
+   * sat "in progress" in the backlog and never showed as owned work). Stall alerts keep skipping the backlog.
+   */
+  function isOwnedProjectAbout(path, root) {
+    if (isProjectAbout(path, root)) return true;
+    if (typeof path !== "string" || typeof root !== "string" || root === "" || !path.startsWith(root + "/")) return false;
+    const rest = path.slice(root.length + 1).split("/");
+    if (rest[0] !== "backlog" || rest.at(-1) !== "about.md") return false;
+    return (rest.length === 3 || rest.length === 4) && rest.slice(1, -1).every((part) => part !== "" && !part.startsWith("_"));
+  }
+
   const textOf = (noteId) => {
     const object = noteId ? objects.get(`notes/${noteId}.md`) : null;
     return object?.body ? new TextDecoder().decode(object.body) : null;
@@ -267,7 +279,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (root === null || typeof rows?.filesUnder !== "function") return [];
       const mail = mailJoinName(bot);
       if (mail === "") return [];
-      const listed = rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root));
+      const listed = rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root));
       // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
       const owned = ownedProjects(
         {
