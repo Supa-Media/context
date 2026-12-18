@@ -1,5 +1,26 @@
+import type { ComponentType } from "react";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { FixtureScreen, type FixtureParams } from "../features/e2e/FixtureScreen";
+import type { FixtureParams } from "../features/e2e/FixtureScreen";
+import { lazyView } from "../features/app/lazyView";
+
+/**
+ * The fixture screen and every fixture it can mount. With
+ * `EXPO_PUBLIC_CODE_SPLIT` on, a real export (no `EXPO_PUBLIC_E2E_FIXTURE`)
+ * carries none of that code: both flags are inlined, so the `require` drops
+ * out and nothing is left to load. A fixture build with the split on loads it
+ * as its own chunk. With the split off, the build is what it was
+ * (projects/app-code-split, S3).
+ */
+const FixtureScreen: ComponentType<{ params: FixtureParams }> =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+    ? process.env.EXPO_PUBLIC_E2E_FIXTURE === "1"
+      ? lazyView(() => import("../features/e2e/FixtureScreen").then((m) => m.FixtureScreen))
+      : NoFixture
+    : require("../features/e2e/FixtureScreen").FixtureScreen;
+
+function NoFixture() {
+  return null;
+}
 
 /**
  * `/e2e-fixture` — the console on demo data, editable, for `apps/mobile/e2e/webkit` alone.
