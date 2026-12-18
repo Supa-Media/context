@@ -407,49 +407,6 @@ test("Codex settings reject bot-bound grants, unknown models and malformed opera
   }
 });
 
-test("a bot-bound connection of the owner can sign a bot in to Codex, Antigravity and Claude, but not switch it",async()=>{
-  const {call,store,session}=await manualWorld();
-  session.scope="team";
-  store.encryptionKey={current:"k1",keys:{k1:Buffer.alloc(32,7).toString("base64")}};
-  store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
-  const loginId="a".repeat(32);
-  const seen=[];
-  store.env.BOT_RUNNER.fetch=async(url,{body})=>{
-    const data=JSON.parse(body);
-    if(url.endsWith("/status"))return Response.json({state:"idle"});
-    seen.push(new URL(url).pathname);
-    if(url.endsWith("/codex/start"))return Response.json({loginId,code:"DEMO-DEMO",expires:Date.now()+60000});
-    if(url.endsWith("/login/start"))return Response.json({loginId,url:"https://claude.ai/oauth/authorize?x"});
-    if(data.op==="login-start")return Response.json({state:"pending",url:"https://accounts.google.com/o/oauth2/auth",loginId:data.loginId??loginId});
-    return Response.json({state:"pending"});
-  };
-  const codex=await call({op:"login-start",bot:"ledger",harness:"codex"});
-  assert.equal(codex.isError,undefined,said(codex));
-  assert.equal(answer(codex).code,"DEMO-DEMO");
-  assert.equal(answer(codex).url,"https://auth.openai.com/codex/device");
-  const codexPoll=await call({op:"login-finish",bot:"ledger",harness:"codex",loginId});
-  assert.equal(codexPoll.isError,undefined,said(codexPoll));
-  const google=await call({op:"login-start",bot:"ledger",harness:"antigravity"});
-  assert.equal(google.isError,undefined,said(google));
-  const claude=await call({op:"login-start",bot:"ledger"});
-  assert.equal(claude.isError,undefined,said(claude));
-  assert.match(answer(claude).url,/claude/);
-  // Not sign-in: harness changes stay with the owner's own unbound connection.
-  for(const ask of [{op:"models",harness:"codex"},{op:"test",harness:"codex",model:"gpt-6-luna"},{op:"switch",testId:"0".repeat(8)+"-0000-0000-0000-"+"0".repeat(12),revision:"old"},{op:"disconnect",harness:"codex",revision:"old"},{op:"models",harness:"antigravity"}]){
-    const r=await call({bot:"ledger",...ask});
-    assert.equal(r.isError,true,JSON.stringify(ask));
-  }
-  // Another person's bot stays closed.
-  assert.equal((await call({op:"login-start",bot:"money",harness:"codex"})).isError,true);
-});
-
-test("a bot-bound connection without write scope cannot start a Codex sign-in",async()=>{
-  const {call,store,session}=await manualWorld();
-  store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
-  session.scopes=["context:read"];
-  assert.equal((await call({op:"login-start",bot:"ledger",harness:"codex"})).isError,true);
-});
-
 test("managed switch through MCP preserves the card and Claude key, rejects stale tests and revokes Codex",async t=>{
   const {call,store,session}=await manualWorld();
   session.scope="team";

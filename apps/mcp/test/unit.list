@@ -663,3 +663,4 @@ test/areaMail.test.mjs
 test/restartRetry.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
+test/botSignInBound.test.mjs
