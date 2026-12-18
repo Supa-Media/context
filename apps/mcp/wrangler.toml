@@ -236,6 +236,8 @@ new_sqlite_classes = ["TexStore"]
 # Each workspace's notes, tree rows and access rules: one SQLite-backed object
 # per workspace (src/workspaceStore.js). Bodies are read from here once the
 # workspace's home is switched to "object"; until then nothing reads it.
+# With the environment's WORKSPACE_STORE_WORKER on, the deploy moves the class to its own Worker
+# (infra/workspace-store, scripts/workspace-store-worker.mjs) and adds script_name here; off, it stays here.
 [[durable_objects.bindings]]
 name = "WORKSPACE_STORE"
 class_name = "WorkspaceStore"
