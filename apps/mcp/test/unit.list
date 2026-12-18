@@ -23,6 +23,7 @@ test/folderIcons.test.mjs
 test/folderRoles.test.mjs
 test/inboxFolders.test.mjs
 test/gatewaySourceGuards.test.mjs
+test/rowReadAlert.test.mjs
 test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
 test/historyTable.test.mjs
