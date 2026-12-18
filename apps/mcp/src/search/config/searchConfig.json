@@ -469,7 +469,7 @@
       "x": 3360,
       "y": 110,
       "settings": {
-        "boostFactor": 1.2,
+        "boostFactor": 3,
         "hits": 12,
         "inboxPrior": 0.5,
         "logPrior": 0.5,
