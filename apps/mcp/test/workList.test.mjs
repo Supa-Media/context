@@ -224,7 +224,8 @@ test("a routed blocker names the responsible recipient, preserving the original 
   lifecycle.roles = ["owner"];
   const held = await routed();
   assert.equal(held.blocker.owner, "Requester");
-  assert.equal(held.disposition, "waiting");
+  // A blocked QA step is its owner's to fix and record, so it is actionable (SUPA-250).
+  assert.equal(held.disposition, "actionable");
 });
 
 test("orient block on a project or lifecycle step keeps it in Context by task id and version, through the check-in", async () => {
@@ -309,4 +310,16 @@ test("a project's one assignee holds it: theirs to act on, waiting for everyone 
   delete props.assignee;
   const [plain] = parse(await read({ cursor: 2, items: [], projects: ownedProjects(deps((name) => name === "Worker"), "worker", () => true) })).tasks;
   assert.equal(plain.disposition, "review");
+});
+
+// SUPA-250: blocked or failed UX/QA steps show as actionable for the holder (or the step owner with no assignee).
+test("a blocked or failed UX/QA step is actionable for the holder or its owner, waiting for others", async () => {
+  const item = (step, state, extra = {}) => ({ kind: "doc", note: "projects/p/lifecycle.csv", thread: "lifecycle:" + step,
+    lifecycle: { roles: ["owner"], step, state, owner: "Worker" }, ...extra });
+  const disp = async (it) => parse(await read({ cursor: 2, items: [it] })).tasks[0].disposition;
+  assert.equal(await disp(item("qa", "blocked")), "actionable");
+  assert.equal(await disp(item("ux", "failed")), "actionable");
+  assert.equal(await disp(item("qa", "blocked", { holds: true, assignee: "Worker" })), "actionable");
+  assert.equal(await disp(item("qa", "blocked", { holds: false, assignee: "Bug Basher" })), "waiting");
+  assert.equal(await disp(item("code", "blocked")), "waiting");
 });

@@ -50,6 +50,7 @@ import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 import { lifecycleOwnerProblem } from "../../projects/lifecycleOwners.js";
+import { withLifecycleColumnText } from "../../projects/lifecycleEvidence.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
@@ -368,6 +369,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     const opened = await openNoteBeingWritten(store, path, found);
     return { existing: opened, storedBody: opened ? await opened.text() : null };
   });
+  if (sheet) content = withLifecycleColumnText(path, content);
   const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
   if (unproven) return toolError(unproven);
   // A new or changed open step's owner must reach an inbox, or its asks are dead letters (`projects/lifecycleOwners.js`).

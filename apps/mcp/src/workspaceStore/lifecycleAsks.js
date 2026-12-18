@@ -180,7 +180,7 @@ export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, 
   if (state === "failed" && roles.includes("owner")) {
     return {
       waitsOn: `${ownerName} to fix ${quotedStep(stepName)}`,
-      action: `fix what failed, rerun the verification and record the result before requesting approval for ${step}`,
+      action: `fix what failed, rerun the check (the builder's own review subagent, on production or a preview), and record the result in the ${step} row with by, at and link`,
       doneWhen: shortWords(doneWhen),
       blocked: true,
     };

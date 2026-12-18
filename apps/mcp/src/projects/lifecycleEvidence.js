@@ -8,7 +8,7 @@
  * other step needs a link to what shows it (a run, a check, a preview, a pull request) or the Context note that holds it (the brief, the project record). A row already in that
  * state is left alone (an approval receipt added to its link, a sheet from before this rule).
  */
-import { parseSheet } from "../sheets/csv.js";
+import { addColumn, parseSheet, serializeSheet } from "../sheets/csv.js";
 
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i;
 const LINK = /https:\/\/[^\s]+/i;
@@ -49,4 +49,27 @@ export function lifecycleEvidenceProblem(path, previous, next) {
   }
   if (missing.length === 0) return null;
   return `nothing was written: ${missing.slice(0, 5).join("; ")}. Do the step, put what shows it in link, then save the row (write action rows, update { match: { id }, set: { state, link, by, at } }). A comment doesn't move a step.`;
+}
+
+const EVIDENCE_COLUMNS = ["by", "at", "link"];
+
+/**
+ * A lifecycle sheet saved without its by, at or link columns gets the missing ones (empty) on save, so a missing
+ * link column can never block a step from done (Linus, 2026-12-17, SUPA-250: tex-privacy-model's sheet had none).
+ */
+export function withLifecycleColumns(path, sheet) {
+  if (!isLifecyclePath(path) || !sheet || sheet.tooLarge || sheet.errors?.length || !sheet.columns?.length) return sheet;
+  let next = sheet;
+  for (const name of EVIDENCE_COLUMNS) {
+    if (!next.columns.some((column) => column.name.toLowerCase() === name)) next = addColumn(next, { name, type: "text" });
+  }
+  return next;
+}
+
+/** The text of a lifecycle sheet with its missing by, at, link columns added; the same text otherwise. */
+export function withLifecycleColumnText(path, text) {
+  if (!isLifecyclePath(path) || typeof text !== "string") return text;
+  const sheet = parseSheet(text);
+  const next = withLifecycleColumns(path, sheet);
+  return next === sheet ? text : serializeSheet(next);
 }
