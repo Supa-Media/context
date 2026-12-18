@@ -15,9 +15,10 @@
  */
 
 import type { Id } from "../../../_generated/dataModel";
-import type { MutationCtx } from "../../../_generated/server";
+import type { QueryCtx } from "../../../_generated/server";
 import { FLAGS } from "@context/shared/src/flags.cjs";
 import { flagOnFor } from "../featureFlags";
+import { objectHomeNow } from "./listing";
 
 export const TREE_COPY_STOP_FLAG = "files.tree-copy-stopped";
 
@@ -27,7 +28,7 @@ export const TREE_COPY_STOP_MAX_MEMBERS = 25;
 /** The answer every mirror op gives for a change it did not copy. */
 export const TREE_COPY_STOPPED = { applied: false as const, reason: "stopped" };
 
-export async function treeCopyStopped(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
+export async function treeCopyStopped(ctx: Pick<QueryCtx, "db">, workspaceId: Id<"workspaces">): Promise<boolean> {
   const row = await ctx.db
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", TREE_COPY_STOP_FLAG))
@@ -47,4 +48,16 @@ export async function treeCopyStopped(ctx: MutationCtx, workspaceId: Id<"workspa
     if (!(await flagOnFor(ctx, member.userId, TREE_COPY_STOP_FLAG))) return false;
   }
   return true;
+}
+
+/**
+ * Whether Convex's copy of this workspace's tree is no longer kept: the workspace is on its object and the copy has
+ * stopped for it (`treeCopyStopped`). A reader that falls back to Convex's rows while the object cannot answer (it is
+ * behind, a push is waiting, a move is being drawn, or the gateway is unreachable) must not do so then, because those
+ * rows are the stale side: it answers as not served, and the caller asks again (SUPA-93). While the flag is off this
+ * is always `false`, and every fallback reads the copy as before.
+ */
+export async function copyStale(ctx: Pick<QueryCtx, "db">, workspaceId: Id<"workspaces">): Promise<boolean> {
+  if (!(await objectHomeNow(ctx.db, workspaceId))) return false;
+  return await treeCopyStopped(ctx, workspaceId);
 }
