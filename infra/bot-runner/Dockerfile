@@ -45,6 +45,15 @@ RUN curl -fsSL "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz"
   && tar -xzf /tmp/node22.tar.gz -C /opt/node22 --strip-components=1 \
   && rm /tmp/node22.tar.gz \
   && /opt/node22/bin/node --version | grep -q '^v22\.'
+# Node 22 is also reachable by name on the default PATH, so a bot that checks `node --version` (Node 24) and stops
+# still finds it: `node22 --version`, or `with-node22 <command>` to run a command with Node 22 first on PATH
+# (`with-node22 scripts/local-check.sh` in Supa-Media/tex). Default `node` stays Node 24. Linus (CTO), 2026-12-17.
+RUN ln -s /opt/node22/bin/node /usr/local/bin/node22 \
+  && printf '%s\n' '#!/bin/sh' '# Run a command with the bot runner'\''s Node 22 (/opt/node22) first on PATH.' 'PATH="/opt/node22/bin:$PATH"' 'export PATH' 'exec "$@"' > /usr/local/bin/with-node22 \
+  && chmod 755 /usr/local/bin/with-node22 \
+  && node22 --version | grep -q '^v22\.' \
+  && with-node22 node --version | grep -q '^v22\.' \
+  && node --version | grep -q '^v24\.'
 
 # Official Linux CLI. Pin both the release and the vendor SHA-512.
 RUN curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/linux-x64/cli_linux_x64.tar.gz" -o /tmp/agy.tar.gz \

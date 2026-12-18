@@ -439,6 +439,15 @@ Decided by Antigravity (CTO), 2026-12-16, under Seyi's bot-tooling authority (`t
   Dockerfile block.
 - **Owner.** Bug Basher (DevOps and DevEx Lead).
 
+### Node 22 by name on PATH, and in every bot prompt (2026-12-17)
+
+Decided by Linus (CTO), 2026-12-17. Node 22 was installed at `/opt/node22` since 2026-12-16, but nothing on the default
+PATH named it, so a bot that ran `node --version` saw Node 24 and recorded "no Node 22" as a blocker (Workhorse,
+three times on 2026-12-17, t_u86q). The image now adds `/usr/local/bin/node22` (a link to `/opt/node22/bin/node`) and
+`/usr/local/bin/with-node22`, which runs a command with `/opt/node22/bin` first on PATH
+(`with-node22 scripts/local-check.sh`). The default `node` stays Node 24. Every bot and helper prompt says where
+Node 22 is (`NODE_22` in `infra/bot-runner/src/prompts.js`). $0 recurring; reversible by removing those lines.
+
 ## A lifecycle step moves only with its evidence (Dev2, 2026-12-16)
 
 Every save of a `lifecycle.csv` (a whole save or a rows change) refuses a row whose `state` becomes `active` or
