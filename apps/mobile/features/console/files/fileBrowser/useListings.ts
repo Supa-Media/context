@@ -28,6 +28,7 @@ import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
+import { NOTE_PATHS_WAIT_MS, settleNotePaths } from "../../../urls/cleanUrls";
 import { createSearchOpenReporter } from "../searchOpenReport";
 
 type ListingsDeps =
@@ -54,9 +55,6 @@ type ListingsDeps =
     | "setSelectedPath"
   >
   & Pick<OfflineQueueValues, "listings" | "offlineRef">;
-
-/** How long a clean note address waits for the note-path index before it opens as given. */
-export const NOTE_PATHS_WAIT_MS = 4_000;
 
 export function useListings(deps: ListingsDeps) {
   const {
@@ -549,7 +547,7 @@ export function useListings(deps: ListingsDeps) {
     // settles empty, so the address opens as given; a late answer still
     // replaces it.
     const giveUp = setTimeout(() => {
-      if (!cancelled && isCurrent()) setIndexedPaths((current) => current ?? []);
+      if (!cancelled && isCurrent()) setIndexedPaths(settleNotePaths);
     }, NOTE_PATHS_WAIT_MS);
     void (async () => {
       try {

@@ -54,6 +54,21 @@ export function useCleanUrls(): boolean {
   return flag || isCleanUrlsEnvOn();
 }
 
+/** Reserved names that open sign-in rather than a site (`/sign-in`, `/sign-up`). */
+const SIGN_IN_ALIASES: ReadonlySet<string> = new Set(["sign-in", "sign-up", "signin", "signup"]);
+
+export function isSignInAlias(handle: string): boolean {
+  return SIGN_IN_ALIASES.has(handle.toLowerCase());
+}
+
+/** How long a clean note address waits for the note-path index before it opens as given. */
+export const NOTE_PATHS_WAIT_MS = 4_000;
+
+/** The index after the wait: an answer that arrived stays; none yet settles empty. */
+export function settleNotePaths(current: readonly string[] | null): readonly string[] {
+  return current ?? [];
+}
+
 export type { CleanPathIndex };
 export {
   CLEAN_URLS_FLAG,

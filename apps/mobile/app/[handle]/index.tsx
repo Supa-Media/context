@@ -10,10 +10,9 @@ import { RETIRED_LANDING_PAGES } from "@context/shared";
 import {
   isProtectedTopLevelSegment,
   normalizeWorkspaceSlug,
+  isSignInAlias,
   useCleanUrls,
 } from "../../features/urls/cleanUrls";
-
-const SIGN_IN_ALIASES: ReadonlySet<string> = new Set(["sign-in", "sign-up", "signin", "signup"]);
 
 /** The public website homepage somebody opens from outside the app: `/@handle` (or `/<handle>` behind Clean URLs). */
 export default function WebsiteHomeRoute() {
@@ -28,7 +27,7 @@ export default function WebsiteHomeRoute() {
   if (handle !== null && RETIRED_LANDING_PAGES.includes(handle)) return <Redirect href="/" />;
   // Reserved names with no page of their own (`/sign-in`, `/sign-up`) open sign-in
   // rather than the homepage's "Nothing here".
-  if (cleanUrls && handle !== null && SIGN_IN_ALIASES.has(handle.toLowerCase())) {
+  if (cleanUrls && handle !== null && isSignInAlias(handle)) {
     return <Redirect href="/login" />;
   }
   if (
