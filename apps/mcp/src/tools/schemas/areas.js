@@ -140,9 +140,9 @@ export function areaToolDefinitions() {
             properties: {
               op: {
                 type: "string",
-                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "create", "login-cancel", "refresh", "select", "restore-account", "restore-paused", "pause", "resume"],
+                enum: ["status", "live", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "create", "login-cancel", "refresh", "select", "restore-account", "restore-paused", "pause", "resume"],
                 description:
-                  "wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one.",
+                  "live returns bounded mid-run logs, recent events, stderr/setup tails, helper stats, running processes and output idle time for an active run. wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one.",
               },
               environment: { type: "string", description: "secrets, secret-remove, secret-link: the environment's name." },
               host: { type: "string", description: "secret-remove: the host whose secret goes." },

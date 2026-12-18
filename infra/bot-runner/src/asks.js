@@ -19,6 +19,7 @@ const KEYS = {
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
   "/next-run": ["workspaceId","bot"],
   "/status": ["workspaceId", "bot"],
+  "/live": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
   "/login/start": ["workspaceId", "bot"],

@@ -53,7 +53,7 @@ export function runnerOn(env) {
 
 const MAX_BODY_BYTES = 4096;
 const MANUAL_OPS = new Set(["wake", "urgent"]);
-const OPS = new Set([...MANUAL_OPS, "status", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const OPS = new Set([...MANUAL_OPS, "status", "live", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
@@ -170,7 +170,7 @@ export async function unboundOwner(store, session, card) {
 }
 
 /** The switch ops an Executive assistant holding `admin` takes for its person: test a model, then switch to it. */
-const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status"]);
+const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status", "live"]);
 
 /**
  * Whether a bot-bound connection of the bot's own person may test and switch how that bot runs, as their Executive
@@ -250,6 +250,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
       urgent: true, item: { type: "wake", unified: "1", urgency: "urgent", version: crypto.randomUUID() },
     });
     return answer?.ok === true ? ok({ ok: true }) : refused("The runner couldn't be reached. Try again.");
+  }
+  if (ask.op === "live") {
+    if (card === null) return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
+    const answer = await callRunner(env, "/live", where, { timeoutMs: 15_000 });
+    if (answer === null) return refused("The runner couldn't be reached. Try again.");
+    return ok({ on: true, live: answer });
   }
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });

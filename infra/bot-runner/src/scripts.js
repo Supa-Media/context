@@ -312,6 +312,7 @@ export function pollCommand(progress = false) {
     : "true";
   const report = progress ? [
     'if [ -f /tmp/run/helper-stats.json ]; then printf "\nhelpers "; head -c 16384 /tmp/run/helper-stats.json; fi',
+    `if [ -f ${RUN_DIR}/out.jsonl ] || [ -f ${RUN_DIR}/err.log ]; then printf "\nprobe %s %s %s" "$(stat -c %s ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %Y ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %s ${RUN_DIR}/err.log 2>/dev/null || echo 0)"; fi`,
   ] : [];
   return ["bash", "-c", [`cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`, ...report].join("\n")];
 }
