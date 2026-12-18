@@ -318,10 +318,9 @@ describe("what a short link reaches", () => {
       an unclaimed name's refusal. A signed-out reader gets no text and the
       token path's NOT_AUTHENTICATED, so a real recipient is asked to sign in
       (Steve Jobs, t_c1t8, 2026-12-13). Both with and without `?path=`.
-      KNOWN LEAK, pinned on purpose: a slug can be guessed where a token cannot,
-      so NOT_AUTHENTICATED vs SHARE_UNAVAILABLE tells a stranger the slug exists
-      and is addressed to named people (no text leaks). Closing it is its own
-      follow-up awaiting the privacy owner's call; this assertion moves with it.
+      A slug can be guessed where a token cannot, so an unclaimed slug answers a
+      signed-out reader with the same NOT_AUTHENTICATED (`anonymousSafe` in
+      `readShortLinkHandler`); `shortLinkSignedOut.test.ts` pins that.
     */
     const f = await fixture();
     const created = await asUser(f.t, f.owner).mutation(api.functions.shares.createShare, {
@@ -331,7 +330,11 @@ describe("what a short link reaches", () => {
     const row = rows.find((candidate) => candidate.token === created.token)!;
     await asUser(f.t, f.owner).mutation(api.functions.shares.setShareSlug, { shareId: row.shareId, slug: "named" });
 
-    const never = await captureError(() => openAnonymously(f, "nothing-here"));
+    // A member signed in gets an unclaimed name's refusal; a signed-out reader gets the sign-in prompt for both.
+    const never = await captureError(() =>
+      asUser(f.t, f.member).action(api.functions.shares.readShortLink, { handle: "nora", slug: "nothing-here" }),
+    );
+    expect(errorCode(never)).toBe("SHARE_UNAVAILABLE");
     const byToken = await captureError(() => f.t.action(api.functions.shares.readSharedNote, { token: created.token }));
     expect(errorCode(byToken)).toBe("NOT_AUTHENTICATED");
     const asMember = (path?: string) =>

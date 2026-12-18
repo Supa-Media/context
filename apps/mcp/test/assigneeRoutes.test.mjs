@@ -32,7 +32,7 @@ function world({ enabled = true, orgCore = false } = {}) {
     objects: { get: (key) => { const id = /^notes\/(.+)\.md$/.exec(key)?.[1]; return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null; } },
     inbox: () => inbox,
     isBot: (name) => ["workhorse", "grok bot"].includes(name.toLowerCase()),
-    delegateOf: (handle) => ({ seyi: "grok-bot" })[handle] ?? null,
+    delegateOf: (handle) => ({ ada: "grok-bot" })[handle] ?? null,
     enabled: () => enabled,
     orgCore: () => orgCore,
     defer: (work) => work(),
@@ -46,11 +46,11 @@ function world({ enabled = true, orgCore = false } = {}) {
 }
 
 test("the assignee line is read from front matter only, one name", () => {
-  assert.equal(assigneeLine(page("assignee: Seyi")), "Seyi");
-  assert.equal(assigneeLine(page("assignee: [@seyi, Workhorse]")), "seyi");
+  assert.equal(assigneeLine(page("assignee: Ada")), "Ada");
+  assert.equal(assigneeLine(page("assignee: [@ada, Workhorse]")), "ada");
   assert.equal(assigneeLine("---\nassignee:\n  - Grok Bot\n---\n"), "Grok Bot");
-  assert.equal(assigneeLine("# no front matter\nassignee: Seyi\n"), null);
-  assert.equal(assigneeLine(page("owner: Seyi")), null);
+  assert.equal(assigneeLine("# no front matter\nassignee: Ada\n"), null);
+  assert.equal(assigneeLine(page("owner: Ada")), null);
 });
 
 test("the switch is on unless it says off", () => {
@@ -63,21 +63,21 @@ test("a person assignee reaches the assistant: one ask, listed in its queue, sav
   const { inbox, save } = world();
   save("p1", PATH, page("owner: linus"), true);
   assert.equal(inbox.check("grok-bot").length, 0);
-  save("p1", PATH, page("assignee: Seyi"));
+  save("p1", PATH, page("assignee: Ada"));
   const items = inbox.check("grok-bot");
   assert.equal(items.length, 1);
   assert.equal(items[0].kind, "doc");
   assert.equal(items[0].note, PATH);
-  save("p1", PATH, `${page("assignee: Seyi")}more\n`);
+  save("p1", PATH, `${page("assignee: Ada")}more\n`);
   assert.equal(inbox.check("grok-bot").length, 1);
 });
 
 test("moving the line ends the ask, and an org-core obligation clears with a receipt", { skip }, () => {
   const { inbox, save, sql } = world({ orgCore: true });
   save("p1", PATH, page("owner: linus"), true);
-  save("p1", PATH, page("assignee: Seyi"));
+  save("p1", PATH, page("assignee: Ada"));
   const open = () => sql.exec("SELECT owed_by, handled_by, power, via, receipt FROM ws_obligations").toArray();
-  assert.deepEqual(open().map((r) => [r.owed_by, r.handled_by, r.power, r.via, r.receipt === null]), [["@seyi", "grok-bot", "assignee", "assistant", true]]);
+  assert.deepEqual(open().map((r) => [r.owed_by, r.handled_by, r.power, r.via, r.receipt === null]), [["@ada", "grok-bot", "assignee", "assistant", true]]);
   save("p1", PATH, page("assignee: Workhorse"));
   assert.equal(inbox.check("grok-bot").length, 0);
   assert.equal(open()[0].receipt === null, false);
@@ -87,17 +87,17 @@ test("a bot assignee is not routed, a person with no assistant reaches nobody, a
   const { inbox, save } = world();
   save("b1", "projects/a/about.md", page("assignee: Workhorse"), true);
   save("b2", "projects/b/about.md", page("assignee: Nobody"), true);
-  save("old", "projects/c/about.md", page("assignee: Seyi"));
+  save("old", "projects/c/about.md", page("assignee: Ada"));
   assert.equal(inbox.check("grok-bot").length, 0);
   assert.equal(inbox.check("workhorse").length, 0);
   save("old", "projects/c/about.md", page("assignee: Workhorse"));
-  save("old", "projects/c/about.md", page("assignee: Seyi"));
+  save("old", "projects/c/about.md", page("assignee: Ada"));
   assert.equal(inbox.check("grok-bot").length, 1, "a line written after the first read is an ask");
 });
 
 test("the switch off tells nobody", { skip }, () => {
   const { inbox, save } = world({ enabled: false });
   save("p1", PATH, page("owner: linus"), true);
-  save("p1", PATH, page("assignee: Seyi"));
+  save("p1", PATH, page("assignee: Ada"));
   assert.equal(inbox.check("grok-bot").length, 0);
 });
