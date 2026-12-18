@@ -10,10 +10,13 @@ import { describe, expect, it, jest } from "@jest/globals";
 
 jest.mock("../features/admin/AdminPane", () => ({ AdminPane: function AdminPane() {} }));
 jest.mock("../features/admin/console/StaffConsole", () => ({ StaffConsole: function StaffConsole() {} }));
+jest.mock("../features/e2e/FixtureScreen", () => ({ FixtureScreen: function FixtureScreen() {} }));
 
 import * as AdminPaneEntry from "../features/admin/AdminPaneEntry";
 import * as AdminPaneModule from "../features/admin/AdminPane";
 import * as StaffConsoleModule from "../features/admin/console/StaffConsole";
+import * as FixtureScreenEntry from "../features/e2e/FixtureScreenEntry";
+import * as FixtureScreenModule from "../features/e2e/FixtureScreen";
 
 describe("code split entries with the flag off", () => {
   it("leaves the flag off by default", () => {
@@ -23,5 +26,9 @@ describe("code split entries with the flag off", () => {
   it("hands the admin routes the same staff console and pane as before", () => {
     expect(AdminPaneEntry.StaffConsole).toBe(StaffConsoleModule.StaffConsole);
     expect(AdminPaneEntry.AdminPane).toBe(AdminPaneModule.AdminPane);
+  });
+
+  it("hands the e2e fixture route the same fixture screen as before", () => {
+    expect(FixtureScreenEntry.FixtureScreen).toBe(FixtureScreenModule.FixtureScreen);
   });
 });
