@@ -53,7 +53,7 @@ function calendar(events: Listed[] = [], status = 200) {
     if (!url.startsWith("https://www.googleapis.com/calendar/")) return await realFetch(input, init);
     const method = init?.method ?? "GET";
     calls.push({ method, url, auth: new Headers(init?.headers).get("Authorization"), body: init?.body ? JSON.parse(String(init.body)) : null });
-    if (method === "GET") return new Response(JSON.stringify({ items: events }), { status: 200 });
+    if (method === "GET") return new Response(JSON.stringify({ items: events, timeZone: "America/New_York" }), { status: 200 });
     return new Response(method === "DELETE" ? null : JSON.stringify({ id: "evt_fake", hangoutLink: "https://meet.google.com/abc-defg-hij" }), { status: method === "DELETE" && status === 200 ? 204 : status });
   });
   return calls;
@@ -491,5 +491,29 @@ describe("a refusal says Google's reason", () => {
       refused: "unavailable",
       google: { status: 403, reason: "quotaExceeded", message: "Calendar usage limits exceeded." },
     });
+  });
+});
+
+describe("a repeating event names its time zone", () => {
+  test("a recurring create sends the calendar's IANA zone on start and end, not an offset alone", async () => {
+    const calls = calendar();
+    const { t, aliceWs } = await connected();
+    const weekly = { ...CREATE, recurrence: ["RRULE:FREQ=WEEKLY;COUNT=4"] };
+    expect(await change(t, ACCESS_A, aliceWs, weekly)).toEqual({ ok: true, calendar: "alice@gmail.example" });
+    const post = calls.find((call) => call.method === "POST")!;
+    expect(post.body).toMatchObject({
+      recurrence: ["RRULE:FREQ=WEEKLY;COUNT=4"],
+      start: { dateTime: CREATE.start, timeZone: "America/New_York" },
+      end: { dateTime: CREATE.end, timeZone: "America/New_York" },
+    });
+  });
+
+  test("a one-off create is sent as before, with no zone and no extra read", async () => {
+    const calls = calendar();
+    const { t, aliceWs } = await connected();
+    await change(t, ACCESS_A, aliceWs, CREATE);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body).toMatchObject({ start: { dateTime: CREATE.start } });
+    expect((calls[0]!.body as { start: Record<string, unknown> }).start.timeZone).toBeUndefined();
   });
 });

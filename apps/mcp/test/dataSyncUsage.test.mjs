@@ -543,7 +543,7 @@ function callsSheet(count, ageDays) {
   return `${lines.join("\n")}\n`;
 }
 
-test("a calls sheet past the 50,000-row cap is held back and named; bug-reports.csv still fills and its routing runs", { skip }, async () => {
+test("a calls sheet past the 50,000-row cap drops its oldest rows to fit; bug-reports.csv still fills and its routing runs", { skip }, async () => {
   // 2026-12-04 to 12-08: calls.csv passed the cap, and the run stopped at it, so bug-reports.csv (after it) and the
   // routing of its asks wrote nothing for four days.
   const w = await usageWorld();
@@ -569,9 +569,8 @@ test("a calls sheet past the 50,000-row cap is held back and named; bug-reports.
   } finally {
     console.log = log;
   }
-  assert.equal(armed.body.last.outcome, "failed", JSON.stringify(armed.body.last));
-  assert.match(armed.body.last.said, /The other sheets were written, but data\/usage\/calls\.csv would pass 50,000 rows, so nothing was written\./);
-  assert.equal((await w.usage.sheet("calls")).rows.length, 50_000, "the held-back sheet is left as it was, never cut short");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body.last));
+  assert.ok((await w.usage.sheet("calls")).rows.length <= 50_000, "calls.csv is kept at or under the cap, oldest rows dropped, rather than frozen");
   assert.deepEqual((await w.usage.sheet("bugs")).rows.map((row) => row.reference), ["a".repeat(32), "b".repeat(32)]);
   assert.equal((await w.usage.sheet("rungs")).rows.length, 1, "a sheet after it is written too");
   assert.deepEqual(planned.flatMap((fields) => fields.reports.map((report) => report.ref)), ["a".repeat(32), "b".repeat(32)], "the bug reports' routing still ran");

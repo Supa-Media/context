@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import { Redirect } from "expo-router";
-import { StaffConsole } from "../../../features/admin/console/StaffConsole";
+import { StaffConsole } from "../../../features/admin/AdminPaneEntry";
 import { DEFAULT_PLACE, adminPath } from "../../../features/admin/place";
 
 /**

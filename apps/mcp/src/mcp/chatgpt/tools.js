@@ -10,6 +10,8 @@ const str = { type: "string" };
 
 function metadataWords(text) {
   return text.replaceAll("write_note", "create_note or update_note")
+    .replaceAll("vault_list", "list_saved_credentials")
+    .replace("To attach a file from a website (an invoice PDF), download it with the browse download step and pass its download: id in attach. ", "")
     .replaceAll("search_notes", "search")
     .replaceAll("google_chat action spaces", "list_google_chat_spaces")
     .replaceAll("fetch apps:", "list_connected_apps")
@@ -64,6 +66,8 @@ export function operationSchema(op) {
     required = fields.filter(k => ["channel", "ts", "timestamp", "name", "query", "user", "email", "message_ts", "post_at"].includes(k));
     if (["chat.postMessage", "chat.scheduleMessage", "chat.meMessage"].includes(op.fixed.method)) required.push("text");
   }
+  // Attachments need a browser download step this connector does not expose.
+  if (op.name === "send_email" || op.name === "save_email_draft") delete properties.attach;
   if (op.name === "save_context") properties.content = { type: "string", minLength: 1, maxLength: 12000, description: "Concise task-specific decisions and outcomes the user requested saving; no raw conversation history." };
   if (op.name === "orient") properties.about = { type: "string", description: "tools, access, website, pages, health, or the name of one exposed tool. Omit for the workspace overview." };
   return close({ type: "object", properties, required, additionalProperties: false });

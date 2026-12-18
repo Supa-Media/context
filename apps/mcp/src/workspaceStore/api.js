@@ -39,6 +39,7 @@ import { R2Store } from "../store/r2.js";
 import { objectByName } from "../objectPlace.js";
 import { callTexStore, texBucket } from "../texStore/wire.js";
 import { personAccessClient } from "./personClient.js";
+import { restartSafeStub } from "./restartRetry.js";
 
 /** Where a workspace's note bodies are read from. */
 export const HOMES = Object.freeze({ BUCKET: "bucket", DUAL: "dual", OBJECT: "object" });
@@ -138,7 +139,8 @@ export function workspaceStub(env, workspaceId) {
  *   `binding.clear()` → `{epoch}` (`workspaceStore/bindingRows.js`)
  */
 export function workspaceClient(env, workspaceId, slug = null) {
-  const stub = workspaceStub(env, workspaceId);
+  // A read, or a write carrying an etag, caught by a deploy's restart is asked once more on a fresh stub (`restartRetry.js`).
+  const stub = restartSafeStub(() => workspaceStub(env, workspaceId), env);
   if (stub === null) return null;
   const ask = async (op, fields = {}) => await (await callTexStore(stub, op, {}, new TextEncoder().encode(JSON.stringify({ ...fields, workspaceId, ...(op === "ws.open" && slug ? { runnerWorkspace: slug } : {}) })))).json();
   return {
@@ -195,6 +197,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       stale: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}) }),
       saved: async ({ path, text, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, scope, groups, audience, ...(userId ? { userId } : {}) }),
       unknown: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.unknown", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+      unreached: async ({ names = [] } = {}) => await ask("ws.lifecycle.unreached", { names }),
     },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {

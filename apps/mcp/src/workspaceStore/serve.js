@@ -439,6 +439,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (path === "" || !judge.sees({ path })) return Response.json({ served: true, outcome: null });
       return Response.json({ served: true, ...store.areaRoutines.runNow(path) });
     }
+    if (op === "ws.lifecycle.unreached") return Response.json(store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT ? { served: true, unreached: store.lifecycleAsks.unreached(Array.isArray(fields.names) ? fields.names : []) } : { served: false }); // names only, no note read (`projects/lifecycleOwners.js`)
     // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): a sheet handed over, the sheets whose saves this
     // object has not read, for a check-in's sweep (`orient/lifecycleSweep.js`), and the names with no inbox, for
     // orient's health, each judged as a read is.

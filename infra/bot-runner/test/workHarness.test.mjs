@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { resultCommand, runCommand, mcpConfigOf, leftoverCommand, itemsOf } from "../src/scripts.js";
 
-for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined", "poolFailed"]) {
+for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined", "poolFailed", "restarted"]) {
   test("managed bot launch with " + scenario + " work", { skip: process.platform !== "linux" }, async (t) => {
     const base = mkdtempSync(join(tmpdir(), "check-fleet-"));
     const dir = join(base, "run");
@@ -23,7 +23,9 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
       const items = scenario === "withdrawn" ? [] : [{ kind: "doc", note: "project.md", thread: "lifecycle:code" }];
       const result = await workList("worker", { items, cursor: 10 }, params.arguments);
       checks++;
-      res.writeHead(scenario === "failed" || (scenario === "combined" && checks > 1) ? 503 : 200, { "Content-Type": "application/json" });
+      // "restarted": a deploy restarts the gateway as the run starts, so its first read fails (SUPA-242, piece 4).
+      const down = scenario === "failed" || (scenario === "combined" && checks > 1) || (scenario === "restarted" && checks === 1);
+      res.writeHead(down ? 503 : 200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ result }));
     });
     server.listen(0, "127.0.0.1");
@@ -43,6 +45,8 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
       AGENTS: JSON.stringify({ helper: { prompt: "test helper" } }),
       INBOX_BOT: "worker",
       UNIFIED_INBOX: "1",
+      // Only "restarted" waits out a restart; the others keep the switch off to prove the exit 75 fallback quickly.
+      RESTART_RETRY: scenario === "restarted" ? "1" : "0",
     };
     const local = (text) =>
       text
@@ -61,7 +65,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
           "touch /tmp/run/model-started",
           'key=$(/tmp/run/work list | node -p \'JSON.parse(require("fs").readFileSync(0,"utf8"))[0].claim\')',
           '/tmp/run/work claim "$key"',
-          scenario === "combined" ? "exit 1" : scenario === "complete" ? '/tmp/run/work verified "$key" "test report passed"' : "true",
+          scenario === "combined" ? "exit 1" : ["complete", "restarted"].includes(scenario) ? '/tmp/run/work verified "$key" "test report passed"' : "true",
         ].join("\n"),
       ),
       { mode: 0o755 },
@@ -85,7 +89,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
     } else {
       assert.equal(details.inboxStage, undefined);
     }
-    assert.equal(existsSync(dir + "/model-started"), ["complete", "skipped", "combined", "poolFailed"].includes(scenario));
+    assert.equal(existsSync(dir + "/model-started"), ["complete", "skipped", "combined", "poolFailed", "restarted"].includes(scenario));
     assert.equal(
       itemsOf(shell(leftoverCommand())).some((item) => item.type === "continuation"),
       ["failed", "skipped", "combined", "poolFailed"].includes(scenario),

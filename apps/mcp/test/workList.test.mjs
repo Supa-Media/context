@@ -224,7 +224,8 @@ test("a routed blocker names the responsible recipient, preserving the original 
   lifecycle.roles = ["owner"];
   const held = await routed();
   assert.equal(held.blocker.owner, "Requester");
-  assert.equal(held.disposition, "waiting");
+  // A blocked QA step is its owner's to fix and record, so it is actionable (SUPA-250).
+  assert.equal(held.disposition, "actionable");
 });
 
 test("orient block on a project or lifecycle step keeps it in Context by task id and version, through the check-in", async () => {
@@ -254,6 +255,28 @@ test("orient block on a project or lifecycle step keeps it in Context by task id
   // A version it never saw is refused, not kept.
   const stale = await call({ block: { id: first.tasks[0].id, version: "0".repeat(24), on: "Lead", until: 100 + 3_600_000 } });
   assert.equal(stale.isError, true);
+});
+
+test("a step another owner waits on this bot for stays waiting once the bot records its own blocker", async () => {
+  // Dev2, 2026-12-17: Bug Basher's QA retests (a builder waiting on it) were blocked every run and came back actionable,
+  // because a task that already named its waiter as blocker skipped the bot's own task blocker.
+  const inbox = botInbox(durableSqlite().sql);
+  const items = [{ kind: "doc", note: "sheet.csv", thread: "lifecycle:qa", lifecycle: { roles: ["waiting"], owner: "Builder", step: "qa", state: "blocked" } }];
+  const store = { objectBots: { check: async (_bot, { block } = {}) => {
+    const blocked = block ? inbox.block("worker", { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: block.until }, 100) : undefined;
+    const taskBlocks = inbox.taskBlocks("worker", 100);
+    return { cursor: 3, items, ...(taskBlocks.length ? { taskBlocks } : {}), ...(block ? { blocked } : {}) };
+  } } };
+  const call = (options) => botCheckAnswer(store, "worker", async () => ({ content: [] }), 100, bound, { work: true, ...options });
+  const [task] = parse(await call()).tasks;
+  assert.equal(task.disposition, "actionable");
+  assert.equal(task.stepOwner, "Builder");
+  const answer = parse(await call({ block: { id: task.id, version: task.version, on: "Preview host", until: 100 + 3_600_000 } }));
+  assert.equal(answer.blocked, true);
+  const [after] = parse(await call()).tasks;
+  assert.equal(after.disposition, "waiting");
+  assert.equal(after.blocker.owner, "Preview host");
+  assert.equal(after.stepOwner, "Builder");
 });
 
 // One holder per project (Dev2, 2026-12-17). Sabotage: drop the `holds` lines in workList.js `disposition` → the held
@@ -287,4 +310,16 @@ test("a project's one assignee holds it: theirs to act on, waiting for everyone 
   delete props.assignee;
   const [plain] = parse(await read({ cursor: 2, items: [], projects: ownedProjects(deps((name) => name === "Worker"), "worker", () => true) })).tasks;
   assert.equal(plain.disposition, "review");
+});
+
+// SUPA-250: blocked or failed UX/QA steps show as actionable for the holder (or the step owner with no assignee).
+test("a blocked or failed UX/QA step is actionable for the holder or its owner, waiting for others", async () => {
+  const item = (step, state, extra = {}) => ({ kind: "doc", note: "projects/p/lifecycle.csv", thread: "lifecycle:" + step,
+    lifecycle: { roles: ["owner"], step, state, owner: "Worker" }, ...extra });
+  const disp = async (it) => parse(await read({ cursor: 2, items: [it] })).tasks[0].disposition;
+  assert.equal(await disp(item("qa", "blocked")), "actionable");
+  assert.equal(await disp(item("ux", "failed")), "actionable");
+  assert.equal(await disp(item("qa", "blocked", { holds: true, assignee: "Worker" })), "actionable");
+  assert.equal(await disp(item("qa", "blocked", { holds: false, assignee: "Bug Basher" })), "waiting");
+  assert.equal(await disp(item("code", "blocked")), "waiting");
 });

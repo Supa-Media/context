@@ -24,6 +24,8 @@ import { folderOfSeat, POSITIONS_ROOT } from "../projects/positionPaths.js";
 import { POLICIES_ROOT, preferNewPolicies } from "../projects/policyPaths.js";
 import { readPublishedChart } from "../projects/publishedChart.js";
 import { factProps } from "../tree/facts.js";
+import { getWithLegacyFallback } from "../storageLayout.js";
+import { withoutFrontmatter } from "./globalNote.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const { mailJoinName } = areaBots;
@@ -36,6 +38,10 @@ const POLICIES_SHOWN = 12;
 const POLICIES_READ = 80;
 /** Positions said in full; the rest are counted. */
 const POSITIONS_SHOWN = 12;
+/** Held seats whose MEMORY.md and about.md mandate are included directly in orient. */
+const SEAT_NOTES_SHOWN = 3;
+const SEAT_MEMORY_CHARS = 1500;
+const SEAT_MANDATE_CHARS = 500;
 
 /** What each assistant power lets its holder do, in a line (`projects/assistantPowers.js`). */
 export const POWER_MEANINGS = Object.freeze({
@@ -106,7 +112,7 @@ export function powersHeld(seats, links, mine, now) {
  * @param {object} options `who` (how to name the caller), `policies` ([{path, mail, enforced, uploaded}]),
  *   `since` (ms of the caller's previous check-in, or null), `now`, `sees(path)` for folder paths
  */
-export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true } = {}) {
+export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true, seatNotes = null } = {}) {
   const seats = chart.seats;
   const byId = new Map(seats.map((seat) => [seat.id, seat]));
   const parts = [
@@ -139,12 +145,26 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
         `- **${label(seat)}**`,
         `  - reports to ${manager ? `${label(manager)} (${holderWords(manager)})` : "nobody: the top of the chart"}`,
         ...(reports.length ? [`  - reporting to it: ${reports.map((each) => `${label(each)} (${holderWords(each)})`).join("; ")}`] : []),
+        ...(reports.length ? [`  - direct report mail (\`inbox/mail/direct\`): ${reports.map((each) => `\`to: "role:${folderOfSeat(each) ?? each.id}"\` (${label(each)})`).join("; ")}`] : []),
         ...(Array.isArray(seat.areas) && seat.areas.length ? [`  - areas: ${seat.areas.map((area) => `\`${area}/\``).join(", ")}`] : []),
         `  - its folder: ${sees(`${folder}about.md`) ? `\`${folder}\`` : "not visible to this connection"}`,
       ].join("\n");
     });
     if (mine.length > POSITIONS_SHOWN) lines.push(`- (+${mine.length - POSITIONS_SHOWN} more)`);
     parts.push(`### Your positions\n${lines.join("\n")}${mine.length > 1 ? '\nYou hold several: say which you write as (position: "<pos-N>") when you send position mail.' : ""}`);
+    const onboarding = seatNotes instanceof Map
+      ? mine.slice(0, SEAT_NOTES_SHOWN).map((seat) => {
+          const notes = seatNotes.get(seat.id);
+          if (!notes || (!notes.mandate && !notes.memory)) return null;
+          const folder = `${POSITIONS_ROOT}/${folderOfSeat(seat)}/`;
+          return [
+            `#### ${label(seat)}`,
+            ...(notes.mandate ? [`- Mandate (\`${folder}about.md\`): ${notes.mandate}`] : []),
+            ...(notes.memory ? [`- Memory (\`${folder}MEMORY.md\`):\n${notes.memory}`] : []),
+          ].join("\n");
+        }).filter(Boolean)
+      : [];
+    if (onboarding.length) parts.push(`### Seat onboarding\n${onboarding.join("\n\n")}`);
   }
 
   // Assistant powers, each checked the way mail, asks and memory check them.
@@ -174,10 +194,18 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
     parts.push(`### Other policies\nThe rules this organization wrote down. Read the one that covers a call before you make it.\n${lines.join("\n")}`);
   }
 
+  // Every workstream is tracked as a project, so the whole org sees it (Seyi, 2026-12-17; projects/project-tracking-gate).
+  parts.push(
+    "### Track work in projects\n" +
+      '- Start every new workstream by opening a project: `write { action: "open_project", args: { slug, title, priority, builder } }` writes `projects/<slug>/about.md` with its `SUPA-NNN` id. ' +
+      "Link every pull request to its project: put `SUPA-NNN` or `projects/<slug>` in the PR title or body (a `trivial` or `hotfix` label is the only bypass).",
+  );
+
   parts.push(
     "### Where lessons go\n" +
       `- What you learn in a position belongs to the position, so its next holder finds it: \`${POSITIONS_ROOT}/<slug>/\` (MEMORY.md, lessons/, playbooks/, handovers/). ` +
       `Search it with prefix \`${POSITIONS_ROOT}/<slug>/\` for the position an ask is for. A position's record saved in your own folder is refused.\n` +
+      `- Save a durable position lesson in one call: \`write { action: "remember", args: { fact, kind, scope: "position", title } }\` (add \`position: "<pos-N or slug>"\` when you hold several) — writes to \`${POSITIONS_ROOT}/<slug>/lessons/<slug>.md\` and indexes \`MEMORY.md\` automatically.\n` +
       "- What is yours and not the job's (how you run, your own setup) stays beside your card.",
   );
   return parts.join("\n\n");
@@ -205,14 +233,64 @@ async function policiesOf(store, entries) {
  * @param {object} options `bots` (mail names) and/or `userId` for whose seats; `who` to name them; `entries` (the
  *   visible tree entries, or a function that reads them, for the policies); `since` (ms, the previous check-in); `scope`; `sees(path)`
  */
+function excerpt(raw, limit) {
+  const cleaned = withoutFrontmatter(String(raw ?? "")).trim();
+  if (!cleaned) return "";
+  return cleaned.length > limit ? `${cleaned.slice(0, limit - 1).trimEnd()}…` : cleaned;
+}
+
+function mandateExcerpt(raw) {
+  const lines = withoutFrontmatter(String(raw ?? ""))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !/^#{1,6}\s/.test(line));
+  if (!lines.length) return "";
+  const joined = lines.join(" ");
+  return joined.length > SEAT_MANDATE_CHARS ? `${joined.slice(0, SEAT_MANDATE_CHARS - 1).trimEnd()}…` : joined;
+}
+
+async function readSeatText(store, path, sees) {
+  if (!sees(path) || typeof store?.get !== "function") return null;
+  try {
+    const obj = await getWithLegacyFallback(store, path);
+    return obj ? await obj.text() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read MEMORY.md and about.md mandate for up to SEAT_NOTES_SHOWN held seats so Turn-1 orient bootstraps the seat. */
+async function seatNotesOf(store, mine, sees) {
+  const map = new Map();
+  if (!Array.isArray(mine) || !mine.length || typeof store?.get !== "function") return map;
+  await Promise.all(
+    mine.slice(0, SEAT_NOTES_SHOWN).map(async (seat) => {
+      const slug = folderOfSeat(seat);
+      if (!slug) return;
+      const folder = `${POSITIONS_ROOT}/${slug}/`;
+      const [aboutRaw, memoryRaw] = await Promise.all([
+        readSeatText(store, `${folder}about.md`, sees),
+        readSeatText(store, `${folder}MEMORY.md`, sees),
+      ]);
+      const mandate = aboutRaw ? mandateExcerpt(aboutRaw) : "";
+      const memory = memoryRaw ? excerpt(memoryRaw, SEAT_MEMORY_CHARS) : "";
+      if (mandate || memory) map.set(seat.id, { mandate, memory });
+    }),
+  );
+  return map;
+}
+
 export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now() } = {}) {
   try {
     if (scope === "public") return "";
     const chart = await readPublishedChart(store);
     if (!Array.isArray(chart.seats) || chart.seats.length === 0) return "";
     const mine = seatsHeldBy(chart.seats, { bots, userId });
-    const policies = await policiesOf(store, typeof entries === "function" ? await entries() : entries);
-    return orgGuideText(chart, mine, { who, policies, since, now, sees });
+    const [policies, seatNotes] = await Promise.all([
+      policiesOf(store, typeof entries === "function" ? await entries() : entries),
+      seatNotesOf(store, mine, sees),
+    ]);
+    return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes });
   } catch {
     return "";
   }
@@ -256,7 +334,7 @@ function changedLine(chart, mine, since, everything) {
  * on its next check-in instead of one line, so a change to the rules reaches every bot without anyone re-prompting it.
  * Bump it to the merge time whenever the guide's rules change (mail lines, where lessons go, the bot mail rules).
  */
-export const ORG_GUIDE_REVISION = Date.parse("2026-12-16T19:05:00Z");
+export const ORG_GUIDE_REVISION = Date.parse("2026-12-18T00:20:00Z");
 
 /**
  * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and the chart or the

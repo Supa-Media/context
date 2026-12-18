@@ -7,6 +7,8 @@
 //   `bytes >= GREP_BYTES_PER_CALL` check removed       → "a call stops past its bytes" fails.
 //   `isEncryptedNote` skip removed in `grepHere`       → "an encrypted note is counted, never quoted" fails.
 //   `await yieldTo()` in `grepHere` commented out       → "a long grep lets another read of the object in" fails.
+// Sabotage record (2026-12-17, SUPA-213): `filesUnderInTurns` replaced by one unpaged `filesUnder` and the judge loop
+//   by one `filter` (the #973 code)                     → "listing and judging a big tree yield before the first note" fails.
 //   the "not a final answer" branch in `grepAnswer` off → both "not a final answer" tests fail (object and gateway).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +20,8 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore, parsedRules } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { objectFirstGrep } from "../src/store/objectLookup.js";
-import { GREP_BYTES_PER_CALL, GREP_SLICE_NOTES } from "../src/workspaceStore/grepHere.js";
+import { GREP_BYTES_PER_CALL, GREP_JUDGE_ROWS, GREP_LIST_ROWS, GREP_SLICE_BYTES, GREP_SLICE_NOTES, grepHere } from "../src/workspaceStore/grepHere.js";
+import { judgeFor } from "../src/workspaceStore/serve.js";
 import { toolGrepNotes } from "../src/tools/grepNotes.js";
 
 let DatabaseSync = null;
@@ -187,4 +190,41 @@ test("a partial grep with no match yet says it is not a final answer, on both pa
   const last = done.content.map((part) => part.text).join("\n");
   assert.match(last, /^\(no lines match "needle"; read 1 of 1 note from the cursor\)/, last);
   assert.doesNotMatch(last, /not a final answer/, last);
+});
+
+test("a grep lets other reads in at least every 25 notes or 256 KB (SUPA-213)", () => {
+  // Prod re-read after #766 (200 notes / 2 MB slices): other @supa reads waited 276-424 ms during a whole-workspace grep.
+  // Local workerd, 4,400 notes: a small read during the grep waited ~48 ms at 200 / 2 MB and ~16 ms at 50 / 512 KB.
+  // After #973 (50 / 512 KB) prod reads still waited up to 467 ms: the listing and judging were the hold (below).
+  assert.ok(GREP_SLICE_NOTES <= 25, `slice is ${GREP_SLICE_NOTES} notes`);
+  assert.ok(GREP_SLICE_BYTES <= 256 * 1024, `slice is ${GREP_SLICE_BYTES} bytes`);
+  assert.ok(GREP_LIST_ROWS <= 500 && GREP_JUDGE_ROWS <= 250);
+});
+
+test("listing and judging a big tree yield before the first note is read (SUPA-213)", { skip }, async () => {
+  // Before: the whole tree came in one query and every row was judged in one turn, before the first slice's yield.
+  // Bench (bench/grepGap.bench.mjs, 6,000 rows, 200 folder rules): longest turn 114 ms before, 16 ms after.
+  const sql = durableSql();
+  const objects = texObjects(sql);
+  const rows = workspaceRows(sql);
+  const files = GREP_LIST_ROWS * 2 + 7;
+  const put = [];
+  for (let n = 0; n < files; n++) put.push({ id: `f${n}`, noteId: ID(n), path: `many/${String(n).padStart(5, "0")}.pdf`, kind: "file", uploaded: 1, at: 10 });
+  // Two live rows at one path, on the first page's edge: both are listed once each.
+  put.push({ id: "twinA", noteId: ID(90001), path: `many/${String(GREP_LIST_ROWS - 1).padStart(5, "0")}.md`, kind: "file", uploaded: 1, at: 10 });
+  put.push({ id: "twinB", noteId: ID(90002), path: `many/${String(GREP_LIST_ROWS - 1).padStart(5, "0")}.md`, kind: "file", uploaded: 1, at: 11 });
+  rows.put(put);
+  rows.putRules(RULES);
+  await objects.put(`notes/${ID(90001)}.md`, "needle a\n", {});
+  await objects.put(`notes/${ID(90002)}.md`, "needle b\n", {});
+  const judge = judgeFor(rows, { ...READERS.owner }, null);
+  let yields = 0;
+  let readBeforeFirstYield = null;
+  const store = { rows, sql, objects: { get: (key, options) => { if (readBeforeFirstYield === null) readBeforeFirstYield = yields === 0; return objects.get(key, options); } } };
+  const answer = await grepHere(store, judge, { pattern: "needle", limit: 500 }, { yieldTo: async () => { yields += 1; } });
+  assert.equal(answer.total, 2, "both rows at the twinned path are counted, none twice");
+  assert.deepEqual(answer.notes.map((note) => note.found[0].text).sort(), ["needle a", "needle b"]);
+  assert.equal(readBeforeFirstYield, false, "the object yielded at least once before reading the first note");
+  const expected = Math.floor((files + 2) / GREP_LIST_ROWS) + Math.floor((files + 1) / GREP_JUDGE_ROWS);
+  assert.ok(yields >= expected - 1, `yielded ${yields} times while listing and judging ${files + 2} rows`);
 });

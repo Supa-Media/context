@@ -532,13 +532,20 @@ export function useListings(deps: ListingsDeps) {
   useEffect(() => {
     setIndexedPaths(null);
     if (workspaceId === null) return;
-    if (offlineRef.current.reachability === "offline") return;
+    // Offline or refused, the index settles empty: a clean link then resolves
+    // against what the tree has listed, rather than waiting for an answer
+    // that is not coming (`notePathsIndexed`).
+    if (offlineRef.current.reachability === "offline") {
+      setIndexedPaths([]);
+      return;
+    }
     let cancelled = false;
     void (async () => {
       try {
         const found = await notePathsAction({ workspaceId });
         if (!cancelled && isCurrent()) setIndexedPaths(found.pathChunks?.flat() ?? found.paths);
       } catch {
+        if (!cancelled && isCurrent()) setIndexedPaths([]);
         // Best-effort: a failed or refused fetch leaves link resolution at
         // whatever the file tree already knows, which is exactly what this
         // surface did before the index existed.

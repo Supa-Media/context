@@ -31,6 +31,16 @@ export const DELIBERATELY_UNREACHABLE: readonly RouteReachability[] = [
     marker: "Reached by typing the address",
   },
   {
+    route: "/console/[slug]/[...note]",
+    file: "app/(app)/console/[slug]/[...note].tsx",
+    reachable: false,
+    reason:
+      "Clean URLs (SUPA-233 Option A) editor path `/console/<workspace>/<note-path>`, " +
+      "behind the off-by-default `urls.clean-urls` feature flag. Reached via clean note " +
+      "links, router redirects, and `useNoteUrl` when the flag is enabled.",
+    marker: "Clean URLs (SUPA-233 Option A)",
+  },
+  {
     route: "/authorize",
     file: "app/authorize.tsx",
     reachable: false,

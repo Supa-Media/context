@@ -13,8 +13,11 @@
  *   never from a position held by a bot this connection is;
  * - the rules and their pinned policy revisions, and who approves each area, stay exactly as published (a policy
  *   edited to name the assistant eligible is not re-pinned by it);
- * - every position stays exactly as published (holder, manager, areas): an organization file edited to seat the bot
- *   somewhere new, or to put someone under its person so their mail reaches it, is not endorsed by it.
+ * - positions change only where the person's own files changed them (a seat filled, moved or reassigned, someone
+ *   put under the person; Seyi, 2026-12-17: the assistant publishes org chart updates "including seat changes"), and
+ *   never where it touches the assistant itself: no position its bots hold (before or after) changes, no bot of its
+ *   is seated anywhere new, nobody is put under a position its bots hold, and the person is never taken out of a
+ *   position they hold. Those stay the person's own publish.
  * The chart record says who published it and for whom (`publishedBy`), beside the call's own audit record.
  */
 
@@ -90,13 +93,37 @@ export function assistantChartProblems({ previous, next, positions, acting, user
     problems.push("An assistant may not change the chart's rules or re-pin their policies; the person publishes those.");
   if (linkKey(next.authorizedHumans ?? {}) !== linkKey(previous.authorizedHumans ?? {}))
     problems.push("An assistant may not change who approves each area; the person publishes that.");
-  const seat = (p) => linkKey({ id: p.id, kind: p.kind, actor: p.actor, parent: p.parent ?? null, areas: [...(p.areas ?? [])].sort() });
-  // Every position stays as published: a moved manager reroutes mail to whose assistant (role mail goes to the
-  // nearest manager's), and a reseated bot is a new holder, so file edits are the person's to endorse, not its.
-  const seats = (list) => list.map(seat).sort().join("\n");
-  if (seats(positions) !== seats(previous.mailSeats ?? []))
-    problems.push("An assistant may not publish changes to the positions; the person publishes those.");
+  problems.push(...assistantSeatProblems({ before: previous.mailSeats ?? [], after: positions, acting, userId, bots }));
   return [...new Set(problems)];
+}
+
+/**
+ * Why an assistant may not publish these seat changes, as plain sentences; empty when it may. `before` is the
+ * published chart's seats (`mailSeats`), `after` today's positions. A seat its own bots hold, before or after, never
+ * changes by its publish (no self-promotion, no new seat, no wider areas), nobody moves under one (their role mail
+ * would reach it), and the person keeps every position they hold. Every other seat change is the person's file edit,
+ * which the assistant may publish for them.
+ */
+export function assistantSeatProblems({ before, after, acting, userId, bots }) {
+  const problems = [];
+  const seat = (p) => linkKey({ id: p.id, kind: p.kind, actor: p.actor ?? null, parent: p.parent ?? null, areas: [...(p.areas ?? [])].sort() });
+  const prior = new Map(before.map((p) => [p.id, p]));
+  const next = new Map(after.map((p) => [p.id, p]));
+  const itself = (p) => !!p && (p.id === acting.assistant.id || (p.kind === "bot" && bots.includes(p.actor)));
+  for (const id of new Set([...prior.keys(), ...next.keys()])) {
+    const was = prior.get(id);
+    const now = next.get(id);
+    if (was && now && seat(was) === seat(now)) continue;
+    if (itself(was) || itself(now)) {
+      problems.push(`An assistant may not publish changes to positions its own bots hold (${id}); the person publishes those.`);
+      continue;
+    }
+    if (now?.parent && (itself(next.get(now.parent)) || itself(prior.get(now.parent))))
+      problems.push(`An assistant may not put a position under one its own bots hold (${id}); the person publishes that.`);
+    if (was?.kind === "human" && was.actor === userId && (now?.kind !== "human" || now.actor !== userId))
+      problems.push(`An assistant may not take its person out of their own position (${id}); the person publishes that.`);
+  }
+  return problems;
 }
 
 /**

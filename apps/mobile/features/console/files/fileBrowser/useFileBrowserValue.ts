@@ -123,6 +123,7 @@ type FileBrowserValueDeps =
     SharesValues,
     | "copyShareLink"
     | "linkPaths"
+    | "notePathsIndexed"
     | "mayShare"
     | "openLinkPaths"
     | "revokeShare"
@@ -146,7 +147,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     createFolder, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
     discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
-    linkPaths, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
+    linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
     opening, paste, pending, readFormResponses, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
@@ -275,6 +276,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setScope,
       openLinkPaths,
       linkPaths,
+      notePathsIndexed,
       updateStorageLayout: options.isOwner === true ? updateStorageLayout : undefined,
       // A control that cannot work is a control that is not drawn. All three
       // have to hold: the manifest is broken, this is the owner, and this
@@ -345,6 +347,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       flushAutosave,
       keepMine,
       linkPaths,
+      notePathsIndexed,
       listings,
       loading,
       move,

@@ -1,29 +1,30 @@
 /**
- * Every feature flag: one id per feature that is built and on production but
- * not yet open to everyone (decided by the owner, 2026-11-08; the design is
- * `docs/decisions/app-and-console/feature-flags.md`).
+ * Every feature flag: one id per feature that is built and on production behind
+ * a rollback switch (decided by the owner, 2026-11-08; updated 2026-12-17:
+ * new behavior ships ON for everyone by default behind a rollback flag and is
+ * cleaned up within 7 days; design in `docs/decisions/app-and-console/feature-flags.md`).
  *
- * Who has a flag is not here. Staff choose it in the console's Features tab
- * (`apps/convex/functions/featureFlags.ts`): off, a list of people, or
- * everyone. This repository is public, and who is testing what is theirs.
+ * Who has a flag is not here. Staff can override any flag in the console's
+ * Features tab (`apps/convex/functions/featureFlags.ts`): `off` (instant
+ * rollback), a list of people, or `everyone`. This repository is public, and
+ * who is testing what is theirs.
  *
- * ## Every flag expires
+ * ## Every flag expires in 7 days
  *
- * The owner, 2026-11-08: "put expiration dates on flags, either remove the
- * feature or launch it". `expires` is at most `MAX_FLAG_DAYS` after `added`,
- * and once it has passed, `flagProblems` names the flag and the Convex suite
- * fails (`apps/convex/__tests__/featureFlags.test.ts`) until a pull request
- * launches it (deletes the flag and keeps the code) or removes the feature
- * (deletes both). Moving `expires` later is allowed only within the same
- * limit from `added`, so a flag cannot be kept forever by editing its date.
+ * The owner, 2026-12-17: new flags ship `defaultOn: true` (on for everyone by
+ * default, with the console's `off` row as the instant rollback switch) and must
+ * be cleaned up within `MAX_FLAG_DAYS` (7 days): either launch it (delete the
+ * flag and keep the code) or remove the feature (delete both), unless the owner
+ * explicitly asked for a `longLived: true` flag. Once `expires` has passed,
+ * `flagProblems` names the flag and CI fails (`apps/convex/__tests__/featureFlags.test.ts`).
  *
- * ## On for staff in code
+ * ## Default on / staff in code
  *
- * `staff: true` turns a flag on for staff (the verified `ADMIN_EMAILS`
- * addresses) before anyone else, as a launch pull request, not a console
- * press. The console's row still wins: `people` and `everyone` widen it as
- * always, and a row set to `off` turns it off for staff too, which is the
- * rollback short of a revert. Read by `apps/convex/functions/lib/featureFlags.ts`.
+ * `defaultOn: true` turns a flag on for everyone with no console row; setting
+ * the console row to `off` or `people` still wins as the rollback switch.
+ * `staff: true` turns a flag on for staff (`ADMIN_EMAILS`) with no row or in
+ * `people` mode; a row set to `off` turns it off for staff too. Read by
+ * `apps/convex/functions/lib/featureFlags.ts`.
  *
  * ## Ids
  *
@@ -35,22 +36,26 @@
  * its types beside it (`flags.d.cts`), as `folderJobInfo.cjs` is.
  */
 
-/** The longest a flag may live, from `added` to `expires`. */
-const MAX_FLAG_DAYS = 90;
+/** The longest a flag may live, from `added` to `expires` (unless `longLived: true`). */
+const MAX_FLAG_DAYS = 7;
 /** How soon before `expires` the console shows a flag as due. */
-const FLAG_DUE_DAYS = 14;
+const FLAG_DUE_DAYS = 2;
+/** Date the 7-day cap took effect; older flags were grandfathered to expire 2026-12-24. */
+const SEVEN_DAY_RULE_START = "2026-12-17";
 
 const FLAG_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * The flags. Add one as
+ * The flags. New flags ship on for everyone by default (`defaultOn: true`)
+ * with `expires` at most 7 days after `added`:
  *
  *   "tex.conversation-threads": {
  *     label: "Conversation threads",
  *     description: "Tex sorts texts into threads before it answers.",
- *     added: "2026-11-08",
- *     expires: "2026-12-08",
+ *     added: "2026-12-17",
+ *     expires: "2026-12-24",
+ *     defaultOn: true,
  *   },
  */
 const FLAGS = Object.freeze({
@@ -58,72 +63,88 @@ const FLAGS = Object.freeze({
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
     added: "2026-11-08",
-    expires: "2027-02-06",
+    expires: "2026-12-24",
   },
   "notes.app-visibility-in-objects": {
     label: "App visibility in objects",
     description: "The app changes a note's visibility through the gateway in the workspace object, not through Convex.",
     added: "2026-11-29",
-    expires: "2027-02-26",
+    expires: "2026-12-24",
+    defaultOn: true,
     staff: true,
   },
   "shares.shared-with-me-in-objects": {
     label: "Shared with me from objects",
     description: "The app's Shared with me list follows the person's own object instead of holding a live Convex query.",
     added: "2026-11-29",
-    expires: "2027-02-26",
+    expires: "2026-12-24",
+    defaultOn: true,
     staff: true,
   },
   "files.share-cards-in-objects": {
     label: "Share cards and access lists from objects",
     description: "A share link finds its note, and the share dialog reads who has access, from the workspace object instead of Convex's tree copy.",
     added: "2026-11-29",
-    expires: "2027-02-26",
+    expires: "2026-12-24",
+    defaultOn: true,
     staff: true,
   },
   "shares.granted-in-objects": {
     label: "Granted notes judged in objects",
     description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
     added: "2026-11-29",
-    expires: "2027-02-26",
+    expires: "2026-12-24",
+    defaultOn: true,
     staff: true,
   },
   "shares.tokens-in-objects": {
     label: "Share links copied into objects",
     description: "Making or revoking a share sends its workspace's live shares, with only a hash of each link, to the workspace object. Nothing reads them yet.",
     added: "2026-12-10",
-    expires: "2027-03-09",
+    expires: "2026-12-24",
+    defaultOn: true,
     staff: true,
   },
   "files.tree-copy-stopped": {
     label: "Tree copy stopped",
     description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
     added: "2026-12-09",
-    expires: "2027-03-08",
+    expires: "2026-12-24",
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
     added: "2026-12-09",
-    expires: "2027-03-08",
+    expires: "2026-12-24",
+    defaultOn: true,
   },
   "tex.mail-arrived": {
     label: "Tex hears about new mail at once",
     description: "When new mail lands in a person's own mailbox and they text Tex, Context sends Tex one typed signal per message (ids, arrival time, read, sent by them, who started the thread, their last reply to the sender; never a body, subject or address), so Tex's look-ahead can text them about an important unread mail within minutes.",
     added: "2026-12-09",
-    expires: "2027-03-08",
+    expires: "2026-12-24",
+    defaultOn: true,
   },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
     added: "2026-12-06",
-    expires: "2027-01-05",
+    expires: "2026-12-24",
+    defaultOn: true,
   },
   "onboarding.text-tex": {
     label: "Text Tex after web sign-up",
     description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",
     added: "2026-12-09",
-    expires: "2027-02-07",
+    expires: "2026-12-24",
+    defaultOn: true,
+  },
+  "urls.clean-urls": {
+    label: "Clean URLs",
+    description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
+    added: "2026-12-16",
+    expires: "2026-12-24",
+    defaultOn: true,
   },
 });
 
@@ -164,15 +185,18 @@ function flagProblems(flags, today) {
     }
     if (typeof flag.label !== "string" || flag.label.trim() === "") problems.push(`${id}: needs a label.`);
     if (typeof flag.description !== "string" || flag.description.trim() === "") problems.push(`${id}: needs a description.`);
+    if (flag.defaultOn !== undefined && typeof flag.defaultOn !== "boolean") problems.push(`${id}: defaultOn is true or left out.`);
     if (flag.staff !== undefined && typeof flag.staff !== "boolean") problems.push(`${id}: staff is true or left out.`);
+    if (flag.longLived !== undefined && typeof flag.longLived !== "boolean") problems.push(`${id}: longLived is true or left out.`);
     const added = dayMs(flag.added);
     const expires = dayMs(flag.expires);
     if (Number.isNaN(added)) problems.push(`${id}: added must be a YYYY-MM-DD day.`);
     if (Number.isNaN(expires)) problems.push(`${id}: expires must be a YYYY-MM-DD day.`);
     if (Number.isNaN(added) || Number.isNaN(expires)) continue;
     if (expires <= added) problems.push(`${id}: expires must come after added.`);
-    if (expires - added > MAX_FLAG_DAYS * 86_400_000) problems.push(`${id}: expires is more than ${MAX_FLAG_DAYS} days after added.`);
-    if (daysLeft(flag, today) < 0) problems.push(`${id}: expired on ${flag.expires}. Launch it (delete the flag, keep the code) or remove the feature.`);
+    const maxDays = flag.added < SEVEN_DAY_RULE_START ? 90 : MAX_FLAG_DAYS;
+    if (!flag.longLived && expires - added > maxDays * 86_400_000) problems.push(`${id}: expires is more than ${maxDays} days after added.`);
+    if (!flag.longLived && daysLeft(flag, today) < 0) problems.push(`${id}: expired on ${flag.expires}. Launch it (delete the flag, keep the code) or remove the feature.`);
   }
   return problems;
 }

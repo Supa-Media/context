@@ -167,22 +167,6 @@ export function settingsErrorNote(error: string | null): string | null {
         ".context/plugins/enabled.json restores your choices.";
 }
 
-/** The meta line: what it is called, its version, and where it shows up. */
-export function contextMetaLine(plugin: ContextPlugin): string {
-  return [plugin.id, `v${plugin.version}`, plugin.surfaces.join(", ")].filter(Boolean).join(" · ");
-}
-
-/**
- * The tools a plugin is the reason for, or `null` for one that adds no tool.
- *
- * Drawings is the `null` case and is why this returns one rather than printing
- * an empty label: it changes how a file is *read*, and a row claiming "tools:"
- * with nothing after it would be the panel telling a small lie about it.
- */
-export function contextToolLine(plugin: ContextPlugin): string | null {
-  return plugin.tools.length === 0 ? null : `Tools: ${plugin.tools.join(", ")}`;
-}
-
 /** Nothing matched the box — said differently depending on why. */
 export function contextEmptyNote(query: string): string {
   return query.trim() === ""

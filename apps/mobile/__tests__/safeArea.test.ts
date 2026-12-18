@@ -439,6 +439,7 @@ const ROUTES: Record<string, Coverage> = {
   "(app)/console/shared.tsx": { kind: "framed" },
   "(app)/console/connections.tsx": { kind: "framed" },
   "(app)/console/[slug]/index.tsx": { kind: "framed" },
+  "(app)/console/[slug]/[...note].tsx": { kind: "framed" },
   /*
     A `<Redirect>` and nothing else since settings became an overlay — which
     is this census's own definition of a gate. It was left as `framed` for one

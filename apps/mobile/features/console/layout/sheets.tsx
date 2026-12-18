@@ -13,7 +13,7 @@ import { noteHref, settingsHref, type settingsFromQuery } from "../nav";
 import { AgentSetupOverlay } from "../../agentSetup/AgentSetupOverlay";
 import type { SetupAgent } from "../../agentSetup/guides";
 
-import { SettingsOverlay } from "../settings/SettingsOverlay";
+import { SettingsOverlay } from "../settings/SettingsOverlayEntry";
 import { selectedContext, type ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
 

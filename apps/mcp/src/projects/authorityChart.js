@@ -42,8 +42,8 @@ export async function saveRecord(client, decisionId, expectedVersion, record, ex
 // Only a workspace owner may publish which exact policy revision governs a
 // lifecycle gate. Editing Markdown alone cannot expand a bot's authority.
 // The owner's own connection publishes anything; one bound as their Executive assistant holding `admin` on the
-// published chart publishes only changes to the owner's own assistant links, never to its own position
-// (`assistantAdmin.js`; Dev2, 2026-12-16: "anything should be able to be done through the MCP").
+// published chart publishes the owner's own assistant links and seat changes, never anything about its own bots'
+// positions (`assistantAdmin.js`; Dev2, 2026-12-16: "anything should be able to be done through the MCP").
 export async function publishChart({ client, reader, session, store, args, principal, previous, files }) {
   ensure(session.role === "owner" && !principal.observer && args.expectedVersion === (previous?.version ?? 0));
   const { links, authorizedHumans, rules } = args.chart;
@@ -51,9 +51,15 @@ export async function publishChart({ client, reader, session, store, args, princ
   let acting = null;
   if (!principal.human) {
     ensure(previous && orgCoreOn(store?.env, session.workspaceSlug));
-    const { chart, authorityStale } = await grantsForFiles(previous, files);
-    ensure(!authorityStale);
-    acting = adminAssistantFor({ positions, links: chart.record.links, userId: session.actorUserId, bots: principal.actors, now: Date.now() });
+    // Who the assistant acts for is read off what the person last published. While the files match it, those are
+    // today's positions; once an organization file changed (a seat moved, so the chart reads `authorityStale`), the
+    // published seats, so the assistant can publish the person's seat change instead of being locked out by it.
+    // `assistantChartProblems` below still refuses any change to its own bots' positions.
+    const { authorityStale } = await grantsForFiles(previous, files);
+    const seats = authorityStale ? previous.record?.mailSeats : positions;
+    const published = previous.record?.links;
+    ensure(Array.isArray(seats) && Array.isArray(published));
+    acting = adminAssistantFor({ positions: seats, links: published, userId: session.actorUserId, bots: principal.actors, now: Date.now() });
     ensure(acting);
   }
   ensure(!issues.length && Array.isArray(args.chart.positions));

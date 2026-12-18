@@ -133,7 +133,7 @@ test('a release does not ask whether staging succeeded', async () => {
   await assert.rejects(requireStagingRelease(env, async () => ({ ok: false, status: 403 })), /HTTP 403/);
 });
 
-test('only staging can deploy automatically; production services share one manual entry point', () => {
+test('no deploy workflow runs automatically on a push; staging is manual-only and production services share one entry point', () => {
   const dir = new URL('../.github/workflows/', import.meta.url);
   const production = readFileSync(new URL('deploy-production.yml', dir), 'utf8');
   assert.deepEqual([...parseOnBlock(production).keys()], ['workflow_dispatch']);
@@ -142,7 +142,8 @@ test('only staging can deploy automatically; production services share one manua
     const text = readFileSync(new URL(name, dir), 'utf8');
     const triggers = parseOnBlock(text);
     if (name === 'deploy-staging.yml') {
-      assert.deepEqual(triggers.get('push'), { branches: ['main'] });
+      // Staging is kept but skipped on merges (Seyi, 2026-12-17): manual only.
+      assert.deepEqual([...triggers.keys()], ['workflow_dispatch']);
       continue;
     }
     if (name === 'deploy-preview.yml') {

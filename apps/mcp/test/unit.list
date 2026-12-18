@@ -11,6 +11,7 @@ test/conversationsView.test.mjs
 test/historyRead.test.mjs
 test/groupSetupReach.test.mjs
 test/pathAddressLinks.test.mjs
+test/cleanUrls.test.mjs
 test/appOriginMetadata.test.mjs
 test/chaosLive.test.mjs
 test/chaosReport.test.mjs
@@ -604,6 +605,7 @@ test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
 test/grepGlob.test.mjs
 test/grepInObject.test.mjs
+test/grepObjectFallback.test.mjs
 test/groupRuleARoom.test.mjs
 test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
@@ -654,6 +656,10 @@ test/botGroupMail.test.mjs
 test/orgGuide.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
+test/lifecycleOwners.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/objectIndexPlans.test.mjs
 test/areaMail.test.mjs
+test/restartRetry.test.mjs
+test/seatOnboarding.test.mjs
+test/openProject.test.mjs

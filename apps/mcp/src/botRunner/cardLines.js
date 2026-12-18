@@ -22,7 +22,7 @@ export function runLines(bot) {
   }
   if (bot.helper_limit !== undefined) {
     const limit = typeof bot.helper_limit === "number" ? botRunner.helperLimitOf(bot.helper_limit) : null;
-    if (bot.helper_limit !== null && limit === null) return { error: "invalid: bot.helper_limit must be a whole number from 1 to 12, or null to restore the default of 6." };
+    if (bot.helper_limit !== null && limit === null) return { error: `invalid: bot.helper_limit must be a whole number from 1 to ${botRunner.MAX_HELPER_LIMIT}, or null to restore the default of ${botRunner.DEFAULT_HELPER_LIMIT}.` };
     lines.push(["helper_limit", limit === null ? null : String(limit)]);
     words.push(`concurrent helper limit set to ${limit ?? botRunner.DEFAULT_HELPER_LIMIT}`);
   }

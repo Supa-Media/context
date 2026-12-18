@@ -504,13 +504,16 @@ export function workspaceRows(sql) {
      * Every live file row under `prefix` (`""`: the whole tree) whose path sorts after `after`, for a listing
      * (`manifest.js`). The range is on the path index; the caller judges and orders them.
      */
-    filesUnder(prefix = "", after = null) {
+    filesUnder(prefix = "", after = null, limit = null) {
       const from = typeof after === "string" && after > prefix ? after : prefix;
       const inclusive = from === prefix;
       // `prefix` ends in "/", so every path under it sorts before the same prefix ending in "0" (the byte after "/").
       const end = prefix === "" ? null : `${prefix.slice(0, -1)}0`;
-      const query = `SELECT * FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}`;
-      return all(end === null ? sql.exec(query, from) : sql.exec(query, from, end)).map(rowOut);
+      // With `limit`: one page in path order, so a caller can read a big tree a page at a time (`grepHere.js`).
+      const page = Number.isInteger(limit) && limit > 0 ? limit : null;
+      const query = `SELECT * FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
+      const binds = [from, ...(end === null ? [] : [end]), ...(page === null ? [] : [page])];
+      return all(sql.exec(query, ...binds)).map(rowOut);
     },
     /** The live folders doing a job (`role`), oldest path first. */
     foldersByRole(role) {

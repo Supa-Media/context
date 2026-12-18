@@ -7,6 +7,9 @@ import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { helperAgentsOf, promptOf, runCommand } from "../src/scripts.js";
 
+// `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
+process.env.WORK_HELPERS_HOLD_MS = "0";
+
 function setup(t, items, projects = []) {
   const blocks = [];
   const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
@@ -238,8 +241,9 @@ test("the final check retries a changed page once without redoing a claimed task
   assert.equal(reads, 3);
   assert.equal(existsSync(join(dir, "continue")), false);
   reads = 0;
-  assert.equal(await work(dir, async () => { reads++; throw Error("failure"); }, ["end"]), "pending");
-  assert.equal(reads, 4);
+  // Four quick tries, then the five waits for a deploy's restart (`RESTART_RETRY_DELAYS_MS`), then it gives up.
+  assert.equal(await work(dir, async () => { reads++; throw Error("failure"); }, ["end"], { sleep: async () => {} }), "pending");
+  assert.equal(reads, 9);
   assert.ok(existsSync(join(dir, "continue")));
   assert.equal(readFileSync(join(dir, "inbox-stage"), "utf8"), "end");
 });
@@ -346,8 +350,8 @@ test("seven assignments can share one of six helper groups until its last claim 
   assert.equal(new Set((await invoke("claimed")).map((row) => row.group)).size, 6);
 });
 
-test("helper limit accepts 1 through 12 and falls back to six for invalid values", async (t) => {
-  for (const [value, limit] of [["1", 1], ["4", 4], ["12", 12], ["13", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
+test("helper limit accepts 1 through 6 and falls back to six for invalid values", async (t) => {
+  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 6], ["12", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
     await t.test(value, async (t) => {
       setHelperLimit(t, value);
       const { invoke } = setup(t, Array.from({ length: 15 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
@@ -403,7 +407,7 @@ test("a verified result still owed in the inbox gets one delivery review per ver
 
 test("all managed adapters share dispatch policy and configured capacity", async () => {
   const { harnesses } = await import("../src/harnesses.js");
-  for (const helperLimit of [1, 4, 6, 12]) {
+  for (const helperLimit of [1, 4, 6]) {
     const args = { unified: true, bot: "worker", botName: "Worker", cardPath: "card.md", helperLimit };
     for (const adapter of Object.values(harnesses)) {
       const prompt = adapter.prompt(args);
@@ -433,6 +437,23 @@ test("dispatch reserves a wave atomically and holds each slot until its helper e
   await invoke("verified", b, "test report passed");
   await invoke("dispatch", d);
   assert.deepEqual((await invoke("helpers")).map(h => h.group), [2,3]);
+});
+
+test("work helpers holds its answer while every group runs, and answers as soon as one reports", async t => {
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i })));
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map(row => row.claim);
+  await invoke("dispatch", a, "+", b);
+  process.env.WORK_HELPERS_HOLD_MS = "1500";
+  t.after(() => { process.env.WORK_HELPERS_HOLD_MS = "0"; });
+  let started = Date.now();
+  assert.deepEqual((await invoke("helpers")).map(h => h.status), ["running", "running"]);
+  assert.ok(Date.now() - started >= 1400, "an all-running answer waited for the hold");
+  process.env.WORK_HELPERS_HOLD_MS = "60000";
+  setTimeout(() => writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" })), 300);
+  started = Date.now();
+  assert.deepEqual((await invoke("helpers")).map(h => h.status), ["done", "running"]);
+  assert.ok(Date.now() - started < 5000, "a result ends the hold");
 });
 
 test("a blocker is kept on the ask in Context, so the next run skips it until it lapses or new mail arrives", async t => {
@@ -490,4 +511,97 @@ test("an overdue lifecycle step comes before p0 mail, and any step before mail",
   ]);
   await invoke("start");
   assert.deepEqual((await invoke("list")).map((row) => row.note), ["late.md", "qa.md", "m.md"]);
+});
+
+test("a blocker is kept on the task's newer version when its helper changed the ask after the claim", async t => {
+  // Dev2, 2026-12-17: helpers reply in the thread or edit the row before the orchestrator records the blocker, so the
+  // claimed version is stale by then and the blocker was "not saved in Context"; the same rows came back every run.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const kept = [];
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) {
+      const [task] = JSON.parse((await workList("worker", { items: [item], cursor: 5 }, {})).content[0].text).tasks;
+      if (task.id !== block.id || task.version !== block.version) {
+        return Response.json({ result: { isError: true, content: [{ type: "text", text: "Stale" }] } });
+      }
+      kept.push(block);
+      Object.assign(item, { state: "blocked", blocker: { owner: block.on, doneWhen: null, due: block.until } });
+      return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, { blocked: true }) });
+    }
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.at = 2; // the helper's own reply moved the ask to a newer version
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].id, claim.split(":")[0]);
+  assert.notEqual(kept[0].version, claim.split(":")[1]);
+});
+
+test("a blocker that can't be saved says why, in the gateway's own short words", async t => {
+  // Tex Worker, 2026-12-18: three blocks on pair mail never saved, with no reason in the transcript, and the bot parked.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) return Response.json({ result: { isError: true, content: [{ type: "text", text: "Work list unavailable. The blocker wasn't saved; try again. <x>" }] } });
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.at = 2;
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  const answer = await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref");
+  assert.match(answer, /^blocked \(not saved in Context: .*Work list unavailable.*; then .*Work list unavailable.*; the next run will see it again\)$/);
+  assert.doesNotMatch(answer, /[<>]/);
+});
+
+test("a blocker goes on the same ask when the helper's reply moved it to a new task id", async t => {
+  // Tex Worker, 2026-12-18: the claimed task left the list after the helper's reply, and the same note and thread came
+  // back as a new actionable row every run, so the bot parked after three continuations.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const kept = [];
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) {
+      const [task] = JSON.parse((await workList("worker", { items: [item], cursor: 5 }, {})).content[0].text).tasks;
+      if (task.id !== block.id || task.version !== block.version) {
+        return Response.json({ result: { isError: true, content: [{ type: "text", text: "Stale: that task isn't in your work list at that version." }] } });
+      }
+      kept.push(block);
+      return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, { blocked: true }) });
+    }
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.workKey = ["m", "t_x", "reply"]; // a new row for the same note and thread
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(kept.length, 1);
+  assert.notEqual(kept[0].id, claim.split(":")[0]);
+  // A row on another thread of the same note is never taken for it.
+  await invoke("start");
+  const [{ claim: second }] = await invoke("list");
+  await invoke("claim", second);
+  Object.assign(item, { thread: "t_other", workKey: ["m", "t_other"] });
+  assert.match(await invoke("blocked", second, "Owner", "Wait for approval", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
+  assert.equal(kept.length, 1);
 });

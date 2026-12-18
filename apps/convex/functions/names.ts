@@ -126,7 +126,11 @@ export const resolveMyName = query({
     const userId = (await requireAuthId(ctx)) as Id<"users">;
 
     const validation = validateName(args.name);
-    if (!validation.ok) return null;
+    // A name reserved after it was claimed (Clean URLs' names, SUPA-233) still
+    // resolves for the members of the workspace that holds it: reserving stops
+    // new claims, it never takes a workspace away from the people in it. A
+    // reserved name nobody claimed has no row and stays null below.
+    if (!validation.ok && validation.reason !== "reserved") return null;
 
     const claim = await ctx.db
       .query("names")

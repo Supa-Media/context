@@ -13,6 +13,8 @@
  *   node scripts/tex-preview-ref.mjs --self-test
  */
 
+import { pathToFileURL } from "node:url";
+
 /** A branch name git and GitHub both take, and nothing a shell or a flag could read otherwise. */
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\/$)(?!.*\.lock$)[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 const LINE = /^\s*Tex ref:\s*`?([^`\s]+)`?\s*$/im;
@@ -43,8 +45,9 @@ function selfTest() {
   console.log(`tex-preview-ref self-test: ${cases.length} ok`);
 }
 
-if (process.argv[2] === "--self-test") selfTest();
-else if (process.argv[2]) {
+const invoked = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
+if (invoked && process.argv[2] === "--self-test") selfTest();
+else if (invoked && process.argv[2]) {
   const pr = process.argv[2];
   if (!/^[1-9][0-9]{0,6}$/.test(pr)) throw new Error(`${pr} is not a pull request number`);
   const token = process.env.GITHUB_TOKEN;

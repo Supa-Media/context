@@ -47,10 +47,13 @@ function rowOf(columns, source) {
  * only while the sheet's cell is empty: a bug's `answered` arrives after the
  * row, and a date the team typed is never put back.
  *
+ * `trimToCap` lets a sheet of timings that would pass the row or size cap drop its oldest rows to fit, instead of being
+ * held back whole (calls.csv, 2026-12-16: a week of calls passed 50,000 rows and the sheet froze).
+ *
  * → `{ ok: true, text, added, changed, dropped, rows }`, or
  *   `{ ok: false, refused }` with a plain sentence naming `path`.
  */
-export function mergeSynced({ path, sheet, columns, incoming, key, dateColumn, now = Date.now(), keepDays = KEEP_DAYS, handColumns = [], addedColumns = [], fillColumns = [] }) {
+export function mergeSynced({ path, sheet, columns, incoming, key, dateColumn, now = Date.now(), keepDays = KEEP_DAYS, handColumns = [], addedColumns = [], fillColumns = [], trimToCap = false }) {
   if (!Array.isArray(columns) || !columns.length) return { ok: false, refused: `${path} has no columns to write` };
   for (const column of columns) {
     if (!column || typeof column.name !== "string" || column.name.trim() === "" || RESERVED.has(column.name.trim().toLowerCase())) {
@@ -121,8 +124,18 @@ export function mergeSynced({ path, sheet, columns, incoming, key, dateColumn, n
     return ta - tb;
   });
 
+  let trimmed = 0;
+  if (trimToCap) {
+    if (rows.length > MAX_SHEET_ROWS) { trimmed = rows.length - MAX_SHEET_ROWS; rows.splice(0, trimmed); }
+    const size = () => new TextEncoder().encode(serializeSheet({ columns: kept, rows })).byteLength;
+    while (rows.length > 0 && size() > MAX_SHEET_BYTES) {
+      const drop = Math.max(1, Math.ceil(rows.length / 10));
+      rows.splice(0, drop);
+      trimmed += drop;
+    }
+  }
   if (rows.length > MAX_SHEET_ROWS) return { ok: false, refused: `${path} would pass ${MAX_SHEET_ROWS.toLocaleString("en-US")} rows, so nothing was written` };
   const text = serializeSheet({ columns: kept, rows });
   if (new TextEncoder().encode(text).byteLength > MAX_SHEET_BYTES) return { ok: false, refused: `${path} would pass 5 MB, so nothing was written` };
-  return { ok: true, text, added, changed, dropped, rows: rows.length };
+  return { ok: true, text, added, changed, dropped: dropped + trimmed, rows: rows.length };
 }

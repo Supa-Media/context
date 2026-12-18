@@ -16,11 +16,29 @@ export const SIZES = Object.freeze(["small", "medium", "large"]);
  * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
  */
 export const LAST_DISPATCH_MS = 100 * 60_000;
+/**
+ * How long `work helpers` holds its answer while every group is still running. Orchestrators polled it about 15 times
+ * in 3 minutes, decided the 2-hour limit was near, and exited, which stopped every helper (Workhorse, Dec 17, 2026:
+ * all helpers "failed" in every run from about 01:30 UTC). A held answer makes each poll mean real time.
+ */
+export const HELPERS_HOLD_MS = 45_000;
+/**
+ * A deploy restarts the gateway's workspace objects, and for a few seconds the inbox read fails (SUPA-242, piece 4:
+ * runs ended as exit 75, "inbox unavailable", when a restart landed at their start or end). The first and last reads
+ * wait these delays, about 23 seconds in all, on a failure a restart causes, before giving up. Never a timeout (each
+ * read already waits up to 90 seconds) and never a denial: those still fail at once. RESTART_RETRY=0 turns it off.
+ */
+export const RESTART_RETRY_DELAYS_MS = Object.freeze([1_000, 2_000, 4_000, 8_000, 8_000]);
+const RESTART_CODES = new Set(["network", "unavailable", "http-500", "http-502", "http-503", "http-504"]);
+/** Whether a failed start or end read waits out a restart: on unless the runner sets RESTART_RETRY to 0. */
+export function restartRetryOn(value = process.env.RESTART_RETRY) {
+  return value !== "0";
+}
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
   const value = process.env.INBOX_HELPER_LIMIT;
-  return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
+  return /^[1-6]$/.test(value ?? "") ? Number(value) : 6;
 }
 
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
@@ -94,7 +112,8 @@ export async function orient(url, bot, fields, request = fetch, deadline = Infin
   });
   if (!response.ok) throw Object.assign(Error("Check-in failed"), { status: response.status });
   const { result } = await response.json();
-  if (result?.isError || !result?.content?.[0]?.text) throw Error("Check-in unavailable");
+  // The gateway's refusal stays on the error as `detail` (its first line only), for a short reason in the transcript.
+  if (result?.isError || !result?.content?.[0]?.text) throw Object.assign(Error("Check-in unavailable"), { detail: String(result?.content?.[0]?.text ?? "").split("\n")[0] });
   return JSON.parse(result.content[0].text.split("\n")[0]);
 }
 
@@ -159,7 +178,7 @@ export function dispatchedGroups(dir) {
   return groups;
 }
 
-export async function work(dir, call, [action, id, ...words]) {
+export async function work(dir, call, [action, id, ...words], { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
   const overview = action === "overview" || (action === "refresh" && id === "--overview" && !words.length);
   let limit;
   if (!overview && ["list", "refresh"].includes(action) && id !== undefined) {
@@ -207,6 +226,9 @@ export async function work(dir, call, [action, id, ...words]) {
     // Keep the whole final read (including pagination and retries) inside the
     // shutdown grace period. Never replay the model, a write or a claim.
     const tries = action === "end" ? 4 : action === "refresh" || process.env.SLOW_INBOX_READ ? 2 : 1;
+    // Only the reads whose failure ends the run as exit 75 wait out a restart; an in-run refresh reports at once.
+    const restartRetry = (action === "start" || action === "end") && restartRetryOn();
+    let restarts = 0;
     for (let attempt = 1; ; attempt++) {
       try {
         state.view = await refresh(call, attempt === 1 ? state.view : {});
@@ -215,7 +237,11 @@ export async function work(dir, call, [action, id, ...words]) {
         const code = inboxCode(error);
         const transient = ["timeout","changed","network","unavailable","http-429","http-502","http-503","http-504"].includes(code);
         if (attempt < tries && transient) {
-          await new Promise(resolve => setTimeout(resolve, 100 * 2 ** (attempt - 1)));
+          await sleep(100 * 2 ** (attempt - 1));
+          continue;
+        }
+        if (restartRetry && RESTART_CODES.has(code) && restarts < RESTART_RETRY_DELAYS_MS.length) {
+          await sleep(RESTART_RETRY_DELAYS_MS[restarts++]);
           continue;
         }
         if (action !== "end") throw error;
@@ -293,6 +319,12 @@ export async function work(dir, call, [action, id, ...words]) {
       if (!groups.has(job.group)) groups.set(job.group, []);
       groups.get(job.group).push(claim);
     }
+    // Hold the answer while every group is still running and no new mail has come, so polling can't race the clock.
+    const signal = () => existsSync(inbox) && readdirSync(inbox).some((name) => name.endsWith(".json"));
+    const until = Date.now() + (/^\d+$/.test(process.env.WORK_HELPERS_HOLD_MS ?? "") ? Number(process.env.WORK_HELPERS_HOLD_MS) : HELPERS_HOLD_MS);
+    while (groups.size > 0 && Date.now() < until && !signal() && [...groups.keys()].every((group) => !existsSync(resultFile(group)))) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
     return Array.from(groups, ([group, keys]) => ({
       group, keys, ...(existsSync(resultFile(group)) ? read(resultFile(group)) : { status: "running" }),
     }));
@@ -355,6 +387,7 @@ export async function work(dir, call, [action, id, ...words]) {
     }
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
+    const route = state.jobs[id]?.route;
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     let saved = "";
     if (action === "blocked") {
@@ -368,11 +401,36 @@ export async function work(dir, call, [action, id, ...words]) {
       // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
+      const on = words[0].trim().slice(0, 80);
+      const keep = async (at, task = taskId) => {
+        const answer = await call({ block: { id: task, version: at, on, until } });
+        return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
+      };
+      // Why a save failed, in the gateway's own words cut to a short plain phrase, so the transcript says which step
+      // refused (Tex Worker, 2026-12-18: three blocks on pair mail never saved and the bot parked after 3 retries).
+      const why = (error) => String(error?.detail || error?.message || error || "").replace(/[^A-Za-z0-9 .,:'-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "no answer";
+      let first = "";
       try {
-        const answer = await call({ block: { id: taskId, version, on: words[0].trim().slice(0, 80), until } });
-        saved = answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
-      } catch {
-        saved = " (not saved in Context; the next run will see it again)";
+        saved = await keep(version);
+      } catch (error) {
+        first = why(error);
+        // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
+        // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
+        // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
+        // coming back as actionable on every run).
+        try {
+          const { tasks } = await refresh(call);
+          // A reply the helper sent can move the ask to another kind of row (mail it answered is listed as sent), so
+          // its task id changes too: the same note and thread, still open, is the same ask (Tex Worker, 2026-12-18:
+          // "Stale: that task isn't in your work list at that version", then gone from the list).
+          const same = (task) => route?.note && task.note === route.note && (task.thread ?? null) === (route.thread ?? null) &&
+            ["actionable", "review"].includes(task.disposition);
+          const latest = tasks.find((task) => task.id === taskId) ?? tasks.find(same);
+          if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
+          saved = await keep(latest.version, latest.id);
+        } catch (error) {
+          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
+        }
       }
     }
     save();
