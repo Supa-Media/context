@@ -43,7 +43,8 @@ export function useCleanPathIndex(listings: Listings, linkPaths: readonly string
 export function isCleanUrlsEnvOn(): boolean {
   // A literal `process.env.EXPO_PUBLIC_CLEAN_URLS`: Expo inlines only that exact form at
   // build time, so the optional-chained form stayed a runtime lookup and the preview's flag never read on.
-  return typeof process !== "undefined" && process.env.EXPO_PUBLIC_CLEAN_URLS === "on";
+  // No `typeof process` guard: a browser has no `process` global, so the guard read false on web.
+  return process.env.EXPO_PUBLIC_CLEAN_URLS === "on";
 }
 
 /**

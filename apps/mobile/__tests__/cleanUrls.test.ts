@@ -165,5 +165,7 @@ describe("Clean URLs build-time env flag", () => {
     const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "../features/urls/cleanUrls.ts"), "utf8") as string;
     expect(source).toContain("process.env.EXPO_PUBLIC_CLEAN_URLS");
     expect(source).not.toMatch(/process\.env\?\./);
+    // A browser has no `process` global, so a `typeof process` guard reads false on web.
+    expect(source).not.toMatch(/typeof process/);
   });
 });
