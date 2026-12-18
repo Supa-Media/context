@@ -119,6 +119,9 @@ jobs:
           # already enumerates the same packages for the same reason.
           paths: |
             scripts/check-worker-fetch-options.mjs
+            scripts/workspace-store-worker.mjs
+            scripts/workspace-store-worker.test.mjs
+            infra/workspace-store/**
             .github/workflows/mcp.yml
             packages/shared/**
             packages/bench/**
@@ -165,6 +168,12 @@ jobs:
       - name: Test collaboration storage and recovery
         if: steps.scope.outputs.affected == 'true'
         run: pnpm --filter @context/collaboration test
+
+      # The workspace objects' own Worker (SUPA-242 piece 5): its config is read from the gateway's with the
+      # gateway's wrangler, installed above, so it is tested here.
+      - name: Test the workspace objects' Worker config and deploy
+        if: steps.scope.outputs.affected == 'true'
+        run: node --test scripts/workspace-store-worker.test.mjs
 
   # The unit files in three slices (2026-11-29; six from 2026-11-17, three
   # since 2026-11-02). Six slices spent about 75 to 117 seconds each in
