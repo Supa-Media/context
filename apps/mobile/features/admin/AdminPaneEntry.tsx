@@ -16,9 +16,11 @@ import { lazyView } from "../app/lazyView";
 export const StaffConsole: ComponentType<object> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? lazyView(() => import("./console/StaffConsole").then((m) => m.StaffConsole))
-    : require("./console/StaffConsole").StaffConsole;
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("./console/StaffConsole").StaffConsole;
 
 export const AdminPane: ComponentType<AdminPaneProps> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? lazyView(() => import("./AdminPane").then((m) => m.AdminPane))
-    : require("./AdminPane").AdminPane;
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("./AdminPane").AdminPane;
