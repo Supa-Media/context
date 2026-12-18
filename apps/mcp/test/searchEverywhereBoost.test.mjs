@@ -53,10 +53,10 @@ test("a boost never removes or adds a hit, and an empty or absent boost changes 
 });
 
 test("a first-person query is one that says my, mine, me, myself or I, as a whole word", () => {
-  for (const query of ["what are my 2027 goals", "My notes on The Lean Startup", "what did I write about Buy Back Your Time", "I'm looking for the rider", "notes I’ve kept", "remind me", "is this mine", "myself"]) {
+  for (const query of ["what are my goals for next year", "My notes on the book", "what did I write about pricing", "I'm looking for the rider", "notes I’ve kept", "remind me", "is this mine", "myself"]) {
     assert.equal(firstPersonQuery(query), true, query);
   }
-  for (const query of ["Public Worship handbook leading here", "Tex decisions", "myth of the team", "Miami trip", "item list", "", undefined, null, 5]) {
+  for (const query of ["team handbook for leaders", "product decisions", "myth of the team", "Miami trip", "item list", "", undefined, null, 5]) {
     assert.equal(firstPersonQuery(query), false, String(query));
   }
 });
