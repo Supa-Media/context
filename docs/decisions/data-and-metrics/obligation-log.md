@@ -16,7 +16,8 @@ need their work split up." Brief: SUPA-255, approved by two engineering-org seat
   step moved on, or they approved) fulfils it; a step whose holder changed is reassigned. A project's `assignee:`
   passed on fulfils the old holder's and opens the new one's.
 - **Flags are hints.** `stalled`, `silent`, `overloaded`, `split`; nothing is reassigned automatically, and there is
-  no combined score (Seyi, 2026-12-01).
+  no combined score (Seyi, 2026-12-01). `overloaded` by time also needs a median over an hour: on the PR #1021
+  preview a holder handed on after 4 seconds read as overloaded beside one handed on after 1.
 - **Privacy.** Ids, names, paths, kinds and times only, never a message's words; a read counts only notes the reader
   may open.
 - **Rollback.** `CONTEXT_OBLIGATION_LOG = "off"` stops every write and read; on for everyone otherwise.

@@ -78,7 +78,7 @@ export function spanWords(ms: number | null): string {
 export const FLAG_WORDS: Record<ObligationFlag, string> = {
   stalled: "Stalled: something has been open over a day",
   silent: "Silent: open work, nothing fulfilled (check its environment)",
-  overloaded: "Overloaded: backlog or time to fulfil over twice the bots' median",
+  overloaded: "Overloaded: backlog over twice the bots' median, or time to fulfil over an hour and twice theirs",
   split: "Split: overloaded all week while still fulfilling (split its work)",
 };
 

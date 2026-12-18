@@ -35,7 +35,7 @@ export async function obligationsAnswer(objectBots) {
   return [
     "# Obligations per bot",
     "",
-    "Opened, fulfilled (answered by whoever owed it), cleared (closed, resolved or withdrawn), reassigned, stale (dropped unanswered), still open, the oldest open one's age, and median and p95 time to fulfil. Flags: stalled (one open over 24h), silent (open work, nothing fulfilled), overloaded (backlog or median time over twice the bots' median), split (overloaded 7 days running while still fulfilling). Hints, never reassignments. Only notes you may open are counted.",
+    "Opened, fulfilled (answered by whoever owed it), cleared (closed, resolved or withdrawn), reassigned, stale (dropped unanswered), still open, the oldest open one's age, and median and p95 time to fulfil. Flags: stalled (one open over 24h), silent (open work, nothing fulfilled), overloaded (backlog over twice the bots' median, or median time over an hour and over twice theirs), split (overloaded 7 days running while still fulfilling). Hints, never reassignments. Only notes you may open are counted.",
     "",
     ...part("Last 24 hours", day),
     "",

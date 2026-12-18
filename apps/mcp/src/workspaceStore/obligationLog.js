@@ -53,6 +53,8 @@ export const LOG_WINDOWS = Object.freeze({ "24h": 24 * 60 * 60 * 1000, "7d": 7 *
 export const MAX_SUMMARY_ROWS = 20000;
 /** An open obligation older than this is `stalled`. */
 export const STALLED_MS = 24 * 60 * 60 * 1000;
+/** A median time to fulfil must also be over this to read as `overloaded`: seconds against seconds is not overload. */
+export const OVERLOADED_MIN_MS = 60 * 60 * 1000;
 /** Days in a row a bot must read as overloaded, while still fulfilling, to be flagged `split`. */
 export const SPLIT_DAYS = 7;
 
@@ -239,7 +241,7 @@ export function obligationLog(sql, { now = Date.now } = {}) {
         const flags = [];
         if (each.oldest_open_ms !== null && each.oldest_open_ms > STALLED_MS) flags.push("stalled");
         if (each.fulfilled === 0 && each.open_backlog > 0) flags.push("silent");
-        const overloaded = (bots.length > 1 && each.open_backlog > 2 * backlogBase) || (timeBase !== null && timeBase > 0 && each.median_ms !== null && each.median_ms > 2 * timeBase);
+        const overloaded = (bots.length > 1 && each.open_backlog > 2 * backlogBase) || (timeBase !== null && timeBase > 0 && each.median_ms !== null && each.median_ms > OVERLOADED_MIN_MS && each.median_ms > 2 * timeBase);
         if (overloaded) flags.push("overloaded");
         if (overloaded && splitters.has(each.bot) && each.fulfilled > 0) flags.push("split");
         each.flags = flags;

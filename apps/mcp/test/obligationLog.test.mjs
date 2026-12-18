@@ -210,6 +210,24 @@ test("summary: only notes the reader may open are counted, and the stall flags",
   assert.deepEqual(serveObligationLog(store, { window: "30d" }, { sees: () => true }), { served: true, error: "bad_window" });
 });
 
+test("overloaded by time needs a median over an hour, so seconds never read as overload", { skip }, () => {
+  const w = world();
+  const { log } = w;
+  const done = (id, bot, took) => {
+    log.opened({ id, kind: "mail", bot, noteId: id, path: "areas/ops/mail.md", at: NOW - 5 * HOUR });
+    log.fulfilled({ id, at: NOW - 5 * HOUR + took });
+  };
+  // The PR #1021 preview: a holder handed on after 4 seconds read as overloaded beside one handed on after 1.
+  done("q-1", "quick-bot", 1000);
+  done("s-1", "steady-bot", 4000);
+  done("m-1", "mid-bot", 40 * 60 * 1000);
+  done("l-1", "slow-bot", 3 * HOUR);
+  const by = new Map(log.summary({ window: "24h", at: NOW }).bots.map((each) => [each.bot, each.flags]));
+  assert.deepEqual(by.get("steady-bot"), [], "4 seconds is not overload");
+  assert.deepEqual(by.get("mid-bot"), [], "under an hour is not overload");
+  assert.deepEqual(by.get("slow-bot"), ["overloaded"], "3 hours against a 20-minute median is");
+});
+
 test("the rollback flag: CONTEXT_OBLIGATION_LOG off writes nothing and serves nothing", { skip }, () => {
   assert.equal(obligationLogOn({}), true, "on for everyone by default");
   assert.equal(obligationLogOn({ CONTEXT_OBLIGATION_LOG: "on" }), true);
