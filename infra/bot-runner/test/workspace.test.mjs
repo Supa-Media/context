@@ -387,3 +387,14 @@ test("all project launchers can find tools installed by setup in the bot home", 
     assert.equal(result.trim(), "ready");
   }
 });
+
+import { boxFor } from "../src/container.js";
+test("boxFor: off is always standard-1; on picks the smallest box that holds the limit", () => {
+  for (const flag of [undefined, "0", "", "true"]) assert.equal(boxFor(22, flag), "standard-1");
+  assert.equal(boxFor(6, "1"), "standard-1");
+  assert.equal(boxFor(7, "1"), "standard-2");
+  assert.equal(boxFor(14, "1"), "standard-3");
+  assert.equal(boxFor(15, "1"), "standard-4");
+  assert.equal(boxFor(99, "1"), "standard-4");
+  assert.equal(boxFor(NaN, "1"), "standard-1");
+});
