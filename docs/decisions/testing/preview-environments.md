@@ -73,13 +73,18 @@ committed file or public log contains it.
 
 A preview is a separate world, not a view onto staging or production.
 
-- **Its own Convex deployment and its own Durable Object namespaces, both
-  empty when created.** Nothing is copied from production or staging, and the
-  preview never reads or writes their data, not even read-only.
-- **Bindings to staging only where a binding has no data of its own.** The
-  site-screenshot and transcription Workers are bound to their
-  staging Workers, because they hold no customer state. Everything else is the
-  preview's own.
+- **A private data boundary per PR.** Convex and environment-dependent objects
+  keep dedicated deployments. On a verified code match, the preview-only
+  Worker can share namespaces for the emulator and four gateway classes.
+  Its trusted service binding selects the PR. Each tenant has independent
+  storage and a registry for revocation and cleanup. Changed object code,
+  schema, build inputs or uncertain dependencies use dedicated namespaces.
+  See [the routing and rollback rules](../../preview-sandbox.md#durable-object-namespace-routing).
+- **No direct staging service or object bindings.** Context strips the legacy
+  screenshot service before deployment and refuses other cross-environment
+  service declarations. The companion Tex change must ship separately.
+  Any future read-only staging interface must enforce its limits outside
+  branch code. Credentials and integrations require separate verification.
 - **No Vectorize, D1 or R2 binding in the preview's
   config.** The Convex side creates those resources itself at run time, and it
   prefixes every one of them with `pr<N>-` (`previewResourcePrefix()` in

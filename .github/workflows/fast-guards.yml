@@ -39,6 +39,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       # These guards use only Node built-ins and need no package install.
       # Pin the runtime: the public policy check reads its canonical TypeScript
@@ -293,6 +295,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.head_ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ -f "$RUNNER_TEMP/pr-body" ]; then TEX_PR_BODY="$(cat "$RUNNER_TEMP/pr-body")"; export TEX_PR_BODY; fi
           if [ -n "${BASE_SHA:-}" ]; then
@@ -302,6 +305,13 @@ jobs:
           node scripts/pr-follows.mjs
           node scripts/pr-project.mjs --self-test
           node scripts/pr-project.mjs
+          # A PR event can still name the base from when the PR opened.
+          # Compare the test merge with its actual first parent, only when
+          # its second parent is the exact PR head supplied by GitHub.
+          if [ -n "${PR_HEAD:-}" ]; then
+            test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
+            export BASE_SHA="$(git rev-parse HEAD^1)"
+          fi
           node scripts/pr-ui-guide.mjs --self-test
           node scripts/pr-ui-guide.mjs
 
@@ -342,6 +352,9 @@ jobs:
       # preview Worker secret comes from a production-only name (packages/sandbox/src/trust.mjs).
       - name: No workflow hands a key to branch code
         run: node packages/sandbox/src/trust.mjs && node --test packages/sandbox/src/trust.test.mjs packages/sandbox/src/build-artifact.test.mjs
+
+      - name: Preview namespace routing and isolation
+        run: node --test packages/sandbox/src/pool-*.test.mjs scripts/preview-do-route.test.mjs packages/sandbox/src/routing.test.mjs packages/sandbox/src/namespaces.test.mjs packages/sandbox/src/preview-isolation.test.mjs
 
       - name: Every benchmark folder checks, and the list of benchmarks is current
         run: node packages/bench/scripts/registry.mjs --check
