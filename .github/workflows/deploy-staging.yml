@@ -27,9 +27,10 @@ name: Deploy Staging
 #
 # After rotating a staging secret, run this workflow manually with `full`: a
 # component's secrets are synced only when that component deploys.
+# Manual only (Seyi, Dec 17 2026, @supa projects/flag-gated-prod-deploys):
+# merges skip staging and production follows green main CI. Staging stays
+# intact for when it is needed; run it by hand from main.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       full:
