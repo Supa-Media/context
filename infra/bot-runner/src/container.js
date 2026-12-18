@@ -3,7 +3,7 @@ export const BOT_USER = "1000:1000";
 export const HOME = "/home/bot";
 export const AGY_HOME = "/tmp/agy-private";
 export const PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-export const RUN_DIR = "/tmp/run";
+export const RUN_DIR = "/tmp/botrun";
 export const SYSTEM_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
 
 /** The image's name in `wrangler.jsonc` (`containers[].images`). */

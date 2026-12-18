@@ -110,7 +110,7 @@ if (
   const helper = process.argv[2] === "helper";
   const servers = {};
   if (!probe) {
-    const { url } = JSON.parse(readFileSync("/tmp/run/mcp.json", "utf8"))
+    const { url } = JSON.parse(readFileSync("/tmp/botrun/mcp.json", "utf8"))
       .mcpServers.context;
     servers.context = {
       serverUrl: url,
@@ -120,7 +120,7 @@ if (
   }
   const prompt = probe
     ? "Reply with only OK. Do not use tools."
-    : readFileSync(helper ? 0 : "/tmp/run/prompt.txt", "utf8");
+    : readFileSync(helper ? 0 : "/tmp/botrun/prompt.txt", "utf8");
   let verified = false;
   const status = await headless({
     home: process.env.HOME,

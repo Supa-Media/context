@@ -22,7 +22,7 @@ test("every supported harness registers a launcher, prompt and standalone reader
 test("poll reports only progress codes until the exit marker appears", t => {
   const dir = mkdtempSync(join(tmpdir(), "runner-stage-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const read = () => execFileSync("bash", ["-c", pollCommand(true)[2].replaceAll("/tmp/run", dir)], { encoding: "utf8" }).trim();
+  const read = () => execFileSync("bash", ["-c", pollCommand(true)[2].replaceAll("/tmp/botrun", dir)], { encoding: "utf8" }).trim();
   assert.equal(read(), "");
   writeFileSync(join(dir, "preparing"), "");
   assert.equal(read(), "preparing");
