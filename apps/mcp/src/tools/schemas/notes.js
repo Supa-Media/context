@@ -545,6 +545,28 @@ export function noteWriteToolDefinitions() {
             type: "string",
             description: "The exact existing line this fact supersedes; a leading '- ' is optional",
           },
+          scope: {
+            type: "string",
+            enum: ["person", "position"],
+            description:
+              'Where the memory belongs. Omit (or "person") for a fact about the person; "position" to save a lesson in your org position folder (organization/positions/<slug>/lessons/<slug>.md) and index its MEMORY.md in one call.',
+          },
+          position: {
+            type: "string",
+            description: 'With scope "position": position ID (pos-N) or slug when you hold several positions',
+          },
+          title: {
+            type: "string",
+            description: 'With scope "position": short title for the lesson note (also used for its filename slug)',
+          },
+          slug: {
+            type: "string",
+            description: 'With scope "position": optional filename slug under lessons/<slug>.md',
+          },
+          content: {
+            type: "string",
+            description: 'With scope "position": optional longer Markdown body to include in the lesson note',
+          },
         },
         required: ["fact", "kind"],
         additionalProperties: false,

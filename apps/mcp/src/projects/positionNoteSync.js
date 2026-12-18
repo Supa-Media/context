@@ -1,0 +1,95 @@
+/**
+ * Auto-sync the published org chart when an authorized owner (or admin assistant) saves a position note
+ * (`organization/positions/<slug>/about.md` or `organization/positions/<slug>.md`).
+ *
+ * Why: updating `actor:` / `holder:` on a position's `about.md` previously left the published chart stale until a
+ * separate manual chart republish, locking the newly seated holder out of `organization/positions/<slug>/` with
+ * FORBIDDEN. Re-running `publishChart` immediately on an owner's save keeps the published chart in sync without
+ * weakening any security invariant:
+ * - Only runs when `CONTEXT_ORG_CORE` is on and a published chart already exists (never auto-creates a first chart).
+ * - Non-owners and unauthorized bots are skipped cleanly; admin assistants still pass through `assistantChartProblems`
+ *   (cannot touch their own bots' seats, rules, or authorizedHumans).
+ * - Pure prose edits that do not change any seat binding do not bump the chart version.
+ * - Any validation error (e.g. mid-edit syntax issue) leaves the note save intact and skips the chart publish.
+ */
+import { boundBotsOf } from "../mail/boundBot.js";
+import { SCOPE_READ, SCOPE_WRITE } from "../session.js";
+import { objectReader } from "../store/objectLookup.js";
+import { publishChart, readRecord } from "./authorityChart.js";
+import { orgCoreOn } from "./orgCore.js";
+import { organizationFiles } from "./organizationFiles.js";
+import { isPositionNotePath } from "./positionPaths.js";
+
+function seatSignature(positions) {
+  return [...positions]
+    .map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      actor: p.actor ?? null,
+      parent: p.parent ?? null,
+      path: p.path ?? null,
+      title: typeof p.title === "string" ? p.title.trim() : "",
+      areas: [...(p.areas ?? [])].sort(),
+      aliases: [...(p.aliases ?? [])].sort(),
+    }))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * After a position note is saved, republish the existing org chart if the caller is authorized and seat bindings changed.
+ * Never throws: returns `{ synced: true, version }` when republished, else `{ synced: false }`.
+ */
+export async function syncPublishedChartOnPositionSave(store, path) {
+  const skipped = { synced: false };
+  if (!isPositionNotePath(path)) return skipped;
+  const actor = store?.actor;
+  if (!orgCoreOn(store?.env, actor?.workspaceSlug)) return skipped;
+  if (actor?.role !== "owner" || !actor.userId || actor.helper) return skipped;
+
+  const reading = objectReader(store?.objectReading ?? {});
+  if (!reading || reading.judged?.audience !== "member" || reading.judged?.setupRead) return skipped;
+  const { client, judged: reader } = reading;
+  if (typeof client?.readDecision !== "function" || typeof client?.replaceDecision !== "function") return skipped;
+
+  const previous = await readRecord(client, "chart");
+  if (!previous?.record || !Array.isArray(previous.record.mailSeats)) return skipped;
+
+  const session = {
+    role: actor.role,
+    workspaceId: actor.workspaceId,
+    workspaceSlug: actor.workspaceSlug,
+    actorUserId: actor.userId,
+    grantId: actor.grantId,
+    scope: store?.objectReading?.scope ?? "team",
+    scopes: [SCOPE_READ, SCOPE_WRITE],
+  };
+  const [files, bound] = await Promise.all([
+    organizationFiles({ store, session }),
+    boundBotsOf(store).catch(() => []),
+  ]);
+  if (!Array.isArray(files?.positions) || files.positions.length === 0 || files.issues?.length) return skipped;
+
+  if (JSON.stringify(seatSignature(previous.record.mailSeats)) === JSON.stringify(seatSignature(files.positions))) {
+    return skipped;
+  }
+
+  const bots = bound.map((b) => b.bot).filter((b) => typeof b === "string" && b.trim() !== "");
+  const human = bots.length === 0;
+  const principal = { human, actors: human ? [actor.userId] : bots, observer: false };
+  const args = {
+    expectedVersion: previous.version,
+    chart: {
+      positions: files.positions,
+      links: previous.record.links ?? [],
+      authorizedHumans: previous.record.authorizedHumans ?? {},
+      rules: previous.record.rules ?? [],
+    },
+  };
+
+  try {
+    const published = await publishChart({ client, reader, session, store, args, principal, previous, files });
+    return { synced: true, version: published?.version ?? previous.version + 1 };
+  } catch {
+    return skipped;
+  }
+}
