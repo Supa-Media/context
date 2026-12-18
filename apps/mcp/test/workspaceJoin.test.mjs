@@ -134,9 +134,24 @@ test("decline sends a decline, and says nobody is told who said no", async () =>
   assert.equal(answers().at(-1).answer, "decline");
 });
 
-test("a workspace with no answer, or an answer with no workspace, is refused before the control plane", async () => {
+test("a workspace with no answer looks that one invitation up and answers nothing (SUPA-202)", async () => {
+  controlPlane.addInvitation("user_jo", { slug: "delta-test", name: "Delta", role: "member", invitedBy: "Sam Okafor" });
+  controlPlane.addInvitation("user_jo", { slug: "epsilon-test", name: "Epsilon", role: "editor" });
+  const before = answers().filter((entry) => entry.answer !== undefined).length;
+  const looked = await manage(OWNER, { workspace: "@Delta-Test" });
+  assert.equal(looked.isError, false, looked.text);
+  assert.match(looked.text, /@delta-test \("Delta"\), as a member \(reads\), invited by "Sam Okafor"/);
+  assert.doesNotMatch(looked.text, /epsilon-test/);
+  const none = await manage(OWNER, { workspace: "nowhere-test" });
+  assert.equal(none.isError, false, none.text);
+  assert.match(none.text, /No invitation to @nowhere-test is waiting/);
+  assert.equal(answers().filter((entry) => entry.answer !== undefined).length, before, "a look-up answered an invitation");
+  await manage(OWNER, { workspace: "delta-test", answer: "decline" });
+  await manage(OWNER, { workspace: "epsilon-test", answer: "decline" });
+});
+
+test("an answer with no workspace, or an answer that is neither, is refused before the control plane", async () => {
   const before = answers().length;
-  assert.match((await manage(OWNER, { workspace: "acme-test" })).text, /answer is required/);
   assert.match((await manage(OWNER, { answer: "join" })).text, /workspace is required/);
   assert.match((await manage(OWNER, { workspace: "acme-test", answer: "maybe" })).text, /join or decline|answer/);
   assert.equal(answers().length, before);
