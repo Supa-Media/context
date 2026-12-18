@@ -71,6 +71,9 @@ jobs:
             else
               echo "clean_urls=off" >> "$GITHUB_OUTPUT"
             fi
+            # The app code split (SUPA-224) is off by default everywhere. The label
+            # `preview: code-split` exports this preview with it on, for its ux and QA reviews.
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq ".labels[].name" | grep -qxF "preview: code-split" && echo "code_split=1" >> "$GITHUB_OUTPUT" || echo "code_split=0" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v5
@@ -125,6 +128,7 @@ jobs:
       - name: Export the web app with placeholder hosts
         env:
           CLEAN_URLS_MODE: ${{ steps.pr.outputs.clean_urls }}
+          CODE_SPLIT_MODE: ${{ steps.pr.outputs.code_split }}
         if: ${{ steps.pr.outputs.has_pr == 'true' && (steps.plan.outputs.app == 'true' || steps.plan.outputs.router == 'true') }}
         run: |
           set -euo pipefail
@@ -136,6 +140,7 @@ jobs:
           EXPO_PUBLIC_APP_ORIGIN="https://ctxph-router.invalid" \
           EXPO_PUBLIC_APP_BUILD="$GITHUB_SHA" \
           EXPO_PUBLIC_CLEAN_URLS="$CLEAN_URLS_MODE" \
+          EXPO_PUBLIC_CODE_SPLIT="$CODE_SPLIT_MODE" \
           APP_ENV=preview \
           pnpm exec expo export --platform web --clear
           cp -R dist "$RUNNER_TEMP/preview-build/web"
