@@ -459,3 +459,12 @@ The model is `fallback_model:`, GPT-6.1 Terra when the card names none; `fallbac
 harness falls back only when its card says `fallback: codex`. No new credential: it is the bot's own ChatGPT sign-in,
 spent against the same daily limit. This is narrower than the ordered fallbacks of draft PR #845, which can replace it.
 Reversing it: `apps/mcp/test/antigravityDev.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.
+
+## Codex falls back to Claude (SUPA-252, 2026-12-18)
+
+A Cloudflare bot on Codex falls back to Claude Code when its card says `fallback: claude` (`claude-code` and
+`claude-haiku` mean the same): Codex can't start, or a Codex run failed, timed out or hit a limit and Codex rests for
+three hours, as above. The model is `fallback_model:` when it names a Claude model, Claude Haiku 5.5
+(`claude-haiku-5-5`) otherwise. It needs the bot's own Claude sign-in in the vault; without one Codex runs as before,
+and a Codex card without `fallback: claude` is unchanged. `fallback: codex` and `fallback: none` keep their meaning.
+Reversing it: `apps/mcp/test/codexClaudeFallback.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.

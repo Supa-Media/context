@@ -422,6 +422,7 @@ test/orientArea.test.mjs
 test/botMail.test.mjs
 test/botRuns.test.mjs
 test/antigravityDev.test.mjs
+test/codexClaudeFallback.test.mjs
 test/botHelpers.test.mjs
 test/botMailNewNote.test.mjs
 test/botFolderMove.test.mjs

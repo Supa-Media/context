@@ -15,9 +15,11 @@
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
  * - `helper_limit:` maximum concurrent helpers per run, from 1 to 6 (default 6).
- * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`) or
- *   `none`. `fallback_model:` the Codex model it starts with, `gpt-6.1-terra` when the card names none. A fallback
- *   needs the bot's ChatGPT sign-in; without one nothing changes (Dev2, Dec 16, 2026).
+ * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`),
+ *   `claude` (`claude-code`, `claude-haiku`) for a `codex` card, or `none`. `fallback_model:` the model it starts
+ *   with: a Codex model, `gpt-6.1-terra` when the card names none, or for a Claude fallback a Claude model,
+ *   `claude-haiku-5-5` when the card names none. A fallback needs the bot's sign-in for it (ChatGPT for Codex,
+ *   Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
@@ -140,16 +142,27 @@ function runsOnCloudflare(props) {
 
 /** The model a fallback to Codex starts with when the card names none. */
 const DEFAULT_FALLBACK_MODEL = "gpt-6.1-terra";
+/** The model a fallback to Claude starts with when the card names none. */
+const DEFAULT_CLAUDE_FALLBACK_MODEL = "claude-haiku-5-5";
+/** The `fallback:` words that name Claude Code. */
+const CLAUDE_FALLBACKS = Object.freeze(["claude", "claude-code", "claude-haiku"]);
 
 /**
  * What a Cloudflare run starts when its own harness is unavailable, out of quota or keeps failing: the settings of the
  * card with Codex in place of its harness, or null. `antigravity` falls back to Codex unless the card says
- * `fallback: none`; another harness only when its card says `fallback: codex`. Codex itself has no fallback.
+ * `fallback: none`; another harness only when its card says `fallback: codex`. Codex falls back to Claude Code only
+ * when its card says `fallback: claude` (or `claude-code`, `claude-haiku`).
  */
 function fallbackOf(props) {
   const p = props && typeof props === "object" ? props : {};
   const settings = runSettings(p);
-  if (settings.runsOn !== "cloudflare" || settings.harness === "codex") return null;
+  if (settings.runsOn !== "cloudflare") return null;
+  if (settings.harness === "codex") {
+    if (!CLAUDE_FALLBACKS.includes(word(p.fallback))) return null;
+    const namedClaude = modelOf(p.fallback_model);
+    const claudeModel = namedClaude !== null && namedClaude.provider === "anthropic" ? namedClaude.id : DEFAULT_CLAUDE_FALLBACK_MODEL;
+    return { ...settings, harness: "claude-code", model: claudeModel, billing: CLAUDE_SIGN_IN, plan: null };
+  }
   const said = word(p.fallback);
   const wanted = said === "codex" || (said === "" && settings.harness === "antigravity");
   if (!wanted) return null;
@@ -190,6 +203,7 @@ function spendDay(at = Date.now()) {
 module.exports = {
   fallbackOf,
   DEFAULT_FALLBACK_MODEL,
+  DEFAULT_CLAUDE_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
   CHATGPT_SIGN_IN,
   ANTIGRAVITY_SIGN_IN,
