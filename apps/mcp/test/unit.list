@@ -668,3 +668,4 @@ test/openProject.test.mjs
 test/botSignInBound.test.mjs
 test/assigneeRoutes.test.mjs
 test/obligationLog.test.mjs
+test/obligationLogNewProject.test.mjs

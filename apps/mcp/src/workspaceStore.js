@@ -510,6 +510,17 @@ export class WorkspaceStore {
       docAsks.treeChanged(change);
       assigneeRoutes.treeChanged(change);
       store.lifecycleAsks.treeChanged(change);
+      // A new project's row lands after its bytes, so its first holder is seen here, not on the save (SUPA-255).
+      for (const path of Array.isArray(change?.paths) ? change.paths : []) {
+        if (typeof path !== "string" || !path.endsWith("/about.md")) continue;
+        const noteId = rows.byPath?.(path)?.noteId;
+        if (!noteId) continue;
+        try {
+          store.projectHolders?.saved(path, noteId);
+        } catch {
+          console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
+        }
+      }
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
