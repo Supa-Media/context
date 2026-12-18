@@ -402,7 +402,7 @@ test("Codex owner authorizes on OpenAI and completes through MCP without the con
 test("Codex settings reject bot-bound grants, unknown models and malformed operations",async()=>{
   const {call,store}=await manualWorld();
   store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
-  for(const ask of [{op:"login-start",harness:"codex"},{op:"login-finish",harness:"codex",loginId:"a".repeat(32)},{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
+  for(const ask of [{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
     assert.equal((await call({bot:"ledger",...ask})).isError,true);
   }
 });

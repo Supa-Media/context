@@ -177,6 +177,16 @@ const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status"]);
  * assistant holding `admin` on the published chart (`projects/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
  * bot, never a sign-in, disconnect or Google step (those stay the person's), and logged as who acted for whom.
  */
+/**
+ * A sign-in step for Codex, Antigravity or Claude: starting it, finishing or polling it, or cancelling it. Never a
+ * harness switch, a model choice, a test or a disconnect.
+ */
+export function isSignInAsk(ask) {
+  if (ask === null || typeof ask !== "object") return false;
+  if (!["login-start", "login-finish", "login-cancel", "device-check"].includes(ask.op) && !(ask.op === "status" && ask.loginId !== undefined)) return false;
+  return ask.harness === undefined || ["codex", "antigravity"].includes(ask.harness);
+}
+
 export async function assistantMaySwitch(ask, store, session, card) {
   if (card?.mine !== true || isGoogleAsk(ask) || !ASSISTANT_SWITCH_OPS.has(ask.op) || (ask.op === "status" && ask.loginId !== undefined)) return false;
   const acting = await adminAssistantOf(store, session);
@@ -212,7 +222,10 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   }
   if (isSwitchAsk(ask)) {
     if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE)) return [{error:"forbidden"},403];
-    if (!person && (consoleDoor || (!await unboundOwner(store,session,card) && !await assistantMaySwitch(ask,store,session,card)))) return [{error:"forbidden"},403];
+    // Any of the owner's bots may sign a bot in to Codex, Antigravity or Claude (Seyi, 2026-12-18: "any bot should be
+    // able to do the sign in"). Only sign-in steps: switching harness, models, tests and disconnects stay owner-only.
+    const botSignIn = isSignInAsk(ask) && card?.mine === true && !consoleDoor;
+    if (!person && !botSignIn && (consoleDoor || (!await unboundOwner(store,session,card) && !await assistantMaySwitch(ask,store,session,card)))) return [{error:"forbidden"},403];
     return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
   }
 
