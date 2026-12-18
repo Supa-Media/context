@@ -36,8 +36,10 @@ import { treeAudiences } from "../treeAudiences";
 import { stampTreeAudiences } from "../../treeSignals";
 import { rulesForReaders } from "./readerRules";
 import { nodeAt } from "./paths";
+import { granteesOf } from "./shareList";
 import { sealedChange } from "./sealedChats";
 import { texEditRefused, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
+import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 import { texFolderPath } from "../noteIds/texHome";
 
 export type Role = "view" | "edit";
@@ -98,8 +100,13 @@ export interface SetAccessArgs {
    * `[]` or `"inherit"` clears it.
    */
   grantees?: GranteeInput[] | "inherit";
-  /** The `nodeAccessState.version` the caller read; a different one is a `CONFLICT`. */
+  /** The `nodeAccessState.version` the caller read; a different one is a `CONFLICT`. Not asked when `expectedRow` is given. */
   expectedVersion?: number;
+  /**
+   * The fingerprint of the row the caller read (`accessRowFingerprint.cjs`): when given, the write is judged against
+   * this row alone, so a change to another note's row is no `CONFLICT`, and a change to this row made elsewhere is.
+   */
+  expectedRow?: string;
   /** Only for a path with no row yet: which row the pending access is for. A file unless said. */
   kind?: "file" | "folder";
   actor: Actor;
@@ -186,6 +193,9 @@ async function setPendingAccess(
   const version = state?.version ?? 0;
   const waiting = livePending(state?.pending, now);
   const had = waiting.find((entry) => entry.path === path);
+  // A path with no row yet is compared too: its fingerprint is the waiting entry's base with no list, or the empty row
+  // (Steve Jobs, t_c1t8, 06:59Z Dec 13: a pending path can't go unchecked).
+  if (args.expectedRow !== undefined && args.expectedRow !== accessRowFingerprint(had?.base ?? null, [])) return { ok: false, code: "CONFLICT" };
   const others = waiting.filter((entry) => entry.path !== path);
   const expired = (state?.pending?.length ?? 0) !== waiting.length;
   let next = others;
@@ -252,7 +262,7 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
     .query("nodeAccessState")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .unique();
-  if (args.expectedVersion !== undefined && args.expectedVersion !== (state?.version ?? 0)) {
+  if (args.expectedRow === undefined && args.expectedVersion !== undefined && args.expectedVersion !== (state?.version ?? 0)) {
     return { ok: false, code: "CONFLICT" };
   }
   if (row === null) return await setPendingAccess(ctx, args, state);
@@ -261,6 +271,9 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
     .query("nodeAccess")
     .withIndex("by_node", (q) => q.eq("nodeId", row._id))
     .collect();
+  // The row as held now against the row the caller read, in this same mutation (one transaction), so no other write
+  // lands between the compare and the write below.
+  if (args.expectedRow !== undefined && args.expectedRow !== rowFingerprint(row, grants)) return { ok: false, code: "CONFLICT" };
   // A given list, `[]` included, replaces the owner's. Without one, only a base of `inherit` replaces it (with none):
   // inherit means "as the parent", so a list left behind would be a hidden grant. private <-> team keeps the list.
   const replaces = args.grantees !== undefined || base === "inherit";
@@ -295,6 +308,11 @@ async function texFolderOf(ctx: MutationCtx, workspaceId: Id<"workspaces">): Pro
 /** Whether an edit grant on `path` would reach inside this personal workspace's Tex folder (`texFolderEdit.cjs`). */
 async function texFolderEditRefused(ctx: MutationCtx, workspaceId: Id<"workspaces">, path: string, wanted: readonly Wanted[]): Promise<boolean> {
   return texEditRefused(path, await texFolderOf(ctx, workspaceId), wanted);
+}
+
+/** One row's base and owner's list as a fingerprint (`accessRowFingerprint.cjs`); shares are not the owner's list. */
+export function rowFingerprint(row: Doc<"nodes">, grants: readonly Doc<"nodeAccess">[]): string {
+  return accessRowFingerprint(row.access?.base ?? null, granteesOf(grants.filter((grant) => grant.source !== "share")));
 }
 
 /** Whether a list write changes who holds what, by grantee and role. Shares are not the owner's list and never count. */

@@ -233,7 +233,9 @@ export function ShareDialog({
     // would undo it.
     if (grants === undefined || grants.saving) return;
     setProblem(null);
-    void grants.save(next, grants.list.version).then((message) => {
+    // The row's fingerprint goes with the version: the server judges the write against the row this list was read from.
+    const saved = grants.list.row === undefined ? grants.save(next, grants.list.version) : grants.save(next, grants.list.version, grants.list.row);
+    void saved.then((message) => {
       if (message !== null) setProblem(message);
     });
   };

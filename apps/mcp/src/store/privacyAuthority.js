@@ -28,7 +28,7 @@ import { readOnlyAt, readOnlyRow } from "./readOnlyRows.js";
  * @typedef {{etag: string, folders: FolderRule[], notes: NoteRule[], accessVersion: number, readOnly?: {folders: string[], notes: string[]}}} HeldRules
  * @typedef {Object} PrivacyAuthority
  * @property {HeldRules} rules the rules the control plane renders for this reader
- * @property {(change: {path: string, base: string, expectedVersion?: number, kind?: string, grantees?: unknown}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [setAccess]
+ * @property {(change: {path: string, base: string, expectedVersion?: number, expectedRow?: string, kind?: string, grantees?: unknown}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [setAccess]
  *   one row's base, from the access version held
  * @property {(change: {path: string, entries: Array<{handle?: string, email?: string, role: string}>}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [addGrantees]
  *   people added to one row's list, owner only

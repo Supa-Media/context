@@ -32,6 +32,7 @@ import {
   type ShareEntry,
   type ShareList,
 } from "./lib/nodes/shareList";
+import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 
 
 /** What the object answers for one row (`shares.list`, `apps/mcp/src/workspaceStore/api.js`). */
@@ -108,6 +109,8 @@ export const shareListNow = action({
       { version: frame.version, domains: frame.domains },
       answer.row.kind,
       { base: governing.base, tier: governing.tier, from: governing.from, grantees },
+      // The row's own setting as the object holds it, as `ws.write.access` fingerprints it before a write.
+      accessRowFingerprint(answer.own?.base ?? null, answer.own?.grantees ?? []),
     );
     return { served: true, list };
   },
