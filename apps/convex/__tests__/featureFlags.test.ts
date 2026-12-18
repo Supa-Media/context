@@ -22,6 +22,7 @@ vi.mock("@context/shared/src/flags.cjs", async (importOriginal) => {
     "tex.sample": { label: "Sample", description: "A flag for this test.", added: "2026-11-01", expires: "2099-01-01" },
     "app.other": { label: "Other", description: "A second one.", added: "2026-11-01", expires: "2099-01-01" },
     "app.staff-first": { label: "Staff first", description: "On for staff in code.", added: "2026-11-01", expires: "2099-01-01", staff: true },
+    "app.default-on": { label: "Default on", description: "On for everyone by default.", added: "2026-12-17", expires: "2026-12-24", defaultOn: true },
   };
   return { ...real, FLAGS, isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
 });
@@ -92,6 +93,12 @@ describe("the list of flags", () => {
     expect(flagProblems({ "tex.long": { ...good, expires: "2027-03-01" } }, "2026-11-02")).toEqual([
       "tex.long: expires is more than 90 days after added.",
     ]);
+    const fresh = { label: "L", description: "D", added: "2026-12-17", expires: "2026-12-24", defaultOn: true };
+    expect(flagProblems({ "tex.fresh": fresh }, "2026-12-17")).toEqual([]);
+    expect(flagProblems({ "tex.fresh": { ...fresh, expires: "2026-12-25" } }, "2026-12-17")).toEqual([
+      "tex.fresh: expires is more than 7 days after added.",
+    ]);
+    expect(flagProblems({ "tex.kept": { ...fresh, expires: "2027-06-01", longLived: true } }, "2027-07-01")).toEqual([]);
     expect(flagProblems({ NoArea: good }, "2026-11-02")).toHaveLength(1);
     expect(flagProblems({ "tex.bad": { ...good, expires: "2026-02-30" } }, "2026-11-02")).toEqual(["tex.bad: expires must be a YYYY-MM-DD day."]);
   });
@@ -104,10 +111,10 @@ describe("a flag on for staff in code", () => {
     const t = tester();
     const adminId = await user(t, ADMIN);
     const ada = await user(t, "ada@example.test");
-    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.staff-first"]);
+    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.default-on", "app.staff-first"]);
     expect(await t.run((ctx) => flagOnFor(ctx, adminId, "app.staff-first"))).toBe(true);
-    expect(await withSession(t, adminId).query(api.functions.featureFlags.myFlags, {})).toEqual(["app.staff-first"]);
-    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual([]);
+    expect(await withSession(t, adminId).query(api.functions.featureFlags.myFlags, {})).toEqual(["app.default-on", "app.staff-first"]);
+    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.default-on"]);
     expect(await t.run((ctx) => flagOnFor(ctx, ada, "app.staff-first"))).toBe(false);
     // A flag without `staff: true` stays off for staff.
     expect(await t.run((ctx) => flagOnFor(ctx, adminId, "tex.sample"))).toBe(false);
@@ -120,11 +127,14 @@ describe("a flag on for staff in code", () => {
     const ada = await user(t, "ada@example.test");
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.staff-first", mode: "people" });
     await staff.mutation(api.functions.featureFlags.addFlagPerson, { flagId: "app.staff-first", who: "ada@example.test" });
-    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.staff-first"]);
-    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.staff-first"]);
+    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.default-on", "app.staff-first"]);
+    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.default-on", "app.staff-first"]);
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.staff-first", mode: "off" });
-    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual([]);
+    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.default-on"]);
     expect(await t.run((ctx) => flagOnFor(ctx, adminId, "app.staff-first"))).toBe(false);
+    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.default-on"]);
+    await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.default-on", mode: "off" });
+    expect(await t.run((ctx) => flagOnFor(ctx, ada, "app.default-on"))).toBe(false);
     expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual([]);
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.staff-first", mode: "everyone" });
     expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.staff-first"]);
@@ -134,7 +144,7 @@ describe("a flag on for staff in code", () => {
     const t = tester();
     const adminId = await user(t, ADMIN);
     await t.run((ctx) => ctx.db.patch(adminId, { emailVerificationTime: undefined }));
-    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual([]);
+    expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual(["app.default-on"]);
   });
 
   test("the flags launched to staff: shared with me, share cards, granted notes and visibility in objects (reads launched to everyone, 2026-12-02; saves, 2026-12-07; the trash list, 2026-12-09), Projects PR state (Steve Jobs, 2026-12-06), the project lifecycle (Seyi, 2026-12-07; on for everyone since, Dev2), and the starter notes (SUPA-205, Steve Jobs, 2026-12-09; on for everyone since, Sayo, 2026-12-10); bots on Cloudflare (SUPA-208, Seyi, 2026-12-11)", async () => {
@@ -164,8 +174,8 @@ describe("who has a flag", () => {
     expect(await on(ada)).toBe(false);
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: "people" });
     expect([await on(ada), await on(bo)]).toEqual([true, false]);
-    expect(await withSession(t, ada).query(api.functions.featureFlags.myFlags, {})).toEqual(["tex.sample"]);
-    expect(await withSession(t, bo).query(api.functions.featureFlags.myFlags, {})).toEqual([]);
+    expect(await withSession(t, ada).query(api.functions.featureFlags.myFlags, {})).toEqual(["app.default-on", "tex.sample"]);
+    expect(await withSession(t, bo).query(api.functions.featureFlags.myFlags, {})).toEqual(["app.default-on"]);
     expect(await t.run((ctx) => peopleWithFlag(ctx, "tex.sample"))).toEqual({ everyone: false, userIds: [ada] });
 
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: "everyone" });
@@ -196,26 +206,26 @@ describe("who has a flag", () => {
     await staff.mutation(api.functions.featureFlags.addGroupPerson, { groupId, who: "ada@example.test" });
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: "people" });
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.other", mode: "people" });
-    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual([]);
+    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.default-on"]);
 
     await staff.mutation(api.functions.featureFlags.addFlagGroup, { flagId: "tex.sample", groupId });
     await staff.mutation(api.functions.featureFlags.addFlagGroup, { flagId: "app.other", groupId });
-    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.other", "tex.sample"]);
+    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.default-on", "app.other", "tex.sample"]);
     expect(await t.run((ctx) => flagOnFor(ctx, ada, "tex.sample"))).toBe(true);
     expect(await t.run((ctx) => flagOnFor(ctx, bo, "tex.sample"))).toBe(false);
 
     // Joining the group gives a person every flag it is on.
     await staff.mutation(api.functions.featureFlags.addGroupPerson, { groupId, who: "bo@example.test" });
-    expect(await t.run((ctx) => flagsFor(ctx, bo))).toEqual(["app.other", "tex.sample"]);
+    expect(await t.run((ctx) => flagsFor(ctx, bo))).toEqual(["app.default-on", "app.other", "tex.sample"]);
     const reached = await t.run((ctx) => peopleWithFlag(ctx, "tex.sample"));
     expect(reached.everyone === false && [...reached.userIds].sort()).toEqual([ada, bo].sort());
 
     await staff.mutation(api.functions.featureFlags.removeFlagGroup, { flagId: "app.other", groupId });
-    expect(await t.run((ctx) => flagsFor(ctx, bo))).toEqual(["tex.sample"]);
+    expect(await t.run((ctx) => flagsFor(ctx, bo))).toEqual(["app.default-on", "tex.sample"]);
 
     // Deleting the group takes it off every list.
     await staff.mutation(api.functions.featureFlags.deleteTesterGroup, { groupId });
-    expect(await t.run((ctx) => flagsFor(ctx, bo))).toEqual([]);
+    expect(await t.run((ctx) => flagsFor(ctx, bo))).toEqual(["app.default-on"]);
     expect(await t.run((ctx) => ctx.db.query("featureFlagGroups").collect())).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("testerGroupPeople").collect())).toEqual([]);
   });
@@ -228,7 +238,7 @@ describe("who has a flag", () => {
     await staff.mutation(api.functions.featureFlags.addFlagPerson, { flagId: "tex.sample", who: "ada@example.test" });
     await staff.mutation(api.functions.featureFlags.addFlagGroup, { flagId: "tex.sample", groupId });
     const listed = await staff.query(api.functions.featureFlags.listFlags, {});
-    expect(listed.flags.map((f) => f.id)).toEqual(["tex.sample", "app.other", "app.staff-first"]);
+    expect(listed.flags.map((f) => f.id)).toEqual(["tex.sample", "app.other", "app.staff-first", "app.default-on"]);
     expect(listed.flags[0]).toMatchObject({ mode: "off", expires: "2099-01-01", due: false, people: [{ name: "ada@example.test" }], groups: [{ name: "Dogfood", size: 0 }] });
     expect(listed.groups.map((g) => g.name)).toEqual(["Dogfood"]);
     expect(listed.retired).toEqual([]);
@@ -246,7 +256,7 @@ describe("who has a flag", () => {
       await ctx.db.insert("featureFlagPeople", { flagId: "tex.launched", userId: ada, addedAt: 1, addedBy: adminId });
     });
     expect(await t.run((ctx) => flagOnFor(ctx, ada, "tex.launched"))).toBe(false);
-    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual([]);
+    expect(await t.run((ctx) => flagsFor(ctx, ada))).toEqual(["app.default-on"]);
     expect((await staff.query(api.functions.featureFlags.listFlags, {})).retired).toEqual([{ id: "tex.launched", rows: 2 }]);
     await expect(staff.mutation(api.functions.featureFlags.clearRetiredFlag, { flagId: "tex.sample" })).rejects.toThrow(/still on the list/);
     expect(await staff.mutation(api.functions.featureFlags.clearRetiredFlag, { flagId: "tex.launched" })).toBe(2);
