@@ -94,7 +94,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { densityFor } from "../../app/frame";
 import { documentMargin } from "../panes/browsePane/DocumentPage";
 import type { DragModifier } from "./dnd";
-import { FolderPage, type FolderPageHost } from "./folderPage/FolderPage";
+import { FolderPage, type FolderPageHost } from "./folderPage/FolderPageEntry";
 import { DataFolderPage, isDataPage } from "./data/DataFolderPage";
 import { areaTitle } from "./folderPage/areas/seat";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
