@@ -129,7 +129,7 @@ with the recommended picks).
   the page doesn't hold opens the page as it is.
 - **Repos, setup and variables** reach the run as environment variables, never arguments: before the bot starts,
   each repo is cloned shallow into `~/work/<repo>` (fast-forwarded where a kept workspace has it), and the setup
-  script runs as the bot with its output in `/tmp/run/setup.log`, for at most 10 minutes. A failure is the run's last
+  script runs as the bot with its output in `/tmp/botrun/setup.log`, for at most 10 minutes. A failure is the run's last
   error, and the bot runs anyway. GitHub's own sign-in comes from its intercept, never a token in a URL.
 - **CA trust.** A root `exec` copies Cloudflare's intercept CA into the system store (`update-ca-certificates`) after
   the container starts, for git, curl and Python; Node and Claude Code also read it from `NODE_EXTRA_CA_CERTS`.
@@ -161,7 +161,7 @@ Approved by Dev and Seyi on 2026-12-12 (10:55 AM ET, the environments brief, pie
   is no constant to bump.
 - **No secret is kept.** Right after the harness exits, in the same shell (so the run's secrets are still in its
   environment, and reach `grep` through a pipe, never an argument), the run checks that none of them is written
-  anywhere under the bot's home, and marks the run clean. Before the snapshot a sweep deletes `/tmp/run` (the MCP
+  anywhere under the bot's home, and marks the run clean. Before the snapshot a sweep deletes `/tmp/botrun` (the MCP
   config keeps `${CONTEXT_TOKEN}` as a placeholder in any case), every temporary file, `~/.claude/.credentials.json`,
   `~/.claude.json` and its backups (Claude Code keeps a fragment of an API key there), `~/.git-credentials` and
   `~/.config/gh/hosts.yml`, and refuses unless the run was marked clean; then the last clean workspace stays. A check
@@ -228,10 +228,10 @@ controls dispatch only. One group may cover any number of related assignments.
 The platform's physical capacity and the bot's spending limits still apply.
 
 Managed Claude Code, Codex and Antigravity use the same orchestration prompt.
-The orchestrator groups independent work and calls `/tmp/run/work dispatch a:v b:v + c:v`
+The orchestrator groups independent work and calls `/tmp/botrun/work dispatch a:v b:v + c:v`
 to reserve two slots in one transaction. A run-local supervisor starts one CLI
 process per group using the same model, workspace, permissions and provider setup.
-The orchestrator checks `/tmp/run/work helpers`, verifies each result, records each
+The orchestrator checks `/tmp/botrun/work helpers`, verifies each result, records each
 outcome and refills free slots. Use `claim` alone for existing evidence or holds.
 An interrupted run stops outstanding children and leaves incomplete work for
 reconciliation. Reports stay in the temporary run directory. The `helper_pool`
