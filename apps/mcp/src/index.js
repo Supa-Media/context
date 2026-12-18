@@ -103,6 +103,7 @@ import "./emulators.js";
 import { LiveTicketObject } from "./live/ticket.js";
 import { GmailPushMailboxObject } from "./gmailPush/mailbox.js";
 import { renewGmailWatches } from "./gmailPush/renew.js";
+import { checkRowReadAlert } from "./observability/rowReadAlert.js";
 import { SearchQualityKeyObject } from "./search/qualityKeyObject.js";
 import { CreditRestObject } from "./models/creditRest.js";
 import { openTextsSession, TEXTS_SESSION_PATH } from "./texts/session.js";
@@ -296,9 +297,14 @@ export const BotRunnerGate = {
 };
 
 const gatewayWorker = {
-  // The daily cron renews Gmail watches (`gmailPush/renew.js`); it does nothing while push is off.
+  // The daily cron renews Gmail watches; the quarter-hour cron checks aggregate row reads.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(renewGmailWatches(env).catch((error) => console.error("gmail_push_renew_failed", String(error?.name ?? "Error").slice(0, 64))));
+    if (controller.cron === "23 9 * * *") {
+      ctx.waitUntil(renewGmailWatches(env).catch((error) => console.error("gmail_push_renew_failed", String(error?.name ?? "Error").slice(0, 64))));
+    }
+    if (controller.cron === "*/15 * * * *") {
+      ctx.waitUntil(checkRowReadAlert(env).catch((error) => console.error("row_read_alert_failed", String(error?.message ?? error?.name ?? "Error").slice(0, 96))));
+    }
   },
   async fetch(request, env, ctx) {
     try {
