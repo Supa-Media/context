@@ -4,9 +4,6 @@
   "private": true,
   "description": "The workspace objects' own Worker (SUPA-242 piece 5): WorkspaceStore, deployed only when its own code, config or secrets change.",
   "type": "module",
-  "scripts": {
-    "test": "node --test ../../scripts/workspace-store-worker.test.mjs"
-  },
   "dependencies": {
     "@context/mcp": "workspace:*"
   },
