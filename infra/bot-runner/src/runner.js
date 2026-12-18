@@ -38,7 +38,7 @@ import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcri
 import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
+import { boxFor, dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 import { STEP_MS, within } from "./within.js";
 import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
@@ -359,7 +359,7 @@ export class BotRunner extends DurableObject {
       // Intercepts are registered before the container starts, so a leftover one goes first.
       if (container.running) await container.destroy().catch(() => null);
       if (container.running) throw Error("Previous container still running");
-      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
+      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, instance: boxFor(Number(env.INBOX_HELPER_LIMIT), this.env?.BOX_SCALING), beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
