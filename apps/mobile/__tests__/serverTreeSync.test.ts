@@ -29,7 +29,7 @@ jest.mock("../features/offline/reachability", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { useMirrorSync, SERVER_TREE_FLOOR_MS, NODES_TREE_FLOOR_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
+const { useMirrorSync, SERVER_TREE_FLOOR_MS, NODES_TREE_FLOOR_MS, TREE_SIGNAL_FLOOR_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
 const events = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { serverTree, keptServerTree, forgetServerTrees } = require("../features/offline/serverTree") as typeof import("../features/offline/serverTree");
 const { currentEpoch } = require("../features/offline/epoch") as typeof import("../features/offline/epoch");
@@ -234,6 +234,69 @@ describe("a browser tab's tree", () => {
       await settle();
       // Walked again at the Convex tree's floor, not held for the bucket's fifteen.
       expect(calls.length).toBe(first + 1);
+      await act(async () => root.unmount());
+    } finally {
+      jest.useRealTimers();
+      spy.mockRestore();
+    }
+  });
+
+  // 2026-12-16: every open @supa tab re-walked the whole tree every ten seconds as bots wrote. Sabotage: drop
+  // `{ background: true }`'s longer floor in `useMirrorSync.ts` → the second walk comes at ten seconds.
+  test("the tree signal's walk is held to its own floor, and somebody asking wakes it at the usual one", async () => {
+    const calls: number[] = [];
+    let now = 3_000_000;
+    const spy = jest.spyOn(Date, "now").mockImplementation(() => now);
+    const actions = {
+      syncManifest: async () => {
+        calls.push(now);
+        return { entries: [], folders: [{ path: "", visibility: "private" as const }], cursor: null, truncated: false, manifestUsable: true, source: "nodes" as const };
+      },
+      readNotes: async () => ({ results: [] }),
+    };
+    const contexts = [{ workspaceId: "w6", role: "owner" }];
+    function Harness() {
+      useMirrorSync({ contexts, actions });
+      return null;
+    }
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
+    try {
+      const root = createRoot(document.createElement("div"));
+      await act(async () => root.render(createElement(Harness)));
+      await act(async () => events.requestMirrorRefresh("w6"));
+      await settle();
+      const first = calls.length;
+      expect(first).toBeGreaterThan(0);
+      // The signal: past the usual floor, still held.
+      now += NODES_TREE_FLOOR_MS;
+      await act(async () => events.requestMirrorRefresh("w6", { background: true }));
+      await act(async () => {
+        jest.advanceTimersByTime(NODES_TREE_FLOOR_MS * 3);
+      });
+      now += NODES_TREE_FLOOR_MS * 3;
+      await settle();
+      expect(calls.length).toBe(first);
+      // Somebody opens the context: walked at once, the usual floor being long past.
+      await act(async () => events.requestMirrorRefresh("w6"));
+      await act(async () => {
+        jest.advanceTimersByTime(0);
+      });
+      await settle();
+      expect(calls.length).toBe(first + 1);
+      // Another signal waits the whole signal floor.
+      await act(async () => events.requestMirrorRefresh("w6", { background: true }));
+      now += TREE_SIGNAL_FLOOR_MS - 1_000;
+      await act(async () => {
+        jest.advanceTimersByTime(TREE_SIGNAL_FLOOR_MS - 1_000);
+      });
+      await settle();
+      expect(calls.length).toBe(first + 1);
+      now += 1_000;
+      await act(async () => {
+        jest.advanceTimersByTime(1_000);
+      });
+      await settle();
+      expect(calls.length).toBe(first + 2);
       await act(async () => root.unmount());
     } finally {
       jest.useRealTimers();

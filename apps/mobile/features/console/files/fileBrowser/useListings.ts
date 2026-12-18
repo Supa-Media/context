@@ -514,7 +514,7 @@ export function useListings(deps: ListingsDeps) {
     // Where the live tree answers, Convex has already sent every folder on
     // screen, and the walk is of the same tree (`servedNodesStore`): it keeps
     // what the folders do not show current, Home, pins and recents.
-    if (offlineRef.current.reachability !== "offline") requestMirrorRefresh(workspaceId);
+    if (offlineRef.current.reachability !== "offline") requestMirrorRefresh(workspaceId, { background: true });
   }, [treeSignal, workspaceId]);
 
   /**
@@ -532,13 +532,20 @@ export function useListings(deps: ListingsDeps) {
   useEffect(() => {
     setIndexedPaths(null);
     if (workspaceId === null) return;
-    if (offlineRef.current.reachability === "offline") return;
+    // Offline or refused, the index settles empty: a clean link then resolves
+    // against what the tree has listed, rather than waiting for an answer
+    // that is not coming (`notePathsIndexed`).
+    if (offlineRef.current.reachability === "offline") {
+      setIndexedPaths([]);
+      return;
+    }
     let cancelled = false;
     void (async () => {
       try {
         const found = await notePathsAction({ workspaceId });
         if (!cancelled && isCurrent()) setIndexedPaths(found.pathChunks?.flat() ?? found.paths);
       } catch {
+        if (!cancelled && isCurrent()) setIndexedPaths([]);
         // Best-effort: a failed or refused fetch leaves link resolution at
         // whatever the file tree already knows, which is exactly what this
         // surface did before the index existed.

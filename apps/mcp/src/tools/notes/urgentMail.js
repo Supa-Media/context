@@ -3,6 +3,8 @@ import { runnerOn, unboundOwner } from "../../botRunner/appRoute.js";
 import { runnerCard } from "../../botRunner/cards.js";
 import { unifiedInbox } from "../../botRunner/unified.js";
 import { speakerOf } from "./botCards.js";
+import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
+import { isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
 // An unbound agent can send one owner-directed ask through the same narrow
 // path as the panel. Derive both identities and the path before making a note.
@@ -63,4 +65,18 @@ export async function stageMailWake(store, { path, at, entry, request, events, s
   const result = await store.objectMail?.urgent?.(path, fields);
   if (result?.ok) return { staged: true };
   return explicit ? ordinary(result?.reason || "Wake service unavailable.") : {};
+}
+
+/**
+ * SUPA-228 Step 0 follow-up: a line a person sends from their own connection is staged in the workspace object with
+ * their account, before the save, so their own reply to role mail clears what their position owes
+ * (`workspaceStore/personLines.js`). A bound bot, a bot's helper, a job, a machine run and Tex speak for themselves,
+ * not as the person, and stage nothing; neither does a join. The object takes the account from the session the
+ * gateway resolved, never from the request. Never fails the send.
+ */
+export async function stagePersonMail(store, { path, at, entry, bots, helper, speakingBot }) {
+  if (entry?.kind !== "mail" || helper || speakingBot || bots.length > 0 || store.mailTurn?.job) return;
+  const client = store.actor?.clientId;
+  if (client === MACHINE_RUN_CLIENT_ID || isTexOwnClient(client)) return;
+  await store.objectMail?.person?.(path, { sender: entry.from, at });
 }

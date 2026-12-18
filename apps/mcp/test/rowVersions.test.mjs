@@ -62,3 +62,18 @@ test("a workspace still read from its bucket keeps the bucket's versions", async
   assert.deepEqual(await ask("ws.rows.files", { audience: "member" }), { served: false });
   assert.equal(store.rows.byNoteId(NOTE_ID).etag, BUCKET_ETAG);
 });
+
+// Sabotage: stamp the whole tree again in `serve.js` `treeListing` → this fails (the row past the page is stamped).
+test("a listing page stamps only its own rows, never scanning the whole tree", async () => {
+  const { store, bodies, ask } = await objectWithCopiedRow();
+  const OTHER_ID = "0199a000-0000-7000-8000-000000000002";
+  const OTHER_KEY = `notes/${OTHER_ID}.md`;
+  store.rows.put([{ id: "row-3", noteId: OTHER_ID, path: "zz/b.md", kind: "file", at: 1, storageKey: OTHER_KEY, etag: BUCKET_ETAG }]);
+  await bodies.put(OTHER_KEY, "# B\n");
+  const page = await ask("ws.rows.files", { audience: "member", limit: 1 });
+  assert.deepEqual(page.rows.map((row) => row.id), ["row-1"]);
+  assert.equal(page.rows[0].etag, (await bodies.get(KEY)).etag, "the page's own row is stamped before it answers");
+  assert.equal(store.rows.byNoteId(OTHER_ID).etag, BUCKET_ETAG, "a row on a later page waits for its own page");
+  const next = await ask("ws.rows.files", { audience: "member", limit: 1, after: page.cursor });
+  assert.equal(next.rows[0].etag, (await bodies.get(OTHER_KEY)).etag);
+});

@@ -46,6 +46,7 @@ invocation_logs = false
 crons = ["23 9 * * *"]
 
 [vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
@@ -143,6 +144,12 @@ CONTEXT_LIFECYCLE_WAITING_ON = "on"
 # areas reach their person card's delegate. "on" for everyone, or a list of
 # handles for those people only. Seyi's only until Sayo's yes; left out, off.
 CONTEXT_DELEGATE_SEAT = "@seyi"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
+# links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
+CONTEXT_ORG_CORE = "on"
+
+# SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
+# whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
 
 # Batched object reads (projects/gateway-do-overload, SUPA-203; src/http/batchReads.js): a /files/read-many batch
 # is one lookup and one read in its workspace object. "on" for every workspace, or a list of workspace names; left
@@ -595,6 +602,7 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Bots on Cloudflare (infra/bot-runner), as in production.
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
@@ -633,6 +641,12 @@ CONTEXT_LIFECYCLE_WAITING_ON = "on"
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
 CONTEXT_DELEGATE_SEAT = "@seyi"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
+# links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
+CONTEXT_ORG_CORE = "on"
+
+# SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
+# whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
 
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
@@ -763,6 +777,7 @@ name = "context-mcp-__PREVIEW__"
 workers_dev = true
 
 [env.preview.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.
@@ -798,6 +813,8 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # One delegate seat per person (SUPA-194): on for everyone in previews, where the people are stand-ins.
 CONTEXT_DELEGATE_SEAT = "on"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): on, as in production.
+CONTEXT_ORG_CORE = "on"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"

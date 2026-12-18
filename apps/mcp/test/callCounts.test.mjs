@@ -95,7 +95,12 @@ test("a workspace object counts each call it answers under its own id", async ()
   };
   const object = new WorkspaceStore(state, { CALL_COUNTS });
   await object.fetch(new Request("https://tex-store.internal/ws.open", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.open" })) }, body: JSON.stringify({ userId: "user_a", workspaceId: "ws" }) }));
-  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["object-id-1"], blobs: ["object", "ws.open", "gateway"], doubles: [1] }]);
+  assert.deepEqual(CALL_COUNTS.points[0], { indexes: ["object-id-1"], blobs: ["object", "ws.open", "gateway"], doubles: [1] });
+  // And what it cost, as it ended: the rows its statements read (`observability/sqlMeter.js`).
+  const cost = CALL_COUNTS.points[1];
+  assert.deepEqual(cost.blobs, ["cost", "ws.open", "gateway"]);
+  assert.equal(CALL_COUNTS.points.length, 2);
+  assert.equal(cost.doubles.length, 4);
 });
 
 // A busy workspace object is said as busy to an AI client and to a route's caller, never answered from the control
@@ -391,4 +396,72 @@ test("the door answers 503 when the object does not answer, logs which kind, and
   assert.equal(objectFailureKind(new Error("Durable Object reset because its code was updated.")), "reset");
   assert.equal(objectFailureKind(new Error("notes/secret plan.md exploded")), "other");
   assert.equal(objectFailureKind("nope"), "other");
+});
+
+test("an object's cost point carries its wall time and the rows its statements read and wrote", async () => {
+  const { countObjectCost } = await import("../src/observability/callCounts.js");
+  const { meteredSql } = await import("../src/observability/sqlMeter.js");
+  const points = [];
+  const env = { CALL_COUNTS: { writeDataPoint: (point) => points.push(point) } };
+  const cursors = [{ rowsRead: 40, rowsWritten: 0 }, { rowsRead: 2, rowsWritten: 3 }];
+  const sql = { exec: () => cursors.shift(), databaseSize: 7 };
+  const meter = meteredSql(sql);
+  meter.sql.exec("SELECT 1");
+  meter.sql.exec("UPDATE x");
+  assert.equal(meter.sql.databaseSize, 7);
+  const { read, written } = meter.take();
+  assert.deepEqual({ read, written }, { read: 42, written: 3 });
+  assert.deepEqual(meter.take(), { read: 0, written: 0, heavy: [] });
+  countObjectCost(env, "obj", "ws.rows.files", "convex", 12.7, read, written);
+  countObjectCost(env, "obj", "not an op!", "gateway", -1, NaN, 0);
+  assert.deepEqual(points[0], { indexes: ["obj"], blobs: ["cost", "ws.rows.files", "convex"], doubles: [1, 12, 42, 3] });
+  assert.deepEqual(points[1].blobs, ["cost", "other", "gateway"]);
+  assert.deepEqual(points[1].doubles, [1, 0, 0, 0]);
+});
+
+// Sabotage: drop `heavy` from `sqlMeter.js` `take()`, or the loop in `countHeavyStatements` → no `stmt` points.
+test("a take names the statements that read most, by code shape and never a value, and each is a stmt point", async () => {
+  const { meteredSql, statementShape, HEAVY_ROWS } = await import("../src/observability/sqlMeter.js");
+  const { countHeavyStatements } = await import("../src/observability/callCounts.js");
+  const reads = [HEAVY_ROWS, HEAVY_ROWS, 10, HEAVY_ROWS * 3, HEAVY_ROWS - 1];
+  const meter = meteredSql({ exec: () => ({ rowsRead: reads.shift(), rowsWritten: 0 }) });
+  meter.sql.exec("SELECT id FROM ws_rows WHERE path LIKE '%secret-name%'", 1);
+  meter.sql.exec("SELECT  id FROM ws_rows\n WHERE path LIKE 'other'");
+  meter.sql.exec("SELECT 1");
+  meter.sql.exec("SELECT * FROM ws_meaning_held WHERE n > 42");
+  meter.sql.exec("SELECT small FROM t");
+  const { read, heavy } = meter.take();
+  assert.equal(read, HEAVY_ROWS * 6 + 9);
+  assert.deepEqual(heavy, [
+    { shape: "SELECT * FROM ws_meaning_held WHERE n > ?", rows: HEAVY_ROWS * 3 },
+    { shape: "SELECT id FROM ws_rows WHERE path LIKE ?", rows: HEAVY_ROWS * 2 },
+  ]);
+  assert.equal(statementShape(undefined), "unknown");
+  const points = [];
+  countHeavyStatements({ CALL_COUNTS: { writeDataPoint: (point) => points.push(point) } }, "obj", "ws.meaning.build", heavy);
+  assert.deepEqual(points, [
+    { indexes: ["obj"], blobs: ["stmt", "ws.meaning.build", "SELECT * FROM ws_meaning_held WHERE n > ?"], doubles: [1, HEAVY_ROWS * 3] },
+    { indexes: ["obj"], blobs: ["stmt", "ws.meaning.build", "SELECT id FROM ws_rows WHERE path LIKE ?"], doubles: [1, HEAVY_ROWS * 2] },
+  ]);
+  assert.ok(!JSON.stringify(points).includes("secret-name"));
+});
+
+// Sabotage: drop the `step(...)` calls in `workspaceStore.js` `runAlarm` → no `alarm.<step>` points.
+// Only the steps that ran are counted: a job that is not due is skipped, and writes no point (`dueTimes.js`).
+test("an alarm writes a cost point for each step it ran, and none for a job that was not due", async () => {
+  const CALL_COUNTS = dataset();
+  const { sql, transact } = durableSqlite();
+  const state = {
+    id: { toString: () => "object-id-2" },
+    storage: { sql, transactionSync: transact, getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} },
+    getWebSockets: () => [],
+    acceptWebSocket() {},
+    setWebSocketAutoResponse() {},
+  };
+  const object = new WorkspaceStore(state, { CALL_COUNTS });
+  await object.alarm();
+  const steps = CALL_COUNTS.points.filter((point) => point.blobs[0] === "cost").map((point) => point.blobs[1]);
+  for (const name of ["alarm.tex", "alarm.arm", "alarm"]) assert.ok(steps.includes(name), name);
+  // An empty workspace owes no mirror copy and has no routine, stall or index build due.
+  for (const name of ["alarm.mirror", "alarm.routines", "alarm.stalls", "alarm.index"]) assert.ok(!steps.includes(name), name);
 });

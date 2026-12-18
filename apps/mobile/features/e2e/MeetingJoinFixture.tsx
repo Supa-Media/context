@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { MeetingsTab } from "../console/aside/MeetingsTab";
 import { AsidePanel } from "../console/aside/AsidePanel";
 import { AsideStrip } from "../console/aside/AsideStrip";
@@ -52,7 +52,11 @@ function dayFor(firstAt: number): CalendarEvent[] {
     { id: "a:zay", title: "Onboarding with Zay", startsAt: at(94), endsAt: at(124), attendees: PEOPLE.slice(0, 2), conferenceUrl: "https://acme.zoom.us/j/123" },
     { id: "b:pw", title: "Town Choir chapter leads", startsAt: at(184), endsAt: at(244), attendees: PEOPLE, conferenceUrl: "https://teams.microsoft.com/l/meetup-join/1" },
     { id: "a:ruth", title: "Dinner with Ruth", startsAt: at(334), endsAt: at(454), attendees: PEOPLE.slice(0, 1).concat(PEOPLE[3]!) },
-  ];
+    { id: "a:design", title: "Design review: settings and the account menu", startsAt: at(124), endsAt: at(154), attendees: PEOPLE, conferenceUrl: "https://meet.google.com/xyz-abcd-efg" },
+    { id: "a:tomi", title: "1:1 with Tomi", startsAt: at(214), endsAt: at(244), attendees: [PEOPLE[0]!, PEOPLE[2]!], conferenceUrl: "https://acme.zoom.us/j/456" },
+    { id: "b:budget", title: "Choir budget for the spring concert", startsAt: at(254), endsAt: at(284), attendees: PEOPLE, conferenceUrl: "https://meet.google.com/qrs-tuvw-xyz" },
+    { id: "a:hiring", title: "Hiring sync", startsAt: at(304), endsAt: at(334), attendees: PEOPLE.slice(0, 3), conferenceUrl: "https://acme.zoom.us/j/789" },
+  ].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
 /** The rail views: a page, and the folded right rail with the calendar button the card points at. */
@@ -81,6 +85,14 @@ const PAST: MeetingRecord[] = [
   filed("p2", "Cal / Ada", 3, 14, "projects/vision/2026-11-16-cal-ada-p2.md"),
   filed("p3", "Dina / Ada: financial planning", 9, 109, "projects/finances/2026-11-10-dina-p3.md"),
   filed("p4", "Eli / Ada", 30, 6, "inbox/meetings/2026-10-20-eli-p4.md"),
+  filed("p5", "Design review: Projects lanes", 2, 42, "projects/projects-page/design-review-p5.md"),
+  filed("p6", "Town Choir chapter leads", 4, 61, "areas/choir/chapter-leads-p6.md"),
+  filed("p7", "1:1 with Tomi", 5, 28, "inbox/meetings/tomi-p7.md"),
+  filed("p8", "Onboarding with Zay", 6, 33, "inbox/meetings/zay-p8.md"),
+  filed("p9", "Supa Leadership Weekly", 7, 64, "areas/leadership/weekly-p9.md"),
+  filed("p10", "Hiring sync", 8, 25, "areas/hiring/sync-p10.md"),
+  filed("p11", "Choir budget", 11, 47, "areas/choir/budget-p11.md"),
+  filed("p12", "Ruth / Ada", 13, 19, "inbox/meetings/ruth-p12.md"),
 ];
 
 /**
@@ -129,6 +141,7 @@ export function seedMeetingJoin(view?: string): void {
 
 export function MeetingJoinFixture({ view }: { view?: string }) {
   const colors = useColors();
+  const { width } = useWindowDimensions();
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seedMeetingJoin(view);
@@ -138,9 +151,16 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
   if (view === "phone") return <MeetingsListScreen />;
   if (view === "settings") return <SettingsCard />;
   if (view !== undefined && RAIL_VIEWS.includes(view)) return <RailPage />;
+  // The plain view fills the window: the meetings page beside the panel, as the app opens them; a phone gets the panel alone.
+  const page = view === undefined && width >= 700;
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: colors.surface, gap: 40, padding: 24 }} testID="meeting-join-fixture">
-      <View style={{ width: 340, height: view === "panel" || view === "panel-live" || view === "panel-new" ? 640 : undefined }}>
+      {page ? (
+        <View style={{ flex: 1 }}>
+          <MeetingsListScreen />
+        </View>
+      ) : null}
+      <View style={{ width: width < 700 ? "100%" : 340, height: view === "panel" || view === "panel-live" || view === "panel-new" ? 640 : undefined }}>
         {view === "panel" || view === "panel-live" ? (
           <AsidePanel started={null} onOpenNote={() => {}} onJoin={() => {}} tex={{ workspaceId: "ws1", endpoint: "https://e2e-fixture.invalid" }} />
         ) : view === "panel-new" ? (

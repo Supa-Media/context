@@ -30,6 +30,7 @@ import type { NodeRow, PrivacyMirror } from "./table";
 
 type HeldRules = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
 type FilesAnswer = {
+  supportsLevel?: boolean;
   served?: boolean;
   behind?: boolean;
   rows?: Array<{ path: string; etag: string | null; size: number | null; uploaded: number | null; noteId: string | null }>;
@@ -76,7 +77,8 @@ function nodeRowOf(row: NonNullable<FilesAnswer["rows"]>[number]): NodeRow {
   } as NodeRow;
 }
 
-type Options = { client?: WorkspaceObjectClient | null };
+/** `caller`: the door label this read is counted under (`tree` by default), so which reader walks the tree shows by name. */
+type Options = { client?: WorkspaceObjectClient | null; caller?: string };
 
 /**
  * The object's client where it may answer this workspace's tree reads now, or `null` where Convex's rows must (see the
@@ -101,7 +103,7 @@ export async function objectTreeClient(
     ctx.runQuery(internal.functions.nodeRowMoves.drawn, { workspaceId }),
   ]);
   if (home.status !== "fulfilled" || home.value !== "object") return null;
-  const client = options.client !== undefined ? options.client : consoleWorkspaceClient(ctx, workspaceId, { caller: "tree" });
+  const client = options.client !== undefined ? options.client : consoleWorkspaceClient(ctx, workspaceId, { caller: options.caller ?? "tree" });
   if (client === null) return null;
   if (waits.status === "rejected") throw waits.reason;
   if (waits.value) return null;
@@ -122,7 +124,7 @@ export async function objectServedStore(
   if (client === null) return null;
   let first: FilesAnswer;
   try {
-    first = (await client.rows.files({ limit: 1, audience })) as FilesAnswer;
+    first = (await client.rows.files({ limit: 1, audience, rulesOnly: true })) as FilesAnswer;
   } catch {
     return null;
   }
@@ -132,13 +134,19 @@ export async function objectServedStore(
     const answer = (await client.rows.files({
       limit,
       audience,
+      compact: true,
       ...(after === undefined ? {} : { after }),
       ...(root === undefined ? {} : { root }),
     })) as FilesAnswer;
     if (answer?.behind === true || !wellFormed(answer)) throw new ObjectTreeBehind();
     return { rows: answer.rows.map(nodeRowOf), cursor: answer.cursor ?? null };
   };
-  return nodesPagedStore(base, page, mirror, []);
+  const level: NodePage = async (after, limit, prefix = "") => {
+    const answer = (await client.rows.level({ prefix, after, limit })) as FilesAnswer;
+    if (answer?.served !== true || answer.behind || !Array.isArray(answer.rows)) throw new ObjectTreeBehind();
+    return { rows: answer.rows.map(nodeRowOf), cursor: answer.cursor ?? null };
+  };
+  return nodesPagedStore(base, page, mirror, [], first.supportsLevel ? level : undefined);
 }
 
 /**

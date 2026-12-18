@@ -112,13 +112,13 @@ export type DataSyncBody =
 type Token = (refresh: false | { rejected: string }) => Promise<string>;
 
 /** One POST with the console grant: refused once, re-minted once. `null` when it could not be sent or read. */
-export async function postDataSync(options: { url: string; token: Token; payload: Record<string, unknown>; fetchImpl?: typeof fetch }): Promise<{ status: number; body: Record<string, unknown> | null } | null> {
+export async function postDataSync(options: { url: string; token: Token; payload: Record<string, unknown>; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<{ status: number; body: Record<string, unknown> | null } | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
   const payload = JSON.stringify(options.payload);
   const send = async (token: string) => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
-    const deadline = setTimeout(() => abort?.abort(), TIMEOUT_MS);
+    const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? TIMEOUT_MS);
     try {
       const response = await doFetch(options.url, {
         method: "POST",

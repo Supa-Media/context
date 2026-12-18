@@ -8,12 +8,12 @@ export function areaToolDefinitions() {
         "Manage areas, bots and their Cloudflare runs. Set the owner (@handle or bot name), delegate (the one bot or Tex acting for a " +
         "person owner in this area), modes, approval rules and its one metric (a metric note's name in the data folder's metrics/, with a " +
         "target). bot makes or changes a bot's card; webhook saves a bot's webhook sealed (never shown again), or with remove: true removes it; test_webhook sends it a signed test call; " +
-        "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; " +
+        "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; unbind_bot takes a binding off this connection, so it is its own person again; " +
         "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
         "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
         "bot_run is a bot's Run and Spend, its own person's (no area): status, wake (check the inbox now without sending mail), raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
-        "area is needed for everything but setup_bot, bind_bot, start_helper, end_helper, seat, dead_letter and bot_run.",
+        "area is needed for everything but setup_bot, bind_bot, unbind_bot, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
         type: "object",
         properties: {
@@ -56,7 +56,7 @@ export function areaToolDefinitions() {
               },
               helper_limit: {
                 type: ["integer", "null"],
-                description: "Maximum concurrent helpers for this Cloudflare bot, 1 to 12. Pass null to restore the default of 6. Only the bot's owner may change it.",
+                description: "Maximum concurrent helpers for this Cloudflare bot, 1 to 6. Pass null to restore the default of 6. Only the bot's owner may change it.",
               },
               batch_minutes: {
                 type: ["integer", "null"],
@@ -92,6 +92,16 @@ export function areaToolDefinitions() {
             type: "string",
             description:
               "Your own bot name, said from your main chat: this connection is that bot here from now on, so what it writes is signed by the bot, and Context mails you a check to answer within 5 minutes. When your card moved or the old one is archived and your mail name is kept, this takes over the joins your earlier card left under that name, so you can join those notes again. Needs no area.",
+          },
+          run_routine: {
+            type: "string",
+            description:
+              "A routine note's path: send that area routine to its bot now, out of turn, as the area panel's Run now does (its bot, list and share; never past a cap). Needs write access; no area.",
+          },
+          unbind_bot: {
+            type: ["string", "boolean"],
+            description:
+              "This connection stops being a bot it bound itself as: one bot's mail name, or true for every bot. It is then its own person again, signing with their name, and owner-only steps (publishing the org chart, switching a bot's harness) work from it. Refused for a managed bot run, a helper or Tex. Needs no area; pass nothing else with it.",
           },
           setup_bot: {
             type: "string",
@@ -130,14 +140,16 @@ export function areaToolDefinitions() {
             properties: {
               op: {
                 type: "string",
-                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect"],
+                enum: ["status", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "create", "login-cancel", "refresh", "select", "restore-account", "restore-paused", "pause", "resume"],
                 description:
                   "wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one.",
               },
               environment: { type: "string", description: "secrets, secret-remove, secret-link: the environment's name." },
               host: { type: "string", description: "secret-remove: the host whose secret goes." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },
-              harness: { type: "string", enum: ["codex","claude-code"], description: "For managed bots use codex with status, login-start (show the owner the OpenAI URL and device code privately), login-finish (loginId only after approval, retry while pending), models or disconnect. Test either harness with model, then switch with the returned testId and revision." },
+              name: { type: "string", description:"For create, a new direct-mail bot name. Supply its mail name in bot." },
+              accountRef: { type: "string", description: "Antigravity account reference from status, required for restore-account or disconnect." },
+              harness: { type: "string", enum: ["codex","claude-code","antigravity"], description: "Antigravity uses the signed-in Google account’s included quota. Start login, hand the owner the private approval link, then poll login-finish with loginId only. Never collect a Google code in chat. Use models to get exact IDs. For managed bots use codex with status, login-start (show the owner the OpenAI URL and device code privately), login-finish (loginId only after approval, retry while pending), models or disconnect. Test either harness with model, then switch with the returned testId and revision." },
               model: { type: "string", description: "test: an eligible model from models or the previous Claude model from status." },
               testId: { type: "string", description: "switch: successful connection test, valid for five minutes." },
               revision: { type: "string", description: "switch or disconnect: revision from test or status." },

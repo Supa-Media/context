@@ -35,7 +35,8 @@ import { BotPanelStatus } from "./BotPanelStatus";
 import { BotWorksRows } from "./BotWorksRows";
 import { botKindLine } from "./botKindLine";
 import { headline } from "./botScorecard";
-import { useLinkedCodex } from "./linkedEnvironment";
+import { GoogleApproval } from "./GoogleSetup";
+import { useGoogleLogin, useLinkedCodex } from "./linkedEnvironment";
 import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { TextLink } from "../../../../design/components/TextLink";
 import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotScorecard } from "./botHealth";
@@ -44,6 +45,8 @@ import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName";
 import { runOfCard } from "./runSetup";
+import { useBotPanelOrg } from "./botPanelOrg";
+import { SeatMail } from "./SeatMail";
 import { BotLimit, BotSpend } from "./BotSpend";
 import { BotRunRows, type RowAsk, type RowId } from "./BotRunRows";
 import { lastRunNote, type HealthFix } from "./runHealth";
@@ -81,13 +84,19 @@ export interface BotPanelProps {
   editEnvironment?: (name: string | null) => void;
 }
 
-type Tab = "activity" | "mail" | "setup";
+type Tab = "activity" | "mail" | "seats" | "setup";
 
 export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const linkedCodex = useLinkedCodex();
+  const loginId = useGoogleLogin();
   const [tab, setTab] = useState<Tab>(linkedCodex ? "setup" : "activity");
+  const org = useBotPanelOrg();
+  const seats = org?.seats ?? null;
+  // Mail goes to its seat first, the bot second, where the office knows its seats.
+  const [mailTo, setMailTo] = useState<string | null>(null);
+  const seatTo = org === null || org.mailSeats.length === 0 ? null : (org.mailSeats.find((s) => s.id === mailTo) ?? (mailTo === "bot" ? null : org.mailSeats[0]!));
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [numbers, setNumbers] = useState(false);
@@ -270,6 +279,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         {managed ? <BotLimit run={settings} now={live.run} editable={editsCaps} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} /> : null}
       </>
     );
+  // Pause stops the runner starting it (`botRunner/gate.js` reads the card's `paused`); Resume clears it.
+  const cardPaused = notes.find((note) => note.path === bot.card.path)?.properties?.paused === "true";
+  const pauseToggle = async () => setProblem(await chooseMany(bot.card.path, [["paused", cardPaused ? null : "true"]], false));
+  const setupFirst = !managedCard && mayChange && (health?.state === "not set up" || health?.state === "not checking");
   const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
   const prompt = setupPromptOf(bot, hookRow !== null && hookRow !== undefined ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
   const week = scorecard === undefined ? null : headline(scorecard, "week");
@@ -277,6 +290,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const tabs: readonly { value: Tab; label: string }[] = [
     { value: "activity", label: "Activity" },
     { value: "mail", label: unreplied > 0 ? `Mail · ${unreplied}` : "Mail" },
+    ...(seats === null ? [] : [{ value: "seats" as const, label: "Seats" }]),
     { value: "setup", label: "Setup" },
   ];
 
@@ -288,15 +302,23 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <Text variant="tree" style={styles.strong}>{back}</Text>
         </Pressable>
       )}
+      {loginId && editsCaps && run?.managed?<GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed}/>:null}
       <View style={styles.head}>
-        <OwnerFace face={faceOf(bot.name)} size={32} />
+        {/* Its card picture, large, as the approved office panel mock draws it (Dev2, Dec 16, 2026). */}
+        <View style={styles.card}>
+          <OwnerFace face={faceOf(bot.name)} size={56} />
+        </View>
         <View style={styles.headText}>
-          <Text variant="tree" style={styles.title} numberOfLines={1}>
+          <Text variant="paneTitle" role="heading" aria-level={2} numberOfLines={1}>
             {bot.name}
           </Text>
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-kind">
             {kind}
           </Text>
+          {managed && (settings.harness==="antigravity" || live?.active?.harness==="antigravity") ? <>
+            {live?.active?<Text variant="treeMeta" style={styles.muted}>Running · {live.active.model}</Text>:null}
+            <Text variant="treeMeta" style={styles.muted}>Next run · {settings.model||"Choose a model"}</Text>
+          </>:null}
         </View>
         {back !== undefined ? null : (
           <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">
@@ -309,7 +331,12 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       <View style={styles.top}>
         <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
-        {manual ? <Button size="lg" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
+        <View style={styles.acts}>
+          {/* One solid button a view: while its status shows its first setup step, that step is the solid one. */}
+          <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
+          {manual ? <Button kind="quiet" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
+          {managed && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
+        </View>
       </View>
 
       <View style={styles.tabs}>
@@ -351,7 +378,20 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
       {tab === "mail" ? (
         <View style={styles.body}>
-          {canWrite && mine !== null ? <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} /> : null}
+          {org !== null && org.mailSeats.length > 0 ? (
+            <ViewSwitch
+              options={[...org.mailSeats.map((s) => ({ value: s.id, label: s.title })), { value: "bot", label: `${bot.name} directly` }]}
+              value={seatTo?.id ?? "bot"}
+              onChange={setMailTo}
+              label="Mail to"
+              optionTestID={(value) => `bot-panel-mail-to-${value}`}
+            />
+          ) : null}
+          {seatTo !== null && org !== null ? (
+            <SeatMail key={seatTo.id} seat={seatTo} holder={bot.name} send={org.mailSeat} open={openMail} quiet={setupFirst} />
+          ) : canWrite && mine !== null ? (
+            <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} />
+          ) : null}
           {manual && canWrite && mailIO ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
           {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent. Its answer comes back in the same note.</Text>}
           {mail.length === 0 ? (
@@ -376,6 +416,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         </View>
       ) : null}
 
+      {tab === "seats" && seats !== null ? <View style={styles.seats}>{seats}</View> : null}
       {tab === "setup" ? (
         <View>
           {/* Setup is the bot's, so it lives here and not on each area it holds (Dev, 2026-11-27). */}
@@ -473,7 +514,10 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { gap: space.x3 },
-    head: { flexDirection: "row", alignItems: "center", gap: space.x3 },
+    head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3 },
+    card: { width: 72, height: 72, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
+    seats: { flex: 1, minHeight: 0 },
     headText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     title: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text },
     strong: { color: colors.text },

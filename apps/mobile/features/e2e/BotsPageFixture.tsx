@@ -1,3 +1,5 @@
+import {runSettings} from "@context/shared/src/botRunner.cjs";
+import type {ManagedSetup,SetupAnswer} from "../console/files/folderPage/areas/useBotRunIO";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
@@ -26,7 +28,8 @@ export const LOGOS: Record<string, string> = {
 };
 
 /** Each bot: its folder, its name, whose it is, how it is reached, and whether its card names a logo. */
-const CARDS: [string, string, string, string, boolean][] = [
+export type FixtureCard = [string, string, string, string, boolean];
+const CARDS: FixtureCard[] = [
   ["architect", "Architect", "@ada", "webhook", false],
   ["capabilities", "Capabilities", "@ada", "mail", false],
   ["finance", "Finance", "@ada", "webhook", true],
@@ -96,10 +99,31 @@ if (typeof window !== "undefined") {
 }
 
 /** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
+function setupFixture():ManagedSetup {
+ let current=runSettings(RUN.architect);
+ const active={harness:current.harness,model:current.model};
+ let model="";
+ return async a=>{
+   const info={revision:"demo",current,active};
+   if(a.harness!=="antigravity")return info;
+   if(a.op==="test"){
+     model=a.model??"";
+     return {...info,testId:"tested"};
+   }
+   if(a.op==="switch"){
+     current={...current,harness:"antigravity",model};
+     return {...info,current};
+   }
+   const models=["gemini-4-neon-high","fixture-unknown-42","claude-sonnet-5-5-low"].map(id=>({id,label:id}));
+   return {...info,accountRef:"saved",configuredAccount:current.harness==="antigravity"?"saved":undefined,models,
+     quota:[{buckets:[{remaining:0.78,window:"weekly"},{remaining:0.95,window:"5h"}]}]} as unknown as SetupAnswer;
+ };
+}
 function fakeRunIO(mail: Map<string, string>): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
+    ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
     mail: {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },
@@ -129,9 +153,9 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
   };
 }
 
-const NOTES = (): ListNote[] => [
-  { path: "areas/about.md", properties: { agents: CARDS.map(([, name]) => name) } },
-  ...CARDS.map(([slug, name, whose, reach, logo]) => ({
+const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
+  { path: "areas/about.md", properties: { agents: cards.map(([, name]) => name) } },
+  ...cards.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
     properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
@@ -154,10 +178,12 @@ const LISTING: FolderListing = { path: "bots", folderDefault: "team", entries: C
 /** The reader's own bots, as `/files/seat` lists them (`live/seatRoute.js`); `?seat=off` draws the page with the seat off. */
 const MINE = CARDS.filter(([, , whose]) => whose === "@ada").map(([slug, name]) => ({ name, mail: slug }));
 
-export function BotsPageFixture() {
-  const colors = useColors();
-  const { width } = useWindowDimensions();
-  const [notes, setNotes] = useState(NOTES);
+/**
+ * The bots page's host, in memory: its notes, run status, seat and lookups. The office's side-panel fixture uses it
+ * too, with its own bots' cards, so a bot pressed there opens the Bots page's real panel.
+ */
+export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
+  const [notes, setNotes] = useState(() => NOTES(cards));
   // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
   const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT }));
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
@@ -221,6 +247,13 @@ export function BotsPageFixture() {
     const hooks: HookRow[] = [{ bot: "Grok Bot", host: "bot.example.com", headerEnds: null, setByName: "Ada", lastCallAt: now - 20 * 60_000, lastCallOk: true, lastCallStatus: 200, canReplace: true }];
     return botLookups(hooks, { week: "2026-12-07", routines: [], usage: [], checks: [{ bot: "Capabilities", at: now - 4 * 60_000 }], inbox: [{ bot: "Grok Bot", count: 3, unread: 1 }] }, now);
   }, []);
+  return { host, lookups };
+}
+
+export function BotsPageFixture() {
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  const { host, lookups } = useBotsFixtureHost();
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
       <View style={styles.inner}>

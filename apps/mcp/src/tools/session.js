@@ -6,6 +6,8 @@
 
 import { formWatchedStore } from "../forms/wakeFeed.js";
 import { withAppLink } from "../notes/appLink.js";
+import { flagOn } from "../flags.js";
+import cleanUrlsModule from "../../../../packages/shared/src/cleanUrls.cjs";
 import "./texConnection.js"; // hands Tex the parts it takes from the gateway, this dispatcher among them, once it loads
 import { sandboxGateOf, toolAnswer } from "../labSandbox/policy.js";
 import { afterRead, sandboxNamedAlike } from "../labSandbox/sandboxTools.js";
@@ -48,6 +50,7 @@ import { normalizePath } from "../notes/paths.js";
 import { pluginForTool } from "../plugins/catalog.js";
 import { measuredCall, reportToolUsage } from "../mcp/usage.js";
 import { splitMessageAnchor } from "../search/commsIndex.js";
+import { authorityPreviewEnabled, readsProjectAuthority } from "./projectAuthority.js";
 import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./advertised.js";
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
@@ -357,6 +360,7 @@ export async function callTexAction(params, store, session, door = {}) {
 export async function callToolForSession(params, store, session, options = {}) {
   const { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
+  if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.
   const sandbox = sandboxGateOf(store?.env) ?? session?.labSandbox ?? null;
@@ -518,6 +522,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     routed.workspaceId = target.workspaceId;
   }
 
+  if (params?.name === "project_authority" && !authorityPreviewEnabled(targetStore)) {
+    return toolError("unknown tool: project_authority");
+  }
+
   if (
     params?.name === "move_note" &&
     (args.source_context !== undefined || args.destination_context !== undefined)
@@ -624,6 +632,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // somebody's workspace is refused here even holding a full-access grant.
   if (
     toolIsWriting(params?.name) &&
+    !(params?.name === "project_authority" && readsProjectAuthority(args)) &&
     !hasScope(target, SCOPE_WRITE) &&
     !(FORM_TOOLS.has(params?.name) && participatesInForms(target)) &&
     !(ROUTING_PLANNING_TOOLS.has(params?.name) && writesAnywhere(session)) &&
@@ -723,7 +732,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
-  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note"].includes(params?.name) ? { ...options, session: target } : options;
+  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority"].includes(params?.name) ? { ...options, session: target } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   let result;
   try {
@@ -763,7 +772,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   reportToolUsage(store, params?.name, target.workspaceId);
   // An MCP client's write or read names the note's app link, in the workspace the call reached (`notes/appLink.js`).
   // Tex adds its own (`noteLinks.js`), so only the MCP entry point asks for this.
-  if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug });
+  if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug, cleanUrls: flagOn(session, cleanUrlsModule.CLEAN_URLS_FLAG) });
   return placeAnswerEtags(result, workspaceNameOf(target));
 }
 

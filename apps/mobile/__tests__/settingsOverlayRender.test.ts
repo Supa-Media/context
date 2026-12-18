@@ -517,7 +517,7 @@ describe("every section names itself exactly once", () => {
     started as.
   */
   // Plan is listed only where something is sold; `?settings=premium` lands on General.
-  test.each(SETTINGS_SECTIONS.map((e) => [e.key, e.key === "premium" ? "General" : e.label] as const))(
+  test.each(SETTINGS_SECTIONS.map((e) => [e.key, e.key === "premium" || e.key === "organization" ? "General" : e.label] as const))(
     "%s",
     (key, label) => {
       const host = overlay(key);

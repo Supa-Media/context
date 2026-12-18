@@ -123,7 +123,8 @@ export function runStatusOf(body: unknown): RunStatus | null {
     workspace: workspaceOf(run.workspace),
   };
   const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
-  return { on: true, run: now, key: sealed, ...(raw.manual === true ? { manual: true as const } : {}) };
+  const active=record(raw.active);
+  return { on: true, run: now, key: sealed, ...(typeof active?.harness==="string" && typeof active.model==="string"?{active:{harness:active.harness,model:active.model}}:{}), ...(raw.manual === true ? { manual: true as const } : {}) };
 }
 
 /** What a refusal says: the gateway's own words, else a plain line. */
@@ -142,6 +143,13 @@ export function botRunIOOver(ask: Ask): BotRunIO {
     managed: async body => {
       const answer = await call(body);
       const data = ok(answer);
+      if (body.harness === "antigravity" && body.op === "login-finish") {
+        if (answer === null) return { error: "No response from Context. Check the sign-in status before trying again." };
+        if (answer.status === 401 || answer.status === 403) return { error: "Sign in to Context as the bot’s owner and reopen this link." };
+        if (answer.status === 400) return { error: "Context could not accept the sign-in details. Check that the code belongs to this link." };
+        if (data?.on === false) return { error: "The bot runner is unavailable." };
+        if (!data) return refusalOf(answer, "Context could not verify the account (HTTP " + answer.status + ").");
+      }
       return data && data.on !== false ? data : refusalOf(answer, "Couldn’t reach Setup. Try again.");
     },
     status: async (bot) => {
@@ -209,6 +217,12 @@ export function botRunIOOver(ask: Ask): BotRunIO {
 
 export const BOT_RUN_TIMEOUT_MS = 20_000;
 
+export function setupTimeout(body: Record<string, unknown>) {
+  // The runner can take 140 seconds for login, model discovery and vault sealing.
+  if (body.harness === "antigravity") return 150_000;
+  return body.op === "test" || body.op === "login-start" ? 90_000 : BOT_RUN_TIMEOUT_MS;
+}
+
 /** The live IO for a workspace, or undefined where the gateway can't be asked. */
 export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefined {
   const latest = useConsoleGrant();
@@ -219,6 +233,6 @@ export function useBotRunIO(workspaceId: string | undefined): BotRunIO | undefin
     if (workspaceId === undefined || url === null) return undefined;
     const id = workspaceId as Id<"workspaces">;
     const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
-    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: body.op === "test" || body.op === "login-start" ? 90000 : BOT_RUN_TIMEOUT_MS }));
+    return botRunIOOver((body) => askMailGatewayFor({ url, token, body, timeoutMs: setupTimeout(body) }));
   }, [workspaceId]);
 }

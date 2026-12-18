@@ -16,7 +16,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
-import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
+import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
@@ -67,8 +67,9 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
     },
     filesUnder: (prefix) => [...PEOPLE.keys()].filter((path) => path.startsWith(prefix)).map((path) => ({ path })),
   };
+  const properties = new Map(PEOPLE);
   const facts = {
-    props: ({ paths }) => ({ props: paths.filter((path) => PEOPLE.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: PEOPLE.get(path) }) })) }),
+    props: ({ paths }) => ({ props: paths.filter((path) => properties.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: properties.get(path) }) })) }),
   };
   const now = () => clock;
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
@@ -84,7 +85,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
     files.set(path, text);
     return watch.saved({ path, text });
   };
-  return { sql, transact, inbox, watch, save, files, rows, flag, tick: (ms) => (clock += ms) };
+  return { sql, transact, inbox, watch, save, files, rows, flag, properties, tick: (ms) => (clock += ms) };
 }
 
 const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
@@ -570,4 +571,130 @@ test("retiring indexed runner quotes prevents bootstrap and outstanding retries 
   assert.equal(bootstrapDocs(store, NOW), 2);
   inbox.states.run();
   assert.deepEqual([...new Set(calls)].sort(), ["beta", "workhorse"]);
+});
+
+test("parked project suspends existing and stale lifecycle asks; resume reads the current sheet", { skip }, () => {
+  const { inbox, watch, save, files, properties, rows } = world({ pinned: true });
+  const about = "projects/inbox-steps/about.md";
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Unrouted,,active,,,,"));
+  const noteId = rows.byPath(SHEET).noteId;
+  inbox.add({ bot: "urkel", noteId, note: SHEET, kind: "doc", thread: "lifecycle:brief", threadKey: "lifecycle:brief", ask: true });
+  assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1);
+  properties.set(about, { status: " Deferred " });
+  watch.treeChanged({ paths: [about] });
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+  assert.deepEqual(keys(inbox.check("urkel")), []);
+  assert.deepEqual(watch.pinnedIn("steve-jobs", noteId), []);
+  assert.deepEqual(watch.unknown(), []);
+  save(sheet("review,Review,blocking,Workhorse,,,active,,,,"));
+  assert.deepEqual(keys(inbox.check("workhorse")), []);
+  assert.deepEqual(watch.stale(), []);
+  properties.set(about, { status: "active" });
+  // Saving about.md tells the watcher, as the object does (`workspaceStore.js` onPut, onTreeChange).
+  watch.treeChanged({ paths: [about] });
+  assert.deepEqual(watch.stale((path) => path === about), [], "seeing the project note does not grant access to the sheet");
+  assert.deepEqual(watch.stale((path) => path === SHEET), [SHEET], "sheet access controls discovery after resume");
+  watch.saved({ path: SHEET, text: files.get(SHEET) });
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:review"]);
+});
+
+test("the stale sweep retires already-indexed lifecycle asks when the project park was missed", { skip }, () => {
+  const { inbox, watch, save, properties } = world();
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,,,active,,,,"));
+  properties.set("projects/inbox-steps/about.md", { status: "parked" });
+  assert.deepEqual(watch.stale(), []);
+  assert.deepEqual(keys(inbox.check("steve-jobs")), []);
+});
+
+test("park wording outside an explicit folder-project status leaves the lifecycle open", { skip }, () => {
+  const { inbox, watch, save, properties } = world();
+  const active = sheet("work,Do the work,blocking,Steve Jobs,,,active,,,,");
+  const about = "projects/inbox-steps/about.md";
+  const solo = "projects/solo.lifecycle.csv";
+  properties.set(about, { status: "parked pending review" });
+  properties.set("projects/solo.md", { status: "parked" });
+  save(active);
+  save(active, solo);
+  assert.equal(inbox.check("steve-jobs").length, 2);
+  properties.set(about, { status: "parked" });
+  watch.treeChanged({ paths: [about] });
+  assert.deepEqual(inbox.check("steve-jobs").map((ask) => ask.note), [solo]);
+});
+
+test("an open step keeps its age across routing, but a new episode starts fresh", { skip }, () => {
+  const { inbox, watch, save, tick } = world({ waitingOn: true });
+  const since = bot => watch.describe(bot, inbox.check(bot))[0].lifecycle.since;
+  save(wsheet(LIVE("")));
+  const start = since("steve-jobs");
+  tick(60000);
+  save(wsheet(LIVE("Workhorse")));
+  assert.equal(since("workhorse"), start);
+  tick(60000);
+  save(wsheet(LIVE("Ada")));
+  assert.equal(since("grok-bot"), start);
+  save(wsheet(LIVE("")));
+  assert.equal(since("steve-jobs"), start);
+  save(wsheet());
+  tick(60000);
+  save(wsheet(LIVE("")));
+  assert.ok(since("steve-jobs") > start);
+});
+
+test("lifecycle asks set from to the step owner rather than hardcoded lifecycle", { skip }, () => {
+  const { sql, save } = world();
+  const senderOf = (bot, thread) => sql.exec("SELECT sender FROM ws_ask_states WHERE bot = ? AND thread_key = ?", bot, thread).toArray()[0]?.sender;
+  const queuedFrom = (bot, thread) => sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = ? AND thread_key = ?", bot, thread).toArray()[0]?.sender;
+
+  // Bot owner with approver: both rows carry the owner's bot mail name.
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
+  assert.equal(senderOf("urkel", "lifecycle:brief"), "steve-jobs");
+  assert.equal(queuedFrom("urkel", "lifecycle:brief"), "steve-jobs");
+  assert.equal(senderOf("steve-jobs", "lifecycle:brief"), "steve-jobs");
+
+  // Multiple owners with parenthetical roles: first owner with an inbox wins.
+  save(sheet("scope,Scope,blocking,Steve Jobs (scope); Urkel (screens),Workhorse,,active,,,,"), "projects/multi/lifecycle.csv");
+  assert.equal(senderOf("workhorse", "lifecycle:scope"), "steve-jobs");
+
+  // Human owner: resolves to their delegate bot's mail name.
+  save(sheet("signoff,Sign off,blocking,Ada,Urkel,,active,,,,"), "projects/human/lifecycle.csv");
+  assert.equal(senderOf("urkel", "lifecycle:signoff"), "grok-bot");
+
+  // Unregistered owner and no Hermes card here: null, never the plain owner name (it has no inbox) nor "lifecycle".
+  save(sheet("mystery,Mystery,blocking,Unknown Owner (temp),Urkel,,active,,,,"), "projects/unknown/lifecycle.csv");
+  assert.equal(senderOf("urkel", "lifecycle:mystery"), null);
+
+  // Empty owner: sender is null, never "lifecycle".
+  save(sheet("empty,Empty,blocking,,Urkel,,active,,,,"), "projects/empty/lifecycle.csv");
+  assert.equal(senderOf("urkel", "lifecycle:empty"), null);
+
+  // Failed verification step with a builder: responsible owner is the builder.
+  const bhead = "id,step,type,owner,builder,approvers,due,state,by,at,link,approved";
+  save([bhead, "qa,QA,verification,Steve Jobs,Workhorse,Urkel,,failed,,,,"].join("\n") + "\n", "projects/failed/lifecycle.csv");
+  assert.equal(senderOf("workhorse", "lifecycle:qa"), "workhorse");
+});
+
+test("lifecycle asks never dead-letter as not_member even when isMember returns false", { skip }, () => {
+  const { sql, inbox, save, tick } = world({ runner: { isMember: () => false } });
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
+  tick(LOOP_LIMIT_MS);
+  inbox.states.run();
+  const row = sql.exec("SELECT sender, dead_reason, escalated_to FROM ws_ask_states WHERE bot = 'urkel' AND thread_key = 'lifecycle:brief'").toArray()[0];
+  assert.equal(row.sender, "steve-jobs");
+  assert.equal(row.dead_reason, null, "doc/lifecycle asks are not mail-note membership checks");
+  assert.equal(row.escalated_to, "grok-bot", "escalates normally to the bot's principal delegate");
+});
+
+// CTO ruling (t_52bp): an ownerless ask is sent from Hermes so replies reach an inbox. Sabotage: restore `owners[0]` → fails.
+test("an ask whose owner has no inbox is sent from Hermes when Hermes has a card", { skip }, () => {
+  CARDS.set("hermes", { slug: "hermes", path: "bots/ada/hermes/about.md", ownerFolder: "ada", props: { holder: "Hermes" } });
+  try {
+    const { sql, save } = world();
+    save(sheet("mystery,Mystery,blocking,Claude Project,Urkel,,active,,,,"));
+    const sender = sql.exec("SELECT sender FROM ws_ask_states WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender;
+    assert.equal(sender, "hermes");
+    assert.equal(sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = 'urkel' AND thread_key = 'lifecycle:mystery'").toArray()[0]?.sender, "hermes");
+  } finally {
+    CARDS.delete("hermes");
+  }
 });

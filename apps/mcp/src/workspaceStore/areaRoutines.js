@@ -13,7 +13,7 @@
  *   - **A run.** When one is due, the bot that holds its area (its bot owner, or a person owner's one delegate, as
  *     area mail reaches it: `botMail.js` `botOfArea`) is told through the control plane, like mail: a signed call to
  *     its webhook naming the area and the routine note, never the note's words. The bot reads it at its own
- *     clearance and answers in the area's mail. A bot that checks its mail itself finds it in `orient`.
+ *     clearance and answers in the routine's own note. A bot that checks its mail itself finds it in `orient`.
  *   - **Who is sent work.** The bot an area names. Its card may give a cap for an area (`works_in:`); an area with no
  *     number there has no cap (the owner, 2026-11-27).
  *   - **The budget.** A bot says on each answer how much of its week the work took (`[used N%]`, `mail.cjs`); this
@@ -34,6 +34,7 @@ import { membersOf } from "./mailRedeliver.js";
 import { botInbox } from "./botInbox.js";
 import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
+import { cutOverOf } from "./cutOver.js";
 import { botHandover } from "./botHandover.js";
 
 const { cardMailName } = botFolders;
@@ -95,14 +96,14 @@ function propsOf(json) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: object) => void, managed?: (bot: string) => boolean, signal?: (message: object) => any, findAreasRoot: () => string|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, signal, findAreasRoot, seats = () => undefined, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, signal, findAreasRoot, seats = () => undefined, orgCore = () => false, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addDeliveryColumns(sql);
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
   let directory = null;
   const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, managed, signal, rows, arm, now, isMember: (row) => memberOfNote(row) });
-  const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, arm, now });
+  const inbox = withAskStates(botInbox(sql, { rows, now, directory: () => directory, orgCore }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
 
@@ -141,7 +142,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now });
+  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -448,7 +449,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
           answeredAt: row.answered_at ?? null,
           // The webhook's status for the last send (0: no webhook took it), and whether its answer is overdue.
           deliveredStatus: row.delivered_status ?? null,
-          answerIn: row.last_bot ? `${row.area}/mail/${row.last_bot}.md` : null,
+          // Areas take no mail (2026-12-16): a routine is answered in its own note.
+          answerIn: row.path,
           missed: row.last_outcome === "sent" && row.answered_at == null && row.last_at != null && at - Number(row.last_at) > ROUTINE_MISSED_MS,
           ...(row.problem ? { problem: row.problem } : {}),
         }));

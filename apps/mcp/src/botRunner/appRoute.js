@@ -27,7 +27,11 @@
  * card line is, so an agent sets them the same way.
  */
 
+import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
+import { isGoogle as isGoogleAsk } from "./antigravity.js";
+import { adminAssistantOf } from "../projects/assistantAdmin.js";
+import { helperCounts } from "../../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
@@ -108,6 +112,9 @@ function workspaceOf(value) {
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
   const number = (value) => (Number.isFinite(value) ? value : 0);
+  // Counts only: why each helper failed (its stderr tail) belongs in the run log and the session note, not the status.
+  // eslint-disable-next-line no-unused-vars
+  const { failures: _failures, ...helpers } = helperCounts(answer.helpers) ?? {};
   return {
     state: ["idle", "waiting", "running", "paused"].includes(answer.state) ? answer.state : "off",
     spentUsd: number(answer.spentUsd),
@@ -119,6 +126,7 @@ function runOf(answer) {
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
     health: healthOf(answer.health),
     workspace: workspaceOf(answer.workspace),
+    ...(helpers.limit !== undefined ? {helpers:{...helpers, startedAt:number(answer.helpers.startedAt), observedAt:number(answer.helpers.observedAt)}} : {}),
   };
 }
 
@@ -161,6 +169,26 @@ export async function unboundOwner(store, session, card) {
   }
 }
 
+/** The switch ops an Executive assistant holding `admin` takes for its person: test a model, then switch to it. */
+const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status"]);
+
+/**
+ * Whether a bot-bound connection of the bot's own person may test and switch how that bot runs, as their Executive
+ * assistant holding `admin` on the published chart (`projects/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
+ * bot, never a sign-in, disconnect or Google step (those stay the person's), and logged as who acted for whom.
+ */
+export async function assistantMaySwitch(ask, store, session, card) {
+  if (card?.mine !== true || isGoogleAsk(ask) || !ASSISTANT_SWITCH_OPS.has(ask.op) || (ask.op === "status" && ask.loginId !== undefined)) return false;
+  const acting = await adminAssistantOf(store, session);
+  if (acting === null || acting.bots.includes(ask.bot)) return false;
+  try {
+    console.log(JSON.stringify({ event: "bot_run_assistant", op: ask.op, bot: ask.bot, workspaceId: session.workspaceId, grantId: session.grantId, account: session.actorUserId, assistant: acting.assistant.actor, position: acting.assistant.id, for: acting.person.id, power: "admin" }));
+  } catch {
+    // Logging never breaks the answer.
+  }
+  return true;
+}
+
 /**
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
@@ -178,8 +206,13 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
 
+  if (ask.op==="create" && ask.harness==="antigravity") {
+    if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
+    return createGoogleBot(ask,store,session);
+  }
   if (isSwitchAsk(ask)) {
-    if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,card)))) return [{error:"forbidden"},403];
+    if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE)) return [{error:"forbidden"},403];
+    if (!person && (consoleDoor || (!await unboundOwner(store,session,card) && !await assistantMaySwitch(ask,store,session,card)))) return [{error:"forbidden"},403];
     return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
   }
 
@@ -208,7 +241,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
     const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    return ok({ on: true, run: runOf(run), key, ...(manual ? { manual: true } : {}) });
+    return ok({ on: true, run: runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");

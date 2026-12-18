@@ -348,3 +348,20 @@ export * as MachineProtocol from "./machineProtocol.generated";
 
 /** The stored name of a pasted picture, shared by the control plane and an offline phone. */
 export { PASTE_IMAGE_EXTENSIONS, PASTE_IMAGE_HASH_LENGTH, pasteImageLeafOf } from "./pasteImage";
+
+/** Clean URLs (SUPA-233 Option A): off-by-default flag, normalization, and protected routes. */
+export {
+  CLEAN_URLS_FLAG,
+  CLEAN_URLS_ENV_VAR,
+  CLEAN_URL_CONFLICT_NAMES,
+  PROTECTED_TOP_LEVEL_SEGMENTS,
+  isCleanUrlsEnvOn,
+  isProtectedTopLevelSegment,
+  normalizeWorkspaceSlug,
+  normalizeUrlSegment,
+  normalizeNotePath,
+  cleanSitePath,
+  cleanConsolePath,
+  cleanConsoleUrl,
+  hasPercentEncoding,
+} from "./cleanUrls.cjs";

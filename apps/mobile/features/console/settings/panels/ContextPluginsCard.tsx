@@ -1,9 +1,8 @@
 import { StyleSheet, View } from "react-native";
 import { Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { FormError } from "../../../design/components/Input";
 import { Hint } from "../../../design/components/Field";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -12,8 +11,6 @@ import {
   CONTEXT_LEAD,
   contextCountLabel,
   contextEmptyNote,
-  contextMetaLine,
-  contextToolLine,
   filterContextPlugins,
   manageBlocker,
   settingsErrorNote,
@@ -36,8 +33,9 @@ import {
  *
  * ## Two marks per row, never colour alone
  *
- * On/off is a `Pill` with a `Dot` and a word, the same "mark it more than one
- * way" rule `AppearancePanel`'s checkmark follows.
+ * On/off is a word with a mark, never colour alone: "On" in status words with
+ * the green pencil underline, "Off" in quiet words (UI/UX guide, sections 2 and
+ * 7: no pills or dots).
  *
  * The control beside it is a real `Switch`. This paragraph used to say there
  * was no such primitive and that this was not the screen to invent one on,
@@ -49,7 +47,7 @@ import {
  *
  * ## The consequence is above the button, always
  *
- * `switchConsequence` prints for both states. A switch whose cost only appears
+ * `switchConsequence` prints for both states wherever there is a switch. A switch whose cost only appears
  * after it has been pressed is a switch somebody presses to find out, and this
  * one changes what every connected client of every member can do.
  */
@@ -95,7 +93,7 @@ export function ContextPluginsCard({
           <Text variant="listGroup">From Context</Text>
           <Text variant="rowSub">{CONTEXT_LEAD}</Text>
         </Grow>
-        <Pill tone="neutral">{contextCountLabel(view.plugins)}</Pill>
+        <StatusWords tone="quiet">{contextCountLabel(view.plugins)}</StatusWords>
       </Row>
 
       {settings ? (
@@ -145,8 +143,31 @@ function ContextPluginRow({
   onToggle?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const tools = contextToolLine(plugin);
+  const control = canManage ? (
+    <Switch
+      value={plugin.enabled}
+      /*
+        The plugin, not the verb and not the state: `checked` carries the
+        state, and a name that repeats it goes stale the moment somebody flicks
+        it. While a write is in flight the name gains a word rather than losing
+        one: the control is disabled, and "dimmed" on its own does not say
+        whether anything is happening.
+      */
+      label={busy ? `${plugin.name}, saving\u2026` : plugin.name}
+      disabled={busy || onToggle === undefined}
+      onValueChange={() => onToggle?.()}
+      testID={`context-plugin-toggle-${plugin.id}`}
+    />
+  ) : (
+    <StatusWords tone={plugin.enabled ? "ok" : "quiet"}>{plugin.enabled ? "On" : "Off"}</StatusWords>
+  );
 
+  /*
+    The mock's settings row: the name and its control on one line, one muted
+    line under it. The consequence stays on the row in both states (property 2
+    above), as the hint under that; the id, version and tool names live in the
+    plugin's own page and in what an AI client lists, not here.
+  */
   return (
     <View testID={`context-plugin-${plugin.id}`}>
       <Row divided style={styles.pluginRow}>
@@ -154,52 +175,21 @@ function ContextPluginRow({
           <Row style={styles.titleRow}>
             <Grow>
               <Text variant="rowTitle">{plugin.name}</Text>
+              <Text variant="rowSub" style={styles.line} numberOfLines={2}>
+                {plugin.description}
+              </Text>
             </Grow>
-            <Pill
-              tone={plugin.enabled ? "ok" : "neutral"}
-              dashed={!plugin.enabled}
-              leading={plugin.enabled ? <Dot tone="ok" /> : undefined}
-            >
-              {plugin.enabled ? "On" : "Off"}
-            </Pill>
+            {control}
           </Row>
-
-          <Text variant="treeMeta" style={styles.meta}>
-            {contextMetaLine(plugin)}
-          </Text>
-
-          <Text variant="rowSub" style={styles.line}>
-            {plugin.description}
-          </Text>
-
-          {tools ? (
-            <Text variant="rowSub" style={styles.line}>
-              {tools}
-            </Text>
-          ) : null}
-
-          <Text variant="hint" style={styles.close}>
-            {switchConsequence(plugin)}
-          </Text>
-
           {canManage ? (
-            <View style={styles.action}>
-              <Switch
-                value={plugin.enabled}
-                /*
-                  The plugin, not the verb and not the state: `checked` carries
-                  the state, and a name that repeats it goes stale the moment
-                  somebody flicks it. While a write is in flight the name gains
-                  a word rather than losing one — the control is disabled, and
-                  "dimmed" on its own does not say whether anything is
-                  happening.
-                */
-                label={busy ? `${plugin.name}, saving\u2026` : plugin.name}
-                disabled={busy || onToggle === undefined}
-                onValueChange={() => onToggle?.()}
-                testID={`context-plugin-toggle-${plugin.id}`}
-              />
-            </View>
+            /*
+              The consequence sits above the switch it warns about (property 2).
+              A reader with no switch has nothing to press, so the row stays the
+              mock's two lines: the state is the word beside the name.
+            */
+            <Text variant="hint" style={styles.close}>
+              {switchConsequence(plugin)}
+            </Text>
           ) : null}
         </Grow>
       </Row>

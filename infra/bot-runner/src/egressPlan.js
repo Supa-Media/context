@@ -5,7 +5,7 @@
  *
  * Each secret (`{host, header, value}`, from the gateway's `/runner/start`) is one HTTPS intercept handled by
  * `InjectSecrets`, which sets the header outside the container: the container holds a placeholder, never the value.
- * The model's API and Context are always among them, so they work under every network setting.
+ * Context and injected model APIs use these routes. Google sign-in uses the environment's own network policy.
  *
  * - `full`: the internet is open; only the secrets' hosts are intercepted.
  * - `allowlist` (the default): closed, with every listed host (and github.com when the environment has repos) let

@@ -8,7 +8,8 @@
  * a bot answers when it answers, and what it thinks in between stays in its own app. On a phone the list is the page
  * and a conversation takes the whole screen.
  *
- * One inbox (projects/doc-collaboration, part 1): the tabs are All · Mail · Comments · Subscribed. A comment for the
+ * One inbox (projects/doc-collaboration, part 1): the tabs are All · Owed · Mail · Comments · Subscribed; Owed is what
+ * the reader and their team owe (SUPA-226, `OwedList.tsx`). A comment for the
  * reader (`commentInbox.ts`) is a row like a mail row with the commented words under it, and opens as a comment item
  * with the reply box and Resolve (`CommentItem.tsx`). Today's views are pills under Mail.
  */
@@ -17,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useFieldFont } from "../../design/fieldFont";
 import { Text } from "../../design/components/Text";
+import { PageTitle } from "../../design/components/PageTitle";
 import { pointerType } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { groupsFor, waitingCount, type MailView } from "./model";
@@ -37,19 +39,25 @@ import { ROW_FACE, makeStyles } from "./mailPageStyles";
 import { MailRow } from "./MailRow";
 import { CommentRow } from "./CommentRow";
 import { CommentItem } from "./CommentItem";
-import { EmailToggle, InboxTabs, MailPills } from "./InboxTabs";
+import { InboxTabs, MailPills } from "./InboxTabs";
 import { commentKey, matchesQuery, unreadCount, type InboxTab } from "./commentInbox";
 import { allGroups, commentGroups, fromMailGroups } from "./inboxList";
 import { useCommentInbox } from "./useCommentInbox";
-import { useCommentEmail } from "./useCommentEmail";
 import { useCommentsAsk } from "../files/comments/useCommentsAsk";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import type { CommentsAsk } from "../files/comments/commentsRoute";
+import { OwedList } from "./OwedList";
+import { owedCount, type OwedItem } from "./owedInbox";
+import { useOwed, useOwedAsk, type OwedAsk } from "./useOwed";
+import { usePositionNames } from "./usePositionNames";
 
 export { rowFaces } from "./MailRow";
 
 /** The combined history's place in the selection: never a note's path. */
 const COMBINED = "\u0000combined";
+
+/** The e2e fixture's notes, their text and its comments door, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
+export type MailPageFixtureProps = { load: MailLoad; io: MailNoteIO; ask?: CommentsAsk; owed?: OwedAsk };
 
 export function MailPage({
   route,
@@ -62,8 +70,7 @@ export function MailPage({
   compact: boolean;
   onOpen: (path: string) => void;
   onClose: () => void;
-  /** The e2e fixture's notes, their text and its comments door, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
-  fixture?: { load: MailLoad; io: MailNoteIO; ask?: CommentsAsk };
+  fixture?: MailPageFixtureProps;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -75,8 +82,13 @@ export function MailPage({
   const appAsk = useCommentsAsk(fixture === undefined ? route.workspaceId : null, route.slug);
   const ask = fixture === undefined ? appAsk : (fixture.ask ?? null);
   const inbox = useCommentInbox(ask);
-  const email = useCommentEmail(ask);
   const [tab, setTab] = useState<InboxTab>("all");
+  // The Owed tab (SUPA-226, the unified inbox): the same `project_authority` owed and claim an agent calls over MCP.
+  const appOwed = useOwedAsk(fixture === undefined ? route.workspaceId : null, route.slug);
+  const owedInbox = useOwed(fixture === undefined ? appOwed : (fixture.owed ?? null), tab === "owed");
+  // Seats by title and holder, never `pos-20` (`positionNames.ts`), from the same door's chart.
+  usePositionNames(fixture === undefined ? appOwed : (fixture.owed ?? null));
+  const [owedPicked, setOwedPicked] = useState<string | null>(null);
   const [view, setView] = useState<MailView>("all");
   // The bot or area picked on the face row (`facets.ts`), on Bots and Areas only.
   const [facet, setFacet] = useState<string | null>(null);
@@ -126,6 +138,7 @@ export function MailPage({
     if (picked !== null && faceView !== null) return fromMailGroups(groupsFor("all", conversations.filter((each) => inFacet(each, faceView, picked.key))));
     if (tab === "mail") return fromMailGroups(groupsFor(view, conversations));
     if (tab === "all") return allGroups(conversations, inbox.items);
+    if (tab === "owed") return [];
     return commentGroups(tab, inbox.items);
   }, [picked, faceView, tab, view, conversations, inbox.items]);
   const combined = useMemo(() => (picked !== null && faceView !== null ? combinedConversation(picked, conversations, faceView) : null), [picked, faceView, conversations]);
@@ -174,6 +187,11 @@ export function MailPage({
     if (compact) setSelected(null);
   };
 
+  // A line sent may answer something owed: both lists are asked again.
+  const sentNow = () => {
+    refresh();
+    owedInbox.refresh();
+  };
   const titleOf = (path: string) => conversations.find((each) => (each.paths ?? [each.path]).includes(path))?.title ?? path;
   const leave = compact ? { onBack: () => pick(null) } : { onClose };
   const commentPane =
@@ -203,7 +221,7 @@ export function MailPage({
         io={io}
         {...(route.me === undefined ? {} : { me: route.me })}
         onOpenNote={onOpen}
-        onSent={refresh}
+        onSent={sentNow}
         faceOf={faceOf}
         wide={!compact}
         {...(route.slug === undefined ? {} : { slug: route.slug })}
@@ -220,7 +238,7 @@ export function MailPage({
         io={io}
         {...(route.me === undefined ? {} : { me: route.me })}
         onOpenNote={onOpen}
-        onSent={refresh}
+        onSent={sentNow}
         faceOf={faceOf}
         focus={focus !== null && (open.paths ?? [open.path]).includes(focus.path) ? focus : null}
         wide={!compact}
@@ -259,7 +277,15 @@ export function MailPage({
   // comments yet" while mail was failing to load).
   const mailInTab = tab === "all" || tab === "mail";
   const empty = tab === "mail" ? mailEmpty : tab === "all" ? "No mail or comments yet." : tab === "comments" ? "No comments for you yet." : "No new threads on docs you follow yet.";
-  const list = found ?? (
+  // A mail ask opens its conversation here; a comment or a review opens its note at the thread.
+  const openOwed = (item: OwedItem) => {
+    setOwedPicked(item.id);
+    if (item.source === "mail" && conversations.some((each) => (each.paths ?? [each.path]).includes(item.path))) return pick(item.path);
+    wantThreadIn(item.path, item.thread);
+    onOpen(item.path);
+  };
+  const owedList = <OwedList state={owedInbox.state} selected={owedPicked} onOpen={openOwed} onClaim={owedInbox.claim} />;
+  const list = tab === "owed" && !searching ? owedList : found ?? (
     <View style={styles.list} testID="mail-list">
       {state.status === "loading" && mailInTab ? (
         <Text variant="treeMeta" style={styles.muted}>
@@ -304,7 +330,7 @@ export function MailPage({
       {drawn.groups.map((group) => (
         <View key={group.key} style={styles.group}>
           {group.title !== "" ? (
-            <Text variant="treeMeta" style={styles.groupTitle}>
+            <Text variant="eyebrow" style={styles.groupTitle}>
               {group.title}
             </Text>
           ) : null}
@@ -340,7 +366,7 @@ export function MailPage({
     </Pressable>
   );
   const search = (
-    <View style={styles.search}>
+    <View style={[styles.search, !compact && styles.searchWide]}>
       <TextInput
         value={query}
         onChangeText={(next) => {
@@ -362,12 +388,11 @@ export function MailPage({
       ) : null}
     </View>
   );
-  // The comment email's toggle, under the search with the list's other controls (`InboxTabs.tsx` `EmailToggle`).
-  const emailToggle = email !== null && inbox.served ? <EmailToggle email={email} /> : null;
   const views = (
     <InboxTabs
       tab={tab}
       comments={inbox.served}
+      owed={owedInbox.state.status === "ready" ? owedCount(owedInbox.state.owed) : null}
       unread={unreadCount(inbox.items)}
       onTab={(next) => {
         setTab(next);
@@ -411,17 +436,14 @@ export function MailPage({
     return (
       <View style={[styles.page, styles.pagePhone]} testID="mail-page">
         <View style={styles.head}>
-          <Text variant="paneTitle" style={styles.phoneTitle}>
-            Agent Mail
-          </Text>
+          <PageTitle compact>Agent Mail</PageTitle>
           {close}
         </View>
         <View style={styles.viewsPhone}>{views}</View>
         {pills}
         {search}
-        {emailToggle}
         {faceRow}
-        <ScrollView onScroll={onListScroll} scrollEventThrottle={200}>
+        <ScrollView onScroll={onListScroll} scrollEventThrottle={200} contentContainerStyle={styles.phoneListEnd}>
           {list}
         </ScrollView>
       </View>
@@ -436,12 +458,11 @@ export function MailPage({
     <View style={styles.page} testID="mail-page">
       <View style={styles.column}>
         <View style={[styles.bar, styles.listHead]}>
-          <Text variant="paneTitle">Agent Mail</Text>
+          <PageTitle>Agent Mail</PageTitle>
           {views}
         </View>
         {pills}
         {search}
-        {emailToggle}
         {faceRow}
         <ScrollView style={styles.listScroll} onScroll={onListScroll} scrollEventThrottle={200}>
           {list}

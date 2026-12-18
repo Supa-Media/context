@@ -12,7 +12,9 @@ import { createControlPlane } from "../controlPlane.js";
 import { json, RETRY_AFTER } from "../http/responses.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
 import { workspaceStub } from "./api.js";
+import { restartSafeStub } from "./restartRetry.js";
 import { mcpEntry } from "../mcp/mcpEntryPoint.js";
+import { DECISION_OPS } from "./decisionLedger.js";
 import { BINDING_OPS } from "./bindingRows.js";
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
@@ -27,7 +29,7 @@ const CALL = "x-tex-call";
  * opens a text's session: the control plane writes the texting record, never a session (`personTexting.js`).
  */
 // An old share link's index (`shareIndex.js`) is written by the workspace object itself, never through the door.
-const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET]);
+const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ...Object.values(DECISION_OPS)]);
 
 function opOf(call) {
   try {
@@ -92,7 +94,8 @@ async function serveDoor(request, env, { controlPlane = null } = {}, door, meter
   // The request's bytes as the caller sent them, before a `ws.*` call's rewrite names the workspace.
   let body = await request.arrayBuffer();
   meter.counted.requestBytes = body.byteLength;
-  const stub = workspaceStub(env, opened.workspaceId);
+  // A read, or a write carrying an etag, caught by a deploy's restart is asked once more (`restartRetry.js`).
+  const stub = restartSafeStub(() => workspaceStub(env, opened.workspaceId), env);
   if (stub === null) return json({ error: "workspace_store_unavailable" }, 503);
   if (op.startsWith("ws.")) {
     let fields;

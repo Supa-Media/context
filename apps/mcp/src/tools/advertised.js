@@ -69,7 +69,7 @@ export const TOOL_NAME_ALIASES = new Map([["archive_chat", "save_context"]]);
 // already holds, not three new tools a cached list would not have. A Google
 // Chat conversation is `fetch chat:<space>` the same way.
 // A picture of an app page is `fetch` with `{ render: true }` (`renderPage.js`) the same way.
-export const UNLISTED_TOOLS = new Set(["create_form", "search_texts", "list_texts", "read_texts", "read_google_chat", "render_page", "move_folders"]);
+export const UNLISTED_TOOLS = new Set(["create_form", "search_texts", "list_texts", "read_texts", "read_google_chat", "render_page", "move_folders", "project_authority"]);
 
 /**
  * The six tools an MCP client is offered since v2 (decided 2026-10-16,
@@ -159,7 +159,9 @@ export function toolArgumentRefusal(name, args, scope) {
 export async function toolsForSession(session, store, { shape = "v2", disabled = null } = {}) {
   const offered = writesAnywhere(session)
     ? toolDefinitions()
-    : toolDefinitions().filter((tool) => tool.annotations?.readOnlyHint === true);
+    : toolDefinitions().filter(
+      (tool) => tool.annotations?.readOnlyHint === true || (shape === "all" && tool.name === "project_authority"),
+    );
   // `readOnlyHint` is not the whole of the question — see
   // `PRIVATE_TIER_ONLY_TOOLS`. Offered to a connection that owns one of the
   // contexts it covers, and refused per call in the ones it does not.
@@ -183,6 +185,8 @@ export async function toolsForSession(session, store, { shape = "v2", disabled =
   // `disabled`, when passed, is this call's plugin switches already read (`grantedToolsFor` builds two shapes from one read).
   const off = disabled instanceof Set ? disabled : await disabledToolNames(store);
   const enabled = (off.size === 0 ? scoped : scoped.filter((tool) => !off.has(tool.name))).filter(
+    (tool) => tool.name !== "project_authority" || store?.env?.CONTEXT_AUTHORITY_PREVIEW === "on",
+  ).filter(
     (tool) => !STAFF_ONLY_TOOLS.has(tool.name) || editsPinnedContext(session),
   );
   // An explicit adapter may expose a previously unlisted operation under its

@@ -56,8 +56,10 @@ export interface TextFieldProps extends TextInputProps {
    * than the button under it.
    */
   size?: InputSize;
-  /** A glyph inside the box, before the words: a search field's magnifier. */
+  /** A glyph inside the box, before the words: a search field's magnifier, a handle's `@`. */
   leading?: ReactNode;
+  /** A short answer inside the box, after the words, like a handle's "✓ Available"; the words stop before it. */
+  trailing?: ReactNode;
 }
 
 export type InputSize = "sm" | "md" | "lg";
@@ -79,6 +81,7 @@ export function TextField({
   containerStyle,
   size: asked = "lg",
   leading,
+  trailing,
   ...props
 }: TextFieldProps) {
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -86,6 +89,7 @@ export function TextField({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
+  const [trailingWidth, setTrailingWidth] = useState(0);
   const labelId = testID ? `${testID}-label` : undefined;
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
@@ -150,12 +154,22 @@ export function TextField({
           styles[size],
           props.multiline ? styles[`${size}Multi` as const] : styles[`${size}One` as const],
           leading ? styles.withLeading : null,
+          trailing ? { paddingRight: trailingWidth + 18 } : null,
           focused && styles.inputFocused,
           error !== undefined && styles.inputError,
           props.style,
           fieldFont,
         ]}
       />
+      {trailing ? (
+        <View
+          style={[styles.trailing, { height: INPUT_HEIGHT[size] }]}
+          pointerEvents="none"
+          onLayout={(event) => setTrailingWidth(Math.ceil(event.nativeEvent.layout.width))}
+        >
+          {trailing}
+        </View>
+      ) : null}
       </View>
       {error !== undefined ? (
         <Text variant="error" role="alert" nativeID={describedBy} style={styles.note}>
@@ -522,6 +536,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     zIndex: 1,
   },
   withLeading: { paddingLeft: 30 },
+  trailing: { position: "absolute", right: 14, top: 0, justifyContent: "center", zIndex: 1 },
   inputFocused: { borderColor: colors.accent },
   inputError: { borderColor: colors.crit },
   note: { marginTop: 6 },

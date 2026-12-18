@@ -10,7 +10,9 @@ import { mirroredListNotes } from "./mirrorLists";
 import type { MirrorStore } from "./mirrorStoreCore";
 import { onBucketWrite } from "../console/files/bucketWrites";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
-import { serverFrontNotes, tableListNotes, type ServerListIO } from "./serverLists";
+import { serverFrontNotes, tableListNotes, withinDepth, type ServerListIO } from "./serverLists";
+import { keepsCompleteTree } from "./keepCompleteTree";
+import { isServerRefusal } from "../console/files/browser/errors";
 
 /**
  * Where the console's folder lists read their notes, and the one road a list
@@ -111,12 +113,50 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   const stale = () => {
     for (const each of answered.values()) each.at = 0;
   };
-  const ask = (key: string, folder: string, subfolders: boolean): Promise<Listed> => {
+  /*
+    The last complete server answer per list, and per set of front folders
+    (SUPA-242, piece 2). While the workspace's object restarts in a deploy,
+    the server fails or answers "not yet", and drawing that as the folder
+    emptied the Bots page and a bot's card until a reload. So an answer the
+    server could not finish never replaces a complete one already drawn, and
+    a failure is answered with the complete one; a new complete answer swaps
+    in at once. Behind `keepsCompleteTree`, the piece's off switch.
+  */
+  const lastComplete = new Map<string, Listed>();
+  const lastFront = new Map<string, readonly ListNote[]>();
+  const keepComplete = (key: string, list: Listed): Listed => {
+    if (!interrupted(list)) {
+      lastComplete.set(key, list);
+      return list;
+    }
+    return (keepsCompleteTree() ? lastComplete.get(key) : undefined) ?? list;
+  };
+  /**
+   * What a failure may be answered with. Never after a refusal: a list kept after the server refused this reader shows
+   * exactly what the refusal withheld, so the refusal drops it instead.
+   */
+  const heldComplete = (key: string, error: unknown): Listed | undefined => {
+    if (isServerRefusal(error)) {
+      lastComplete.delete(key);
+      return undefined;
+    }
+    return keepsCompleteTree() ? lastComplete.get(key) : undefined;
+  };
+  /** The device's copy, narrowed to a folder page's levels where `depth` asks, as the server narrows its answer. */
+  const mirroredLevel = async (store: MirrorStore, folder: string, subfolders: boolean, depth?: number): Promise<Listed | null> => {
+    const listed = await mirroredListNotes(store, scope, workspaceId, folder, depth === undefined ? subfolders : true);
+    if (listed === null || depth === undefined) return listed;
+    const notes = listed.notes.filter((note) => withinDepth(folder, note.path, depth));
+    const missing = listed.missing?.filter((path) => withinDepth(folder, path, depth));
+    return { ...listed, notes, ...(missing === undefined ? {} : { missing, complete: listed.complete || missing.length === 0 }) };
+  };
+  const ask = (key: string, folder: string, subfolders: boolean, depth?: number): Promise<Listed> => {
     const running = asking.get(key);
     if (running !== undefined) return running;
-    const request = tableListNotes(io, folder, subfolders).then(
-      (list) => {
+    const request = tableListNotes(io, folder, subfolders, depth).then(
+      (answer) => {
         asking.delete(key);
+        const list = keepComplete(key, answer);
         const before = answered.get(key);
         answered.set(key, { list, at: Date.now() });
         if (before === undefined || JSON.stringify(before.list) !== JSON.stringify(list)) changed();
@@ -124,23 +164,24 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       },
       (error: unknown) => {
         asking.delete(key);
+        if (isServerRefusal(error)) lastComplete.delete(key);
         throw error;
       },
     );
     return request;
   };
-  const loadDeviceFirst = async (folder: string, subfolders: boolean): Promise<Listed | null> => {
-    const key = JSON.stringify([folder, subfolders]);
+  const loadDeviceFirst = async (folder: string, subfolders: boolean, depth?: number): Promise<Listed | null> => {
+    const key = JSON.stringify([folder, subfolders, depth ?? null]);
     const served = answered.get(key);
     if (served !== undefined) {
-      if (Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders).catch(() => {});
+      if (Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders, depth).catch(() => {});
       return served.list;
     }
-    const request = ask(key, folder, subfolders);
+    const request = ask(key, folder, subfolders, depth);
     // Settled here only when nobody below waits on it, so a failure is never unhandled.
     request.catch(() => {});
     const store = await openMirror().catch(() => null);
-    const device = store === null ? null : await mirroredListNotes(store, scope, workspaceId, folder, subfolders).catch(() => null);
+    const device = store === null ? null : await mirroredLevel(store, folder, subfolders, depth).catch(() => null);
     /*
       A copy with nothing in it is not drawn: an empty list on screen reads as
       "nothing here", which a list not yet downloaded is not. Those wait for
@@ -156,23 +197,28 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   };
   return {
     tabKey: `${scope}:${workspaceId}`,
-    load: async (folder, subfolders) => {
-      if (online() && deviceFirst) return loadDeviceFirst(folder, subfolders);
+    load: async (folder, subfolders, depth) => {
+      if (online() && deviceFirst) return loadDeviceFirst(folder, subfolders, depth);
       if (online()) {
+        const key = JSON.stringify([folder, subfolders, depth ?? null]);
         try {
           // One query a page; where the server cannot answer yet the List is
-          // drawn incomplete rather than read note by note from the bucket.
-          return await tableListNotes(io, folder, subfolders);
+          // drawn incomplete rather than read note by note from the bucket —
+          // or, where it answered completely before, as it did then.
+          return keepComplete(key, await tableListNotes(io, folder, subfolders, depth));
         } catch (error) {
+          // The last complete answer this session, where there is one: what the server said a moment ago.
+          const held = heldComplete(key, error);
+          if (held !== undefined) return held;
           // The server did not answer: the device's copy, where there is one, rather than nothing.
           const store = await openMirror().catch(() => null);
           if (store === null) throw error;
-          return mirroredListNotes(store, scope, workspaceId, folder, subfolders);
+          return mirroredLevel(store, folder, subfolders, depth);
         }
       }
       const store = await openMirror();
       if (store === null) return null;
-      return mirroredListNotes(store, scope, workspaceId, folder, subfolders);
+      return mirroredLevel(store, folder, subfolders, depth);
     },
     loadFront: async (folders) => {
       const offlineFront = async () => {
@@ -188,11 +234,19 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         return out;
       };
       if (online()) {
+        const key = JSON.stringify(folders);
         try {
-          const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders).catch(() => null);
-          return quick ?? (await serverFrontNotes(io, folders));
-        } catch {
-          return await offlineFront();
+          // A gateway that failed throws here, to the device's copy: never the control plane, which asks the same object.
+          const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders);
+          const front = quick ?? (await serverFrontNotes(io, folders));
+          lastFront.set(key, front);
+          return front;
+        } catch (error) {
+          // A restart mid-deploy: the front notes this list last read, rather than none (a bot "with no card"). Never
+          // after a refusal, for the reason `heldComplete` gives.
+          if (isServerRefusal(error)) lastFront.delete(key);
+          const held = keepsCompleteTree() ? lastFront.get(key) : undefined;
+          return held ?? (await offlineFront());
         }
       }
       return await offlineFront();
@@ -352,4 +406,14 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     const kept = await putMirroredNotes(store, epoch, scope, workspaceId, [note], holds, Date.now());
     if (kept && epoch === currentEpoch()) publishMirrorNotesChanged(workspaceId);
   }
+}
+
+/**
+ * An answer the server could not finish: it was not ready (`available: false`)
+ * or its pages ran out. Those carry no `missing` list. An answer that finished
+ * paging but whose facts lag for some notes does carry one, and is the
+ * server's real answer for the folder, so it is drawn as before.
+ */
+function interrupted(list: { complete: boolean; missing?: readonly string[] }): boolean {
+  return !list.complete && list.missing === undefined;
 }

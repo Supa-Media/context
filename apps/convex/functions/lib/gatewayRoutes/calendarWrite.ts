@@ -128,8 +128,29 @@ export async function createdEventId(connectionId: string, change: CalendarChang
   return id;
 }
 
+/**
+ * Google repeats a timed event only in a named IANA time zone; an offset alone is refused ("Missing time zone
+ * definition for start time"). A repeating, timed event is sent with the calendar's own zone; anything else is as it was.
+ */
+export function zoned(at: Record<string, string>, recurrence: string[] | null, zone: string | null): Record<string, string> {
+  return recurrence !== null && recurrence.length > 0 && zone !== null && "dateTime" in at ? { ...at, timeZone: zone } : at;
+}
+
+/** Whether a create repeats a timed event, which Google takes only with a named zone. */
+function needsZone(change: CalendarChange): boolean {
+  return change.action === "create" && change.recurrence !== null && change.recurrence.length > 0 && "dateTime" in change.start;
+}
+
+/** The calendar's own time zone, as the events listing names it (read under the event scope already granted). */
+async function calendarZone(accessToken: string): Promise<string | null> {
+  const response = await fetch(`${EVENTS_ENDPOINT}?maxResults=1`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!response.ok) return null;
+  const listed = (await response.json().catch(() => null)) as { timeZone?: unknown } | null;
+  return typeof listed?.timeZone === "string" && listed.timeZone !== "" ? listed.timeZone : null;
+}
+
 /** The one request that adds a new event, under `id` when given. */
-function createRequest(change: CalendarChange, id: string | null): { url: string; method: string; body: string } {
+export function createRequest(change: CalendarChange, id: string | null, zone: string | null = null): { url: string; method: string; body: string } {
   const quiet = change.notifyGuests ? "?sendUpdates=all" : "?sendUpdates=none";
   return {
     url: `${EVENTS_ENDPOINT}${quiet}${change.meet ? "&conferenceDataVersion=1" : ""}`,
@@ -137,8 +158,8 @@ function createRequest(change: CalendarChange, id: string | null): { url: string
     body: JSON.stringify({
       ...(id !== null ? { id } : {}),
       summary: change.title,
-      start: googleTime(change.start),
-      end: googleTime(change.end!),
+      start: zoned(googleTime(change.start), change.recurrence, zone),
+      end: zoned(googleTime(change.end!), change.recurrence, zone),
       ...(change.location !== null ? { location: change.location } : {}),
       ...(change.notes !== null ? { description: change.notes } : {}),
       ...(change.guests.length > 0 ? { attendees: change.guests.map((email) => ({ email })) } : {}),
@@ -255,7 +276,9 @@ export async function gatewayCalendarWriteHandler(ctx: ActionCtx, body: Record<s
     // A change to an existing event checked: whether it would tell anybody, so the gateway knows to ask first.
     if (check) return json({ ok: true, calendar: writer.address, guests: found.guests, ...newEnd });
     const eventId = change.action === "create" ? await createdEventId(writer.connectionId, change) : null;
-    const request = change.action === "create" ? createRequest(change, eventId) : await existingEventRequest(ready, found.event, { accessToken: googleToken, calendarZone: found.zone });
+    // A repeating timed event needs a named zone; without one Google would only refuse it, so nothing is sent.
+    const zone = needsZone(change) ? await calendarZone(googleToken) : null;
+    const request = needsZone(change) && zone === null ? null : change.action === "create" ? createRequest(change, eventId, zone) : await existingEventRequest(ready, found.event, { accessToken: googleToken, calendarZone: found.zone });
     if (request === null) {
       log({ outcome: "http_error", stage: "prepare", action: change.action });
       return json({ ok: false, refused: "unavailable" });
@@ -283,12 +306,12 @@ export async function gatewayCalendarWriteHandler(ctx: ActionCtx, body: Record<s
       // Deleted (cancelled, or gone: Google keeps a deleted id taken either way): added afresh under an id of Google's.
       // A read that failed otherwise may hide the event still there, so nothing more is sent.
       log({ outcome: "id_taken", action: change.action, status: there.status });
-      if (event !== null || there.status === 404 || there.status === 410) response = await send(createRequest(change, null));
+      if (event !== null || there.status === 404 || there.status === 410) response = await send(createRequest(change, null, zone));
     } else if (response.status === 400 && eventId !== null) {
       // An id Google will not take must never cost the event: the same create goes once more without one.
       const said = await googleSaid(response);
       log({ outcome: "id_refused", action: change.action, status: said.status, ...(said.reason ? { reason: said.reason } : {}) });
-      response = await send(createRequest(change, null));
+      response = await send(createRequest(change, null, zone));
     }
     log({ outcome: response.ok ? "changed" : "http_error", action: change.action, status: response.status });
     if (response.status === 403 && change.action !== "create") return json({ ok: false, refused: "not_organizer" });

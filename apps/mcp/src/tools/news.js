@@ -40,6 +40,62 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  {
+    date: "2026-12-16",
+    text:
+      'Areas take no mail: write to a position or a bot with write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<position>" or "<bot>", text, topic } }, to a project with to: "project:<id>", or to three or more bots in a group (inbox/mail/groups). ' +
+      "A line to an <area>/mail/<name>.md note goes to the position or bot it names, a routine's answer goes in its routine note, a reply follows its thread to where it moved, and anything else is refused. manage mail_archive { areas: true } (owner) moves each area's old mail out, dry run first.",
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'Three or more bots write in a named group: write { action: "mail", path: "inbox/mail/groups", args: { group: "<what it is for>", members: ["<bot>", "<bot>"], topic, text } } starts inbox/mail/groups/<name>.md (id and members in its front matter); members then write in that note. A pair note (inbox/mail/direct/bot-a--bot-b.md) takes only its two bots.',
+  },
+  {
+    date: "2026-12-16",
+    text: "The comment email digest is gone: write's comment no longer takes email_on, email_off, email_status or read. Comments for you are still listed by fetch { id: \"comments:\" }.",
+  },
+  {
+    date: "2026-12-16",
+    text: "orient { for, check: true, work: true, block: { id, version, on, until } } parks a work task on who it waits on (until in ms, 24 hours at most). The blocker is kept on the ask itself, shows as Blocked in the Owed tab and the office, and clears when the ask changes.",
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'Mail between two bots is one note per pair: write { action: "mail", path: "inbox/mail/direct", args: { to: "<bot>" } } (or a line in either bot\'s folder mail for the other) lands in inbox/mail/direct/bot-<a>--bot-<b>.md, and replies go in the same note; ' +
+      "prefer to: \"role:<position>\" for a role's work. manage mail_archive { bot_pairs: true } (owner) moves each existing pair's two halves into that note, dry run first.",
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'manage area { unbind_bot: "<bot>" | true } takes a bot binding off this connection, so it is its own person again and owner steps work from it; ' +
+      'manage area { run_routine: "<routine path>" } sends an area routine to its bot now, as the app\'s Run now. ' +
+      'An Executive assistant whose chart link carries the new admin power may publish chart changes to its own person\'s assistant links (project_authority configure) and test and switch their other bots (bot_run models, test, switch), never for itself.',
+  },
+  {
+    date: "2026-12-16",
+    text: "project_authority action simulate runs your organization through its own policies, chart and bot scorecards and answers projects shipped by scope and priority, waits per seat and an event timeline. Pass seed, hours (up to 336) and perDay; pass fork with policies, seats or options to run the same asks again with one change, side by side. Read-only.",
+  },
+  {
+    date: "2026-12-16",
+    text: "project_authority action chart takes seats: true to also return held (positions kept on today's route, not to be changed) and cards (each bot position's card path, to pause it or change how it runs).",
+  },
+  {
+    date: "2026-12-16",
+    text: "Position reviews: project_authority action request (position, topic, revision, require, holds, reserved) asks positions to review; vote on its rv- id with revision, outcome (approve, changes, decline), under (routine, personal) and key; revise posts a new revision. chart with position lists the reviews that position works.",
+  },
+  {
+    date: "2026-12-15",
+    text: "Send mail to role:<position-id>. Use project_authority action chart with position and optional offset to read its inbox.",
+  },
+  {
+    date: "2026-12-15",
+    newTool: true,
+    text:
+      "Where the project authority preview is enabled, project_authority takes action: chart to show your positions and reviews, " +
+      "open with project, step, area and decision, or read and retry with id. Vote with id, expectedVersion, position, " +
+      "outcome (approve or decline) and optional reason. Workspace owners can configure with chart and expectedVersion from the Context app.",
+  },
   { date: "2026-12-14", text: "Owners can set how many helpers their Cloudflare bot runs at once with manage area { bot: { name, helper_limit } }. Use a whole number from 1 to 12 or null to restore the default of 6." },
   { date: "2026-12-14", text: 'From an unbound owner connection, manage area {bot_run:{op:"wake",bot}} requests an immediate check without mail. Use op:"status" to check progress. To send urgent mail use write mail on your own mail note with {kind:"ask",to:bot,text,urgent:true}. Existing access and spending limits apply.' },
   { date: "2026-12-14", text: "Bound bots can read assigned work with orient {for, check:true, work:true}. Pass nextPage as workPage, or workSnapshot to check for changes. For direct mail asks where enabled, use urgent:true with a reason or urgentFrom:{note,thread} to continue an urgent assignment." },
@@ -657,7 +713,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "2c79d283";
+export const TOOL_SHAPE = "92b01b93";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

@@ -14,7 +14,10 @@
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
- * - `helper_limit:` maximum concurrent helpers per run, from 1 to 12 (default 6).
+ * - `helper_limit:` maximum concurrent helpers per run, from 1 to 6 (default 6).
+ * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`) or
+ *   `none`. `fallback_model:` the Codex model it starts with, `gpt-6.1-terra` when the card names none. A fallback
+ *   needs the bot's ChatGPT sign-in; without one nothing changes (Dev2, Dec 16, 2026).
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
@@ -22,13 +25,14 @@
  */
 
 const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
-const HARNESSES = Object.freeze(["claude-code", "codex", "opencode", "deepseek-cli", "hermes", "grok"]);
+const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
 /** What a Cloudflare run can start. */
-const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex"]);
+const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
 const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
 /** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
 const CLAUDE_SIGN_IN = BILLINGS[0];
 const CHATGPT_SIGN_IN = BILLINGS[0];
+const ANTIGRAVITY_SIGN_IN = BILLINGS[0];
 const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
 const DEFAULT_DAILY_LIMIT = 10;
 const MAX_DAILY_LIMIT = 1000;
@@ -37,7 +41,9 @@ const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;
 const DEFAULT_BATCH_MINUTES = 15;
 const MIN_HELPER_LIMIT = 1;
-const MAX_HELPER_LIMIT = 12;
+// Six fits one standard-1 container (4 GiB): about 0.5 GiB per Claude Code helper plus about 1 GiB for the run. Ten
+// helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers").
+const MAX_HELPER_LIMIT = 6;
 const DEFAULT_HELPER_LIMIT = 6;
 /** What "Raise for today" adds. */
 const RAISE_STEP = 5;
@@ -52,6 +58,8 @@ const MODELS = Object.freeze([
   { id: "gpt-5.4", label: "GPT-5.4", provider: "openai", inPerM: 2.5, outPerM: 15 },
   { id: "gpt-5.4-mini", label: "GPT-5.4 mini", provider: "openai", inPerM: 0.75, outPerM: 4.5 },
   { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "openai", inPerM: 8, outPerM: 40 },
+  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", provider: "openai", inPerM: 1, outPerM: 5 },
+  { id: "gpt-6-luna", label: "GPT-6 Luna", provider: "openai", inPerM: 0.1, outPerM: 0.5 },
   { id: "gpt-5.5", label: "GPT-5.5", provider: "openai", inPerM: 5, outPerM: 30 },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", inPerM: 4, outPerM: 20 },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", inPerM: 2, outPerM: 10 },
@@ -62,7 +70,7 @@ const MODELS = Object.freeze([
 ]);
 const DEFAULT_MODEL = { openai: "gpt-5.4", anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash" };
 
-const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
+const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", codex: "Codex", antigravity: "Google Antigravity", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
 const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key" });
 const PLAN_LABEL = Object.freeze({ pro: "Claude Pro", "max-5x": "Claude Max 5x", "max-20x": "Claude Max 20x" });
 
@@ -108,8 +116,8 @@ function runSettings(props) {
   const billing = oneOf(BILLINGS, p.billing, "subscription");
   const provider = harness === "codex" ? "openai" : providerOf(billing);
   const named = modelOf(p.model);
-  const model = named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
-  const plan = harness !== "codex" && billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
+  const model = harness === "antigravity" ? (typeof p.model === "string" ? p.model : "") : named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
+  const plan = harness === "claude-code" && billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
   const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
   const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
@@ -119,8 +127,35 @@ function runSettings(props) {
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
 function runsOnCloudflare(props) {
   const settings = runSettings(props);
+  // Never send a new client or a malformed harness through the Claude default.
+  if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
+  if (settings.harness === "antigravity") {
+    return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
+      /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
+      /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+  }
   if (settings.harness === "codex" && (props.billing !== "subscription" || props.model !== settings.model)) return false;
   return settings.runsOn === "cloudflare" && CLOUD_HARNESSES.includes(settings.harness);
+}
+
+/** The model a fallback to Codex starts with when the card names none. */
+const DEFAULT_FALLBACK_MODEL = "gpt-6.1-terra";
+
+/**
+ * What a Cloudflare run starts when its own harness is unavailable, out of quota or keeps failing: the settings of the
+ * card with Codex in place of its harness, or null. `antigravity` falls back to Codex unless the card says
+ * `fallback: none`; another harness only when its card says `fallback: codex`. Codex itself has no fallback.
+ */
+function fallbackOf(props) {
+  const p = props && typeof props === "object" ? props : {};
+  const settings = runSettings(p);
+  if (settings.runsOn !== "cloudflare" || settings.harness === "codex") return null;
+  const said = word(p.fallback);
+  const wanted = said === "codex" || (said === "" && settings.harness === "antigravity");
+  if (!wanted) return null;
+  const named = modelOf(p.fallback_model);
+  const model = named !== null && named.provider === "openai" ? named.id : DEFAULT_FALLBACK_MODEL;
+  return { ...settings, harness: "codex", model, billing: CHATGPT_SIGN_IN, plan: null };
 }
 
 /** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
@@ -153,8 +188,11 @@ function spendDay(at = Date.now()) {
 }
 
 module.exports = {
+  fallbackOf,
+  DEFAULT_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
   CHATGPT_SIGN_IN,
+  ANTIGRAVITY_SIGN_IN,
   RUNS_ON,
   HARNESSES,
   CLOUD_HARNESSES,

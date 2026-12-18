@@ -151,3 +151,9 @@ test('staging passes the Turnstile pair on, so a public form can take a stranger
   assert.ok(reads(workflow, 'TURNSTILE_SECRET_KEY'));
   assert.ok(reads(workflow, 'EXPO_PUBLIC_TURNSTILE_SITE_KEY'));
 });
+
+test('the staging seed can seed only Lumio and the Rule A chat, leaving the pinned workspace alone', () => {
+  assert.match(read('.github/workflows/seed-staging.yml'), /rule_a_only[\s\S]*staging-personas\.mjs --rule-a-only/);
+  assert.match(read('scripts/staging-personas.mjs'), /ruleAOnly: only/);
+  assert.match(read('apps/convex/functions/stagingPersonas.ts'), /only: ruleAOnly \? \["lumio"\]/);
+});

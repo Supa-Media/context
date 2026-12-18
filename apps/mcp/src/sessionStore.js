@@ -12,6 +12,7 @@
  */
 
 import { gatewayTexStore } from "./texStore/wire.js";
+import { authorityPreviewEnv } from "./projects/authorityPreviewEnv.js";
 import { workspaceClient } from "./workspaceStore/api.js";
 import { objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
 import { objectFirstMail } from "./store/objectMail.js";
@@ -342,7 +343,7 @@ async function openSessionStore(session, env, controlPlane) {
   Object.defineProperty(store, "objectReading", { value: objectReading, enumerable: false, writable: false, configurable: true });
   // The Worker env, for the tool layer's flag and gate reads off the store (`tools/session.js`: form wakes, the Lab gate).
   // Non-enumerable: it holds the deployment's secrets, which nothing that spreads or logs a store should carry.
-  attachEnv(store, env);
+  attachEnv(store, authorityPreviewEnv(env, session));
   // The owner's zone the binding answer carried (`controlPlane/session.js` `bindingAnswerOf`): a zone, null, or
   // `undefined` where it said nothing, and then `store.ownerTimeZone` asks `/gateway/time-zone` (`http/routing.js`).
   Object.defineProperty(store, "boundOwnerTimeZone", { value: opened.ownerTimeZone, enumerable: false, writable: false, configurable: true });
@@ -609,7 +610,7 @@ export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
 
   const store = storeForBinding(binding, env, { managedEncryption: managedEncryptionForStore(opened, binding), texStore: gatewayTexStore(env), workspaceStore: (workspaceId) => workspaceClient(env, workspaceId) });
   store.provider = typeof binding.provider === "string" ? binding.provider : null;
-  attachEnv(store, env);
+  attachEnv(store, authorityPreviewEnv(env));
   attachSearchIndexes(store, { searchIndex: opened?.searchIndex, meaningIndex: opened?.meaningIndex, meaningOn: opened?.meaningOn }, env?.AI);
   Object.defineProperty(store, "encryptionKey", {
     value: readEncryptionKey(opened?.encryptionKey),

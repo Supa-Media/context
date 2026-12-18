@@ -21,11 +21,12 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
-import { workList } from "./workList.js";
+import { taskItem, workList, workTasks } from "./workList.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
+import { orgCheckIn } from "./orgGuide.js";
 
 const { mailJoinName } = areaBots;
 const { answersTo, cardMailName, cardOwner } = botFolders;
@@ -71,9 +72,10 @@ function baseItemLine(item, now = Date.now()) {
   const dueAt = typeof item.due === "number" && Number.isFinite(item.due) ? item.due : item.dueAt;
   const due = typeof dueAt === "number" && Number.isFinite(dueAt) ? `, due ${easternLabel(dueAt)}` : "";
   // Only a reply in an ask's own thread clears it (agent mail v2 change 2), so the line names the thread to answer in.
-  const thread = typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
+  // A position's ask carries its reference (SUPA-234): answering by it settles that ask, wherever its thread is.
+  const thread = typeof item.ref === "string" && item.ref !== "" ? `, reply_to ${item.ref}` : typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
-  const label = item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
+  const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
   return `- ${label}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
 }
 
@@ -285,6 +287,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
   const bound = checkable ? await boundAs(store, bot, boundOf) : null;
+  if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   const boundMail = typeof bound === "string" ? bound : null;
   const work = hold.work === true || hold.work === "true";
@@ -293,6 +296,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     if (typeof full === "function") return await full();
     return toolText(`Only ${bot}'s own connection checks it in, so this records nothing. ${everything} lists its holder.`);
   }
+  if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
   await sweepLifecycles(store);
   let answer = null;
@@ -302,18 +306,56 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   } catch {
     answer = null;
   }
-  if (work) return workList(boundMail, answer, hold);
+  if (work) {
+    let reviews = [];
+    if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
+      try {
+        reviews = await store.projectDecisionReviews?.(boundMail) ?? [];
+      } catch {
+        // Authority availability has no bearing on ordinary inbox work.
+      }
+    }
+    // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
+    const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
+    if (hold.block != null) {
+      // A blocker on one of its asks (`askBlockers.js`): the task it names, at the version it saw, is found in this
+      // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
+      const { id, version, on, until } = hold.block ?? {};
+      const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await taskItem(boundMail, answer.items, id, version) : null;
+      let target = found !== null && Array.isArray(found.workKey) ? { workKey: found.workKey, task: id, version } : null;
+      if (target === null && typeof id === "string" && typeof version === "string") {
+        // A project, a lifecycle step or a decision: kept by task id and version, if it's in this work list as it was.
+        const task = (await workTasks(boundMail, answer, reviews)).find((each) => each.id === id);
+        if (task && task.version === version && task.disposition !== "info") target = { task: id, version };
+      }
+      if (target === null) return toolError("Stale: that task isn't in your work list at that version. Run overview again.");
+      let after = null;
+      try {
+        after = await store.objectBots.check(boundMail, { work, block: { ...target, on, until: Number(until) } });
+      } catch {
+        after = null;
+      }
+      if (after === null) return toolError("Work list unavailable. The blocker wasn't saved; try again.");
+      return workList(boundMail, after, { reviews, managed, blocked: after.blocked === true });
+    }
+    return workList(boundMail, answer, { ...hold, reviews, managed });
+  }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
   const owned = ownedLines(answer, now);
-  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
+  // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
+  const org = await orgCheckIn(store, boundMail, answer.previousAt ?? null, everything);
+  if (full !== null && org.refresh) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
   // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
   const handovers = (Array.isArray(answer.handovers) ? answer.handovers : []).filter((notice) => notice && typeof notice.note === "string");
   // Asks held for others and this bot's own asks needing a look (`askStates.js`).
   const states = askStateLines(answer);
+  // A seat taken or a chart republished since the last check-in, in one line pointing at the full orient (`orgGuide.js`).
+  if (org.line !== null) owned.unshift(org.line);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
@@ -339,14 +381,24 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
  * or Tex reading a bot's areas never makes it look alive. Never throws; what waits is left for the next check.
  */
 export async function recordCheckIn(store, rawBot, boundOf = boundBotsOf) {
-  if (typeof store?.objectBots?.check !== "function") return false;
+  return (await recordCheckInSince(store, rawBot, boundOf)).recorded;
+}
+
+/**
+ * `recordCheckIn`, also saying when the bot last checked in before this one (`previousAt`, ms, or null for never or
+ * unknown), so its full orient can say what changed in the org since then (`orgGuide.js`).
+ */
+export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
+  const none = { recorded: false, previousAt: null };
+  if (typeof store?.objectBots?.check !== "function") return none;
   const boundMail = await boundAs(store, rawBot, boundOf);
-  if (typeof boundMail !== "string") return false;
+  if (typeof boundMail !== "string") return none;
   try {
-    await store.objectBots.check(boundMail);
-    return true;
+    const answer = await store.objectBots.check(boundMail);
+    const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
+    return { recorded: true, previousAt };
   } catch {
-    return false;
+    return none;
   }
 }
 
@@ -362,12 +414,14 @@ async function boundAs(store, rawBot, boundOf) {
   if (bot === "") return null;
   try {
     const bound = await boundOf(store);
+    const reader = (mail,props) => props?.direct_mail_since && props.runs_on==="cloudflare" &&
+      store.actor?.clientId!=="context_bot_runner_"+mail ? {exclusive:true}:mail;
     const isBound = (mail) => bound.some((each) => mailJoinName(each.bot) === mail);
     // A card's folder (`bots/seyi/poke`) names one bot outright, as the report from Seyi's Poke asked (2026-11-29).
     if (/^bots\//i.test(asked)) {
       const card = await cardFor(store, asked);
       const mail = card === null ? null : cardMailName(card);
-      return mail !== null && isBound(mail) ? mail : null;
+      return mail !== null && isBound(mail) ? reader(mail,card.props) : null;
     }
     const matching = bound.filter((each) => mailJoinName(each.bot) === bot || mailJoinName(each.name ?? "") === bot);
     if (matching.length === 0) return null;
@@ -377,7 +431,7 @@ async function boundAs(store, rawBot, boundOf) {
     // check-in stays cheap.
     const own = await ownCardMail(store, asked);
     if (own !== null) {
-      if (isBound(own.mail)) return own.mail;
+      if (isBound(own.mail)) return reader(own.mail,own.props);
       return { stale: { bound: matching.map((each) => mailJoinName(each.bot)), card: own.card, mail: own.mail } };
     }
     // Two of this login's bots answer to the name and no own card was found by its paths: every card is read.
@@ -405,7 +459,7 @@ async function ownCardMail(store, asked) {
   if (mine.length === 0) return null;
   const mails = new Set(mine.map(cardMailName));
   if (mails.size !== 1) return null;
-  return { mail: [...mails][0], card: mine[0].path };
+  return { mail: [...mails][0], card: mine[0].path, props:mine[0].props };
 }
 
 /** What a bot bound under a name its card no longer signs is told: the one call that fixes it. */

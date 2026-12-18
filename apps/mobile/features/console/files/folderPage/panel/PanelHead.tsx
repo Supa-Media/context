@@ -33,7 +33,8 @@ export function PanelHead({
   /** The task the row sits in, when it is nested. */
   parent: FolderItem | null;
   onShow: (path: string) => void;
-  onExpand: () => void;
+  /** Null where there is nothing to expand (the workspace row at the top of the page). */
+  onExpand: (() => void) | null;
   /** Null where there is no tab to open it in. */
   onNewTab: (() => void) | null;
   onClose: () => void;
@@ -71,7 +72,7 @@ export function PanelHead({
       )}
       <View style={styles.push} />
       {/* In place of the list on a phone, the panel already is the whole page: Back, not Expand. */}
-      {onBack === undefined ? <HeadButton icon="expand" label="Expand" word="Expand" onPress={onExpand} testID="task-panel-expand" /> : null}
+      {onBack === undefined && onExpand !== null ? <HeadButton icon="expand" label="Expand" word="Expand" onPress={onExpand} testID="task-panel-expand" /> : null}
       {onNewTab === null ? null : <HeadButton icon="openTab" label="Open in new tab" word="New tab" onPress={onNewTab} testID="task-panel-new-tab" />}
       {onBack === undefined ? <HeadButton icon="close" label="Close" onPress={onClose} testID="task-panel-close" /> : null}
     </View>

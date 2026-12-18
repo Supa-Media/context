@@ -2,6 +2,40 @@
 // bot code, grants, persistent credential files or caller-selected destinations.
 import { objectByName } from "../../../packages/shared/src/texContract/objectPlace.cjs";
 import { freshOptions } from "./workspace.js";
+import { codexFailure } from "./codexFailure.js";
+
+// A 400 may become a generic CLI error. Inspect a bounded copy only for
+// JSON rejections. Never log arbitrary provider fields or read an SSE stream.
+async function rejectionReason(response) {
+  if (!/^application\/json\b/i.test(response.headers.get("content-type") ?? "") || !response.body) return "other";
+  const reader = response.clone().body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  const timer = setTimeout(cancel, 1000);
+  try {
+    const bytes = new Uint8Array(8192);
+    let size = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      if (size + value.length > bytes.length) return "other";
+      bytes.set(value, size);
+      size += value.length;
+    }
+    const error = JSON.parse(new TextDecoder().decode(bytes.subarray(0,size)))?.error;
+    if (typeof error?.code === "string") {
+      const code = codexFailure(error.code);
+      if (!["empty","other","invalid","input"].includes(code)) return code;
+    }
+    const reason = codexFailure(error?.message);
+    if (!["empty","other"].includes(reason)) return reason;
+    return error?.type === "invalid_request_error" ? "input" : "other";
+  } catch {
+    return "other";
+  } finally {
+    clearTimeout(timer);
+    cancel();
+  }
+}
 
 const routes = new Set([
   "GET /backend-api/wham/accounts/check",
@@ -21,7 +55,18 @@ export async function sendCodex(env, request) {
   const name = "codex-transport:v1:" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
   const binding = env.BOT_RUNNER_DO;
   const stub = objectByName(binding, name);
-  return stub.fetch(new Request("http://transport" + url.pathname + url.search, request));
+  const compact = url.pathname.endsWith("/compact");
+  try {
+    const response = await stub.fetch(new Request("http://transport" + url.pathname + url.search, request));
+    if (!response.ok || compact) {
+      const reason = response.status === 400 ? await rejectionReason(response).catch(() => "other") : undefined;
+      console.log(JSON.stringify({ worker: "bot-runner", event: "codex_response", compact, status: response.status, reason }));
+    }
+    return response;
+  } catch (error) {
+    console.log(JSON.stringify({ worker: "bot-runner", event: "codex_transport_error", compact }));
+    throw error;
+  }
 }
 
 // Static source passed as the entrypoint. No interpolation of request data.

@@ -130,7 +130,22 @@ test("the full list stays compact", () => {
   // or glob: exact lines and note paths by pattern, asked for by Dev): the list stood at 20,389.
   // Raised to 20,900 on 2026-12-13 for `move_folders` (a move list's folders in one object transaction, SUPA-220),
   // unlisted and refused to clients but defined so its arguments are checked: the list stood at 20,788.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 20_900);
+  // SUPA-228 adds 314 characters for project_authority in preview. Keep the
+  // existing budget for the default list and bound the opt-in addition.
+  const definitions = toolDefinitions();
+  const baseline = liveToolListSection(definitions.filter((tool) => tool.name !== "project_authority")).length;
+  // Raised to 21,000 on 2026-12-16 for write mail's `escalation` (who a bot may mail, policies/company/mail.md): the
+  // list stood at 20,910.
+  // Raised to 21,300 on 2026-12-16 for mail_archive's `bot_pairs` (bot-to-bot mail in one note per pair, asked for
+  // by Dev2) beside escalation.
+  assert.ok(baseline < 21_300);
+  // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
+  // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
+  // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
+  // own policies and chart, with seed, hours, perDay and a what-if fork, asked for by Dev2): the addition stood at 607.
+  // Raised to 640 the same day for chart's `seats` (the seat settings panel's held seats and bot card paths, asked for
+  // by Dev2).
+  assert.ok(liveToolListSection(definitions).length - baseline <= 640);
 });
 
 /* -------------------------------------------------------------------------- */

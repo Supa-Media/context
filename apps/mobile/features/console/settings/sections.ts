@@ -315,6 +315,14 @@ export const SETTINGS_SECTIONS = [
     would be refused; it is wrong for the sentence that says why.
   */
   {
+    key: "organization",
+    label: "Organization",
+    keywords: "organization chart positions areas responsibilities authority project approvals",
+    scope: "context",
+    group: null,
+    icon: "folder",
+  },
+  {
     key: "sharing",
     /*
       Four haystacks in one, and the union is the point rather than a tidy-up.
@@ -652,6 +660,8 @@ export function settingsSectionsFor(
     // section nobody may see is not made visible by the kind of context it is
     // in. See `plugins/experiment.ts`.
     if (isExperimentalSection(section) && shown[section.key] !== true) return false;
+    // Organization is released. Its row requires a real shared workspace membership.
+    if (section.key === "organization" && (kind !== "shared" || shown.organization !== true)) return false;
     // And the row that has nothing in it until somebody is waiting for an
     // answer. Same shape, different question: one asks what the product
     // offers, this asks what is true for this person right now.

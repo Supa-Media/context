@@ -54,12 +54,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
-  "areas.metrics-in-browser": {
-    label: "Area metrics in the browser",
-    description: "The Areas page works its metrics out in the browser from the sheets, as before the gateway served them: the rollback while the gateway's readings settle in.",
-    added: "2026-12-01",
-    expires: "2026-12-15",
-  },
   "mail.in-notes": {
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
@@ -130,6 +124,12 @@ const FLAGS = Object.freeze({
     description: "A fresh web sign-up with a phone ends on a screen that opens a first text to Tex (or shows a QR and the number), instead of going straight to the console.",
     added: "2026-12-09",
     expires: "2027-02-07",
+  },
+  "urls.clean-urls": {
+    label: "Clean URLs",
+    description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
+    added: "2026-12-16",
+    expires: "2027-03-15",
   },
 });
 

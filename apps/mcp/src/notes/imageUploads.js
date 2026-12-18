@@ -12,7 +12,7 @@
  *     `image_upload`) and answers with a `curl` line for each. Nothing is
  *     written.
  *  2. The agent runs the line: `PUT /api/image-upload` with the ticket in the
- *     `Authorization` header and the file as the body. This route hashes the
+ *     `X-Upload-Ticket` header and the file as the body. This route hashes the
  *     body, spends the ticket for exactly that hash (`/gateway/jobs/open` with
  *     `contentSha256`), and stores the bytes in the opaque image store under
  *     the same content-hashed leaf an attached image gets.
@@ -112,7 +112,7 @@ export async function toolImageUploadLinks(store, args) {
     const minted = await store.mintImageUpload({ sha256, bytes: upload.bytes });
     if (minted === null) return refuse("permission denied: this connection cannot add pictures to this workspace");
     lines.push(
-      `${upload.name}:\n  curl -sS --fail-with-body -X PUT -H 'Authorization: Bearer ${minted.ticket}' ` +
+      `${upload.name}:\n  curl -sS --fail-with-body -X PUT -H 'X-Upload-Ticket: ${minted.ticket}' ` +
         `--data-binary @'${upload.name.trim()}' ${minted.url}`,
     );
   }
@@ -208,8 +208,9 @@ export function describeBody(body) {
  */
 export async function handleImageUpload(request, env, deps = {}) {
   if (request.method !== "PUT") return new Response(null, { status: 405, headers: { Allow: "PUT" } });
-  const ticket = /^Bearer (\S+)$/.exec(request.headers.get("authorization") || "")?.[1] ?? "";
-  if (!TICKET_PATTERN.test(ticket)) return json({ error: "send the upload ticket as Authorization: Bearer <ticket>" }, 401);
+  // Box egress injects Authorization. Only fall back for older commands with no dedicated header.
+  const ticket = request.headers.get("X-Upload-Ticket") ?? (/^Bearer (\S+)$/.exec(request.headers.get("authorization") || "")?.[1] ?? "");
+  if (!TICKET_PATTERN.test(ticket)) return json({ error: `send the upload ticket as X-Upload-Ticket: <ticket>` }, 401);
   // Room for the picture sent as base64 text, which is a third longer than its bytes.
   const body = await readCapped(request, Math.ceil(MAX_UPLOADED_IMAGE_BYTES / 3) * 4 + 128);
   if (body === null) return json({ error: `the picture is larger than ${MAX_UPLOADED_IMAGE_BYTES} bytes` }, 413);

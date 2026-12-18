@@ -9,11 +9,47 @@ import { join } from "node:path";
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+/** The model classes a dispatch may give a group (`packages/shared/src/modelClasses.cjs`). */
+export const SIZES = Object.freeze(["small", "medium", "large"]);
+/**
+ * No new helper group after this long into a run: the run is stopped at 2 hours (`ledger.js` `RUN_SECONDS`), and a
+ * group started later rarely finishes, so the stop cut it off and the run ended as a timeout (exit 124).
+ */
+export const LAST_DISPATCH_MS = 100 * 60_000;
+/**
+ * How long `work helpers` holds its answer while every group is still running. Orchestrators polled it about 15 times
+ * in 3 minutes, decided the 2-hour limit was near, and exited, which stopped every helper (Workhorse, Dec 17, 2026:
+ * all helpers "failed" in every run from about 01:30 UTC). A held answer makes each poll mean real time.
+ */
+export const HELPERS_HOLD_MS = 45_000;
+/**
+ * A deploy restarts the gateway's workspace objects, and for a few seconds the inbox read fails (SUPA-242, piece 4:
+ * runs ended as exit 75, "inbox unavailable", when a restart landed at their start or end). The first and last reads
+ * wait these delays, about 23 seconds in all, on a failure a restart causes, before giving up. Never a timeout (each
+ * read already waits up to 90 seconds) and never a denial: those still fail at once. RESTART_RETRY=0 turns it off.
+ */
+export const RESTART_RETRY_DELAYS_MS = Object.freeze([1_000, 2_000, 4_000, 8_000, 8_000]);
+const RESTART_CODES = new Set(["network", "unavailable", "http-500", "http-502", "http-503", "http-504"]);
+/** Whether a failed start or end read waits out a restart: on unless the runner sets RESTART_RETRY to 0. */
+export function restartRetryOn(value = process.env.RESTART_RETRY) {
+  return value !== "0";
+}
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
-function helperLimit() {
+export function helperLimit() {
   const value = process.env.INBOX_HELPER_LIMIT;
-  return /^(?:[1-9]|1[0-2])$/.test(value ?? "") ? Number(value) : 6;
+  return /^[1-6]$/.test(value ?? "") ? Number(value) : 6;
+}
+
+// The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
+// value becomes one process's MODEL and nothing else. An unknown or missing class runs the orchestrator's own model.
+const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
+  try {
+    const model = JSON.parse(classes ?? "{}")?.[size];
+    if (["small", "medium", "large"].includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
+  } catch { /* no classes: the run's own model */ }
+  return fallback;
 }
 
 // CLI errors can come from the filesystem, network or workspace. Never print their text.
@@ -22,10 +58,14 @@ const hints = new Map([
   ["Stale claim", "Run work claimed. Once its helper stops, use work retry OLD_KEY with the reason. Recheck current work and previous results before dispatch."],
   ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
   ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
+  ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
-  ["Evidence required", "Include concrete evidence or a blocker and owner in a quoted argument of at least eight characters. Keep the current claim."],
+  ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
+  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
+  ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
+  ["Late", "No new helper groups this late in the run. Wait for running helpers, record every outcome, save MEMORY.md and exit; the next run picks up the rest."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
-  ["Unknown command", "Use work overview, list, claim, claimed, verified, blocked, retry, wait or refresh."],
+  ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
 
 export function correctiveHint(error) {
@@ -55,11 +95,12 @@ export async function refresh(call, previous = {}) {
   return { snapshot, tasks: Array.from(tasks.values()) };
 }
 
-export async function orient(url, bot, fields, request = fetch) {
+export async function orient(url, bot, fields, request = fetch, deadline = Infinity) {
   const response = await request(url, {
     method: "POST",
     redirect: "error",
-    signal: AbortSignal.timeout(20_000),
+    // Large workspaces can take longer than 20s to assemble a bound inbox.
+    signal: AbortSignal.timeout(Math.max(1, Math.min(deadline - Date.now(), process.env.SLOW_INBOX_READ ? 90_000 : 20_000))),
     // The same external intercept as the harness supplies the bound grant.
     headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({
@@ -69,9 +110,10 @@ export async function orient(url, bot, fields, request = fetch) {
       params: { name: "orient", arguments: { for: bot, check: true, work: true, ...fields } },
     }),
   });
-  if (!response.ok) throw Error("Check-in failed");
+  if (!response.ok) throw Object.assign(Error("Check-in failed"), { status: response.status });
   const { result } = await response.json();
-  if (result?.isError || !result?.content?.[0]?.text) throw Error("Check-in unavailable");
+  // The gateway's refusal stays on the error as `detail` (its first line only), for a short reason in the transcript.
+  if (result?.isError || !result?.content?.[0]?.text) throw Object.assign(Error("Check-in unavailable"), { detail: String(result?.content?.[0]?.text ?? "").split("\n")[0] });
   return JSON.parse(result.content[0].text.split("\n")[0]);
 }
 
@@ -101,14 +143,42 @@ function windowOf(rows, limit) {
 }
 
 function ordered(state) {
+  const build = task => task.disposition === "actionable" && (task.step === "code" || task.thread === "lifecycle:code");
+  // A lifecycle step the bot owes (code, QA, UX, live) comes before mail, and an overdue one before everything but
+  // urgent work (Dev2, 2026-12-16: steps sat for days while runs answered mail one thread at a time).
+  const step = task => task.disposition === "actionable" && (typeof task.step === "string" || /^lifecycle:/.test(task.thread ?? ""));
+  const now = Date.now();
+  const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
-    .sort((a, b) => rank(a) - rank(b) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+    .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
+      rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
 }
 
-export async function work(dir, call, [action, id, ...words]) {
+function validDeadline(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z)?$/.exec(value);
+  if (!match) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
+}
+
+// Read a single atomic ledger snapshot. A changed assignment must never be
+// substituted for the version the orchestrator reviewed.
+export function dispatchedGroups(dir) {
+  const state = read(join(dir, "tasks.json"));
+  const tasks = new Map(ordered(state).map(t => [key(t), t]));
+  const groups = new Map();
+  for (const [claim, job] of Object.entries(state.jobs)) {
+    if (!job.dispatch || job.status !== "claimed") continue;
+    if (!groups.has(job.group)) groups.set(job.group, []);
+    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}) } : null);
+  }
+  return groups;
+}
+
+export async function work(dir, call, [action, id, ...words], { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
   const overview = action === "overview" || (action === "refresh" && id === "--overview" && !words.length);
   let limit;
   if (!overview && ["list", "refresh"].includes(action) && id !== undefined) {
@@ -117,29 +187,84 @@ export async function work(dir, call, [action, id, ...words]) {
   }
   const file = join(dir, "tasks.json");
   const resume = join(dir, "continue");
+  const inbox = join(dir, "inbox");
+  if (action === "wait") {
+    const hasSignal = () => readdirSync(inbox).some((name) => name.endsWith(".json"));
+    const until = Date.now() + 30000;
+    while (!hasSignal() && Date.now() < until) {
+      const ready = Object.values(read(file).jobs).some(job =>
+        job.dispatch && job.status === "claimed" && existsSync(join(dir, "helper-" + job.group + ".json")));
+      if (ready) return "pending: helper results ready; run work helpers";
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (hasSignal()) return "refresh";
+
+    // The wait runs without the work lock. Read the latest atomically saved state
+    // after the timer, so claims and outcomes recorded while waiting are counted.
+    const latest = read(file);
+    const unclaimed = ordered(latest).filter((task) => latest.jobs[key(task)]?.status !== "claimed");
+    const reviews = unclaimed.filter((task) => task.disposition === "review").length;
+    const held = Object.values(latest.jobs).filter((job) => job.status === "claimed").length;
+    if (!unclaimed.length && !held) return "quiet";
+    return `pending: ${unclaimed.length - reviews} actionable, ${reviews} review unclaimed; ${held} held claim${held === 1 ? "" : "s"}`;
+  }
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
   state.helperLimit ??= helperLimit();
-  const inbox = join(dir, "inbox");
+  state.startedAt ??= Date.now();
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
     renameSync(file + ".tmp", file);
   };
-  if (action === "wait") {
-    const until = Date.now() + 30000;
-    while (!readdirSync(inbox).some((n) => n.endsWith(".json")) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 1000));
-    return readdirSync(inbox).some((n) => n.endsWith(".json")) ? "refresh" : "quiet";
-  }
   if (["start", "refresh", "end"].includes(action)) {
     writeFileSync(resume, "");
     const names = readdirSync(inbox).filter((n) => n.endsWith(".json"));
     // Only consume signals seen before this read. A late arrival stays in the inbox.
-    // A busy workspace may change between pages. Restart only the final read once.
-    // No claims, helper runs, state writes or signal consumption are replayed.
-    try {
-      state.view = await refresh(call, state.view);
-    } catch (error) {
-      if (action !== "end") throw error;
-      state.view = await refresh(call);
+    // A busy workspace may change between pages while helpers are writing. Restart
+    // the final read a few times, then preserve the old view and leave the signals
+    // untouched so the next run can reconcile them. No claims, helper runs, state
+    // writes or signal consumption are replayed.
+    // Keep the whole final read (including pagination and retries) inside the
+    // shutdown grace period. Never replay the model, a write or a claim.
+    const tries = action === "end" ? 4 : action === "refresh" || process.env.SLOW_INBOX_READ ? 2 : 1;
+    // Only the reads whose failure ends the run as exit 75 wait out a restart; an in-run refresh reports at once.
+    const restartRetry = (action === "start" || action === "end") && restartRetryOn();
+    let restarts = 0;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        state.view = await refresh(call, attempt === 1 ? state.view : {});
+        break;
+      } catch (error) {
+        const code = inboxCode(error);
+        const transient = ["timeout","changed","network","unavailable","http-429","http-502","http-503","http-504"].includes(code);
+        if (attempt < tries && transient) {
+          await sleep(100 * 2 ** (attempt - 1));
+          continue;
+        }
+        if (restartRetry && RESTART_CODES.has(code) && restarts < RESTART_RETRY_DELAYS_MS.length) {
+          await sleep(RESTART_RETRY_DELAYS_MS[restarts++]);
+          continue;
+        }
+        if (action !== "end") throw error;
+        writeFileSync(join(dir, "inbox-stage"), "end");
+        writeFileSync(join(dir, "inbox-error"), code);
+        save();
+        return "pending";
+      }
+    }
+    // A verified artifact need not have reached the requester. Only an explicit
+    // in-run refresh schedules a delivery check. Never wake a new run just for
+    // this, and never send, close or re-execute anything from reconciliation.
+    if (action === "refresh") {
+      state.deliveryReviews ??= {};
+      for (const task of state.view.tasks) {
+        if (task.kind !== "mail" || !task.note || !task.thread || task.disposition !== "actionable") continue;
+        const claim = key(task);
+        if (state.jobs[claim]?.status === "verified" && !state.deliveryReviews[claim]) {
+          state.deliveryReviews[claim] = true;
+          state.jobs[claim].status = "retry";
+        }
+        if (state.deliveryReviews[claim]) task.deliveryReview = true;
+      }
     }
     for (const name of names) {
       const signal = read(join(inbox, name));
@@ -179,54 +304,159 @@ export async function work(dir, call, [action, id, ...words]) {
     const other = [...state.view.tasks, ...Object.values(state.forms)].filter(t => !current.has(key(t)));
     return [...pending, ...other].map(t => ({
       claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
-      status: state.jobs[key(t)]?.status, priority: t.priority, due: t.due,
+      status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
       urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
-      from: t.from, role: t.role, roles: t.roles, area: t.area,
+      from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
+      deliveryReview: t.deliveryReview, blocker: t.blocker, stepOwner: t.stepOwner, since: t.since, via: t.via,
+      project: t.project, decision: t.decision, authority: t.authority,
     }));
   }
-  if (action === "claim") {
-    // Validate the entire group under the existing work lock before saving any claim.
+  const resultFile = group => join(dir, "helper-" + group + ".json");
+  if (action === "helpers") {
+    const groups = new Map();
+    for (const [claim, job] of held) {
+      if (!job.dispatch) continue;
+      if (!groups.has(job.group)) groups.set(job.group, []);
+      groups.get(job.group).push(claim);
+    }
+    // Hold the answer while every group is still running and no new mail has come, so polling can't race the clock.
+    const signal = () => existsSync(inbox) && readdirSync(inbox).some((name) => name.endsWith(".json"));
+    const until = Date.now() + (/^\d+$/.test(process.env.WORK_HELPERS_HOLD_MS ?? "") ? Number(process.env.WORK_HELPERS_HOLD_MS) : HELPERS_HOLD_MS);
+    while (groups.size > 0 && Date.now() < until && !signal() && [...groups.keys()].every((group) => !existsSync(resultFile(group)))) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    return Array.from(groups, ([group, keys]) => ({
+      group, keys, ...(existsSync(resultFile(group)) ? read(resultFile(group)) : { status: "running" }),
+    }));
+  }
+  if (action === "claim" || action === "dispatch") {
+    if (action === "dispatch" && Date.now() - state.startedAt > LAST_DISPATCH_MS) throw Error("Late");
+    // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
-    const group = [id, ...words].map(claim => {
+    const groups = [[]];
+    // A dispatch may name each group's model class first (`work dispatch large K1 K2 + small K3`): the helper starts on
+    // that class's model (`modelClasses.cjs`). A group with none is medium.
+    const sizes = [null];
+    for (const claim of [id, ...words]) {
+      if (action === "dispatch" && claim === "+") {
+        if (!groups.at(-1).length) throw Error("Stale");
+        groups.push([]);
+        sizes.push(null);
+        continue;
+      }
+      if (action === "dispatch" && SIZES.includes(claim)) {
+        if (groups.at(-1).length || sizes.at(-1) !== null) throw Error("Size");
+        sizes[sizes.length - 1] = claim;
+        continue;
+      }
       const task = byKey.get(claim);
       if (!task) throw Error("Stale");
       if (claimed.has(task.id)) throw Error("Unavailable");
       claimed.add(task.id);
-      return { ...task, claim };
-    });
-    // Each atomic claim call reserves one helper, regardless of batch size. Outcomes
-    // replace jobs individually, so a partially settled or stale group still counts.
-    if (new Set(held.map(([claim, job]) => job.group ?? claim)).size >= state.helperLimit) throw Error("Helper limit");
-    state.lastGroup = (state.lastGroup ?? 0) + 1;
-    for (const { claim, kind, note, thread, step } of group) {
-      state.jobs[claim] = { status: "claimed", group: state.lastGroup, route: { kind, note, thread, step } };
+      groups.at(-1).push({ ...task, claim });
+    }
+    if (!groups.at(-1).length) throw Error("Stale");
+    const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
+    if (busy + groups.length > state.helperLimit) throw Error("Helper limit");
+    const dispatched = [];
+    for (const [index, tasks] of groups.entries()) {
+      const group = state.lastGroup = (state.lastGroup ?? 0) + 1;
+      dispatched.push(group);
+      const size = action === "dispatch" ? sizes[index] ?? "medium" : undefined;
+      for (const { claim, kind, note, thread, step } of tasks) {
+        state.jobs[claim] = { status: "claimed", group, route: { kind, note, thread, step },
+          dispatch: action === "dispatch", ...(size ? { size } : {}) };
+      }
     }
     save();
-    return group.length === 1 ? group[0] : group;
+    if (action === "dispatch") return { dispatched };
+    return groups[0].length === 1 ? groups[0][0] : groups[0];
   }
   if (["verified", "blocked", "retry"].includes(action)) {
     if (state.jobs[id]?.status !== "claimed") throw Error("No claim");
+    const job = state.jobs[id];
+    if (job.dispatch) {
+      if (!existsSync(resultFile(job.group))) throw Error("Helper running");
+      if (action === "verified" && read(resultFile(job.group)).status !== "done") throw Error("Stale claim");
+    }
     if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
+    if (action === "blocked") {
+      const [owner, condition, deadline, reference] = words.map(word => word.trim());
+      if (words.length !== 4 || !owner || !condition || !reference ||
+          !validDeadline(deadline)) throw Error("Blocker required");
+    }
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     state.jobs[id] = { status: action, evidence: hash(evidence) };
+    let saved = "";
+    if (action === "blocked") {
+      const deadline = words[2].trim();
+      const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);
+      // Overdue holds get a short cooldown. External dependencies may change
+      // without a Context revision, so recheck even long holds within a day.
+      const now = Date.now();
+      const until = due <= now ? now + 30*60_000 : Math.min(due, now + 86400_000);
+      state.jobs[id].until = until;
+      // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
+      // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
+      const [taskId, version] = id.split(":");
+      const on = words[0].trim().slice(0, 80);
+      const keep = async (at) => {
+        const answer = await call({ block: { id: taskId, version: at, on, until } });
+        return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
+      };
+      // Why a save failed, in the gateway's own words cut to a short plain phrase, so the transcript says which step
+      // refused (Tex Worker, 2026-12-18: three blocks on pair mail never saved and the bot parked after 3 retries).
+      const why = (error) => String(error?.detail || error?.message || error || "").replace(/[^A-Za-z0-9 .,:'-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "no answer";
+      let first = "";
+      try {
+        saved = await keep(version);
+      } catch (error) {
+        first = why(error);
+        // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
+        // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
+        // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
+        // coming back as actionable on every run).
+        try {
+          const latest = (await refresh(call)).tasks.find((task) => task.id === taskId);
+          if (!latest || latest.version === version) throw Error("Stale");
+          saved = await keep(latest.version);
+        } catch (error) {
+          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
+        }
+      }
+    }
     save();
-    return action;
+    return action + saved;
   }
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
   return windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
+}
+
+export function inboxCode(error) {
+  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
+  if (error?.name === "TimeoutError") return "timeout";
+  if (error?.message === "Work changed") return "changed";
+  if (error?.message === "Check-in unavailable") return "unavailable";
+  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
+  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
+  return "unavailable";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const dir = "/tmp/run";
     const { url } = read(dir + "/mcp.json").mcpServers.context;
-    const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields), process.argv.slice(2));
+    const deadline = ["end","refresh"].includes(process.argv[2]) ? Date.now() + 90_000 : Infinity;
+    const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields, fetch, deadline), process.argv.slice(2));
     // Give summaries line breaks so long tool results can be read in ranges.
     const summary = process.argv[2] === "overview" || (process.argv[2] === "refresh" && process.argv[3] === "--overview");
     if (summary) console.log("[" + result.map(row => JSON.stringify(row)).join(",\n") + "]");
     else console.log(typeof result === "string" ? result : JSON.stringify(result));
   } catch (error) {
+    if (["start", "end"].includes(process.argv[2])) {
+      try { writeFileSync("/tmp/run/inbox-error", inboxCode(error)); } catch { /* keep the original failure */ }
+    }
     console.error(correctiveHint(error));
     process.exitCode = 1;
   }

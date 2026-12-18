@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, existsSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
-import { promptOf, runCommand } from "../src/scripts.js";
+import { helperAgentsOf, promptOf, runCommand } from "../src/scripts.js";
 
-function setup(t, items) {
+// `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
+process.env.WORK_HELPERS_HOLD_MS = "0";
+
+function setup(t, items, projects = []) {
+  const blocks = [];
   const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
@@ -17,11 +21,24 @@ function setup(t, items) {
       assert.equal(params.name, "orient");
       assert.equal(params.arguments.for, "worker");
       assert.equal(params.arguments.work, true);
-      const result = await workList("worker", { items, cursor: 5 }, params.arguments);
+      const { block, ...rest } = params.arguments;
+      if (block) {
+        // The gateway keeps the blocker on the ask (`askBlockers.js`): the item it names reads as blocked from now on.
+        let found = null;
+        for (const item of items) {
+          const [task] = JSON.parse((await workList("worker", { items: [item], cursor: 5 }, {})).content[0].text).tasks;
+          if (task.id === block.id && task.version === block.version && !item.lifecycle) found = item;
+        }
+        if (found) Object.assign(found, { state: "blocked", blocker: { owner: block.on, doneWhen: null, due: block.until } });
+        blocks.push(block);
+        return Response.json({ result: await workList("worker", { items, projects, cursor: 5 }, { blocked: found !== null }) });
+      }
+      const result = await workList("worker", { items, projects, cursor: 5 }, rest);
       return Response.json({ result });
     });
   return {
     dir,
+    blocks,
     invoke: (...args) => work(dir, call, args),
     signal: (n, signal) => writeFileSync(join(dir, "inbox", n + ".json"), JSON.stringify(signal)),
   };
@@ -44,10 +61,54 @@ test("22 items, two signals, all pages classified, duplicate claims rejected and
   await invoke("verified", id, "verified test report");
   for (const item of list.slice(1)) {
     await invoke("claim", item.claim);
-    await invoke("blocked", item.claim, "owner approval recorded in thread");
+    await invoke("blocked", item.claim, "release-owner", "Publish a signed test report", "2027-01-15", "owner approval recorded in thread");
   }
   assert.equal(await invoke("end"), "idle");
   assert.equal(existsSync(join(dir, "continue")), false);
+});
+
+test("a blocker needs an owner, resolution condition, valid deadline and durable evidence", async (t) => {
+  const { invoke } = setup(t, [{ kind: "doc", note: "project.md" }]);
+  await invoke("start");
+  const [row] = await invoke("list");
+  await invoke("claim", row.claim);
+  for (const args of [
+    ["waiting on a review"],
+    ["", "Upload fix", "2027-01-15", "project.md#qa"],
+    ["builder", " ", "2027-01-15", "project.md#qa"],
+    ["builder", "Upload fix", "soon", "project.md#qa"],
+    ["builder", "Upload fix", "2027-02-30", "project.md#qa"],
+    ["builder", "Upload fix", "2027-02-30T18:30:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T24:00:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T25:30:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T18:60:00Z", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T18:30:00", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15T18:30:00-05:00", "project.md#qa"],
+    ["builder", "Upload fix", "2027-01-15"],
+  ]) {
+    await assert.rejects(invoke("blocked", row.claim, ...args), /Blocker required/);
+    assert.equal((await invoke("claimed"))[0].claim, row.claim);
+  }
+  // A doc row without a lifecycle step is an inbox ask: its blocker is kept in Context.
+  assert.equal(await invoke("blocked", row.claim, "builder", "Upload fix", "2027-01-15T18:30:00.125Z", "project.md#qa"), "blocked");
+});
+
+test("all harness paths carry lifecycle handling rules", () => {
+  for (const unified of [true, false]) {
+    for (const prompt of [
+      promptOf({ unified }),
+      JSON.parse(helperAgentsOf("Worker", unified)).helper.prompt,
+    ]) {
+      assert.match(prompt, /read-only evidence.*brief review/i);
+      assert.match(prompt, /failed QA.*builder.*findings/i);
+      assert.match(prompt, /retest.*fix/i);
+      assert.match(prompt, /explicit objection.*mandatory/i);
+      assert.match(prompt, /FYI.*approval/i);
+      assert.match(prompt, /silence.*approval/i);
+      assert.match(prompt, /owner.*resolution condition.*deadline/i);
+      assert.match(prompt, /YYYY-MM-DDTHH:mm:ssZ/);
+    }
+  }
 });
 
 test("withdrawal before expiry skips the model, urgent arrivals refresh, late signals survive a partial read", async (t) => {
@@ -59,7 +120,7 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
   const list = await invoke("refresh");
   assert.equal(list[0].note, "b.md");
   signal(2, { type: "wake" });
-  await assert.rejects(work(dir, async () => ({ snapshot: "a", tasks: [], total: 2 }), ["end"]));
+  assert.equal(await work(dir, async () => ({ snapshot: "a", tasks: [], total: 2 }), ["end"]), "pending");
   assert.ok(existsSync(join(dir, "inbox", "2.json")));
   assert.ok(existsSync(join(dir, "continue")));
   await assert.rejects(refresh(async () => ({ unchanged: true })));
@@ -110,6 +171,45 @@ test("overview includes all 43 rows and allows parallel claims across pages", as
   await assert.rejects(invoke("list", "--limit", "0"));
 });
 
+test("an empty signal inbox accounts for untouched owner projects before reporting quiet", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const wait = async () => {
+    const result = invoke("wait");
+    t.mock.timers.tick(30_000);
+    return result;
+  };
+  const projects = [
+    { note: "ready.md", role: "owner" },
+    { note: "blocked.md", role: "owner", status: "blocked" },
+    { note: "held.md", role: "reviewer" },
+  ];
+  const { dir, invoke, signal } = setup(t, [{ kind: "mail", note: "ask.md" }], projects);
+  assert.equal(await invoke("start"), "pending");
+  const rows = await invoke("overview");
+  const owner = rows.find((row) => row.note === "ready.md");
+  const held = rows.find((row) => row.note === "held.md");
+  const ask = rows.find((row) => row.note === "ask.md");
+  assert.equal(owner.status, "unclaimed");
+  assert.equal(owner.disposition, "review");
+  assert.equal(rows.find((row) => row.note === "blocked.md").disposition, "waiting");
+
+  const pending = invoke("wait");
+  await invoke("claim", held.claim);
+  t.mock.timers.tick(30_000);
+  assert.equal(await pending, "pending: 1 actionable, 1 review unclaimed; 1 held claim");
+  signal(1, { type: "wake" });
+  assert.equal(await invoke("wait"), "refresh");
+  await invoke("refresh", "--overview");
+  await invoke("claim", owner.claim, ask.claim);
+  await invoke("verified", owner.claim, "verified source outcome");
+  await invoke("blocked", ask.claim, "release-owner", "Publish a signed test report", "2027-01-15", "approval needed from owner");
+  assert.equal(await wait(), "pending: 0 actionable, 0 review unclaimed; 1 held claim");
+  await invoke("verified", held.claim, "verified project review");
+  assert.equal(await wait(), "quiet");
+  assert.equal(await invoke("end"), "idle");
+  assert.equal(existsSync(join(dir, "continue")), false);
+});
+
 test("batch claim rejects duplicates, held, invalid and stale keys atomically", async (t) => {
   const items = Array.from({ length: 4 }, (_, i) => ({ kind: "doc", note: i + ".md", at: i }));
   const { invoke } = setup(t, items);
@@ -141,9 +241,11 @@ test("the final check retries a changed page once without redoing a claimed task
   assert.equal(reads, 3);
   assert.equal(existsSync(join(dir, "continue")), false);
   reads = 0;
-  await assert.rejects(work(dir, async () => { reads++; throw Error("failure"); }, ["end"]));
-  assert.equal(reads, 2);
+  // Four quick tries, then the five waits for a deploy's restart (`RESTART_RETRY_DELAYS_MS`), then it gives up.
+  assert.equal(await work(dir, async () => { reads++; throw Error("failure"); }, ["end"], { sleep: async () => {} }), "pending");
+  assert.equal(reads, 9);
   assert.ok(existsSync(join(dir, "continue")));
+  assert.equal(readFileSync(join(dir, "inbox-stage"), "utf8"), "end");
 });
 
 test("only fixed corrective hints reach the orchestrator", async (t) => {
@@ -248,8 +350,8 @@ test("seven assignments can share one of six helper groups until its last claim 
   assert.equal(new Set((await invoke("claimed")).map((row) => row.group)).size, 6);
 });
 
-test("helper limit accepts 1 through 12 and falls back to six for invalid values", async (t) => {
-  for (const [value, limit] of [["1", 1], ["4", 4], ["12", 12], ["13", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
+test("helper limit accepts 1 through 6 and falls back to six for invalid values", async (t) => {
+  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 6], ["12", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
     await t.test(value, async (t) => {
       setHelperLimit(t, value);
       const { invoke } = setup(t, Array.from({ length: 15 }, (_, i) => ({ kind: "doc", note: i + ".md" })));
@@ -258,8 +360,210 @@ test("helper limit accepts 1 through 12 and falls back to six for invalid values
       for (const row of rows.slice(0, limit)) await invoke("claim", row.claim);
       await assert.rejects(invoke("claim", rows[limit].claim), /Helper limit/);
       assert.equal((await invoke("claimed")).length, limit);
-      await invoke("blocked", rows[0].claim, "waiting on owner");
+      await invoke("blocked", rows[0].claim, "release-owner", "Publish a signed test report", "2027-01-15", "waiting on owner");
       await invoke("claim", rows[limit].claim);
     });
   }
+});
+
+test("managed helpers reconcile the addressed thread without self-referral or blanket closure", async () => {
+  const { googlePrompt } = await import("../src/prompts.js");
+  for (const prompt of [promptOf({ unified: true }), JSON.parse(helperAgentsOf("Worker", true)).helper.prompt, googlePrompt("worker", "card.md")]) {
+    assert.match(prompt, /same principal.*one vote/i);
+    assert.match(prompt, /original thread.*reply_to/i);
+    assert.match(prompt, /never close the whole note/i);
+    assert.match(prompt, /existing open ask.*before sending/i);
+  }
+});
+
+test("a verified result still owed in the inbox gets one delivery review per version", async t => {
+  const mail = { kind: "mail", note: "inbox.md", thread: "t_one", at: 1 };
+  const items = [mail, { ...mail, thread: "t_answered" }, { ...mail, thread: "t_blocked" }];
+  const { invoke } = setup(t, items);
+  await invoke("start");
+  const rows = await invoke("list");
+  const key = thread => rows.find(row => row.thread === thread).claim;
+  for (const row of rows) {
+    await invoke("claim", row.claim);
+    if (row.thread === "t_blocked") await invoke("blocked", row.claim, "Lead", "Review", "2027-03-01", "record.md");
+    else await invoke("verified", row.claim, "existing report on file");
+  }
+  items.splice(1, 1);
+  const overview = await invoke("refresh", "--overview");
+  const pending = await invoke("list");
+  assert.deepEqual(pending.map(row => row.claim), [key("t_one")]);
+  assert.equal(overview.find(row => row.thread === "t_one").deliveryReview, true);
+  // Its blocker now lives on the ask in Context: the next read shows it waiting on its owner.
+  assert.equal(overview.find(row => row.thread === "t_blocked").disposition, "waiting");
+  assert.equal(overview.find(row => row.thread === "t_blocked").blocker.owner, "Lead");
+  assert.equal((await invoke("claim", key("t_one"))).deliveryReview, true);
+  await invoke("verified", key("t_one"), "reply already in original thread");
+  assert.deepEqual(await invoke("refresh"), []);
+  mail.at++;
+  const [newer] = await invoke("refresh");
+  assert.notEqual(newer.claim, key("t_one"));
+  assert.equal(newer.deliveryReview, undefined);
+});
+
+test("all managed adapters share dispatch policy and configured capacity", async () => {
+  const { harnesses } = await import("../src/harnesses.js");
+  for (const helperLimit of [1, 4, 6]) {
+    const args = { unified: true, bot: "worker", botName: "Worker", cardPath: "card.md", helperLimit };
+    for (const adapter of Object.values(harnesses)) {
+      const prompt = adapter.prompt(args);
+      assert.ok(prompt.includes(promptOf(args)));
+      assert.match(prompt, new RegExp("up to " + helperLimit + " helper groups"));
+      assert.match(prompt, /work dispatch/);
+    }
+  }
+});
+
+test("dispatch reserves a wave atomically and holds each slot until its helper exits", async t => {
+  setHelperLimit(t, "2");
+  const { dir, invoke } = setup(t, Array.from({ length: 4 }, (_, i) => ({
+    kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i,
+  })));
+  await invoke("start");
+  const [a,b,c,d] = (await invoke("list")).map(row => row.claim);
+  await assert.rejects(invoke("dispatch", a, "+", b, "+", c), /Helper limit/);
+  await assert.rejects(invoke("dispatch", a, "+", a));
+  assert.deepEqual(await invoke("claimed"), []);
+  await invoke("dispatch", a, b, "+", c);
+  await assert.rejects(invoke("verified", a, "too early to verify"), /running/);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  assert.match(await invoke("wait"), /helper results ready/);
+  await invoke("verified", a, "test report passed");
+  await assert.rejects(invoke("dispatch", d), /Helper limit/);
+  await invoke("verified", b, "test report passed");
+  await invoke("dispatch", d);
+  assert.deepEqual((await invoke("helpers")).map(h => h.group), [2,3]);
+});
+
+test("work helpers holds its answer while every group runs, and answers as soon as one reports", async t => {
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i })));
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map(row => row.claim);
+  await invoke("dispatch", a, "+", b);
+  process.env.WORK_HELPERS_HOLD_MS = "1500";
+  t.after(() => { process.env.WORK_HELPERS_HOLD_MS = "0"; });
+  let started = Date.now();
+  assert.deepEqual((await invoke("helpers")).map(h => h.status), ["running", "running"]);
+  assert.ok(Date.now() - started >= 1400, "an all-running answer waited for the hold");
+  process.env.WORK_HELPERS_HOLD_MS = "60000";
+  setTimeout(() => writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" })), 300);
+  started = Date.now();
+  assert.deepEqual((await invoke("helpers")).map(h => h.status), ["done", "running"]);
+  assert.ok(Date.now() - started < 5000, "a result ends the hold");
+});
+
+test("a blocker is kept on the ask in Context, so the next run skips it until it lapses or new mail arrives", async t => {
+  const item = {kind:"mail",note:"owner.md",thread:"t_x",at:1};
+  const first = setup(t,[item]);
+  await first.invoke("start");
+  const [{claim}] = await first.invoke("list");
+  await first.invoke("claim",claim);
+  const deadline = new Date(Date.now()+3600000).toISOString().replace(/\.\d{3}/,"");
+  assert.equal(await first.invoke("blocked",claim,"Owner","Wait for approval",deadline,"private reference"), "blocked");
+  // Only who it waits on and until when reach Context: never the condition or the reference.
+  assert.equal(first.blocks.length, 1);
+  assert.deepEqual(Object.keys(first.blocks[0]).sort(), ["id","on","until","version"]);
+  assert.equal(first.blocks[0].on, "Owner");
+  assert.ok(first.blocks[0].until <= Date.now() + 86400000);
+  assert.doesNotMatch(JSON.stringify(first.blocks[0]), /approval|reference|t_x/i);
+  assert.equal(existsSync(join(first.dir,"blocked.json")), false);
+  // A fresh container reads the ask as waiting with its blocker and has nothing to do.
+  const next = setup(t,[item]);
+  assert.equal(await next.invoke("start"),"idle");
+  assert.deepEqual(await next.invoke("list"),[]);
+  assert.equal((await next.invoke("overview"))[0].disposition,"waiting");
+  // Lifecycle steps carry their own blocker: kept for the run, not sent.
+  const step = setup(t,[{kind:"doc",note:"p.md",thread:"lifecycle:code",lifecycle:{step:"code",state:"active"}}]);
+  await step.invoke("start");
+  const [row] = await step.invoke("list");
+  await step.invoke("claim", row.claim);
+  assert.match(await step.invoke("blocked",row.claim,"Owner","Wait",deadline,"ref"), /^blocked \(kept for this run only/);
+});
+
+test("ready code gets a slot ahead of routine reviews within priority", async t => {
+  const {invoke}=setup(t,[{kind:"doc",note:"build.md",thread:"lifecycle:code",lifecycle:{step:"code",state:"active"},priority:"p1"}],
+    [{path:"old.md",priority:"p1",due:1}]);
+  await invoke("start");
+  assert.equal((await invoke("list"))[0].note,"build.md");
+});
+
+test("no new helper group after 100 minutes, so the run ends before the 2-hour stop", async t => {
+  const { dir, invoke } = setup(t, [{ kind: "doc", note: "a.md", thread: "lifecycle:code", at: 1 }]);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 101 * 60_000 }));
+  await assert.rejects(invoke("dispatch", claim), /Late/);
+  assert.deepEqual(await invoke("claimed"), []);
+});
+
+test("an overdue lifecycle step comes before p0 mail, and any step before mail", async t => {
+  const past = Date.now() - 3600000;
+  const { invoke } = setup(t, [
+    { kind: "mail", note: "m.md", thread: "t_m", at: 1, priority: "p0" },
+    { kind: "doc", note: "qa.md", thread: "lifecycle:qa", lifecycle: { step: "qa", state: "active" }, priority: "p3", at: 2 },
+    { kind: "doc", note: "late.md", thread: "lifecycle:code", lifecycle: { step: "code", state: "active" }, priority: "p4", due: past, at: 3 },
+  ]);
+  await invoke("start");
+  assert.deepEqual((await invoke("list")).map((row) => row.note), ["late.md", "qa.md", "m.md"]);
+});
+
+test("a blocker is kept on the task's newer version when its helper changed the ask after the claim", async t => {
+  // Dev2, 2026-12-17: helpers reply in the thread or edit the row before the orchestrator records the blocker, so the
+  // claimed version is stale by then and the blocker was "not saved in Context"; the same rows came back every run.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const kept = [];
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) {
+      const [task] = JSON.parse((await workList("worker", { items: [item], cursor: 5 }, {})).content[0].text).tasks;
+      if (task.id !== block.id || task.version !== block.version) {
+        return Response.json({ result: { isError: true, content: [{ type: "text", text: "Stale" }] } });
+      }
+      kept.push(block);
+      Object.assign(item, { state: "blocked", blocker: { owner: block.on, doneWhen: null, due: block.until } });
+      return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, { blocked: true }) });
+    }
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.at = 2; // the helper's own reply moved the ask to a newer version
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].id, claim.split(":")[0]);
+  assert.notEqual(kept[0].version, claim.split(":")[1]);
+});
+
+test("a blocker that can't be saved says why, in the gateway's own short words", async t => {
+  // Tex Worker, 2026-12-18: three blocks on pair mail never saved, with no reason in the transcript, and the bot parked.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) return Response.json({ result: { isError: true, content: [{ type: "text", text: "Work list unavailable. The blocker wasn't saved; try again. <x>" }] } });
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.at = 2;
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  const answer = await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref");
+  assert.match(answer, /^blocked \(not saved in Context: .*Work list unavailable.*; then .*Work list unavailable.*; the next run will see it again\)$/);
+  assert.doesNotMatch(answer, /[<>]/);
 });

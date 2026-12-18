@@ -1,0 +1,398 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { askOf } from "../../../infra/bot-runner/src/asks.js";
+import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
+
+import { actorFor } from "../src/context/identity.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { authorityAction } from "../src/projects/authorityAction.js";
+import { decisionReviews } from "../src/projects/decisionSweep.js";
+import { decisionRow } from "../src/projects/decisionPatch.js";
+import { sessionFromPayload } from "../src/session.js";
+import { callToolForSession } from "../src/tools/session.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
+
+const { DatabaseSync } = await import("node:sqlite").catch(() => ({}));
+const gate = { project: "orbit", step: "check", area: "product", decision: "launch" };
+const chart = {
+  positions: [
+    { id: "lead", kind: "human", actor: "u", parent: null, areas: [] },
+    { id: "reviewer", kind: "bot", actor: "reviewer-bot", parent: "lead", areas: ["product"] },
+    { id: "other", kind: "bot", actor: "other-bot", parent: "lead", areas: [] },
+    { id: "finance", kind: "human", actor: "f", parent: null, areas: ["finance"] },
+  ],
+  links: [],
+  authorizedHumans: { product: ["lead"] },
+  rules: [gate],
+};
+
+function fixture(waiting = "Finance") {
+  const db = new DatabaseSync(":memory:");
+  const sql = {
+    exec(query, ...binds) {
+      const statement = db.prepare(query);
+      if (/^SELECT|RETURNING/.test(query)) return { toArray: () => statement.all(...binds) };
+      statement.run(...binds);
+      return { toArray: () => [] };
+    },
+  };
+  const durable = { sql, rows: workspaceRows(sql), decisions: workspaceDecisionLedger(sql) };
+  const calls = [];
+  let queue = [];
+  const env = {
+    CONTEXT_BOT_RUNNER: "on",
+    CONTEXT_UNIFIED_INBOX: "test",
+    BOT_RUNNER: {
+      async fetch(url, request) {
+        assert.equal(url, "https://bot-runner/deliver");
+        const ask = askOf("/deliver", request.body);
+        assert.ok(ask);
+        calls.push(ask);
+        queue = enqueue(queue, ask.item);
+        return Response.json({ ok: true }, { status: calls.length === 1 ? 503 : 200 });
+      },
+    },
+    CONTEXT_AUTHORITY_PREVIEW: "on",
+    WORKSPACE_STORE: {
+      idFromName: (name) => name,
+      get(name) {
+        assert.equal(name, "workspace:ws");
+        return { fetch: (request) => serveWorkspaceStore(durable, request) };
+      },
+    },
+  };
+  const sessionFor = (actorUserId, clientId, grantId, scopes = ["context:read", "context:write", "context:private"]) =>
+    sessionFromPayload(
+      {
+        actorUserId,
+        clientId,
+        grantId,
+        defaultWorkspaceId: "ws",
+        workspaces: [{ workspaceId: "ws", slug: "test", role: "owner", kind: "shared" }],
+        scopes,
+      },
+      null,
+      "token",
+    );
+  const client = workspaceClient(env, "ws");
+  const notes = authorityPositionNotes(chart.positions);
+  const path = "projects/orbit/lifecycle.csv";
+  let content = `id,step,state,owner,waiting_on,approvers,approved,link\ncheck,Review,active,Ops,${waiting},launch,,\nnext,Publish,waiting,Ops,,,,\n`;
+  let version = "v1";
+  let writes = 0;
+  let lifecycleReads = 0;
+  let afterLifecycleRead;
+  const policyPath = "organization/policies/product/launch.md";
+  const policyKey = "notes/policy.md";
+  let policyVisible = true;
+  client.state = async () => ({ home: "object" });
+  client.rows.lookup = async ({ paths, userId }) => {
+    assert.deepEqual(paths, [policyPath]);
+    assert.ok(["u", "review-user", "other-user", "ops-user"].includes(userId));
+    if (!policyVisible) return { accessVersion: 2, rows: [{ path: policyPath, found: false }] };
+    return {
+      accessVersion: 1,
+      rows: [
+        {
+          path: policyPath,
+          found: true,
+          key: policyKey,
+          body: {
+            meta: { key: policyKey, etag: "p1" },
+            text: `---
+area: product
+decision: launch
+bot_approvals: 2
+eligible_positions: [reviewer, other]
+allow_proposer_vote: false
+escalate_after: 30m
+---`,
+          },
+        },
+      ],
+    };
+  };
+  client.mail.bound = async ({ userId }) => {
+    const bot = { "review-user": "reviewer-bot", "other-user": "other-bot", "ops-user": "ops" }[userId];
+    return { served: true, bots: bot ? [{ bot }] : [] };
+  };
+  const card = "bots/alex/ops/about.md";
+  const forSession = (session) =>
+    withPrivacyAuthority(
+      {
+        env,
+        actor: actorFor(session),
+        objectReading: { home: "object", workspaceId: "ws", scope: "private", userId: session.actorUserId, client },
+        treeEntries: async () => [{ key: card }],
+        treeFacts: async ({ ask }) =>
+          ask === "jobs"
+            ? { served: true, jobs: { areas: "areas" }, roots: [] }
+            : {
+                served: true,
+                props: [
+                  {
+                    path: card,
+                    props: JSON.stringify({
+                      properties: {
+                        kind: "agent",
+                        name: "Ops",
+                        mail_name: "ops",
+                        belongs_to: "@alex",
+                        runs_on: "cloudflare",
+                      },
+                    }),
+                  },
+                ],
+              },
+        list: notes.list,
+        treeManifest: notes.treeManifest,
+        async head(key) {
+          return key === path ? { etag: version, size: content.length } : notes.get(key);
+        },
+        async get(key) {
+          if (key !== path) return notes.get(key);
+          const hook = afterLifecycleRead;
+          if (hook !== undefined && ++lifecycleReads === hook.read) {
+            afterLifecycleRead = undefined;
+            await hook.run();
+          }
+          return { etag: version, text: async () => content, size: content.length };
+        },
+        async put(key, next, options) {
+          if (key !== path) return { etag: "aux" };
+          assert.equal(options?.onlyIf?.etagMatches, version);
+          content = next;
+          version = "v2";
+          writes += 1;
+          return { etag: version };
+        },
+      },
+      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: [] } },
+    );
+  const as = (session) => (args) => authorityAction({ session, store: forSession(session), args });
+  const runner = sessionFor("review-user", "context_bot_runner_reviewer-bot", "review-grant");
+  const owner = sessionFor("u", "context_console", "g");
+  const ops = sessionFor("ops-user", "connector", "ops-grant", ["context:read", "context:private"]);
+  return {
+    act: as(owner),
+    runnerReviews: () => decisionReviews({ store: forSession(runner), session: runner, bot: "reviewer-bot" }),
+    review: as(sessionFor("review-user", "connector", "review-grant")),
+    other: as(sessionFor("other-user", "connector", "other-grant")),
+    content: () => content,
+    setPositions: notes.setPositions,
+    onLifecycleRead(read, run) {
+      lifecycleReads = 0;
+      afterLifecycleRead = { read, run };
+    },
+    addHold: () => {
+      content = content.replace("active,Ops,,", "active,Ops,Legal,");
+      version = "v3";
+    },
+    writes: () => writes,
+    queue: () => queue,
+    readFeedback: (args) => callToolForSession({ name: "manage", arguments: args }, forSession(ops), ops),
+    hidePolicy: () => { policyVisible = false; },
+    calls,
+    client,
+  };
+}
+
+test(
+  "authority persists a human ruling and keeps the unrelated Finance wait through retries",
+  { skip: !DatabaseSync },
+  async () => {
+    const { act, content, writes, calls, readFeedback, hidePolicy } = fixture();
+    assert.equal((await act({ action: "configure", expectedVersion: 0, chart })).version, 1);
+    const opened = await act({ action: "open", ...gate });
+    assert.equal(opened.subject, "Review");
+    assert.equal(opened.owner, "Ops");
+    await assert.rejects(
+      act({
+        action: "vote",
+        id: opened.id,
+        expectedVersion: opened.version,
+        position: "finance",
+        outcome: "approve",
+        reason: "Outside authority",
+      }),
+    );
+    const approved = await act({
+      action: "vote",
+      id: opened.id,
+      expectedVersion: opened.version,
+      position: "lead",
+      outcome: "approve",
+      reason: "Ready to launch",
+    });
+    assert.equal(approved.status, "approved");
+    assert.equal(approved.delivery, "held");
+    assert.match(content(), /Review,active,Ops,Finance,launch,launch,/);
+    assert.match(content(), /next,Publish,waiting,Ops,,,,/);
+    const retried = await act({ action: "retry", id: opened.id, expectedVersion: approved.version });
+    assert.equal(retried.status, "approved");
+    assert.equal(retried.delivery, "held");
+    assert.equal(writes(), 1);
+    assert.equal(calls.length, 0);
+    const { head, target } = decisionRow(content(), gate.step);
+    const [receipt, pointer] = target.cells[head.indexOf("link")].split("\n");
+    assert.match(receipt, /^decision-[0-9a-f-]+ resume=$/);
+    const prefix = "Read decision feedback with manage ";
+    assert.ok(pointer.startsWith(prefix));
+    const args = JSON.parse(pointer.slice(prefix.length));
+    assert.deepEqual(args, { action: "project_authority", args: { action: "read", id: opened.id } });
+    assert.doesNotMatch(content(), /Ready to launch|Outside authority|eligible_positions/);
+    const read = await readFeedback(args);
+    assert.equal(read.isError, undefined, read.content[0].text);
+    assert.deepEqual(JSON.parse(read.content[0].text).feedback, [
+      { position: "lead", outcome: "approve", reason: "Ready to launch" },
+    ]);
+    hidePolicy();
+    const denied = await readFeedback(args);
+    assert.equal(denied.isError, true);
+    assert.doesNotMatch(denied.content[0].text, /Ready to launch/);
+  },
+);
+
+test(
+  "authenticated votes honor the ledger version and a lost wake acknowledgement is retryable",
+  { skip: !DatabaseSync },
+  async () => {
+    const { act, review, other, content, writes, calls, queue } = fixture("launch");
+    await act({ action: "configure", expectedVersion: 0, chart });
+    const opened = await act({ action: "open", ...gate });
+    assert.equal(opened.subject, "Review");
+    assert.equal(opened.owner, "Ops");
+    const vote = { action: "vote", id: opened.id, expectedVersion: opened.version, outcome: "approve" };
+    const pending = await review({ ...vote, position: "reviewer" });
+    assert.equal(pending.status, "pending");
+    assert.equal(writes(), 0);
+    await assert.rejects(other({ ...vote, position: "other" }));
+    assert.equal(calls.length, 0);
+    await assert.rejects(other({ ...vote, position: "other", expectedVersion: pending.version }), /not confirmed/);
+    assert.equal(writes(), 1);
+    assert.match(content(), /Review,active,Ops,,launch,launch,/);
+    const queued = await act({ action: "read", id: opened.id });
+    assert.equal(queued.status, "approved");
+    assert.equal(queued.delivery, "queued");
+    const retried = await act({ action: "retry", id: opened.id, expectedVersion: queued.version });
+    assert.equal(retried.delivery, "acknowledged");
+    assert.equal(writes(), 1);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].bot, "ops");
+    assert.equal(calls[0].item.version, calls[1].item.version);
+    assert.equal(queue().length, 1);
+  },
+);
+
+test("a lost acknowledgement cannot bypass a new hold", { skip: !DatabaseSync }, async () => {
+  const { act, addHold, calls } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id, version } = await act({ action: "open", ...gate });
+  await assert.rejects(
+    act({ action: "vote", position: "lead", id, expectedVersion: version, outcome: "approve" }),
+    /not confirmed/,
+  );
+  addHold();
+  const result = await act({ action: "retry", id });
+  assert.equal(result.delivery, "held");
+  assert.equal(calls.length, 1);
+});
+test(
+  "discovery excludes voters who already signed and records teaching feedback",
+  { skip: !DatabaseSync },
+  async () => {
+    const { act, review, other } = fixture();
+    await act({ action: "configure", expectedVersion: 0, chart });
+    const { id, version } = await act({ action: "open", ...gate });
+    assert.deepEqual((await review({ action: "chart" })).reviews[0].positions, ["reviewer"]);
+    const vote = await review({
+      action: "vote",
+      position: "reviewer",
+      id,
+      expectedVersion: version,
+      outcome: "decline",
+      reason: "Missing forecast",
+    });
+    assert.equal(vote.nextHuman, "lead");
+    assert.deepEqual((await other({ action: "chart" })).reviews, []);
+    assert.equal((await act({ action: "chart" })).reviews[0].feedback[0].reason, "Missing forecast");
+  },
+);
+
+test("runner review discovery rechecks a live candidate against policy visibility", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, hidePolicy } = fixture();
+  await act({ action: "configure", expectedVersion: 0, chart });
+  assert.deepEqual(await runnerReviews(), []);
+  const { id } = await act({ action: "open", ...gate });
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  hidePolicy();
+  assert.deepEqual(await runnerReviews(), []);
+});
+
+test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {
+  const { act, onLifecycleRead, calls, writes, setPositions } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id, version } = await act({ action: "open", ...gate });
+  await assert.rejects(
+    act({ action: "vote", position: "lead", id, expectedVersion: version, outcome: "approve" }),
+    /not confirmed/,
+  );
+  // First read judges access, second read revalidates the lifecycle receipt.
+  const revised = {
+    ...chart,
+    positions: chart.positions.map((position) =>
+      position.id === "finance" ? { ...position, actor: "replacement-finance" } : position,
+    ),
+  };
+  onLifecycleRead(2, () => {
+    setPositions(revised.positions);
+    return act({ action: "configure", expectedVersion: 1, chart: revised });
+  });
+  await assert.rejects(act({ action: "retry", id }), /stale/);
+  assert.equal(calls.length, 1);
+  assert.equal(writes(), 1);
+});
+
+test("a note edit during voting invalidates the vote before it is recorded", { skip: !DatabaseSync }, async () => {
+  const { act, onLifecycleRead, calls, writes, setPositions } = fixture();
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const opened = await act({ action: "open", ...gate });
+  onLifecycleRead(1, () => setPositions(chart.positions.map((p) =>
+    p.id === "lead" ? { ...p, actor: "replacement" } : p)));
+  await assert.rejects(act({ action: "vote", position: "lead", id: opened.id, expectedVersion: opened.version, outcome: "approve" }), /stale/);
+  setPositions(chart.positions);
+  const original = await act({ action: "read", id: opened.id });
+  assert.equal(original.version, opened.version);
+  assert.equal(writes(), 0);
+  assert.equal(calls.length, 0);
+});
+
+test("position reviews run through project_authority as the session's own principal (SUPA-236)", { skip: !DatabaseSync }, async () => {
+  const { act, review, other, client } = fixture();
+  // This harness keeps no position notes in rows, so the seat's mail list is stubbed; reviews are the real store's.
+  client.positionInbox = async () => ({ served: true, threads: [] });
+  assert.equal((await act({ action: "configure", expectedVersion: 0, chart })).version, 1);
+  // The reviewer bot asks the lead's position; nothing in the arguments names who acts.
+  const asked = await review({ action: "request", position: "reviewer", topic: "Launch copy", revision: 1, require: [{ position: "lead" }], holds: ["finance"] });
+  assert.equal(asked.ok, true, JSON.stringify(asked));
+  assert.match(asked.id, /^rv-[a-f0-9]{32}$/);
+  assert.deepEqual(asked.owed, ["lead"]);
+  // Another bot cannot request as the reviewer's position, read the review, or vote as the lead.
+  assert.deepEqual(await other({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "lead" }] }), { ok: false, error: "access" });
+  assert.deepEqual(await other({ action: "read", id: asked.id }), { ok: false, error: "access" });
+  assert.deepEqual(await other({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve" }), { ok: false, error: "access" });
+  // The lead's holder sees it on their seat and decides it; the finance hold stays.
+  const seat = await act({ action: "chart", position: "lead" });
+  assert.deepEqual(seat.positionReviews.map((r) => r.topic), ["Launch copy"]);
+  assert.equal((await act({ action: "vote", id: asked.id, position: "lead", revision: 2, outcome: "approve" })).error, "stale");
+  const voted = await act({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve", key: "k1" });
+  assert.deepEqual([voted.status, voted.holds], ["approved", ["finance"]]);
+  assert.deepEqual(await act({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve", key: "k1" }), voted);
+  assert.deepEqual((await review({ action: "read", id: asked.id })).signers, ["u for lead"]);
+  assert.deepEqual((await act({ action: "chart", position: "lead" })).positionReviews, []);
+});

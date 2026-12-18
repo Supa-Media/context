@@ -12,10 +12,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
-import { useFlag } from "../../../../flags/useFlag";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import type { Worked } from "../../data/workOut";
-import { askReadings, METRICS_IN_BROWSER_FLAG, metricsUrl, MAX_METRICS, workedOf, type GatewayReading } from "./gatewayReadings";
+import { askReadings, metricsUrl, MAX_METRICS, workedOf, type GatewayReading } from "./gatewayReadings";
 import type { FolderListSource } from "../../listBlock/model";
 import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import { useDataWorkspace, type DataWorkspace, type Listings } from "../../data/useDataWorkspace";
@@ -44,8 +43,7 @@ type Asked = { readonly key: string; readonly readings: ReadonlyMap<string, Gate
 /**
  * `only`: the metric names the page draws (`metricKey`), or null for every metric. A metric that reads only sheets is
  * worked out by the gateway (`gatewayReadings.ts`), so the page reads no sheet for it; one that counts notes is worked
- * out here, and so is every metric when `only` is null (the picker and builder), when the gateway does not answer, or
- * with the flag `areas.metrics-in-browser` on. `workspaceId` names the workspace the gateway is asked about.
+ * out here, and so is every metric when `only` is null (the picker and builder), or when the gateway does not answer. `workspaceId` names the workspace the gateway is asked about.
  */
 export function useWorkspaceMetrics(
   source: FolderListSource | undefined,
@@ -57,10 +55,9 @@ export function useWorkspaceMetrics(
   // One time per page opening: a reading's "1h ago" is said against it, as the Data page's are.
   const [now] = useState(() => Date.now());
   const usable = listings !== undefined && dataFolder !== "";
-  const inBrowser = useFlag(METRICS_IN_BROWSER_FLAG);
   const url = metricsUrl(MCP_ENDPOINT);
   const [asked, setAsked] = useState<Asked | null>(null);
-  const gatewayOn = !inBrowser && only !== null && workspaceId !== null && url !== null && asked?.failed !== true;
+  const gatewayOn = only !== null && workspaceId !== null && url !== null && asked?.failed !== true;
   const narrowed = useMemo(() => (only === null ? null : { names: only, keyOf: metricKey, elsewhere: gatewayOn }), [only, gatewayOn]);
   const ws = useDataWorkspace(dataFolder, usable ? source : undefined, usable ? listings : NO_LISTINGS, now, narrowed);
 

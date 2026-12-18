@@ -18,79 +18,32 @@
  * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
  */
 
+import { observe, sampleFor } from "./progress.js";
 import { DurableObject } from "cloudflare:workers";
 import {
-  BATCH_MS,
-  batchMsOf,
-  POLL_MS,
-  RUN_SECONDS,
-  keepAliveMs,
-  loginRefusal,
-  LOGIN_FINISH_MS,
-  LOGIN_MS,
-  PAUSED_RECHECK_MS,
-  charge,
-  coversSignal,
-  enqueue,
-  errorOf,
-  deliveryRoute,
-  ledgerFor,
-  nextAlarm,
-  raise,
-  statusOf,
-  usageCost,
+  BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, loginRefusal, LOGIN_FINISH_MS, LOGIN_MS, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
+  charge, coversSignal, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, statusOf, usageCost,
 } from "./ledger.js";
-import { CODEX, codexSetup, deviceCode } from "./codex.js";
+import { agyAction } from "./agy-box.js";
+import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
-  BOT_USER,
-  CLONE_SECONDS,
-  SETUP_SECONDS,
-  HOME,
-  gitEnvOf,
-  PATH,
-  RUN_SECRETS,
-  helperAgentsOf,
-  inboxCommand,
-  itemsOf,
-  leftoverCommand,
-  loginCodeCommand,
-  loginFailedOf,
-  loginMarksOf,
-  loginScreenCommand,
-  loginStartCommand,
-  loginTokenOf,
-  loginUrlOf,
-  mcpConfigOf,
-  parseExit,
-  parseResult,
-  pollCommand,
-  prepareCommand,
-  prepareErrorOf,
-  promptOf,
-  resultCommand,
-  runCommand,
-  runEnvOf,
-  trustCommand,
+  BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
+  itemsOf, leftoverCommand, loginCodeCommand, loginFailedOf, loginMarksOf, loginScreenCommand,
+  loginStartCommand, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, pollCommand,
+  prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
 } from "./scripts.js";
-import { eventsOf, readerOf, transcriptCommand } from "./transcript.js";
-import { NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
+import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
+import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
+import { STEP_MS, within } from "./within.js";
+import { lifecycle, reportExecution } from "./lifecycle.js";
+import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
+import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
 
 const GRACE_MS = 2 * 60 * 1000;
-const SKIPS = {
-  off: "The bot runner is off here.",
-  "no grant": "Context couldn't open a session for the bot. Check that its person can still edit this workspace.",
-  "flag off": "The bot runner is off for the bot's person.",
-  "not their bot": "The bot's card names somebody else.",
-  "self-hosted": "The bot runs on its own computer, not here.",
-  "no key": "The bot has no model sign-in for its billing. Open its panel and connect one.",
-  "not bound": "Context couldn't sign the run in as the bot.",
-  "no environment": "The bot's environment note isn't there. Check the environment line on its card.",
-  "bad environment": "The bot's environment note has a mistake. Open it and fix it.",
-  "old runner": "The runner is being updated. It will try again on the next mail.",
-};
 /** The root user, for the one command that trusts the intercepts' CA. */
 const ROOT = "0:0";
 
@@ -120,6 +73,7 @@ export class BotRunner extends DurableObject {
   // Serialize only the inbox handoff and state changes. The gateway, setup, helpers and snapshots can take
   // minutes. Deliveries during those waits must still be accepted and survive an object restart.
   #tail = Promise.resolve();
+  #phase = null; // Suppress repeated progress logs across polls. Never used for control flow.
 
   #handoff(work) {
     const done = this.#tail.then(work);
@@ -203,10 +157,10 @@ export class BotRunner extends DurableObject {
       health,
       workspace: await this.read("workspace"),
     });
+    const helpers = await sampleFor(this.storage, summary.lastRunAt);
+    if (helpers) summary.helpers = helpers;
     return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
   }
-
-  // ── Health ──
 
   /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
   async heal() {
@@ -310,7 +264,8 @@ export class BotRunner extends DurableObject {
       raisedUsd: ledger.raisedUsd,
       pausedMailed: ledger.pausedMailed,
       // This runner adds secrets outside the container; the gateway hands none to one that doesn't say so.
-      inject: true, codex: true,
+      inject: true, ...capabilities,
+      ...fallbackAsk(await this.read("fallbackUntil", 0)),
     });
     // A bot moved back to its own computer keeps nothing here.
     if (answer?.skip === "self-hosted") await dropWorkspace(this.storage);
@@ -328,13 +283,21 @@ export class BotRunner extends DurableObject {
       // Nothing to run with: the mail stays in Context, and the bot reads it on its next run. A skip that is a fault
       // counts into its health (`health.js`); its person is told by mail.
       const skip = typeof answer?.skip === "string" ? answer.skip : null;
-      if (skip === "codex unavailable") return this.failedStart("Reconnect ChatGPT or switch back to Claude Code. Work is waiting.");
+      const retry = retryMessage(skip, log);
+      if (retry) return this.failedStart(retry);
       const neutral = NEUTRAL_SKIPS.has(skip);
       const failStreak = (await this.read("failStreak", 0)) + (neutral ? 0 : 1);
       await this.storage.put({ state: "idle", queue: [], queuedAt: null, lastSkip: skip, failStreak, lastError: SKIPS[skip] ?? "Context couldn't start the run. It will try again on the next mail." });
       return;
     }
     const unified = run.unified ?? queue.some((item) => item.unified === "1");
+    const adapter = harnessOf(run.harness);
+    if (!adapter) {
+      await this.endRun(who);
+      return this.failedStart("Unsupported harness. Work is waiting.");
+    }
+    const report = lifecycle(log, run.harness);
+    this.#phase = null;
     const plan = egressPlan(run);
     const env = runEnvOf(run, {
       // Who commits, and gh's placeholder; the GitHub token itself is an outbound intercept's (`run.secrets`).
@@ -343,13 +306,9 @@ export class BotRunner extends DurableObject {
       HOME,
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-      INBOX_BOT: who.bot,
-      INBOX_HELPER_LIMIT: String(run.helperLimit ?? 6),
-      UNIFIED_INBOX: unified ? "1" : "0",
-      PROMPT: (run.harness === "codex" ? "Use Codex subagents for helpers. Context tools are under mcp__context. " : "") + promptOf({ bot: who.bot, unified, helperLimit: run.helperLimit, botName: run.botName ?? who.botName, cardPath: run.cardPath ?? "" }),
-      AGENTS: helperAgentsOf(run.botName ?? who.botName, unified),
+      ...orchestrationEnv(adapter, who, run, unified),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
-    });
+    }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
     if (leaksSecret(env, secrets)) {
       // Never started: a secret in the container's environment is one the bot could print.
@@ -359,22 +318,40 @@ export class BotRunner extends DurableObject {
       return;
     }
     let opened;
+    let stage = "eligibility";
     try {
+      validateLaunch(adapter, { run, unified, env, secrets, log });
+      stage = "openWorkspace";
+      report(stage, "started", "opening");
       const container = this.ctx.container;
       // Intercepts are registered before the container starts, so a leftover one goes first.
       if (container.running) await container.destroy().catch(() => null);
-      // The kept workspace when there is one for this image; a fresh container otherwise (`workspace.js`).
+      if (container.running) throw Error("Previous container still running");
       opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
+      adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
         await (await container.exec(trustCommand(), { user: ROOT, stdout: "ignore", stderr: "ignore" })).exitCode;
       } catch {
         // Node still trusts the intercepts through NODE_EXTRA_CA_CERTS.
       }
+      report(stage, "ok", opened.restored ? "restored" : opened.note ? "restore_fallback" : "fresh");
+      stage = "authenticate";
+      report(stage, "started", "checking");
+      if (adapter.authenticate) await adapter.authenticate(container, run, log);
+      report(stage, "ok", adapter.authenticate ? "profile_ready" : "configured");
+      stage = "execute";
+      report(stage, "started", "launching");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
-      await process.exitCode;
+      const launchExit = await process.exitCode;
+      if (Number.isInteger(launchExit) && launchExit !== 0) throw Error("Launcher failed");
     } catch {
+      if (stage === "openWorkspace" && !opened) adapter.onContainer?.(log, false);
+      if (stage === "eligibility") report("authenticate", "failed", "denied");
+      else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
+      if (adapter.authenticate && this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
       await this.endRun(who);
+      if (stage !== "openWorkspace") await rest(this.storage, run);
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
     log({ event: "run_start", network: plan.network, intercepts: plan.intercepts.length, dropped: plan.dropped });
@@ -383,7 +360,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", asks: queue, prepareMs, note: opened.note };
+    const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, asks: queue, prepareMs, note: opened.note };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
@@ -397,11 +374,18 @@ export class BotRunner extends DurableObject {
   async poll() {
     let run = await this.read("run", { startedAt: 0, model: "" });
     const container = this.ctx.container;
+    const report = lifecycle(log, run.harness);
     let exit = null;
     if (container.running) {
       try {
-        const out = await (await container.exec(pollCommand(), { stderr: "ignore" })).output();
-        exit = parseExit(decode(out.stdout));
+        const out = await within(container.exec(pollCommand(true), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "poll");
+        const status = await observe(this.storage, run, decode(out.stdout));
+        exit = parseExit(status);
+        if (status !== this.#phase && (status === "preparing" || status === "executing")) {
+          this.#phase = status;
+          if (status === "preparing") report("prepareEnvironment", "started", "preparing");
+          else report("execute", "started", "running");
+        }
       } catch {
         exit = null;
       }
@@ -419,37 +403,59 @@ export class BotRunner extends DurableObject {
     let unreadable = true;
     if (container.running) {
       try {
-        const out = await (await container.exec(leftoverCommand(), { stderr: "ignore" })).output();
+        const out = await within(container.exec(leftoverCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "leftover");
         leftover = itemsOf(decode(out.stdout));
         unreadable = out.exitCode !== undefined && out.exitCode !== 0;
       } catch {
         leftover = [];
       }
     }
-    let prepared = null;
+    let preparation = "";
     if (container.running) {
       try {
-        prepared = prepareErrorOf(decode((await (await container.exec(prepareCommand(), { stderr: "ignore" })).output()).stdout));
+        preparation = decode((await within(container.exec(prepareCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "prepare")).stdout).trim();
       } catch {
-        prepared = null;
+        preparation = "";
       }
     }
     let result = {};
     if (exit !== null) {
       try {
-        result = parseResult(decode((await (await container.exec(resultCommand(), { stderr: "ignore" })).output()).stdout));
+        result = parseResult(decode((await within(container.exec(resultCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "result")).stdout));
       } catch {
         result = {};
       }
     }
+    // How the model's own run ended, in counts and flags only: a run that saves no transcript still says whether the
+    // model wrote anything, how many turns it took and how it stopped (Workhorse, 2026-12-17).
+    log({ event: "run_result", exit, subtype: typeof result.subtype === "string" ? result.subtype.slice(0, 40) : null,
+      isError: result.is_error === true, turns: Number.isSafeInteger(result.num_turns) ? result.num_turns : null,
+      modelExit: result.modelExit ?? null, poolFailed: result.poolFailed === true, helpersAllFailed: result.helpersAllFailed === true, limited: result.limited === true,
+      outRows: Number.isSafeInteger(result.outRows) ? result.outRows : null, outBytes: Number.isSafeInteger(result.outBytes) ? result.outBytes : null,
+      outKeys: Array.isArray(result.outKeys) ? result.outKeys.filter((k) => typeof k === "string" && /^[a-z_]{1,30}$/.test(k)).slice(0, 12) : null,
+      errBytes: Number.isSafeInteger(result.errBytes) ? result.errBytes : null,
+      errClass: typeof result.errClass === "string" && /^[a-z0-9-]{1,30}$/.test(result.errClass) ? result.errClass : null,
+      outTypes: Array.isArray(result.outTypes) ? result.outTypes.filter((t) => typeof t === "string" && /^[a-z_./]{0,61}$/.test(t)).slice(0, 8) : null });
+    const prepared = prepareErrorOf(preparation);
+    const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });
+    reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
-    if (container.running) await this.transcript(await this.read("who"), run, exit);
-    // The workspace is kept for the next run: swept of every credential, then snapshotted, before the container goes.
-    if (container.running) log({ event: "workspace_keep", ...(await keepWorkspace(container, this.storage, { startedAt: run.startedAt })) });
+    await this.transcript(await this.read("who"), run, exit, diagnostics);
+    const adapter = harnessOf(run.harness);
+    if (container.running && adapter && exit !== null) {
+      const kept = await keepWorkspace(container, this.storage, { startedAt: run.startedAt, harness: run.harness, report });
+      log({ event: "workspace_keep", ...kept });
+    } else {
+      const reason = container.running ? "timeout" : "stopped";
+      report("cleanCredentials", "skipped", reason);
+      report("keepWorkspace", "skipped", reason);
+    }
+    if (diagnostics.helpers) log({ event: "helper_pool", harness: run.harness, ...diagnostics.helpers });
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
     await this.endRun(await this.read("who"));
+    const handedOff = await restAfterRun(this.storage, run, { exit, result });
     await this.#handoff(async () => {
       const pending = await this.read("queue", []);
       const now = Date.now();
@@ -470,10 +476,12 @@ export class BotRunner extends DurableObject {
       }
       const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + 1 : 0;
       const parked = retries > 3;
-      let failStreak = lastError === null ? 0 : (await this.read("failStreak", 0)) + 1;
+      // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
+      const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
+      let failStreak = lastError === null ? 0 : reconcileOnly || result?.limited === true || handedOff ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
       let error = lastError;
       if (parked) {
-        error = "The inbox still needs reconciliation after three retries. Check the latest session and wake the bot again.";
+        error = "The inbox still needs reconciliation after three retries. " + (lastError ?? "Check the latest session and wake the bot again.");
         failStreak = Math.max(failStreak, 4);
       }
       if (unfinished && !parked && !queue.length) {
@@ -488,10 +496,10 @@ export class BotRunner extends DurableObject {
         const urgent = waiting.some((item) => item.urgency === "urgent");
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
-        await this.storage.setAlarm(retry ? now + retryMs(retries) : urgent ? now : Math.max(now, due));
+        await this.storage.setAlarm(result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : retry ? now + retryMs(retries) : urgent ? now : Math.max(now, due));
       }
     });
-    log({ event: "run_end", spentUsd: spend.costUsd, exit });
+    log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
     await this.checkHealth().catch(() => null);
   }
 
@@ -499,13 +507,20 @@ export class BotRunner extends DurableObject {
    * Reads the run's visible events from the harness's output and hands them to the gateway, which scrubs them again
    * and writes `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` as the bot. Best effort: a run is never failed by it.
    */
-  async transcript(who, run, exit) {
+  async transcript(who, run, exit, diagnostics) {
     const reader = readerOf(run.harness ?? "claude-code");
     if (!who || reader === null) return;
     let events = [];
+    let bytes = 0;
     try {
-      const process = await this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" });
-      events = eventsOf(decode((await process.output()).stdout));
+      if (this.ctx.container.running) {
+        const stdout = decode((await within(this.ctx.container.exec(transcriptCommand(), { user: BOT_USER, env: { PATH, HOME, READER: reader }, stderr: "ignore" }).then((p) => p.output()), STEP_MS, "transcript")).stdout);
+        const failed = readerErrorOf(stdout);
+        // The reader's own error name and message only: never the stream, never transcript text.
+        if (failed) log({ event: "transcript_reader_failed", name: failed.name, message: failed.message });
+        bytes = stdout.length;
+        events = eventsOf(stdout);
+      }
     } catch {
       events = [];
     }
@@ -518,73 +533,45 @@ export class BotRunner extends DurableObject {
       model: run.model,
       startedAt: run.startedAt,
       endedAt: Date.now(),
-      exit,
+      exit, diagnostics,
       asks: Array.isArray(run.asks) ? run.asks : [],
       events,
     });
-    log({ event: "transcript", saved: answer?.ok === true, events: events.length });
+    // How much the reader answered: an answer with no events read means it was cut short or unreadable.
+    log({ event: "transcript", saved: answer?.ok === true, events: events.length, bytes });
   }
 
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */
   async endRun(who) {
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner }).catch(() => null);
-    if (this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
+    if (this.ctx.container.running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
   }
 
   async gateway(path, body) {
     try {
-      const response = await this.env.GATEWAY.fetch(
+      const response = await within(this.env.GATEWAY.fetch(
         new Request(`https://gateway${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-      );
-      return await response.json();
+      ), STEP_MS, "gateway");
+      return await within(response.json(), STEP_MS, "gateway");
     } catch {
       return null;
     }
   }
 
   // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
+  antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }
+
   deviceStart() {
-    return this.#handoff(async () => {
-      const box = this.ctx.container;
-      await this.endLogin();
-      await this.storage.put("kind", "login");
-      const loginId = crypto.randomUUID().replace(/-/g, "");
-      const expires = Date.now() + LOGIN_MS;
-      await this.storage.put("login", { loginId, expires });
-      await this.storage.setAlarm(expires);
-      try {
-        box.start(freshOptions(box, { enableInternet: true }));
-        await box.setInactivityTimeout(keepAliveMs("login"));
-        this.ctx.waitUntil(box.monitor().catch(() => null));
-        const script = "umask 077; mkdir -p /tmp/login; (codex login --device-auth > /tmp/login/out 2>&1; touch /tmp/login/done) </dev/null >/dev/null 2>&1 &";
-        await (await box.exec(["bash","-c",script], { user: BOT_USER, env: { HOME, PATH, CODEX_HOME: "/tmp/login" }, stdout: "ignore", stderr: "ignore" })).exitCode;
-        for (let i = 0; i < 45; i++) {
-          await sleep(750);
-          const code = deviceCode(await this.screen());
-          if (code) return { loginId, code, expires };
-        }
-      } catch { /* Never forward provider output. */ }
-      await this.endLogin(loginId);
-      return { error: "Sign-in unavailable" };
-    });
+    return this.#handoff(() => startDeviceLogin(this));
   }
 
   deviceCheck(loginId) {
-    return this.#handoff(async () => {
-      const pending = await this.read("login");
-      if (pending?.loginId !== loginId || pending.expires <= Date.now() || !this.ctx.container.running) return { state: "expired" };
-      const out = await (await this.ctx.container.exec(["bash","-c","if test -e /tmp/login/done; then cat /tmp/login/auth.json || echo failed; fi"], {user:BOT_USER, stderr:"ignore"})).output();
-      const raw = decode(out.stdout).trim();
-      if (!raw) return { state: "pending" };
-      await this.endLogin(loginId);
-      try {
-        const { access_token, refresh_token, account_id } = JSON.parse(raw).tokens;
-        return { state: "connected", access_token, refresh_token, account_id };
-      } catch { return { state: "denied" }; }
-    });
+    return this.#handoff(() => checkDeviceLogin(this, loginId));
   }
 
   async probe({ secret, env, model, harness }) {
+    const command = harnessOf(harness)?.probe;
+    if (!command) return { ok: false };
     const box = this.ctx.container;
     const plan = egressPlan({ environment: { network: "none" }, secrets: [secret] });
     if (plan.intercepts.length !== 1) return { ok: false };
@@ -593,9 +580,6 @@ export class BotRunner extends DurableObject {
       box.start(freshOptions(box, { enableInternet: false }));
       await box.setInactivityTimeout(90000);
       await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;
-      const command = harness === "codex"
-        ? codexSetup(false) + '\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."'
-        : 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1';
       const proc = await box.exec(["bash","-c",command], {user:BOT_USER, cwd:HOME, env:runEnvOf({env},{HOME,PATH,MODEL:model}),stdout:"ignore",stderr:"ignore"});
       return { ok: (await proc.exitCode) === 0 };
     } finally {

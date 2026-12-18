@@ -1,14 +1,17 @@
 /**
  * The face row above Agent Mail's list on Bots and Areas (`facets.ts`): every bot, or every top-level area, the newest
- * first, a green dot on whoever has mail in the last fifteen minutes. A pick narrows the list and opens the combined
- * history; picking it again, or All, clears it. An area picked opens its sub-areas beside it, each a pick of its own.
+ * first. Bots draw their real faces; an area is words only, no drawn tile. Whoever has mail in the last fifteen minutes
+ * reads as status (`StatusWords`), and the picked one is bold, with no ring. A pick narrows the list and opens the
+ * combined history; picking it again, or All, clears it. An area picked opens its sub-areas beside it, each a pick of
+ * its own.
  */
 
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
+import { StatusWords } from "../../design/components/StatusWords";
 import { radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { ACTIVE_MS, facetAge, openArea, type MailFacet } from "./facets";
 import type { FaceOf } from "./useBotFaces";
@@ -33,13 +36,7 @@ export function FaceRow({
   const all = view === "bots" ? "All bots" : "All areas";
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row} testID={`mail-faces-${view}`}>
-      <Item label={all} sub={`${facets.length}`} on={picked === null} onPress={() => onPick(null)} testID="mail-face-all">
-        <View style={[styles.allFace, view === "areas" && styles.square]}>
-          <Text variant="treeMeta" style={styles.allWord}>
-            All
-          </Text>
-        </View>
-      </Item>
+      <Item label={all} sub={`${facets.length}`} on={picked === null} onPress={() => onPick(null)} testID="mail-face-all" />
       {facets.map((facet) => {
         const live = now - Date.parse(facet.last) < ACTIVE_MS;
         const expanded = open === facet.key && facet.subs.length > 0;
@@ -53,8 +50,7 @@ export function FaceRow({
             onPress={() => onPick(picked === facet.key ? null : facet.key)}
             testID={`mail-face-${facet.key}`}
           >
-            {view === "bots" ? <OwnerFace face={faceOf(facet.key)} size={FACE} /> : <AreaFace label={facet.label} size={FACE} />}
-            {live ? <View style={styles.liveDot} testID={`mail-face-live-${facet.key}`} /> : null}
+            {view === "bots" ? <OwnerFace face={faceOf(facet.key)} size={FACE} /> : null}
           </Item>
         );
         if (!expanded) return item;
@@ -70,9 +66,7 @@ export function FaceRow({
                 on={picked === sub.key}
                 onPress={() => onPick(picked === sub.key ? facet.key : sub.key)}
                 testID={`mail-face-${sub.key}`}
-              >
-                <AreaFace label={sub.label.split(" / ").pop() ?? sub.label} size={SUB_FACE} />
-              </Item>
+              />
             ))}
           </View>
         );
@@ -96,7 +90,7 @@ function Item({
   on: boolean;
   onPress: () => void;
   testID: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -108,39 +102,24 @@ function Item({
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.item, (hovered || on) && styles.itemOn]}
       testID={testID}
     >
-      <View style={[styles.ring, on && styles.ringOn]}>{children}</View>
-      <Text variant="treeMeta" numberOfLines={1} style={styles.label}>
+      {children}
+      <Text variant="treeMeta" numberOfLines={1} style={[styles.label, on && styles.labelOn]}>
         {label}
       </Text>
-      <Text variant="treeMeta" numberOfLines={1} style={live ? styles.live : styles.muted}>
-        {sub}
-      </Text>
+      {live ? (
+        <StatusWords tone="ok" testID={`${testID}-live`}>
+          {sub}
+        </StatusWords>
+      ) : (
+        <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
+          {sub}
+        </Text>
+      )}
     </Pressable>
   );
 }
 
-/** An area's face: a rounded tile with its initials, in the palette's accent so it reads as a place, not a bot. */
-function AreaFace({ label, size }: { label: string; size: number }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const initials = label
-    .replace(/[^A-Za-z0-9 ]/g, " ")
-    .split(/\s+/)
-    .filter((word) => word !== "")
-    .map((word) => word[0]!.toUpperCase())
-    .join("")
-    .slice(0, 2);
-  return (
-    <View style={[styles.areaFace, { width: size, height: size, backgroundColor: colors.accentDim }]} aria-hidden>
-      <Text variant="treeMeta" style={[styles.areaWord, { color: colors.accentText, fontSize: size * 0.36 }]}>
-        {initials}
-      </Text>
-    </View>
-  );
-}
-
 const FACE = 40;
-const SUB_FACE = 32;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
@@ -149,15 +128,7 @@ const makeStyles = (colors: Colors) =>
     group: { flexDirection: "row", gap: 2, backgroundColor: colors.surface2, borderRadius: radii.card, alignItems: "flex-end" },
     item: { width: 68, alignItems: "center", gap: 2, paddingVertical: space.x1, borderRadius: radii.card },
     itemOn: { backgroundColor: colors.surface3 },
-    ring: { padding: 2, borderRadius: radii.card, borderWidth: 2, borderColor: "transparent" },
-    ringOn: { borderColor: colors.accent },
     label: { color: colors.text, fontWeight: "600", maxWidth: 64 },
+    labelOn: { fontWeight: "700" },
     muted: { color: colors.muted, maxWidth: 64 },
-    live: { color: colors.ok, fontWeight: "600" },
-    liveDot: { position: "absolute", right: 1, bottom: 1, width: 11, height: 11, borderRadius: radii.sm, backgroundColor: colors.ok, borderWidth: 2, borderColor: colors.ground },
-    allFace: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.text, alignItems: "center", justifyContent: "center" },
-    square: { borderRadius: radii.card },
-    allWord: { color: colors.ground, fontWeight: "700" },
-    areaFace: { borderRadius: radii.card, alignItems: "center", justifyContent: "center" },
-    areaWord: { fontWeight: "700" },
   });

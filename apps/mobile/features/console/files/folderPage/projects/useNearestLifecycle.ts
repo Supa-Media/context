@@ -2,7 +2,8 @@
  * The lifecycle.csv a project's Status section is drawn from (SUPA-191 fix 2, 2026-12-09): the first of
  * `paths` (nearest first, `lifecycleCandidates`) that holds words, read through the page's own source as the
  * panel reads any note (`usePanelBody`, `pageCache.readAbout`). Its own copy when it has one, else the folder's
- * above it, which the panel shows as not started. Read again whenever the device's notes change.
+ * above it, which the panel shows as not started. Read again whenever the device's notes change. What the page's
+ * level read already holds is used as it is (Dev2, 2026-12-16: one bulk read, not one per row).
  */
 
 import { useEffect, useState } from "react";
@@ -42,10 +43,17 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
   useEffect(() => {
     if (key === null || source === undefined || source.readBody === undefined) return;
     const list = key.split("\n");
+    // What the page's level read already kept (`pageCache.rememberLifecycles`) is the answer: no read per row. Only a
+    // change to the device's notes reads again.
+    const known = changes === 0 ? kept(source, list) : null;
+    if (known !== null) {
+      setRead({ key, nearest: known });
+      return;
+    }
     let current = true;
     void (async () => {
       for (const path of list) {
-        const fresh = changes > 0 || cachedBody(source, path) !== undefined;
+        const fresh = changes > 0;
         const body = await readAbout(source, path, fresh);
         if (!current) return;
         if (found(body)) {

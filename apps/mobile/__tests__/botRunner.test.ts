@@ -31,8 +31,8 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
-import { runEdit, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
-import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
@@ -78,6 +78,36 @@ describe("the gateway's answers", () => {
       { op: "secret-remove", bot: "steve-jobs", environment: "web", host: "api.example.com" },
     ]);
   });
+});
+
+test("Setup shows an unfamiliar saved Codex model without substituting the local default", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-9.9-example" };
+  const { container } = await panel({ props, run: fakeIO(status("idle", 0)) });
+  expect(one("bot-run-value-model", container).textContent).toBe(props.model);
+  const card = runOfCard(props, "codex");
+  expect(runEdit(card, { batchMinutes: 30 })).toEqual({ changes: [["batch_minutes", "30"]] });
+  expect(runEdit(card, { model: "gpt-9.9-other" })).toHaveProperty("error");
+});
+
+test("Setup uses the saved server model for the heading and test while Claude finishes", async () => {
+  const props = { ...CARD, harness: "codex", model: "gpt-5.4" };
+  const current = runSettings({ ...props, model: "gpt-6.3-astra" });
+  const tested: unknown[] = [];
+  const { container, writes } = await panel({ props, run: {
+    ...fakeIO(status("idle", 0)),
+    managed: async data => {
+      if (data.op === "status") return { revision: "r", connected: true, current, active: { harness: "claude-code", model: "claude-haiku-5-5" } };
+      if (data.op === "models") return { models: ["gpt-5.4", current.model] };
+      tested.push(data.model);
+      return { testId: "demo", revision: "r" };
+    },
+  } });
+  await press(one("bot-run-row-model", container));
+  expect(one("bot-run-value-model", container).textContent).toBe("GPT-6.3 Astra");
+  expect(container.textContent).toContain("Running now · Claude Haiku 5.5");
+  await press(one("managed-apply", container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
 });
 
 test("Setup keeps Claude active until a successful Codex test is applied", async () => {
@@ -185,6 +215,55 @@ describe("the panel", () => {
     expect(theirs.container.querySelectorAll('[data-testid="bot-run-rows"] [role="button"]')).toHaveLength(0);
   });
 
+  test("its owner can pause it from the head, which writes the card's paused; Mail opens its mail", async () => {
+    // Sabotage: write paused anywhere but the bot's own card, or drop the button, and this fails.
+    const { container, writes } = await panel({ run: fakeIO(status("idle", 1)) });
+    expect(one("bot-panel-pause", container).textContent).toContain("Pause");
+    await press(one("bot-panel-pause", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["paused", "true"]]]]);
+    await press(one("bot-panel-mail", container));
+    expect(one("bot-panel-tab-mail", container).getAttribute("aria-selected")).toBe("true");
+    const other = await panel({ run: fakeIO(status("idle", 1)), me: "@jo" });
+    expect(all("bot-panel-pause", other.container)).toHaveLength(0);
+  });
+
+  test("in the office, Mail goes to its seat first and the bot second (Dev2, 2026-12-16: \"position first\")", async () => {
+    // Sabotage: put the bot first, or send to the bot's id instead of the seat's, and this fails.
+    const sent: Array<[string, string]> = [];
+    const opened: string[] = [];
+    const org = {
+      seats: null,
+      mailSeats: [{ id: "pos-4", title: "DevOps lead" }],
+      mailSeat: async (to: string, text: string) => (sent.push([to, text]), { path: "inbox/mail/direct/pos-1--pos-4.md" }),
+    };
+    const { container } = await panel({ org, run: fakeIO(status("idle", 1)), open: (path) => opened.push(path) });
+    await press(one("bot-panel-tab-mail", container));
+    const options = [...container.querySelectorAll('[data-testid^="bot-panel-mail-to-"]')];
+    // An option's test id can appear more than once inside the switch; their order is what counts.
+    expect([...new Set(options.map((o) => o.textContent))]).toEqual(["DevOps lead", expect.stringContaining("directly")]);
+    expect(one("bot-panel-mail-to-pos-4", container).getAttribute("aria-selected")).toBe("true");
+    await type(one("bot-panel-seat-input", container), "Check the deploy");
+    await press(one("bot-panel-seat-send", container));
+    expect(sent).toEqual([["pos-4", "Check the deploy"]]);
+    await press(one("bot-panel-seat-open", container));
+    expect(opened).toEqual(["inbox/mail/direct/pos-1--pos-4.md"]);
+    await press(one("bot-panel-mail-to-bot", container));
+    expect(all("bot-panel-seat-input", container)).toHaveLength(0);
+    // The Bots page hands no org: no seat to pick, and mail goes to the bot.
+    const plain = await panel({ run: fakeIO(status("idle", 1)) });
+    await press(one("bot-panel-tab-mail", plain.container));
+    expect(all("bot-panel-mail-to-bot", plain.container)).toHaveLength(0);
+  });
+
+  test("a seat mail the gateway refuses says why, in words", async () => {
+    const org = { seats: null, mailSeats: [{ id: "pos-4", title: "DevOps lead" }], mailSeat: async () => ({ error: "You hold no seat in the published chart, so you can't write as one. Mail the bot directly." }) };
+    const { container } = await panel({ org, run: fakeIO(status("idle", 1)) });
+    await press(one("bot-panel-tab-mail", container));
+    await type(one("bot-panel-seat-input", container), "Hello");
+    await press(one("bot-panel-seat-send", container));
+    expect(one("bot-panel-seat-problem", container).textContent).toContain("Mail the bot directly");
+  });
+
   test("the daily limit is edited in place and written to the card", async () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 4.2)) });
     await press(one("bot-spend-limit-edit", container));
@@ -197,15 +276,15 @@ describe("the panel", () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
     expect(strip(one("bot-run-value-helpers", container).textContent)).toBe("6");
     await press(one("bot-run-row-helpers", container));
-    for (const invalid of ["0", "13", "1.5", "1e1"]) {
+    for (const invalid of ["0", "7", "13", "1.5", "1e1"]) {
       await type(one("bot-run-helpers-field", container), invalid);
       await press(one("bot-run-helpers-save", container));
       expect(one("bot-run-helpers-field", container).getAttribute("aria-invalid")).toBe("true");
     }
     expect(writes).toEqual([]);
-    await type(one("bot-run-helpers-field", container), "12");
+    await type(one("bot-run-helpers-field", container), "5");
     await press(one("bot-run-helpers-save", container));
-    expect(writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", "12"]]]]);
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["helper_limit", "5"]]]]);
     const set = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, helper_limit: "1" } });
     expect(strip(one("bot-run-value-helpers", set.container).textContent)).toBe("1");
     await press(one("bot-run-row-helpers", set.container));
@@ -253,7 +332,7 @@ describe("the panel", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted", harness: "hermes" } });
     await press(one("bot-run-row-runs_on", container));
     expect(one("bot-run-runs-on-cloudflare", container).getAttribute("aria-disabled")).toBe("true");
-    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context runs Claude Code and Codex");
+    expect(strip(one("bot-run-cloud-only", container).textContent)).toBe("Context runs Claude Code, Codex and Google Antigravity");
   });
 
   test("a new key goes to the gateway, never to the card", async () => {
@@ -405,4 +484,40 @@ describe("Add a bot keeps its created step across a reload", () => {
     expect(addMemoryOf("bots").open).toBe(false);
     expect(addMemoryOf("bots").done).toBeNull();
   });
+});
+
+test("Google setup keeps an unfamiliar server ID across the heading, test, and unrelated edits while another run finishes", async () => {
+  const props={...CARD,harness:"antigravity",model:"other-unknown",billing:"subscription"};
+  const current=runSettings({...props,model:"future-ID.9"});
+  const tested:unknown[]=[];
+  const active={harness:"codex",model:"old-model"};
+  const {container,writes}=await panel({props,run:{
+    ...fakeIO(status("idle",0)),
+    managed:async data=>{
+      if(data.op==="status")return {revision:"r",current,active,accountRef:"example",configuredAccount:"example",models:[{id:current.model,label:"Example"}]} as unknown as import("../features/console/files/folderPage/areas/useBotRunIO").SetupAnswer;
+      tested.push(data.model);
+      return {testId:"demo",revision:"r"};
+    },
+  }});
+  await press(one("bot-run-row-model",container));
+  expect(one("bot-run-value-model",container).textContent).toBe(current.model);
+  expect(container.textContent).toContain("Running · codex · old-model");
+  expect(container.textContent).toContain("Next run · antigravity · future-ID.9");
+  await press(one("google-action",container));
+  expect(tested).toEqual([current.model]);
+  expect(writes).toEqual([]);
+  expect(runEdit(current,{batchMinutes:30})).toEqual({changes:[["batch_minutes","30"]]});
+  expect(runEdit(current,{model:"something-else"})).toHaveProperty("error");
+});
+
+test("Google callback waits for discovery and identifies submission failures without exposing codes", async () => {
+  const body={bot:"demo",op:"login-finish",harness:"antigravity",loginId:"a".repeat(32)};
+  expect(setupTimeout(body)).toBeGreaterThan(140000);
+  expect(setupTimeout({...body,harness:"codex"})).toBe(20000);
+  for (const [status, hint] of [[0,"No response"],[400,"accept"],[403,"owner"],[503,"HTTP 503"]] as const) {
+    const io=botRunIOOver(async () => status ? {status,body:{error:"secret-fixture"}} : null);
+    const result=await io.managed!({...body,code:"secret-fixture"});
+    expect(result.error).toContain(hint);
+    expect(result.error).not.toContain("secret-fixture");
+  }
 });

@@ -1,3 +1,5 @@
+import { accounts, profile, updateAccount } from "./agyVault.js";
+import { googleAct, validGoogle, isGoogle } from "./antigravity.js";
 import shared from "../../../../packages/shared/src/botRunner.cjs";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
@@ -24,12 +26,13 @@ const fields = {
 };
 export function isSwitchAsk(a) {
   return (
-    ["models", "test", "switch", "disconnect", "device-check"].includes(a.op) ||
+    isGoogle(a) || ["models", "test", "switch", "disconnect", "device-check"].includes(a.op) ||
     a.harness !== undefined ||
     (a.op === "status" && a.loginId !== undefined)
   );
 }
 export function validSwitchAsk(a) {
+  if (isGoogle(a)) return validGoogle(a);
   const keys = fields[a.op];
   if (!Array.isArray(keys) || Object.keys(a).some((k) => !["bot", "op", ...keys].includes(k))) return false;
   if (["switch", "disconnect"].includes(a.op) && (typeof a.revision !== "string" || !a.revision || a.revision.length > 512)) return false;
@@ -46,7 +49,7 @@ export function switchedCard(text, target) {
   const p = noteProperties(text);
   const current = shared.runSettings(p);
   const changes = { harness: target.harness, model: target.model, billing: target.billing };
-  if (target.harness === "codex" && current.harness !== "codex") {
+  if (target.harness === "codex" && current.harness === "claude-code") {
     changes.claude_model = current.model;
     changes.claude_billing = current.billing;
   }
@@ -59,6 +62,7 @@ export function switchedCard(text, target) {
 }
 
 export async function switchAct(ask, store, session, env, card, person) {
+  if (isGoogle(ask)) return googleAct(ask,store,session,env,card,person);
   const { bot, op, harness, model } = ask;
   const { userId: owner, workspaceId } = store.actor;
   const where = { workspaceId, bot };
@@ -74,9 +78,12 @@ export async function switchAct(ask, store, session, env, card, person) {
     return stale();
   const current = shared.runSettings(p);
   const entry = await connection(store, bot);
+  // A bot switched straight from Claude has no ChatGPT vault entry.
+  const prior = current.harness==="antigravity" && !entry ?
+    (await accounts(store,bot)).find(e=>e.meta.antigravity.ref===p.antigravity_account) : null;
   const connected = !!entry && !entry.meta.codex.off;
-  const previous = current.harness === "codex" ? p.claude_model : current.model;
-  const billing = current.harness === "codex" ? p.claude_billing : current.billing;
+  const previous = current.harness !== "claude-code" ? p.claude_model : current.model;
+  const billing = current.harness !== "claude-code" ? p.claude_billing : current.billing;
   if (op === "status") {
     const status = await callRunner(env, "/status", where);
     return ok({
@@ -118,7 +125,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     return ok({ ok: true });
   }
   if (op === "switch") {
-    const probe = entry?.meta.probe;
+    const probe = entry?.meta.probe ?? prior?.meta.antigravity.claudeProbe;
     if (
       !probe ||
       probe.testId !== ask.testId ||
@@ -156,7 +163,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     if (op === "models") return ok({ models });
     if (!models.includes(model)) return refuse("Choose a model available on this ChatGPT plan.");
   }
-  if (!entry || (codex && auth.version !== entry.meta.codex.version)) return stale();
+  if ((!entry && !prior) || (codex && auth.version !== entry?.meta.codex.version)) return stale();
   const result = await callRunner(env, "/probe", { ...where, model, harness, ...harnessInjection(auth, model) }, { timeoutMs: 80000 });
   if (!result?.ok) return refuse("The test failed. Check access and usage limits. Your bot is unchanged.");
   const testId = crypto.randomUUID();
@@ -170,6 +177,10 @@ export async function switchAct(ask, store, session, env, card, person) {
     until: Date.now() + 300000,
     key: codex ? null : await fingerprint(auth.token),
   };
+  if (prior && !codex) {
+    const saved=await profile(store,prior);
+    return saved && await updateAccount(store,prior,saved,{claudeProbe:probe}) ? ok({testId,revision,harness,model}) : stale();
+  }
   return (await rememberProbe(store, entry, probe)) ? ok({ testId, revision, harness, model }) : stale();
 }
 

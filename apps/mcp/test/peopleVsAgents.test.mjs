@@ -41,10 +41,10 @@ import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
+const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "projects", vis: "team" }];
 // Nora's one Cursor connection, bound here as both Workhorse and Finance (the live case).
 const BOTS = [{ bot: "workhorse", name: "Workhorse" }, { bot: "finance", name: "Finance · Books and taxes" }];
-const NOTE = "areas/operations/Finance/mail/workhorse.md";
+const NOTE = "projects/finance/mail/workhorse.md";
 
 // Each world is a grant of its own: the identity hint keeps what it read a minute per grant (`live/activityBot.js`).
 let grants = 0;
@@ -53,7 +53,7 @@ async function world(bots = BOTS) {
   const base = createMemoryStore();
   await base.put(NOTE, "# Mail between Workhorse and Finance\n");
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },

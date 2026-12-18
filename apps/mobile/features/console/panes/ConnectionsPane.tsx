@@ -2,8 +2,8 @@ import { StyleSheet, View } from "react-native";
 import { Grow, Row } from "../../design/components/Card";
 import { CopyField } from "../../design/components/CopyField";
 import { Hint } from "../../design/components/Field";
-import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
+import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { ClientRow } from "../clients/ClientRow";
 import { ConnectClients } from "../clients/ConnectClients";
@@ -84,10 +84,10 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
     <View style={styles.root}>
       <PaneHead
         title="Connections"
-        description="One URL for every AI tool, across everything you can reach. Each client gets its own grant — revoking one leaves the others working."
+        description="One URL for every AI app. Each one gets its own access, and you can revoke it alone."
       />
 
-      <View style={styles.endpointCard}>
+      <View style={styles.group}>
         <Text variant="eyebrow" style={styles.eyebrow}>
           Your endpoint
         </Text>
@@ -98,21 +98,15 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
         />
         <Hint>
           <Text variant="hint">
-            Paste this into any client&apos;s MCP settings and sign in.{" "}
-            <Text variant="hint" style={styles.hintStrong}>
-              Every client you add appears below
-            </Text>{" "}
-            and can be revoked on its own, without disturbing the others.
-            {named === null
-              ? ""
-              : " One connection reaches every context you belong to, with the access you have in each."}
+            Paste it into any AI app&apos;s MCP settings and sign in. Each app you add shows below.
+            {named === null ? "" : " One connection reaches every workspace you belong to."}
           </Text>
         </Hint>
 
         {named === null ? null : (
           <View style={styles.startIn}>
             <Text variant="eyebrow" style={styles.eyebrow}>
-              Or start it in a particular context
+              Or start in one workspace
             </Text>
             {named.map((row) => (
               <View key={row.id} style={styles.endpointRow}>
@@ -129,37 +123,38 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
             <Hint>
               <Text variant="hint">
                 Same reach, different starting point: a client connected here works in that
-                context when a request does not name another one.
+                workspace when a request does not name another one.
               </Text>
             </Hint>
           </View>
         )}
       </View>
 
-      <View style={styles.spaced}>
+      <View style={styles.group}>
         <ConnectClients endpoint={connectEndpoint} clients={data.clients} />
       </View>
 
-      <View style={styles.spaced}>
+      <View style={styles.group}>
         <Row style={styles.clientsHead}>
           <Grow>
-            <Text variant="rowTitle">Connected clients</Text>
+            <Text variant="eyebrow">
+              {data.clients.length === 0
+                ? "Connected apps"
+                : `Connected apps · ${data.clients.length}`}
+            </Text>
           </Grow>
-          <Pill tone="neutral">
-            {`${data.clients.length} active`}
-          </Pill>
         </Row>
 
         {data.clients.length === 0 ? (
-          <Row divided>
-            <Grow>
-              <Text variant="rowSub">
-                {data.loading
-                  ? "Loading…"
-                  : "No AI clients yet. Paste the endpoint above into a client and sign in."}
-              </Text>
-            </Grow>
-          </Row>
+          data.loading ? null : (
+            <Row divided>
+              <Grow>
+                <Text variant="rowSub">
+                  No AI apps yet. Paste the endpoint above into one and sign in.
+                </Text>
+              </Grow>
+            </Row>
+          )
         ) : null}
 
         {data.clients.map((client) => (
@@ -167,7 +162,7 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
         ))}
       </View>
 
-      <View style={styles.members}>
+      <View style={styles.group}>
         <MembersSection
           view={data.members}
           shareBackWith={shareBackSuggestions(data.contexts, data.members)}
@@ -188,19 +183,13 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
 const makeStyles = (colors: Colors) => StyleSheet.create({
   root: {
     width: "100%",
-    maxWidth: 1080,
+    maxWidth: 720,
     alignSelf: "center",
   },
-  endpointCard: {
-    paddingVertical: 20,
-    paddingHorizontal: 22,
-  },
-  eyebrow: { marginBottom: 10 },
-  startIn: { marginTop: 21 },
-  endpointRow: { marginBottom: 12 },
-  endpointName: { marginBottom: 4, color: colors.text2, fontWeight: "600" },
-  spaced: { marginTop: 14 },
-  clientsHead: { marginBottom: 13 },
-  hintStrong: { color: colors.hintStrong, fontWeight: "600" },
-  members: { marginTop: 14 },
+  group: { marginTop: space.x8 },
+  eyebrow: { marginBottom: space.x2 },
+  startIn: { marginTop: space.x6 },
+  endpointRow: { marginBottom: space.x3 },
+  endpointName: { marginBottom: space.x1, color: colors.text2, fontWeight: "600" },
+  clientsHead: { marginBottom: space.x2 },
 });

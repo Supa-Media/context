@@ -13,6 +13,11 @@ the pull request closes. Why it is built this way is in
 [preview-environments](./decisions/testing/preview-environments.md); this page
 is the catalog of how it differs from production.
 
+Project authority is enabled for every workspace in the preview gateway. Use
+the seeded Lumio workspace to check its roles. Alpha owns it, Beta edits it,
+and Gamma is a member. Test workspace isolation with Gamma, who can access
+Lumio and has no membership in Maison Solenne.
+
 Last checked 2026-11-20 (the Tex Worker's source, 2026-11-29) against the live account, the deploy and cleanup logs,
 and the code. "Checked on every preview" means the deploy's smoke test
 (`packages/sandbox/src/smoke.mjs`) proves it each push.
@@ -138,6 +143,11 @@ A preview is the quick way to iterate on a code change: open the pull request as
    the Gmail step on that preview (`scripts/staging-about-you-live.mjs`). It
    replaces the staging run for new numbers: since tex#445 staging Tex answers
    only the staff test persona.
+7. See Clean URLs (SUPA-233) on a preview. They are off by default on every
+   preview, as in production. Add the label `preview: clean-urls` to the pull
+   request before a push (or run Actions → Preview build on its branch): that
+   build exports the web app with `EXPO_PUBLIC_CLEAN_URLS=on`, and its deploy
+   gives the preview's router `CLEAN_URLS=on`. Other previews are untouched.
 
 ## Real, as in production
 

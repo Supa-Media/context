@@ -71,6 +71,7 @@ jobs:
       app: ${{ steps.plan.outputs.app }}
       recreate: ${{ steps.exists.outputs.recreate }}
       refresh_setup: ${{ steps.pr.outputs.refresh_setup }}
+      clean_urls: ${{ steps.pr.outputs.clean_urls }}
     env:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -123,6 +124,13 @@ jobs:
           fi
           echo "has_pr=true" >> "$GITHUB_OUTPUT"
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          # Clean URLs (SUPA-233): on for this preview's router only with the
+          # `preview: clean-urls` label, the same switch the build read.
+          if gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.labels[].name' | grep -qxF 'preview: clean-urls'; then
+            echo "clean_urls=on" >> "$GITHUB_OUTPUT"
+          else
+            echo "clean_urls=off" >> "$GITHUB_OUTPUT"
+          fi
           [ "${refresh:-}" = "true" ] && echo "refresh_setup=true" >> "$GITHUB_OUTPUT"
           echo "PR=$pr" >> "$GITHUB_ENV"
           git fetch --no-tags --quiet origin "$HEAD_SHA"
@@ -590,9 +598,10 @@ jobs:
       - name: Deploy the router with the web app
         if: ${{ (needs.resolve.outputs.app == 'true' || needs.resolve.outputs.router == 'true' || steps.webapp.outputs.missing == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
+          CLEAN_URLS: ${{ needs.resolve.outputs.clean_urls == 'on' && 'on' || 'off' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/cloudflare-retry.mjs -- pnpm --dir infra/router exec wrangler deploy .preview-build/index.js --no-bundle --config wrangler.preview.jsonc --env preview --name "context-router-pr$PR" --message "Preview pr$PR $HEAD_SHA"
+        run: node scripts/cloudflare-retry.mjs -- pnpm --dir infra/router exec wrangler deploy .preview-build/index.js --no-bundle --config wrangler.preview.jsonc --env preview --name "context-router-pr$PR" --var "CLEAN_URLS:$CLEAN_URLS" --message "Preview pr$PR $HEAD_SHA"
 
       # After the deploy, as every Worker here does: `wrangler secret put` acts
       # on the live version, so the order cannot collide with a retired var.

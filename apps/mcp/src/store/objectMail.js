@@ -25,6 +25,16 @@ export function objectFirstMail(options) {
         return null;
       }
     },
+    /** Stage a line a person sends from their own connection (`workspaceStore/personLines.js`); never throws. */
+    async person(path, { sender, at }) {
+      if (typeof client.mail.person !== "function") return null;
+      try {
+        return served(await client.mail.person({ sender, at, path, ...judged }));
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "person", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     async since(path, name, readThrough) {
       try {
         return served(await client.mail.since({ path, name, readThrough: readThrough ?? null, ...judged }));
@@ -109,6 +119,16 @@ export function objectFirstMail(options) {
         return at === undefined ? { sent: answered.sent ?? null } : { kept: answered.kept === true };
       } catch (error) {
         log("workspace_object_mail_failed", { workspaceId, op: "key", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /** A bot pair note takes over its old halves (`workspaceStore/mailAdopt.js`): `{ok, moved}` or `{ok: false, reason}`, null unserved. */
+    async adopt(path, from, { threads = null, rest = true } = {}) {
+      if (typeof client.mail.adopt !== "function") return null;
+      try {
+        return served(await client.mail.adopt({ path, from, ...(threads === null ? {} : { threads, rest }), ...judged }));
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "adopt", error: error?.name ?? "Error" });
         return null;
       }
     },

@@ -59,6 +59,7 @@ const mockRouterCalls: { method: "push" | "replace"; href: string }[] = [];
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
+  usePathname: () => "/console/" + mockParams.slug,
   useRouter: () => ({
     push: (href: string) => mockRouterCalls.push({ method: "push", href }),
     replace: (href: string) => mockRouterCalls.push({ method: "replace", href }),

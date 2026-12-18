@@ -35,8 +35,9 @@ import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./works
 import { orientMailSection, readMailHealth } from "../../../../packages/shared/src/texContract/mailHealth.cjs";
 import { phase } from "../mcp/phase.js";
 import { invitationsSection, readInvitations } from "./invitations.js";
-import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer } from "./area.js";
-import { botCheckAnswer, recordCheckIn } from "./botCheck.js";
+import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer, visibleEntries } from "./area.js";
+import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
+import { botCheckAnswer, recordCheckInSince } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
 import { projectsMissingFields } from "../projects/lifecycleOnCreate.js";
 import { noInboxWords } from "../workspaceStore/lifecycleAsks.js";
@@ -188,15 +189,17 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
     return toolText(note + (store.explicitToolContract ? store.explicitToolContract.website(WEBSITE_GUIDE) : WEBSITE_GUIDE));
   }
   if (about === "pages") return toolText(PAGE_GUIDE);
+  // The org section alone (`orgGuide.js`): what a bot runner reads first on every run, cheaper than the whole overview.
+  if (about === "org") return toolText(await orgAboutAnswer(store, { scope, entries: () => visibleEntries(store, scope, rules, overrides), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
-  const found = findAction(about, scope);
+  const found = findAction(about, scope, store);
   if (found) return toolText(actionManual(found));
   const routed = findSearchFetchAction(about);
   if (routed) return toolText(rowManual(routed));
   return toolError(
     `orient has no "about" value "${about.length > 40 ? `${about.slice(0, 40)}…` : about}". ` +
-      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${[...actionNames(scope), ...SEARCH_ACTIONS.map((row) => row.name), ...FETCH_ACTIONS.map((row) => row.name)].join(", ")}.`
+      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${[...actionNames(scope, store), ...SEARCH_ACTIONS.map((row) => row.name), ...FETCH_ACTIONS.map((row) => row.name)].join(", ")}.`
   );
 }
 
@@ -210,7 +213,7 @@ async function overview(store, scope, rules, overrides) {
   // `index.md` read once for the front page and the save procedure, and only where this caller may see it.
   let indexText = null;
   const indexOnce = () => (indexText ??= canSee("index.md", scope, rules, overrides) ? readIndexText(store) : Promise.resolve(null));
-  const [survey, page, procedure, privateIndex, globalNote, others, mailboxes, areaSeats, invitations, comments] = await Promise.all([
+  const [survey, page, procedure, privateIndex, globalNote, others, mailboxes, areaSeats, invitations, comments, org] = await Promise.all([
     timed("survey", () => surveyOf(store, store, scope, rules, overrides)),
     timed("front_page", () => frontParagraphOf(store, scope, rules, overrides, indexOnce())),
     timed("save_procedure", () => readSaveProcedure(store, scope, rules, overrides, indexOnce())),
@@ -233,6 +236,14 @@ async function overview(store, scope, rules, overrides) {
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("invitations", () => readInvitations(store)) : Promise.resolve([]),
     // The comments waiting for this person (or bound bot): the same counts the app's mail page reads (`tools/commentsList.js`).
     timed("comments", () => commentsOrientSection(store)),
+    // Its place in the published org chart and the house rules, for a caller the chart seats (`orgGuide.js`).
+    timed("org", () =>
+      orgGuideForConnection(store, {
+        scope,
+        entries: () => visibleEntries(store, scope, rules, overrides),
+        sees: (path) => canSee(path, scope, rules, overrides),
+      }).catch(() => ""),
+    ),
   ]);
 
   const parts = [CONTEXT_INTRO];
@@ -275,6 +286,7 @@ async function overview(store, scope, rules, overrides) {
         (procedure.text ? `\n${procedure.text}` : "")
     );
   }
+  if (org) parts.push(say(org));
   if (comments) parts.push(say(comments));
   const mail = orientMailSection(mailboxes, Date.now(), { v2 });
   if (mail) parts.push(mail);
@@ -341,20 +353,23 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   // `check` as the word "true" too: some apps send a flag as text.
   const checking = options.check === true || options.check === "true";
   if (checking && typeof options.for === "string" && options.for.trim() !== "") {
-    const full = async () => await holderAnswer(store, scope, rules, overrides, options.for);
-    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot });
+    const full = async (since = null) => await holderAnswer(store, scope, rules, overrides, options.for, { since });
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor, work: options.work, workPage: options.workPage, workSnapshot: options.workSnapshot, block: options.block });
   }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the
     // argument existed keeps its old list of arguments; Dev, 2026-11-27: Muse ran its 5-minute job and still read
     // "Not checking yet").
-    await recordCheckIn(store, options.for);
-    return await holderAnswer(store, scope, rules, overrides, options.for);
+    const { previousAt } = await recordCheckInSince(store, options.for);
+    return await holderAnswer(store, scope, rules, overrides, options.for, { since: previousAt });
   }
   const about = aboutOf(options);
   const asked = about === null ? null : /^(area|for)\s+(.+)$/i.exec(about);
-  if (asked && asked[1].toLowerCase() !== "area") await recordCheckIn(store, asked[2].trim());
-  if (asked) return await (asked[1].toLowerCase() === "area" ? areaAnswer : holderAnswer)(store, scope, rules, overrides, asked[2].trim());
+  if (asked && asked[1].toLowerCase() === "area") return await areaAnswer(store, scope, rules, overrides, asked[2].trim());
+  if (asked) {
+    const { previousAt } = await recordCheckInSince(store, asked[2].trim());
+    return await holderAnswer(store, scope, rules, overrides, asked[2].trim(), { since: previousAt });
+  }
   if (about === null && options.since !== undefined) return await sinceAnswer(store, scope, rules, overrides, options.since);
   if (about === null) return await overview(store, scope, rules, overrides);
   return await aboutAnswer(store, scope, rules, overrides, about);

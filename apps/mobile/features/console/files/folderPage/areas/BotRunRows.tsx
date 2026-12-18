@@ -82,7 +82,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
     setOpen(open === id ? null : id);
   };
   const billing =
-    run.harness !== "codex" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
+    run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
       <Text variant="tree" style={styles.value} numberOfLines={1}>
         {`${billingWords(run)} · `}
         <TextLink
@@ -110,7 +110,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : []),
-    ["keys", run.harness === "codex" ? "Account" : "Keys", run.harness === "codex" ? "ChatGPT" : keyWords(sealedKey)],
+    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : keyWords(sealedKey)],
   ];
   const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
   const close = () => {
@@ -152,7 +152,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
             </Pressable>
             {on ? (
               <View style={styles.editor} testID={`bot-run-editor-${id}`}>
-                {io.managed && run.runsOn === "cloudflare" && (id === "harness" || (run.harness === "codex" && ["billing","keys","model"].includes(id))) ? (
+                {io.managed && run.runsOn === "cloudflare" && (id === "harness" || (["antigravity","codex"].includes(run.harness) && ["billing","keys","model"].includes(id))) ? (
                   <ManagedHarness key={slug} bot={slug} run={run} request={io.managed} close={close} onSaved={value => onSwitched?.(value)} />
                 ) : id === "environment" ? (
                   <EnvironmentEditor environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
@@ -207,7 +207,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close }: { id: 
     <>
       {id === "harness" ? (
         <>
-          <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
+          <Ways<Harness> label="Harness" options={HARNESSES.filter(each => each !== "codex" && each !== "antigravity").map((each) => ({ id: each, label: HARNESS_LABEL[each] }))} value={draft.harness} onPick={(harness) => put({ harness })} testID="bot-run-harness" />
           {draft.runsOn === "cloudflare" && !cloudAllowed(draft.harness) ? <Note warn>{`${CLOUD_ONLY_WORDS}. Switch Runs on to Self-hosted first.`}</Note> : null}
         </>
       ) : null}
