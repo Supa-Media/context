@@ -567,3 +567,41 @@ test("a blocker that can't be saved says why, in the gateway's own short words",
   assert.match(answer, /^blocked \(not saved in Context: .*Work list unavailable.*; then .*Work list unavailable.*; the next run will see it again\)$/);
   assert.doesNotMatch(answer, /[<>]/);
 });
+
+test("a blocker goes on the same ask when the helper's reply moved it to a new task id", async t => {
+  // Tex Worker, 2026-12-18: the claimed task left the list after the helper's reply, and the same note and thread came
+  // back as a new actionable row every run, so the bot parked after three continuations.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const kept = [];
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) {
+      const [task] = JSON.parse((await workList("worker", { items: [item], cursor: 5 }, {})).content[0].text).tasks;
+      if (task.id !== block.id || task.version !== block.version) {
+        return Response.json({ result: { isError: true, content: [{ type: "text", text: "Stale: that task isn't in your work list at that version." }] } });
+      }
+      kept.push(block);
+      return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, { blocked: true }) });
+    }
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.workKey = ["m", "t_x", "reply"]; // a new row for the same note and thread
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  assert.equal(await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref"), "blocked");
+  assert.equal(kept.length, 1);
+  assert.notEqual(kept[0].id, claim.split(":")[0]);
+  // A row on another thread of the same note is never taken for it.
+  await invoke("start");
+  const [{ claim: second }] = await invoke("list");
+  await invoke("claim", second);
+  Object.assign(item, { thread: "t_other", workKey: ["m", "t_other"] });
+  assert.match(await invoke("blocked", second, "Owner", "Wait for approval", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
+  assert.equal(kept.length, 1);
+});

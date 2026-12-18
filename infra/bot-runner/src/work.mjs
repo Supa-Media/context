@@ -387,6 +387,7 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     }
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
+    const route = state.jobs[id]?.route;
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     let saved = "";
     if (action === "blocked") {
@@ -401,8 +402,8 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
       const on = words[0].trim().slice(0, 80);
-      const keep = async (at) => {
-        const answer = await call({ block: { id: taskId, version: at, on, until } });
+      const keep = async (at, task = taskId) => {
+        const answer = await call({ block: { id: task, version: at, on, until } });
         return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
       };
       // Why a save failed, in the gateway's own words cut to a short plain phrase, so the transcript says which step
@@ -418,9 +419,15 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
         // coming back as actionable on every run).
         try {
-          const latest = (await refresh(call)).tasks.find((task) => task.id === taskId);
-          if (!latest || latest.version === version) throw Error("Stale");
-          saved = await keep(latest.version);
+          const { tasks } = await refresh(call);
+          // A reply the helper sent can move the ask to another kind of row (mail it answered is listed as sent), so
+          // its task id changes too: the same note and thread, still open, is the same ask (Tex Worker, 2026-12-18:
+          // "Stale: that task isn't in your work list at that version", then gone from the list).
+          const same = (task) => route?.note && task.note === route.note && (task.thread ?? null) === (route.thread ?? null) &&
+            ["actionable", "review"].includes(task.disposition);
+          const latest = tasks.find((task) => task.id === taskId) ?? tasks.find(same);
+          if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
+          saved = await keep(latest.version, latest.id);
         } catch (error) {
           saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
         }
