@@ -17,7 +17,7 @@
  *    fails on its `dual` line.
  */
 
-import { applyTreeObservation, seedTreeRows } from "../fixtures.helpers";
+import { applyTreeObservation, seedTreeRows, type TestConvex } from "../fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
 import { api, internal } from "../../_generated/api";
@@ -30,7 +30,7 @@ import { clearanceOf } from "../../functions/lib/clearance";
 import { translateMirror } from "../seededRules.helpers";
 import { withSession } from "../session.helpers";
 
-type T = ReturnType<typeof convexTest<typeof schema>>;
+type T = TestConvex;
 
 interface Fixture {
   t: T;
