@@ -5,7 +5,7 @@ import {
   hasPercentEncoding,
   resolveCleanNotePath,
 } from "@context/shared/src/cleanUrls.cjs";
-import { cleanPathIndexOf } from "../features/urls/cleanUrls";
+import { NOTE_PATHS_WAIT_MS, cleanPathIndexOf, isSignInAlias, settleNotePaths } from "../features/urls/cleanUrls";
 import {
   browseHref,
   noteFromPathSegments,
@@ -143,5 +143,27 @@ describe("Clean URLs (SUPA-233 Option A) — mobile/web console routing", () => 
       slug: "supa",
       view: "browse",
     });
+  });
+
+  test("flags-on defects (#985): sign-in aliases, settings redirect target, bounded index wait", () => {
+    for (const name of ["sign-in", "Sign-Up", "signin", "SIGNUP"]) expect(isSignInAlias(name)).toBe(true);
+    for (const name of ["lumio", "login", "sign"]) expect(isSignInAlias(name)).toBe(false);
+    expect(settingsHref("lumio", undefined, { cleanUrls: true })).toBe(
+      `${browseHref("lumio", { cleanUrls: true })}?settings=home`,
+    );
+    expect(settingsHref("lumio", undefined, { cleanUrls: true })).not.toBe(settingsHref("lumio"));
+    expect(NOTE_PATHS_WAIT_MS).toBeGreaterThan(0);
+    expect(NOTE_PATHS_WAIT_MS).toBeLessThanOrEqual(5_000);
+    expect(settleNotePaths(null)).toEqual([]);
+    expect(settleNotePaths(["a.md"])).toEqual(["a.md"]);
+  });
+});
+
+describe("Clean URLs build-time env flag", () => {
+  test("reads EXPO_PUBLIC_CLEAN_URLS as a literal process.env member so Expo inlines it", () => {
+    // `process.env?.X` is not inlined by Expo; the flags-on preview then never read the env on.
+    const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "../features/urls/cleanUrls.ts"), "utf8") as string;
+    expect(source).toContain("process.env.EXPO_PUBLIC_CLEAN_URLS");
+    expect(source).not.toMatch(/process\.env\?\./);
   });
 });
