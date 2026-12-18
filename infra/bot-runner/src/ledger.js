@@ -169,6 +169,9 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health, workspac
 export function errorOf(exitCode, result) {
   if (exitCode === 124 || exitCode === 137) return "The run took over 2 hours and was stopped.";
   if (result && typeof result === "object") {
+    // A clean model exit whose every helper failed is not a healthy run (SUPA-208).
+    if (result.helpersAllFailed === true || (Array.isArray(result.helpers) && result.helpers[0] > 0 && result.helpers[0] === result.helpers[2]))
+      return "Every helper failed. Unfinished work will be checked again.";
     if (result.poolFailed && !result.modelExit) return "The helper supervisor stopped. Unfinished work will be checked again.";
     if (exitCode !== 0 && result.inboxStage && !result.modelExit) return result.inboxStage === "start"
       ? "Context could not read the initial inbox." : "The final inbox check failed. Unconfirmed work is queued for recovery.";

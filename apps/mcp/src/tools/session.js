@@ -6,6 +6,8 @@
 
 import { formWatchedStore } from "../forms/wakeFeed.js";
 import { withAppLink } from "../notes/appLink.js";
+import { flagOn } from "../flags.js";
+import cleanUrlsModule from "../../../../packages/shared/src/cleanUrls.cjs";
 import "./texConnection.js"; // hands Tex the parts it takes from the gateway, this dispatcher among them, once it loads
 import { sandboxGateOf, toolAnswer } from "../labSandbox/policy.js";
 import { afterRead, sandboxNamedAlike } from "../labSandbox/sandboxTools.js";
@@ -770,7 +772,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   reportToolUsage(store, params?.name, target.workspaceId);
   // An MCP client's write or read names the note's app link, in the workspace the call reached (`notes/appLink.js`).
   // Tex adds its own (`noteLinks.js`), so only the MCP entry point asks for this.
-  if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug });
+  if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug, cleanUrls: flagOn(session, cleanUrlsModule.CLEAN_URLS_FLAG) });
   return placeAnswerEtags(result, workspaceNameOf(target));
 }
 

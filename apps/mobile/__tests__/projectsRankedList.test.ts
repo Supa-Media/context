@@ -19,6 +19,7 @@ import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPa
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { DROP_FINISHED_NOTE, DROP_HEADER_NOTE, planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
 import { RankedList, densityOf, healthWordsOf } from "../features/console/files/folderPage/projects/RankedList";
+import { MID_HEALTH_MAX, MID_NAME_MIN } from "../features/console/files/folderPage/projects/RankedTrail";
 import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
@@ -431,6 +432,34 @@ describe("the list by priority", () => {
     expect(container.textContent).not.toContain("On track");
     expect(testIds(container, "projects-updated").length).toBeGreaterThan(0);
     expect(container.textContent).toContain("At risk");
+  });
+
+  // Dev2, 2026-12-17: beside a panel a long blocker had no width cap, pushed the row wider than the List, squeezed the
+  // name to nothing and ran across the panel. Sabotage: drop `healthWordsMid` and the words lose their cap.
+  test("beside a panel (mid) the health words are held to a column and cut to one line, and give way before the name", async () => {
+    windowOf(600);
+    const container = await mount((items) =>
+      createElement(RankedList, {
+        items,
+        by: "priority",
+        filter: { owner: [], status: [], area: [] },
+        onState: () => undefined,
+        now: NOW,
+        rows: ENTRIES,
+        owners: undefined,
+        canWrite: false,
+        write: null,
+        onOpen: () => undefined,
+        pageWidth: 600,
+      }),
+    );
+    const words = testIds(container, "projects-health");
+    expect(words.length).toBeGreaterThan(0);
+    for (const each of words) expect(getComputedStyle(each).maxWidth).toBe(`${MID_HEALTH_MAX}px`);
+    // The trail gives way before the name does: it shrinks, and the name keeps MID_NAME_MIN.
+    for (const trail of testIds(container, "projects-trail")) expect(getComputedStyle(trail).flexShrink).toBe("1");
+    const names = [...container.querySelectorAll<HTMLElement>('[data-testid="projects-row"] *')].filter((el) => getComputedStyle(el).minWidth === `${MID_NAME_MIN}px`);
+    expect(names.length).toBeGreaterThan(0);
   });
 
   test("wide, the owner is drawn and the percent is not", async () => {

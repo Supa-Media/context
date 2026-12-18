@@ -15,9 +15,12 @@ const url = `https://${deployment}.convex.cloud`;
 assert.equal(process.env.EXPO_PUBLIC_CONVEX_URL, url);
 assert.equal(process.env.CONVEX_DEPLOY_KEY?.split('|')[0], `prod:${deployment}`);
 const reset = process.argv.includes('--reset');
+// Only Lumio and the Rule A QA chat (SUPA-209): for a staging whose other fixtures (the pinned workspace) are not ours to touch.
+const ruleAOnly = process.argv.includes('--rule-a-only');
+assert.ok(!(reset && ruleAOnly), '--rule-a-only never resets');
 const ref = name => makeFunctionReference(name);
-function prepare(restore = reset) {
-  const result = spawnSync(process.execPath, ['node_modules/convex/bin/main.js', 'run', 'functions/stagingPersonas:prepare', JSON.stringify({ reset: restore })], {
+function prepare(restore = reset, only = ruleAOnly) {
+  const result = spawnSync(process.execPath, ['node_modules/convex/bin/main.js', 'run', 'functions/stagingPersonas:prepare', JSON.stringify({ reset: restore, ruleAOnly: only })], {
     encoding: 'utf8', env: { ...process.env, CONVEX_DEPLOYMENT: '' },
   });
   if (result.status !== 0) throw new Error(`Staging preparation failed: ${result.stderr}`);
@@ -116,6 +119,14 @@ for (const { slug, workspaceId, owner } of workspaces) {
     assert.deepEqual(snapshot.pages.map(page => page.path).sort(), expectedPages, `${slug}: published pages differ`);
   }
   console.log(`${slug}: storage ready, ${Object.keys(stagingNotes[slug]).length} fixture notes verified.`);
+}
+if (ruleAOnly) {
+  console.log(`Rule A QA chat: groupKey ${ruleAChat.groupKey}, chat ${ruleAChat.chatId}, CONTEXT_GROUP_RULE_A ${ruleAChat.covered ? 'on' : 'off'} for lumio.`);
+  const only = await ruleAChecks(ruleAChat);
+  for (const { check, pass, detail } of only.results) console.log(`Rule A ${pass ? 'PASS' : 'FAIL'}: ${check} (${detail})`);
+  assert.equal(only.failed, false, 'Rule A checks failed on the staging QA chat');
+  for (const client of Object.values(clients)) await client.action(ref('auth:signOut'), {});
+  process.exit(0);
 }
 const expected = {
   alpha: { 'alpha': 'owner', 'context-lc': 'owner', lumio: 'owner', 'maison-solenne': 'editor' },

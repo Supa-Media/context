@@ -112,7 +112,9 @@ function workspaceOf(value) {
 function runOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
   const number = (value) => (Number.isFinite(value) ? value : 0);
-  const helpers = helperCounts(answer.helpers);
+  // Counts only: why each helper failed (its stderr tail) belongs in the run log and the session note, not the status.
+  // eslint-disable-next-line no-unused-vars
+  const { failures: _failures, ...helpers } = helperCounts(answer.helpers) ?? {};
   return {
     state: ["idle", "waiting", "running", "paused"].includes(answer.state) ? answer.state : "off",
     spentUsd: number(answer.spentUsd),
@@ -124,7 +126,7 @@ function runOf(answer) {
     lastError: typeof answer.lastError === "string" ? answer.lastError.slice(0, 200) : null,
     health: healthOf(answer.health),
     workspace: workspaceOf(answer.workspace),
-    ...(helpers ? {helpers:{...helpers, startedAt:number(answer.helpers.startedAt), observedAt:number(answer.helpers.observedAt)}} : {}),
+    ...(helpers.limit !== undefined ? {helpers:{...helpers, startedAt:number(answer.helpers.startedAt), observedAt:number(answer.helpers.observedAt)}} : {}),
   };
 }
 

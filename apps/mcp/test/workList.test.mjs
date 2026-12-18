@@ -255,3 +255,58 @@ test("orient block on a project or lifecycle step keeps it in Context by task id
   const stale = await call({ block: { id: first.tasks[0].id, version: "0".repeat(24), on: "Lead", until: 100 + 3_600_000 } });
   assert.equal(stale.isError, true);
 });
+
+test("a step another owner waits on this bot for stays waiting once the bot records its own blocker", async () => {
+  // Dev2, 2026-12-17: Bug Basher's QA retests (a builder waiting on it) were blocked every run and came back actionable,
+  // because a task that already named its waiter as blocker skipped the bot's own task blocker.
+  const inbox = botInbox(durableSqlite().sql);
+  const items = [{ kind: "doc", note: "sheet.csv", thread: "lifecycle:qa", lifecycle: { roles: ["waiting"], owner: "Builder", step: "qa", state: "blocked" } }];
+  const store = { objectBots: { check: async (_bot, { block } = {}) => {
+    const blocked = block ? inbox.block("worker", { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: block.until }, 100) : undefined;
+    const taskBlocks = inbox.taskBlocks("worker", 100);
+    return { cursor: 3, items, ...(taskBlocks.length ? { taskBlocks } : {}), ...(block ? { blocked } : {}) };
+  } } };
+  const call = (options) => botCheckAnswer(store, "worker", async () => ({ content: [] }), 100, bound, { work: true, ...options });
+  const [task] = parse(await call()).tasks;
+  assert.equal(task.disposition, "actionable");
+  assert.equal(task.stepOwner, "Builder");
+  const answer = parse(await call({ block: { id: task.id, version: task.version, on: "Preview host", until: 100 + 3_600_000 } }));
+  assert.equal(answer.blocked, true);
+  const [after] = parse(await call()).tasks;
+  assert.equal(after.disposition, "waiting");
+  assert.equal(after.blocker.owner, "Preview host");
+  assert.equal(after.stepOwner, "Builder");
+});
+
+// One holder per project (Dev2, 2026-12-17). Sabotage: drop the `holds` lines in workList.js `disposition` → the held
+// project reads as review and the others' steps stay actionable; drop the assignee read in ownedProjects.js → the
+// assignee who neither owns nor builds gets nothing.
+test("a project's one assignee holds it: theirs to act on, waiting for everyone else", async () => {
+  const props = { status: "in progress", owner: "Steve Jobs", builder: "Worker", assignee: "Bug Basher" };
+  const deps = (isBot) => ({ projects: () => [{ path: "projects/p/about.md" }], propsAt: () => props, textOf: () => null, isBot, updatedAt: () => 0 });
+  // The assignee neither owns nor builds it, and still gets it, actionable.
+  const held = ownedProjects(deps((name) => name === "Bug Basher"), "bug-basher", () => true);
+  assert.equal(held.length, 1);
+  assert.equal(held[0].role, "assignee");
+  const [mine] = parse(await read({ cursor: 2, items: [], projects: held })).tasks;
+  assert.equal(mine.disposition, "actionable");
+  assert.equal(mine.holds, true);
+  // The builder sees it waiting on the assignee.
+  const built = ownedProjects(deps((name) => name === "Worker"), "worker", () => true);
+  const [theirs] = parse(await read({ cursor: 2, items: [], projects: built })).tasks;
+  assert.equal(theirs.disposition, "waiting");
+  assert.equal(theirs.blocker.owner, "Bug Basher");
+  // A lifecycle step of that project is the builder's to act on only while the builder holds it.
+  const step = (holds) => ({ kind: "doc", note: "projects/p/lifecycle.csv", thread: "lifecycle:qa", assignee: holds ? "Worker" : "Bug Basher", holds,
+    lifecycle: { roles: ["owner"], step: "qa", owner: "Worker" } });
+  assert.equal(parse(await read({ cursor: 2, items: [step(false)] })).tasks[0].disposition, "waiting");
+  assert.equal(parse(await read({ cursor: 2, items: [step(false)] })).tasks[0].blocker.owner, "Bug Basher");
+  assert.equal(parse(await read({ cursor: 2, items: [step(true)] })).tasks[0].disposition, "actionable");
+  // An approver's row is actionable for the holder too, not left as a review.
+  const approve = { ...step(true), lifecycle: { roles: ["approve"], step: "brief" } };
+  assert.equal(parse(await read({ cursor: 2, items: [approve] })).tasks[0].disposition, "actionable");
+  // No assignee line: as before.
+  delete props.assignee;
+  const [plain] = parse(await read({ cursor: 2, items: [], projects: ownedProjects(deps((name) => name === "Worker"), "worker", () => true) })).tasks;
+  assert.equal(plain.disposition, "review");
+});

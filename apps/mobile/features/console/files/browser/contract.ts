@@ -634,6 +634,13 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    */
   linkPaths: readonly string[];
   /**
+   * Whether the note-path index behind `linkPaths` has answered (or settled
+   * empty, offline or refused). A clean console path waits for it before
+   * resolving to a stored note (SUPA-233). Absent means there is no index to
+   * wait for (the homepage demo): resolve against what is listed.
+   */
+  notePathsIndexed?: boolean;
+  /**
    * Every note body this browser holds in memory, by path — so search can
    * name a row by its title rather than its file without a round trip.
    *

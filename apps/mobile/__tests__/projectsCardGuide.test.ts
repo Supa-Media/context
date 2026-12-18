@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { cardStatus, cardTrack } from "../features/console/files/folderPage/projects/cardStatus";
+import { cardStatus, cardTrack, shortReason, REASON_MAX } from "../features/console/files/folderPage/projects/cardStatus";
 import { parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
@@ -124,6 +124,29 @@ describe("cardStatus: the words and tone a project's card says", () => {
       tone: "waiting",
       words: "Parked: held for the review",
     });
+  });
+
+  // Dev2, 2026-12-17: rows said whole notes ("Parked: Parked: <name> 7:48 AM ET ...", runs of GitHub links) and ran across
+  // the side panel. A row or card says the reason short; the panel keeps the whole note.
+  test("a reason is said short: first sentence, links as #N, no doubled Parked:, at most REASON_MAX", () => {
+    expect(cardStatus(sheet(`brief,Write the brief,blocking,Ada,,parked,,,,"Parked: held for the review. Reopens on Ada's word.",`), false)).toEqual({
+      tone: "waiting",
+      words: "Parked: held for the review",
+    });
+    expect(
+      cardStatus(sheet("code,Code complete,blocking,Ada,,blocked,,,,https://github.com/acme/app/pull/766; https://github.com/acme/app/pull/760,"), false),
+    ).toEqual({ tone: "blocked", words: "Blocked: #766, #760" });
+    expect(shortReason("Run 49211896630 failed https://github.com/acme/app/actions/runs/49211896630 (suite=research)")).toBe("CI run failed");
+    expect(shortReason('Ada 7:48 AM ET Dec 9 via Bo, "No cards for agents yet". P3, flag off.')).toBe('"No cards for agents yet"');
+    expect(shortReason("bots/ada/mail/bo.md (t_ab12)")).toBe("bo.md");
+    expect(shortReason("Run 49211896630 failed 11:24 PM ET Dec 13 on main")).toBe("Run failed on main");
+    expect(shortReason("Ada 2026-12-16T15:20Z keep waiting")).toBe("Ada keep waiting");
+    expect(shortReason("Flag is live on staging since noon. Blocked on the staff run: no suite has run since 5:05 PM ET Dec 16")).toBe("the staff run: no suite has run");
+    expect(shortReason("see https://example.com/a/b?c=d")).toBe("see example.com");
+    const long = shortReason("setupSuggestions is live on staging at staff since midnight and the staging staff run has not run since five");
+    expect(long.length).toBeLessThanOrEqual(REASON_MAX);
+    expect(long.endsWith("…")).toBe(true);
+    expect(shortReason("")).toBe("");
   });
 
   test("an open step with no owner: Waiting on an owner, waiting", () => {

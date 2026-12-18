@@ -28,8 +28,8 @@
  *
  *   Ran for real: <a run of this repository's Actions on this branch, or this pull request's preview>
  *
- * A change only to `.github/` and `scripts/` whose run can only start from main (a harness that needs a key the
- * branch never meets) may say instead, with a reason of 20 characters or more:
+ * A change only to `.github/`, `scripts/` and `infra/bot-runner/` whose run can only start from main (a harness that
+ * needs a key the branch never meets, or the bot runner, which runs only in production) may say instead, with a reason of 20 characters or more:
  *
  *   Ran for real: main only, <why>
  *
@@ -194,10 +194,11 @@ export function ranLink(body) {
 
 /**
  * The paths a "Ran for real: main only, <why>" line may cover: CI workflows and repository scripts, which some runs
- * reach only from main (a harness that needs a deploy key the branch never meets: context#448, Workhorse, 2026-12-07).
- * Anything the product ships still needs a run before the merge.
+ * reach only from main (a harness that needs a deploy key the branch never meets: context#448, Workhorse, 2026-12-07),
+ * and the bot runner, whose containers run only in production: no preview or staging deploy starts one, so its tests
+ * are the check before the merge (Dev2, 2026-12-17). Anything else the product ships still needs a run first.
  */
-const MAIN_ONLY_PATH = /^(\.github\/|scripts\/)/;
+const MAIN_ONLY_PATH = /^(\.github\/|scripts\/|infra\/bot-runner\/)/;
 const MAIN_ONLY = /^main only\b[\s,:;.()-]*(.*)$/i;
 
 /** The reason on a "Ran for real: main only, <why>" line, or "" when there is none or it is too short to say why. */
@@ -216,7 +217,7 @@ export function ranProblem(body, { repo = "", pr = "", paths = null } = {}) {
   if (mainOnlyReason(body)) {
     if (!paths?.length) return "a \"main only\" run needs the changed files, and none were read";
     const product = paths.filter((path) => !MAIN_ONLY_PATH.test(path));
-    if (product.length) return `"main only" covers .github/ and scripts/ alone, and it changes ${product.slice(0, 3).join(", ")}`;
+    if (product.length) return `"main only" covers .github/, scripts/ and infra/bot-runner/ alone, and it changes ${product.slice(0, 3).join(", ")}`;
     return null;
   }
   const link = ranLink(body);
@@ -393,6 +394,10 @@ function selfTest() {
     [
       "main only fails for product code",
       typeof ranProblem(`${incomplete}\nRan for real: main only, the harness needs the preview deploy key`, { paths: ["scripts/a.mjs", "apps/mcp/src/b.js"] }) === "string",
+    ],
+    [
+      "main only with a reason passes for the bot runner",
+      ranProblem(`${incomplete}\nRan for real: main only, the bot runner runs only in production`, { paths: ["infra/bot-runner/src/a.js"] }) === null,
     ],
     ["main only with no reason fails", typeof ranProblem(`${incomplete}\nRan for real: main only`, { paths: ["scripts/a.mjs"] }) === "string"],
     ["main only with no files read fails", typeof ranProblem(`${incomplete}\nRan for real: main only, the harness needs the preview deploy key`) === "string"],

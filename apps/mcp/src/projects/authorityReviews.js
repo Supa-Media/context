@@ -29,17 +29,18 @@ export async function chartView(ctx, chart, present) {
     (p) => p.kind === (principal.human ? "human" : "bot") && principal.actors.includes(p.actor),
   );
   const myPositions = mine.map((p) => p.id);
-  const rules = [],
-    reviews = [];
   const admin = session.role === "owner" && principal.human;
-  for (const rule of data?.rules ?? []) {
+  // Each rule's reads are its own: run them together (in the chart's order when shown), not one rule after another.
+  const shown = await Promise.all((data?.rules ?? []).map(async (rule) => {
+    const rules = [],
+      reviews = [];
     try {
       const { project, step, area, decision } = rule;
       await requireDecisionAccess({ store, session, project });
       const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
       if (principal.observer) {
         rules.push({ project, step, area, decision });
-        continue;
+        return { rules, reviews };
       }
       rules.push(rule);
       const { revision } = await readDecisionStep({ store, session, project, step, decision });
@@ -50,9 +51,9 @@ export async function chartView(ctx, chart, present) {
         chartRevision: String(chart.version),
       });
       const state = await readRecord(client, id);
-      if (!state) continue;
+      if (!state) return { rules, reviews };
       const { route, ballots } = state.record;
-      if (!["pending", "escalate"].includes(route.status)) continue;
+      if (!["pending", "escalate"].includes(route.status)) return { rules, reviews };
       const policy = effectivePolicy(parsePolicy(policyMarkdown), data.positions, data.links, ctx.now);
       const positions = mine
         .filter((p) =>
@@ -71,7 +72,10 @@ export async function chartView(ctx, chart, present) {
         console.warn(JSON.stringify({ event: "authority_review_rule_failed" }));
       }
     }
-  }
+    return { rules, reviews };
+  }));
+  const rules = shown.flatMap((each) => each.rules);
+  const reviews = shown.flatMap((each) => each.reviews);
   return {
     chart: data ? (admin ? data : { ...data, rules }) : null,
     version: chart?.version ?? 0,

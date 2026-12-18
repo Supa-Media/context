@@ -8,6 +8,11 @@ import { treeChanged, treeShape, type ChaosScore } from "./chaosModel";
 
 /** How long the tree must sit still before the score is asked for again. */
 export const CHAOS_REFRESH_MS = 1500;
+/**
+ * Switched off by Dev2 (2026-12-16): every open tab rescored the whole workspace on open and after each change, which
+ * on a busy workspace was most of its tree reads. Off, nothing is asked and every surface draws nothing, as for the demo.
+ */
+export const CHAOS_SCORE_ON = false;
 
 /**
  * The chaos score as the console holds it: the workspace's answer, a way to
@@ -52,7 +57,7 @@ export function useChaosScore({
   const asking = useRef(0);
 
   const ask = useCallback(() => {
-    if (workspaceId === null) return;
+    if (!CHAOS_SCORE_ON || workspaceId === null) return;
     const ticket = ++asking.current;
     setVersion((current) => current + 1);
     // Through a promise, so an action that throws rather than rejects is one more failed ask.
@@ -110,7 +115,7 @@ export function useChaosScore({
   );
 
   return useMemo(
-    () => (workspaceId === null ? undefined : { result, version, folderScore, refresh: ask }),
+    () => (!CHAOS_SCORE_ON || workspaceId === null ? undefined : { result, version, folderScore, refresh: ask }),
     [workspaceId, result, version, folderScore, ask],
   );
 }

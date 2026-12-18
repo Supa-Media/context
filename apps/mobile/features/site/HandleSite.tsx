@@ -7,23 +7,31 @@ import { WebsitePage } from "./website/WebsitePage";
 import { useSiteFavicon } from "./useSiteFavicon";
 import type { SiteAsk } from "./siteAnswers";
 import { useSitePrefetch, useWebsiteAddress } from "./useWebsiteAddress";
+import { cleanSitePath, normalizeWorkspaceSlug } from "../urls/cleanUrls";
 
 const HANDLE = /^@[a-z0-9][a-z0-9-]{0,62}$/;
 
-/** Website-first rendering for `/@handle/...`, with the old short link last. */
+/** Website-first rendering for `/@handle/...` (or `/<handle>/...` behind Clean URLs), with the old short link last. */
 export function HandleSite({
   rawHandle,
   segments,
+  cleanUrls = false,
 }: {
   rawHandle: string | null;
   segments: readonly string[];
+  cleanUrls?: boolean;
 }) {
   const router = useRouter();
   const validHandle =
     rawHandle !== null && HANDLE.test(rawHandle.toLowerCase())
       ? rawHandle.toLowerCase()
       : null;
-  const handle = validHandle?.slice(1) ?? null;
+  const handle =
+    validHandle !== null
+      ? validHandle.slice(1)
+      : cleanUrls && rawHandle !== null
+        ? normalizeWorkspaceSlug(rawHandle)
+        : null;
   const routePath = segments.length === 0 ? "/" : `/${segments.join("/")}`;
   const askFor = useCallback(
     (path: string) => handleAsk(handle ?? "", path),
@@ -43,13 +51,17 @@ export function HandleSite({
   if (view.kind === "legacy_short_link") {
     return <ShareScreen shortLink={{ handle: view.handle, slug: view.slug }} />;
   }
+  const hrefFor = (path: string) =>
+    cleanUrls
+      ? (cleanSitePath(handle, path) ?? `/${handle}`)
+      : `/@${handle}${path === "/" ? "" : path}`;
   return (
     <WebsitePage
       name={view.siteName ?? handle}
       view={view}
       handle={handle}
-      navigate={(path) => router.push(`/@${handle}${path === "/" ? "" : path}`)}
-      hrefFor={(path) => `/@${handle}${path === "/" ? "" : path}`}
+      navigate={(path) => router.push(hrefFor(path))}
+      hrefFor={hrefFor}
       prefetch={prefetch}
       // Server-built; followed as given, and only ever inside this app, so a
       // bad answer cannot send a visitor off-site.

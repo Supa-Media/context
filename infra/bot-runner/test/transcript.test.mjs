@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { EVENT_READERS, MAX_EVENTS_CHARS, RUN_OUTPUT, claudeCodeEventsOf, eventsOf, readerOf, transcriptCommand } from "../src/transcript.js";
+import { EVENT_READERS, MAX_EVENTS_CHARS, RUN_OUTPUT, claudeCodeEventsOf, eventsOf, readerErrorOf, readerOf, transcriptCommand } from "../src/transcript.js";
 import { resultCommand, runCommand } from "../src/scripts.js";
 
 const FAKE_KEY = "sk-ant-oat01-" + "Q".repeat(40);
@@ -91,6 +91,22 @@ test("transcript: the reader still runs when the Worker bundle keeps function na
   assert.deepEqual(JSON.parse(out), claudeCodeEventsOf(STREAM));
 });
 
+test("transcript: a reader that throws answers only its error name and message, which the runner logs", () => {
+  const secret = "SECRET-STREAM-TEXT";
+  // Force a failure: swap the reader for one that throws a long message holding stream text.
+  const program = readerOf("claude-code").replace(/const read = [\s\S]*?;\nlet s = ""/, `const read = () => { throw new TypeError("bad ${secret} " + "x".repeat(500)); };\nlet s = ""`);
+  assert.match(program, /new TypeError/, "the forced failure was not put in place");
+  const out = execFileSync("node", ["-e", program], { input: STREAM }).toString();
+  const failed = readerErrorOf(out);
+  assert.equal(failed.name, "TypeError");
+  assert.ok(failed.message.length <= 200);
+  assert.deepEqual(Object.keys(failed).sort(), ["message", "name"]);
+  assert.deepEqual(eventsOf(out), []);
+  assert.equal(readerErrorOf(JSON.stringify(claudeCodeEventsOf(STREAM))), null);
+  assert.equal(readerErrorOf("not json"), null);
+  assert.match(readFileSync(new URL("../src/runner.js", import.meta.url), "utf8"), /transcript_reader_failed", name: failed\.name, message: failed\.message/);
+});
+
 test("transcript: what the Worker sends on is scrubbed and cut to fit the gateway's limit", () => {
   const events = eventsOf(JSON.stringify(claudeCodeEventsOf(STREAM)));
   const text = JSON.stringify(events);
@@ -139,4 +155,15 @@ test("a quiet transcript reports measured overlap and distinguishes a pool failu
   assert.match(text,/7 of 10 running together/);
   assert.match(text,/helper supervisor/);
   assert.doesNotMatch(text,/private details|model run failed|Inbox check/);
+});
+
+test("transcript: a long run's reader answers inside the gateway's limit, so its events still parse", () => {
+  // 600 long replies would answer about 2.4 MB, past what the box hands back; the reader cuts them itself.
+  const input = Array.from({ length: 600 }, (_, i) =>
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: i + " " + "x".repeat(3990) }] } })).join("\n");
+  const out = execFileSync("node", ["-e", readerOf("claude-code")], { input, maxBuffer: 1 << 26 }).toString();
+  assert.ok(out.length <= MAX_EVENTS_CHARS, `reader answered ${out.length} chars`);
+  const events = eventsOf(out);
+  assert.ok(events.length > 30);
+  assert.ok(events[0].text.startsWith("0 "));
 });

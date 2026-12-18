@@ -57,13 +57,68 @@ function helperCounts(value) {
       if (/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(model) && Number.isSafeInteger(count) && count > 0 && count <= started) models[model] = count;
     }
   }
-  return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {})};
+  const failures = helperFailures(value.failures, started);
+  const allFailed = started > 0 && failed === started;
+  return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
+    ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {})};
+}
+
+const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
+const failureWords = {
+  "spawn": "could not start",
+  "killed-deadline": "stopped at the run's deadline",
+  "killed-shutdown": "stopped when the run shut down",
+  "signal": "killed by a signal",
+  "exit": "exited with an error code",
+  "no-result": "ended without a result",
+  "max-turns": "reached its turn limit",
+  "error": "ended with an error",
+  "empty-report": "finished without a report",
+  "supervisor": "the supervisor lost track of it",
+};
+
+/**
+ * Why each failed helper failed (helperPool.mjs): fixed words, counts and flags, plus a short stderr tail that the
+ * pool scrubbed and the note scrubs again. At most 8, each field checked; anything else is dropped.
+ */
+function helperFailures(value, started) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const item of value.slice(0, 8)) {
+    if (!item || typeof item !== "object" || !failureReasons.has(item.reason)) continue;
+    const failure = {reason: item.reason};
+    if (Number.isSafeInteger(item.group) && item.group >= 0 && item.group < 10000) failure.group = item.group;
+    if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) failure.model = item.model;
+    if (Number.isInteger(item.exit) && item.exit >= 0 && item.exit <= 255) failure.exit = item.exit;
+    if (typeof item.signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(item.signal)) failure.signal = item.signal;
+    if (item.killed === "deadline" || item.killed === "shutdown") failure.killed = item.killed;
+    if (typeof item.reported === "boolean") failure.reported = item.reported;
+    if (Number.isSafeInteger(item.reportChars) && item.reportChars >= 0) failure.reportChars = Math.min(item.reportChars, 8000);
+    if (typeof item.subtype === "string" && /^[a-z0-9_]{1,40}$/.test(item.subtype)) failure.subtype = item.subtype;
+    if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
+    out.push(failure);
+  }
+  return started > 0 ? out.slice(0, started) : [];
+}
+
+/** One line a person can read for a failed helper: how it ended, never what it said. */
+function helperFailureLine(failure) {
+  const parts = [failureWords[failure.reason] ?? "failed"];
+  if (failure.exit !== undefined) parts.push("exit " + failure.exit);
+  if (failure.signal) parts.push(failure.signal);
+  if (failure.subtype) parts.push(failure.subtype);
+  parts.push(failure.reported ? "result seen" : "no result line");
+  if (failure.reportChars !== undefined) parts.push(failure.reportChars + " report chars");
+  const head = "Helper" + (failure.group !== undefined ? " " + failure.group : "") + (failure.model ? " (" + failure.model + ")" : "");
+  return head + ": " + parts.join(", ") + "." + (failure.stderr ? " stderr: " + failure.stderr : "");
 }
 
 function runDiagnostics(value = {}) {
   const result = {};
   const helpers = helperCounts(value?.helpers);
   if (helpers) result.helpers = helpers;
+  // Every helper the run started failed: its work was not done, even if the model exited 0 (SUPA-208).
+  if (helpers?.allFailed) result.helpersAllFailed = true;
   if (value?.poolFailed === true) result.poolFailed = true;
   if (Number.isInteger(value?.modelExit) && value.modelExit >= 0 && value.modelExit <= 255) result.modelExit = value.modelExit;
   if (value?.inboxStage === "start" || value?.inboxStage === "end") {
@@ -90,6 +145,7 @@ function errorLines(run) {
       : d.codexFailure ? codexFailureWords(d.codexFailure) : "The model run failed.";
     lines.push(label + (exit ? " (exit " + exit + ")" : "") + " — " + reason);
   }
+  if (d.helpersAllFailed) lines.push("Every helper failed (" + d.helpers.failed + " of " + d.helpers.started + "). Their work was not done and will be checked again.");
   if (d.poolFailed) lines.push("The helper supervisor stopped unexpectedly. Check partial work before retrying.");
   if (d.inboxStage || (run.exit === 75 && !d.poolFailed && d.modelExit === undefined)) {
     const phase = d.inboxStage === "start" ? "Initial inbox check" : d.inboxStage === "end" ? "Final inbox refresh" : "Inbox check";
@@ -100,4 +156,4 @@ function errorLines(run) {
   return lines.length ? ["## Errors", "", ...lines.map(line => "- " + line), ""] : [];
 }
 
-module.exports = { helperCounts, codexFailureWords, runDiagnostics, errorLines };
+module.exports = { helperCounts, helperFailureLine, codexFailureWords, runDiagnostics, errorLines };

@@ -435,10 +435,13 @@ export function peopleFolder(root: string): string {
   return `${inside(root)}${PEOPLE_FOLDER}`;
 }
 
-/** Where bots live: `bots/` beside the Areas folder (`bots` itself when the Areas folder is at the top). */
-export function botsFolder(root: string): string {
-  const cut = root.lastIndexOf("/");
-  return cut < 0 ? BOTS_FOLDER : `${root.slice(0, cut)}/${BOTS_FOLDER}`;
+/**
+ * Where bots live: `bots/` at the top of the workspace, wherever the Areas folder is, as the gateway reads them
+ * (`botsHome` in `@context/shared/src/areaRoutines.cjs`). A sibling rule sent the bots page to `organization/bots` once
+ * Areas moved under `organization/` (Dev2, 2026-12-16), and the bots page and every bot's folder stopped drawing.
+ */
+export function botsFolder(_root: string): string {
+  return BOTS_FOLDER;
 }
 
 /** Where bots lived first, inside the Areas folder: `<areas>/bots`. Still read, and a card there is changed there. */

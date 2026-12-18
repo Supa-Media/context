@@ -9,9 +9,11 @@ import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js"
 
 // Start only after provider setup, so children inherit this run's scoped
 // environment. No task, model or credential is interpolated into the script.
-function withPool(helper, main) {
+function withPool(helper, main, seconds) {
   return [
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
+    // Helpers still running when the model ends its turn finish by the run's own deadline (helperPool.mjs).
+    `  export POOL_DEADLINE_MS=$(( ($(date +%s) + ${Number(seconds) || 0}) * 1000 ))`,
     "  node /usr/local/lib/helperPool.mjs '" + helper.replaceAll("'", "'\\''") + "' &",
     '  pool=$!',
     'fi',
@@ -36,7 +38,7 @@ const claude = {
   command: seconds => "(\n" + withPool(claude.helper,
     `  timeout --kill-after=30 ${seconds} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
     ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
-    ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`) + "\n)",
+    ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`, seconds) + "\n)",
 };
 
 const codex = {
@@ -50,7 +52,7 @@ const codex = {
   command: seconds => [
     "(",
     codexSetup(true),
-    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`),
+    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds),
     ")",
   ].join("\n"),
 };
@@ -80,7 +82,7 @@ const antigravity = {
   },
   helper: `env HOME=${AGY_HOME} node /usr/local/lib/agy-headless.mjs helper`,
   command: seconds => "(\n" + withPool(antigravity.helper,
-    `HOME=${AGY_HOME} timeout --kill-after=30 ${seconds} node /usr/local/lib/agy-headless.mjs > ${RUN_DIR}/out.jsonl 2> /dev/null < /dev/null`) + "\n)",
+    `HOME=${AGY_HOME} timeout --kill-after=30 ${seconds} node /usr/local/lib/agy-headless.mjs > ${RUN_DIR}/out.jsonl 2> /dev/null < /dev/null`, seconds) + "\n)",
   clean: [`timeout 90 node /usr/local/lib/agy-profile.mjs clean ${AGY_HOME} || exit 4`],
   verifyClean: [`if [ -e ${AGY_HOME} ] || [ -L ${AGY_HOME} ]; then exit 4; fi`],
 };
@@ -105,5 +107,9 @@ export function validateLaunch(adapter, { run, unified, env, secrets, log }) {
 export function retryMessage(skip, log) {
   if (skip === "repository unavailable") return "Check repository access for this environment. Work is waiting.";
   if (skip === "workspace busy") return "Context was busy reading the bot's card. Work is waiting and will try again.";
+  // A card Context could not match to its person (a moved folder, a card mid-edit) is no reason to drop the bot's work:
+  // the queue is kept and tried again with backoff. Dropping it left managed bots silent until new mail came (the
+  // Areas move, 2026-12-16: Steve Jobs, Urkel and Tex Worker stopped for hours after the card lookup was fixed).
+  if (skip === "not their bot") return "Context couldn't match the bot's card to its person. Work is waiting and will try again.";
   return skip && Object.values(harnesses).find(a => a.unavailable === skip)?.retry(log);
 }

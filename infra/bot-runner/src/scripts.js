@@ -41,6 +41,14 @@ export function orchestrationEnv(adapter, who, run, unified) {
   };
 }
 
+/**
+ * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
+ * unless it is "0" or "off" (SUPA-242, piece 4). Only "1" or "0" reaches the container.
+ */
+export function restartRetryOf(value) {
+  return value === "0" || value === "off" ? "0" : "1";
+}
+
 const INBOX = `${RUN_DIR}/inbox`;
 /** The longest an environment's setup script runs before the bot starts anyway. */
 export const SETUP_SECONDS = 600;
@@ -141,7 +149,12 @@ const PREPARE = [
  * sets itself), the repositories and setup for `PREPARE`, and where the intercepts' CA is, so Node, git, curl and
  * Python trust them. `extra` is the run's own (PATH, HOME, MODEL, ...), which nothing here may replace.
  */
-export function runEnvOf(run, extra) {
+/**
+ * `worker` is the runner Worker's own environment: its RESTART_RETRY variable is the off switch for waiting out a
+ * deploy's restart at the run's first and last inbox read (`work.mjs`). Set here, not by the caller, so runner.js
+ * stays under the architecture check's 700 lines.
+ */
+export function runEnvOf(run, extra, worker) {
   const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
   const adapter = harnessOf(run?.harness);
   const variables = {};
@@ -158,6 +171,7 @@ export function runEnvOf(run, extra) {
     REQUESTS_CA_BUNDLE: SYSTEM_BUNDLE,
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
     SLOW_INBOX_READ: "1",
+    RESTART_RETRY: restartRetryOf(worker?.RESTART_RETRY),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
@@ -297,7 +311,7 @@ export function pollCommand(progress = false) {
     ? `if [ -s ${RUN_DIR}/prepare ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
   const report = progress ? [
-    'if [ -f /tmp/run/helper-stats.json ]; then printf "\nhelpers "; head -c 2048 /tmp/run/helper-stats.json; fi',
+    'if [ -f /tmp/run/helper-stats.json ]; then printf "\nhelpers "; head -c 16384 /tmp/run/helper-stats.json; fi',
   ] : [];
   return ["bash", "-c", [`cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`, ...report].join("\n")];
 }
@@ -311,7 +325,7 @@ export function resultCommand() {
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
     `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=o.usage??{};for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
-    `console.log(JSON.stringify({poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,codexFailure:failure,limited:(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null}))`;
+    `console.log(JSON.stringify({poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure,limited:(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 

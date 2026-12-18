@@ -5,9 +5,17 @@ import { validateArguments } from "../toolArguments.js";
 import { normalizePath } from "../notes/paths.js";
 import { parseFormBlocks } from "../forms.js";
 import { toolError } from "../tools/results.js";
+import { flagOn } from "../flags.js";
+import cleanUrlsModule from "../../../../packages/shared/src/cleanUrls.cjs";
 
+const { CLEAN_URLS_FLAG, consolePathWithoutIndex } = cleanUrlsModule;
+// Clean URLs (SUPA-233): the stored path verbatim when URL-safe, else the legacy link (`consolePathWithoutIndex`).
+const withConsolePath = (consolePath) => (consolePath === null ? null : `https://context.lc${consolePath}`);
 const textOf = (result) => result?.content?.filter(c => c.type === "text").map(c => c.text).join("\n") ?? "";
-const noteUrl = (workspace, path) => `https://context.lc/console/${encodeURIComponent(workspace.startsWith("@") ? workspace : `@${workspace}`)}?note=${encodeURIComponent(path)}`;
+const noteUrl = (workspace, path, cleanUrls = false) =>
+  cleanUrls
+    ? (withConsolePath(consolePathWithoutIndex(workspace, path)) ?? `https://context.lc/console/${encodeURIComponent(workspace.startsWith("@") ? workspace : `@${workspace}`)}?note=${encodeURIComponent(path)}`)
+    : `https://context.lc/console/${encodeURIComponent(workspace.startsWith("@") ? workspace : `@${workspace}`)}?note=${encodeURIComponent(path)}`;
 const structured = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });
 const ordinaryPath = (path) => typeof path === "string" && !path.startsWith("@") && normalizePath(path) === path && path.endsWith(".md") && !path.endsWith(".page.md") && !/(^|\/)(?:\.|website(?:\/|$)|tex(?:\/|$))/.test(path) && path !== "privacy.md";
 
@@ -53,7 +61,7 @@ export async function directoryCall(params, store, session) {
         try {
           return JSON.parse(textOf(result)).results.map(hit => ({
             ...hit, id: workspace ? `${workspace}/${hit.id}` : hit.id,
-            url: noteUrl(workspace ?? session.workspaceSlug ?? "context", hit.id),
+            url: noteUrl(workspace ?? session.workspaceSlug ?? "context", hit.id, flagOn(session, CLEAN_URLS_FLAG)),
           }));
         } catch { return []; }
       }));
@@ -68,7 +76,7 @@ export async function directoryCall(params, store, session) {
       if (result.isError) return result;
       const words = textOf(result);
       const etag = words.match(/^etag: (.+)$/m)?.[1];
-      return structured({ id, title: path.split("/").at(-1), text: words, url: noteUrl(named ? named[1] : session.workspaceSlug ?? "context", path), metadata: { ...(etag ? { etag } : {}) } });
+      return structured({ id, title: path.split("/").at(-1), text: words, url: noteUrl(named ? named[1] : session.workspaceSlug ?? "context", path, flagOn(session, CLEAN_URLS_FLAG)), metadata: { ...(etag ? { etag } : {}) } });
     }
     case "create_note":
     case "update_note": {

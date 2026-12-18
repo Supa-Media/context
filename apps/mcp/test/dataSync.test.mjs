@@ -179,3 +179,15 @@ test("CSV and JSON answers become sheets; anything else is refused", async () =>
   const status = await fetchDataset("https://api.example.com/a", { resolve: publicDns, fetcher: answer("nope", { status: 500 }) });
   assert.match(status.refused, /answered 500/);
 });
+
+test("trimToCap drops the oldest rows to fit the row cap; without it the sheet is held back whole", () => {
+  const incoming = Array.from({ length: MAX_SHEET_ROWS + 5 }, (_, i) => ({ number: String(i), opened: new Date(NOW - 60_000 + i).toISOString(), title: "x" }));
+  const base = { path: PATH, sheet: null, columns: COLUMNS, key: "number", dateColumn: "opened", now: NOW, incoming };
+  assert.equal(mergeSynced(base).ok, false);
+  const r = mergeSynced({ ...base, trimToCap: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.rows, MAX_SHEET_ROWS);
+  const back = parseSheet(r.text);
+  assert.equal(back.rows[0].number, "5");
+  assert.equal(back.rows.at(-1).number, String(MAX_SHEET_ROWS + 4));
+});

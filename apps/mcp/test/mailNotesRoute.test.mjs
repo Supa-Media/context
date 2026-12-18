@@ -33,6 +33,7 @@ import { MAIL_NOTES_PATH, handleMailNotes } from "../src/live/mailNotesRoute.js"
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { mailSummaryOf, LAST_TEXT } from "../src/workspaceStore/mailIndex.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
+import { MAX_ATTEMPTS } from "../src/workspaceStore/restartRetry.js";
 
 let DatabaseSync = null;
 try {
@@ -373,14 +374,17 @@ function failingFacts(w, times) {
   const object = w.ns.get(w.ns.idFromName("workspace:pAlice"));
   const served = object.fetch;
   let left = times;
+  const asked = { facts: 0 };
   object.fetch = (request) => {
     const op = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op;
+    if (op === "ws.facts") asked.facts += 1;
     if (op === "ws.facts" && left > 0) {
       left -= 1;
       throw new Error("Durable Object reset because its code was updated.");
     }
     return served(request);
   };
+  return asked;
 }
 
 test("the list is asked of the object once more when a restart drops the first ask", { skip }, async () => {
@@ -391,11 +395,14 @@ test("the list is asked of the object once more when a restart drops the first a
   assert.deepEqual(paths(body), ["areas/secret.md", "areas/finance/mail/nora.md", "bots/grok-bot/mail/nora.md", "products/plan.md"]);
 });
 
-test("an object that fails twice is unavailable: one more ask, never a loop", { skip }, async () => {
+// The route's one more ask (`onceMore`) sits over the client's own bounded asks on a restart (`restartRetry.js`, SUPA-242):
+// an object that keeps failing is still unavailable after a bounded number of asks, never a loop.
+test("an object that keeps failing is unavailable: bounded asks, never a loop", { skip }, async () => {
   const w = await world();
-  failingFacts(w, 2);
+  const asked = failingFacts(w, Infinity);
   const { status } = await ask(w, w.alice, {});
   assert.equal(status, 503);
+  assert.ok(asked.facts >= 2 && asked.facts <= 2 * MAX_ATTEMPTS, String(asked.facts));
 });
 
 // Agent Mail's Waiting state (`mail.cjs` `openAsk`, Dev, 2026-11-28): an ask waits until the one it went to answers.

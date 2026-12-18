@@ -72,12 +72,15 @@ export async function treeReadAnswer(ctx: ActionCtx, args: ReadArgs): Promise<Op
   // A pin reader is judged by a guest's rules (`lib/pinnedReaders.ts`).
   // A folder List's facts are asked for while its tree is read, not after: two round trips, not four in a row.
   const facts = operation.kind === "folderNotes" ? objectFactRows(ctx, args.workspaceId).catch(() => null) : null;
-  const served = await servedStoreOrNotServed(ctx, args.workspaceId, audienceOfNames(args.grantedNames));
+  const served = await servedStoreOrNotServed(ctx, args.workspaceId, audienceOfNames(args.grantedNames), readLabel(operation.kind));
   if (operation.kind === "folderNotes") return await folderNotes(ctx, args.workspaceId, served, operation, clearance, facts);
   if (operation.kind === "chaosScore") return await chaosScore(ctx, args.workspaceId, served, operation, clearance);
   const store = operation.kind === "workspaceGraph" ? await withLinks(ctx, args.workspaceId, served) : served;
   return await run(store, clearance, operation, args.workspaceId);
 }
+
+/** The door label a tree read is counted under: its operation's kind, so which reader walks the tree shows by name. */
+const readLabel = (kind: string) => (/^[A-Za-z]{1,40}$/.test(kind) ? `tree:${kind}` : "tree:gate");
 
 /** `executeOperation` over a served store: the same reader, its errors converted the same way. */
 function run(store: FileStore, clearance: Clearance, operation: ReadArgs["operation"], workspaceId: Id<"workspaces">) {
@@ -124,7 +127,7 @@ async function manifestPage(ctx: ActionCtx, args: ReadArgs, clearance: Clearance
   const start = first
     ? await ctx.runQuery(internal.functions.nodesFeed.walkStart, { workspaceId: args.workspaceId, now: Date.now() }).catch(() => null)
     : null;
-  const served = await servedStoreOrNotServed(ctx, args.workspaceId, audienceOfNames(args.grantedNames));
+  const served = await servedStoreOrNotServed(ctx, args.workspaceId, audienceOfNames(args.grantedNames), "tree:manifest");
   const result = await run(served, clearance, args.operation, args.workspaceId);
   // `privacy.md` is the rules the tree holds, not a note, and no bucket layout
   // has it as one (non-negotiable 3), so it is never a manifest entry here.

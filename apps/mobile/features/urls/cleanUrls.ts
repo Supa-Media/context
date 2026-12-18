@@ -1,0 +1,66 @@
+import { useMemo } from "react";
+import {
+  CLEAN_URLS_FLAG,
+  buildCleanPathIndex,
+  resolveCleanNotePath,
+  type CleanPathIndex,
+  cleanConsolePath,
+  cleanSitePath,
+  isProtectedTopLevelSegment,
+  normalizeNotePath,
+  normalizeWorkspaceSlug,
+} from "@context/shared/src/cleanUrls.cjs";
+import { useFlagWhereConnected } from "../flags/useFlag";
+
+type Listings = Readonly<
+  Record<string, { entries: readonly { kind: string; path: string }[] } | undefined>
+>;
+
+/**
+ * The open workspace's stored-to-clean path map, from everything the file
+ * browser knows: every listed file and folder, and the note-path index
+ * (`linkPaths`). Rebuilt only when either changes. See `buildCleanPathIndex`
+ * for why a clean path is looked up rather than re-derived.
+ */
+export function cleanPathIndexOf(listings: Listings, linkPaths: readonly string[]): CleanPathIndex {
+  const entries: { path: string; kind: string }[] = [];
+  for (const listing of Object.values(listings ?? {})) {
+    if (listing === undefined) continue;
+    for (const entry of listing.entries) entries.push({ path: entry.path, kind: entry.kind });
+  }
+  for (const path of linkPaths ?? []) entries.push({ path, kind: "file" });
+  return buildCleanPathIndex(entries);
+}
+
+export function useCleanPathIndex(listings: Listings, linkPaths: readonly string[]): CleanPathIndex {
+  return useMemo(() => cleanPathIndexOf(listings, linkPaths), [listings, linkPaths]);
+}
+
+/**
+ * Env override for anonymous/public surfaces where no Convex session exists.
+ * Off by default (`EXPO_PUBLIC_CLEAN_URLS` must be explicitly `"on"`).
+ */
+export function isCleanUrlsEnvOn(): boolean {
+  return typeof process !== "undefined" && process.env?.EXPO_PUBLIC_CLEAN_URLS === "on";
+}
+
+/**
+ * Whether Clean URLs (SUPA-233 Option A) are active for the current viewer.
+ * Off by default until `"urls.clean-urls"` is enabled in feature flags or
+ * `EXPO_PUBLIC_CLEAN_URLS="on"` is set.
+ */
+export function useCleanUrls(): boolean {
+  const flag = useFlagWhereConnected(CLEAN_URLS_FLAG);
+  return flag || isCleanUrlsEnvOn();
+}
+
+export type { CleanPathIndex };
+export {
+  CLEAN_URLS_FLAG,
+  resolveCleanNotePath,
+  cleanConsolePath,
+  cleanSitePath,
+  isProtectedTopLevelSegment,
+  normalizeNotePath,
+  normalizeWorkspaceSlug,
+};
