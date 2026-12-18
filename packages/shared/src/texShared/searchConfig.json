@@ -471,6 +471,7 @@
       "settings": {
         "boostFactor": 1.2,
         "mineBoostFactor": 1.2,
+        "staffMineBoostFactor": 1.2,
         "hits": 12,
         "inboxPrior": 0.5,
         "logPrior": 0.5,

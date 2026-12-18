@@ -393,6 +393,15 @@ function markPrivate(hit, key, handles) {
 }
 
 /**
+ * Whether the person searching is staff: an owner or editor of Context.LC's pinned workspace, as the store's contexts
+ * say (the rule `editsPinnedContext` gives staff-only tools). Their first-person boost is `staffMineBoostFactor`
+ * (`../fuse.js`), so a stronger value goes to staff first.
+ */
+export function staffCaller(store) {
+  return (store?.contexts ?? []).some((entry) => entry?.name === PINNED_CONTEXT_NAME && (entry.role === "owner" || entry.role === "editor"));
+}
+
+/**
  * `fuse`: one list from every workspace's, ranked by evidence (`../fuse.js`), a hit from another workspace carrying
  * its name in front of the path. `boost` names one workspace (`@name`): its list, or this one's when it is the current
  * workspace, is boosted in the fusion, never searched instead of or in addition to the others. `searched` is who
@@ -413,7 +422,7 @@ function fuseStep(input, io) {
   const annotated = ({ found, name, here }) =>
     found.hits.map((hit) => markPrivate({ ...hit, ...(found.evidence?.[hit.key] ?? {}), key: here ? hit.key : `${name}/${hit.key}` }, hit.key, io?.ctx?.opened?.get(name)));
   const extraNotes = draft && typeof io.node?.settings?.extraNotes === "number" ? io.node.settings.extraNotes : searchSettingsOf(store).extraNotes;
-  const hits = fuseEverywhere(workspaces.map(annotated), ranking.hits, { extraNotes, query, boost: boosted, ranking, wordStats: workspaces.map(({ found }) => found.wordStats ?? null) });
+  const hits = fuseEverywhere(workspaces.map(annotated), ranking.hits, { extraNotes, query, boost: boosted, ranking, wordStats: workspaces.map(({ found }) => found.wordStats ?? null), staff: staffCaller(store) });
   const hereOne = workspaces.find((w) => w.here);
   const elsewhere = workspaces.filter((w) => !w.here);
   const base = hereOne?.found ?? { hits: [], matchCount: 0, matchCountIsFloor: false };
