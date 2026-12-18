@@ -294,7 +294,7 @@ const ROUTES: Record<string, Coverage> = {
   // Bare `/tex?…` only sends the person on to their own `/tex/<handle>?…`.
   "tex/index.tsx": { kind: "gate", mount: () => createElement(requireRoute("tex/index.tsx")) },
   "[handle]/index.tsx": { kind: "screen", mount: () => websitePage() },
-  "[handle]/[...path].tsx": { kind: "screen", mount: () => websitePage() },
+  "[handle]/[...segments].tsx": { kind: "screen", mount: () => websitePage() },
   "connect/google.tsx": { kind: "screen", mount: () => createElement(GoogleCallbackScreen) },
   "connect/cli.tsx": { kind: "screen", mount: () => createElement(CliConnectedScreen) },
   "data/github/callback.tsx": { kind: "screen", mount: () => createElement(requireRoute("data/github/callback.tsx")) },

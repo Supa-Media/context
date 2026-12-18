@@ -86,7 +86,7 @@ jobs:
             apps/mobile/features/console/files/LiveEditor.tsx
             apps/mobile/features/console/files/webview/entry.ts
             apps/mobile/app/[handle]/index.tsx
-            apps/mobile/app/[handle]/[...path].tsx
+            apps/mobile/app/[handle]/[...segments].tsx
             apps/mobile/features/site/website/WebsitePage.tsx
           # The per-push browser tests (the editor's, and the CSP candidate's
           # own), the harness they share, and the fixture route they open.

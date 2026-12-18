@@ -780,8 +780,8 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
     marker: "The public website homepage somebody opens from outside the app",
   },
   {
-    route: "/[handle]/[...path]",
-    file: "app/[handle]/[...path].tsx",
+    route: "/[handle]/[...segments]",
+    file: "app/[handle]/[...segments].tsx",
     reachable: false,
     reason:
       "A public website path or the compatibility short link `/@seyi/intake`. " +
