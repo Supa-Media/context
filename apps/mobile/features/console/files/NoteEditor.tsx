@@ -7,9 +7,9 @@
  *
  * With `EXPO_PUBLIC_CODE_SPLIT` on, the editor and everything only it draws
  * (CodeMirror and its languages, the live preview, sheets, comments, embeds)
- * is its own chunk, shared with the web Live Preview editor
- * (`editorViews.web.ts`), fetched the first time a note opens, so a first load that
- * never opens a note doesn't carry it. With the flag off it is a plain
+ * loads with the other folder and note views as one chunk
+ * (`workspaceViews.ts`), fetched the first time one opens, so a first load
+ * that never opens one doesn't carry it. With the flag off it is a plain
  * `require` and the build is what it was. The flag is written inline so Metro
  * folds it (see `../../app/lazyView.tsx`). Projects/app-code-split, S3.
  */
@@ -20,7 +20,7 @@ import type { NoteEditorProps } from "./noteEditor/props";
 
 export const NoteEditor: ComponentType<NoteEditorProps> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("./editorViews").then((m) => m.NoteEditor))
+    ? lazyView(() => import("./workspaceViews").then((m) => m.NoteEditor))
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       require("./noteEditor/NoteEditor").NoteEditor;
 

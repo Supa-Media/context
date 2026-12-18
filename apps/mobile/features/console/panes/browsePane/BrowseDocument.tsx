@@ -3,7 +3,7 @@ import type { useConsoleNav } from "../../ConsoleNavContext";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
 import { atName } from "../../format";
 import type { FileBrowser } from "../../files/browser";
-import { ConflictResolver } from "../../files/ConflictResolver";
+import { ConflictResolver } from "../../files/ConflictResolverEntry";
 import { OrganizationBrowserPage } from "../../files/OrganizationBrowserPage";
 import { organizationFolderContext } from "../../files/organizationFolderContext";
 import { FolderView } from "../../files/FolderView";

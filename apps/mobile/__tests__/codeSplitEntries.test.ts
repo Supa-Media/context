@@ -18,6 +18,7 @@ jest.mock("../features/console/settings/SettingsOverlay", () => ({ SettingsOverl
 jest.mock("../features/console/map/live/ui/MapPage", () => ({ MapPage: function MapPage() {} }));
 jest.mock("../features/console/files/data/DataFolderPage", () => ({ DataFolderPage: function DataFolderPage() {} }));
 jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: function ShareDialog() {} }));
+jest.mock("../features/console/files/ConflictResolver", () => ({ ConflictResolver: function ConflictResolver() {} }));
 jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: function MeetingsTab() {} }));
 
 import * as AdminPaneEntry from "../features/admin/AdminPaneEntry";
@@ -39,6 +40,8 @@ import * as DataFolderPageEntry from "../features/console/files/data/DataFolderP
 import * as DataFolderPageModule from "../features/console/files/data/DataFolderPage";
 import * as ShareDialogEntry from "../features/console/files/shareDialog/ShareDialogEntry";
 import * as ShareDialogModule from "../features/console/files/ShareDialog";
+import * as ConflictResolverEntry from "../features/console/files/ConflictResolverEntry";
+import * as ConflictResolverModule from "../features/console/files/ConflictResolver";
 import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
 import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
 
@@ -86,5 +89,9 @@ describe("code split entries with the flag off", () => {
 
   it("hands the aside the same Meetings tab as before", () => {
     expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
+  });
+
+  it("hands note views the same conflict view as before", () => {
+    expect(ConflictResolverEntry.ConflictResolver).toBe(ConflictResolverModule.ConflictResolver);
   });
 });
