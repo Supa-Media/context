@@ -194,6 +194,13 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
     parts.push(`### Other policies\nThe rules this organization wrote down. Read the one that covers a call before you make it.\n${lines.join("\n")}`);
   }
 
+  // Every workstream is tracked as a project, so the whole org sees it (Seyi, 2026-12-17; projects/project-tracking-gate).
+  parts.push(
+    "### Track work in projects\n" +
+      '- Start every new workstream by opening a project: `write { action: "open_project", args: { slug, title, priority, builder } }` writes `projects/<slug>/about.md` with its `SUPA-NNN` id. ' +
+      "Link every pull request to its project: put `SUPA-NNN` or `projects/<slug>` in the PR title or body (a `trivial` or `hotfix` label is the only bypass).",
+  );
+
   parts.push(
     "### Where lessons go\n" +
       `- What you learn in a position belongs to the position, so its next holder finds it: \`${POSITIONS_ROOT}/<slug>/\` (MEMORY.md, lessons/, playbooks/, handovers/). ` +
@@ -327,7 +334,7 @@ function changedLine(chart, mine, since, everything) {
  * on its next check-in instead of one line, so a change to the rules reaches every bot without anyone re-prompting it.
  * Bump it to the merge time whenever the guide's rules change (mail lines, where lessons go, the bot mail rules).
  */
-export const ORG_GUIDE_REVISION = Date.parse("2026-12-18T00:00:00Z");
+export const ORG_GUIDE_REVISION = Date.parse("2026-12-18T00:20:00Z");
 
 /**
  * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and the chart or the

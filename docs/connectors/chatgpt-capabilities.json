@@ -50,6 +50,7 @@
     "join_note_mail",
     "send_note_mail",
     "prepare_image_upload",
+    "open_project",
     "remember",
     "submit_form",
     "update_submission",
@@ -215,6 +216,12 @@
         "save_context"
       ],
       "limitation": "User-requested task summaries only; no raw-history field or automatic capture."
+    },
+    {
+      "capability": "write.open_project",
+      "tools": [
+        "open_project"
+      ]
     },
     {
       "capability": "write.report_problem",

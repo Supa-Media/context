@@ -137,6 +137,18 @@ const ACTIONS = {
     retract_answer: { tool: "retract_submission", summary: "Delete your answer to a form.", take: (call) => withNote(call) },
     vote: { tool: "vote_form", summary: "Upvote, or take back a vote on, a form answer.", take: (call) => withNote(call) },
     save_session: { tool: "save_context", summary: "Save what mattered from this session before it ends.", take: (call) => withNote(call) },
+    open_project: {
+      tool: "write_note",
+      summary:
+        "Open a tracked project in one call: args { slug, title, priority (P0-P4), builder, owner?, area?, status? (default 'in progress'), goal? }. " +
+        "Writes projects/<slug>/about.md with its SUPA-NNN id and lifecycle.csv; never overwrites a project already there.",
+      take: (call) => {
+        const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {};
+        const slug = typeof args.slug === "string" ? args.slug.trim().toLowerCase().replace(/^projects\//, "").replace(/\/about\.md$/, "") : "";
+        // write_note's path is required; the handler names the real path from the slug and the workspace's projects folder.
+        return { path: `projects/${/^[a-z0-9-]+$/.test(slug) ? slug : "new-project"}/about.md`, open_project: args };
+      },
+    },
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
   },
   manage: {
