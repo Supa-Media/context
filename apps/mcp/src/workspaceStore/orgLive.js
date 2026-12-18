@@ -76,7 +76,7 @@ const firstSeat = (seats, handle) => (typeof handle === "string" && handle !== "
 const seatsOf = (seats, handle) => seats.filter((seat) => seat.actor && seat.actor === handle).map((seat) => seat.id);
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
 
-function publishedChart(sql) {
+export function publishedChart(sql) {
   if (!hasTable(sql, "ws_decisions")) return { version: null, seats: [], links: [] };
   const row = all(sql.exec("SELECT version, record FROM ws_decisions WHERE id = 'chart'"))[0];
   let record = {};

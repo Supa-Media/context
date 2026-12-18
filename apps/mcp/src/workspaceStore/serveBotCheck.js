@@ -12,6 +12,7 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botCommentItems } from "./serveComments.js";
 import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
+import { obligationLog } from "./obligationLog.js";
 
 const { mailJoinName } = areaBots;
 
@@ -75,7 +76,18 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
     // A project list never fails a check-in; the failure is a code, never a path.
     console.log(JSON.stringify({ event: "owned_projects_failed", reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
   }
-  return { served: true, previousAt, ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  // Its own last 24 hours of obligations, one line in the check-in (`obligationLog.js`, SUPA-255); never fails a check.
+  let fulfillment = null;
+  try {
+    const read = obligationLog(store.sql).summary({ window: "24h", bot: name, at: now(), sees, pathOf: (noteId) => store.rows?.byNoteId?.(noteId)?.path ?? null });
+    if (read.served === true) {
+      const mine = read.bots.find((each) => each.bot === name);
+      fulfillment = { opened: mine?.opened ?? 0, fulfilled: mine?.fulfilled ?? 0, open: mine?.open_backlog ?? 0, flags: mine?.flags ?? [] };
+    }
+  } catch {
+    console.log(JSON.stringify({ event: "obligation_log_check_failed" }));
+  }
+  return { served: true, previousAt, ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */

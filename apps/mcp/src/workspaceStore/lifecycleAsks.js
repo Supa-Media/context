@@ -54,6 +54,8 @@ import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js
 import { propsOf } from "./commentReach.js";
 import { delegateOfPrincipal } from "./principals.js";
 import { parseDue } from "./projectSteps.js";
+import { obligationLog } from "./obligationLog.js";
+import { obligationId } from "./obligations.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
@@ -418,8 +420,17 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       opened.set(row.step, Math.min(opened.get(row.step) ?? Infinity, Number(row.since)));
     }
     let dropped = 0;
+    // The obligation log (SUPA-255): a step whose holder changed is reassigned to the new one, a parked project's steps
+    // are cleared, and a holder whose part ended (the step moved on, or they approved) fulfilled it.
+    const log = obligationLog(sql);
+    const stepId = (step, bot) => obligationId("lifecycle", noteId, step, bot);
     for (const [key, each] of kept) {
       if (wanted.has(key)) continue;
+      const heir = [...wanted.values()].find((next) => next.step.id === each.step && !kept.has(`${each.step}\u0000${next.bot}`));
+      if (projectParked) log.cleared({ id: stepId(each.step, each.bot), at, by: "sheet", outcome: "withdrawn" });
+      else if (heir) log.reassigned({ id: stepId(each.step, each.bot), toId: stepId(each.step, heir.bot), toBot: heir.bot, toPosition: null, at, by: "sheet", outcome: "moved" });
+      // The step moved on, or this holder's part is done (an approver who approved): fulfilled.
+      else log.fulfilled({ id: stepId(each.step, each.bot), at, by: "sheet", outcome: "moved" });
       sql.exec("DELETE FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, each.step, each.bot);
       queue?.dropDoc?.(each.bot, where, `${LIFECYCLE_THREAD}${each.step}`);
       queue?.states?.settle?.(each.bot, where);
@@ -458,6 +469,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         added += 1;
       }
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
+      if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
       sql.exec(
         "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt",
         noteId,

@@ -80,6 +80,9 @@ import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
+import { obligationLogOn, setObligationLog } from "./workspaceStore/obligationLog.js";
+import { projectHolders } from "./workspaceStore/projectHolders.js";
+import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
 const CALL = "x-tex-call";
 /** How long a mirror or person-object write that failed waits before it is sent again: doubling to `RETRY_MAX_MS`. */
@@ -155,6 +158,8 @@ export class WorkspaceStore {
     if (this.store !== null) return this.store;
     this.meter = meteredSql(this.state.storage.sql);
     const sql = this.meter.sql;
+    // The obligation log's rollback flag (SUPA-255): `CONTEXT_OBLIGATION_LOG = "off"` stops it; on for everyone else.
+    setObligationLog(sql, obligationLogOn(this.env));
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -188,7 +193,15 @@ export class WorkspaceStore {
         if (change?.changed === true) {
           const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1];
           const path = noteId && this.store?.rows.byNoteId(noteId)?.path;
-          if (path?.endsWith("/about.md")) this.store.lifecycleAsks.treeChanged({ paths: [path] });
+          if (path?.endsWith("/about.md")) {
+            this.store.lifecycleAsks.treeChanged({ paths: [path] });
+            // A project's `assignee:` handed on, or its status done, is an obligation fulfilled (SUPA-255).
+            try {
+              this.store.projectHolders?.saved(path, noteId);
+            } catch {
+              console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
+            }
+          }
         }
       },
     });
@@ -472,6 +485,14 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
+    });
+    store.projectHolders = projectHolders(sql, {
+      facts: store.facts,
+      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
+      nameOf: (name) => {
+        const card = routines.bots?.cardOf?.(name) ?? null;
+        return card === null ? null : botFolders.cardMailName(card) ?? null;
+      },
     });
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
