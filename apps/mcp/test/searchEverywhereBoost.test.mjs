@@ -11,6 +11,9 @@
  *   `boostBy` always `ranking.boostFactor`                  → 1 fails: "a first-person query takes mineBoostFactor…"
  *   `boostBy` always `mineBoostFactor` (no first-person test) → 2 fail: "…a query about shared work keeps boostFactor", "mineBoostFactor never weakens…"
  *   the `Math.max` with boostFactor dropped                  → 1 fails: "mineBoostFactor never weakens…"
+ *   `staff` ignored (staffMineBoostFactor never read)        → 1 fails: "a staff caller takes staffMineBoostFactor…"
+ *   `staff` ignored the other way (always staff)             → 2 fail: "a first-person query takes mineBoostFactor…", "…everyone else keeps mineBoostFactor"
+ *   `staffCaller` counts a member of @context-lc as staff    → 1 fails: "staffCaller is an owner or editor of @context-lc…"
  */
 
 import test from "node:test";
@@ -18,6 +21,7 @@ import assert from "node:assert/strict";
 import { BOOST_FACTOR, fuseEverywhere } from "../src/tools/search.js";
 import { firstPersonQuery } from "../src/search/fuse.js";
 import { FUSE_RANKING } from "../src/search/ranking.js";
+import { staffCaller } from "../src/search/config/nodes.js";
 import { callToolForSession } from "../src/tools/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
@@ -80,6 +84,31 @@ test("main's mineBoostFactor equals boostFactor, so main ranks a first-person qu
 test("mineBoostFactor never weakens a boost: below boostFactor, boostFactor holds", () => {
   const weak = { ...FUSE_RANKING, boostFactor: 3, mineBoostFactor: 1 };
   assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), ranking: weak })), ["@me/own.md", "@team/shared.md"]);
+});
+
+// SUPA-212 W2 (Steve Jobs, 2026-12-18): the stronger first-person boost goes to staff first.
+const staffOnly = { ...FUSE_RANKING, mineBoostFactor: 1.2, staffMineBoostFactor: 3 };
+
+test("a staff caller takes staffMineBoostFactor on a first-person query, and everyone else keeps mineBoostFactor", () => {
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), ranking: staffOnly, staff: true })), ["@me/own.md", "@team/shared.md"]);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), ranking: staffOnly, staff: false })), ["@team/shared.md", "@me/own.md"]);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), ranking: staffOnly })), ["@team/shared.md", "@me/own.md"]);
+  // Staff or not, a query about shared work keeps boostFactor.
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: staffOnly, staff: true })), ["@team/shared.md", "@me/own.md"]);
+});
+
+test("main's staffMineBoostFactor equals mineBoostFactor, so a staff caller ranks as everyone does on main", () => {
+  assert.equal(FUSE_RANKING.staffMineBoostFactor, FUSE_RANKING.mineBoostFactor);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), staff: true })), ["@team/shared.md", "@me/own.md"]);
+});
+
+test("staffCaller is an owner or editor of @context-lc, never a member or another workspace's editor", () => {
+  assert.equal(staffCaller({ contexts: [{ name: "@me", current: true }, { name: "@context-lc", role: "editor" }] }), true);
+  assert.equal(staffCaller({ contexts: [{ name: "@context-lc", role: "owner" }] }), true);
+  assert.equal(staffCaller({ contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@context-lc", role: "member" }] }), false);
+  assert.equal(staffCaller({ contexts: [{ name: "@team", role: "editor" }] }), false);
+  assert.equal(staffCaller({}), false);
+  assert.equal(staffCaller(null), false);
 });
 
 /** A workspace's notes as a store the search reads (as `searchEverywhere.test.mjs` builds them). */
