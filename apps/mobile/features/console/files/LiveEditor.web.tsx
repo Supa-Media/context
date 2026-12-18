@@ -9,8 +9,8 @@
  * native half and every caller import the contract types from here.
  *
  * With `EXPO_PUBLIC_CODE_SPLIT` on, the editor (CodeMirror, the live preview
- * decorations and the collaborative binding) is its own chunk, fetched the
- * first time a note opens. With the flag off it is a plain `require` and the
+ * decorations and the collaborative binding) is its own chunk, shared with
+ * the note editor (`editorViews.web.ts`), fetched the first time a note opens. With the flag off it is a plain `require` and the
  * build is what it was. The flag is written inline so Metro folds it (see
  * `../../app/lazyView.tsx`). Projects/app-code-split, S3.
  */
@@ -21,7 +21,7 @@ import type { LiveEditorProps } from "./liveEditorWeb/contract";
 
 export const LiveEditor: ComponentType<LiveEditorProps> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("./liveEditorWeb/LiveEditor.web").then((m) => m.LiveEditor))
+    ? lazyView(() => import("./editorViews.web").then((m) => m.LiveEditor))
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       require("./liveEditorWeb/LiveEditor.web").LiveEditor;
 

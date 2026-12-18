@@ -5,7 +5,7 @@ import type { ApprovalsView } from "../../approvals/useApprovals";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
-import { MeetingsTab } from "./MeetingsTab";
+import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { TexChatTab } from "../../tex/chat/TexChatTab";

@@ -13,6 +13,12 @@ jest.mock("../features/admin/console/StaffConsole", () => ({ StaffConsole: funct
 jest.mock("../features/e2e/FixtureScreen", () => ({ FixtureScreen: function FixtureScreen() {} }));
 jest.mock("../features/console/files/folderPage/FolderPage", () => ({ FolderPage: function FolderPage() {} }));
 jest.mock("../features/console/files/liveEditorWeb/LiveEditor.web", () => ({ LiveEditor: function LiveEditor() {} }));
+jest.mock("../features/console/files/noteEditor/NoteEditor", () => ({ NoteEditor: function NoteEditor() {} }));
+jest.mock("../features/console/settings/SettingsOverlay", () => ({ SettingsOverlay: function SettingsOverlay() {} }));
+jest.mock("../features/console/map/live/ui/MapPage", () => ({ MapPage: function MapPage() {} }));
+jest.mock("../features/console/files/data/DataFolderPage", () => ({ DataFolderPage: function DataFolderPage() {} }));
+jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: function ShareDialog() {} }));
+jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: function MeetingsTab() {} }));
 
 import * as AdminPaneEntry from "../features/admin/AdminPaneEntry";
 import * as AdminPaneModule from "../features/admin/AdminPane";
@@ -23,6 +29,18 @@ import * as FolderPageEntry from "../features/console/files/folderPage/FolderPag
 import * as FolderPageModule from "../features/console/files/folderPage/FolderPage";
 import * as LiveEditorEntry from "../features/console/files/LiveEditor.web";
 import * as LiveEditorModule from "../features/console/files/liveEditorWeb/LiveEditor.web";
+import * as NoteEditorEntry from "../features/console/files/NoteEditor";
+import * as NoteEditorModule from "../features/console/files/noteEditor/NoteEditor";
+import * as SettingsOverlayEntry from "../features/console/settings/SettingsOverlayEntry";
+import * as SettingsOverlayModule from "../features/console/settings/SettingsOverlay";
+import * as MapPageEntry from "../features/console/map/live/ui/MapPageEntry";
+import * as MapPageModule from "../features/console/map/live/ui/MapPage";
+import * as DataFolderPageEntry from "../features/console/files/data/DataFolderPageEntry";
+import * as DataFolderPageModule from "../features/console/files/data/DataFolderPage";
+import * as ShareDialogEntry from "../features/console/files/shareDialog/ShareDialogEntry";
+import * as ShareDialogModule from "../features/console/files/ShareDialog";
+import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
+import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
 
 describe("code split entries with the flag off", () => {
   it("leaves the flag off by default", () => {
@@ -44,5 +62,29 @@ describe("code split entries with the flag off", () => {
 
   it("hands note views the same web editor as before", () => {
     expect(LiveEditorEntry.LiveEditor).toBe(LiveEditorModule.LiveEditor);
+  });
+
+  it("hands note views, the shared note page and the collaboration fixture the same note editor as before", () => {
+    expect(NoteEditorEntry.NoteEditor).toBe(NoteEditorModule.NoteEditor);
+  });
+
+  it("hands the console sheets the same Settings overlay as before", () => {
+    expect(SettingsOverlayEntry.SettingsOverlay).toBe(SettingsOverlayModule.SettingsOverlay);
+  });
+
+  it("hands note views the same live map page as before", () => {
+    expect(MapPageEntry.MapPage).toBe(MapPageModule.MapPage);
+  });
+
+  it("hands the folder view the same data folder page as before", () => {
+    expect(DataFolderPageEntry.DataFolderPage).toBe(DataFolderPageModule.DataFolderPage);
+  });
+
+  it("hands the live share dialog the same share dialog as before", () => {
+    expect(ShareDialogEntry.ShareDialog).toBe(ShareDialogModule.ShareDialog);
+  });
+
+  it("hands the aside the same Meetings tab as before", () => {
+    expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
   });
 });
