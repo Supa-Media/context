@@ -470,6 +470,7 @@
       "y": 110,
       "settings": {
         "boostFactor": 1.2,
+        "mineBoostFactor": 1.2,
         "hits": 12,
         "inboxPrior": 0.5,
         "logPrior": 0.5,

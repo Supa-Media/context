@@ -8,11 +8,16 @@
  *   BOOST_FACTOR set to 1                                  → 2 fail: "BOOST_FACTOR is a modest multiplier…", "a boost lifts a hit just below the top…"
  *   `searched` built from `names` instead of who answered  → 1 fails: "a workspace whose open throws is not in Searched…"
  *   the Searched paragraph dropped                         → 3 fail: "a boosted search…", "a workspace whose open throws…", "a workspace the person is not a member of…"
+ *   `boostBy` always `ranking.boostFactor`                  → 1 fails: "a first-person query takes mineBoostFactor…"
+ *   `boostBy` always `mineBoostFactor` (no first-person test) → 2 fail: "…a query about shared work keeps boostFactor", "mineBoostFactor never weakens…"
+ *   the `Math.max` with boostFactor dropped                  → 1 fails: "mineBoostFactor never weakens…"
  */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOOST_FACTOR, fuseEverywhere } from "../src/tools/search.js";
+import { firstPersonQuery } from "../src/search/fuse.js";
+import { FUSE_RANKING } from "../src/search/ranking.js";
 import { callToolForSession } from "../src/tools/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
@@ -45,6 +50,36 @@ test("a boost never removes or adds a hit, and an empty or absent boost changes 
   assert.deepEqual(keysOf(boosted).slice().sort(), keysOf(plain).slice().sort());
   assert.deepEqual(keysOf(fuseEverywhere(lists(), 12, { boost: new Set() })), keysOf(plain));
   assert.deepEqual(keysOf(fuseEverywhere(lists(), 12, { boost: null })), keysOf(plain));
+});
+
+test("a first-person query is one that says my, mine, me, myself or I, as a whole word", () => {
+  for (const query of ["what are my goals for next year", "My notes on the book", "what did I write about pricing", "I'm looking for the rider", "notes I’ve kept", "remind me", "is this mine", "myself"]) {
+    assert.equal(firstPersonQuery(query), true, query);
+  }
+  for (const query of ["team handbook for leaders", "product decisions", "myth of the team", "Miami trip", "item list", "", undefined, null, 5]) {
+    assert.equal(firstPersonQuery(query), false, String(query));
+  }
+});
+
+// A hit of the boosted list (1) twenty places below the other list's (0): 1.2 does not close the gap, 3 does.
+const apart = () => [[hit("@team/shared.md", { wordRank: 0 })], [hit("@me/own.md", { wordRank: 20 })]];
+const stronger = { ...FUSE_RANKING, mineBoostFactor: 3 };
+
+test("a first-person query takes mineBoostFactor for a boosted workspace, and a query about shared work keeps boostFactor", () => {
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), ranking: stronger })), ["@me/own.md", "@team/shared.md"]);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: stronger })), ["@team/shared.md", "@me/own.md"]);
+  // Without a boost nothing moves, first person or not.
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", ranking: stronger })), ["@team/shared.md", "@me/own.md"]);
+});
+
+test("main's mineBoostFactor equals boostFactor, so main ranks a first-person query as before", () => {
+  assert.equal(FUSE_RANKING.mineBoostFactor, FUSE_RANKING.boostFactor);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]) })), ["@team/shared.md", "@me/own.md"]);
+});
+
+test("mineBoostFactor never weakens a boost: below boostFactor, boostFactor holds", () => {
+  const weak = { ...FUSE_RANKING, boostFactor: 3, mineBoostFactor: 1 };
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), ranking: weak })), ["@me/own.md", "@team/shared.md"]);
 });
 
 /** A workspace's notes as a store the search reads (as `searchEverywhere.test.mjs` builds them). */
