@@ -141,6 +141,7 @@ function read(f: Fixture, token: string) {
 describe("flag off: the answer is today's", () => {
   test("no objectEntry key, a moved note found by id, and the object never asked", async () => {
     const f = await fixture();
+    await f.t.run((ctx) => ctx.db.insert("featureFlags", { flagId: SHARE_CARDS_IN_OBJECTS_FLAG, mode: "off", updatedAt: 0, updatedBy: f.owner }));
     const token = await shareEntry(f);
     await move(f, ENTRY, MOVED);
 

@@ -103,6 +103,7 @@ describe("an invitation to someone who texts Tex", () => {
   test("with the flag off, tells Tex nothing", async () => {
     const t = setupTest();
     const { bo, team } = await world(t);
+    await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: INVITE_CONFIRM_FLAG, mode: "off", updatedAt: 0, updatedBy: bo }));
     expect(await invite(t, bo, team, "@ada-inv")).toBeNull();
     expect(await inviteSignals(t)).toEqual([]);
   });

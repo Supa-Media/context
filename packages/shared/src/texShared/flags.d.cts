@@ -7,10 +7,14 @@ export interface FlagInfo {
   description: string;
   /** `YYYY-MM-DD`, the day the flag was added. */
   added: string;
-  /** `YYYY-MM-DD`, at most `MAX_FLAG_DAYS` after `added`. */
+  /** `YYYY-MM-DD`, at most `MAX_FLAG_DAYS` after `added` (unless `longLived: true`). */
   expires: string;
+  /** On for everyone by default unless the console's row overrides it (e.g. `off` for rollback). */
+  defaultOn?: boolean;
   /** On for staff unless the console's row is set to `off`. */
   staff?: boolean;
+  /** Only when Seyi explicitly asked to keep the flag past `MAX_FLAG_DAYS`. */
+  longLived?: boolean;
 }
 
 export declare const FLAGS: Readonly<Record<string, FlagInfo>>;
