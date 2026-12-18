@@ -20,6 +20,7 @@
  *
  * This repository's Actions logs are public: it prints counts and statuses only, never a call or an answer.
  */
+import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { PREVIEW_STAFF } from "./convex-env.mjs";
 
@@ -45,6 +46,30 @@ export async function githubToken(env = process.env, fetchImpl = fetch) {
   const body = await response.json().catch(() => null);
   if (!response.ok || typeof body?.value !== "string") throw new Error(`GitHub gave no signed token (${response.status}).`);
   return body.value;
+}
+
+/**
+ * The grant kept between runs, in a file the workflow restores and saves with the Actions cache. Each run used to mint
+ * its own, so a chat that kept restarting spent the preview's 100-an-hour mint budget (`CONSOLE_MINT_LIMIT`) and the
+ * next run died on RATE_LIMITED (#994, 2026-12-18). Only a fictional preview persona's one-hour token is kept, and
+ * only while less than `GRANT_REFRESH_MS` old.
+ */
+export function fileGrantStore(path, { read = readFile, write = writeFile, now = Date.now } = {}) {
+  if (!path) return { load: async () => null, save: async () => {} };
+  return {
+    async load(deployment) {
+      try {
+        const kept = JSON.parse(await read(path, "utf8"));
+        const age = now() - kept?.at;
+        return kept?.deployment === deployment && typeof kept?.token === "string" && age >= 0 && age < GRANT_REFRESH_MS ? { token: kept.token, at: kept.at } : null;
+      } catch {
+        return null;
+      }
+    },
+    async save(deployment, grant) {
+      await write(path, JSON.stringify({ deployment, token: grant.token, at: grant.at }), { mode: 0o600 }).catch(() => {});
+    },
+  };
 }
 
 /** Alpha signed in on the preview, and a console grant for alpha's own workspace there: the Lab's own door. */
@@ -136,7 +161,7 @@ export async function carry({ pr, prod, preview, now = Date.now, log = console.l
 }
 
 /** CI: the whole run, from the workflow's environment. */
-export async function main(env = process.env, { fetchImpl = fetch, previewGrant = previewGrantForReal, find, log = console.log } = {}) {
+export async function main(env = process.env, { fetchImpl = fetch, previewGrant = previewGrantForReal, find, log = console.log, store = fileGrantStore(env.LAB_GRANT_FILE) } = {}) {
   const pr = String(env.PR ?? "");
   if (!PR.test(pr)) throw new Error("PR must be a pull request number.");
   const bridge = String(env.BRIDGE ?? "");
@@ -151,8 +176,14 @@ export async function main(env = process.env, { fetchImpl = fetch, previewGrant 
   const deployment = await findPreview(deployKey, `pr${pr}`, { fetchImpl });
   if (deployment === null) throw new Error(`Pull request #${pr} has no preview deployment.`);
 
-  let grant = { token: await previewGrant({ deployment, deployKey }), at: Date.now() };
-  log(`Signed alpha in on preview pr${pr}.`);
+  const mint = async () => {
+    const minted = { token: await previewGrant({ deployment, deployKey }), at: Date.now() };
+    await store.save(deployment, minted);
+    return minted;
+  };
+  const kept = await store.load(deployment);
+  let grant = kept ?? (await mint());
+  log(kept ? `Reusing alpha's grant on preview pr${pr} from an earlier run.` : `Signed alpha in on preview pr${pr}.`);
   let signed = { token: null, at: 0 };
   const prodOrigin = PRODUCTION_ORIGIN;
 
@@ -165,7 +196,7 @@ export async function main(env = process.env, { fetchImpl = fetch, previewGrant 
     return await post(`${prodOrigin}/tex-lab/sandbox/bridge`, signed.token, { ...body, bridge });
   };
   const preview = async (body) => {
-    if (Date.now() - grant.at > GRANT_REFRESH_MS) grant = { token: await previewGrant({ deployment, deployKey }), at: Date.now() };
+    if (Date.now() - grant.at > GRANT_REFRESH_MS) grant = await mint();
     return await post(`${agent.origin}/tex-lab/sandbox`, grant.token, body);
   };
   return await carry({ pr: Number(pr), prod, preview, log });
