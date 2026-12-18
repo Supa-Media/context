@@ -29,7 +29,7 @@ export const MAX_SEARCH_QUERY = 300;
 const MAX_ONLY = 50;
 
 /**
- * The op's input, checked: `{ query, versionId?, graph?, only? }`. Answers the checked parts, or the sentence to say.
+ * The op's input, checked: `{ query, versionId?, graph?, only?, boost? }`. Answers the checked parts, or the sentence to say.
  * `only` is a list of `@name`s to narrow the workspaces asked; without it the person's own setting decides.
  */
 export function searchInput(input) {
@@ -39,7 +39,9 @@ export function searchInput(input) {
   if (only !== null && (!Array.isArray(only) || only.length > MAX_ONLY || !only.every((name) => typeof name === "string" && name.startsWith("@")))) {
     return { error: "only is a list of @names, such as [\"@ops\"]" };
   }
-  return { query, only };
+  const boost = input.boost === undefined || input.boost === null ? null : input.boost;
+  if (boost !== null && (typeof boost !== "string" || !boost.startsWith("@") || boost.length > 100)) return { error: "boost is one @name, such as \"@ops\"" };
+  return { query, only, boost };
 }
 
 /**
@@ -93,13 +95,13 @@ export function changedSettings(draft, main = SEARCH_CONFIG) {
  * The try-out's answer for one person's store. Main and the draft run in parallel, both unrecorded. `config` is the
  * draft's search config (`draftSearchOf`), null when there is none to run.
  */
-export async function searchAnswer({ store, scope, rules, overrides, query, only = null, config = null }) {
+export async function searchAnswer({ store, scope, rules, overrides, query, only = null, boost = null, config = null }) {
   const mainSteps = [];
   const draftSteps = [];
   const logTo = (rows) => (row) => rows.push(row);
   const [main, draft] = await Promise.all([
-    findNotes(store, scope, rules, overrides, query, "", { only, record: false, log: logTo(mainSteps) }),
-    config === null ? null : findNotes(store, scope, rules, overrides, query, "", { only, record: false, config, log: logTo(draftSteps) }),
+    findNotes(store, scope, rules, overrides, query, "", { only, boost, record: false, log: logTo(mainSteps) }),
+    config === null ? null : findNotes(store, scope, rules, overrides, query, "", { only, boost, record: false, config, log: logTo(draftSteps) }),
   ]);
   return {
     query,
@@ -159,5 +161,5 @@ export async function searchForPerson({ env, controlPlane, token, origin, refuse
   // Fail closed, as a search does: nothing is answered without the person's access rules.
   if (privacy.error) return json({ error: "unavailable" }, 503);
 
-  return json(await searchAnswer({ store, scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, query: checked.query, only: checked.only, config: draft.config }));
+  return json(await searchAnswer({ store, scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, query: checked.query, only: checked.only, boost: checked.boost, config: draft.config }));
 }
