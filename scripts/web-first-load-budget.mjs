@@ -11,6 +11,8 @@
  *
  *   node scripts/web-first-load-budget.mjs <export dir> [budget bytes]
  *
+ * In Actions the report is also added to the job summary (`GITHUB_STEP_SUMMARY`).
+ *
  * The budget is the measured flag-on first load plus room for small changes,
  * so a change that pulls a lazy view back into the entry, or puts a shared
  * module into `__common` (#999's finding), goes red. Lower it as cuts land.
@@ -19,7 +21,7 @@
  * Measured at main 24363f4b (#999), flag on, local `expo export --platform web`, `gzip -9`:
  * 1,950,844 bytes gzipped (entry 1,947,502, `__common` 1,458, runtime ~1,800).
  */
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,5 +96,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv
   }
   const { ok, report } = judge(measure(dir), budget);
   console.log(report);
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary) appendFileSync(summary, `## Web first load (code split on)\n\n\`\`\`csv\n${report}\n\`\`\`\n`);
   process.exit(ok ? 0 : 1);
 }

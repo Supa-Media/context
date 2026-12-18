@@ -72,3 +72,15 @@ test("the CLI exits 1 over budget and 0 within it", () => {
 test("the budget sits above the measured flag-on first load", () => {
   assert.ok(FIRST_LOAD_BUDGET >= 1_950_844);
 });
+
+test("in Actions, the CLI adds its report to the job summary", async () => {
+  const { readFileSync } = await import("node:fs");
+  const dir = exportDir({ "__expo-metro-runtime-c.js": "a", "__common-a.js": "b", "entry-d.js": "c", "mod-b.js": "d" });
+  const summary = join(dir, "summary.md");
+  const script = new URL("./web-first-load-budget.mjs", import.meta.url).pathname;
+  spawnSync(process.execPath, [script, dir], { env: { ...process.env, GITHUB_STEP_SUMMARY: summary } });
+  const text = readFileSync(summary, "utf8");
+  assert.match(text, /^## Web first load \(code split on\)/);
+  assert.match(text, /```csv\nFile,Raw bytes,Gzip bytes\n/);
+  assert.match(text, /OK: first load is \d+ bytes gzipped/);
+});

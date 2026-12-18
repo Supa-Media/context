@@ -87,17 +87,8 @@ jobs:
         env:
           EXPO_PUBLIC_CODE_SPLIT: "1"
           EXPO_PUBLIC_CONVEX_URL: "https://web-budget.invalid"
-        run: pnpm exec expo export --platform web --output-dir "$RUNNER_TEMP/web-budget"
+        run: pnpm exec expo export --platform web --output-dir web-budget
 
       - name: First load within budget
         if: steps.scope.outputs.affected == 'true'
-        run: |
-          set -o pipefail
-          node scripts/web-first-load-budget.mjs "$RUNNER_TEMP/web-budget" | tee "$RUNNER_TEMP/budget.txt"
-          {
-            echo "## Web first load (code split on)"
-            echo ""
-            echo '```csv'
-            cat "$RUNNER_TEMP/budget.txt"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/web-first-load-budget.mjs apps/mobile/web-budget
