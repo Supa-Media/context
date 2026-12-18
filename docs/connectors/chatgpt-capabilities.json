@@ -69,7 +69,6 @@
     "suggest_destination",
     "create_link",
     "revoke_link",
-    "vault_add_link",
     "vault_share_link",
     "vault_view_link",
     "create_workspace",
@@ -319,9 +318,8 @@
     },
     {
       "capability": "manage.vault_add",
-      "tools": [
-        "vault_add_link"
-      ]
+      "tools": [],
+      "exclusion": "Saving a login, secret or card through a Context-hosted form is excluded: this connector never collects passwords, keys or card details in a form."
     },
     {
       "capability": "manage.vault_share",
