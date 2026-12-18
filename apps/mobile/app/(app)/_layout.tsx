@@ -31,6 +31,7 @@ import { useMeetingJoinPreferencesSource } from "../../features/meetings/joinPre
 import { useAttemptedHref } from "../../features/auth/attemptedHref";
 import { useRememberedContexts } from "../../features/offline/useRememberedContexts";
 import { useCardKey } from "../../features/cards/useCardKey";
+import { usePrefetchWorkspaceViews } from "../../features/console/files/prefetchWorkspaceViews";
 import { resolveProtectedRoute } from "../../features/auth/redirect";
 import { EMPTY_QUERY_SPEC } from "../../features/console/querySpec";
 import {
@@ -208,6 +209,8 @@ export default function AppLayout() {
   // Today's meetings from the person's own calendars, for Join and take notes.
   useScheduledMeetingsSource({ enabled: authed });
   useMeetingJoinPreferencesSource({ enabled: authed });
+  // With the code split flag on, the folder and note views chunk on idle (S5).
+  usePrefetchWorkspaceViews(authed);
 
   const spec = useMemo<RequestForQueries>(() => {
     if (!authed) return EMPTY_QUERY_SPEC;

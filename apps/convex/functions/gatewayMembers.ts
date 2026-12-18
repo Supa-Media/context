@@ -103,6 +103,7 @@ export const owned = async (ctx: QueryCtx, workspaceId: Id<"workspaces">, actorU
 };
 
 const listedPerson = v.object({
+  userId: v.id("users"),
   handle: v.optional(v.string()),
   name: v.optional(v.string()),
   email: v.optional(v.string()),
@@ -133,6 +134,7 @@ export const list = internalQuery({
     if (what === "groups") return await listGroupsForOwner(ctx, workspaceId);
     const people = (await peopleOf(ctx, workspaceId)).map(({ userId, isOwner, ...rest }) => ({
       ...rest,
+      userId,
       owner: isOwner,
       you: userId === actorUserId,
     }));

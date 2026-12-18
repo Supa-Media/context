@@ -8,7 +8,12 @@
 import type { QueryCtx } from "../../_generated/server";
 import { isFictionalPhone } from "./testAccounts";
 import { chatHomeOf } from "./textGroupHome";
-import { stagingPersonaOf } from "./stagingPersona";
+import { stagingDevelopersOf, stagingPersonaOf } from "./stagingPersona";
+import type { Id } from "../../_generated/dataModel";
+
+const TEXTS_GROUP_CLIENT_ID = "context_texts_group";
+/** The staging door's own cap on named developers (`apps/mcp/src/http/stagingGroup.js`, condition 5). */
+const MAX_LAB_DEVELOPERS = 2;
 
 /** The fields of a `textGroups` row this reads. */
 type StagingChatRow = { staging?: true; reachPeople?: readonly string[]; reachGuests?: readonly string[]; sponsorId?: string };
@@ -33,6 +38,37 @@ export async function stagingChatHomeFor(ctx: QueryCtx, groupKey: string | undef
     if (groupKey === undefined || stagingPersonaOf(env)?.userId !== userId) return null;
     const row = await ctx.db.query("textGroups").withIndex("by_key", (q) => q.eq("groupKey", groupKey)).first();
     if (row === null || !stagingChatRowHolds(row, userId)) return null;
+    const home = await chatHomeOf(ctx, row._id);
+    return home === null ? null : { workspaceId: home.workspaceId, chatHome: home.folder };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A Lab test chat's group grant on staging (Dev, 2026-12-14: "Yes, Lab test grants only"): the chat's home,
+ * `{ workspaceId, chatHome }`, when grant `grantId` is a Lab group grant (`textGroupLabSession.ts`: `context_texts_group`,
+ * `texGroup.lab`) on chat `groupKey`, held by `userId`, a named staging developer (`TEX_STAGING_DEVELOPERS`, at most two)
+ * who is one of the chat's people. Null for anything else or anything unreadable, which closes that door alone.
+ * `TexMcpStaging` then admits it only reaching that one home (`apps/mcp/src/http/stagingGroup.js`). Read only for a named
+ * developer's own grants, so no one else's resolve reads a row for it.
+ */
+export async function labChatHomeFor(
+  ctx: QueryCtx,
+  grantId: string,
+  groupKey: string | undefined,
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ workspaceId: string; chatHome: string } | null> {
+  try {
+    if (groupKey === undefined) return null;
+    const developers = stagingDevelopersOf(env);
+    if (developers.length === 0 || developers.length > MAX_LAB_DEVELOPERS || !developers.some((d) => d.userId === userId)) return null;
+    const grant = await ctx.db.get(grantId as Id<"oauthGrants">);
+    if (grant === null || grant.status !== "active" || grant.userId !== userId || grant.clientId !== TEXTS_GROUP_CLIENT_ID) return null;
+    if (grant.texGroup?.lab !== true || grant.texGroup.homeOnly !== true) return null;
+    const row = await ctx.db.get(grant.texGroup.groupId);
+    if (row === null || row.groupKey !== groupKey || !(row.homeUsers ?? []).includes(userId as Id<"users">)) return null;
     const home = await chatHomeOf(ctx, row._id);
     return home === null ? null : { workspaceId: home.workspaceId, chatHome: home.folder };
   } catch {

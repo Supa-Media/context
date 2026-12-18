@@ -139,11 +139,13 @@ test("only the owner or delegate turns a memo on or off, by mail { read_only } o
   assert.doesNotMatch(await billy.text(MEMO), /read_only/);
 });
 
-test("a memo opened again takes anyone's line", async () => {
+// Since areas take no mail (2026-12-16), an area's note that is no memo takes answers in its threads, never new ones.
+test("a memo opened again takes anyone's answer in its thread", async () => {
   const { store, text } = await world({ name: "@wren" });
   assert.equal((await setMemo(store, MEMO, false)).isError, undefined);
   store.actor = { ...store.actor, name: "@kim" };
-  const result = await send(store, MEMO, "Thanks!");
+  const thread = mail.parseMail((await text(MEMO)) ?? "").events.find((event) => event.kind === "mail").thread;
+  const result = await send(store, MEMO, "Thanks!", { reply_to: thread });
   assert.equal(result.isError, undefined, said(result));
   assert.deepEqual(await lines(text, MEMO), ["We launch Monday.", "Thanks!"]);
 });

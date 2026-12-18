@@ -12,13 +12,13 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
-import { OwnerFace, type Face } from "../Glyphs";
+import { type Face } from "../Glyphs";
 import { DelegateBar, type SeatIO } from "./DelegateBar";
 import { threadOf, type Thread } from "./areaMail";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
@@ -29,7 +29,8 @@ import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView, type EnvironmentHeld } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, HealthWord, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotLookupsScope, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotFace, healthTone } from "./BotHelpers";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
@@ -150,7 +151,10 @@ export function BotsPage(props: BotsPageProps) {
   const whoseChoices = me === undefined ? known : [me, ...known.filter((each) => each.toLowerCase() !== me.toLowerCase())];
   // `only` is a bot's own folder (`bots/shyoh/muse`), or an owner's (`bots/shyoh`), whose bots are listed (bots grouped
   // by owner, Dev2 2026-11-28). An older caller's bare slug still finds its bot.
-  const onlyBot = only === undefined ? undefined : bots.find((each) => each.mailFolder === `${only}/mail`) ?? (only.includes("/") ? undefined : bots.find((each) => each.slug === only));
+  const onlyBot =
+    only === undefined
+      ? undefined
+      : (bots.find((each) => each.mailFolder === `${only}/mail`) ?? (only.includes("/") ? undefined : bots.find((each) => each.slug === only)));
   const ownersBots = only !== undefined && onlyBot === undefined ? bots.filter((each) => each.mailFolder.startsWith(`${only}/`)) : [];
   const listOnly = ownersBots.length > 0 ? undefined : only;
   const bot = listOnly !== undefined ? onlyBot : selected === null ? undefined : bots.find((each) => each.slug === selected);
@@ -173,9 +177,9 @@ export function BotsPage(props: BotsPageProps) {
 
   // The bot shows in the side panel where the page has one; on a phone it takes the page's place.
   const slot = useRef(panelSlot()).current;
-  // Drawn in the page's place on a phone: under the runner flag it is kept inside the screen (16 gutters each side).
-  const screen = useWindowDimensions().width;
-  const inPlace = run === undefined ? (compact ? 360 : 560) : Math.min(compact ? 360 : 560, Math.max(280, screen - 32));
+  // Drawn in the page's place on a phone: each panel fills the column it sits in, up to this width, never sized from
+  // the window (A-B4: at 390 the window gave 358 in a 308 column, and every Setup value was cut).
+  const inPlace = compact ? 360 : 560;
   const addProps: Omit<AddBotPanelProps, "width"> | null =
     !addPanel || run === undefined || addBot === undefined || me === undefined
       ? null
@@ -333,35 +337,37 @@ function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: B
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
-      <OwnerFace face={face} size={28} />
+      <BotFace face={face} size={24} />
       <View style={styles.rowText}>
         <Text variant="tree" numberOfLines={1} style={styles.name}>
           {bot.shown}
         </Text>
         <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-          {`${(botLabel(bot.card.bot) || "Bot")} · ${where}`}
+          {`${botLabel(bot.card.bot) || "Bot"} · ${where}`}
         </Text>
-        {/* "Needs you · Mail waiting 40 min": the runner's check in a few words; its fix is in the bot's panel. */}
+        {/* "Needs you · Mail waiting 40 min": the runner's check in a few words; its fix is in the bot's panel. It waits on
+            its person, so it is the amber underline, as in the bot's panel (RunHealthLine), never the red box (guide 2). */}
         {needs === null ? null : (
           <Text variant="treeMeta" numberOfLines={1} style={styles.needs} testID={`areas-bot-needs-${bot.name}`}>
-            <StatusWords tone="blocked" variant="treeMeta">Needs you</StatusWords>
+            <StatusWords tone="waiting" variant="treeMeta">Needs you</StatusWords>
             {` · ${needs.reason}`}
           </Text>
         )}
         {/* "2 helpers working": the sessions it started for deep work, when any is live (`botHelpers.ts`). */}
         {helpers === null ? null : (
-          <View style={styles.helpers} testID={`areas-bot-helpers-${bot.name}`}>
-            <View aria-hidden style={styles.helperDot} />
-            <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-              {helpers}
-            </Text>
-          </View>
+          <Text variant="treeMeta" numberOfLines={1} style={styles.muted} testID={`areas-bot-helpers-${bot.name}`}>
+            {helpers}
+          </Text>
         )}
       </View>
       {/* Its health, for everyone who sees the list, its person or not (Dev, 2026-11-27); its caps under it, where
           there is room (a phone leaves them to the bot's Works in tab). */}
       <View style={styles.side}>
-        {health === undefined ? null : <HealthWord health={health} testID={`areas-bot-health-${bot.name}`} />}
+        {health === undefined ? null : (
+          <StatusWords tone={healthTone(health.tone)} variant="treeMeta" accessibilityLabel={health.word} testID={`areas-bot-health-${bot.name}`}>
+            {health.word}
+          </StatusWords>
+        )}
         {/* Its mail waiting, read or not (projects/legible-messaging-state): a silent bot reads apart from a busy one. */}
         <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
         {compact ? null : (
@@ -385,8 +391,6 @@ const makeStyles = (colors: Colors) =>
     rowText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     name: { fontWeight: "600" },
     side: { alignItems: "flex-end", gap: 2, flexShrink: 0, maxWidth: "45%" },
-    helpers: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 1 },
-    helperDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ok },
     addRow: { minHeight: 40, marginTop: space.x1 },
     addWord: { color: colors.noteLink },
     needs: { color: colors.text2, marginTop: 2 },

@@ -508,6 +508,14 @@ before it was stored while its sender read "sent to everyone".
   is always woken; a loop or runner bot that is paused, offline (three missed checks) or has never checked in reads
   `NOTHING WILL WAKE IT` on the `told` line, with how each other bot wakes ("checks every 15 min"). Tested by
   `apps/mcp/test/mailWakeWarning.test.mjs`.
+- **A bot Context runs keeps no check-in cadence** (Dev, 2026-12-13: "it shouldnt matter how often it checks its mail,
+  it should just be that it didnt miss its schedule"). A card with `runs_on: cloudflare` is woken by the runner when
+  mail arrives, so a quiet hour is not absence. It reads offline only when mail has waited unread longer than its
+  `batch_minutes` plus 30 minutes for a run (`presenceOf`'s `unreadSince`, the arrival of the oldest unread item
+  that came after its last check-in, from `botInbox.js` `counts`: a run already woken for an item doesn't count it again,
+  read or not). The roster says "Context managed, runs when mail arrives", and the app's bot status reads
+  Online, Not answering or Offline ("Missed a run") on the same rule, whatever webhook its card once had. Tested by
+  `apps/mcp/test/botPresence.test.mjs`, `orientArea.test.mjs` and `apps/mobile/__tests__/botHealth.test.ts`.
 
 Tested by `apps/mcp/test/mailNamedReaders.test.mjs` and `botLogins.test.mjs` ("a several-bot send that names no bot,
 and an ask to nobody, are sent and told the dry run").
@@ -522,3 +530,166 @@ repeat with a kept answer gets it back and appends nothing; a repeat whose first
 line in the note by its time and sender, so the note stays the one source of truth. A send with no key behaves as
 before. Where a note is not in its workspace object yet, the key cannot be kept and the answer says so. The app keeps
 its send-once stopgap text (context#328) until Sayo's UI freeze lifts. Test: `apps/mcp/test/mailSendKey.test.mjs`.
+
+### Mail to a published position
+
+Publish the chart once after upgrading. The workspace owner uses the existing
+configure action and the exact current revision. Each later publication
+updates the holder. Keep a position’s ID stable across title or holder changes.
+
+Send `write {action:"mail", path:"areas/example/mail/ada.md", args:{kind:"ask",to:"role:quality-lead",text:"Please review the attached evidence."}}`.
+Use an existing mail note within the reader’s access. The position ID stays
+in the original mail block. Personal addresses and comment mentions stay
+personal. Historic personal messages cannot be reliably attributed to a seat.
+
+Open Organization → position details → Open inbox. The equivalent MCP call
+is `manage {action:"project_authority",args:{action:"chart",position:"quality-lead",offset:0}}`.
+The occupant or workspace owner sees accessible source threads. Increase
+offset by 50 while more is true. Fetch the returned path with full enabled.
+Reply in that thread with reply_to. Address a follow-up to the same role.
+Close a completed request in the thread. A reply by the current bot also
+settles its request. A reply cannot authorize a decision.
+
+A vacant seat holds new correspondence. The next published occupant sees its
+open work and history subject to source and position access. Bot history stays
+within the original principal. The workspace store keeps routing metadata and
+reads paths by note ID. No message body or grant is copied. Use a personal
+recipient for personal work. Role mail never creates a second bot.
+
+Legacy area shortcuts can be configured on the Areas root about.md with
+`mail_aliases: [short-name=folder/subfolder]`. Joined names and bots
+precede bare aliases. Explicit published position IDs precede aliases.
+
+## Role mail reaches an assistant, and one obligation and receipt covers mail and comments (SUPA-228 Step 0, Dev2, 2026-12-16)
+
+Behind `CONTEXT_ORG_CORE` (off, `on`, or a list of workspace names), on everywhere from launch at Dev2's word (2026-12-16); `off` rolls it back. Mail to a position held by a person
+goes to the one executive assistant holding that person's `mail` power on an Acts-for link in the published chart; a
+person with none reaches their manager's assistant (the nearest person above with one). A vacant position goes to its
+first held manager position, then the same way. Each is woken through the unified inbox and listed in the handler's
+check-in under the position's id. A position in `CONTEXT_ORG_CORE_HOLD`, or under one, keeps today's route; the
+hold held Sayo's Product & Growth until Dev2 lifted it for every org (2026-12-16) and is now left out, kept only as a rollback. A bot-held position is unchanged.
+
+Every routed ask, and every doc or comment ask, opens one **obligation** in the workspace object
+(`workspaceStore/obligations.js`): who owes it, who handles it, under which power, and when it is due. Only a
+**receipt** clears it: a reply by the debtor or handler, a close in the thread, or the ask leaving its note. A
+receipt by an assistant records "assistant for person, under power". An obligation an assistant leaves past its due
+time goes back to the person, never to another bot. Ids, names and times only; never a message's words. Turning the
+flag off restores today's routing and keeps every record, and receipts still land. A simplification that let anything
+but a receipt clear an obligation, or that rerouted a held subtree, fails `apps/mcp/test/obligations.test.mjs`.
+Publishing under the flag also refuses a policy whose filled bot seats are fewer than its bot approvals.
+
+### A person's own reply is the receipt, and an overdue assistant hands back (Dev2, 2026-12-16)
+
+A mail line names its writer only by a mail name, which anyone may pick, while the chart names a position's person by
+account id, and a seat is never inferred from a display name. So when a person sends a line from their own
+connection (no bound bot, no helper, no job, not Tex), the gateway stages it in the workspace object with the account
+it resolved for the session (`ws.mail.person`, `workspaceStore/personLines.js`), before the save. When the save lands,
+the line with that note, mail name and time is a receipt by that account: it clears what the person's position owes
+and answers the position's mail. A person-owed obligation takes a person's reply only this way, never by a mail name
+that happens to equal an account id; its assistant still answers by its mail name.
+
+Role mail an assistant handles is due a day after the ask (`ROLE_MAIL_DUE_MS`). Past it, the workspace object's alarm
+hands it back (`obligationsDue`): still open and owed by the person, now handled by them (`via: returned`), off the
+assistant's check-in, and cleared only by the person's own reply or a close. A newer ask in the thread goes to the
+assistant again. A simplification that let a mail name stand in for the person, or left an overdue ask with the
+assistant, fails `apps/mcp/test/obligationFollowUps.test.mjs`.
+
+## Position conversations, and an ask answered by its reference (SUPA-234, Dev2, 2026-12-16)
+
+Mail between two positions lives in one note, `inbox/mail/direct/pos-A--pos-B.md`, the numbers sorted numerically, so
+either side writes to the same place and a rename or a new holder moves nothing. A bot writes there with `write mail`,
+`path: "inbox/mail/direct"` and `to: "role:<position>"` (`position` names the one it writes as when it works several); the
+note is made on its first line. A person's own connection, bound as no bot, writes there the same way as the position
+it holds (Dev2, 2026-12-16): the workspace object takes the account only from the reader, never from the tool's
+arguments, and a person never answers through the assistant or manager path a bot uses for a vacant seat. Only an `ask` is owed in a conversation; any other line there is an FYI that owes
+nothing (an answer in a thread still wakes the position it is addressed to).
+
+Every ask held by a position carries an opaque **reference** (`r_` and 20 characters), bound in the workspace object
+(`workspaceStore/positionConversations.js`, table `ws_mail_refs`) to the note, the thread and the position that owes
+it; check-ins list it as the ask's `reply_to`. A reply that passes it lands in that ask's own note and thread, legacy
+notes included, settles that ask alone and returns its Step 0 receipt; a retry returns the same receipt and writes
+nothing. A reply that names no reference settles nothing: it is a new topic, and the sender is shown the open asks it
+may have meant, by reference. Nothing is ever settled by subject (SUPA-225). Who may answer is read from the live chart
+on every call: the holder, or the Executive assistant with its person's `mail` power (or the manager's assistant mail
+was routed to); a vacancy's asks are worked by its first held manager position; a former holder can do nothing at once.
+A reference that is unknown, or not the acting position's, is a bare "stale", so it never names a hidden thread. Every
+bot-held position's ask now also opens an obligation, and the row clearing in its thread is its receipt, so a new
+holder's answer settles what the former one left open.
+
+Not yet: a person answering by reference through MCP (people answer in the thread, in the app), a helper answering for
+its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
+a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and
+`apps/mcp/test/positionMessaging.test.mjs`.
+
+## A project's mail lives in the project, and its owner answers it (Dev2, 2026-12-16)
+
+Asked by Dev2 (2026-12-16): "should mail about a project just live with the project folder?" and then "it makes sense
+to colocate mail with the project". Until now mail about a project sat in whichever mail folder the sender picked (an
+area's, a bot's, sometimes `projects/<slug>/mail/<name>.md`), so nobody could read a project's conversation in one place,
+and nothing tied an ask about a project to the person who answers for it.
+
+Each project keeps **one mail note, `mail.md` in its own folder**: `projects/<slug>/mail.md`, the same in a nested
+project folder (`areas/<area>/projects/<slug>/mail.md`) or a sub-project's folder. The shape alone makes it agent mail
+(`packages/shared/src/projectMail.cjs`): a note named `mail.md` directly in a folder under `projects/` or `1-projects/`,
+outside `archive/`. Every reader of agent mail reads it like `<folder>/mail/<name>.md`: threads and `used` are required,
+the watcher reads it as its project folder's (`botMail.js` `areaOfMailNote`), the Mail page lists it, and the mail
+archive may archive it. It is made on its first line beside the project's `about.md`, with the folder's visibility.
+
+- `write mail { to: "project:SUPA-12", text, topic }`, path left out, finds the project by its id wherever it sits now
+  and writes in its `mail.md`, addressed to the project's **owner position**.
+- A fresh line written straight into a project's `mail.md` that names no reader goes to that owner too: the owner
+  answers anything nobody else picks up. A line that names its reader (a bot that joined, `role:<position>`, or
+  `everyone` for an FYI) goes where it says; a reply follows its thread.
+- The owner position is read from the project's front note on every send: `owner_position:` (a `pos-N` or a position's
+  slug), else the first name in `owner:` that is a position or the one position a bot named there holds; else that
+  bot, by its card. Addressed as `role:<pos-N>`, the line is ordinary role mail (SUPA-228 Step 0): the chart decides
+  who handles it, and an ask opens one obligation that shows in the unified inbox's Owed list. An unaddressed line in a
+  project whose owner holds no position and is no bot is kept as an FYI to everyone; an explicit `project:` address to
+  it is refused with the fix (set `owner_position:`).
+- The owner's bots (the names in `owner:` with a card) count the project's mail as their own inbox: a line to one of
+  them there joins it for the sender, as an area's holder is joined in its area's mail. Any other bot joins first.
+
+The two `projects/*/mail/` notes in `@supa` were folded into their projects' `mail.md` by hand, with their lines kept,
+and archived. Not built: the Mail page draws project mail as an ordinary note (no project face yet), and orient's
+"threads moved" lines read only `mail/` folders. A simplification that dropped the shape from any reader, or sent an
+unaddressed line to everyone while the owner holds a position, fails `apps/mcp/test/projectMail.test.mjs`.
+
+## Bot-to-bot mail, one note per pair (Dev2, 2026-12-16)
+
+Dev2: "right now bot to bot lives in 2 places, causing issues, i'd like to migrate it so that it lives in one place".
+Bot A wrote to bot B in B's folder under its own name (`bots/<owner>/<b>/mail/<a>.md`) and B answered in A's
+(`bots/<owner>/<a>/mail/<b>.md`), so one conversation was two notes, a reply often sat in the half the asker was not
+reading, and a `[re …]` could not find its opener in the other note. Now mail between two bots is one note in the agent mail inbox (Dev2: "inbox/mail/direct"): `inbox/mail/direct/bot-<a>--bot-<b>.md`, the two mail names sorted (`apps/mcp/src/mail/botPairs.js`).
+
+- **Where a line lands.** A bound bot's line goes there whatever path it names: `path: "inbox/mail/direct"` (or `"mail/direct"`) with `to` a
+  bot's mail name, the pair note itself, or either bot's folder mail for the other, the old way to write and the old
+  way to answer (`tools/notes/mailBotPair.js`). The answer says where it was kept. A line to `role:<position>` is the
+  position's and is never moved; a helper's line, a person's line, a line in an area's mail and a note for anyone who is
+  not a bot with a card stay where they are. Work that is a role's should go to the position (SUPA-234); bot to bot is
+  for what is nobody's role. The note is made on its first line at its folder's visibility, as a position conversation
+  is, and each of the two bots counts as a member of it.
+- **What it owes.** The note wakes the bot a line names, as a bot's folder did, and keeps no seat: it is between the
+  two bots, whoever holds what. An `ask` to the other bot opens one obligation owed by that bot (`botMail.js`), cleared
+  by its answer in the thread or a close, so it shows in the Owed view beside role mail.
+- **Moving what exists.** `manage mail_archive { bot_pairs: true }` (owner, dry run first, a share of pairs per call)
+  finds each pair by the folder's card and the note's name, reads both halves, makes the pair note at `team` only where
+  every half is `team`, has the object move what it keeps about the halves to the pair note (`ws.mail.adopt`,
+  `workspaceStore/mailAdopt.js`: the bot inbox and its states, obligations and receipts, references, the event log,
+  urgency, and the marks that say what was already told, so the merge wakes nobody), writes every line as written in
+  time order (thread ids are the openers' times, so each thread keeps its id and every `[re …]` finds its opener), reads
+  it back, and only then rewrites each half to a pointer (with an empty mail block: a save that leaves the block out is
+  given it back), against the version it read. A run again merges what landed meanwhile and passes done pairs over.
+- **Threads with more bots.** Any bot could write in another's folder mail, so an old half can hold threads between two
+  other bots or among three or more. The move splits each pair's halves by thread (`mail/mailSplit.js`): a thread's bots
+  are its writers and whom its lines name; two go to their own pair note, three or more to a group named after the
+  thread's topic, and the note's own pair takes joins and, last, what the object keeps that is no one thread's
+  (`ws.mail.adopt` with `threads`). The dry run counts the groups by how many bots each has.
+
+### Groups of three or more bots, named first (Dev2, 2026-12-16)
+
+Three or more bots write in a named group note, `inbox/mail/groups/<group-name>.md`, named before its first line:
+[note-mail-groups](./note-mail-groups.md).
+
+### Areas take no mail (Dev2, 2026-12-16)
+
+Mail goes only to a position, a bot, a project or a group; an area's old mail is moved out: [note-mail-areas](./note-mail-areas.md).

@@ -41,9 +41,8 @@ function liveNoteAt(sql, path) {
   return row ? { noteId: row.note_id ?? null, key: row.storage_key ?? null } : null;
 }
 
-/** The Markdown held at `key`, as the answer carries it, or `null`. */
-function markdownAt(objects, key) {
-  const stored = objects.get(key);
+/** The Markdown from the object store, as the answer carries it, or `null`. */
+function markdownOf(stored) {
   if (stored === null) return null;
   return { etag: stored.etag, size: stored.size, text: new TextDecoder().decode(stored.body ?? new Uint8Array(0)) };
 }
@@ -86,19 +85,20 @@ export async function serveCollabRead(store, fields) {
     const live = liveNoteAt(sql, path);
     if (live === null || live.key !== key || live.noteId !== noteId) return { served: false, reason: "row_moved" };
   }
-  const markdown = markdownAt(objects, key);
+  const stored = objects.get(key);
+  const markdown = markdownOf(stored);
   if (markdown === null) return { served: false, reason: "not_held" };
   // What the gateway would not have asked the engine for: answered as the Markdown it is.
   if (isEncryptedNote(markdown.text) || !eligible(path, markdown.text)) {
     return timed({ served: true, markdown, collaboration: null, noteId, writes: [], deletes: [] });
   }
 
-  const engine = engineStore(objects, { path, key, noteId });
+  const engine = engineStore(objects, { path, key, noteId, markdown: { ...markdown, body: stored.body ?? new Uint8Array(0) } });
   const handedBack = () => ({ writes: engine.writes, deletes: engine.deletes });
   try {
     const document = fields.start === true ? await readDocument(engine.store, path) : await readDocumentIfStarted(engine.store, path);
     // A read that finished a pending save wrote the Markdown: the answer carries what is there now.
-    const current = engine.writes.some((write) => write.key === key) ? markdownAt(objects, key) : markdown;
+    const current = engine.writes.some((write) => write.key === key) ? markdownOf(objects.get(key)) : markdown;
     if (current === null) return timed({ served: false, reason: "not_held", ...handedBack() });
     // `whole: true` (the editor's live read, `live/collaborationRoute.js`) carries the document as the engine answers
     // it, its snapshot included, which the editor merges from; any other read only its identity, version and text.

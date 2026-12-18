@@ -86,6 +86,8 @@ export function underHiddenRoot(path: string): boolean {
  * stub.
  */
 export interface FileStore extends ScaffoldStore {
+  /** A single level, including implied folder prefixes, on indexed stores. */
+  listLevel?: ScaffoldStore["list"];
   delete(
     key: string,
     options?: { onlyIf?: { etagMatches?: string } },

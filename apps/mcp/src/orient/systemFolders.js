@@ -44,7 +44,7 @@ const JOB_LINE = Object.freeze({
     " metrics: [<metric name> · target <what good looks like>] with no commas inside, naming a metric note's metric: exactly;" +
     " a second number is a sub-area of its own. A bot is configured in its own folder in the bots folder beside this one, bots/<owner>/<bot>/about.md (whose it is, how it is reached, where it works and its cap there), never a login; a person's card is in people/.",
   bots:
-    "one folder per person who has bots, and in it one per bot, bots/<owner>/<bot>/: its card about.md (whose it is, how it is reached, where it works and its cap there, never a login) and its mail in mail/, so mail to a bot is bots/<owner>/<bot>/mail/<your name>.md. Every folder directly in bots/ is a person's; a new one named after a bot is refused. A path written as bots/... lands here.",
+    "one folder per person who has bots, and in it one per bot, bots/<owner>/<bot>/: its card about.md (whose it is, how it is reached, where it works and its cap there, never a login) and its mail in mail/, so mail to a bot is bots/<owner>/<bot>/mail/<your name>.md; where a published org chart seats the bot in a position, mail the position instead (to role:<pos-N>, path inbox/mail/direct). Every folder directly in bots/ is a person's; a new one named after a bot is refused. A path written as bots/... lands here.",
   resources: "reference material worth finding again: how things work, decisions and why, notes on things read.",
   clients: "one folder per client: who they are, what they need, what was promised.",
   teams: "one folder per team or function: what it owns and how it runs.",

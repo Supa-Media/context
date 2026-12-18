@@ -1,10 +1,10 @@
 /** Types for `botRunner.cjs`; see that file for the reasons. */
 
 export type RunsOn = "self-hosted" | "cloudflare";
-export type Harness = "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
+export type Harness = "antigravity" | "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
 export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
 export type Plan = "pro" | "max-5x" | "max-20x";
-export type Provider = "anthropic" | "deepseek";
+export type Provider = "openai" | "anthropic" | "deepseek";
 export interface RunModel {
   id: string;
   label: string;
@@ -21,6 +21,8 @@ export interface RunSettings {
   dailyLimit: number;
   /** Minutes a Cloudflare bot's mail waits before a run, 1 to 30. */
   batchMinutes: number;
+  /** Maximum concurrent helpers per run, 1 to 6. */
+  helperLimit: number;
 }
 
 export declare const RUNS_ON: readonly RunsOn[];
@@ -28,12 +30,18 @@ export declare const HARNESSES: readonly Harness[];
 export declare const CLOUD_HARNESSES: readonly Harness[];
 export declare const BILLINGS: readonly Billing[];
 export declare const CLAUDE_SIGN_IN: Billing;
+export declare const CHATGPT_SIGN_IN: Billing;
+export declare const ANTIGRAVITY_SIGN_IN: Billing;
 export declare const PLANS: readonly Plan[];
 export declare const MODELS: readonly RunModel[];
 export declare const DEFAULT_MODEL: Readonly<Record<Provider, string>>;
 export declare const DEFAULT_DAILY_LIMIT: number;
 export declare const MAX_DAILY_LIMIT: number;
 export declare const RAISE_STEP: number;
+export declare const MIN_HELPER_LIMIT: number;
+export declare const MAX_HELPER_LIMIT: number;
+export declare const DEFAULT_HELPER_LIMIT: number;
+export declare function helperLimitOf(value: unknown): number | null;
 export declare const MIN_BATCH_MINUTES: number;
 export declare const MAX_BATCH_MINUTES: number;
 export declare const DEFAULT_BATCH_MINUTES: number;
@@ -45,6 +53,9 @@ export declare function providerOf(billing: Billing): Provider;
 export declare function dollars(value: unknown): number | null;
 export declare function batchMinutesOf(value: unknown): number | null;
 export declare function runSettings(props: Record<string, unknown> | null | undefined): RunSettings;
+export declare const DEFAULT_FALLBACK_MODEL: string;
+/** The Codex settings a Cloudflare run falls back to when its own harness can't run, or null. */
+export declare function fallbackOf(props: Record<string, unknown> | null | undefined): RunSettings | null;
 export declare function runsOnCloudflare(props: Record<string, unknown> | null | undefined): boolean;
 export declare function costOf(model: string, tokensIn: number, tokensOut: number): number;
 export declare function tokenWords(count: number): string;

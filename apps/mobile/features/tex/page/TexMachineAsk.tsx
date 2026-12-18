@@ -33,7 +33,7 @@ export function MachineAskCard({ ask, page }: { ask: MachineAsk; page: TexPageSt
     <View style={styles.card} testID={`tex-ask-${ask.job}`}>
       {wide ? <Figure mood="stuck" size={56} /> : null}
       <View style={styles.text}>
-        <T size={11} weight="600" tone="warn" upper>
+        <T size={11} weight="600" tone="warn">
           Needs you
         </T>
         <T size={18} serif line={1.3}>

@@ -11,7 +11,9 @@
 import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewForNote, previewForShortLink, previewForShare, renderPreviewHtml, SHORT_CARD_PREFIX } from "./preview";
 import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
-import { isPlatformHost } from "./site";
+import { isPlatformHost, SITE_MISSING_HTML } from "./site";
+import { isPublishedCleanSite } from "./cleanUrls";
+import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
 import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "./siteCards";
 import { noteCardResponse, signedNotePreviewResponse } from "./noteLinkCards";
@@ -85,7 +87,12 @@ async function platformResponse(request: Request, url: URL, env: Env, ctx: Execu
     const card = messagesCardResponse(request, url); // the Messages extension's pages
     if (card !== null) return card;
     if (isSitePageRequest(url)) return await sitePageResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
-    const decision = route(url, request.headers.get("User-Agent"), request.headers.get("Accept"));
+    const decision = route(
+      url,
+      request.headers.get("User-Agent"),
+      request.headers.get("Accept"),
+      { cleanUrls: isCleanUrlsEnvOn(env as unknown as Record<string, unknown>) },
+    );
     const appDocument = decision.kind === "preview" || decision.kind === "home-page-preview" || (decision.kind === "proxy" && decision.upstream === "expo");
     // A retired homepage address (`/pricing`) moves for a person and a crawler alike.
     const retired = appDocument ? retiredHomePageRedirect(request, url) : null;
@@ -276,6 +283,30 @@ async function respond(
       case "ingest": return ingestResponse(request, decision.target);
       case "page-viewer":
         return await pageViewerResponse(request, new URL(request.url), env);
+
+      case "clean-site": {
+        const published = await isPublishedCleanSite(
+          decision.handle,
+          decision.routePath,
+          readOrigin(env.CONVEX_ORIGIN),
+        );
+        if (!published) {
+          return new Response(SITE_MISSING_HTML, {
+            status: 404,
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Robots-Tag": "noindex",
+            },
+          });
+        }
+        return await respond(
+          { kind: "proxy", upstream: "expo", path: decision.path },
+          request,
+          env,
+          ctx,
+        );
+      }
 
       case "proxy": {
         if (decision.upstream === "expo" && env.ASSETS) {

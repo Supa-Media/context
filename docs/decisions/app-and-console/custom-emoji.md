@@ -236,3 +236,17 @@ drawing nobody can draw. `apps/mcp/test/contextIcons.test.mjs`,
 `apps/convex/__tests__/folderIcons.test.ts`,
 `apps/convex/__tests__/nodes/folderJobSettings.test.ts` and
 `apps/mobile/__tests__/contextIconPicker.test.ts` fail if either goes.
+
+## Every top-level folder gets an icon from its name (Dev2, 2026-12-16)
+
+"I hate that we have root folders without an icon, it should be super easy to generate them." This narrows the
+2026-10-14 rule that nothing is given an icon on its own, for top-level folders only. A top-level folder that draws
+nothing (no chosen icon, no built-in job's icon, no default) is given the picker's own suggestion from its name, in
+Context's icon set, the first time an editor's console lists it, and it is stored as a chosen icon would be
+(`features/console/files/rootIcons.ts`, `fileBrowser/useRootIcons.ts`). Nothing names a folder or a workspace: the
+name alone decides, and "Set icon…" changes it like any other. A name that says nothing stays plain. Nested folders
+are unchanged.
+
+What a simplification would cost: drawing the suggestion instead of storing it would ask the model on every visit and
+could draw different icons for different people. `apps/mobile/__tests__/rootIcons.test.ts` fails if a chosen icon is
+overwritten, a nested or hidden folder is filled, or a folder is asked twice in a session.

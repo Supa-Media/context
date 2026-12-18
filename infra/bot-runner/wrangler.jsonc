@@ -33,6 +33,10 @@
     { "tag": "v2", "new_sqlite_classes": ["BotRunnerKept"] }
   ],
   "services": [{ "binding": "GATEWAY", "service": "context-mcp", "entrypoint": "BotRunnerGate" }],
+  // SUPA-242 piece 4: a run's first and last inbox read wait out a deploy's restart. "0" turns it off.
+  "vars": { "RESTART_RETRY": "1" },
+  // SUPA-207: the daily sweep (src/sweep.js), 8:17 AM ET. It does nothing unless CONTEXT_CLAUDE_PUSH_WAKE is on.
+  "triggers": { "crons": ["17 13 * * *"] },
   "observability": { "enabled": true },
   "env": {
     "staging": {
@@ -54,7 +58,9 @@
       "durable_objects": {
         "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]
       },
-      "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }]
+      "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
+      "triggers": { "crons": ["17 13 * * *"] },
+      "vars": { "RESTART_RETRY": "1" }
     }
   }
 }

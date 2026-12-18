@@ -30,7 +30,9 @@
  *    a member too, since writes are audited as them.
  *  - Each workspace in reach carries the LOWEST role among the chat's people there, so one member who can only read
  *    makes the whole chat read-only in that workspace. Tier is `team` with no granted names: the grant never holds
- *    `context:private`.
+ *    `context:private`. Under rule A (`CONTEXT_GROUP_RULE_A`, `docs/decisions/texting-assistant/group-rule-a.md`) a row
+ *    also carries every person in the chat as they stand there (`people`), and the gateway reads it per note for all
+ *    of them, at `private` only when every one is an owner; the asker's own role decides writes.
  */
 
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -38,6 +40,11 @@ import type { QueryCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { pendingPhoneInvitation } from "./textGroupInvited";
+import { isIsolatedPreview } from "./previewDeployment";
+import { grantedNamesFor } from "./grantedNames";
+import { guestViewOf } from "./grants/outsider";
+import { accessRowsOf } from "./nodes/accessRows";
+import { editNameFor, viewNameFor, type AccessRow } from "./nodes/rowAccess";
 import { getMembership, type WorkspaceRole } from "./workspaceAuth";
 
 /** Most workspaces read per person when intersecting; nobody is in this many. */
@@ -45,10 +52,46 @@ const MEMBERSHIP_SCAN = 200;
 
 const RANK: Record<WorkspaceRole, number> = { member: 0, editor: 1, owner: 2 };
 
+/**
+ * One person of a chat in one workspace it reaches, under rule A (`CONTEXT_GROUP_RULE_A`, Sayo's rule, signed by Seyi
+ * 2026-12-11; `docs/decisions/texting-assistant/group-rule-a.md`): their own role, their own tier (`private` only for an
+ * owner of that workspace, `team` otherwise) and the names they reach rules through. The gateway opens a note to the
+ * chat only when it opens for every one of these, and writes only when the asker's own role can edit. Re-read on every
+ * call (`liveReach`), never cached.
+ */
+export interface RoomPerson {
+  userId: Id<"users">;
+  role: WorkspaceRole;
+  tier: "private" | "team";
+  grantedNames: string[];
+}
+
+/** One person of a chat as Tex's RIGHT NOW line names them (`roomRoles`): a display name, never an address, and a role. */
+export interface RoomRole {
+  person: string;
+  role: WorkspaceRole;
+}
+
+/**
+ * Who the room is under rule A: everyone in the chat with an account and every guest's number, as the chat's row last
+ * worked them out (`textGroups.reachPeople` / `reachGuests`). An ask's own grant reads the asker's reach, so without
+ * this its room would be the asker alone, and a note only they could open would open to the whole chat.
+ */
+export interface ChatRoom {
+  people: readonly Id<"users">[];
+  guests: readonly string[];
+}
+
 /** One workspace a chat reaches, and the role the whole chat holds there. */
 export interface ReachRow {
   workspace: Doc<"workspaces">;
   role: WorkspaceRole;
+  /** Under rule A only: every person in the chat (sponsor included), as they stand in this workspace now. */
+  people?: RoomPerson[];
+  /** Under rule A only, a shared workspace: each person's display name and role there, for Tex's RIGHT NOW line. */
+  roomRoles?: RoomRole[];
+  /** Under rule A only, a shared workspace: the grant's own person's role there (the asker, on an ask). */
+  askerRole?: WorkspaceRole;
   /** The asker's own personal workspace, on their own ask (`askerOwnPersonal`): none of its notes opens, never written. */
   askerOwn?: true;
 }
@@ -60,6 +103,124 @@ function lowest(a: WorkspaceRole, b: WorkspaceRole): WorkspaceRole {
 
 function bySlug(a: ReachRow, b: ReachRow): number {
   return a.workspace.slug < b.workspace.slug ? -1 : a.workspace.slug > b.workspace.slug ? 1 : 0;
+}
+
+/**
+ * Whether `CONTEXT_GROUP_RULE_A` covers the workspace named `slug`: `on` is every workspace, `off` none, otherwise a
+ * comma-separated list of handles (`@slug` or `slug`), the same shape as `CONTEXT_BATCH_READS`. Unset, it is off in
+ * production and on only where nobody outside the team texts: staging and isolated previews (as `TEX_NAME_FIRST_SETUP`,
+ * `lib/textSetup/nameFirst.ts`). So no deploy can turn it on in production; a person sets it there by hand.
+ */
+export function groupRuleACovers(
+  slug: string,
+  value: string | undefined = process.env.CONTEXT_GROUP_RULE_A,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const setting = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (setting === "") return env.APP_ENV === "staging" || isIsolatedPreview(env);
+  if (setting === "off") return false;
+  if (setting === "on") return true;
+  const wanted = slug.toLowerCase();
+  return setting.split(",").some((entry) => {
+    const name = entry.trim();
+    return (name.startsWith("@") ? name.slice(1) : name) === wanted;
+  });
+}
+
+/** Longest display name a room row carries: a name, never a paragraph. */
+const MAX_ROOM_NAME = 80;
+
+/** A person's display name for `roomRoles`: their account name, else their handle; never anything with an `@`. */
+async function displayNameOf(ctx: QueryCtx, userId: Id<"users">): Promise<string> {
+  const name = (await ctx.db.get(userId))?.name;
+  const plain = typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, MAX_ROOM_NAME) : "";
+  if (plain !== "" && !plain.includes("@")) return plain;
+  const memberships = await ctx.db
+    .query("workspaceMembers")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(MEMBERSHIP_SCAN);
+  for (const membership of memberships) {
+    if (membership.role !== "owner") continue;
+    const workspace = await ctx.db.get(membership.workspaceId);
+    if (workspace?.kind === "personal") return workspace.slug;
+  }
+  return "someone";
+}
+
+/** Whether `path` is a sealed folder or under one (`sealedCovers`): its tokens open to their holders alone, owners too. */
+function underSealed(path: string, sealed: readonly string[]): boolean {
+  return sealed.some((folder) => path === folder || path.startsWith(`${folder}/`));
+}
+
+/**
+ * The names an owner is judged by in a room: their own, plus the row tokens the room's `team`-tier people hold outside
+ * any sealed folder. An owner already opens every such note at `private` (`canSee`), so holding its token gives them
+ * nothing; it lets the gateway's one-set reading (`apps/mcp/src/session.js` `roomReading`, which holds every row token
+ * to every person, because a sealed note opens to tokens alone) open a note shared by name with everyone else. A sealed
+ * folder's tokens are never added: there an owner opens only what they hold.
+ */
+export function ownerRoomNames(own: readonly string[], rows: readonly AccessRow[], others: readonly (readonly string[])[]): string[] {
+  const sealed = rows.filter((row) => row.sealed === true).map((row) => row.path);
+  const open = new Set<string>();
+  for (const row of rows) {
+    if (underSealed(row.path, sealed)) continue;
+    open.add(viewNameFor(row.noteId).slice(1));
+    open.add(editNameFor(row.noteId).slice(1));
+  }
+  const names = new Set(own);
+  for (const held of others) for (const name of held) if (open.has(name)) names.add(name);
+  return [...names];
+}
+
+/** `people` with each owner's names widened by `ownerRoomNames`; unchanged when everyone is an owner or nobody is. */
+async function withOwnerNames(ctx: QueryCtx, workspaceId: Id<"workspaces">, people: RoomPerson[]): Promise<RoomPerson[]> {
+  const others = people.filter((person) => person.tier === "team").map((person) => person.grantedNames);
+  if (others.length === 0 || others.length === people.length) return people;
+  const rows = await accessRowsOf(ctx, workspaceId);
+  return people.map((person) => (person.tier === "private" ? { ...person, grantedNames: ownerRoomNames(person.grantedNames, rows, others) } : person));
+}
+
+/** Each of `who` as they stand in shared `workspace` now (rule A), or null when any of them is not a live member. */
+async function roomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, who: readonly Id<"users">[]): Promise<RoomPerson[] | null> {
+  const people: RoomPerson[] = [];
+  for (const userId of who) {
+    const membership = await getMembership(ctx, workspace._id, userId);
+    if (membership === null) return null;
+    const role = membership.role as WorkspaceRole;
+    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: await grantedNamesFor(ctx, workspace._id, userId) });
+  }
+  return await withOwnerNames(ctx, workspace._id, people);
+}
+
+/**
+ * The asker's own personal workspace as a room reads it (rule A, `group-rule-a.md`, "Personal workspaces"): the asker,
+ * its owner, and everyone else in the chat as an outsider holding only what a row names them on (`guestViewOf`). The
+ * gateway opens a note there only when it is shared by name with every one of them, never a `team` note (it adds the
+ * guest marker) and never at `private`, and never writes there. Null when nobody else in the room has an account.
+ */
+async function personalRoomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, asker: Id<"users">, room: readonly Id<"users">[]): Promise<RoomPerson[] | null> {
+  const others = room.filter((userId) => userId !== asker);
+  if (others.length === 0) return null;
+  const people: RoomPerson[] = [{ userId: asker, role: "owner", tier: "private", grantedNames: await grantedNamesFor(ctx, workspace._id, asker) }];
+  for (const userId of others) {
+    const view = await guestViewOf(ctx, userId, workspace._id);
+    people.push({ userId, role: "member", tier: "team", grantedNames: (view?.names ?? []).map((name) => (name.startsWith("@") ? name.slice(1) : name)) });
+  }
+  return await withOwnerNames(ctx, workspace._id, people);
+}
+
+/** `roomRoles` and `askerRole` for a shared row's people (display names only). */
+async function rolesOf(ctx: QueryCtx, people: readonly RoomPerson[], asker: Id<"users"> | null): Promise<Pick<ReachRow, "roomRoles" | "askerRole">> {
+  const roomRoles: RoomRole[] = [];
+  for (const person of people) roomRoles.push({ person: await displayNameOf(ctx, person.userId), role: person.role });
+  const own = asker === null ? undefined : people.find((person) => person.userId === asker)?.role;
+  return { roomRoles, ...(own !== undefined ? { askerRole: own } : {}) };
+}
+
+/** The room rule A judges by: `room` when given, with the grant's own readers added; else the readers alone. */
+function roomPeopleOf(who: readonly Id<"users">[], room: ChatRoom | undefined): { people: Id<"users">[]; guests: readonly string[] } {
+  if (room === undefined) return { people: [...who], guests: [] };
+  return { people: [...new Set([...room.people, ...who])], guests: room.guests };
 }
 
 /** Whether `workspace` may be in any chat's reach at all: shared, and not the pin. */
@@ -202,19 +363,27 @@ export async function liveReach(
   guests: readonly string[] = [],
   now: number = Date.now(),
   askerOwn = false,
+  /** Rule A: the whole chat (`ChatRoom`), for a grant whose readers are not all of it (an ask's own grant). */
+  room?: ChatRoom,
 ): Promise<ReachRow[]> {
   if (reach === undefined || reach.length === 0 || people === undefined || people.length === 0) return [];
   const who = [...new Set(sponsor === null ? people : [...people, sponsor])];
   for (const userId of who) if (await phoneSignInPaused(ctx, userId)) return [];
   const pin = await pinnedContextWorkspace(ctx);
   const rows: ReachRow[] = [];
+  // Rule A judges a note by everyone in the chat, not only by whoever this grant reads for. A guest with no account has
+  // no standing to check a note against, so a chat with one keeps today's rule.
+  const chat = roomPeopleOf(who, room);
+  const ruleA = guests.length === 0 && chat.guests.length === 0;
   for (const id of new Set(reach)) {
     const workspace = await ctx.db.get(id);
     if (workspace !== null && workspace.kind === "personal") {
       // Only an asker's own grant, one person reading, no guest, and they still own it.
       if (!askerOwn || who.length !== 1 || guests.length > 0) continue;
       const membership = await getMembership(ctx, id, who[0]);
-      if (membership?.role === "owner") rows.push({ workspace, role: "member", askerOwn: true });
+      if (membership?.role !== "owner") continue;
+      const people = ruleA && groupRuleACovers(workspace.slug) ? await personalRoomOf(ctx, workspace, who[0], chat.people) : null;
+      rows.push({ workspace, role: "member", askerOwn: true, ...(people !== null ? { people } : {}) });
       continue;
     }
     if (!mayBeInReach(workspace, pin)) continue;
@@ -227,7 +396,17 @@ export async function liveReach(
       }
       role = role === null ? (membership.role as WorkspaceRole) : lowest(role, membership.role as WorkspaceRole);
     }
-    if (role !== null) rows.push({ workspace, role });
+    if (role === null) continue;
+    // Rule A (off by default): carry each person's own standing so the gateway checks the note for every one of them.
+    // Someone in the chat who is not a member here leaves the row on today's rule (team tier, no names).
+    if (ruleA && groupRuleACovers(workspace.slug)) {
+      const people = await roomOf(ctx, workspace, chat.people);
+      if (people !== null) {
+        rows.push({ workspace, role, people, ...(await rolesOf(ctx, people, sponsor)) });
+        continue;
+      }
+    }
+    rows.push({ workspace, role });
   }
   return (await invitedByNumber(ctx, rows, guests, now)).sort(bySlug);
 }

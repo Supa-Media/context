@@ -26,10 +26,10 @@ export interface KindFacts {
   readonly whose: string | null;
 }
 
-/** "Grok bot" reads "Grok"; "Antigravity thread" reads "Antigravity"; a type of the card's own stays as written. */
+/** "Grok bot" reads "Grok"; "Antigravity thread" reads "Antigravity"; a type of the card's own starts upper case ("Claude"). */
 function appName(bot: string | null | undefined): string {
   const app = appOf(bot);
-  if (app === null) return typeof bot === "string" && bot.trim() !== "" ? bot.trim() : "Bot";
+  if (app === null) return typeof bot === "string" && bot.trim() !== "" ? bot.trim().charAt(0).toUpperCase() + bot.trim().slice(1) : "Bot";
   return app.label.replace(/ (bot|thread)$/i, "");
 }
 

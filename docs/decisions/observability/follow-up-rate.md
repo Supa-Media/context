@@ -115,6 +115,9 @@ read off production screenshots).
   start from main (a harness that needs a deploy key branch code never meets, context#448), may say
   `Ran for real: main only, <why>` with a reason of 20 characters or more. A change to anything the product ships
   still needs a run before the merge.
+- **The bot runner (Dev2, 2026-12-17):** `infra/bot-runner/` joins that list. Its containers run only in production,
+  and no preview or staging deploy starts one, so there is no run to link before the merge. Its tests (fake CLIs on a
+  real shell and helper pool) are the check, and the line still gives the reason.
 - **Editing the line re-runs the guards** (`scripts/pr-description.mjs`).
 - **Reach:** from Dec 1 to Dec 5, 111 of 288 merged Context pull requests and 71 of 308 Tex ones were follow-ups; each
   would have needed the line. Whether it turns the rate is measured by the share of follow-ups that follow a

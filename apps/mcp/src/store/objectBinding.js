@@ -131,7 +131,7 @@ function keepable(answer, workspaceId, encryption) {
 export async function openedFromObject(session, env, controlPlane, { now = Date.now, client = null } = {}) {
   const why = ineligible(session, env, controlPlane);
   if (why !== null) return fail(why);
-  const object = client ?? workspaceClient(env, session.workspaceId);
+  const object = client ?? workspaceClient(env, session.workspaceId, session.workspaceSlug);
   if (object === null) return fail("no_object");
   let held;
   let behind;

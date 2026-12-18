@@ -3,6 +3,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { PressRow, WindowDots } from "../design/components/Button";
 import { Dot } from "../design/components/Dot";
 import { Pill } from "../design/components/Pill";
+import { PageTitle } from "../design/components/PageTitle";
 import { Text } from "../design/components/Text";
 import { layout, pointerType as t, radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
@@ -224,9 +225,10 @@ export function PaneHead({
     <View style={styles.paneHead}>
       {leading}
       <View style={styles.paneHeadText}>
-        <Text variant="paneTitle" role="heading" aria-level={2}>
+        {/* The one page title every page wears (Libron, UI guide 1 and 4): Search, Map and Connections too. */}
+        <PageTitle compact={narrow} level={2}>
           {title}
-        </Text>
+        </PageTitle>
         {description !== undefined && !narrow ? (
           <Text variant="paneSub" style={styles.paneHeadSub}>
             {description}

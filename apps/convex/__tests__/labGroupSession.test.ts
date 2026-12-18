@@ -154,3 +154,34 @@ describe("a Lab test chat in a developer's own group chat", () => {
     expect(after[0]!.hashedAccessToken).toBe(labToken);
   });
 });
+
+// The Lab word on `/gateway/session` (`lib/stagingChat.ts` `labChatHomeFor`, Dev 2026-12-14): staging's Tex door admits a
+// Lab group grant only with it. Sabotage (2026-12-14): `labChatHomeFor` not checking `texGroup.lab` fails "a real turn's
+// grant carries no Lab word"; not checking the developer list fails "…nor does anyone's while no developer is named".
+describe("the Lab word on a resolved session", () => {
+  type Word = { texLabChat?: { workspaceId: string; chatHome: string } };
+  const wordOf = async (t: T, accessToken: string) =>
+    ((await (await gatewayPost(t, "/gateway/session", { accessToken })).json()) as { session: Word | null }).session?.texLabChat;
+
+  test("a named developer's Lab grant carries the chat's home", async () => {
+    const w = await world();
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${w.nora.userId} ${w.nora.own}`);
+    const { body } = await lab(w.t, NORA_AI, w.chat.groupKey);
+    const word = await wordOf(w.t, body!.accessToken as string);
+    expect(word).toMatchObject({ workspaceId: w.pinned, chatHome: expect.stringMatching(/^tex\/groups\//) });
+  });
+
+  test("a real turn's grant carries no Lab word, nor does anyone's while no developer is named or the list is long", async () => {
+    const w = await world();
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${w.nora.userId} ${w.nora.own}`);
+    expect(await wordOf(w.t, w.realToken)).toBeUndefined();
+    const { body } = await lab(w.t, NORA_AI, w.chat.groupKey);
+    const labToken = body!.accessToken as string;
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", "");
+    expect(await wordOf(w.t, labToken)).toBeUndefined();
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${w.juno.userId} ${w.juno.own}`);
+    expect(await wordOf(w.t, labToken)).toBeUndefined();
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${w.nora.userId} ${w.nora.own}, ${w.juno.userId} ${w.juno.own}, ${w.wren.userId} ${w.wren.own}`);
+    expect(await wordOf(w.t, labToken)).toBeUndefined();
+  });
+});

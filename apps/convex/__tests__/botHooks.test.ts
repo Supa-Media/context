@@ -159,9 +159,10 @@ describe("a bot's webhook", () => {
     expect(sent.instructions).toContain(RELAY_PROMPT);
     // A routine is work, not mail, and the call says where its answer goes (the Capabilities bot, 2026-11-27: a routine
     // wake read as mail with nothing to answer was dropped).
-    expect(sent.answer_in).toBe("areas/finance/mail/finance.md");
+    // Areas take no mail (2026-12-16): a routine is answered in its own note.
+    expect(sent.answer_in).toBe("areas/finance/routines/weekly/close.md");
     expect(sent.instructions).toContain("this is a routine, not mail");
-    expect(sent.instructions).toContain('path: "areas/finance/mail/finance.md"');
+    expect(sent.instructions).toContain('path: "areas/finance/routines/weekly/close.md"');
     // A routine type naming a mail note, mail naming a routine note, or a path that climbs out: nobody is called.
     for (const odd of [
       { note: "areas/finance/mail/kim.md" },

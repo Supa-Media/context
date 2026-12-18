@@ -41,7 +41,7 @@ export function attachTreeListing(ctx: ActionCtx, workspaceId: Id<"workspaces">,
   let facts: Promise<FactRows | null> | null = null;
   const objectRows = () => (facts ??= objectFactRows(ctx, workspaceId));
   const tree = () => {
-    served ??= servedStoreOrNotServed(ctx, workspaceId);
+    served ??= servedStoreOrNotServed(ctx, workspaceId, "member", "tree:names");
     return served;
   };
   const listing: TreeNames = {

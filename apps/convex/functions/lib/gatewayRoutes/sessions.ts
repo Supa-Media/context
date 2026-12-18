@@ -33,7 +33,7 @@ export async function gatewaySessionHandler(
   const accessToken = stringField(body, "accessToken");
   if (accessToken === null) return json({ session: null });
 
-  const { session, touchDue, flags, remember, stagingChat } = await ctx.runQuery(
+  const { session, touchDue, flags, remember, stagingChat, labChat } = await ctx.runQuery(
     internal.functions.controlPlane.resolveGatewaySession,
     { hashedAccessToken: await hashToken(accessToken) },
   );
@@ -112,6 +112,9 @@ export async function gatewaySessionHandler(
       flags,
       ...(texLivePersona ? { texLivePersona: true } : {}),
       ...(texStagingChat !== null ? { texStagingChat } : {}),
+      // A named staging developer's Lab group grant: its chat's home (`lib/stagingChat.ts` `labChatHomeFor`, Dev,
+      // 2026-12-14). Read by `TexMcpStaging` alone (`apps/mcp/src/http/stagingGroup.js`).
+      ...(labChat !== null ? { texLabChat: labChat } : {}),
     },
   });
 }

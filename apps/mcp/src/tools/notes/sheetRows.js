@@ -18,6 +18,7 @@ import { canSee } from "../../privacy/engine.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { changeRows, isSheetPath, parseSheet, serializeSheet } from "../../sheets/csv.js";
 import { toolWriteNote } from "./write.js";
+import { withLifecycleColumns } from "../../projects/lifecycleEvidence.js";
 
 const MAX_APPEND = 500;
 
@@ -58,7 +59,8 @@ export async function toolWriteSheetRows(store, scope, rules, overrides, args, o
       const lines = sheet.errors.slice(0, 3).map((e) => `line ${e.line}: ${e.message}`).join("; ");
       return toolError(`fix the sheet with write save, then change rows again: it does not read back whole (${lines}).`);
     }
-    const changed = changeRows(sheet, args.rows);
+    // A lifecycle sheet missing by, at or link gets them before its rows change, so a set of link can land.
+    const changed = changeRows(withLifecycleColumns(path, sheet), args.rows);
     if (!changed.ok) return toolError(`nothing was written: ${changed.errors.slice(0, 8).join("; ")}. Call it again with values that fit each column.`);
     const expected = attempt === 0 && typeof args.expected_etag === "string" ? args.expected_etag : current.etag;
     const saved = await toolWriteNote(store, scope, rules, overrides, {

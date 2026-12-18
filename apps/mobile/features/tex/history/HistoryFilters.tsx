@@ -39,13 +39,10 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
     <>
       <View style={styles.filters}>
         <TexSelect options={DAY_OPTIONS} selected={day} onPick={(k) => setDay(k as DayChoice)} label="Which day" look="pick" testID="tex-history-day-choice" />
-        {slide ? (
-          <SideScroll style={styles.slide} contentContainerStyle={styles.kinds}>
-            {kinds}
-          </SideScroll>
-        ) : (
-          kinds
-        )}
+        {/* The kinds slide sideways on the shared SideScroll, with its edge fade, when the row is wider than the screen (UI guide, call 4 A). */}
+        <SideScroll style={styles.slide} contentContainerStyle={styles.kinds} room={0} testID="tex-history-kinds">
+          {kinds}
+        </SideScroll>
       </View>
       {day === "pick" ? (
         <TextInput
@@ -63,7 +60,8 @@ export function HistoryFilters({ history, slide = false }: { history: HistoryRea
 
 const makeStyles = () =>
   StyleSheet.create({
-    filters: { flexDirection: "row", flexWrap: "nowrap", gap: 6, alignItems: "center", zIndex: 2 },
+    // One line: the day menu stays put and the kinds slide beside it.
+    filters: { flexDirection: "row", gap: 6, alignItems: "center", zIndex: 2 },
     toggle: { paddingVertical: 10, paddingHorizontal: 6 },
     slide: { flex: 1, minWidth: 0 },
     kinds: { flexDirection: "row", gap: 6, alignItems: "center" },

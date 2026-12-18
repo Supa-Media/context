@@ -4,8 +4,9 @@ The staging app is served at `https://staging.context.lc`, with MCP at
 `https://mcp-staging.context.lc/mcp` and an EAS Update channel named `staging`.
 It has a separate Convex deployment in the existing Context project.
 
-Every merge to `main` runs `Deploy Staging`; it can also be run manually
-against a selected branch. That run does not gate production.
+`Deploy Staging` is kept but manual-only (`workflow_dispatch`): merges to
+`main` skip it (Seyi, Dec 17 2026). Run it by hand against a selected branch
+when staging is needed. It does not gate production.
 `Promote to Production` (`promote-production.yml`) starts `Deploy to
 Production` when CI on `main` succeeds, for the newest commit whose CI
 succeeded (decided by the owner, 2026-11-17). A red CI run does not deploy.

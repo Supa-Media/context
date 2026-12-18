@@ -3,7 +3,9 @@ import type { useConsoleNav } from "../../ConsoleNavContext";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
 import { atName } from "../../format";
 import type { FileBrowser } from "../../files/browser";
-import { ConflictResolver } from "../../files/ConflictResolver";
+import { ConflictResolver } from "../../files/ConflictResolverEntry";
+import { OrganizationBrowserPage } from "../../files/OrganizationBrowserPage";
+import { organizationFolderContext } from "../../files/organizationFolderContext";
 import { FolderView } from "../../files/FolderView";
 import { NoteEditor } from "../../files/NoteEditor";
 import { noteRefOf, useMentionables, useTexInNote } from "../../files/comments/tex/useTexInNote";
@@ -43,10 +45,11 @@ import { useRecordOpen, useRecordRecent } from "../../home/useHomePlaces";
 import { usePeekEditing } from "./usePeekEditing";
 import { useMapRoute } from "../../map/live/MapRouteContext";
 import { useAnnounceOpenNote } from "../../map/live/announce";
-import { MapPage } from "../../map/live/ui/MapPage";
+import { MapPage } from "../../map/live/ui/MapPageEntry";
 import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { useMailSlot } from "../../mailPage/MailSlot";
+import { useOrgSlot } from "../../orgPage/OrgSlot";
 import { useVaultPage } from "../../vault/VaultPage";
 import { PhoneInbox } from "../../home/PhoneInbox";
 import { useDownloadRows, useSteadyDownloadRow } from "../../files/Downloads";
@@ -266,6 +269,7 @@ export function BrowseDocument({
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
   const mailSlot = useMailSlot(compact, files.select); // `?mail=1`: the Mail page, in this slot
+  const orgSlot = useOrgSlot(compact); // `?org=1`: the Org chart page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();
@@ -401,7 +405,7 @@ export function BrowseDocument({
           onClose={trashRoute.closeTrash}
         />
       </DocumentPage>
-    ) : mailSlot !== null ? mailSlot : mapRoute?.open && current !== null && current !== undefined ? (
+    ) : mailSlot !== null ? mailSlot : orgSlot !== null ? orgSlot : mapRoute?.open && current !== null && current !== undefined ? (
       /*
         The live map (`?map=1`), where a note would be, filling the slot: the
         tree stays beside it. A note in this workspace opens as the tree opens
@@ -501,36 +505,38 @@ export function BrowseDocument({
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (
-      <FolderView
-        entry={selected}
-        listing={files.listings[selected.path]}
-        canSetVisibility={files.canSetVisibility}
-        contextLabel={contextLabel}
-        // `undefined` for every folder but the root — see `atContextRoot` and
-        // `FolderView`'s header.
-        foot={contextFoot}
-        onSelect={files.select}
-        // The row pressed shows it is opening while this page is kept for it (`useShownEntry`).
-        opening={holding ? files.selectedPath : files.opening}
-        menu={folderMenuFor(selected.path)}
-        drag={folderDrag}
-        pendingStateFor={files.pending?.stateFor}
-        page={folderPage}
-        phoneHead={phoneHead(selected.path)}
-        phoneButtons={
-          compact ? (
-            <PhoneFolderButtons
-              onNewFolder={files.canEdit ? () => setFolderDialog({ kind: "newFolder", folder: selected.path }) : undefined}
-              onActions={(at) => void openFolderActions(selected.path, at)}
-            />
-          ) : undefined
-        }
-        phoneRows={phoneRowsFor}
-        iconOf={files.iconOf}
-        nesting={folderNesting}
-        askSelect={selectAsked?.folder === selected.path ? { ...(selectAsked.path === undefined ? {} : { path: selectAsked.path }) } : false}
-        onAskTaken={takeSelect}
-      />
+      <OrganizationBrowserPage context={organizationFolderContext(data, selected)} compact={compact} {...(folderPage === undefined ? {} : { host: folderPage })} onSelect={files.select}>
+        <FolderView
+          entry={selected}
+          listing={files.listings[selected.path]}
+          canSetVisibility={files.canSetVisibility}
+          contextLabel={contextLabel}
+          // `undefined` for every folder but the root — see `atContextRoot` and
+          // `FolderView`'s header.
+          foot={contextFoot}
+          onSelect={files.select}
+          // The row pressed shows it is opening while this page is kept for it (`useShownEntry`).
+          opening={holding ? files.selectedPath : files.opening}
+          menu={folderMenuFor(selected.path)}
+          drag={folderDrag}
+          pendingStateFor={files.pending?.stateFor}
+          page={folderPage}
+          phoneHead={phoneHead(selected.path)}
+          phoneButtons={
+            compact ? (
+              <PhoneFolderButtons
+                onNewFolder={files.canEdit ? () => setFolderDialog({ kind: "newFolder", folder: selected.path }) : undefined}
+                onActions={(at) => void openFolderActions(selected.path, at)}
+              />
+            ) : undefined
+          }
+          phoneRows={phoneRowsFor}
+          iconOf={files.iconOf}
+          nesting={folderNesting}
+          askSelect={selectAsked?.folder === selected.path ? { ...(selectAsked.path === undefined ? {} : { path: selectAsked.path }) } : false}
+          onAskTaken={takeSelect}
+        />
+      </OrganizationBrowserPage>
     ) : files.opening === selected.path && files.editor.path !== selected.path ? (
       /*
         A note the listing names, whose body is still on its way. The editor

@@ -26,19 +26,24 @@ export function flagIds(): string[] {
   return Object.keys(FLAGS);
 }
 
+/** Whether the list turns `flagId` on for everyone in code (`defaultOn: true`). */
+function defaultOn(flagId: string): boolean {
+  return isFlagId(flagId) && FLAGS[flagId]?.defaultOn === true;
+}
+
 /** Whether the list turns `flagId` on for staff in code (`staff: true`). */
 function staffDefault(flagId: string): boolean {
   return isFlagId(flagId) && FLAGS[flagId]?.staff === true;
 }
 
-/** A flag's mode; `off` for a missing row or an id not on the list. */
+/** A flag's mode; `everyone` when `defaultOn: true` and no row exists, else `off` for a missing row or unknown id. */
 export async function flagMode(ctx: Db, flagId: string): Promise<FlagMode> {
   if (!isFlagId(flagId)) return "off";
   const row = await ctx.db
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", flagId))
     .first();
-  return row?.mode ?? "off";
+  return row?.mode ?? (defaultOn(flagId) ? "everyone" : "off");
 }
 
 /** Whether `userId` has `flagId` on. */
@@ -48,7 +53,7 @@ export async function flagOnFor(ctx: Db, userId: Id<"users">, flagId: string): P
     .query("featureFlags")
     .withIndex("by_flag", (q) => q.eq("flagId", flagId))
     .first();
-  const mode = row?.mode ?? "off";
+  const mode = row?.mode ?? (defaultOn(flagId) ? "everyone" : "off");
   if (mode === "everyone") return true;
   if ((row === null || mode === "people") && staffDefault(flagId) && (await userIsStaff(ctx, userId))) return true;
   if (mode !== "people") return false;
@@ -113,6 +118,7 @@ export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> 
   }
   const on = new Set<string>();
   for (const [flagId, mode] of modes) if (mode === "everyone") on.add(flagId);
+  for (const flagId of ids) if (!modes.has(flagId) && defaultOn(flagId)) on.add(flagId);
   const listed: Doc<"featureFlagPeople">[] = await ctx.db
     .query("featureFlagPeople")
     .withIndex("by_user", (q) => q.eq("userId", userId))

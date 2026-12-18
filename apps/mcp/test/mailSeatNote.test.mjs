@@ -20,7 +20,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
+const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "projects", vis: "team" }];
 const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@nora\"\nreach: webhook\n---\n\n# Grok Bot\n";
 
 async function world(bots) {
@@ -28,8 +28,9 @@ async function world(bots) {
   await base.put("bots/grok-bot/about.md", CARD);
   await base.put("areas/about.md", "---\nowner: \"@nora\"\ndelegate: Grok Bot\n---\n\n# Areas\n");
   await base.put("areas/operations/about.md", "---\nowner: \"@nora\"\ndelegate: Muse\n---\n\n# Operations\n");
+  await base.put("projects/ops/about.md", "---\nowner: \"@nora\"\n---\n\n# Ops\n");
   const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -65,28 +66,29 @@ test("seatNoteOf moves only a seated bot's note named for itself, and never its 
   assert.equal(seatNoteOf(bots, "areas/operations/notes.md"), null, "not mail");
 });
 
+// Areas take no mail (2026-12-16), so the seat's note is shown in another folder's mail, here a project's.
 test("a seated bot's note is kept under its seat, and the answer says where", async () => {
   const { store, text } = await world([{ bot: "grok-bot", name: "Grok Bot", seat: "areas" }]);
   const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), {
-    path: "areas/operations/mail/grok-bot.md",
+    path: "projects/ops/mail/grok-bot.md",
     mail: { topic: "Status", text: "Finance, what is the top savings move?", kind: "ask", used: 1 },
   });
   assert.equal(result.isError, undefined, said(result));
-  const lines = await linesIn(text, "areas/operations/mail/areas.md");
+  const lines = await linesIn(text, "projects/ops/mail/areas.md");
   assert.equal(lines.length, 1);
   assert.equal(lines[0].from, "grok-bot");
-  assert.equal(await text("areas/operations/mail/grok-bot.md"), null, "nothing lands in the note named for the bot");
-  assert.match(said(result), /kept in areas\/operations\/mail\/areas\.md/);
+  assert.equal(await text("projects/ops/mail/grok-bot.md"), null, "nothing lands in the note named for the bot");
+  assert.match(said(result), /kept in projects\/ops\/mail\/areas\.md/);
   assert.match(said(result), /seat: areas/);
 });
 
 test("a bot with no seat writes where it names", async () => {
   const { store, text } = await world([{ bot: "grok-bot", name: "Grok Bot" }]);
   const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), {
-    path: "areas/operations/mail/grok-bot.md",
+    path: "projects/ops/mail/grok-bot.md",
     mail: { topic: "Status", text: "Finance, what is the top savings move?", used: 1 },
   });
   assert.equal(result.isError, undefined, said(result));
-  assert.equal((await linesIn(text, "areas/operations/mail/grok-bot.md")).length, 1);
+  assert.equal((await linesIn(text, "projects/ops/mail/grok-bot.md")).length, 1);
   assert.doesNotMatch(said(result), /kept in/);
 });

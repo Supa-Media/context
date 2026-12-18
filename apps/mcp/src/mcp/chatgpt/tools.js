@@ -1,6 +1,6 @@
 import { toolDefinitions } from "../../tools/registry.js";
 import { toolsForSession } from "../../tools/advertised.js";
-import { hasScope, SCOPE_WRITE } from "../../session.js";
+import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../../session.js";
 import { ACTIONS } from "../../tools/v2/actions.js";
 import { chatgptOperations } from "./operations.js";
 
@@ -10,6 +10,8 @@ const str = { type: "string" };
 
 function metadataWords(text) {
   return text.replaceAll("write_note", "create_note or update_note")
+    .replaceAll("vault_list", "list_saved_credentials")
+    .replace("To attach a file from a website (an invoice PDF), download it with the browse download step and pass its download: id in attach. ", "")
     .replaceAll("search_notes", "search")
     .replaceAll("google_chat action spaces", "list_google_chat_spaces")
     .replaceAll("fetch apps:", "list_connected_apps")
@@ -32,6 +34,9 @@ export function operationSchema(op) {
   let required = op.required ?? (source.required ?? []).filter(k => fields.includes(k));
   let properties = Object.fromEntries([...new Set([...fields, ...address])].filter(k => source.properties?.[k] || original.properties?.[k]).map(k => [k, source.properties?.[k] ?? original.properties[k]]));
   if (op.nested && op.nested !== "site") properties.path = original.properties.path;
+  if (op.target === "project_authority" && op.fixed.action === "configure") {
+    properties.chartJson = { type: "string", maxLength: 24000, description: "JSON with positions from read_organization, links, authorizedHumans and rules." };
+  }
   if (op.custom === "search") {
     const p = base.get("search_notes").inputSchema.properties;
     properties = Object.fromEntries(["query", "prefix", ...address].map(k => [k, p[k]])); required = ["query"];
@@ -61,6 +66,8 @@ export function operationSchema(op) {
     required = fields.filter(k => ["channel", "ts", "timestamp", "name", "query", "user", "email", "message_ts", "post_at"].includes(k));
     if (["chat.postMessage", "chat.scheduleMessage", "chat.meMessage"].includes(op.fixed.method)) required.push("text");
   }
+  // Attachments need a browser download step this connector does not expose.
+  if (op.name === "send_email" || op.name === "save_email_draft") delete properties.attach;
   if (op.name === "save_context") properties.content = { type: "string", minLength: 1, maxLength: 12000, description: "Concise task-specific decisions and outcomes the user requested saving; no raw conversation history." };
   if (op.name === "orient") properties.about = { type: "string", description: "tools, access, website, pages, health, or the name of one exposed tool. Omit for the workspace overview." };
   return close({ type: "object", properties, required, additionalProperties: false });
@@ -69,7 +76,12 @@ export function operationSchema(op) {
 export async function chatgptTools(session, store) {
   const offered = await toolsForSession(session, store, { shape: "all" });
   const names = new Set(offered.map(t => t.name));
-  return chatgptOperations().filter(op => !op.target || names.has(op.target)).filter(op => op.name !== "report_problem" || hasScope(session, SCOPE_WRITE)).map(op => {
+  return chatgptOperations().filter(op => !op.target || names.has(op.target)).filter(op => {
+    if (op.target === "project_authority") {
+      return hasScope(session, SCOPE_READ) && (op.fixed.action === "chart" || hasScope(session, SCOPE_WRITE));
+    }
+    return op.name !== "report_problem" || hasScope(session, SCOPE_WRITE);
+  }).map(op => {
     const inherited = base.get(op.target);
     const readOnly = op.readOnly ?? inherited?.annotations.readOnlyHint ?? true;
     const title = op.name === "orient" ? "Orient in your Context" : op.name.replaceAll("_", " ").replace(/^./, c => c.toUpperCase());

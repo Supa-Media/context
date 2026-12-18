@@ -78,13 +78,32 @@ describe("an invitation to someone who texts Tex", () => {
     expect(await inviteSignals(t)).toEqual([ada]);
     const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
     const sent = jobs.filter((job) => job.name.includes("texCheckIns")).map((job) => job.args[0] as { signal: Record<string, unknown> });
-    // Only an id, a zone and a code cross (`lib/texCheckIn.ts`): never the workspace, the inviter or the invitation.
-    expect(Object.keys(sent[0].signal).sort()).toEqual(["signal", "timeZone", "userId"]);
+    // Only an id, a zone, a code and one random opaque invitation id cross (`lib/texCheckIn.ts`): never the workspace, the inviter or the row id.
+    expect(Object.keys(sent[0].signal).sort()).toEqual(["invitationId", "signal", "timeZone", "userId"]);
+    const id = (sent[0].signal as { invitationId: string }).invitationId;
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+
+  test("two invitations to the same person each carry their own id, and neither id is derived from the other", async () => {
+    const t = setupTest();
+    const { ada, bo, team } = await world(t);
+    await turnOnFlagFor(t, INVITE_CONFIRM_FLAG, ada);
+    await invite(t, bo, team, "@ada-inv");
+    await invite(t, bo, team, "@ada-inv");
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const ids = jobs
+      .filter((job) => job.name.includes("texCheckIns"))
+      .map((job) => (job.args[0] as { signal: { signal: string; invitationId?: string } }).signal)
+      .filter((s) => s.signal === "invite")
+      .map((s) => s.invitationId);
+    expect(ids.length).toBe(2);
+    expect(new Set(ids).size).toBe(2);
   });
 
   test("with the flag off, tells Tex nothing", async () => {
     const t = setupTest();
     const { bo, team } = await world(t);
+    await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: INVITE_CONFIRM_FLAG, mode: "off", updatedAt: 0, updatedBy: bo }));
     expect(await invite(t, bo, team, "@ada-inv")).toBeNull();
     expect(await inviteSignals(t)).toEqual([]);
   });

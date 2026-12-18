@@ -105,6 +105,7 @@ async function standing(w: World, workspaceId: Id<"workspaces">) {
 describe("/gateway/workspaces/invitations", () => {
   test("lists the person's own invitations by handle, name and role, and nothing about who else is there", async () => {
     const w = await world();
+    await w.t.run((ctx) => ctx.db.insert("featureFlags", { flagId: INVITE_CONFIRM_FLAG, mode: "off", updatedAt: 0, updatedBy: w.owner }));
     await invitedTo(w, "acme-studio");
     const body = await post(w, { accessToken: INVITEE, expectedWorkspaceId: w.inviteeHome });
     expect(body).toEqual({ invitations: { ok: true, list: [{ slug: "acme-studio", name: "Acme Studio", role: "member" }] } });

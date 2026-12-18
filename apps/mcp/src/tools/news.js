@@ -40,6 +40,78 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  {
+    date: "2026-12-18",
+    text:
+      'New write action open_project: write { action: "open_project", args: { slug, title, priority, builder } } (owner, area, status and goal optional) opens projects/<slug>/about.md with its SUPA-NNN id and lifecycle.csv in one call, and never overwrites a project already there. Start every new workstream with it.',
+  },
+  {
+    date: "2026-12-18",
+    text:
+      'write action remember now takes scope: "position" (with optional title, slug, position, content) to save a signed durable lesson under organization/positions/<slug>/lessons/<slug>.md and auto-index organization/positions/<slug>/MEMORY.md in one call. orient now bootstraps held seats with their MEMORY.md, about.md mandate, and direct report role mail addresses, and saving a position about.md as an owner auto-syncs the published org chart.',
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'Areas take no mail: write to a position or a bot with write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<position>" or "<bot>", text, topic } }, to a project with to: "project:<id>", or to three or more bots in a group (inbox/mail/groups). ' +
+      "A line to an <area>/mail/<name>.md note goes to the position or bot it names, a routine's answer goes in its routine note, a reply follows its thread to where it moved, and anything else is refused. manage mail_archive { areas: true } (owner) moves each area's old mail out, dry run first.",
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'Three or more bots write in a named group: write { action: "mail", path: "inbox/mail/groups", args: { group: "<what it is for>", members: ["<bot>", "<bot>"], topic, text } } starts inbox/mail/groups/<name>.md (id and members in its front matter); members then write in that note. A pair note (inbox/mail/direct/bot-a--bot-b.md) takes only its two bots.',
+  },
+  {
+    date: "2026-12-16",
+    text: "The comment email digest is gone: write's comment no longer takes email_on, email_off, email_status or read. Comments for you are still listed by fetch { id: \"comments:\" }.",
+  },
+  {
+    date: "2026-12-16",
+    text: "orient { for, check: true, work: true, block: { id, version, on, until } } parks a work task on who it waits on (until in ms, 24 hours at most). The blocker is kept on the ask itself, shows as Blocked in the Owed tab and the office, and clears when the ask changes.",
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'Mail between two bots is one note per pair: write { action: "mail", path: "inbox/mail/direct", args: { to: "<bot>" } } (or a line in either bot\'s folder mail for the other) lands in inbox/mail/direct/bot-<a>--bot-<b>.md, and replies go in the same note; ' +
+      "prefer to: \"role:<position>\" for a role's work. manage mail_archive { bot_pairs: true } (owner) moves each existing pair's two halves into that note, dry run first.",
+  },
+  {
+    date: "2026-12-16",
+    text:
+      'manage area { unbind_bot: "<bot>" | true } takes a bot binding off this connection, so it is its own person again and owner steps work from it; ' +
+      'manage area { run_routine: "<routine path>" } sends an area routine to its bot now, as the app\'s Run now. ' +
+      'An Executive assistant whose chart link carries the new admin power may publish chart changes to its own person\'s assistant links (project_authority configure) and test and switch their other bots (bot_run models, test, switch), never for itself.',
+  },
+  {
+    date: "2026-12-16",
+    text: "project_authority action simulate runs your organization through its own policies, chart and bot scorecards and answers projects shipped by scope and priority, waits per seat and an event timeline. Pass seed, hours (up to 336) and perDay; pass fork with policies, seats or options to run the same asks again with one change, side by side. Read-only.",
+  },
+  {
+    date: "2026-12-16",
+    text: "project_authority action chart takes seats: true to also return held (positions kept on today's route, not to be changed) and cards (each bot position's card path, to pause it or change how it runs).",
+  },
+  {
+    date: "2026-12-16",
+    text: "Position reviews: project_authority action request (position, topic, revision, require, holds, reserved) asks positions to review; vote on its rv- id with revision, outcome (approve, changes, decline), under (routine, personal) and key; revise posts a new revision. chart with position lists the reviews that position works.",
+  },
+  {
+    date: "2026-12-15",
+    text: "Send mail to role:<position-id>. Use project_authority action chart with position and optional offset to read its inbox.",
+  },
+  {
+    date: "2026-12-15",
+    newTool: true,
+    text:
+      "Where the project authority preview is enabled, project_authority takes action: chart to show your positions and reviews, " +
+      "open with project, step, area and decision, or read and retry with id. Vote with id, expectedVersion, position, " +
+      "outcome (approve or decline) and optional reason. Workspace owners can configure with chart and expectedVersion from the Context app.",
+  },
+  { date: "2026-12-14", text: "Owners can set how many helpers their Cloudflare bot runs at once with manage area { bot: { name, helper_limit } }. Use a whole number from 1 to 12 or null to restore the default of 6." },
+  { date: "2026-12-14", text: 'From an unbound owner connection, manage area {bot_run:{op:"wake",bot}} requests an immediate check without mail. Use op:"status" to check progress. To send urgent mail use write mail on your own mail note with {kind:"ask",to:bot,text,urgent:true}. Existing access and spending limits apply.' },
+  { date: "2026-12-14", text: "Bound bots can read assigned work with orient {for, check:true, work:true}. Pass nextPage as workPage, or workSnapshot to check for changes. For direct mail asks where enabled, use urgent:true with a reason or urgentFrom:{note,thread} to continue an urgent assignment." },
+  { date: "2026-12-13", text: "manage move with a list of folders moves them all in one step where the workspace keeps its notes in its own store: all or nothing, so 30 folders take about as long as one. If any folder is refused, none moves and the answer names it." },
+  { date: "2026-12-13", text: "manage action move moves notes and folders, one or many in one call: args { source, destination } for one (a path ending in .md is a note, anything else a folder; kind: \"note\" or \"folder\" when the name cannot say), or args { moves: [{ source, destination }] } for up to 100 mixed, such as archiving many projects at once. A list is checked whole first and nothing moves if anything in it cannot; dry_run only checks. move_many and move_folder still work." },
+  { date: "2026-12-13", text: "search takes args { grep: true }: query is exact text (or a regex, with regex: true; case: true to match case; files: a glob to narrow the notes) and the answer is every matching line in one workspace with its line number, nothing ranked or left out, paged with cursor. args { glob: true } lists the note paths query matches (projects/**/status.md, *.md). Both leave the archive out unless prefix or the glob starts with it." },
   { date: "2026-12-12", text: "manage area { bot_run: { op: \"status\", bot } } now answers run.health: { ok: true }, or { ok: false, why, words } when a Cloudflare bot can't run (no sign-in, no access), has failed 3 runs in a row (failing) or has mail waiting with no run started (stuck); words is one plain line to tell the person, who is also mailed by the bot once a day per problem." },
   { date: "2026-12-12", text: "A Cloudflare bot can run in an environment: a note at bots/<you>/environments/<name>.md (network none, allowlist or full; hosts; repos as owner/repo; ## Setup and ## Variables blocks, never a secret), picked with manage area { bot: { name, environment } }. manage area { bot_run } op secrets lists its network secrets (hosts only), secret-remove removes one, and secret-link answers a link where the person adds one; Cloudflare adds them to the bot's requests, so neither the bot nor you sees a value. The model key and the run's Context grant are added the same way." },
   { date: "2026-12-12", text: "A Cloudflare bot keeps its workspace between runs: ~/work and its Claude Code session history carry over, swept of every credential first. manage area { bot_run: { op: \"reset\", bot } } (its own person only) drops it so the next run starts fresh, and bot_run status says whether one is kept and since when. Its runs also have headless Chromium with Playwright for screenshots." },
@@ -651,7 +723,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "275cffa5";
+export const TOOL_SHAPE = "e1da2746";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

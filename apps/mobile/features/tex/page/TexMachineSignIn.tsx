@@ -111,7 +111,7 @@ export function SignInPanel({
     return (
       <View style={styles.panel} testID="tex-machine-signin-device">
         <View style={styles.step}>
-          <T size={12} weight="600" tone="muted" upper>Step 1</T>
+          <T size={12} weight="600" tone="muted">Step 1</T>
           <T size={14} line={1.5}>{`Open ${label}'s sign-in page and sign in with the account you use for it.`}</T>
           <ButtonRow aside="It works on this phone or any browser.">
             <Button
@@ -126,7 +126,7 @@ export function SignInPanel({
           </ButtonRow>
         </View>
         <View style={styles.step}>
-          <T size={12} weight="600" tone="muted" upper>Step 2</T>
+          <T size={12} weight="600" tone="muted">Step 2</T>
           <T size={14} line={1.5}>When it asks for a code, type this one:</T>
           <View style={styles.code}>
             <T size={24} weight="600" mono selectable testID="tex-machine-signin-usercode">
@@ -155,7 +155,7 @@ export function SignInPanel({
   return (
     <View style={styles.panel} testID="tex-machine-signin">
       <View style={styles.step}>
-        <T size={12} weight="600" tone="muted" upper>Step 1</T>
+        <T size={12} weight="600" tone="muted">Step 1</T>
         <T size={14} line={1.5}>{`Open ${label}'s sign-in page and sign in with the account you use for it.`}</T>
         <ButtonRow aside={`${here} made this link just now. It works on this phone or any browser.`}>
           <Button
@@ -170,7 +170,7 @@ export function SignInPanel({
         </ButtonRow>
       </View>
       <View style={styles.step}>
-        <T size={12} weight="600" tone="muted" upper>Step 2</T>
+        <T size={12} weight="600" tone="muted">Step 2</T>
         <T size={14} line={1.5}>{`The page then shows a code. Paste it here.`}</T>
         <TextInput
           value={code}

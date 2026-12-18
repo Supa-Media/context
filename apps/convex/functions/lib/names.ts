@@ -13,6 +13,7 @@
 
 import { VENDORED_BLOCKLIST } from "./reservedNames.generated";
 import { groupMailWords } from "./groupMailAddress";
+import { CLEAN_URL_RESERVED_NAMES } from "./cleanUrlReservedNames";
 
 /** Shortest allowed name. Two characters, so `@lk` and `@ab` are claimable. */
 export const NAME_MIN_LENGTH = 2;
@@ -465,6 +466,7 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...VENDORED_BLOCKLIST,
   ...PRODUCT_RESERVED_NAMES,
   ...TOP_LEVEL_ONLY_NAMES,
+  ...CLEAN_URL_RESERVED_NAMES,
 ]);
 
 /**

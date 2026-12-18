@@ -545,6 +545,8 @@ describe("every route is reachable, or says why not", () => {
       "/connect/[provider]/[token]",
       "/connect/cli",
       "/connect/google",
+      // Clean URLs (SUPA-233 Option A) editor note path, behind the off-by-default `urls.clean-urls` flag.
+      "/console/[slug]/[...note]",
       /*
         Connections, whose last door was "Manage sharing…" on a context's
         right-click menu — a row that answered a per-context question by

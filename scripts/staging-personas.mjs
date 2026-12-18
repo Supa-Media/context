@@ -6,6 +6,7 @@ import { makeFunctionReference } from 'convex/server';
 import { CONTEXT_LC_IMAGE_LEAF } from './fixtures/staging-context-lc.mjs';
 import { stagingNotes } from './fixtures/staging-notes.mjs';
 import { stagingSignInCode } from './staging-sign-in-code.mjs';
+import { ruleAChecks } from './staging-rule-a.mjs';
 
 const deployment = process.env.STAGING_CONVEX_DEPLOYMENT;
 assert.equal(process.env.APP_ENV, 'staging');
@@ -14,15 +15,18 @@ const url = `https://${deployment}.convex.cloud`;
 assert.equal(process.env.EXPO_PUBLIC_CONVEX_URL, url);
 assert.equal(process.env.CONVEX_DEPLOY_KEY?.split('|')[0], `prod:${deployment}`);
 const reset = process.argv.includes('--reset');
+// Only Lumio and the Rule A QA chat (SUPA-209): for a staging whose other fixtures (the pinned workspace) are not ours to touch.
+const ruleAOnly = process.argv.includes('--rule-a-only');
+assert.ok(!(reset && ruleAOnly), '--rule-a-only never resets');
 const ref = name => makeFunctionReference(name);
-function prepare(restore = reset) {
-  const result = spawnSync(process.execPath, ['node_modules/convex/bin/main.js', 'run', 'functions/stagingPersonas:prepare', JSON.stringify({ reset: restore })], {
+function prepare(restore = reset, only = ruleAOnly) {
+  const result = spawnSync(process.execPath, ['node_modules/convex/bin/main.js', 'run', 'functions/stagingPersonas:prepare', JSON.stringify({ reset: restore, ruleAOnly: only })], {
     encoding: 'utf8', env: { ...process.env, CONVEX_DEPLOYMENT: '' },
   });
   if (result.status !== 0) throw new Error(`Staging preparation failed: ${result.stderr}`);
   return JSON.parse(result.stdout);
 }
-const { workspaces } = prepare();
+const { workspaces, ruleAChat } = prepare();
 const clients = {};
 for (const persona of ['alpha', 'beta', 'gamma', 'delta', 'epsilon']) {
   const client = new ConvexHttpClient(url, { logger: false });
@@ -116,6 +120,14 @@ for (const { slug, workspaceId, owner } of workspaces) {
   }
   console.log(`${slug}: storage ready, ${Object.keys(stagingNotes[slug]).length} fixture notes verified.`);
 }
+if (ruleAOnly) {
+  console.log(`Rule A QA chat: groupKey ${ruleAChat.groupKey}, chat ${ruleAChat.chatId}, CONTEXT_GROUP_RULE_A ${ruleAChat.covered ? 'on' : 'off'} for lumio.`);
+  const only = await ruleAChecks(ruleAChat);
+  for (const { check, pass, detail } of only.results) console.log(`Rule A ${pass ? 'PASS' : 'FAIL'}: ${check} (${detail})`);
+  assert.equal(only.failed, false, 'Rule A checks failed on the staging QA chat');
+  for (const client of Object.values(clients)) await client.action(ref('auth:signOut'), {});
+  process.exit(0);
+}
 const expected = {
   alpha: { 'alpha': 'owner', 'context-lc': 'owner', lumio: 'owner', 'maison-solenne': 'editor' },
   beta: { lumio: 'editor', 'maison-solenne': 'member', 'common-ground': 'editor' },
@@ -167,3 +179,8 @@ assert.equal((await clients.epsilon.query(ref('functions/workspaces:listMyWorksp
 assert.equal((await clients.epsilon.query(ref('functions/invitations:listMyInvitations'), {})).length, 1);
 for (const client of Object.values(clients)) await client.action(ref('auth:signOut'), {});
 console.log(`PASS: five logins, six workspaces, ${noteCount} notes, pinned homepage, role boundaries, private notes, editor save and invitation acceptance; Epsilon restored to pending.`);
+// Rule A QA chat (SUPA-209): its id, and the four checks on the room staging's control plane computed for it.
+console.log(`Rule A QA chat: groupKey ${ruleAChat.groupKey}, chat ${ruleAChat.chatId}, CONTEXT_GROUP_RULE_A ${ruleAChat.covered ? 'on' : 'off'} for lumio.`);
+const ruleA = await ruleAChecks(ruleAChat);
+for (const { check, pass, detail } of ruleA.results) console.log(`Rule A ${pass ? 'PASS' : 'FAIL'}: ${check} (${detail})`);
+assert.equal(ruleA.failed, false, 'Rule A checks failed on the staging QA chat');

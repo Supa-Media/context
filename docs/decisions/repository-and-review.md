@@ -283,6 +283,14 @@ The import-coverage guard now checks `deploy-staging.yml`; its unfiltered main
 push covers every bundled file, including future packages. Production deploys
 the whole backend when explicitly promoted, so it has no path filter to drift.
 
+**Amended 2026-12-17 by the owner: staging is skipped on merges, not deleted.**
+With about 15 users, staging deploys on every merge were not worth their time
+and CI cost. `Deploy Staging` and the other staging workflows stay intact but
+run only by hand (`workflow_dispatch`). Production still follows a green main
+CI. Behavior changes ship behind staff-first flags (`staff`, live check,
+`all`). The import-coverage guard passes when staging has no push trigger,
+since there is no automatic staging deploy left to under-trigger.
+
 ## No handwritten file over 1,000 lines, and the allowance only shrinks
 
 Decided 2026-09-24. The gateway entry reached 14,515 lines and 140 tracked

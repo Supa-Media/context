@@ -87,6 +87,7 @@ import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
 import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } from "./mailPage/MailRouteContext";
+import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
 import { usePreviousPage } from "./home/phoneHistory";
 import { useSyncSheetRequests } from "./files/syncSheetRequest";
@@ -132,7 +133,7 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; texOpen?: boolean; // `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
+    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
   };
   /** The pane: the route's `<Slot/>`, or the homepage's `BrowsePane`. */
   children: ReactNode;
@@ -315,7 +316,9 @@ export function ConsoleFrame({
     workspaceId: data.selectedContextId,
     selectedPath: data.files.selectedPath,
   });
-  const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailRouteFacts(data, visitor)); // `?mail=1`, same slot
+  const mailFacts = mailRouteFacts(data, visitor);
+  const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailFacts); // `?mail=1`, same slot
+  const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
 
   const { selectedEntry } = noteTargetsFor({ data });
   const reading = useReadMode();
@@ -455,7 +458,7 @@ export function ConsoleFrame({
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
       <MapRouteAndSideProvider value={mapRoute}>
-      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><VaultRouteProvider value={vaultRoute}>
+      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}>
       <ConsoleNavProvider value={nav}>
       <VoiceHostProvider value={voiceHost}>
       {/*
@@ -517,7 +520,7 @@ export function ConsoleFrame({
               onCloseOthers={tabs.closeOthers}
               onCloseToRight={tabs.closeToRight}
               onReopen={tabs.reopen}
-              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
+              relabel={orgRoute?.open === true && tabs.state.activePath !== null ? { path: tabs.state.activePath, label: "Org chart" } : mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
             />
           ) : undefined
         }
@@ -681,7 +684,7 @@ export function ConsoleFrame({
       </CustomEmojiProvider>
       </VoiceHostProvider>
       </ConsoleNavProvider>
-      </VaultRouteProvider></MailRouteProvider></TrashRouteProvider>
+      </VaultRouteProvider></OrgRouteProvider></MailRouteProvider></TrashRouteProvider>
       </MapRouteAndSideProvider>
       </ChaosProvider>
     </ConsoleDataProvider>

@@ -117,6 +117,7 @@ afterEach(() => {
 describe("the share list from the workspace object", () => {
   test("flag off: the answer is not served, and the object is never asked", async () => {
     const w = await world();
+    await w.t.run((ctx) => ctx.db.insert("featureFlags", { flagId: FLAG, mode: "off", updatedAt: 0, updatedBy: w.owner }));
     objectState.client = clientAnswering({ served: true, row: { kind: "file" }, own: null, inherited: null });
     expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
     expect(objectState.asks).toBe(0);

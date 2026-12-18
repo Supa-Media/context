@@ -38,7 +38,7 @@ export function BannerFixture() {
   return (
     <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingHorizontal: compact ? 16 : 40 }]} testID="banner-fixture">
       <View style={styles.column}>
-        <FolderHead title="Weekly deploys" pageTitle={!compact} large={compact} switcher={null}>
+        <FolderHead title="Weekly deploys" large={compact} switcher={null}>
           <Text variant="meta" style={styles.description}>
             Kept in sync from the deploy log. Read-only here.
           </Text>

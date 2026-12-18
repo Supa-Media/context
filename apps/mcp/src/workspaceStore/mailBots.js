@@ -67,6 +67,21 @@ export function mailBots(sql, { now = () => Date.now() } = {}) {
       return { ok: true, logins };
     },
 
+    /**
+     * Stops `grantId` being `bots` here, or every bot it is when `bots` is left out (Dev2, 2026-12-16: "you shouldnt
+     * be bound as any of those bots, you are not a bot"). `{ok: true, dropped}`, the mail names it stopped being, in
+     * the order bound. Only the connection's own session asks (`tools/notes/botUnbind.js`).
+     */
+    unbind(grantId, { bots } = {}) {
+      if (!isGrant(grantId)) return { error: "Name the connection." };
+      if (bots !== undefined && (!Array.isArray(bots) || bots.length === 0 || bots.length > MAX_BOUND || !bots.every(isBot))) return { error: "Name the bots by their mail names." };
+      schema();
+      const held = rowsOf(sql.exec("SELECT bot FROM ws_mail_bot_logins WHERE grant_id = ? ORDER BY at, bot", grantId)).map((row) => row.bot);
+      const dropped = bots === undefined ? held : held.filter((bot) => bots.includes(bot));
+      for (const bot of dropped) sql.exec("DELETE FROM ws_mail_bot_logins WHERE grant_id = ? AND bot = ?", grantId, bot);
+      return { ok: true, dropped };
+    },
+
     /** Every bot `grantId` is here, `[{bot, name}]` in the order bound; empty when none. */
     of(grantId) {
       if (!isGrant(grantId)) return [];

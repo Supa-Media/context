@@ -1,0 +1,128 @@
+import { texRef } from "./tex-preview-ref.mjs";
+import { pathToFileURL } from "node:url";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { classifyDurableObjectChanges } from "./preview-do-scope.mjs";
+import { resolvePreviewRoute } from "../packages/sandbox/src/routing.mjs";
+import { poolConfig, provisionLocal, emulatorPoolConfig } from "../packages/sandbox/src/pool/config.mjs";
+import { POOL_BINDINGS } from "../packages/sandbox/src/pool/registry.mjs";
+
+const HOST = "context-preview-pool";
+const REPO = "Supa-Media/context";
+
+export function previewNamespacePlan({ pull, head, repository, classification }) {
+  return resolvePreviewRoute({ pull, headSha: head, repository, classification });
+}
+
+// Read only the fixed Worker's control-plane settings. No URL, binding or
+// attestation from the build or its PR description participates in selection.
+export function poolRevision(host) {
+  const bindings = host?.bindings;
+  if (!Array.isArray(bindings) || bindings.length !== POOL_BINDINGS.length + 2) return null;
+  const revision = bindings.find(b => b.type === "plain_text" && b.name === "POOL_REVISION")?.text;
+  if (!/^[a-f0-9]{40}$/.test(revision ?? "")) return null;
+  for (const name of ["REGISTRY", ...POOL_BINDINGS]) {
+    if (!bindings.some(b => b.name === name && b.type === "durable_object_namespace" &&
+        (!b.script_name || b.script_name === HOST) && !b.environment)) return null;
+  }
+  return revision;
+}
+
+export function routeDeployment({ pull, head, repository, host, existing, trustedRevision, classify = classifyDurableObjectChanges }) {
+  const gate = previewNamespacePlan({ pull, head, repository });
+  if (gate.mode === "skip" || repository !== REPO) return { mode: "skip", reason: "Stale or foreign build" };
+  const previouslyShared = existing?.bindings?.some(b => b.name === "PREVIEW_POOL" && b.type === "service" && b.service === HOST);
+  const converted = existing?.bindings?.some(b => b.type === "plain_text" && b.name === "POOL_CONVERTED" && b.text === "v1");
+  // Never strand data that a gateway already keeps in its own namespaces.
+  if (existing !== null && !previouslyShared) return { ...gate, provision: Boolean(converted) };
+  // A separate Tex branch may still bind CreditRest directly on the gateway.
+  // Retain the dedicated class unless we can use the trusted Tex main wrapper.
+  if (texRef(pull.body) !== "main") {
+    return { ...gate, provision: Boolean(previouslyShared), reason: "Custom Tex preview requires dedicated gateway storage" };
+  }
+  const deployedSha = poolRevision(host);
+  if (!deployedSha || trustedRevision !== deployedSha) return { ...gate, provision: Boolean(previouslyShared) };
+  const classification = classify({ deployedSha, head });
+  const route = resolvePreviewRoute({
+    pull, headSha: head, repository, classification,
+    sharedAttestation: {
+      target: "disposable-preview-pool", repository, pullRequest: pull.number, headSha: head, isolationVerified: true,
+    },
+  });
+  return { ...route, provision: Boolean(previouslyShared && route.mode === "isolated") };
+}
+
+// New previews never inherit staging keys, even when the host is unavailable.
+// Refuse a legacy preview before changing its encryption key or uploading a new build.
+export function useScopedAuth({ existing }) {
+  if (!existing) return true;
+  const markers = existing.bindings.filter(b => b.name === "POOL_AUTH");
+  if (!markers.length) throw new Error("Legacy preview requires migration before deploy. Existing encrypted data has been left intact.");
+  if (markers.length !== 1 || markers[0].type !== "plain_text" || markers[0].text !== "v1") {
+    throw new Error("Invalid preview authentication marker");
+  }
+  return true;
+}
+
+async function settings(name, env) {
+  const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CLOUDFLARE_ACCOUNT_ID +
+    "/workers/scripts/" + name + "/settings", {
+    headers: { Authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN }, redirect: "error", signal: AbortSignal.timeout(20000),
+  });
+  if (response.status === 404) {
+    const body = await response.json();
+    if (body?.success === false && body.errors?.length === 1 && body.errors[0].code === 10007) return null;
+    throw new Error("Cloudflare did not confirm the Worker is absent");
+  }
+  if (!response.ok) throw new Error("Cannot determine preview binding state, HTTP " + response.status);
+  const result = await response.json();
+  if (!result.success || !Array.isArray(result.result?.bindings)) throw new Error("Incomplete preview binding state");
+  return result.result;
+}
+
+async function main(env) {
+  const pull = JSON.parse(readFileSync(0, "utf8"));
+  const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
+  if (repository !== REPO || String(pull.number) !== pr ||
+      previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
+  appendFileSync(env.GITHUB_ENV, "PLANNED_TEX_REF=" + texRef(pull.body) + "\n");
+  const existing = await settings("context-mcp-pr" + pr, env);
+  const emulator = await settings("context-emulators-pr" + pr, env);
+  // A partial older deployment may already own an emulator namespace.
+  const dedicatedEmulator = emulator && !emulator.bindings.some(b =>
+    b.type === "service" && b.name === "PREVIEW_EMULATOR" && b.service === HOST);
+  const host = dedicatedEmulator ? null : await settings(HOST, env).catch(() => null);
+  const revision = poolRevision(host);
+  let trustedRevision;
+  if (revision) {
+    try {
+      execFileSync("git", ["merge-base", "--is-ancestor", revision, "HEAD"], { stdio: "ignore" });
+      trustedRevision = revision;
+    } catch { /* A deployment outside trusted history cannot supply the pool. */ }
+  }
+  const route = routeDeployment({ pull, head, repository, existing, host, trustedRevision });
+  const scoped = useScopedAuth({ existing });
+  const file = "apps/mcp/wrangler.preview.toml";
+  if (route.mode === "shared") {
+    const emulator = "packages/emulators/wrangler.preview.jsonc";
+    const gatewayConfig = poolConfig(readFileSync(file, "utf8"), pr, env.WORKERS_DEV_SUBDOMAIN);
+    const emulatorConfig = emulatorPoolConfig(readFileSync(emulator, "utf8"), pr, env.WORKERS_DEV_SUBDOMAIN);
+    writeFileSync(file, gatewayConfig);
+    writeFileSync(emulator, emulatorConfig);
+  }
+  if (route.provision) writeFileSync(file, provisionLocal(readFileSync(file, "utf8"), pr));
+  if (scoped && route.mode === "isolated" && !route.provision) {
+    const config = readFileSync(file, "utf8");
+    const marker = "[env.preview.vars]\n";
+    if (config.split(marker).length !== 2) throw new Error("Missing preview variables section");
+    writeFileSync(file, config.replace(marker, marker + 'POOL_AUTH = "v1"\n'));
+  }
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_GATEWAY_POOL=" + (route.mode === "shared" ? "yes" : "no") + "\n");
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_SCOPED_AUTH=yes\n");
+  // A transition must upload the new bindings even for an otherwise UI-only build.
+  const converting = route.provision && existing.bindings.some(b => b.name === "PREVIEW_POOL");
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_FORCE_GATEWAY=" + (converting || !existing ? "yes" : "no") + "\n");
+  console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main(process.env);

@@ -9,19 +9,41 @@
  * - `POST /login/start` `{workspaceId, bot}` → `{loginId, url}` or `{error}`.
  * - `POST /login/finish` `{workspaceId, bot, loginId, code}` → `{token}` or `{error}`.
  *
+ * - a daily cron: the sweep (sweep.js, SUPA-207), behind CONTEXT_CLAUDE_PUSH_WAKE (off by default).
+ *
  * Each bot is one Durable Object, placed in eastern North America like every object of ours.
  */
 
 import { BotRunner, log } from "./runner.js";
+import { sendCodex, transportFetch } from "./codexTransport.js";
 import { askOf } from "./asks.js";
 import { AllowHost, InjectSecrets } from "./egress.js";
+import { SWEEP_REGISTRY, dueBots, markSwept, rememberBot, runSweep, sweepOn } from "./sweep.js";
 
 /**
  * The runner on the `durable_object` scheduling policy, which container snapshots (the kept workspace) need. A policy
  * can't change on an existing container application, so it is a new class with a container application of its own;
  * `BotRunner` and its application stay only so a rollback is a config change (`wrangler.jsonc`).
  */
-export class BotRunnerKept extends BotRunner {}
+export class BotRunnerKept extends BotRunner {
+  // Only the private binding addresses dedicated transport objects via fetch.
+  fetch(request) {
+    return transportFetch(this.ctx, request);
+  }
+
+  // The daily sweep's registry (SUPA-207, sweep.js): called only on the object named SWEEP_REGISTRY.
+  sweepRemember(entry) {
+    return rememberBot(this.ctx.storage, entry, Date.now());
+  }
+
+  sweepDue(now) {
+    return dueBots(this.ctx.storage, now);
+  }
+
+  sweepMark(key, now) {
+    return markSwept(this.ctx.storage, key, now);
+  }
+}
 
 // The outbound intercepts' handlers (`egressPlan.js`), reached by a run's DO through `ctx.exports`.
 export { AllowHost, BotRunner, InjectSecrets };
@@ -34,14 +56,37 @@ function objectOf(env, name) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.hostname === "chatgpt.com" && url.protocol === "https:" && !url.port &&
+        request.method === "GET" && ["/backend-api/wham/accounts/check", "/backend-api/codex/models"].includes(url.pathname))
+      return sendCodex(env, request);
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     const path = new URL(request.url).pathname;
     const ask = askOf(path, await request.text().catch(() => ""));
     if (ask === null) return json({ error: "invalid_request" }, 400);
     const name = `${ask.workspaceId}:${ask.bot}`;
     try {
-      if (path === "/deliver") return json(await objectOf(env, name).deliver(ask));
+      if (path === "/antigravity") {
+        const suffix = ask.op.startsWith("login-") ? ask.loginId : crypto.randomUUID();
+        return json(await objectOf(env, "agy:" + name + ":" + ask.owner + ":" + suffix).antigravity(ask));
+      }
+      if (path === "/probe") return json(await objectOf(env, "probe:" + crypto.randomUUID()).probe(ask));
+      if (path.startsWith("/codex/")) {
+        const login = objectOf(env, "codex:" + name + ":" + ask.owner);
+        return json(path === "/codex/start" ? await login.deviceStart() : await login.deviceCheck(ask.loginId));
+      }
+      if (path === "/deliver") {
+        const delivered = await objectOf(env, name).deliver(ask);
+        // With the daily sweep on, the bot is remembered for it (no mail kept: ids, name, owner, batch window).
+        if (sweepOn(env)) {
+          const remembered = objectOf(env, SWEEP_REGISTRY).sweepRemember(ask).catch(() => log({ event: "sweep_remember_failed" }));
+          if (typeof ctx?.waitUntil === "function") ctx.waitUntil(remembered);
+          else await remembered;
+        }
+        return json(delivered);
+      }
+      if (path === "/next-run") return json(await objectOf(env,name).nextRun());
       if (path === "/status") return json(await objectOf(env, name).status());
       if (path === "/reset") return json(await objectOf(env, name).reset());
       if (path === "/raise") return json(await objectOf(env, name).raise(ask));
@@ -52,5 +97,19 @@ export default {
       return json({ error: "server_error" }, 500);
     }
     return json({ error: "not_found" }, 404);
+  },
+
+  /** The daily sweep (SUPA-207, sweep.js), behind CONTEXT_CLAUDE_PUSH_WAKE: off, it logs a skip and does nothing. */
+  async scheduled(controller, env, ctx) {
+    const registry = objectOf(env, SWEEP_REGISTRY);
+    const swept = runSweep({
+      env,
+      now: controller?.scheduledTime ?? Date.now(),
+      log,
+      registry: { due: (now) => registry.sweepDue(now), mark: (key, now) => registry.sweepMark(key, now) },
+      deliverTo: (who) => objectOf(env, who.workspaceId + ":" + who.bot),
+    });
+    if (typeof ctx?.waitUntil === "function") ctx.waitUntil(swept);
+    else await swept;
   },
 };

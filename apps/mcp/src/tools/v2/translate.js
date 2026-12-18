@@ -27,7 +27,7 @@ export { TRANSLATED_TOOLS };
  *   overrides for tests; by default the advertised schemas and coercion.
  */
 export function translateV2Params(params, store, { schemaFor = advertisedSchema, coerce = coercedArguments, app = appOf(store) } = {}) {
-  return translateWith(params, { schemaFor, coerce, app });
+  return translateWith(params, { schemaFor, coerce, app, previewEnabled: (flag) => store?.env?.[flag] === "on" });
 }
 
 /** A translated call's answer in the six tools' words; any other call's as it came (`speak.js`). */

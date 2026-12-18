@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appOriginFor, expectedHref, oneAccount } from "./preview-text-tex-handoff.mjs";
+import { appOriginFor, expectedHref, gateEmailFor, oneAccount } from "./preview-text-tex-handoff.mjs";
 
 const PHONE = "+12125550142";
 
@@ -23,4 +23,9 @@ test("one account keeps the number after its first text, and anything else fails
   assert.match(oneAccount({ users, links: [...links, { userId: "u2", phone: PHONE }], setups: [] }, PHONE), /another account/);
   assert.match(oneAccount({ users, links: [], setups: [] }, PHONE), /no texting link/);
   assert.match(oneAccount({ users, links, setups: [{ phone: PHONE }] }, PHONE), /text setup/);
+});
+
+test("the email gate gets a reserved example.com address, and only for a fictional number", () => {
+  assert.equal(gateEmailFor(PHONE), "text-tex-12125550142@example.com");
+  for (const phone of ["+12125551234", "+12125550042", "+447700900123", ""]) assert.throws(() => gateEmailFor(phone));
 });

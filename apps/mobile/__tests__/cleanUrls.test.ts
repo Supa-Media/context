@@ -1,0 +1,147 @@
+import { describe, expect, test } from "@jest/globals";
+import {
+  CLEAN_URLS_FLAG,
+  buildCleanPathIndex,
+  hasPercentEncoding,
+  resolveCleanNotePath,
+} from "@context/shared/src/cleanUrls.cjs";
+import { cleanPathIndexOf } from "../features/urls/cleanUrls";
+import {
+  browseHref,
+  noteFromPathSegments,
+  noteHref,
+  routeForPath,
+  settingsHref,
+} from "../features/console/nav";
+
+const { FLAGS, flagProblems, todayOf } = require("../../../packages/shared/src/flags.cjs") as typeof import("../../../packages/shared/src/flags.cjs");
+
+describe("Clean URLs (SUPA-233 Option A) — mobile/web console routing", () => {
+  test("feature flag is registered, valid, and off by default (no staff rollout)", () => {
+    expect(CLEAN_URLS_FLAG).toBe("urls.clean-urls");
+    expect(FLAGS[CLEAN_URLS_FLAG]).toBeDefined();
+    expect(FLAGS[CLEAN_URLS_FLAG]?.staff).toBeUndefined();
+    expect(
+      flagProblems({ [CLEAN_URLS_FLAG]: FLAGS[CLEAN_URLS_FLAG] }, todayOf()),
+    ).toEqual([]);
+  });
+
+  test("preserves existing /console/@slug and ?note= URLs when flag is OFF", () => {
+    expect(browseHref("supa")).toBe("/console/@supa");
+    expect(noteHref("supa", "1-projects/foo.md")).toBe(
+      "/console/@supa?note=1-projects%2Ffoo.md",
+    );
+    expect(settingsHref("supa", "storage")).toBe("/console/@supa?settings=storage");
+    expect(routeForPath("/console/@supa")).toEqual({
+      kind: "context",
+      slug: "supa",
+      view: "browse",
+    });
+    // Without flag, bare /console/supa falls back to landing
+    expect(routeForPath("/console/supa")).toEqual({ kind: "landing" });
+  });
+
+  test("builds clean /console/<workspace>/<note-path> URLs with zero percent-encoding when flag is ON", () => {
+    expect(browseHref("Supa", { cleanUrls: true })).toBe("/console/supa");
+    expect(noteHref("Supa", "organization", undefined, { cleanUrls: true })).toBe(
+      "/console/supa/organization",
+    );
+    const index = buildCleanPathIndex(["1-Projects/My Note.md"]);
+    const nested = noteHref("Supa", "1-Projects/My Note.md", undefined, { cleanUrls: true, index });
+    expect(nested).toBe("/console/supa/1-projects/my-note.md");
+    expect(resolveCleanNotePath(index, "1-projects/my-note.md")).toBe("1-Projects/My Note.md");
+    expect(hasPercentEncoding(nested)).toBe(false);
+    expect(nested).not.toContain("?note=");
+    expect(nested).not.toContain("?slug=");
+    expect(settingsHref("Supa", "storage", { cleanUrls: true })).toBe(
+      "/console/supa?settings=storage",
+    );
+  });
+
+  test("parses clean console paths and preserves app-level console sections when flag is ON", () => {
+    expect(routeForPath("/console/supa", { cleanUrls: true })).toEqual({
+      kind: "context",
+      slug: "supa",
+      view: "browse",
+    });
+    expect(routeForPath("/console/supa/organization", { cleanUrls: true })).toEqual({
+      kind: "context",
+      slug: "supa",
+      view: "browse",
+    });
+    expect(routeForPath("/console/supa/settings", { cleanUrls: true })).toEqual({
+      kind: "context",
+      slug: "supa",
+      view: "settings",
+    });
+    // App sections remain app sections, never mistaken for workspaces
+    expect(routeForPath("/console/search", { cleanUrls: true })).toEqual({
+      kind: "app",
+      section: "search",
+    });
+    expect(routeForPath("/console/map", { cleanUrls: true })).toEqual({
+      kind: "app",
+      section: "map",
+    });
+    expect(routeForPath("/console/connections", { cleanUrls: true })).toEqual({
+      kind: "app",
+      section: "connections",
+    });
+    expect(routeForPath("/console/shared", { cleanUrls: true })).toEqual({
+      kind: "app",
+      section: "shared",
+    });
+  });
+
+  test("reads note paths safely from [...note] catch-all segments", () => {
+    expect(noteFromPathSegments(["organization"])).toBe("organization");
+    expect(noteFromPathSegments(["1-projects", "clean-urls", "brief.md"])).toBe(
+      "1-projects/clean-urls/brief.md",
+    );
+    expect(noteFromPathSegments(["..", "secret.md"])).toBeNull();
+    expect(noteFromPathSegments([])).toBeNull();
+  });
+
+  test("copied and pushed links name the note's own clean path, collisions included", () => {
+    const listings = {
+      "": {
+        entries: [
+          { kind: "folder", path: "Notes" },
+          { kind: "folder", path: "notes" },
+          { kind: "folder", path: "settings" },
+        ],
+      },
+      Notes: { entries: [{ kind: "file", path: "Notes/A B.md" }, { kind: "file", path: "Notes/a&b.md" }] },
+    };
+    const index = cleanPathIndexOf(listings, ["notes/a-b.md"]);
+    const opts = { cleanUrls: true, index };
+    const hrefs = ["notes/a-b.md", "Notes/A B.md", "Notes/a&b.md"].map((path) => noteHref("supa", path, undefined, opts));
+    expect(hrefs).toEqual([
+      "/console/supa/notes/a-b.md",
+      "/console/supa/notes-2/a-b.md",
+      "/console/supa/notes-2/a-b-2.md",
+    ]);
+    // Each resolves back to the one stored note it was made for.
+    for (const [i, path] of ["notes/a-b.md", "Notes/A B.md", "Notes/a&b.md"].entries()) {
+      const segments = hrefs[i]!.slice("/console/supa/".length).split("/");
+      expect(resolveCleanNotePath(index, noteFromPathSegments(segments)!)).toBe(path);
+    }
+    // A folder called settings never takes /console/<ws>/settings (the Settings route).
+    expect(noteHref("supa", "settings", undefined, opts)).toBe("/console/supa/settings-2");
+  });
+
+  test("with no index, a path that is not already clean keeps its ?note= link rather than a guess", () => {
+    expect(noteHref("supa", "Notes/A B.md", undefined, { cleanUrls: true })).toBe(
+      "/console/@supa?note=Notes%2FA%20B.md",
+    );
+    expect(noteHref("supa", "notes/a-b.md", undefined, { cleanUrls: true })).toBe("/console/supa/notes/a-b.md");
+  });
+
+  test("only /console/<ws>/settings itself is the settings view", () => {
+    expect(routeForPath("/console/supa/settings-2/x.md", { cleanUrls: true })).toEqual({
+      kind: "context",
+      slug: "supa",
+      view: "browse",
+    });
+  });
+});

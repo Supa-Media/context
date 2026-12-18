@@ -74,7 +74,7 @@ test("status: a pause from yesterday is not shown today", () => {
 });
 
 test("errors are categories, never log text", () => {
-  assert.match(errorOf(124, {}), /45 minutes/);
+  assert.match(errorOf(124, {}), /2 hours/);
   assert.match(errorOf(0, { subtype: "error_max_turns" }), /turn limit/);
   assert.equal(errorOf(0, { subtype: "success" }), null);
   assert.match(errorOf(1, {}), /exit 1/);
@@ -84,7 +84,7 @@ test("scripts: no secret is ever an argument", () => {
   const command = runCommand().join(" ");
   assert.doesNotMatch(command, /sk-ant|CONTEXT_TOKEN|ANTHROPIC/);
   assert.match(mcpConfigOf("https://example.test/mcp"), /\$\{CONTEXT_TOKEN\}/);
-  assert.match(command, /timeout --kill-after=30 2700 claude/);
+  assert.match(command, /timeout --kill-after=30 7200 claude/);
 });
 
 test("the orchestrator hands every ask to a helper and does no leg work itself (decision 5, option A)", () => {
@@ -205,7 +205,7 @@ test("a check that finds no mail stays free: no container starts for an empty qu
   assert.ok(idle < start.indexOf("this.gateway("), "and before the gateway is asked for a run");
   // The window the card set is the one the poll re-arms with when a run leaves mail behind.
   const poll = source.slice(source.indexOf("  async poll() {"), source.indexOf("  async endRun("));
-  assert.match(poll, /setAlarm\(Date\.now\(\) \+ \(await this\.read\("batchMs", BATCH_MS\)\)\)/);
+  assert.match(poll, /queuedAt \+ await this.read\("batchMs", BATCH_MS\)/);
 });
 
 test("github: commits are by the bot, gh starts with a placeholder token, and the run's secrets never reach the container's environment", async () => {
@@ -246,4 +246,46 @@ test("github: the image has gh, in a block of its own", async () => {
   assert.match(dockerfile, /apt-get install -y --no-install-recommends gh/);
   // Root installs it, before the bot's user takes over.
   assert.ok(dockerfile.indexOf("install -y --no-install-recommends gh") < dockerfile.indexOf("USER bot"));
+});
+
+test("every bot prompt says pushes work through the App, and to try a step before calling it blocked", async () => {
+  const { GITHUB_ACCESS, TRY_FIRST, ONE_HOLDER } = await import("../src/prompts.js");
+  const prompts = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
+    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+    JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
+  ];
+  for (const prompt of prompts) {
+    assert.ok(prompt.includes(GITHUB_ACCESS));
+    assert.match(prompt, /permissions all false/);
+    assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
+    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and how to pass it on");
+  }
+});
+
+test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
+  for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
+    assert.match(prompt, /Move a lifecycle step only by updating its own row/);
+    assert.match(prompt, /pull request link for the code step/);
+  }
+});
+
+test("github: the image names Node 22 on PATH beside the default Node 24", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+  assert.match(dockerfile, /ln -s \/opt\/node22\/bin\/node \/usr\/local\/bin\/node22/);
+  assert.match(dockerfile, /> \/usr\/local\/bin\/with-node22/);
+  assert.ok(dockerfile.indexOf("/usr/local/bin/node22") < dockerfile.indexOf("USER bot"), "installed as root");
+});
+
+test("every bot prompt says where Node 22 is, so it is not recorded as missing", async () => {
+  const { NODE_22 } = await import("../src/prompts.js");
+  const prompts = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
+    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+    JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
+  ];
+  for (const prompt of prompts) assert.ok(prompt.includes(NODE_22));
 });

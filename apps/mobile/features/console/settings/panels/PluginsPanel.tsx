@@ -2,10 +2,10 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
+import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
@@ -43,7 +43,6 @@ import {
   verdictBlurb,
   verdictCounts,
   verdictHeading,
-  verdictPill,
   VERDICT_ORDER,
   type ConsolePlugin,
   type PluginsView,
@@ -179,17 +178,11 @@ export function PluginsPanel({
           />
         </View>
         {PLUGIN_FILTERS.map((entry) => (
-          <Button
+          <LoopChoice
             key={entry.value}
             label={entry.label}
-            variant="mini"
-            style={filter === entry.value ? styles.filterActive : undefined}
-            // A leading glyph as well as the tint: the accent is the same hue
-            // links use, which is not a safe distinguisher on its own — the
-            // rule `AppearancePanel`'s own chips follow.
-            leading={
-              filter === entry.value ? <Text style={styles.check}>{"\u2713 "}</Text> : undefined
-            }
+            // The pick is the ink loop and the heavier word, the mock's choice (as Appearance draws it): no chip, no tint.
+            on={filter === entry.value}
             accessibilityLabel={
               filter === entry.value ? `${entry.label}, showing` : `Show ${entry.label}`
             }
@@ -391,9 +384,7 @@ function InstalledPlugins({ view, query }: { view: ManagedInstallsView; query: s
                 is a version — `recoverPluginLifecycle` is the way out and lives
                 on the row below once a scan has run.
               */
-              <Pill tone="warn" dashed>
-                Unfinished
-              </Pill>
+              <StatusWords tone="waiting">Unfinished</StatusWords>
             ) : null}
           </Row>
         ))
@@ -606,11 +597,12 @@ function VaultInventory({
         </Row>
         <View style={styles.counts}>
           {VERDICT_ORDER.map((verdict) => {
-            const { tone, dashed } = verdictPill(verdict);
+            // A tally, not a state: every count reads in quiet words, and the
+            // groups below carry each verdict's own status.
             return (
-              <Pill key={verdict} tone={tone} dashed={dashed}>
+              <StatusWords key={verdict} tone="quiet">
                 {`${verdictHeading(verdict)} · ${counts[verdict]}`}
-              </Pill>
+              </StatusWords>
             );
           })}
         </View>
@@ -631,7 +623,7 @@ function VaultInventory({
               <Text variant="listGroup">{verdictHeading(group.verdict)}</Text>
               <Text variant="rowSub">{verdictBlurb(group.verdict)}</Text>
             </Grow>
-            <Pill tone="neutral">{`${group.plugins.length}`}</Pill>
+            <Text variant="meta" style={styles.count}>{`${group.plugins.length}`}</Text>
           </Row>
           {group.plugins.map((plugin) => (
             <PluginRow
@@ -715,9 +707,7 @@ function PluginRow({
             </Text>
           </Grow>
           {status === null ? null : (
-            <Pill tone={status.tone} leading={status.live ? <Dot tone="ok" /> : undefined}>
-              {status.label}
-            </Pill>
+            <StatusWords tone={statusToneOf(status.tone)}>{status.label}</StatusWords>
           )}
           {/*
             The switch rides at the trailing edge of the row's first line,
@@ -780,13 +770,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // instead of a horizontal scroller.
   toolbar: { flexWrap: "wrap", alignItems: "center", gap: space.x2 },
   queryBox: { flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0 },
-  filterActive: { backgroundColor: colors.accentDim, borderColor: colors.accent },
-  check: { color: colors.accentText },
   action: { marginTop: 13, alignItems: "flex-start" },
   hint: { marginTop: 12 },
   group: { marginTop: 11 },
   head: { alignItems: "flex-start", gap: 12 },
   counts: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12 },
+  count: { color: colors.text2 },
   pluginRow: { alignItems: "flex-start" },
   // Wrapping, because two labels and their gap can exceed a narrow phone and a
   // control that has run off the edge is a control that is not there.

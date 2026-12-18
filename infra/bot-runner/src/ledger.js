@@ -1,3 +1,4 @@
+import { codexFailureWords } from "../../../packages/shared/src/botRunErrors.cjs";
 /**
  * The bot runner's bookkeeping, kept apart from the Durable Object so it can be tested without Cloudflare: today's
  * spend, the queue of items waiting for a run, and when the next run starts.
@@ -22,8 +23,8 @@ export function batchMsOf(minutes) {
   const valid = batchMinutesOf(minutes);
   return valid === null ? BATCH_MS : valid * 60 * 1000;
 }
-/** A run is stopped after 45 minutes; the poll checks on it this often. */
-export const RUN_SECONDS = 45 * 60;
+/** A run is stopped after 2 hours (Dev2, 2026-12-16: 45 minutes was too short); the poll checks on it this often. */
+export const RUN_SECONDS = 120 * 60;
 export const POLL_MS = 30 * 1000;
 /** How long a Claude sign-in waits for the person's code. */
 export const LOGIN_MS = 15 * 60 * 1000;
@@ -48,6 +49,14 @@ export function keepAliveMs(kind) {
 }
 /** A paused bot looks again this often, so a new day (midnight ET) starts it. */
 export const PAUSED_RECHECK_MS = 60 * 60 * 1000;
+
+/**
+ * A model subscription that hit its usage limit ("You've hit your weekly limit"): the run ends at once, so retrying
+ * on the crash backoff only stacks failed runs (Bug Basher, Dec 15-16). Work waits and is tried every few hours, and
+ * it never counts as a crash.
+ */
+export const LIMITED_RETRY_MS = 3 * 60 * 60 * 1000;
+export const LIMITED_ERROR = "The model's subscription hit its usage limit. Work waits and is tried again every 3 hours.";
 export const MAX_QUEUE = 50;
 
 export function freshLedger(day) {
@@ -78,13 +87,30 @@ export function raise(ledger, usd) {
   return { ...ledger, raisedUsd: round(ledger.raisedUsd + Math.max(0, Number(usd) || 0)), pausedMailed: false };
 }
 
-const keyOf = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? ""]);
+const signalKey = (item) => JSON.stringify([item.type, item.note ?? "", item.thread ?? "", item.form ?? "", item.version ?? ""]);
+
+/** A duplicate may still promote a waiting task to urgent. Unversioned changes in a live run must always signal. */
+export function coversSignal(queue, item) {
+  return queue.some((prior) => signalKey(prior) === signalKey(item)
+    && (item.urgency !== "urgent" || prior.urgency === "urgent")
+    && (item.unified !== "1" || prior.unified === "1"));
+}
+
+// Leave headroom under both the Durable Object value limit and the Linux per-variable limit for ITEMS.
+// Context retains the actual assignments. These are bounded signals to re-read them.
+function boundSignals(signals) {
+  const list = signals.slice(-MAX_QUEUE);
+  while (list.length && new TextEncoder().encode(JSON.stringify(list)).length > 96 * 1024) list.shift();
+  return list;
+}
 
 /** The queue with `item` added once; the oldest items fall off past `MAX_QUEUE`. */
 export function enqueue(queue, item) {
   const list = Array.isArray(queue) ? queue : [];
-  if (list.some((queued) => keyOf(queued) === keyOf(item))) return list;
-  return [...list, item].slice(-MAX_QUEUE);
+  if (coversSignal(list, item)) return list;
+  const match = list.find((prior) => signalKey(prior) === signalKey(item));
+  if (match) return boundSignals(list.map((prior) => prior === match ? { ...prior, ...item } : prior));
+  return boundSignals([...list, item]);
 }
 
 /**
@@ -141,11 +167,20 @@ export function statusOf({ ledger, state, lastRunAt, lastError, health, workspac
 
 /** A short reason a run ended badly, from its exit code and result: categories only, never a log line. */
 export function errorOf(exitCode, result) {
-  if (exitCode === 124 || exitCode === 137) return "The run took over 45 minutes and was stopped.";
+  if (exitCode === 124 || exitCode === 137) return "The run took over 2 hours and was stopped.";
   if (result && typeof result === "object") {
+    // A clean model exit whose every helper failed is not a healthy run (SUPA-208).
+    if (result.helpersAllFailed === true || (Array.isArray(result.helpers) && result.helpers[0] > 0 && result.helpers[0] === result.helpers[2]))
+      return "Every helper failed. Unfinished work will be checked again.";
+    if (result.poolFailed && !result.modelExit) return "The helper supervisor stopped. Unfinished work will be checked again.";
+    if (exitCode !== 0 && result.inboxStage && !result.modelExit) return result.inboxStage === "start"
+      ? "Context could not read the initial inbox." : "The final inbox check failed. Unconfirmed work is queued for recovery.";
+    if (result.limited === true) return LIMITED_ERROR;
+    if (result.codexFailure) return codexFailureWords(result.codexFailure);
     if (result.subtype === "error_max_turns") return "The run hit its turn limit.";
     if (result.is_error === true) return "The run ended with an error. Check the bot's model sign-in.";
   }
+  if (exitCode === 75) return "Context could not refresh the inbox at the start or end of the run.";
   if (exitCode !== 0) return `The run stopped early (exit ${exitCode}).`;
   return null;
 }

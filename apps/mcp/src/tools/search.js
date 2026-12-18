@@ -1,5 +1,6 @@
 /** `search_notes`, and ChatGPT's `search` and `fetch`. */
 
+import { positionMemorySearch } from "./notes/positionMemorySave.js";
 import { canSee } from "../privacy/engine.js";
 import { normalizePath, noteUrl } from "../notes/paths.js";
 import { NOTE_INDEX_CHAR_CAP } from "../search/maintain.js";
@@ -88,9 +89,16 @@ export const PRIVATE_HIT_LABEL = "private note";
 
 export async function toolSearchNotes(store, scope, rules, overrides, query, prefixArg, { boost, markPrivate = false } = {}) {
   if (!query || typeof query !== "string") return toolError("query required");
-  const prefix = prefixArg ? normalizePath(prefixArg) : "";
-  if (prefixArg && prefix === null) return toolError("invalid prefix: pass a folder path, like projects/, or leave prefix out");
-  const found = await findNotes(store, scope, rules, overrides, query, prefix, { boost });
+  const asked = prefixArg ? normalizePath(prefixArg) : "";
+  if (prefixArg && asked === null) return toolError("invalid prefix: pass a folder path, like projects/, or leave prefix out");
+  // A position's records are searched only as that position (`notes/positionMemorySave.js`).
+  const memory = await positionMemorySearch(store, asked);
+  if (memory.refusal) return toolError(memory.refusal);
+  const { prefix, keep } = memory;
+  const searched = await findNotes(store, scope, rules, overrides, query, prefix, { boost });
+  const kept = searched.hits.filter((hit) => keep(hit.key));
+  const left = searched.hits.length - kept.length;
+  const found = left ? { ...searched, hits: kept, matchCount: Math.max(kept.length, searched.matchCount - left) } : searched;
   const hits = found.hits.map(({ key: path, snippets, title, meaningOnly, private: held }) => {
     const key = markPrivate && held === true ? `${path}\n    (${PRIVATE_HIT_LABEL})` : path;
     return meaningOnly
@@ -178,8 +186,11 @@ export async function toolSearchNotes(store, scope, rules, overrides, query, pre
 /** The first heading if the note has one, else its filename. */
 export async function toolOpenAiSearch(store, scope, rules, overrides, query, prefixArg) {
   if (!query || typeof query !== "string") return toolError("query required");
-  const prefix = prefixArg ? normalizePath(prefixArg) : "";
-  if (prefixArg && prefix === null) return toolError("invalid prefix: pass a folder path, like projects/, or leave prefix out");
+  const asked = prefixArg ? normalizePath(prefixArg) : "";
+  if (prefixArg && asked === null) return toolError("invalid prefix: pass a folder path, like projects/, or leave prefix out");
+  const memory = await positionMemorySearch(store, asked);
+  if (memory.refusal) return toolError(memory.refusal);
+  const { prefix, keep } = memory;
   store.lastSearch = null;
   store.searchRowPending = true;
   let hits;
@@ -189,6 +200,7 @@ export async function toolOpenAiSearch(store, scope, rules, overrides, query, pr
       () => searchVisibleNotes(store, scope, rules, overrides, query, prefix),
       { query, scope, isVisible: (path) => canSee(path, scope, rules, overrides) && (!prefix || path === prefix || path.startsWith(`${prefix}/`)) },
     ));
+    hits = hits.filter((hit) => keep(hit.key));
     reportCountedSearch(store, hits.map((hit) => hit.key));
   } finally {
     store.searchRowPending = false;
