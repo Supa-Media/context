@@ -265,7 +265,7 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
       // Its lifecycle too, where the owner's pass can judge access (`lifecycleOnCreate.js`): the id-giving save's copy.
       if (access !== null && Array.isArray(access.rules)) {
         const tier = effectiveVisibility(project.path, access.rules, access.overrides);
-        await writeLifecycleBeside(store, project.path, { ...access, tier, roots }).catch(() => null);
+        await writeLifecycleBeside(store, project.path, { ...access, tier, roots, area: noteProperties(text)?.area ?? null }).catch(() => null);
       }
       result.first ??= id;
       result.last = id;
