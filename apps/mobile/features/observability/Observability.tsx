@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { usePathname } from "expo-router";
+import { whenIdle } from "../app/whenIdle";
 import { startActiveTime } from "./activeTime";
 import { initObservability, trackActive, trackScreen } from "./client";
 import { launchMs, noteLaunch } from "./vitals";
@@ -10,9 +11,10 @@ export const OBSERVABILITY_IDLE_TIMEOUT_MS = 4000;
 
 /**
  * When the telemetry SDKs start. With `EXPO_PUBLIC_CODE_SPLIT` off (the
- * default, and always on native) that is right away, as before. With it on (SUPA-224, S4), Sentry
- * and PostHog are fetched once the browser is idle after the first screen, so
- * their downloads do not compete with the chunks that draw it. Nothing is
+ * default, and always on native) that is right away, as before. With it on
+ * (SUPA-224, S4), Sentry and PostHog are fetched once the browser is idle
+ * after the first screen (`../app/whenIdle`), so their downloads do not
+ * compete with the chunks that draw it. Nothing is
  * lost meanwhile: errors, screens and events queue in `./client` until the
  * SDKs are ready. Answers the cancel.
  */
@@ -24,19 +26,7 @@ export function scheduleObservabilityStart(
     start();
     return () => {};
   }
-  if (typeof requestIdleCallback === "function") {
-    const handle = requestIdleCallback(start, { timeout: OBSERVABILITY_IDLE_TIMEOUT_MS });
-    return () => cancelIdleCallback(handle);
-  }
-  // Safari has no requestIdleCallback: wait for a frame, then a macrotask.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const frame = requestAnimationFrame(() => {
-    timer = setTimeout(start, 0);
-  });
-  return () => {
-    cancelAnimationFrame(frame);
-    if (timer !== undefined) clearTimeout(timer);
-  };
+  return whenIdle(start, OBSERVABILITY_IDLE_TIMEOUT_MS);
 }
 
 /** Starts both pipelines, records sanitized Expo Router screen names, and counts time in use. */
