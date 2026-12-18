@@ -142,7 +142,7 @@ test('no deploy workflow runs automatically on a push; staging is manual-only an
     const text = readFileSync(new URL(name, dir), 'utf8');
     const triggers = parseOnBlock(text);
     if (name === 'deploy-staging.yml') {
-      // Staging is kept but skipped on merges (Seyi, Dec 17 2026): manual only.
+      // Staging is kept but skipped on merges (Seyi, 2026-12-17): manual only.
       assert.deepEqual([...triggers.keys()], ['workflow_dispatch']);
       continue;
     }
