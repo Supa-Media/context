@@ -158,3 +158,12 @@ describe("Clean URLs (SUPA-233 Option A) — mobile/web console routing", () => 
     expect(settleNotePaths(["a.md"])).toEqual(["a.md"]);
   });
 });
+
+describe("Clean URLs build-time env flag", () => {
+  test("reads EXPO_PUBLIC_CLEAN_URLS as a literal process.env member so Expo inlines it", () => {
+    // `process.env?.X` is not inlined by Expo; the flags-on preview then never read the env on.
+    const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "../features/urls/cleanUrls.ts"), "utf8") as string;
+    expect(source).toContain("process.env.EXPO_PUBLIC_CLEAN_URLS");
+    expect(source).not.toMatch(/process\.env\?\./);
+  });
+});
